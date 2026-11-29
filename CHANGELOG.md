@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.42.0](https://github.com/apourman/qbs/compare/v0.41.0...v0.42.0) (2026-11-29)
+
+
+### Features
+
+* review before the live-test hand-off in ship-staged ([#124](https://github.com/apourman/qbs/issues/124)) ([ede4783](https://github.com/apourman/qbs/commit/ede4783d6c71581017bbd5e55efb0f958cee5e5b))
+
 ## [0.41.0](https://github.com/apourman/qbs/compare/v0.40.0...v0.41.0) (2026-11-27)
 
 
