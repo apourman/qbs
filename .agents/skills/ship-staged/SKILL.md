@@ -107,7 +107,8 @@ subagents are unavailable, do the stretch inline.
    also walks `.artifacts/index.md` and republishes stale pages, which hand
    edits miss. Show `git diff --stat` of the doc changes and ask before
    committing them to the feature branch.
-2. Stay current (above), then run the repository's tests.
+2. Stay current (above), run the repository's tests, then run the final
+   review (below), so the user live-tests reviewed code.
 3. Hand the branch to the user for live testing. Nothing is pushed and no
    pull request exists yet.
    1. Set up the environment yourself, so the user only has to test:
@@ -135,9 +136,9 @@ subagents are unavailable, do the stretch inline.
       that the ports are free and `git status` shows only the change, then
       tell the user what you removed and anything you left running at
       their request.
-4. Stay current, then run the final review (below) on the approved
-   branch. If its fixes change behavior the user tested, ask whether to
-   hand off again.
+4. Stay current. If anything was committed since the final review (fixes
+   from the live test), rerun it on the approved branch. If its fixes
+   change behavior the user tested, ask whether to hand off again.
 5. Stay current, then push and open the pull request:
 
    ```bash
