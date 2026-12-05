@@ -18,10 +18,10 @@ are one item, keep them as one.
 
 ## 2. Match
 
-Read the existing items' frontmatter and pick `kind` and `area` as the
-format doc describes. When an open or `doing` item already covers a note, add
-to that item under a dated `## Findings (<date>)` heading instead of creating
-a duplicate, and say so.
+Read the existing items' frontmatter and pick `kind`, `area`, and any `tags`
+as the format doc describes. When an open or `doing` item already covers a
+note, add to that item under a dated `## Findings (<date>)` heading instead of
+creating a duplicate, and say so.
 
 ## 3. Write
 
@@ -29,8 +29,8 @@ Create each new item with `qbs backlog new "<title>"`, which claims the next
 number and prints the file's path, then fill that file in. Fill every
 frontmatter field: a plain-language `title`, `status: open`, and a `source`
 naming who or what reported it and when (`user idea, <date>` for something the
-user just thought of). Add `blocked-by` only when the user names items that
-must finish first. When `.specs/<area>/spec.md` exists, link it under Notes. Structure the body under these headings, leaving out any
+user just thought of). Add `tags` only when they fit, and `blocked-by` only
+when the user names items that must finish first. When `.specs/<area>/spec.md` exists, link it under Notes. Structure the body under these headings, leaving out any
 with nothing to say:
 
 ```markdown
