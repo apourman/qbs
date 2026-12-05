@@ -22,6 +22,7 @@ status: open
 source: play-test, 21 Oct 2026
 created: 2026-10-21
 blocked-by: 009, 011
+tags: regression, input
 ---
 
 What was seen or asked for, with links and screenshots.
@@ -31,6 +32,9 @@ What was seen or asked for, with links and screenshots.
 - `kind` and `area` are free text. Reuse values that other items already use.
   When the item belongs to a domain or feature, set `area` to the directory
   name used in `.specs/` and `.research/`.
+- `tags` is optional: comma-separated free-text labels for anything that cuts
+  across kinds and areas, such as `architecture`. Reuse existing tags. Leave
+  it out when the item has none.
 - `blocked-by` is optional: the numbers of items that must be `done` before
   this one starts. Leave it out when nothing blocks the item.
 - Store images in `.backlog/items/assets/` as `<NNN>-<n>.<ext>` and embed them
