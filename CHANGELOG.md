@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.43.0](https://github.com/apourman/qbs/compare/v0.42.0...v0.43.0) (2026-12-05)
+
+
+### Features
+
+* tag backlog items and show tags in the portal ([#126](https://github.com/apourman/qbs/issues/126)) ([dd6c5d5](https://github.com/apourman/qbs/commit/dd6c5d5483099cb1c73db149124b7d129176a7b9))
+
 ## [0.42.0](https://github.com/apourman/qbs/compare/v0.41.0...v0.42.0) (2026-11-29)
 
 
