@@ -35,6 +35,30 @@ designing, and reviewing code, and choosing dependencies. When reviewing a
 diff, also run `ponytail-review` alongside any correctness review. Use
 `ponytail-debt` to list the deliberate `ponytail:` shortcuts left in the code.
 
+## Project structure
+
+Every project keeps one shape. The repository's documented layout (an ADR or
+`AGENTS.md`) wins, then the conventions of a codebase or framework it inherits
+(an upstream fork, Rails, Android, a Turborepo or Nx workspace), then this
+default:
+
+- **Packages at the root.** Each package (a service, app, or library with its
+  own build file) is a top-level directory with its own README and tests.
+  `contracts/`, `infra/`, `tools/`, and `docs/` are reserved for repo-wide
+  material. Packages reach each other only through `contracts/` (API, RPC,
+  and event schemas) or a library package, never through another package's
+  source.
+- **Layers point inward.** Inside a package, `domain/` (entities and rules,
+  standard library only) is used by `application/` (use cases and the ports
+  they need), which is used by `adapters/in/` (handlers, CLIs, UI) and
+  `adapters/out/` (databases and clients that implement ports). Only the
+  composition root (`main`, `cmd/`, the app module) wires them together.
+  Spell the names in the language's idiom.
+
+Put new code in the layer it belongs to and new packages at the root. Use the
+`project-structure` skill to scaffold a project or package, or to adopt this
+layout in an existing repository.
+
 ## Canonical knowledge layout
 
 Organize project knowledge by a stable, lowercase kebab-case domain or feature
