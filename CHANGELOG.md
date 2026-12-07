@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.44.0](https://github.com/apourman/qbs/compare/v0.43.0...v0.44.0) (2026-12-07)
+
+
+### Features
+
+* add a project-structure rule and skill ([#129](https://github.com/apourman/qbs/issues/129)) ([718066b](https://github.com/apourman/qbs/commit/718066b3a185c6740e367cfca8e11b9ec09aecea))
+
 ## [0.43.0](https://github.com/apourman/qbs/compare/v0.42.0...v0.43.0) (2026-12-05)
 
 
