@@ -66,12 +66,9 @@ First read `.specs/<area>/spec.md` when it exists, since the item is a slice
 of that spec; read the spec folder's other files only when the spec or the
 item points to them.
 
-Bring in the project structure before the first code edit, with the
-`project-structure` skill. A repository with no
-`docs/adr/*-project-structure.md` gets its `new` mode when it has no code yet
-and `adopt` otherwise; adopt's map needs the user's confirmation once. An
-item that adds a service, app, or library creates it with `new` as a
-top-level package before writing its code.
+Before the first code edit, run the `project-structure` skill when the
+repository has no `tools/check-structure.sh` yet, or when the item adds a
+service, app, or library. Done when `sh tools/check-structure.sh` passes.
 
 Work the item as `docs/agents/backlog.md` describes, using the `ponytail`
 skill and the repository's tests. Keep the feature branch current as

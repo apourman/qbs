@@ -1,21 +1,22 @@
 #!/bin/sh
-# Fails when a tracked top-level directory is not recorded in the
-# project-structure ADR, so a new package cannot land without a decision.
+# Fails when a top-level directory (tracked or new; ignored and hidden ones
+# are skipped) is not recorded in the project-structure ADR, so a new package
+# cannot land without a decision.
 set -eu
 cd "$(git rev-parse --show-toplevel)"
 
-adr=$(ls docs/adr/*-project-structure.md 2>/dev/null | head -n 1 || true)
-if [ -z "$adr" ]; then
-  echo "check-structure: no docs/adr/*-project-structure.md" >&2
+set -- docs/adr/*-project-structure.md
+adr=$1
+[ -f "$adr" ] || {
+  echo "check-structure: no $adr; run the project-structure skill" >&2
   exit 1
-fi
+}
 
-missing=$(git ls-files | grep / | cut -d/ -f1 | grep -v '^\.' | sort -u |
+missing=$(git ls-files -co --exclude-standard | cut -s -d/ -f1 | grep -v '^\.' | sort -u |
   while IFS= read -r dir; do
     grep -qF "\`$dir/\`" "$adr" || echo "$dir/"
   done)
-if [ -n "$missing" ]; then
-  echo "check-structure: top-level directories missing from $adr:" >&2
-  echo "$missing" >&2
+[ -z "$missing" ] || {
+  printf 'check-structure: top-level directories missing from %s:\n%s\n' "$adr" "$missing" >&2
   exit 1
-fi
+}
