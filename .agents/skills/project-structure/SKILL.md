@@ -12,7 +12,9 @@ instructions. This skill applies it in one of two modes:
 - **Adopt**: a repository that already has code.
 
 Both modes record the outcome in `docs/adr/<NNNN>-project-structure.md`,
-numbered after the last ADR, and update it when it already exists.
+numbered after the last ADR, and update it when it already exists. The ADR
+names every tracked top-level directory as `` `<dir>/` `` with its role, since
+the root guard reads it.
 
 ## Per-language reference
 
@@ -34,6 +36,12 @@ layers are plain folders, add the linter in the Guard column and run it in
 the repository's test or CI command. A package of a few hundred lines keeps
 its layers as files rather than folders until it outgrows them.
 
+**Guarding the root.** Copy [`check-structure.sh`](./check-structure.sh) to
+`tools/check-structure.sh` and add `sh tools/check-structure.sh` to the
+repository's test command. It
+fails when a tracked top-level directory is missing from the ADR, so a new
+package lands only with a recorded decision.
+
 ## New
 
 1. **Precedence.** Read the repository's ADRs and `AGENTS.md` files, and
@@ -50,11 +58,11 @@ its layers as files rather than folders until it outgrows them.
    composition root. Create reserved directories only once something goes
    in them. Guard the package.
 4. **Record.** Write the ADR: the packages, their languages, and each
-   deviation from the standard with its reason. Run `update-readmes` for the
-   new directories.
+   deviation from the standard with its reason. Guard the root when it is not
+   guarded yet. Run `update-readmes` for the new directories.
 
-Done when every package builds, its tests and guard pass, and the ADR names
-every top-level directory.
+Done when every package builds and its tests, its guard, and the root guard
+pass.
 
 ## Adopt
 
@@ -81,13 +89,13 @@ user, guards against new drift, and queues the moves.
    write a short `AGENTS.md` in its directory naming the conventions it
    follows and where they are documented, so agents working there follow
    them.
-4. **Guard.** Guard each hosted and owned package. Record today's outward
+4. **Guard.** Guard the root and each hosted and owned package. Record today's outward
    dependencies as named exceptions, in the linter config where there is
    one and in the ADR either way, so only new ones fail.
 5. **Queue.** Log one backlog item per move with `qbs backlog new`, `area:
    project-structure`, ordered with `blocked-by` where one move needs another
    first. Each item removes its exceptions.
 
-Done when the ADR and any `AGENTS.md` files are written, every hosted and
-owned package is guarded, and every gap from step 1 is an exception, a
+Done when the ADR and any `AGENTS.md` files are written, the root guard
+passes, every hosted and owned package is guarded, and every gap from step 1 is an exception, a
 logged item, or recorded in the ADR as accepted.
