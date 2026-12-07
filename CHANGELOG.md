@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.45.0](https://github.com/apourman/qbs/compare/v0.44.0...v0.45.0) (2026-12-07)
+
+
+### Features
+
+* enforce the project structure in backlog sessions and tests ([#131](https://github.com/apourman/qbs/issues/131)) ([e022029](https://github.com/apourman/qbs/commit/e0220290a9659a15a62692d97b3e59ec7153b976))
+
 ## [0.44.0](https://github.com/apourman/qbs/compare/v0.43.0...v0.44.0) (2026-12-07)
 
 
