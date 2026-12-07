@@ -66,6 +66,10 @@ First read `.specs/<area>/spec.md` when it exists, since the item is a slice
 of that spec; read the spec folder's other files only when the spec or the
 item points to them.
 
+Before the first code edit, run the `project-structure` skill when the
+repository has no `tools/check-structure.sh` yet, or when the item adds a
+service, app, or library. Done when `sh tools/check-structure.sh` passes.
+
 Work the item as `docs/agents/backlog.md` describes, using the `ponytail`
 skill and the repository's tests. Keep the feature branch current as
 ship-staged's **Stay current** describes. When the item turns out larger
