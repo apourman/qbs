@@ -7,7 +7,7 @@
 set -eu
 
 die() { echo "forgejo-api: $*" >&2; exit 1; }
-host() { printf '%s\n' "$1" | sed -E 's#^[a-z+]+://##; s#^[^@/]*@##; s#[:/].*##'; }
+host() { printf '%s\n' "$1" | sed -E 's#^[a-z+]+://##; s#[/?\#].*##; s#.*@##; s#:.*##'; }
 
 url=$(git config forgejo.url) || die "no web URL; ask the user, then: git config forgejo.url <url>"
 origin=$(git remote get-url origin)
@@ -31,7 +31,7 @@ headers=$(mktemp)
 trap 'rm -f "$headers"' EXIT
 printf 'Authorization: token %s\nContent-Type: application/json\n' "$(cat "$token_file")" > "$headers"
 
-[ "$1" = POST ] && set -- "$1" "$2" --data-binary @-
 method=$1 path=$2
 shift 2
+[ "$method" = POST ] && set -- --data-binary @-
 curl -sS --fail -L -X "$method" -H @"$headers" "$@" "${url%/}/api/v1/repos/$repo$path"
