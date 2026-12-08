@@ -1,6 +1,6 @@
 ---
 name: ship-staged
-description: Ship work through a long-lived staging branch (`next` by default). Squash-merge a feature branch into staging, promote staging to the default branch with a merge commit and published patch notes, or hotfix the default branch, each through a GitHub pull request. Use when the user wants to ship, promote, release, or hotfix a branch.
+description: Ship work through a long-lived staging branch (`next` by default). Squash-merge a feature branch into staging, promote staging to the default branch with a merge commit and published patch notes, or hotfix the default branch, each through a GitHub or Forgejo pull request. Use when the user wants to ship, promote, release, or hotfix a branch.
 ---
 
 # ship-staged
@@ -16,6 +16,10 @@ master ◄── merge-commit PR ── next ◄── squash PR ── feature 
 - **Feature branch**: one integration branch per feature, cut from
   `origin/<staging>`. Ticket worktrees merge into it locally through the
   implement and goal flows; it reaches staging as exactly one squash commit.
+- **Forge**: picked by the host of `git remote get-url origin`. On
+  `github.com`, run the `gh` commands below as written. Any other host is a
+  Forgejo: read [forgejo.md](forgejo.md) before Preflight and use its
+  equivalent wherever a `gh` command appears.
 
 Each squash commit on staging becomes one changelog entry once staging is
 promoted, so its title is a conventional commit describing the whole feature.
