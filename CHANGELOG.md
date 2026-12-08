@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.46.0](https://github.com/apourman/qbs/compare/v0.45.0...v0.46.0) (2026-12-08)
+
+
+### Features
+
+* ship through Forgejo and mirror to GitHub ([#133](https://github.com/apourman/qbs/issues/133)) ([3cc8fbc](https://github.com/apourman/qbs/commit/3cc8fbc0ea38cb2eaec4751482467ba6fafb467b))
+
 ## [0.45.0](https://github.com/apourman/qbs/compare/v0.44.0...v0.45.0) (2026-12-07)
 
 
