@@ -1,0 +1,109 @@
+# Shipping on Forgejo
+
+The branch model and every rule in `SKILL.md` hold; only the commands that
+talk to the forge change. They go through [`forgejo-api.sh`](forgejo-api.sh)
+in this skill's directory, written `F` below:
+
+```bash
+F="sh <this skill's directory>/forgejo-api.sh"
+$F GET /pulls/12                 # paths are relative to /api/v1/repos/<owner>/<repo>
+jq -n '{...}' | $F POST /pulls   # POST reads the JSON body from stdin
+```
+
+A failed call prints only curl's status line (`returned error: 401`), since
+Forgejo echoes a rejected token: 401 is the token (Setup), 404 the URL or
+repository. A refused merge (405, 409) means the head moved, the pull
+request cannot merge, or the repository disallows that merge style; read
+`$F GET /pulls/<n> | jq '{mergeable, sha: .head.sha}'` and
+`$F GET '' | jq '{allow_squash_merge, allow_merge_commits}'` to tell which.
+
+## Setup
+
+`forgejo-api.sh` reads two things and says which one is missing or unsafe:
+
+- **The web URL**, from `git config forgejo.url`. An SSH remote's port is
+  not the web port, so ask the user for it (`http://localhost:3000` for a
+  Forgejo on this machine), then run `git config forgejo.url <url>`.
+- **An access token**, in `~/.config/qbs/forgejo-token`. Only the user can
+  make one: at
+  `<url>/user/settings/applications`, a token with **repository: read and
+  write**. Then they save it without it showing on screen:
+
+  ```bash
+  mkdir -p ~/.config/qbs && (umask 077; read -rsp 'Forgejo token: ' t && printf '%s\n' "$t" > ~/.config/qbs/forgejo-token)
+  ```
+
+Done when `$F GET '' | jq -r .default_branch` prints the default branch.
+
+## Commands
+
+| `gh` in `SKILL.md` | Forgejo |
+| --- | --- |
+| `gh repo view` (default branch), `gh auth status` | `$F GET '' \| jq -r .default_branch` |
+| `gh pr create --base <base> …` | `jq -n --arg head <head> --arg base <base> --arg title "<title>" --rawfile body <body> '{head: $head, base: $base, title: $title, body: $body}' \| $F POST /pulls \| jq '{number, html_url}'`, where `<head>` is the current branch, or staging for a Promote |
+| `gh pr view <n> --json …` | `$F GET /pulls/<n> \| jq '{title, body, merged, sha: .head.sha}'`; `merged: true` is `MERGED`, `sha` is `headRefOid` |
+| `gh pr checks <n> --watch` | **Checks** below |
+| Ship's `gh pr merge <n> --squash …` | `$F GET /pulls/<n> \| jq --arg sha <approved head SHA> '{Do: "squash", MergeTitleField: "\(.title) (#\(.number))", MergeMessageField: .body, head_commit_id: $sha, delete_branch_after_merge: true}' \| $F POST /pulls/<n>/merge` |
+| Promote's `gh pr merge <n> --merge` | `jq -n --arg sha <audited staging SHA> '{Do: "merge", head_commit_id: $sha, delete_branch_after_merge: false}' \| $F POST /pulls/<n>/merge` |
+
+`head_commit_id` makes Forgejo refuse a merge whose head moved, on top of
+Ship step 6's check. Always set `delete_branch_after_merge`: left out, it
+falls back to the repository's default, which on a Promote could delete
+staging. On a Ship it removes only the remote branch: the local one waits
+for Ship step 9, then `git fetch --prune`.
+
+## Checks
+
+Workflows with no runner leave checks `pending` forever, so the wait stops
+after 9 minutes (give the command a 10-minute timeout):
+
+```bash
+wf=$(git ls-tree -d --name-only <sha> .forgejo/workflows .gitea/workflows .github/workflows)
+for i in $(seq 18); do
+  s=$($F GET /commits/<sha>/status | jq -r --arg wf "$wf" \
+    'if .total_count > 0 then .state elif $wf == "" then "none" else "pending" end')
+  [ "$s" = pending ] || break
+  sleep 30
+done; echo "checks: $s"
+```
+
+- `success`, `warning`, or `none` (the commit has no workflows): the checks
+  pass.
+- `pending`: CI has not finished, or has no runner. Stop and report
+  `$F GET /commits/<sha>/status | jq '.statuses[] | {context, status, description}'`;
+  the user decides whether to wait longer or merge without the checks.
+- Anything else, empty included (`failure`, `error`, a failed call): the
+  checks failed; stop and report.
+
+## Mirror to GitHub
+
+In Preflight, when `git remote -v` lists a `github.com` URL,
+`git config forgejo.mirror` is unset, and `$F GET /push_mirrors` prints
+`[]`, offer to mirror the repository to that GitHub repository as a
+read-only backup. First tell the user what it means: Forgejo force-pushes
+every branch and tag to GitHub, so anything pushed or merged on GitHub
+directly is overwritten (stop merging there first), and branches deleted on
+Forgejo stay on GitHub. On a no, run `git config forgejo.mirror no`. On a
+yes:
+
+1. Use the `wizard` skill for the token, so it never passes through you.
+   The user makes a fine-grained GitHub token for that one repository with
+   **Contents: read and write**, plus **Workflows: read and write** when the
+   repository has `.github/workflows/`. The wizard reads it as a hidden
+   secret into `MIRROR_TOKEN` and runs, from the repository:
+
+   ```bash
+   MIRROR_TOKEN="$MIRROR_TOKEN" jq -n --arg url https://github.com/<owner>/<repo>.git \
+     '{remote_address: $url, remote_username: "x-access-token", remote_password: env.MIRROR_TOKEN,
+       sync_on_commit: true, interval: "8h0m0s", branch_filter: "*"}' | $F POST /push_mirrors
+   ```
+
+   `branch_filter: "*"` pushes branches and tags but not Forgejo's
+   `refs/pull/*`, which GitHub refuses.
+2. Push once and verify: `$F POST /push_mirrors-sync < /dev/null`, then
+   compare `git ls-remote <github remote> <default> <staging>` with
+   `git ls-remote origin <default> <staging>`. They can take a minute to
+   match; if they still differ, report
+   `$F GET /push_mirrors | jq '.[] | {remote_address, last_update, last_error}'`.
+
+Done when both remotes list the same SHAs.
