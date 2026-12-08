@@ -11,8 +11,8 @@ jq -n '{...}' | $F POST /pulls   # POST reads the JSON body from stdin
 ```
 
 A failed call prints only its HTTP status: 401 is the token (Setup), 404
-the URL or repository. For a refused merge, read `$F GET /pulls/<n>` to see
-why.
+the URL or repository, and 409 on a merge means the head moved. For another
+refused merge, read `$F GET /pulls/<n>` to see why.
 
 ## Setup
 

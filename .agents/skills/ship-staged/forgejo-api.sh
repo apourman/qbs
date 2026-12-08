@@ -34,4 +34,4 @@ printf 'Authorization: token %s\nContent-Type: application/json\n' "$(cat "$toke
 [ "$1" = POST ] && set -- "$1" "$2" --data-binary @-
 method=$1 path=$2
 shift 2
-curl -sS --fail -X "$method" -H @"$headers" "$@" "${url%/}/api/v1/repos/$repo$path"
+curl -sS --fail -L -X "$method" -H @"$headers" "$@" "${url%/}/api/v1/repos/$repo$path"
