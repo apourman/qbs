@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.47.0](https://github.com/apourman/qbs/compare/v0.46.0...v0.47.0) (2026-12-09)
+
+
+### Features
+
+* draw a topology diagram in module READMEs ([#135](https://github.com/apourman/qbs/issues/135)) ([c2df755](https://github.com/apourman/qbs/commit/c2df75522718c5fee147529b2ba4f07218a1cba9))
+
 ## [0.46.0](https://github.com/apourman/qbs/compare/v0.45.0...v0.46.0) (2026-12-08)
 
 
