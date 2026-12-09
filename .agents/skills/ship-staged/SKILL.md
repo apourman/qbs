@@ -91,7 +91,7 @@ reliably (Haiku in Claude Code; Sonnet for `review-security`):
 
 | Stretch | The subagent | Reports back |
 |---|---|---|
-| Ship step 1 | runs `update-docs` for the feature, edits left uncommitted | files changed; pages republished or still needing it |
+| Ship step 1 | runs `update-docs` for the feature, edits left uncommitted | files changed; that `update-readmes` ran; pages republished or still needing it |
 | Final review | runs `ponytail-review` or `review-security`, one subagent each | the findings |
 | Ship steps 6–8, once the user approves the merge | merges, then does steps 7 and 8 | merge commit, waiting features, shared-context changes, step 9 candidates |
 
@@ -109,7 +109,8 @@ subagents are unavailable, do the stretch inline.
    (**Delegate routine stretches**), so repository docs reach staging in the
    same pull request. Editing docs by hand does not replace it: the skill
    also walks `.artifacts/index.md` and republishes stale pages, which hand
-   edits miss. Show `git diff --stat` of the doc changes and ask before
+   edits miss. If the report does not say `update-readmes` ran, run it
+   yourself. Show `git diff --stat` of the doc changes and ask before
    committing them to the feature branch.
 2. Stay current (above), run the repository's tests, then run the final
    review (below), so the user live-tests reviewed code.
