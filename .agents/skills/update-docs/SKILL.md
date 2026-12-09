@@ -57,11 +57,11 @@ Grep these for the names of changed commands, flags, files, and concepts.
   that are no longer true and move the rest out as the "What moves out"
   table in `update-readmes` says. ADRs, specs, backlog items and research
   notes are records, so they keep their dated history.
-- **READMEs**: run the `update-readmes` skill for the directories the work
-  changed, every time, even when no README looks stale. It alone owns READMEs
-  and the README standard, and its walk up to the root catches parent tables
-  a glance misses, so reading a README yourself does not replace it. Without a
-  Skill tool, read its `SKILL.md` and follow it.
+- **READMEs**: on every run that covers repository docs, run the
+  `update-readmes` skill for the directories the work changed, even when no
+  README looks stale. It alone owns READMEs and the README standard, so
+  reading a README yourself does not replace it. Without a Skill tool, read
+  its `SKILL.md` and follow it.
 
 New work with no home gets one in the canonical layout
 (`.<kind>/<domain>/...`); report each created path.
@@ -69,7 +69,7 @@ New work with no home gets one in the canonical layout
 ## 4. Report
 
 List each document updated, created, or published (with URL and version),
-and anything left stale and why. Say that `update-readmes` ran and which
-READMEs it changed, or that it changed none. Never commit `.specs/`, `.research/`,
-`.artifacts/`, or `.backlog/`. Leave repository doc changes uncommitted unless the user asked
+and anything left stale and why. Say whether `update-readmes` ran and which
+READMEs changed. Never commit `.specs/`, `.research/`, `.artifacts/`, or
+`.backlog/`. Leave repository doc changes uncommitted unless the user asked
 for a commit.
