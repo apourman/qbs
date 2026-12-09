@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.47.1](https://github.com/apourman/qbs/compare/v0.47.0...v0.47.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* make update-docs always run update-readmes and report it ([#137](https://github.com/apourman/qbs/issues/137)) ([1ad0936](https://github.com/apourman/qbs/commit/1ad093601ccd09b2342305e5cd0f3371c9527c1f))
+
 ## [0.47.0](https://github.com/apourman/qbs/compare/v0.46.0...v0.47.0) (2026-12-09)
 
 
