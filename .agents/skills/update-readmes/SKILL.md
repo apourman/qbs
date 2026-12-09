@@ -27,6 +27,22 @@ the module has a reader for, in this order: Install or Use, Options, Modules
 reader acts on: a command, a setting, a table. A section that outgrows a
 screen moves to a child README or `docs/`, linked from one line.
 
+**Draw the topology when there is one.** When a module has child modules, or
+connects to other packages, services or stores, one Mermaid `flowchart` right
+after the opening paragraph shows what connects to what. Nodes are the child
+modules, named as in the Modules table, and the outside systems; edges say
+what passes between them. A child's diagram zooms in on its own box and does
+not redraw its parent's. Skip the diagram when there is nothing to connect, or
+a single connection a sentence can say, and never draw the `domain` /
+`application` / `adapters` layers every package shares.
+
+So it renders the same on GitHub and Forgejo, write it as a fenced `mermaid`
+block holding a `flowchart`: each forge ships its own Mermaid version, so
+newer diagram types can render on one and fail on the other. Keep nodes and
+edge labels plain, without `click`, `style`, `classDef` or `%%{init}%%`, so
+each forge applies its own light and dark theme, and keep the block under
+5,000 characters, Forgejo's default `MERMAID_MAX_SOURCE_CHARACTERS`.
+
 **Present tense, current state.** An unfinished module says so in one
 sentence of status: what works now and what is still missing.
 
@@ -64,15 +80,20 @@ links to a child that is already finished. For each one:
 - Move out what the table above sends elsewhere. When an `AGENTS.md` already
   sits beside the README, add to it; keep only what is still true.
 - Add, fix or remove the module rows for its children.
+- Redraw the topology diagram when the work changed what connects to what,
+  and add one when the module now has a topology to draw.
 
-## 3. Check links
+## 3. Check links and diagrams
 
 Every relative link in each README you touched resolves to a file in the
-repository, and every `#anchor` matches a heading in its target.
+repository, and every `#anchor` matches a heading in its target. Every
+diagram node that names a child module matches a row in that README's Modules
+table, and every diagram block is under 5,000 characters.
 
 ## 4. Report
 
-Done when every scoped README meets the standard and every link resolves.
+Done when every scoped README meets the standard, every link resolves and
+every diagram passes its check.
 List each README and `AGENTS.md` created or changed, with a line on what moved
 out and where. Leave the changes uncommitted unless the user asked for a
 commit.
