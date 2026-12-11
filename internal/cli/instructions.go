@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/apourman/qbs/internal/git"
-	"github.com/apourman/qbs/internal/templates"
+	"github.com/apourman/qbs/internal/adapters/out/git"
+	"github.com/apourman/qbs/internal/adapters/out/templates"
 )
 
 const (

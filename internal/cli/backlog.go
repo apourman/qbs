@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"github.com/apourman/qbs/internal/adapters/out/git"
 	"github.com/apourman/qbs/internal/backlog"
-	"github.com/apourman/qbs/internal/git"
 )
 
 const defaultBacklogPort = 4317
