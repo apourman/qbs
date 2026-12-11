@@ -67,6 +67,10 @@ func Handler(project string, items app.Service, assets, specs fs.FS) http.Handle
 			return
 		}
 		item, err := items.Update(r.PathValue("id"), changes)
+		if errors.Is(err, fs.ErrNotExist) {
+			fail(w, http.StatusNotFound, "not found")
+			return
+		}
 		reply(w, http.StatusOK, item, err)
 	})
 	return localOnly(mux)
@@ -101,8 +105,6 @@ func reply(w http.ResponseWriter, status int, body any, err error) {
 		send(w, status, body)
 	case errors.Is(err, backlog.ErrNoTitle):
 		fail(w, http.StatusBadRequest, err.Error())
-	case errors.Is(err, fs.ErrNotExist):
-		fail(w, http.StatusNotFound, "not found")
 	case errors.Is(err, app.ErrConflict):
 		fail(w, http.StatusConflict, err.Error())
 	default:
