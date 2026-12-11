@@ -164,6 +164,10 @@ make build
 ./qbs --version
 ```
 
+`make test` runs the layout check in `tools/check-structure.sh`, the Go tests,
+and the reddit-research script tests. The repository layout is recorded in
+[docs/adr/0001-project-structure.md](docs/adr/0001-project-structure.md).
+
 For local release artifacts and an end-to-end smoke test:
 
 ```sh
