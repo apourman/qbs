@@ -6,12 +6,18 @@ import (
 	"strings"
 
 	"github.com/apourman/qbs"
+	"github.com/apourman/qbs/internal/adapters/out/skillfiles"
 	"github.com/apourman/qbs/internal/agents"
-	"github.com/apourman/qbs/internal/skills"
+	"github.com/apourman/qbs/internal/app/skills"
 )
 
+func skillCatalog() (skills.Catalog, error) {
+	root, targets, err := skillfiles.Dirs()
+	return skills.Catalog{Root: root, Targets: targets, Store: skillfiles.Store{}}, err
+}
+
 func syncAll(input io.Reader, stdout io.Writer) error {
-	catalog, err := skills.DefaultCatalog()
+	catalog, err := skillCatalog()
 	if err != nil {
 		return err
 	}
@@ -35,11 +41,11 @@ func syncAll(input io.Reader, stdout io.Writer) error {
 }
 
 func importSkills(source string, force bool, input io.Reader, stdout io.Writer) error {
-	catalog, err := skills.DefaultCatalog()
+	catalog, err := skillCatalog()
 	if err != nil {
 		return err
 	}
-	names, err := catalog.ImportInteractive(source, force, replacementPrompt(input, stdout))
+	names, err := catalog.Import(source, force, replacementPrompt(input, stdout))
 	if err != nil {
 		return err
 	}
@@ -48,7 +54,7 @@ func importSkills(source string, force bool, input io.Reader, stdout io.Writer) 
 }
 
 func listSkills(stdout io.Writer) error {
-	catalog, err := skills.DefaultCatalog()
+	catalog, err := skillCatalog()
 	if err != nil {
 		return err
 	}
@@ -79,7 +85,7 @@ func listSkills(stdout io.Writer) error {
 }
 
 func syncSkills(input io.Reader, stdout io.Writer) error {
-	catalog, err := skills.DefaultCatalog()
+	catalog, err := skillCatalog()
 	if err != nil {
 		return err
 	}
@@ -97,7 +103,7 @@ func syncSkillCopies(catalog skills.Catalog, input io.Reader, stdout io.Writer) 
 	}
 	skipped := 0
 	confirm := replacementPrompt(input, stdout)
-	names, err := catalog.SyncInteractive(func(name, target string) (bool, error) {
+	names, err := catalog.Sync(func(name, target string) (bool, error) {
 		replace, err := confirm(name, target)
 		if err == nil && !replace {
 			skipped++
@@ -127,7 +133,7 @@ func replacementPrompt(input io.Reader, output io.Writer) skills.ConfirmReplacem
 }
 
 func removeSkill(name string, stdout io.Writer) error {
-	catalog, err := skills.DefaultCatalog()
+	catalog, err := skillCatalog()
 	if err != nil {
 		return err
 	}

@@ -1,4 +1,4 @@
-package skills
+package skillfiles
 
 import (
 	"os"
@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	app "github.com/apourman/qbs/internal/app/skills"
 )
 
 func TestImportCollectionSyncUpdateAndRemove(t *testing.T) {
@@ -15,12 +17,13 @@ func TestImportCollectionSyncUpdateAndRemove(t *testing.T) {
 	writeSkill(t, source, "beta", "beta v1\n")
 	targetOne := filepath.Join(root, "codex")
 	targetTwo := filepath.Join(root, "claude")
-	catalog := Catalog{
+	catalog := app.Catalog{
 		Root:    filepath.Join(root, "catalog"),
 		Targets: []string{targetOne, targetTwo},
+		Store:   Store{},
 	}
 
-	names, err := catalog.Import(source, false)
+	names, err := catalog.Import(source, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,13 +37,13 @@ func TestImportCollectionSyncUpdateAndRemove(t *testing.T) {
 		}
 	}
 
-	if _, err := catalog.Import(source, false); err == nil || !strings.Contains(err.Error(), "--force") {
+	if _, err := catalog.Import(source, false, nil); err == nil || !strings.Contains(err.Error(), "--force") {
 		t.Fatalf("duplicate import error = %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(source, "alpha", "SKILL.md"), []byte("alpha v2\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := catalog.Import(filepath.Join(source, "alpha"), true); err != nil {
+	if _, err := catalog.Import(filepath.Join(source, "alpha"), true, nil); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(targetTwo, "alpha", "SKILL.md"))
@@ -70,12 +73,13 @@ func TestImportNormalizesModelInvocation(t *testing.T) {
 	source := filepath.Join(root, "source")
 	contents := "---\nname: alpha\ndisable-model-invocation: true\n---\n\n# Alpha\n"
 	writeSkill(t, source, "alpha", contents)
-	catalog := Catalog{
+	catalog := app.Catalog{
 		Root:    filepath.Join(root, "catalog"),
 		Targets: []string{filepath.Join(root, "claude")},
+		Store:   Store{},
 	}
 
-	if _, err := catalog.Import(source, false); err != nil {
+	if _, err := catalog.Import(source, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, path := range []string{
@@ -105,9 +109,9 @@ func TestImportPreservesUnmanagedTargetBeforeChangingCatalog(t *testing.T) {
 	writeSkill(t, source, "alpha", "catalog copy\n")
 	target := filepath.Join(root, "target")
 	writeSkill(t, target, "alpha", "unmanaged copy\n")
-	catalog := Catalog{Root: filepath.Join(root, "catalog"), Targets: []string{target}}
+	catalog := app.Catalog{Root: filepath.Join(root, "catalog"), Targets: []string{target}, Store: Store{}}
 
-	_, err := catalog.Import(source, false)
+	_, err := catalog.Import(source, false, nil)
 	if err == nil || !strings.Contains(err.Error(), "preserving unmanaged skill") {
 		t.Fatalf("import error = %v", err)
 	}
@@ -123,17 +127,18 @@ func TestImportPreservesUnmanagedTargetBeforeChangingCatalog(t *testing.T) {
 	}
 }
 
-func TestSyncInteractiveAsksBeforeReplacingUnmanagedTarget(t *testing.T) {
+func TestSyncAsksBeforeReplacingUnmanagedTarget(t *testing.T) {
 	root := t.TempDir()
-	catalog := Catalog{
+	catalog := app.Catalog{
 		Root:    filepath.Join(root, "catalog"),
 		Targets: []string{filepath.Join(root, "target")},
+		Store:   Store{},
 	}
 	writeSkill(t, catalog.Root, "alpha", "qbs copy\n")
 	writeSkill(t, catalog.Targets[0], "alpha", "personal copy\n")
 
 	var asked string
-	names, err := catalog.SyncInteractive(func(name, target string) (bool, error) {
+	names, err := catalog.Sync(func(name, target string) (bool, error) {
 		asked = name + "@" + target
 		return false, nil
 	})
@@ -151,28 +156,29 @@ func TestSyncInteractiveAsksBeforeReplacingUnmanagedTarget(t *testing.T) {
 		t.Fatalf("declined replacement changed skill: %q", data)
 	}
 
-	if _, err := catalog.SyncInteractive(func(string, string) (bool, error) { return true, nil }); err != nil {
+	if _, err := catalog.Sync(func(string, string) (bool, error) { return true, nil }); err != nil {
 		t.Fatal(err)
 	}
 	data, err = os.ReadFile(filepath.Join(catalog.Targets[0], "alpha", "SKILL.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(data) != "qbs copy\n" || !isManaged(filepath.Join(catalog.Targets[0], "alpha")) {
+	if string(data) != "qbs copy\n" || !marked(filepath.Join(catalog.Targets[0], "alpha"), managedMarker, managedValue) {
 		t.Fatalf("accepted replacement did not install managed skill: %q", data)
 	}
 }
 
-func TestImportInteractiveDoesNotPromptForNewTarget(t *testing.T) {
+func TestImportDoesNotPromptForNewTarget(t *testing.T) {
 	root := t.TempDir()
 	source := filepath.Join(root, "source")
 	writeSkill(t, source, "alpha", "new skill\n")
-	catalog := Catalog{
+	catalog := app.Catalog{
 		Root:    filepath.Join(root, "catalog"),
 		Targets: []string{filepath.Join(root, "target")},
+		Store:   Store{},
 	}
 
-	_, err := catalog.ImportInteractive(source, false, func(string, string) (bool, error) {
+	_, err := catalog.Import(source, false, func(string, string) (bool, error) {
 		t.Fatal("asked to replace a skill at an empty target")
 		return false, nil
 	})
@@ -182,33 +188,33 @@ func TestImportInteractiveDoesNotPromptForNewTarget(t *testing.T) {
 	assertFile(t, filepath.Join(catalog.Targets[0], "alpha", "SKILL.md"))
 }
 
-func TestDefaultCatalogUsesOverrides(t *testing.T) {
+func TestDirsUsesOverrides(t *testing.T) {
 	root := t.TempDir()
 	targetOne := filepath.Join(root, "one")
 	targetTwo := filepath.Join(root, "two")
 	t.Setenv("QBS_HOME", filepath.Join(root, "home"))
 	t.Setenv("QBS_SKILL_TARGETS", strings.Join([]string{targetOne, targetTwo}, string(os.PathListSeparator)))
 
-	catalog, err := DefaultCatalog()
+	catalog, targets, err := Dirs()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if catalog.Root != filepath.Join(root, "home", "skills") {
-		t.Fatalf("catalog root = %s", catalog.Root)
+	if catalog != filepath.Join(root, "home", "skills") {
+		t.Fatalf("catalog = %s", catalog)
 	}
-	if len(catalog.Targets) != 2 || catalog.Targets[0] != targetOne || catalog.Targets[1] != targetTwo {
-		t.Fatalf("catalog targets = %#v", catalog.Targets)
+	if len(targets) != 2 || targets[0] != targetOne || targets[1] != targetTwo {
+		t.Fatalf("targets = %#v", targets)
 	}
 }
 
-func TestDefaultCatalogUsesSharedAgentSkillsDirectory(t *testing.T) {
+func TestDirsUsesSharedAgentSkillsDirectory(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("QBS_HOME", "")
 	t.Setenv("QBS_SKILL_TARGETS", "")
 	chdirForTest(t, home)
 
-	catalog, err := DefaultCatalog()
+	_, targets, err := Dirs()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,17 +224,17 @@ func TestDefaultCatalogUsesSharedAgentSkillsDirectory(t *testing.T) {
 		filepath.Join(home, ".claude", "skills"),
 		filepath.Join(home, ".config", "opencode", "skills"),
 	}
-	if len(catalog.Targets) != len(want) {
-		t.Fatalf("skill targets = %#v, want %#v", catalog.Targets, want)
+	if len(targets) != len(want) {
+		t.Fatalf("skill targets = %#v, want %#v", targets, want)
 	}
 	for i := range want {
-		if catalog.Targets[i] != want[i] {
-			t.Fatalf("skill targets = %#v, want %#v", catalog.Targets, want)
+		if targets[i] != want[i] {
+			t.Fatalf("skill targets = %#v, want %#v", targets, want)
 		}
 	}
 }
 
-func TestDefaultCatalogExcludesProjectAgentSkillsDirectory(t *testing.T) {
+func TestDirsExcludesProjectAgentSkillsDirectory(t *testing.T) {
 	home := t.TempDir()
 	project := filepath.Join(home, "project")
 	if err := os.MkdirAll(filepath.Join(project, ".git"), 0o755); err != nil {
@@ -242,7 +248,7 @@ func TestDefaultCatalogExcludesProjectAgentSkillsDirectory(t *testing.T) {
 	t.Setenv("QBS_SKILL_TARGETS", "")
 	chdirForTest(t, filepath.Join(project, "nested"))
 
-	catalog, err := DefaultCatalog()
+	_, targets, err := Dirs()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,12 +257,12 @@ func TestDefaultCatalogExcludesProjectAgentSkillsDirectory(t *testing.T) {
 		filepath.Join(home, ".claude", "skills"),
 		filepath.Join(home, ".config", "opencode", "skills"),
 	}
-	if len(catalog.Targets) != len(want) {
-		t.Fatalf("skill targets = %#v, want %#v", catalog.Targets, want)
+	if len(targets) != len(want) {
+		t.Fatalf("skill targets = %#v, want %#v", targets, want)
 	}
 	for i := range want {
-		if catalog.Targets[i] != want[i] {
-			t.Fatalf("skill targets = %#v, want %#v", catalog.Targets, want)
+		if targets[i] != want[i] {
+			t.Fatalf("skill targets = %#v, want %#v", targets, want)
 		}
 	}
 }
@@ -298,7 +304,7 @@ func assertFile(t *testing.T, path string) {
 func TestInstallBuiltinsRetiresDroppedBuiltins(t *testing.T) {
 	root := t.TempDir()
 	target := filepath.Join(root, "claude")
-	catalog := Catalog{Root: filepath.Join(root, "catalog"), Targets: []string{target}}
+	catalog := app.Catalog{Root: filepath.Join(root, "catalog"), Targets: []string{target}, Store: Store{}}
 	shipped := fstest.MapFS{
 		"alpha/SKILL.md": {Data: []byte("alpha\n")},
 		"beta/SKILL.md":  {Data: []byte("beta\n")},
@@ -308,10 +314,10 @@ func TestInstallBuiltinsRetiresDroppedBuiltins(t *testing.T) {
 	}
 	source := filepath.Join(root, "source")
 	writeSkill(t, source, "user", "user\n")
-	if _, err := catalog.Import(source, false); err != nil {
+	if _, err := catalog.Import(source, false, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := catalog.Sync(); err != nil {
+	if _, err := catalog.Sync(nil); err != nil {
 		t.Fatal(err)
 	}
 

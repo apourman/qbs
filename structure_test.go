@@ -26,8 +26,7 @@ func TestPackageLayers(t *testing.T) {
 	outside := map[string][]string{
 		".":               {},
 		"internal/agents": {},
-		"internal/skills": {},
-		"internal/cli":    {".", "internal/adapters/in/backlogweb", "internal/adapters/out/backlogfiles", "internal/adapters/out/git", "internal/adapters/out/templates", "internal/agents", "internal/app/backlog", "internal/domain/backlog", "internal/skills"},
+		"internal/cli":    {".", "internal/adapters/in/backlogweb", "internal/adapters/out/backlogfiles", "internal/adapters/out/git", "internal/adapters/out/skillfiles", "internal/adapters/out/templates", "internal/agents", "internal/app/backlog", "internal/app/skills", "internal/domain/backlog"},
 	}
 
 	rel := func(path string) string {

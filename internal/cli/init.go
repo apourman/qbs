@@ -9,7 +9,6 @@ import (
 
 	"github.com/apourman/qbs/internal/adapters/out/git"
 	"github.com/apourman/qbs/internal/adapters/out/templates"
-	"github.com/apourman/qbs/internal/skills"
 )
 
 var projectSkillDirectories = []string{
@@ -140,7 +139,7 @@ func hasTriageSkill(root string) (bool, error) {
 		skillRoots = append(skillRoots, filepath.Join(root, base))
 	}
 
-	catalog, err := skills.DefaultCatalog()
+	catalog, err := skillCatalog()
 	if err != nil {
 		return false, fmt.Errorf("resolve global skill locations: %w", err)
 	}
