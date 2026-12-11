@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/apourman/qbs/internal/adapters/out/templates"
 	"github.com/apourman/qbs/internal/cli"
-	"github.com/apourman/qbs/internal/templates"
 )
 
 func TestSyncInstallsSkillsShippedWithThisRelease(t *testing.T) {

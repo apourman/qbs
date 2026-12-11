@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/apourman/qbs/internal/git"
+	"github.com/apourman/qbs/internal/adapters/out/git"
+	"github.com/apourman/qbs/internal/adapters/out/templates"
 	"github.com/apourman/qbs/internal/skills"
-	"github.com/apourman/qbs/internal/templates"
 )
 
 var projectSkillDirectories = []string{
