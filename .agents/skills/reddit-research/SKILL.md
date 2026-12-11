@@ -5,7 +5,7 @@ description: Research a topic from Reddit discussions, saving the best threads w
 
 # Reddit research
 
-`scripts/reddit.py` in this skill's directory searches the
+[`scripts/reddit.py`](scripts/reddit.py) in this skill's directory searches the
 [Arctic Shift](https://github.com/ArthurHeitmann/arctic_shift) Reddit archive
 and saves threads as Markdown. It needs only `python3`: no Reddit login, no
 packages. `--help` on each command lists its flags. The archive is free and
@@ -13,17 +13,21 @@ often busy: a search can take minutes, retries on its own, and prints any
 subreddit it could not fully read and how far back it got.
 
 1. **Topic.** Choose a lowercase kebab-case topic, reusing a directory under
-   `.research/` when one fits. Everything goes in the primary checkout, the
-   first path in `git worktree list`: threads in
+   `.research/` when one fits. Everything goes in the primary checkout
+   (`<primary>`): the path `git worktree list | head -1` starts with, or the
+   current directory outside a Git repository. Threads go in
    `<primary>/.research/<topic>/sources/` and the write-up in
-   `<primary>/.research/<topic>/reddit-<question-slug>.md`.
+   `<primary>/.research/<topic>/reddit-<question-slug>.md`. Done when the
+   topic is named and `<primary>` is an absolute path.
 2. **Subreddits.** List 3–6 subreddits where the topic is discussed: the
    topic's own communities plus the broader ones (for trading tools, also
    r/algotrading and r/quant). Done when every angle of the question has a
    home.
 3. **Search and save, one angle at a time.** For each angle, search with 1–3
-   keywords (every word must appear in the post), `--time` matching how recent
-   the user wants (default `year`) and `--sort top`. Pick the threads whose
+   keywords (every word must appear in the post), `--sort top`, and
+   `--time year` unless the user wants older or newer posts. Threads under
+   about 36 hours old score 0 or 1 (see below), so add a `--sort new` search
+   when the user wants the very latest. Pick the threads whose
    titles answer the angle and save them straight away, since `download`
    numbers refer to the latest search on this machine. Pass `--out` as an
    absolute path; `--top 20` keeps the 20 best top-level comments and their
