@@ -6,14 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apourman/qbs/internal/agents"
+	"github.com/apourman/qbs/internal/domain/agents"
 )
 
 func TestEndToEndTicketPlansCoverEveryPlanChoiceAndHarness(t *testing.T) {
-	catalog, err := agents.Canonical()
-	if err != nil {
-		t.Fatal(err)
-	}
+	catalog := testCatalog()
 
 	cases := []struct {
 		name           string
@@ -128,27 +125,21 @@ func TestEndToEndTicketPlansCoverEveryPlanChoiceAndHarness(t *testing.T) {
 }
 
 func TestEndToEndUnavailableTicketProfileFailsWithoutFallback(t *testing.T) {
-	catalog, err := agents.Canonical()
-	if err != nil {
-		t.Fatal(err)
-	}
+	catalog := testCatalog()
 	custom := map[string]agents.Assignment{
 		"01": {ModelProfile: "balanced", Reasoning: "medium"},
 		"02": {ModelProfile: "does-not-exist", Reasoning: "high"},
 		"03": {ModelProfile: "balanced", Reasoning: "medium"},
 		"04": {ModelProfile: "balanced", Reasoning: "medium"},
 	}
-	_, err = catalog.ResolveTicketPlan(e2eTickets(), agents.Codex, agents.Customize, custom)
+	_, err := catalog.ResolveTicketPlan(e2eTickets(), agents.Codex, agents.Customize, custom)
 	if err == nil || !strings.Contains(err.Error(), `profile "does-not-exist" for harness "codex": profile is unavailable`) {
 		t.Fatalf("unavailable ticket profile should stop preflight without fallback, error = %v", err)
 	}
 }
 
 func TestEndToEndDispatchGatesAndExactHandoffPreservation(t *testing.T) {
-	catalog, err := agents.Canonical()
-	if err != nil {
-		t.Fatal(err)
-	}
+	catalog := testCatalog()
 	plan, err := catalog.ResolveTicketPlanWithLimits(
 		e2eTickets(), agents.Codex, agents.Economy, nil, 2,
 		map[string]int{"mechanical": 1, "implementer": 1, "architect": 1},

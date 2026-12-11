@@ -1,14 +1,14 @@
-package agents_test
+package agentfiles_test
 
 import (
 	"strings"
 	"testing"
 
-	"github.com/apourman/qbs/internal/agents"
+	"github.com/apourman/qbs/internal/adapters/out/agentfiles"
 )
 
 func TestCanonicalCatalogParsesAndPreservesAllRoles(t *testing.T) {
-	catalog, err := agents.Canonical()
+	catalog, err := agentfiles.Canonical()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,10 +50,10 @@ agents:
     prompt: Read carefully.
 `
 	for name, input := range map[string]string{
-		"unknown field":    strings.Replace(valid, "    prompt:", "    surprise: true\n    prompt:", 1),
-		"unknown model":    strings.Replace(valid, "model: balanced", "model: missing", 1),
-		"write mismatch":   strings.Replace(valid, "tools: [read]", "tools: [read, write]", 1),
-		"empty tools":      strings.Replace(valid, "tools: [read]", "tools: []", 1),
+		"unknown field":     strings.Replace(valid, "    prompt:", "    surprise: true\n    prompt:", 1),
+		"unknown model":     strings.Replace(valid, "model: balanced", "model: missing", 1),
+		"write mismatch":    strings.Replace(valid, "tools: [read]", "tools: [read, write]", 1),
+		"empty tools":       strings.Replace(valid, "tools: [read]", "tools: []", 1),
 		"multiple document": valid + "---\nversion: 1\n",
 		"duplicate name": valid + `  - name: reader
     description: Also reads
@@ -66,7 +66,7 @@ agents:
 `,
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := agents.Parse([]byte(input)); err == nil {
+			if _, err := agentfiles.Parse([]byte(input)); err == nil {
 				t.Fatal("Parse succeeded")
 			}
 		})

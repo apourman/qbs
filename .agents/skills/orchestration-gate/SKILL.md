@@ -17,10 +17,11 @@ sub-agent is dispatched. Present one dispatch summary containing the following
 fields.
 
 This is an executable workflow requirement, not explanatory prose: resolve the
-declared roster through `internal/agents`, display every resolved assignment,
-and record the user's approval before dispatch. A summary that does not show a
-real role-to-model resolution, approved concurrency/budget constraints, and the
-approval interaction is an incomplete preflight and must not dispatch.
+declared roster through `internal/domain/agents`, display every resolved
+assignment, and record the user's approval before dispatch. A summary that does
+not show a real role-to-model resolution, approved concurrency/budget
+constraints, and the approval interaction is an incomplete preflight and must
+not dispatch.
 
 ### Request and confidence
 
