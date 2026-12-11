@@ -1,4 +1,4 @@
-package agents_test
+package agentfiles_test
 
 import (
 	"bytes"

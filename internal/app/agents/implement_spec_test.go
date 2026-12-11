@@ -4,16 +4,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apourman/qbs/internal/adapters/out/agentfiles"
 	app "github.com/apourman/qbs/internal/app/agents"
 	"github.com/apourman/qbs/internal/domain/agents"
 )
 
 func TestImplementSpecWorkflowUsesApprovalGateAndHandoff(t *testing.T) {
-	catalog, err := agentfiles.Canonical()
-	if err != nil {
-		t.Fatal(err)
-	}
+	catalog := testCatalog()
 	role := agents.Role{
 		Name: "implementer", Capability: "implementation", Isolation: "worktree",
 		Reasoning: "low", ConcurrencyLimit: 2,
@@ -72,4 +68,12 @@ func TestImplementSpecRejectsParallelTransitions(t *testing.T) {
 	if _, err := approval.AuthorizeTicketDispatch("01", agents.TicketDispatchState{}); err == nil || !strings.Contains(err.Error(), "unsupported transition policy") {
 		t.Fatalf("parallel transition policy was accepted: %v", err)
 	}
+}
+
+// testCatalog holds the model profiles the dispatch tests resolve against.
+func testCatalog() agents.Catalog {
+	return agents.Catalog{Models: map[string]agents.ModelProfile{
+		"balanced": {Codex: "gpt-5.6-luna", OpenCode: "openai/gpt-5.6-luna", Claude: "sonnet"},
+		"capable":  {Codex: "gpt-5.6-sol", OpenCode: "openai/gpt-5.6-sol", Claude: "opus"},
+	}}
 }
