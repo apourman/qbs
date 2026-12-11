@@ -36,6 +36,6 @@ The repository is one owned package: the Go module
 `internal/` predates the layers and is split by topic. The `outside` map in
 `structure_test.go` lists each of its packages with the module imports it had
 on adoption, so only new ones fail. Each move item deletes its own entries:
-`git` and `templates` move into `adapters/out/`; `backlog`, `skills` and
-`agents` split across the layers; `cli` moves into `adapters/in/` last, once
-its wiring moves into `cmd/qbs`.
+`git` and `templates` moved into `adapters/out/` (backlog 020); `backlog`,
+`skills` and `agents` split across the layers; `cli` moves into
+`adapters/in/` last, once its wiring moves into `cmd/qbs`.
