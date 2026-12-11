@@ -7,6 +7,7 @@ DIST_DIR ?= dist
 .PHONY: test build install update-local enable-local-updates release release-artifacts smoke-release check-release-version clean
 
 test:
+	sh tools/check-structure.sh
 	go test ./...
 	python3 .agents/skills/reddit-research/scripts/test_reddit.py
 
