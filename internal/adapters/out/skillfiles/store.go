@@ -73,13 +73,11 @@ func defaultTargets() ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolve user home: %w", err)
 	}
-	targets := []string{
+	return []string{
 		filepath.Join(home, ".agents", "skills"),
 		filepath.Join(home, ".claude", "skills"),
 		filepath.Join(home, ".config", "opencode", "skills"),
-	}
-
-	return uniquePaths(targets), nil
+	}, nil
 }
 
 func uniquePaths(paths []string) []string {
@@ -100,7 +98,7 @@ func uniquePaths(paths []string) []string {
 type Store struct{}
 
 // Find returns the directory holding the skills at source and their names.
-func (Store) Find(source string) (string, []string, error) {
+func (s Store) Find(source string) (string, []string, error) {
 	absolute, err := filepath.Abs(source)
 	if err != nil {
 		return "", nil, fmt.Errorf("resolve skill source: %w", err)
@@ -115,7 +113,7 @@ func (Store) Find(source string) (string, []string, error) {
 	dir, names := filepath.Dir(absolute), []string{filepath.Base(absolute)}
 	if _, err := os.Stat(filepath.Join(absolute, "SKILL.md")); err != nil {
 		dir = absolute
-		if names, err = (Store{}).List(dir); err != nil {
+		if names, err = s.List(dir); err != nil {
 			return "", nil, err
 		}
 		if len(names) == 0 {
