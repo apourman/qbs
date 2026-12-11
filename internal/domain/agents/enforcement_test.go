@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apourman/qbs/internal/agents"
+	"github.com/apourman/qbs/internal/domain/agents"
 )
 
 func TestAuthorizeTicketDispatchRequiresApprovedRowAndUsesExactAssignment(t *testing.T) {

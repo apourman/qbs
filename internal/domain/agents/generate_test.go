@@ -7,12 +7,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apourman/qbs/internal/agents"
+	"github.com/apourman/qbs/internal/adapters/out/agentfiles"
+	"github.com/apourman/qbs/internal/domain/agents"
 	"gopkg.in/yaml.v3"
 )
 
 func TestGenerateIsDeterministicAndSorted(t *testing.T) {
-	catalog, err := agents.Canonical()
+	catalog, err := agentfiles.Canonical()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +48,7 @@ func TestGenerateIsDeterministicAndSorted(t *testing.T) {
 }
 
 func TestGeneratedMarkdownFrontmatterIsValidYAML(t *testing.T) {
-	catalog, err := agents.Canonical()
+	catalog, err := agentfiles.Canonical()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +86,7 @@ func TestGeneratedMarkdownFrontmatterIsValidYAML(t *testing.T) {
 }
 
 func TestGeneratedCodexTOMLHasRequiredFields(t *testing.T) {
-	catalog, err := agents.Canonical()
+	catalog, err := agentfiles.Canonical()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +108,7 @@ func TestGeneratedCodexTOMLHasRequiredFields(t *testing.T) {
 }
 
 func TestRepresentativeNativeOutputs(t *testing.T) {
-	catalog, err := agents.Canonical()
+	catalog, err := agentfiles.Canonical()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +160,7 @@ func TestRepresentativeNativeOutputs(t *testing.T) {
 }
 
 func TestGenerateTranslatesSkillsForNativeFormats(t *testing.T) {
-	catalog, err := agents.Canonical()
+	catalog, err := agentfiles.Canonical()
 	if err != nil {
 		t.Fatal(err)
 	}

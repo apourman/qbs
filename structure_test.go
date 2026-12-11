@@ -24,9 +24,8 @@ func TestPackageLayers(t *testing.T) {
 	// "." is the root package, which embeds .agents/skills. The rest predate
 	// the layers; each project-structure move item deletes its entries.
 	outside := map[string][]string{
-		".":               {},
-		"internal/agents": {},
-		"internal/cli":    {".", "internal/adapters/in/backlogweb", "internal/adapters/out/backlogfiles", "internal/adapters/out/git", "internal/adapters/out/skillfiles", "internal/adapters/out/templates", "internal/agents", "internal/app/backlog", "internal/app/skills", "internal/domain/backlog"},
+		".":            {},
+		"internal/cli": {".", "internal/adapters/in/backlogweb", "internal/adapters/out/agentfiles", "internal/adapters/out/backlogfiles", "internal/adapters/out/git", "internal/adapters/out/skillfiles", "internal/adapters/out/templates", "internal/app/agents", "internal/app/backlog", "internal/app/skills", "internal/domain/backlog"},
 	}
 
 	rel := func(path string) string {

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apourman/qbs/internal/agents"
+	"github.com/apourman/qbs/internal/domain/agents"
 )
 
 func TestImplementationContextPreservesApprovedPlanForHandoffs(t *testing.T) {
@@ -59,9 +59,9 @@ func TestImplementationContextRecordsRenewedApprovalAndFinalHandoff(t *testing.T
 		RequirementCoverage: []agents.RequirementResult{{
 			Requirement: "preserve handoff plan",
 			Status:      "complete",
-			Evidence:    "internal/agents/handoff.go",
+			Evidence:    "internal/domain/agents/handoff.go",
 		}},
-		VerifiedChecks:      []agents.Evidence{{Statement: "focused tests passed", Pointer: "go test ./internal/agents"}},
+		VerifiedChecks:      []agents.Evidence{{Statement: "focused tests passed", Pointer: "go test ./internal/domain/agents"}},
 		InferredConclusions: []agents.Evidence{{Statement: "reviewer can enforce current plan", Pointer: "handoff context"}},
 		RemainingGates:      []string{"review approval"},
 		Risks:               []string{"runtime adapter is outside this package"},

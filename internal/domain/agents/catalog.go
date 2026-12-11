@@ -1,25 +1,20 @@
+// Package agents holds the rules for qbs's built-in agents: the
+// harness-neutral catalog, how each agent renders for a harness, and the
+// ticket dispatch plan, its approval gate and its handoffs.
 package agents
 
 import (
-	"bytes"
-	"embed"
 	"errors"
 	"fmt"
-	"io"
 	"regexp"
 	"sort"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
+// schemaVersion is the catalog version this build reads.
 const schemaVersion = 1
 
-var (
-	//go:embed definitions.yaml
-	canonicalFiles embed.FS
-	namePattern    = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
-)
+var namePattern = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 
 // Catalog is the harness-neutral source model for QBS agents.
 type Catalog struct {
@@ -46,36 +41,6 @@ type Agent struct {
 	Skills      []string `yaml:"skills,omitempty"`
 	Isolation   string   `yaml:"isolation"`
 	Prompt      string   `yaml:"prompt"`
-}
-
-// Canonical loads the embedded, tracked agent catalog.
-func Canonical() (Catalog, error) {
-	data, err := canonicalFiles.ReadFile("definitions.yaml")
-	if err != nil {
-		return Catalog{}, fmt.Errorf("read canonical agent definitions: %w", err)
-	}
-	return Parse(data)
-}
-
-// Parse strictly decodes and validates an agent catalog.
-func Parse(data []byte) (Catalog, error) {
-	decoder := yaml.NewDecoder(bytes.NewReader(data))
-	decoder.KnownFields(true)
-	var catalog Catalog
-	if err := decoder.Decode(&catalog); err != nil {
-		return Catalog{}, fmt.Errorf("parse agent definitions: %w", err)
-	}
-	var extra any
-	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
-		if err == nil {
-			return Catalog{}, errors.New("parse agent definitions: multiple YAML documents are not allowed")
-		}
-		return Catalog{}, fmt.Errorf("parse agent definitions: %w", err)
-	}
-	if err := catalog.Validate(); err != nil {
-		return Catalog{}, err
-	}
-	return catalog, nil
 }
 
 // Validate enforces the portable schema before any harness files are written.

@@ -6,11 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apourman/qbs/internal/agents"
+	"github.com/apourman/qbs/internal/adapters/out/agentfiles"
+	"github.com/apourman/qbs/internal/domain/agents"
 )
 
 func TestEndToEndTicketPlansCoverEveryPlanChoiceAndHarness(t *testing.T) {
-	catalog, err := agents.Canonical()
+	catalog, err := agentfiles.Canonical()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +129,7 @@ func TestEndToEndTicketPlansCoverEveryPlanChoiceAndHarness(t *testing.T) {
 }
 
 func TestEndToEndUnavailableTicketProfileFailsWithoutFallback(t *testing.T) {
-	catalog, err := agents.Canonical()
+	catalog, err := agentfiles.Canonical()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +146,7 @@ func TestEndToEndUnavailableTicketProfileFailsWithoutFallback(t *testing.T) {
 }
 
 func TestEndToEndDispatchGatesAndExactHandoffPreservation(t *testing.T) {
-	catalog, err := agents.Canonical()
+	catalog, err := agentfiles.Canonical()
 	if err != nil {
 		t.Fatal(err)
 	}

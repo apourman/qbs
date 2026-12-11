@@ -6,8 +6,9 @@ import (
 	"strings"
 
 	"github.com/apourman/qbs"
+	"github.com/apourman/qbs/internal/adapters/out/agentfiles"
 	"github.com/apourman/qbs/internal/adapters/out/skillfiles"
-	"github.com/apourman/qbs/internal/agents"
+	"github.com/apourman/qbs/internal/app/agents"
 	"github.com/apourman/qbs/internal/app/skills"
 )
 
@@ -25,7 +26,7 @@ func syncAll(input io.Reader, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	agentCount, err := agents.SyncGlobal()
+	agentCount, err := syncAgents()
 	if err != nil {
 		return err
 	}
@@ -38,6 +39,18 @@ func syncAll(input io.Reader, stdout io.Writer) error {
 	}
 	_, err = fmt.Fprintf(stdout, "Synchronized shared instructions: %s\n", strings.Join(instructions, ", "))
 	return err
+}
+
+func syncAgents() (int, error) {
+	catalog, err := agentfiles.Canonical()
+	if err != nil {
+		return 0, err
+	}
+	targets, err := agentfiles.Dirs()
+	if err != nil {
+		return 0, err
+	}
+	return agents.Sync(catalog, targets, agentfiles.Store{})
 }
 
 func importSkills(source string, force bool, input io.Reader, stdout io.Writer) error {

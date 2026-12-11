@@ -4,11 +4,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apourman/qbs/internal/agents"
+	"github.com/apourman/qbs/internal/adapters/out/agentfiles"
+	app "github.com/apourman/qbs/internal/app/agents"
+	"github.com/apourman/qbs/internal/domain/agents"
 )
 
 func TestImplementSpecWorkflowUsesApprovalGateAndHandoff(t *testing.T) {
-	catalog, err := agents.Canonical()
+	catalog, err := agentfiles.Canonical()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -19,7 +21,7 @@ func TestImplementSpecWorkflowUsesApprovalGateAndHandoff(t *testing.T) {
 		ReservedBudget: agents.ReservedBudget{Fixes: agents.TokenRange{Min: 50, Max: 80}},
 		AccountQuota:   agents.CostStatus{Status: "advisory"}, MonetaryCost: agents.CostStatus{Status: "unavailable"},
 	}
-	preflight, err := agents.PrepareImplementSpec(agents.ImplementSpecInput{
+	preflight, err := app.PrepareImplementSpec(app.ImplementSpecInput{
 		Catalog: catalog, Harness: agents.Codex, Plan: agents.Economy,
 		Tickets:       []agents.Ticket{{ID: "01", Scope: "implementation", Role: role, Risk: "high", ConcurrencyClass: "implementation"}},
 		ClassLimits:   map[string]int{"implementation": 1},
@@ -39,7 +41,7 @@ func TestImplementSpecWorkflowUsesApprovalGateAndHandoff(t *testing.T) {
 		t.Fatalf("approval table omitted resolved exception or effective limits:\n%s", preflight.Table)
 	}
 
-	context, err := agents.ApproveImplementSpec(preflight, "preflight-approved")
+	context, err := app.ApproveImplementSpec(preflight, "preflight-approved")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,10 +50,10 @@ func TestImplementSpecWorkflowUsesApprovalGateAndHandoff(t *testing.T) {
 		Reasoning: "medium", TokenBudget: agents.TokenRange{Min: 200, Max: 400},
 		ConcurrencyClass: "implementation", Isolation: "worktree",
 	}
-	if _, err := agents.AuthorizeImplementSpecDispatch(context, request, agents.TicketDispatchState{}); err != nil {
+	if _, err := app.AuthorizeImplementSpecDispatch(context, request, agents.TicketDispatchState{}); err != nil {
 		t.Fatalf("workflow dispatch seam rejected approved request: %v", err)
 	}
-	handoff, err := agents.FormatImplementSpecHandoff(context, "spec.md", "codex/spec", "abc123", nil, nil, nil, nil, nil, nil)
+	handoff, err := app.FormatImplementSpecHandoff(context, "spec.md", "codex/spec", "abc123", nil, nil, nil, nil, nil, nil)
 	if err != nil || !strings.Contains(handoff, "gpt-5.6-luna") {
 		t.Fatalf("workflow handoff did not preserve approved plan: %v\n%s", err, handoff)
 	}
