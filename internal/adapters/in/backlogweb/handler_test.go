@@ -1,4 +1,4 @@
-package backlog
+package backlogweb_test
 
 import (
 	"encoding/json"
@@ -8,26 +8,43 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
+
+	"github.com/apourman/qbs/internal/adapters/in/backlogweb"
+	"github.com/apourman/qbs/internal/adapters/out/backlogfiles"
+	app "github.com/apourman/qbs/internal/app/backlog"
+	"github.com/apourman/qbs/internal/domain/backlog"
 )
 
-func do(t *testing.T, h http.Handler, method, path, body string) (int, Item) {
+// serve wires the handler to item files in root/.backlog/items and specs in
+// root/.specs, as qbs backlog does, and returns it with the items directory.
+func serve(t *testing.T, root string) (http.Handler, string) {
+	t.Helper()
+	dir := filepath.Join(root, ".backlog", "items")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	items := app.Service{Store: backlogfiles.Store{Dir: dir}}
+	return backlogweb.Handler(filepath.Base(root), items, os.DirFS(filepath.Join(dir, "assets")), os.DirFS(filepath.Join(root, ".specs"))), dir
+}
+
+func do(t *testing.T, h http.Handler, method, path, body string) (int, backlog.Item) {
 	t.Helper()
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(method, "http://localhost:4317"+path, strings.NewReader(body))
 	req.Header.Set("content-type", "application/json")
 	h.ServeHTTP(rec, req)
-	var item Item
+	var item backlog.Item
 	_ = json.Unmarshal(rec.Body.Bytes(), &item)
 	return rec.Code, item
 }
 
 func TestCreateAndUpdateKeepItemFilesCompatible(t *testing.T) {
-	dir := t.TempDir()
+	h, dir := serve(t, t.TempDir())
 	existing := "---\ntitle: Old\nkind: bug\narea: chat\nstatus: open\nsource: play-test\ncreated: 2026-10-21\nticket: .specs/chat/tickets/01-links.md\n---\n\nNotes.\n"
 	if err := os.WriteFile(filepath.Join(dir, "012-old.md"), []byte(existing), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	h := Handler(dir)
 
 	code, item := do(t, h, "POST", "/api/items", `{"title":"Chat fades: instantly!","kind":"polish","body":"Like retail."}`)
 	if code != http.StatusCreated || item["id"] != "013-chat-fades-instantly" || item["status"] != "open" {
@@ -66,14 +83,14 @@ func TestCreateAndUpdateKeepItemFilesCompatible(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "http://localhost/api/items", nil))
-	var items []Item
+	var items []backlog.Item
 	if err := json.Unmarshal(rec.Body.Bytes(), &items); err != nil || len(items) != 2 {
 		t.Fatalf("GET = %s (%v)", rec.Body, err)
 	}
 }
 
 func TestServesPageAtViewRoutes(t *testing.T) {
-	h := Handler(t.TempDir())
+	h, _ := serve(t, t.TempDir())
 	for _, path := range []string{"/", "/new", "/new/", "/items/012-old", "/items/012-old/", "/items/012-old/edit", "/items/012-old/edit/", "/items/012-old?kind=bug"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("GET", "http://localhost"+path, nil))
@@ -84,7 +101,7 @@ func TestServesPageAtViewRoutes(t *testing.T) {
 }
 
 func TestPageNamesTheProject(t *testing.T) {
-	h := Handler(filepath.Join(t.TempDir(), "my<app>", ".backlog", "items"))
+	h := backlogweb.Handler("my<app>", app.Service{}, fstest.MapFS{}, fstest.MapFS{})
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "http://localhost/", nil))
 	body := rec.Body.String()
@@ -94,14 +111,13 @@ func TestPageNamesTheProject(t *testing.T) {
 }
 
 func TestServesEmbeddedImages(t *testing.T) {
-	dir := t.TempDir()
+	h, dir := serve(t, t.TempDir())
 	if err := os.MkdirAll(filepath.Join(dir, "assets"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "assets", "012-1.png"), []byte("png"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	h := Handler(dir)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "http://localhost/assets/012-1.png", nil))
 	if rec.Code != http.StatusOK || rec.Body.String() != "png" {
@@ -109,38 +125,10 @@ func TestServesEmbeddedImages(t *testing.T) {
 	}
 }
 
-func TestConcurrentCreatesGetDistinctNumbers(t *testing.T) {
-	dir := t.TempDir()
-	const n = 20
-	ids := make(chan string, n)
-	errs := make(chan error, n)
-	for i := 0; i < n; i++ {
-		go func() {
-			item, err := Create(dir, Item{"title": "Same title"})
-			ids <- item["id"]
-			errs <- err
-		}()
-	}
-	seen := map[string]bool{}
-	for i := 0; i < n; i++ {
-		if err := <-errs; err != nil {
-			t.Fatal(err)
-		}
-		num, _, _ := strings.Cut(<-ids, "-")
-		if seen[num] {
-			t.Fatalf("number %s used twice", num)
-		}
-		seen[num] = true
-	}
-	if matches, _ := filepath.Glob(filepath.Join(dir, ".*")); len(matches) != 0 {
-		t.Errorf("claims left behind: %v", matches)
-	}
-}
-
 func TestListsAndServesAreaSpecs(t *testing.T) {
 	root := t.TempDir()
-	dir := filepath.Join(root, ".backlog", "items")
-	for _, p := range []string{dir, filepath.Join(root, ".specs", "chat"), filepath.Join(root, ".specs", "notes")} {
+	h, _ := serve(t, root)
+	for _, p := range []string{filepath.Join(root, ".specs", "chat"), filepath.Join(root, ".specs", "notes")} {
 		if err := os.MkdirAll(p, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -148,7 +136,6 @@ func TestListsAndServesAreaSpecs(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, ".specs", "chat", "spec.md"), []byte("# Chat"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	h := Handler(dir)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "http://localhost/api/specs", nil))
 	if got := strings.TrimSpace(rec.Body.String()); got != `["chat"]` {
@@ -162,12 +149,11 @@ func TestListsAndServesAreaSpecs(t *testing.T) {
 }
 
 func TestEmptyOptionalFieldsAreNotWritten(t *testing.T) {
-	dir := t.TempDir()
-	item, err := Create(dir, Item{"title": "A", "blocked-by": ""})
-	if err != nil {
-		t.Fatal(err)
+	h, dir := serve(t, t.TempDir())
+	code, item := do(t, h, "POST", "/api/items", `{"title":"A","blocked-by":""}`)
+	if code != http.StatusCreated {
+		t.Fatalf("POST = %d", code)
 	}
-	h := Handler(dir)
 	if code, _ := do(t, h, "PUT", "/api/items/"+item["id"], `{"blocked-by":"001, 002"}`); code != http.StatusOK {
 		t.Fatalf("PUT = %d", code)
 	}
@@ -183,15 +169,17 @@ func TestEmptyOptionalFieldsAreNotWritten(t *testing.T) {
 
 func TestServesOnlySpecFiles(t *testing.T) {
 	root := t.TempDir()
-	dir := filepath.Join(root, ".backlog", "items")
+	h, _ := serve(t, root)
 	if err := os.MkdirAll(filepath.Join(root, ".specs", "chat"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(root, ".specs", "chat", "notes.md"), []byte("private"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	h := Handler(dir)
-	for _, path := range []string{"/specs/chat/notes.md", "/specs/", "/specs/chat/"} {
+	if err := os.WriteFile(filepath.Join(root, "spec.md"), []byte("private"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/specs/chat/notes.md", "/specs/", "/specs/chat/", "/specs/%2E%2E/spec.md"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("GET", "http://localhost"+path, nil))
 		if rec.Code == http.StatusOK {
@@ -201,7 +189,7 @@ func TestServesOnlySpecFiles(t *testing.T) {
 }
 
 func TestRefusesRequestsOtherSitesCouldSend(t *testing.T) {
-	h := Handler(t.TempDir())
+	h, _ := serve(t, t.TempDir())
 	for _, tc := range []struct {
 		name, method, url, contentType string
 		want                           int
