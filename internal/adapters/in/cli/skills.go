@@ -5,32 +5,29 @@ import (
 	"io"
 	"strings"
 
-	"github.com/apourman/qbs"
-	"github.com/apourman/qbs/internal/adapters/out/agentfiles"
-	"github.com/apourman/qbs/internal/adapters/out/skillfiles"
-	"github.com/apourman/qbs/internal/app/agents"
-	"github.com/apourman/qbs/internal/app/skills"
+	appagents "github.com/apourman/qbs/internal/app/agents"
+	appskills "github.com/apourman/qbs/internal/app/skills"
 )
 
-func skillCatalog() (skills.Catalog, error) {
-	root, targets, err := skillfiles.Dirs()
-	return skills.Catalog{Root: root, Targets: targets, Store: skillfiles.Store{}}, err
+func (c Commands) skillCatalog() (appskills.Catalog, error) {
+	root, targets, err := c.SkillDirs()
+	return appskills.Catalog{Root: root, Targets: targets, Store: c.SkillStore}, err
 }
 
-func syncAll(input io.Reader, stdout io.Writer) error {
-	catalog, err := skillCatalog()
+func (c Commands) syncAll(input io.Reader, stdout io.Writer) error {
+	catalog, err := c.skillCatalog()
 	if err != nil {
 		return err
 	}
-	skillCopies, skippedCopies, err := syncSkillCopies(catalog, input, stdout)
+	skillCopies, skippedCopies, err := c.syncSkillCopies(catalog, input, stdout)
 	if err != nil {
 		return err
 	}
-	agentCount, err := syncAgents()
+	agentCount, err := c.syncAgents()
 	if err != nil {
 		return err
 	}
-	instructions, err := syncGlobalInstructions()
+	instructions, err := c.syncGlobalInstructions()
 	if err != nil {
 		return err
 	}
@@ -41,20 +38,20 @@ func syncAll(input io.Reader, stdout io.Writer) error {
 	return err
 }
 
-func syncAgents() (int, error) {
-	catalog, err := agentfiles.Canonical()
+func (c Commands) syncAgents() (int, error) {
+	catalog, err := c.AgentCatalog()
 	if err != nil {
 		return 0, err
 	}
-	targets, err := agentfiles.Dirs()
+	targets, err := c.AgentDirs()
 	if err != nil {
 		return 0, err
 	}
-	return agents.Sync(catalog, targets, agentfiles.Store{})
+	return appagents.Sync(catalog, targets, c.AgentStore)
 }
 
-func importSkills(source string, force bool, input io.Reader, stdout io.Writer) error {
-	catalog, err := skillCatalog()
+func (c Commands) importSkills(source string, force bool, input io.Reader, stdout io.Writer) error {
+	catalog, err := c.skillCatalog()
 	if err != nil {
 		return err
 	}
@@ -66,8 +63,8 @@ func importSkills(source string, force bool, input io.Reader, stdout io.Writer) 
 	return err
 }
 
-func listSkills(stdout io.Writer) error {
-	catalog, err := skillCatalog()
+func (c Commands) listSkills(stdout io.Writer) error {
+	catalog, err := c.skillCatalog()
 	if err != nil {
 		return err
 	}
@@ -97,12 +94,12 @@ func listSkills(stdout io.Writer) error {
 	return nil
 }
 
-func syncSkills(input io.Reader, stdout io.Writer) error {
-	catalog, err := skillCatalog()
+func (c Commands) syncSkills(input io.Reader, stdout io.Writer) error {
+	catalog, err := c.skillCatalog()
 	if err != nil {
 		return err
 	}
-	copies, skipped, err := syncSkillCopies(catalog, input, stdout)
+	copies, skipped, err := c.syncSkillCopies(catalog, input, stdout)
 	if err != nil {
 		return err
 	}
@@ -110,8 +107,8 @@ func syncSkills(input io.Reader, stdout io.Writer) error {
 	return err
 }
 
-func syncSkillCopies(catalog skills.Catalog, input io.Reader, stdout io.Writer) (int, int, error) {
-	if _, err := catalog.InstallBuiltins(qbs.BuiltinSkills()); err != nil {
+func (c Commands) syncSkillCopies(catalog appskills.Catalog, input io.Reader, stdout io.Writer) (int, int, error) {
+	if _, err := catalog.InstallBuiltins(c.BuiltinSkills); err != nil {
 		return 0, 0, err
 	}
 	skipped := 0
@@ -129,7 +126,7 @@ func syncSkillCopies(catalog skills.Catalog, input io.Reader, stdout io.Writer) 
 	return len(names)*len(catalog.Targets) - skipped, skipped, nil
 }
 
-func replacementPrompt(input io.Reader, output io.Writer) skills.ConfirmReplacement {
+func replacementPrompt(input io.Reader, output io.Writer) appskills.ConfirmReplacement {
 	return func(name, target string) (bool, error) {
 		if _, err := fmt.Fprintf(output, "Skill %q already exists in %s. Replace it? [y/N] ", name, target); err != nil {
 			return false, err
@@ -145,8 +142,8 @@ func replacementPrompt(input io.Reader, output io.Writer) skills.ConfirmReplacem
 	}
 }
 
-func removeSkill(name string, stdout io.Writer) error {
-	catalog, err := skillCatalog()
+func (c Commands) removeSkill(name string, stdout io.Writer) error {
+	catalog, err := c.skillCatalog()
 	if err != nil {
 		return err
 	}

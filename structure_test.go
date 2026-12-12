@@ -8,8 +8,8 @@ import (
 )
 
 // TestPackageLayers guards docs/adr/0001-project-structure.md: layers point
-// inward, domain uses the standard library only, and packages outside the
-// layers keep the module imports they had on adoption.
+// inward, domain uses the standard library only, and the root package, the
+// one package outside the layers, imports no other module package.
 func TestPackageLayers(t *testing.T) {
 	const module = "github.com/apourman/qbs"
 
@@ -21,11 +21,9 @@ func TestPackageLayers(t *testing.T) {
 		"internal/adapters/out": {"internal/domain", "internal/app", "internal/adapters/out"},
 	}
 	// Packages outside the layers and the module packages each may import.
-	// "." is the root package, which embeds .agents/skills. The rest predate
-	// the layers; each project-structure move item deletes its entries.
+	// "." is the root package, which embeds .agents/skills.
 	outside := map[string][]string{
-		".":            {},
-		"internal/cli": {".", "internal/adapters/in/backlogweb", "internal/adapters/out/agentfiles", "internal/adapters/out/backlogfiles", "internal/adapters/out/git", "internal/adapters/out/skillfiles", "internal/adapters/out/templates", "internal/app/agents", "internal/app/backlog", "internal/app/skills", "internal/domain/backlog"},
+		".": {},
 	}
 
 	rel := func(path string) string {

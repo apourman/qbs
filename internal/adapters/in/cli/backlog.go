@@ -10,17 +10,15 @@ import (
 	"strconv"
 
 	"github.com/apourman/qbs/internal/adapters/in/backlogweb"
-	"github.com/apourman/qbs/internal/adapters/out/backlogfiles"
-	"github.com/apourman/qbs/internal/adapters/out/git"
-	app "github.com/apourman/qbs/internal/app/backlog"
+	appbacklog "github.com/apourman/qbs/internal/app/backlog"
 	"github.com/apourman/qbs/internal/domain/backlog"
 )
 
 const defaultBacklogPort = 4317
 
 // serveBacklog serves the primary checkout's .backlog.
-func serveBacklog(dir string, port int, stdout io.Writer) error {
-	root, items, err := backlogDirs(dir)
+func (c Commands) serveBacklog(dir string, port int, stdout io.Writer) error {
+	root, items, err := c.backlogDirs(dir)
 	if err != nil {
 		return err
 	}
@@ -31,7 +29,7 @@ func serveBacklog(dir string, port int, stdout io.Writer) error {
 	if _, err := fmt.Fprintf(stdout, "Backlog: http://localhost:%d (%s)\n", port, items); err != nil {
 		return err
 	}
-	service := app.Service{Store: backlogfiles.Store{Dir: items}}
+	service := appbacklog.Service{Store: c.Backlog(items)}
 	assets := os.DirFS(filepath.Join(items, "assets"))
 	specs := os.DirFS(filepath.Join(root, ".specs"))
 	return http.Serve(listener, backlogweb.Handler(filepath.Base(root), service, assets, specs))
@@ -39,12 +37,12 @@ func serveBacklog(dir string, port int, stdout io.Writer) error {
 
 // newBacklogItem creates an item stub with the next free number and prints
 // its path, so agents claim numbers without racing each other.
-func newBacklogItem(dir, title string, stdout io.Writer) error {
-	_, items, err := backlogDirs(dir)
+func (c Commands) newBacklogItem(dir, title string, stdout io.Writer) error {
+	_, items, err := c.backlogDirs(dir)
 	if err != nil {
 		return err
 	}
-	item, err := app.Service{Store: backlogfiles.Store{Dir: items}}.Create(backlog.Item{"title": title})
+	item, err := appbacklog.Service{Store: c.Backlog(items)}.Create(backlog.Item{"title": title})
 	if err != nil {
 		return err
 	}
@@ -54,8 +52,8 @@ func newBacklogItem(dir, title string, stdout io.Writer) error {
 
 // backlogDirs returns the primary checkout's root and its .backlog/items, so
 // linked worktrees share one backlog with it.
-func backlogDirs(dir string) (root, items string, err error) {
-	repo, err := git.Detect(dir)
+func (c Commands) backlogDirs(dir string) (root, items string, err error) {
+	repo, err := c.Repository(dir)
 	if err != nil {
 		return "", "", err
 	}

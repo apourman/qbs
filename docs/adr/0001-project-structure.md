@@ -11,8 +11,8 @@ The repository is one owned package: the Go module
 
 | Directory | Kind or role |
 | --- | --- |
-| `cmd/` | Composition root: `cmd/qbs/main.go` |
-| `internal/` | The package's code, to be layered as `domain/`, `app/`, `adapters/in/`, `adapters/out/` |
+| `cmd/` | Composition root: `cmd/qbs/main.go` wires the outbound adapters into the CLI |
+| `internal/` | The package's code, layered as `domain/`, `app/`, `adapters/in/`, `adapters/out/` |
 | `docs/` | Reserved: repo-wide docs and these ADRs |
 | `tools/` | Reserved: `tools/check-structure.sh` |
 | `scripts/` | Serves as `tools/`: release and local-update scripts, to merge into `tools/` |
@@ -30,16 +30,3 @@ The repository is one owned package: the Go module
 - **The layer guard is a Go test**, `structure_test.go`, not `go-arch-lint`
   or depguard: it needs only the standard library and runs in
   `go test ./...`, so no new tool joins `make test`.
-
-## Exceptions
-
-`internal/` predates the layers and is split by topic. The `outside` map in
-`structure_test.go` lists each of its packages with the module imports it had
-on adoption, so only new ones fail. Each move item deletes its own entries:
-`git` and `templates` moved into `adapters/out/` (backlog 020); `backlog`
-split into `domain/backlog`, `app/backlog`, `adapters/in/backlogweb` and
-`adapters/out/backlogfiles` (backlog 021); `skills` split into
-`domain/skills`, `app/skills` and `adapters/out/skillfiles` (backlog 022);
-`agents` split into `domain/agents`, `app/agents` and
-`adapters/out/agentfiles` (backlog 023); `cli` moves into `adapters/in/`
-last, once its wiring moves into `cmd/qbs`.

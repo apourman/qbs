@@ -6,9 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-
-	"github.com/apourman/qbs/internal/adapters/out/git"
-	"github.com/apourman/qbs/internal/adapters/out/templates"
 )
 
 var projectSkillDirectories = []string{
@@ -49,37 +46,33 @@ var provisionedPathspecs = []string{
 	"docs/agents",
 }
 
-func initializeRepository(dir string, stdout, stderr io.Writer) error {
-	return provisionRepositoryWithLabel(dir, "Initialized", stdout, stderr)
-}
-
-func provisionRepositoryWithLabel(dir, label string, stdout, stderr io.Writer) error {
-	repo, err := git.Detect(dir)
+func (c Commands) initializeRepository(dir string, stdout, stderr io.Writer) error {
+	repo, err := c.Repository(dir)
 	if err != nil {
 		return err
 	}
-	if err := prepareProvisioning(repo, repo.Root); err != nil {
+	if err := c.prepareProvisioning(repo); err != nil {
 		return fmt.Errorf("cannot provision local AI workspace: %w", err)
 	}
-	if err := removeLegacyInstructions(repo, stderr); err != nil {
+	if err := c.removeLegacyInstructions(repo, stderr); err != nil {
 		return fmt.Errorf("remove per-repository QBS instructions: %w", err)
 	}
-	if err := provisionWorkspace(repo.Root, stderr); err != nil {
+	if err := c.provisionWorkspace(repo.Root, stderr); err != nil {
 		return fmt.Errorf("initialize local AI workspace after Git excludes were configured: %w; existing exclude changes and any files already provisioned remain", err)
 	}
-	_, err = fmt.Fprintf(stdout, "%s Git worktree: %s\n", label, repo.Root)
+	_, err = fmt.Fprintf(stdout, "Initialized Git worktree: %s\n", repo.Root)
 	return err
 }
 
-func prepareProvisioning(repo git.Repository, target string) error {
-	tracked, err := git.TrackedPaths(repo.Root, provisionedPathspecs...)
+func (c Commands) prepareProvisioning(repo Repository) error {
+	tracked, err := c.Tracked(repo.Root, provisionedPathspecs...)
 	if err != nil {
 		return fmt.Errorf("inspect tracked local AI paths: %w", err)
 	}
 	if len(tracked) > 0 {
 		return fmt.Errorf("local AI files must be untracked, but Git already tracks: %s", strings.Join(tracked, ", "))
 	}
-	if err := validateProvisioningTargets(target); err != nil {
+	if err := validateProvisioningTargets(repo.Root); err != nil {
 		return err
 	}
 	if err := updateExcludeFile(filepath.Join(repo.CommonDir, "info", "exclude")); err != nil {
@@ -88,8 +81,8 @@ func prepareProvisioning(repo git.Repository, target string) error {
 	return nil
 }
 
-func provisionWorkspace(root string, stderr io.Writer) error {
-	if err := provisionEngineeringConfig(root, stderr); err != nil {
+func (c Commands) provisionWorkspace(root string, stderr io.Writer) error {
+	if err := c.provisionEngineeringConfig(root, stderr); err != nil {
 		return err
 	}
 	for _, name := range contextDirectories {
@@ -100,9 +93,9 @@ func provisionWorkspace(root string, stderr io.Writer) error {
 	return nil
 }
 
-func provisionEngineeringConfig(root string, stderr io.Writer) error {
+func (c Commands) provisionEngineeringConfig(root string, stderr io.Writer) error {
 	for _, name := range []string{"backlog.md", "domain.md", "issue-tracker.md"} {
-		data, err := engineeringTemplate(name)
+		data, err := c.engineeringTemplate(name)
 		if err != nil {
 			return err
 		}
@@ -110,12 +103,12 @@ func provisionEngineeringConfig(root string, stderr io.Writer) error {
 			return fmt.Errorf("provision docs/agents/%s: %w", name, err)
 		}
 	}
-	hasTriage, err := hasTriageSkill(root)
+	hasTriage, err := c.hasTriageSkill(root)
 	if err != nil {
 		return err
 	}
 	if hasTriage {
-		data, err := templates.Read("docs/agents/triage.md")
+		data, err := c.Template("docs/agents/triage.md")
 		if err != nil {
 			return err
 		}
@@ -126,20 +119,20 @@ func provisionEngineeringConfig(root string, stderr io.Writer) error {
 	return nil
 }
 
-func engineeringTemplate(name string) ([]byte, error) {
+func (c Commands) engineeringTemplate(name string) ([]byte, error) {
 	if name == "issue-tracker.md" {
 		name = "issue-tracker-local.md"
 	}
-	return templates.Read("docs/agents/" + name)
+	return c.Template("docs/agents/" + name)
 }
 
-func hasTriageSkill(root string) (bool, error) {
+func (c Commands) hasTriageSkill(root string) (bool, error) {
 	var skillRoots []string
 	for _, base := range projectSkillDirectories {
 		skillRoots = append(skillRoots, filepath.Join(root, base))
 	}
 
-	catalog, err := skillCatalog()
+	catalog, err := c.skillCatalog()
 	if err != nil {
 		return false, fmt.Errorf("resolve global skill locations: %w", err)
 	}

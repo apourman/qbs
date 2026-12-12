@@ -1,4 +1,4 @@
-package cli_test
+package main
 
 import (
 	"bytes"
@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/apourman/qbs/internal/adapters/out/templates"
-	"github.com/apourman/qbs/internal/cli"
 )
 
 func TestSyncInstallsSkillsShippedWithThisRelease(t *testing.T) {
@@ -33,7 +32,7 @@ func TestSyncInstallsSkillsShippedWithThisRelease(t *testing.T) {
 	t.Setenv("QBS_SKILL_TARGETS", codexSkills+string(os.PathListSeparator)+claudeSkills)
 
 	var stdout, stderr bytes.Buffer
-	if err := cli.Run([]string{"sync"}, &stdout, &stderr); err != nil {
+	if err := run([]string{"sync"}, &stdout, &stderr); err != nil {
 		t.Fatalf("initial qbs sync failed: %v\nstderr: %s", err, stderr.String())
 	}
 
@@ -54,7 +53,7 @@ func TestSyncInstallsSkillsShippedWithThisRelease(t *testing.T) {
 
 	stdout.Reset()
 	stderr.Reset()
-	if err := cli.Run([]string{"sync"}, &stdout, &stderr); err != nil {
+	if err := run([]string{"sync"}, &stdout, &stderr); err != nil {
 		t.Fatalf("qbs sync failed to restore release skill: %v\nstderr: %s", err, stderr.String())
 	}
 	for _, destination := range destinations {
@@ -83,14 +82,14 @@ func TestSyncInstallsSharedInstructionsGlobally(t *testing.T) {
 	if err := os.WriteFile(codex, []byte("My rules.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := cli.Run([]string{"sync"}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+	if err := run([]string{"sync"}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	stale := strings.Replace(block, "ponytail", "stale", 1)
 	if err := os.WriteFile(codex, []byte("My rules.\n\n"+stale+"More rules.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := cli.Run([]string{"sync"}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+	if err := run([]string{"sync"}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 

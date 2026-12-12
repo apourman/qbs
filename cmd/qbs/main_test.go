@@ -1,52 +1,13 @@
-package cli_test
+package main
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/apourman/qbs/internal/cli"
 )
-
-func TestRunHelpAndVersion(t *testing.T) {
-	for _, args := range [][]string{{}, {"help"}, {"--help"}} {
-		var out bytes.Buffer
-		if err := cli.Run(args, &out, &bytes.Buffer{}); err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(out.String(), "qbs init") {
-			t.Errorf("help for %v = %q", args, out.String())
-		}
-		if !strings.Contains(out.String(), "qbs skills import") {
-			t.Errorf("help for %v is missing current commands: %q", args, out.String())
-		}
-	}
-	var out bytes.Buffer
-	if err := cli.Run([]string{"--version"}, &out, &bytes.Buffer{}); err != nil {
-		t.Fatal(err)
-	}
-	if got := out.String(); got != "qbs "+cli.Version+"\n" {
-		t.Errorf("version = %q", got)
-	}
-}
-
-func TestRunRejectsUnknownCommand(t *testing.T) {
-	err := cli.Run([]string{"wat"}, &bytes.Buffer{}, &bytes.Buffer{})
-	if err == nil || !strings.Contains(err.Error(), `unknown command "wat"`) {
-		t.Fatalf("error = %v", err)
-	}
-}
-
-func TestRunRejectsRemovedWorktreeCommands(t *testing.T) {
-	for _, command := range []string{"provision", "task", "tasks"} {
-		err := cli.Run([]string{command}, &bytes.Buffer{}, &bytes.Buffer{})
-		if err == nil || !strings.Contains(err.Error(), `unknown command "`+command+`"`) {
-			t.Errorf("error for %s = %v", command, err)
-		}
-	}
-}
 
 func TestRunSkillsLifecycle(t *testing.T) {
 	root := t.TempDir()
@@ -61,20 +22,20 @@ func TestRunSkillsLifecycle(t *testing.T) {
 	t.Setenv("QBS_SKILL_TARGETS", filepath.Join(root, "target"))
 
 	var out bytes.Buffer
-	if err := cli.Run([]string{"skills", "import", source}, &out, &bytes.Buffer{}); err != nil {
+	if err := run([]string{"skills", "import", source}, &out, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "review") {
 		t.Fatalf("import output = %q", out.String())
 	}
 	out.Reset()
-	if err := cli.Run([]string{"skills", "list"}, &out, &bytes.Buffer{}); err != nil {
+	if err := run([]string{"skills", "list"}, &out, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "review") {
 		t.Fatalf("list output = %q", out.String())
 	}
-	if err := cli.Run([]string{"skills", "remove", "review"}, &out, &bytes.Buffer{}); err != nil {
+	if err := run([]string{"skills", "remove", "review"}, &out, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -99,7 +60,7 @@ func TestRunSkillsImportPromptsForExistingTarget(t *testing.T) {
 	t.Setenv("QBS_SKILL_TARGETS", target)
 
 	var out bytes.Buffer
-	if err := cli.RunWithInput([]string{"skills", "import", source}, strings.NewReader("y\n"), &out, &bytes.Buffer{}); err != nil {
+	if err := commands().Run([]string{"skills", "import", source}, strings.NewReader("y\n"), &out, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "Replace it?") {
@@ -133,12 +94,12 @@ func TestRunSyncPreservesImportedSameNameSkill(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(source, "references", "custom.md"), []byte("custom supporting file\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := cli.Run([]string{"skills", "import", source}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+	if err := run([]string{"skills", "import", source}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
 		t.Fatalf("import custom skill: %v", err)
 	}
 
 	var stderr bytes.Buffer
-	if err := cli.Run([]string{"sync"}, &bytes.Buffer{}, &stderr); err != nil {
+	if err := run([]string{"sync"}, &bytes.Buffer{}, &stderr); err != nil {
 		t.Fatalf("qbs sync failed: %v\nstderr: %s", err, stderr.String())
 	}
 
@@ -164,7 +125,7 @@ func TestRunSyncCountsSkippedSkillsAndInstallsGlobalAgents(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("QBS_SKILL_TARGETS", filepath.Join(root, "managed-skills"))
-	if err := cli.Run([]string{"skills", "import", source}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+	if err := run([]string{"skills", "import", source}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	target := filepath.Join(root, "unmanaged-skills", "review")
@@ -176,7 +137,7 @@ func TestRunSyncCountsSkippedSkillsAndInstallsGlobalAgents(t *testing.T) {
 	}
 	t.Setenv("QBS_SKILL_TARGETS", filepath.Dir(target))
 	var out bytes.Buffer
-	if err := cli.RunWithInput([]string{"sync"}, strings.NewReader("n\n"), &out, &bytes.Buffer{}); err != nil {
+	if err := commands().Run([]string{"sync"}, strings.NewReader("n\n"), &out, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "Synchronized ") || !strings.Contains(out.String(), " (1 skipped) and ") || !strings.Contains(out.String(), " agent(s) globally") {
@@ -199,15 +160,35 @@ func TestRunSyncCountsSkippedSkillsAndInstallsGlobalAgents(t *testing.T) {
 }
 
 func TestRunInitOutsideGitRepository(t *testing.T) {
-	old, err := os.Getwd()
+	if err := runInDirectory(t.TempDir(), []string{"init"}, &bytes.Buffer{}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "not inside a Git repository") {
+		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestRunBacklogNewNumbersItemsInThePrimaryCheckout(t *testing.T) {
+	repo := t.TempDir()
+	runGit(t, repo, "init", "-q")
+	if err := os.Mkdir(filepath.Join(repo, ".backlog"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := runInDirectory(repo, []string{"backlog", "new", "Fix the thing"}, &out, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	path := strings.TrimSpace(out.String())
+	if filepath.Base(path) != "001-fix-the-thing.md" {
+		t.Fatalf("new item path = %q", path)
+	}
+	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chdir(t.TempDir()); err != nil {
-		t.Fatal(err)
+	if !strings.Contains(string(data), "title: Fix the thing") {
+		t.Fatalf("new item = %q", data)
 	}
-	t.Cleanup(func() { _ = os.Chdir(old) })
-	if err := cli.Run([]string{"init"}, &bytes.Buffer{}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "not inside a Git repository") {
-		t.Fatalf("error = %v", err)
-	}
+}
+
+// run runs qbs with the adapters main wires and no interactive input.
+func run(args []string, stdout, stderr io.Writer) error {
+	return commands().Run(args, strings.NewReader(""), stdout, stderr)
 }
