@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.48.1](https://github.com/apourman/qbs/compare/v0.48.0...v0.48.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* make the opt-in local auto-update install on master ([#152](https://github.com/apourman/qbs/issues/152)) ([675f7c9](https://github.com/apourman/qbs/commit/675f7c90ae976907967c02f93b2bee272dfde17b))
+
 ## [0.48.0](https://github.com/apourman/qbs/compare/v0.47.1...v0.48.0) (2026-12-12)
 
 
