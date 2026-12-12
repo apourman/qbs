@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.48.0](https://github.com/apourman/qbs/compare/v0.47.1...v0.48.0) (2026-12-12)
+
+
+### Features
+
+* add a reddit-research skill that saves top Reddit comments as research ([#139](https://github.com/apourman/qbs/issues/139)) ([85bfb90](https://github.com/apourman/qbs/commit/85bfb90e3e3d6e30567cfff72fa50e01e4da1d41))
+
+
+### Documentation
+
+* let tests cross layers in the project-structure ADR ([#148](https://github.com/apourman/qbs/issues/148)) ([ebc4c23](https://github.com/apourman/qbs/commit/ebc4c23daa1c52fd5d1ebb3297c054724b40f04b))
+
 ## [0.47.1](https://github.com/apourman/qbs/compare/v0.47.0...v0.47.1) (2026-12-09)
 
 
