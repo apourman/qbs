@@ -68,6 +68,15 @@ conflicts, stop and report; once they are resolved, rerun the final review if
 it already ran. After a merge that brought anything in, rerun the
 repository's tests. Do this without asking; it touches only this branch.
 
+A Stay current merge is **clean** when it carries nothing of its own: its
+second parent is in `origin/<staging>` or `origin/<default>`, and its tree is
+exactly what git builds from its two parents, so no conflict was resolved
+and nothing was edited inside it:
+
+```bash
+test "$(git rev-parse <merge>^{tree})" = "$(git merge-tree --write-tree <merge>^1 <merge>^2)"
+```
+
 Sync only the session's own branch. Other feature branches keep themselves
 current when their own sessions work on them, so never merge into them or
 offer to.
@@ -164,14 +173,15 @@ inline.
    branch's commit list. From here through step 8 runs in a subagent
    (**Delegate routine stretches**); a Hotfix stops here as **Hotfix**
    says, merges in this session, and delegates steps 7–8. The merge happens
-   only when the checks pass and `gh pr view <number> --json headRefOid`
-   equals the reviewed head SHA, or every commit after that SHA is a clean
-   Stay current merge (`git rev-list --no-merges <reviewed>..<head>` prints
-   nothing, and no merge needed conflicts resolved):
+   only when the checks pass and the head, `gh pr view <number> --json
+   headRefOid`, equals the reviewed head SHA, or every commit after that SHA
+   on the branch's own line (`git rev-list --first-parent <reviewed>..<head>`)
+   is a clean Stay current merge (above). Pass that head to the merge, so it
+   fails if the head moves again:
 
    ```bash
    gh pr checks <number> --watch > /dev/null; echo "checks exit $?"
-   gh pr view <number> --json body -q .body | gh pr merge <number> --squash --delete-branch --subject "$(gh pr view <number> --json title -q .title) (#<number>)" --body-file -
+   gh pr view <number> --json body -q .body | gh pr merge <number> --squash --delete-branch --match-head-commit <head> --subject "$(gh pr view <number> --json title -q .title) (#<number>)" --body-file -
    ```
 
 7. Report the features now waiting on staging:

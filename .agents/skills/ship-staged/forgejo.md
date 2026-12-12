@@ -43,7 +43,7 @@ Done when `$F GET '' | jq -r .default_branch` prints the default branch.
 | `gh pr create --base <base> …` | `jq -n --arg head <head> --arg base <base> --arg title "<title>" --rawfile body <body> '{head: $head, base: $base, title: $title, body: $body}' \| $F POST /pulls \| jq '{number, html_url}'`, where `<head>` is the current branch, or staging for a Promote |
 | `gh pr view <n> --json …` | `$F GET /pulls/<n> \| jq '{title, body, merged, sha: .head.sha}'`; `merged: true` is `MERGED`, `sha` is `headRefOid` |
 | `gh pr checks <n> --watch` | **Checks** below |
-| Ship's `gh pr merge <n> --squash …` | `$F GET /pulls/<n> \| jq --arg sha <reviewed head SHA> '{Do: "squash", MergeTitleField: "\(.title) (#\(.number))", MergeMessageField: .body, head_commit_id: $sha, delete_branch_after_merge: true}' \| $F POST /pulls/<n>/merge` |
+| Ship's `gh pr merge <n> --squash …` | `$F GET /pulls/<n> \| jq --arg sha <head that passed Ship step 6> '{Do: "squash", MergeTitleField: "\(.title) (#\(.number))", MergeMessageField: .body, head_commit_id: $sha, delete_branch_after_merge: true}' \| $F POST /pulls/<n>/merge` |
 | Promote's `gh pr merge <n> --merge` | `jq -n --arg sha <audited staging SHA> '{Do: "merge", head_commit_id: $sha, delete_branch_after_merge: false}' \| $F POST /pulls/<n>/merge` |
 
 `head_commit_id` makes Forgejo refuse a merge whose head moved, on top of
