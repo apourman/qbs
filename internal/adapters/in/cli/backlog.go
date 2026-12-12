@@ -1,0 +1,51 @@
+package cli
+
+import (
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+
+	"github.com/apourman/qbs/internal/adapters/in/backlogweb"
+	appbacklog "github.com/apourman/qbs/internal/app/backlog"
+	"github.com/apourman/qbs/internal/domain/backlog"
+)
+
+const defaultBacklogPort = 4317
+
+// serveBacklog serves the primary checkout's .backlog.
+func (c Commands) serveBacklog(dir string, port int, stdout io.Writer) error {
+	root, items, err := c.Workspace.Backlog(dir)
+	if err != nil {
+		return err
+	}
+	listener, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	if err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(stdout, "Backlog: http://localhost:%d (%s)\n", port, items); err != nil {
+		return err
+	}
+	service := appbacklog.Service{Store: c.Backlog(items)}
+	assets := os.DirFS(filepath.Join(items, "assets"))
+	specs := os.DirFS(filepath.Join(root, ".specs"))
+	return http.Serve(listener, backlogweb.Handler(filepath.Base(root), service, assets, specs))
+}
+
+// newBacklogItem creates an item stub with the next free number and prints
+// its path, so agents claim numbers without racing each other.
+func (c Commands) newBacklogItem(dir, title string, stdout io.Writer) error {
+	_, items, err := c.Workspace.Backlog(dir)
+	if err != nil {
+		return err
+	}
+	item, err := appbacklog.Service{Store: c.Backlog(items)}.Create(backlog.Item{"title": title})
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(stdout, filepath.Join(items, item["id"]+".md"))
+	return err
+}

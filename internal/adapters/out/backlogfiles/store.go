@@ -1,0 +1,108 @@
+// Package backlogfiles keeps backlog items as files: <dir>/NNN-slug.md.
+package backlogfiles
+
+import (
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"github.com/apourman/qbs/internal/domain/backlog"
+)
+
+var idPattern = regexp.MustCompile(`^[\w-]+$`)
+
+// Store keeps the items in Dir.
+type Store struct{ Dir string }
+
+// List returns every item in the directory.
+func (s Store) List() ([]backlog.Item, error) {
+	entries, err := os.ReadDir(s.Dir)
+	if err != nil {
+		return nil, err
+	}
+	items := []backlog.Item{}
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".md") {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(s.Dir, name))
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, backlog.Parse(strings.TrimSuffix(name, ".md"), string(data)))
+	}
+	return items, nil
+}
+
+// Get reads item id; an id that is not a plain file name does not exist.
+func (s Store) Get(id string) (backlog.Item, error) {
+	file, err := s.file(id)
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return nil, err
+	}
+	return backlog.Parse(id, string(data)), nil
+}
+
+// Put writes item to its id's file.
+func (s Store) Put(item backlog.Item) (backlog.Item, error) {
+	file, err := s.file(item["id"])
+	if err != nil {
+		return nil, err
+	}
+	data := backlog.Serialize(item)
+	if err := os.WriteFile(file, data, 0o644); err != nil {
+		return nil, err
+	}
+	item["version"] = backlog.Version(data)
+	return item, nil
+}
+
+// Add writes item as the next numbered file. Several processes may add at
+// once: each claims its number with an exclusive .NNN.claim file, then checks
+// no item already has that number, so two items never share one.
+func (s Store) Add(item backlog.Item) (backlog.Item, error) {
+	entries, err := os.ReadDir(s.Dir)
+	if err != nil {
+		return nil, err
+	}
+	n := 0
+	for _, e := range entries {
+		n = max(n, backlog.Number(e.Name()))
+	}
+	for {
+		n++
+		item["id"] = backlog.ID(n, item["title"])
+		num, _, _ := strings.Cut(item["id"], "-")
+		claim := filepath.Join(s.Dir, "."+num+".claim")
+		f, err := os.OpenFile(claim, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		if os.IsExist(err) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		f.Close()
+		if taken, _ := filepath.Glob(filepath.Join(s.Dir, num+"-*.md")); len(taken) > 0 {
+			os.Remove(claim)
+			continue
+		}
+		item, err = s.Put(item)
+		os.Remove(claim)
+		return item, err
+	}
+}
+
+func (s Store) file(id string) (string, error) {
+	if !idPattern.MatchString(id) {
+		return "", fmt.Errorf("item %q: %w", id, fs.ErrNotExist)
+	}
+	return filepath.Join(s.Dir, id+".md"), nil
+}

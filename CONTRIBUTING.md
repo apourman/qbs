@@ -25,6 +25,6 @@ a draft for investigation.
 After `v0.0.1` is published, a `fix:` commit produces `0.0.2`; a `feat:`
 commit produces `0.1.0`. Before 1.0, a breaking commit increases the minor
 version (for example, `0.1.0` to `0.2.0`). Do not manually increment
-`VERSION` or use `scripts/release.sh` for published releases. That script is
-deprecated; `scripts/build-release.sh` remains available for local artifact
+`VERSION` or use `tools/release.sh` for published releases. That script is
+deprecated; `tools/build-release.sh` remains available for local artifact
 and smoke-test builds.

@@ -3,13 +3,67 @@ package main
 import (
 	"fmt"
 	"os"
+	"runtime/debug"
+	"strings"
 
-	"github.com/apourman/qbs/internal/cli"
+	"github.com/apourman/qbs"
+	"github.com/apourman/qbs/internal/adapters/in/cli"
+	"github.com/apourman/qbs/internal/adapters/out/agentfiles"
+	"github.com/apourman/qbs/internal/adapters/out/backlogfiles"
+	"github.com/apourman/qbs/internal/adapters/out/git"
+	"github.com/apourman/qbs/internal/adapters/out/selfupdate"
+	"github.com/apourman/qbs/internal/adapters/out/skillfiles"
+	"github.com/apourman/qbs/internal/adapters/out/templates"
+	"github.com/apourman/qbs/internal/adapters/out/workspacefiles"
+	"github.com/apourman/qbs/internal/app/agents"
+	"github.com/apourman/qbs/internal/app/backlog"
+	"github.com/apourman/qbs/internal/app/skills"
+	"github.com/apourman/qbs/internal/app/workspace"
 )
 
+// version is set at build time with -ldflags "-X main.version=...". When QBS
+// is installed with "go install ...@version", Go records the module version in
+// the executable; use that value when no release-specific linker flag was
+// supplied.
+var version = "dev"
+
+func init() {
+	if version != "dev" {
+		return
+	}
+	info, ok := debug.ReadBuildInfo()
+	if !ok || info.Main.Version == "" || info.Main.Version == "(devel)" {
+		return
+	}
+	version = strings.TrimPrefix(info.Main.Version, "v")
+}
+
 func main() {
-	if err := cli.Run(os.Args[1:], os.Stdout, os.Stderr); err != nil {
+	if err := commands().Run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr); err != nil {
 		fmt.Fprintln(os.Stderr, "qbs:", err)
 		os.Exit(1)
+	}
+}
+
+// commands wires the outbound adapters into the use cases the CLI runs.
+func commands() cli.Commands {
+	return cli.Commands{
+		Version: version,
+		Workspace: workspace.Service{
+			Repository:       git.Detect,
+			Tracked:          git.TrackedPaths,
+			Template:         templates.Read,
+			SkillDirs:        skillfiles.Dirs,
+			InstructionFiles: workspacefiles.InstructionFiles,
+			Store:            workspacefiles.Store{},
+		},
+		Skills: func() (skills.Catalog, error) {
+			root, targets, err := skillfiles.Dirs()
+			return skills.Catalog{Root: root, Targets: targets, Store: skillfiles.Store{}}, err
+		},
+		BuiltinSkills: qbs.BuiltinSkills(),
+		Agents:        agents.Installer{Catalog: agentfiles.Canonical, Dirs: agentfiles.Dirs, Store: agentfiles.Store{}},
+		Backlog:       func(dir string) backlog.Store { return backlogfiles.Store{Dir: dir} },
+		Update:        selfupdate.Update,
 	}
 }
