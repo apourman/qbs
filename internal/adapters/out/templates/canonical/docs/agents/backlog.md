@@ -37,9 +37,11 @@ What was seen or asked for, with links and screenshots.
   it out when the item has none.
 - `blocked-by` is optional: the numbers of items that must be `done` before
   this one starts. Leave it out when nothing blocks the item.
-- Store images in `.backlog/items/assets/` as `<NNN>-<n>.<ext>` and embed them
-  with a relative path, such as `![Arrow stays put](assets/012-1.png)`, so they
-  render in `qbs backlog` and any Markdown preview.
+- Store images and captured output in `.backlog/items/assets/` as
+  `<NNN>-<n>.<ext>`. Embed images with a relative path, such as
+  `![Arrow stays put](assets/012-1.png)`, and link other files, such as
+  `[Test output](assets/012-2.txt)`, so they open in `qbs backlog` and any
+  Markdown preview.
 - Never renumber or rename item files. Other records refer to items by number,
   for example "Backlog 012".
 

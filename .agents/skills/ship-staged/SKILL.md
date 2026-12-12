@@ -157,7 +157,11 @@ subagents are unavailable, do the stretch inline.
    names one step, not the feature.
 
    Body: a `## Summary` (why the feature exists, what it delivers) and a
-   `## Changes` list. It becomes the squash commit's body, so no line
+   `## Changes` list. Add `## Not judged by a person` only when the work
+   holds something an agent ran but could not judge, such as how it looks
+   or feels or its wording: what to look at, as the backlog item's findings
+   name it, and that item, which holds any captured screenshots or output.
+   The body becomes the squash commit's body, so no line
    after a blank line may start with a conventional type (`feat: `,
    `fix(scope): `): release-please splits the message there into an extra
    changelog entry.
@@ -184,7 +188,8 @@ subagents are unavailable, do the stretch inline.
    list what waits on staging pick up this pull request. Mark the feature's
    backlog items `done` with the pull request link. Repository
    docs already shipped in step 1. In the final report, say that both
-   `update-docs` runs happened, or which one was skipped and why.
+   `update-docs` runs happened, or which one was skipped and why, and name
+   what the pull request lists under `## Not judged by a person`.
 9. Clean up. Candidates are the feature branch's worktree and the ticket
    worktrees whose branches are merged into the feature branch
    (`git branch --merged <feature>`). A squash merge hides the feature branch
