@@ -37,8 +37,9 @@ gh auth status
 git fetch origin
 ```
 
-The branch being shipped is clean and fully committed. Show any uncommitted
-changes and ask before committing them. If `origin/<staging>` does not exist,
+The branch being shipped is clean and fully committed. Commit this session's
+own uncommitted work without asking; show any uncommitted changes the session
+did not make and ask before committing them. If `origin/<staging>` does not exist,
 offer to create it from `origin/<default>` and push it. If
 `git merge-base --is-ancestor origin/<default> origin/<staging>` fails,
 staging is missing work from the default branch, such as a release commit or
@@ -50,7 +51,7 @@ next promotion.
 
 The branch this session works on stays merged up with its base and the
 default branch the whole time, not only at ship time. Sync when work starts,
-before each live-test hand-off, before the final review, before pushing, and
+before a live-test hand-off, before the final review, before pushing, and
 before merging:
 
 ```bash
@@ -71,18 +72,6 @@ Sync only the session's own branch. Other feature branches keep themselves
 current when their own sessions work on them, so never merge into them or
 offer to.
 
-## Explain the work
-
-For the whole session, including every `backlog-session` step: each time you
-tell the user what was done, why, or what a finding means, invoke `explain`
-(with the Skill tool) and write for the least technical person in the room,
-someone who has never seen this code and knows none of its terms. That covers
-progress and blocked reports, the live-test hand-off, review findings, and the
-final report.
-
-Commands, URLs, and paths stay exact beside the explanation. Commit messages,
-pull request bodies, and patch notes keep their own formats.
-
 ## Delegate routine stretches
 
 By Ship the conversation is long, and every turn re-reads all of it. Hand
@@ -93,15 +82,15 @@ reliably (Haiku in Claude Code; Sonnet for `review-security`):
 |---|---|---|
 | Ship step 1 | runs `update-docs` for the feature, edits left uncommitted | files changed; that `update-readmes` ran; pages republished or still needing it |
 | Final review | runs `ponytail-review` or `review-security`, one subagent each | the findings |
-| Ship steps 6–8, once the user approves the merge | merges, then does steps 7 and 8 | merge commit, waiting features, shared-context changes, step 9 candidates |
+| Ship steps 6–8 | merges into staging, then does steps 7 and 8 | merge commit, waiting features, shared-context changes, step 9 candidates |
 
 Brief it with the skill to run, the worktree path, the branch, the base, the
-pull request number and approved head SHA where they apply, and the report
+pull request number and reviewed head SHA where they apply, and the report
 above. It works only inside that brief: anything else, such as a conflict, a
 failed check, a moved head, or a question for the user, it stops and reports.
 The asks stay in this session, and so do merges into the default branch,
-force-pushes, and deletions. Explain its report to the user as usual. Where
-subagents are unavailable, do the stretch inline.
+force-pushes, and deletions. Where subagents are unavailable, do the stretch
+inline.
 
 ## Ship
 
@@ -110,12 +99,13 @@ subagents are unavailable, do the stretch inline.
    same pull request. Editing docs by hand does not replace it: the skill
    also walks `.artifacts/index.md` and republishes stale pages, which hand
    edits miss. If the report does not say `update-readmes` ran, run it
-   yourself. Show `git diff --stat` of the doc changes and ask before
-   committing them to the feature branch.
+   yourself. Commit the doc changes to the feature branch without asking;
+   the final report lists them.
 2. Stay current (above), run the repository's tests, then run the final
-   review (below), so the user live-tests reviewed code.
-3. Hand the branch to the user for live testing. Nothing is pushed and no
-   pull request exists yet.
+   review (below), so a live test and the merge both cover reviewed code.
+3. Only when the user asked for a live test, hand the branch to them for
+   live testing; otherwise skip to step 5, since the automated checks are
+   the gate. Nothing is pushed and no pull request exists yet.
    1. Set up the environment yourself, so the user only has to test:
       install dependencies, build, run migrations or seed data, and start
       any servers or watchers in the background (the `run` skill covers
@@ -141,9 +131,10 @@ subagents are unavailable, do the stretch inline.
       that the ports are free and `git status` shows only the change, then
       tell the user what you removed and anything you left running at
       their request.
-4. Stay current. If anything was committed since the final review (fixes
-   from the live test), rerun it on the approved branch. If its fixes
-   change behavior the user tested, ask whether to hand off again.
+4. After a live test, stay current. If anything was committed since the
+   final review (fixes from the live test), rerun it on the approved branch.
+   If its fixes change behavior the user tested, ask whether to hand off
+   again.
 5. Stay current, then push and open the pull request:
 
    ```bash
@@ -165,16 +156,18 @@ subagents are unavailable, do the stretch inline.
    after a blank line may start with a conventional type (`feat: `,
    `fix(scope): `): release-please splits the message there into an extra
    changelog entry.
-6. Show the pull request URL and title, and ask before merging. If
-   anything was committed after the final review (a CI fix, pull request
-   feedback), rerun the review, then push its fixes. If the base moved
-   since the push, stay current and push again. Then merge with the pull
-   request's current title and body as the squash commit's message, so
-   GitHub does not fill the body with the branch's commit list. From here
-   through step 8 runs in a subagent (**Delegate routine stretches**); a
-   Hotfix merges here and delegates steps 7–8. The merge happens only when
-   the checks pass and
-   `gh pr view <number> --json headRefOid` equals the approved head SHA:
+6. Merge into staging without asking. If anything was committed after the
+   final review (a CI fix, pull request feedback), rerun the review, then
+   push its fixes. If the base moved since the push, stay current and push
+   again. Then merge with the pull request's current title and body as the
+   squash commit's message, so GitHub does not fill the body with the
+   branch's commit list. From here through step 8 runs in a subagent
+   (**Delegate routine stretches**); a Hotfix stops here as **Hotfix**
+   says, merges in this session, and delegates steps 7–8. The merge happens
+   only when the checks pass and `gh pr view <number> --json headRefOid`
+   equals the reviewed head SHA, or every commit after that SHA is a clean
+   Stay current merge (`git rev-list --no-merges <reviewed>..<head>` prints
+   nothing, and no merge needed conflicts resolved):
 
    ```bash
    gh pr checks <number> --watch > /dev/null; echo "checks exit $?"
@@ -187,9 +180,7 @@ subagents are unavailable, do the stretch inline.
    to `.specs/`, `.backlog/`, `.research/`, and `.artifacts/`, so pages that
    list what waits on staging pick up this pull request. Mark the feature's
    backlog items `done` with the pull request link. Repository
-   docs already shipped in step 1. In the final report, say that both
-   `update-docs` runs happened, or which one was skipped and why, and name
-   what the pull request lists under `## Not judged by a person`.
+   docs already shipped in step 1.
 9. Clean up. Candidates are the feature branch's worktree and the ticket
    worktrees whose branches are merged into the feature branch
    (`git branch --merged <feature>`). A squash merge hides the feature branch
@@ -200,11 +191,11 @@ subagents are unavailable, do the stretch inline.
    - The worktree was created for this feature; other sessions' and tools'
      worktrees stay.
 
-   List the qualifying worktrees and branches, ask once, then run
-   `git worktree remove <path>` and `git branch -D <branch>` for each. The
-   worktree this session runs in stays: tell the user to archive the session
-   so its host removes it. If anything from the live test is still
-   running, stop it now.
+   Without asking, run `git worktree remove <path>` and
+   `git branch -D <branch>` for each qualifying one. The worktree this
+   session runs in stays: tell the user to archive the session so its host
+   removes it. If anything from the live test is still running, stop it now.
+10. Give the final report (below).
 
 ## Final review
 
@@ -218,8 +209,23 @@ agents, and the other two in subagents (**Delegate routine stretches**).
 Show the three reports side by side, then
 ask which findings to fix. Commit the fixes to the branch and rerun the
 repository's tests. If a skill is unavailable, say so and continue with the
-others. In the final report, say which reviews ran and what was fixed or
-deferred.
+others.
+
+## Final report
+
+Plain and short, with no diagrams the user did not ask for. It lists:
+
+- the pull request URL and title;
+- the doc changes committed in step 1;
+- the tests added;
+- what the agent saw when it ran the app, and where the captures live;
+- what was not judged by a person, as the pull request's
+  `## Not judged by a person` lists it;
+- which reviews ran, and the findings fixed, reported, or logged;
+- new backlog items;
+- that both `update-docs` runs happened, or which one was skipped and why;
+- anything torn down: worktrees and branches removed in step 9, and what
+  the live test started.
 
 ## Promote
 
@@ -293,9 +299,15 @@ Promote only: a Ship into staging or a Hotfix writes none.
 ## Hotfix
 
 Cut the branch from `origin/<default>`, then follow Ship with the default
-branch in place of staging throughout. After it merges, ask whether staging
-needs the fix now (to test with it, or because it would conflict), and resync
-staging only if so; otherwise the next promotion brings it in.
+branch in place of staging throughout. A Hotfix stops once: before the
+merge into the default branch, show the pull request URL and title and
+what the final review fixed, and wait for the user's approval. That merge
+runs in this session, not a subagent.
+
+After it merges, fast-forward staging when Resync staging finds it holds
+nothing of its own. Otherwise leave staging as it is, since the next
+promotion brings the fix in, and say so in the final report; resync it only
+if the user asks, to test with the fix or because it would conflict.
 
 ## Resync staging
 
@@ -359,13 +371,17 @@ If it fails, **rebase**. Below, `<old>` is the SHA from
 
 ## Safety rules
 
-- Never push or open a pull request for a Ship or Hotfix before the user
-  approves the live test.
-- Never merge a Ship or Hotfix whose head the final review has not covered.
+- Ask before every merge into the default branch and every force-push.
+  Never ask before a merge into staging.
+- Merge into staging only when the checks pass and the head is the head the
+  final review covered, or a clean Stay current merge on top of it.
+- Never merge a Hotfix whose head the final review has not covered.
 - Never merge a Promote whose staging tip the security audit has not covered.
 - Never merge the default branch into staging; Resync staging says how.
-- Ask before every merge into staging or the default branch, any force-push,
-  and deleting branches or worktrees.
+- Delete only this feature's qualifying worktrees and branches (Ship step 9)
+  without asking; ask before deleting any other.
+- When the user asked for a live test, push and open the pull request only
+  after they approve it.
 - Stop on conflicts or failed checks and report the state, after tearing
   down anything the live test started.
 - Preserve unrelated user changes.
