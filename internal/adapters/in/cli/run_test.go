@@ -22,10 +22,10 @@ func TestRunHelpAndVersion(t *testing.T) {
 		}
 	}
 	var out bytes.Buffer
-	if err := (cli.Commands{}).Run([]string{"--version"}, nil, &out, &bytes.Buffer{}); err != nil {
+	if err := (cli.Commands{Version: "1.2.3"}).Run([]string{"--version"}, nil, &out, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
-	if got := out.String(); got != "qbs "+cli.Version+"\n" {
+	if got := out.String(); got != "qbs 1.2.3\n" {
 		t.Errorf("version = %q", got)
 	}
 }

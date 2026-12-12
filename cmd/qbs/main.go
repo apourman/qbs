@@ -3,6 +3,8 @@ package main
 import (
 	"fmt"
 	"os"
+	"runtime/debug"
+	"strings"
 
 	"github.com/apourman/qbs"
 	"github.com/apourman/qbs/internal/adapters/in/cli"
@@ -19,6 +21,23 @@ import (
 	"github.com/apourman/qbs/internal/app/workspace"
 )
 
+// version is set at build time with -ldflags "-X main.version=...". When QBS
+// is installed with "go install ...@version", Go records the module version in
+// the executable; use that value when no release-specific linker flag was
+// supplied.
+var version = "dev"
+
+func init() {
+	if version != "dev" {
+		return
+	}
+	info, ok := debug.ReadBuildInfo()
+	if !ok || info.Main.Version == "" || info.Main.Version == "(devel)" {
+		return
+	}
+	version = strings.TrimPrefix(info.Main.Version, "v")
+}
+
 func main() {
 	if err := commands().Run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr); err != nil {
 		fmt.Fprintln(os.Stderr, "qbs:", err)
@@ -29,6 +48,7 @@ func main() {
 // commands wires the outbound adapters into the use cases the CLI runs.
 func commands() cli.Commands {
 	return cli.Commands{
+		Version: version,
 		Workspace: workspace.Service{
 			Repository:       git.Detect,
 			Tracked:          git.TrackedPaths,

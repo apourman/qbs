@@ -11,7 +11,7 @@ The repository is one owned package: the Go module
 
 | Directory | Kind or role |
 | --- | --- |
-| `cmd/` | Composition root: `cmd/qbs/main.go` wires the outbound adapters into the app use cases the CLI runs |
+| `cmd/` | Composition root: `cmd/qbs/main.go` wires the outbound adapters into the app use cases the CLI runs, and holds the release version stamped with `-X main.version` |
 | `internal/` | The package's code, layered as `domain/`, `app/`, `adapters/in/`, `adapters/out/` |
 | `docs/` | Reserved: repo-wide docs and these ADRs |
 | `tools/` | Reserved: `tools/check-structure.sh`, plus the release and local-update scripts |
