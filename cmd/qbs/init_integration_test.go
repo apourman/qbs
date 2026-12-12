@@ -1,4 +1,4 @@
-package cli_test
+package main
 
 import (
 	"bytes"
@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/apourman/qbs/internal/adapters/out/templates"
-	"github.com/apourman/qbs/internal/cli"
 )
 
 func TestMain(m *testing.M) {
@@ -35,7 +34,7 @@ func TestInitProvisionsIgnoredAIWorkspaceIdempotently(t *testing.T) {
 	t.Cleanup(func() { _ = os.Chdir(old) })
 
 	var firstOut, firstErr bytes.Buffer
-	if err := cli.Run([]string{"init"}, &firstOut, &firstErr); err != nil {
+	if err := run([]string{"init"}, &firstOut, &firstErr); err != nil {
 		t.Fatal(err)
 	}
 
@@ -88,7 +87,7 @@ func TestInitProvisionsIgnoredAIWorkspaceIdempotently(t *testing.T) {
 		t.Fatal(err)
 	}
 	var secondOut, secondErr bytes.Buffer
-	if err := cli.Run([]string{"init"}, &secondOut, &secondErr); err != nil {
+	if err := run([]string{"init"}, &secondOut, &secondErr); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(agents)
@@ -108,7 +107,7 @@ func TestInitProvisionsIgnoredAIWorkspaceIdempotently(t *testing.T) {
 	if err := os.WriteFile(existingAgent, []byte("existing agent\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := cli.Run([]string{"init"}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+	if err := run([]string{"init"}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	generatedData, err := os.ReadFile(existingAgent)
@@ -130,7 +129,7 @@ func TestInitProvisionsIgnoredAIWorkspaceIdempotently(t *testing.T) {
 		t.Fatal(err)
 	}
 	var preserveErr bytes.Buffer
-	if err := cli.Run([]string{"init"}, &bytes.Buffer{}, &preserveErr); err != nil {
+	if err := run([]string{"init"}, &bytes.Buffer{}, &preserveErr); err != nil {
 		t.Fatal(err)
 	}
 	for path, want := range map[string]string{unmanaged: "Keep me.", unrelated: "local only"} {
@@ -651,7 +650,7 @@ func runInDirectory(dir string, args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	defer func() { _ = os.Chdir(old) }()
-	return cli.Run(args, stdout, stderr)
+	return run(args, stdout, stderr)
 }
 
 func runGit(t *testing.T, dir string, args ...string) string {

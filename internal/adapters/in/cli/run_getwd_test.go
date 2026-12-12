@@ -12,7 +12,7 @@ func TestRunReportsWorkingDirectoryFailure(t *testing.T) {
 	t.Cleanup(func() { getwd = oldGetwd })
 	getwd = func() (string, error) { return "", errors.New("working directory unavailable") }
 
-	err := Run([]string{"init"}, &bytes.Buffer{}, &bytes.Buffer{})
+	err := Commands{}.Run([]string{"init"}, nil, &bytes.Buffer{}, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "working directory unavailable") {
 		t.Fatalf("error = %v", err)
 	}

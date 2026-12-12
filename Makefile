@@ -12,7 +12,7 @@ test:
 	python3 .agents/skills/reddit-research/scripts/test_reddit.py
 
 build:
-	go build -ldflags "-X github.com/apourman/qbs/internal/cli.Version=$(VERSION)" -o qbs ./cmd/qbs
+	go build -ldflags "-X github.com/apourman/qbs/internal/adapters/in/cli.Version=$(VERSION)" -o qbs ./cmd/qbs
 
 PREFIX ?= /usr/local
 

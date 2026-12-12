@@ -4,10 +4,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"runtime/debug"
 	"strconv"
 	"strings"
+
+	appagents "github.com/apourman/qbs/internal/app/agents"
+	appbacklog "github.com/apourman/qbs/internal/app/backlog"
+	"github.com/apourman/qbs/internal/app/skills"
+	"github.com/apourman/qbs/internal/domain/agents"
 )
 
 // Version is set at build time with -ldflags. When QBS is installed with
@@ -46,14 +52,40 @@ Commands:
   update [version] download and install the latest (or selected) release
 `
 
-// Run dispatches a qbs invocation. It returns an error suitable for display
-// by the executable entry point.
-func Run(args []string, stdout, stderr io.Writer) error {
-	return RunWithInput(args, os.Stdin, stdout, stderr)
+// Commands runs qbs invocations with the outbound adapters cmd/qbs wires in.
+type Commands struct {
+	// Repository finds the Git repository holding dir.
+	Repository func(dir string) (Repository, error)
+	// Tracked returns which of paths Git already tracks in the repository
+	// at root.
+	Tracked func(root string, paths ...string) ([]string, error)
+	// Template reads the canonical template at name.
+	Template func(name string) ([]byte, error)
+	// SkillDirs returns the per-user skill catalog and the harness
+	// directories it syncs to.
+	SkillDirs  func() (catalog string, targets []string, err error)
+	SkillStore skills.Store
+	// BuiltinSkills holds the skills this release ships.
+	BuiltinSkills fs.FS
+	// AgentCatalog loads the built-in agent catalog.
+	AgentCatalog func() (agents.Catalog, error)
+	// AgentDirs returns each harness's per-user agent directory.
+	AgentDirs  func() (map[agents.Harness]string, error)
+	AgentStore appagents.Store
+	// Backlog opens the backlog items kept in dir.
+	Backlog func(dir string) appbacklog.Store
 }
 
-// RunWithInput dispatches a qbs invocation using input for interactive prompts.
-func RunWithInput(args []string, input io.Reader, stdout, stderr io.Writer) error {
+// Repository is a Git repository: its worktree root and the Git directory
+// its linked worktrees share.
+type Repository struct {
+	Root      string
+	CommonDir string
+}
+
+// Run dispatches a qbs invocation, reading input for interactive prompts. It
+// returns an error suitable for display by the executable entry point.
+func (c Commands) Run(args []string, input io.Reader, stdout, stderr io.Writer) error {
 	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
 		_, err := io.WriteString(stdout, usage)
 		return err
@@ -67,13 +99,13 @@ func RunWithInput(args []string, input io.Reader, stdout, stderr io.Writer) erro
 		if len(args) != 1 {
 			return errors.New("sync does not accept arguments")
 		}
-		return syncAll(input, stdout)
+		return c.syncAll(input, stdout)
 	case "init":
 		if len(args) != 1 {
 			return errors.New("init does not accept arguments")
 		}
 		return fromCurrentDirectory(func(dir string) error {
-			return initializeRepository(dir, stdout, stderr)
+			return c.initializeRepository(dir, stdout, stderr)
 		})
 	case "backlog":
 		if len(args) > 1 && args[1] == "new" {
@@ -81,7 +113,7 @@ func RunWithInput(args []string, input io.Reader, stdout, stderr io.Writer) erro
 				return errors.New("backlog new needs one quoted title")
 			}
 			return fromCurrentDirectory(func(dir string) error {
-				return newBacklogItem(dir, args[2], stdout)
+				return c.newBacklogItem(dir, args[2], stdout)
 			})
 		}
 		if len(args) > 2 {
@@ -96,7 +128,7 @@ func RunWithInput(args []string, input io.Reader, stdout, stderr io.Writer) erro
 			port = p
 		}
 		return fromCurrentDirectory(func(dir string) error {
-			return serveBacklog(dir, port, stdout)
+			return c.serveBacklog(dir, port, stdout)
 		})
 	case "update":
 		if len(args) > 2 {
@@ -108,13 +140,13 @@ func RunWithInput(args []string, input io.Reader, stdout, stderr io.Writer) erro
 		}
 		return update(version, stdout)
 	case "skills":
-		return runSkills(args[1:], input, stdout)
+		return c.runSkills(args[1:], input, stdout)
 	default:
 		return fmt.Errorf("unknown command %q\n\n%s", args[0], usage)
 	}
 }
 
-func runSkills(args []string, input io.Reader, stdout io.Writer) error {
+func (c Commands) runSkills(args []string, input io.Reader, stdout io.Writer) error {
 	if len(args) == 0 {
 		return errors.New("skills requires one of: import, list, sync, remove")
 	}
@@ -123,22 +155,22 @@ func runSkills(args []string, input io.Reader, stdout io.Writer) error {
 		if len(args) < 2 || len(args) > 3 || (len(args) == 3 && args[2] != "--force") {
 			return errors.New("skills import requires a path and optional --force")
 		}
-		return importSkills(args[1], len(args) == 3, input, stdout)
+		return c.importSkills(args[1], len(args) == 3, input, stdout)
 	case "list":
 		if len(args) != 1 {
 			return errors.New("skills list does not accept arguments")
 		}
-		return listSkills(stdout)
+		return c.listSkills(stdout)
 	case "sync":
 		if len(args) != 1 {
 			return errors.New("skills sync does not accept arguments")
 		}
-		return syncSkills(input, stdout)
+		return c.syncSkills(input, stdout)
 	case "remove":
 		if len(args) != 2 {
 			return errors.New("skills remove requires exactly one name")
 		}
-		return removeSkill(args[1], stdout)
+		return c.removeSkill(args[1], stdout)
 	default:
 		return fmt.Errorf("unknown skills command %q", args[0])
 	}

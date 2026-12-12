@@ -8,9 +8,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-
-	"github.com/apourman/qbs/internal/adapters/out/git"
-	"github.com/apourman/qbs/internal/adapters/out/templates"
 )
 
 const (
@@ -29,8 +26,8 @@ var legacyInstructions = map[string][]string{
 // harness reads user-level instructions. Claude gets a QBS-owned rules file;
 // Codex and OpenCode have a single global AGENTS.md, so QBS maintains only a
 // marked block inside it and leaves the rest of the file untouched.
-func syncGlobalInstructions() ([]string, error) {
-	data, err := templates.Read("instructions.md")
+func (c Commands) syncGlobalInstructions() ([]string, error) {
+	data, err := c.Template("instructions.md")
 	if err != nil {
 		return nil, err
 	}
@@ -103,8 +100,8 @@ func writeFile(path string, data []byte) error {
 // exact copies of what an older QBS version wrote, and drops their Git exclude
 // entries once no file remains to hide. Edited copies are preserved with a
 // warning so no user change is lost.
-func removeLegacyInstructions(repo git.Repository, stderr io.Writer) error {
-	tracked, err := git.TrackedPaths(repo.Root, "AGENTS.md", "CLAUDE.md")
+func (c Commands) removeLegacyInstructions(repo Repository, stderr io.Writer) error {
+	tracked, err := c.Tracked(repo.Root, "AGENTS.md", "CLAUDE.md")
 	if err != nil {
 		return fmt.Errorf("inspect tracked instruction files: %w", err)
 	}
@@ -130,7 +127,7 @@ func removeLegacyInstructions(repo git.Repository, stderr io.Writer) error {
 			return err
 		}
 		switch {
-		case isLegacyInstruction(name, data):
+		case c.isLegacyInstruction(name, data):
 			if err := os.Remove(path); err != nil {
 				return err
 			}
@@ -142,9 +139,9 @@ func removeLegacyInstructions(repo git.Repository, stderr io.Writer) error {
 	return removeExcludeEntries(filepath.Join(repo.CommonDir, "info", "exclude"), gone)
 }
 
-func isLegacyInstruction(name string, data []byte) bool {
+func (c Commands) isLegacyInstruction(name string, data []byte) bool {
 	for _, template := range legacyInstructions[name] {
-		legacy, err := templates.Read(template)
+		legacy, err := c.Template(template)
 		if err == nil && bytes.Equal(data, legacy) {
 			return true
 		}
