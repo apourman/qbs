@@ -1,4 +1,6 @@
-package cli
+// Package selfupdate replaces the running qbs executable with a release
+// downloaded from GitHub, after checking it against the release checksums.
+package selfupdate
 
 import (
 	"archive/tar"
@@ -27,68 +29,69 @@ type githubRelease struct {
 	TagName string `json:"tag_name"`
 }
 
-func update(requestedVersion string, stdout io.Writer) error {
+// Update installs release requestedVersion, or the latest release when it
+// is empty, over the running executable and returns the version installed.
+func Update(requestedVersion string) (string, error) {
 	if runtime.GOOS == "windows" {
-		return errors.New("self-update is not supported on Windows yet; download the new release from GitHub")
+		return "", errors.New("self-update is not supported on Windows yet; download the new release from GitHub")
 	}
 
 	version := strings.TrimPrefix(requestedVersion, "v")
 	if version == "" {
 		release, err := fetchLatestRelease()
 		if err != nil {
-			return err
+			return "", err
 		}
 		version = strings.TrimPrefix(release.TagName, "v")
 	}
 	if version == "" || strings.ContainsAny(version, "/\\") {
-		return fmt.Errorf("invalid release version %q", version)
+		return "", fmt.Errorf("invalid release version %q", version)
 	}
 
 	executable, err := os.Executable()
 	if err != nil {
-		return fmt.Errorf("find qbs executable: %w", err)
+		return "", fmt.Errorf("find qbs executable: %w", err)
 	}
 	executable, err = filepath.EvalSymlinks(executable)
 	if err != nil {
-		return fmt.Errorf("resolve qbs executable: %w", err)
+		return "", fmt.Errorf("resolve qbs executable: %w", err)
 	}
 
 	asset := fmt.Sprintf("qbs_%s_%s_%s.tar.gz", version, runtime.GOOS, runtime.GOARCH)
 	baseURL := fmt.Sprintf("https://github.com/%s/releases/download/v%s/", updateRepository, version)
 	tempDir, err := os.MkdirTemp(filepath.Dir(executable), ".qbs-update-")
 	if err != nil {
-		return fmt.Errorf("create update workspace: %w", err)
+		return "", fmt.Errorf("create update workspace: %w", err)
 	}
 	defer os.RemoveAll(tempDir)
 
 	archivePath := filepath.Join(tempDir, asset)
 	if err := download(baseURL+asset, archivePath); err != nil {
-		return err
+		return "", err
 	}
 	checksums := filepath.Join(tempDir, "SHA256SUMS")
 	if err := download(baseURL+"SHA256SUMS", checksums); err != nil {
-		return err
+		return "", err
 	}
 	if err := verifyChecksum(archivePath, checksums, asset); err != nil {
-		return err
+		return "", err
 	}
 
 	newBinary, err := extractBinary(archivePath, tempDir)
 	if err != nil {
-		return err
+		return "", err
 	}
 	mode, err := fileMode(executable)
 	if err != nil {
-		return fmt.Errorf("read qbs permissions: %w", err)
+		return "", fmt.Errorf("read qbs permissions: %w", err)
 	}
 	if err := os.Chmod(newBinary, mode); err != nil {
-		return fmt.Errorf("set updated qbs permissions: %w", err)
+		return "", fmt.Errorf("set updated qbs permissions: %w", err)
 	}
 	if err := replaceExecutable(executable, newBinary); err != nil {
-		return err
+		return "", err
 	}
-	_, err = fmt.Fprintf(stdout, "updated qbs to %s\n", version)
-	return err
+	return version, nil
 }
 
 func fetchLatestRelease() (githubRelease, error) {

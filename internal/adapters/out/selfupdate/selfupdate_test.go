@@ -1,4 +1,4 @@
-package cli
+package selfupdate
 
 import (
 	"archive/tar"

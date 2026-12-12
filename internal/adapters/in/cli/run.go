@@ -13,7 +13,7 @@ import (
 	appagents "github.com/apourman/qbs/internal/app/agents"
 	appbacklog "github.com/apourman/qbs/internal/app/backlog"
 	appskills "github.com/apourman/qbs/internal/app/skills"
-	"github.com/apourman/qbs/internal/domain/agents"
+	appworkspace "github.com/apourman/qbs/internal/app/workspace"
 )
 
 // Version is set at build time with -ldflags. When QBS is installed with
@@ -52,35 +52,22 @@ Commands:
   update [version] download and install the latest (or selected) release
 `
 
-// Commands runs qbs invocations with the outbound adapters cmd/qbs wires in.
+// Commands runs qbs invocations with the use cases cmd/qbs wires in.
 type Commands struct {
-	// Repository finds the Git repository holding dir.
-	Repository func(dir string) (Repository, error)
-	// Tracked returns which of paths Git already tracks in the repository
-	// at root.
-	Tracked func(root string, paths ...string) ([]string, error)
-	// Template reads the canonical template at name.
-	Template func(name string) ([]byte, error)
-	// SkillDirs returns the per-user skill catalog and the harness
-	// directories it syncs to.
-	SkillDirs  func() (catalog string, targets []string, err error)
-	SkillStore appskills.Store
+	// Workspace provisions repositories, finds their backlog and installs
+	// the shared instructions.
+	Workspace appworkspace.Service
+	// Skills returns the skill catalog and the harness targets it syncs to.
+	Skills func() (appskills.Catalog, error)
 	// BuiltinSkills holds the skills this release ships.
 	BuiltinSkills fs.FS
-	// AgentCatalog loads the built-in agent catalog.
-	AgentCatalog func() (agents.Catalog, error)
-	// AgentDirs returns each harness's per-user agent directory.
-	AgentDirs  func() (map[agents.Harness]string, error)
-	AgentStore appagents.Store
+	// Agents installs the built-in agents.
+	Agents appagents.Installer
 	// Backlog opens the backlog items kept in dir.
 	Backlog func(dir string) appbacklog.Store
-}
-
-// Repository is a Git repository: its worktree root and the Git directory
-// its linked worktrees share.
-type Repository struct {
-	Root      string
-	CommonDir string
+	// Update installs release version, or the latest when it is empty, and
+	// returns the version installed.
+	Update func(version string) (string, error)
 }
 
 // Run dispatches a qbs invocation, reading input for interactive prompts. It
@@ -105,7 +92,7 @@ func (c Commands) Run(args []string, input io.Reader, stdout, stderr io.Writer) 
 			return errors.New("init does not accept arguments")
 		}
 		return fromCurrentDirectory(func(dir string) error {
-			return c.initializeRepository(dir, stdout, stderr)
+			return c.initialize(dir, stdout, stderr)
 		})
 	case "backlog":
 		if len(args) > 1 && args[1] == "new" {
@@ -138,7 +125,12 @@ func (c Commands) Run(args []string, input io.Reader, stdout, stderr io.Writer) 
 		if len(args) == 2 {
 			version = args[1]
 		}
-		return update(version, stdout)
+		installed, err := c.Update(version)
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(stdout, "updated qbs to %s\n", installed)
+		return err
 	case "skills":
 		return c.runSkills(args[1:], input, stdout)
 	default:
@@ -192,4 +184,16 @@ func currentDirectory() (string, error) {
 		return "", fmt.Errorf("could not determine current working directory: %w", err)
 	}
 	return dir, nil
+}
+
+func (c Commands) initialize(dir string, stdout, stderr io.Writer) error {
+	root, warnings, err := c.Workspace.Init(dir)
+	for _, warning := range warnings {
+		_, _ = fmt.Fprintf(stderr, "warning: %s\n", warning)
+	}
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(stdout, "Initialized Git worktree: %s\n", root)
+	return err
 }

@@ -18,7 +18,7 @@ const defaultBacklogPort = 4317
 
 // serveBacklog serves the primary checkout's .backlog.
 func (c Commands) serveBacklog(dir string, port int, stdout io.Writer) error {
-	root, items, err := c.backlogDirs(dir)
+	root, items, err := c.Workspace.Backlog(dir)
 	if err != nil {
 		return err
 	}
@@ -38,7 +38,7 @@ func (c Commands) serveBacklog(dir string, port int, stdout io.Writer) error {
 // newBacklogItem creates an item stub with the next free number and prints
 // its path, so agents claim numbers without racing each other.
 func (c Commands) newBacklogItem(dir, title string, stdout io.Writer) error {
-	_, items, err := c.backlogDirs(dir)
+	_, items, err := c.Workspace.Backlog(dir)
 	if err != nil {
 		return err
 	}
@@ -48,22 +48,4 @@ func (c Commands) newBacklogItem(dir, title string, stdout io.Writer) error {
 	}
 	_, err = fmt.Fprintln(stdout, filepath.Join(items, item["id"]+".md"))
 	return err
-}
-
-// backlogDirs returns the primary checkout's root and its .backlog/items, so
-// linked worktrees share one backlog with it.
-func (c Commands) backlogDirs(dir string) (root, items string, err error) {
-	repo, err := c.Repository(dir)
-	if err != nil {
-		return "", "", err
-	}
-	root = repo.Root
-	if filepath.Base(repo.CommonDir) == ".git" {
-		root = filepath.Dir(repo.CommonDir)
-	}
-	if info, err := os.Stat(filepath.Join(root, ".backlog")); err != nil || !info.IsDir() {
-		return "", "", fmt.Errorf("no backlog in %s; run qbs init first", root)
-	}
-	items = filepath.Join(root, ".backlog", "items")
-	return root, items, os.MkdirAll(items, 0o755)
 }

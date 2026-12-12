@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/apourman/qbs/internal/app/workspace"
 )
 
 // OriginURL returns the configured origin URL, or an empty string when the
@@ -36,29 +38,23 @@ func IsGitHubURL(remote string) bool {
 	return err == nil && strings.EqualFold(parsed.Hostname(), "github.com")
 }
 
-// Repository describes the Git repository containing the current directory.
-type Repository struct {
-	Root      string
-	CommonDir string
-}
-
 // Detect finds the repository root and common Git directory from dir. It
 // works from both a normal worktree and a linked worktree.
-func Detect(dir string) (Repository, error) {
+func Detect(dir string) (workspace.Repository, error) {
 	if _, err := exec.LookPath("git"); err != nil {
-		return Repository{}, errors.New("Git is required; install Git and ensure it is on PATH")
+		return workspace.Repository{}, errors.New("Git is required; install Git and ensure it is on PATH")
 	}
 	root, err := gitPath(dir, "rev-parse", "--show-toplevel")
 	if err != nil {
-		return Repository{}, errors.New("not inside a Git repository; run this command from a Git working tree")
+		return workspace.Repository{}, errors.New("not inside a Git repository; run this command from a Git working tree")
 	}
 	common, err := gitPath(dir, "rev-parse", "--git-common-dir")
 	if err != nil {
-		return Repository{}, fmt.Errorf("could not determine the Git directory: %w", err)
+		return workspace.Repository{}, fmt.Errorf("could not determine the Git directory: %w", err)
 	}
 	root, err = filepath.Abs(root)
 	if err != nil {
-		return Repository{}, fmt.Errorf("could not resolve repository root: %w", err)
+		return workspace.Repository{}, fmt.Errorf("could not resolve repository root: %w", err)
 	}
 	if !filepath.IsAbs(common) {
 		// --git-common-dir is relative to the directory where Git was
@@ -68,9 +64,9 @@ func Detect(dir string) (Repository, error) {
 	}
 	common, err = filepath.Abs(common)
 	if err != nil {
-		return Repository{}, fmt.Errorf("could not resolve Git directory: %w", err)
+		return workspace.Repository{}, fmt.Errorf("could not resolve Git directory: %w", err)
 	}
-	return Repository{Root: root, CommonDir: common}, nil
+	return workspace.Repository{Root: root, CommonDir: common}, nil
 }
 
 func gitPath(dir string, args ...string) (string, error) {
