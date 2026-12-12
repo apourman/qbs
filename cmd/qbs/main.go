@@ -30,10 +30,7 @@ func main() {
 func commands() cli.Commands {
 	return cli.Commands{
 		Workspace: workspace.Service{
-			Repository: func(dir string) (workspace.Repository, error) {
-				repo, err := git.Detect(dir)
-				return workspace.Repository{Root: repo.Root, CommonDir: repo.CommonDir}, err
-			},
+			Repository:       git.Detect,
 			Tracked:          git.TrackedPaths,
 			Template:         templates.Read,
 			SkillDirs:        skillfiles.Dirs,
