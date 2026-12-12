@@ -67,3 +67,26 @@ func Sync(catalog agents.Catalog, targets map[agents.Harness]string, store Store
 	}
 	return len(files), nil
 }
+
+// Installer installs the built-in agents in each harness's directory.
+type Installer struct {
+	// Catalog loads the built-in agent catalog.
+	Catalog func() (agents.Catalog, error)
+	// Dirs returns each harness's per-user agent directory.
+	Dirs  func() (map[agents.Harness]string, error)
+	Store Store
+}
+
+// Install syncs the catalog to every harness directory and returns how many
+// files it wrote.
+func (i Installer) Install() (int, error) {
+	catalog, err := i.Catalog()
+	if err != nil {
+		return 0, err
+	}
+	targets, err := i.Dirs()
+	if err != nil {
+		return 0, err
+	}
+	return Sync(catalog, targets, i.Store)
+}

@@ -9,9 +9,14 @@ import (
 	"github.com/apourman/qbs/internal/adapters/out/agentfiles"
 	"github.com/apourman/qbs/internal/adapters/out/backlogfiles"
 	"github.com/apourman/qbs/internal/adapters/out/git"
+	"github.com/apourman/qbs/internal/adapters/out/selfupdate"
 	"github.com/apourman/qbs/internal/adapters/out/skillfiles"
 	"github.com/apourman/qbs/internal/adapters/out/templates"
+	"github.com/apourman/qbs/internal/adapters/out/workspacefiles"
+	"github.com/apourman/qbs/internal/app/agents"
 	"github.com/apourman/qbs/internal/app/backlog"
+	"github.com/apourman/qbs/internal/app/skills"
+	"github.com/apourman/qbs/internal/app/workspace"
 )
 
 func main() {
@@ -21,21 +26,27 @@ func main() {
 	}
 }
 
-// commands wires the outbound adapters into the CLI.
+// commands wires the outbound adapters into the use cases the CLI runs.
 func commands() cli.Commands {
 	return cli.Commands{
-		Repository: func(dir string) (cli.Repository, error) {
-			repo, err := git.Detect(dir)
-			return cli.Repository{Root: repo.Root, CommonDir: repo.CommonDir}, err
+		Workspace: workspace.Service{
+			Repository: func(dir string) (workspace.Repository, error) {
+				repo, err := git.Detect(dir)
+				return workspace.Repository{Root: repo.Root, CommonDir: repo.CommonDir}, err
+			},
+			Tracked:          git.TrackedPaths,
+			Template:         templates.Read,
+			SkillDirs:        skillfiles.Dirs,
+			InstructionFiles: workspacefiles.InstructionFiles,
+			Store:            workspacefiles.Store{},
 		},
-		Tracked:       git.TrackedPaths,
-		Template:      templates.Read,
-		SkillDirs:     skillfiles.Dirs,
-		SkillStore:    skillfiles.Store{},
+		Skills: func() (skills.Catalog, error) {
+			root, targets, err := skillfiles.Dirs()
+			return skills.Catalog{Root: root, Targets: targets, Store: skillfiles.Store{}}, err
+		},
 		BuiltinSkills: qbs.BuiltinSkills(),
-		AgentCatalog:  agentfiles.Canonical,
-		AgentDirs:     agentfiles.Dirs,
-		AgentStore:    agentfiles.Store{},
+		Agents:        agents.Installer{Catalog: agentfiles.Canonical, Dirs: agentfiles.Dirs, Store: agentfiles.Store{}},
 		Backlog:       func(dir string) backlog.Store { return backlogfiles.Store{Dir: dir} },
+		Update:        selfupdate.Update,
 	}
 }
