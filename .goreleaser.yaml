@@ -14,7 +14,7 @@ builds:
     flags:
       - -trimpath
     ldflags:
-      - -s -w -X github.com/apourman/qbs/internal/adapters/in/cli.Version={{ .Version }}
+      - -s -w -X main.version={{ .Version }}
     goos:
       - linux
       - darwin

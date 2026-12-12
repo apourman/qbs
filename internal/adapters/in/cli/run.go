@@ -6,31 +6,13 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"runtime/debug"
 	"strconv"
-	"strings"
 
 	appagents "github.com/apourman/qbs/internal/app/agents"
 	appbacklog "github.com/apourman/qbs/internal/app/backlog"
 	appskills "github.com/apourman/qbs/internal/app/skills"
 	appworkspace "github.com/apourman/qbs/internal/app/workspace"
 )
-
-// Version is set at build time with -ldflags. When QBS is installed with
-// "go install ...@version", Go records the module version in the executable;
-// use that value when no release-specific linker flag was supplied.
-var Version = "dev"
-
-func init() {
-	if Version != "dev" {
-		return
-	}
-	info, ok := debug.ReadBuildInfo()
-	if !ok || info.Main.Version == "" || info.Main.Version == "(devel)" {
-		return
-	}
-	Version = strings.TrimPrefix(info.Main.Version, "v")
-}
 
 const usage = `qbs — AI workspace and curated skill manager
 
@@ -54,6 +36,8 @@ Commands:
 
 // Commands runs qbs invocations with the use cases cmd/qbs wires in.
 type Commands struct {
+	// Version is the release this binary reports for --version.
+	Version string
 	// Workspace provisions repositories, finds their backlog and installs
 	// the shared instructions.
 	Workspace appworkspace.Service
@@ -78,7 +62,7 @@ func (c Commands) Run(args []string, input io.Reader, stdout, stderr io.Writer) 
 		return err
 	}
 	if args[0] == "--version" || args[0] == "-version" {
-		_, err := fmt.Fprintf(stdout, "qbs %s\n", Version)
+		_, err := fmt.Fprintf(stdout, "qbs %s\n", c.Version)
 		return err
 	}
 	switch args[0] {
