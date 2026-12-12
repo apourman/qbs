@@ -14,8 +14,7 @@ The repository is one owned package: the Go module
 | `cmd/` | Composition root: `cmd/qbs/main.go` wires the outbound adapters into the CLI |
 | `internal/` | The package's code, layered as `domain/`, `app/`, `adapters/in/`, `adapters/out/` |
 | `docs/` | Reserved: repo-wide docs and these ADRs |
-| `tools/` | Reserved: `tools/check-structure.sh` |
-| `scripts/` | Serves as `tools/`: release and local-update scripts, to merge into `tools/` |
+| `tools/` | Reserved: `tools/check-structure.sh`, plus the release and local-update scripts |
 | `.agents/` | The skill catalog, embedded into the binary by `builtin_skills.go` |
 | `.github/` | CI workflows |
 | `.specs/` | Feature specs |
