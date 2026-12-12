@@ -72,7 +72,25 @@ service, app, or library. Done when `sh tools/check-structure.sh` passes.
 
 Work the item as `docs/agents/backlog.md` describes, using the `ponytail`
 skill and the repository's tests. Keep the feature branch current as
-ship-staged's **Stay current** describes. When the item turns out larger
+ship-staged's **Stay current** describes.
+
+The item works, with no person needed to check it, when all of these hold:
+
+- A new automated test checks the item's behaviour. For a bug, write it
+  first and see it fail, then pass, as the `tdd` skill's red-green loop runs.
+- The repository's full test suite passes.
+- When the change shows up only in the running app, you ran the app yourself
+  (the `run` skill, browser tools) and checked the behaviour. Store the
+  screenshots or output you captured as the item's assets, as
+  `docs/agents/backlog.md` names them, and embed them in the item under a
+  dated `## Findings (<date>)` heading.
+
+Commit your own work at each green step, so Ship finds nothing uncommitted
+that this session made. What you ran but could not judge, such as how it
+looks or feels or its wording, does not hold the item back: name it in those
+findings, and Ship carries it into the pull request and the final report.
+
+When the item turns out larger
 than it looked (it needs a spec, or a decision only the user can make), stop and
 report: offer to record findings on the item and return it to `open`, or to
 continue.
