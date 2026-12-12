@@ -78,22 +78,23 @@ The item works, with no person needed to check it, when all of these hold:
 
 - A new automated test checks the item's behaviour. For a bug, write it
   first and see it fail, then pass, as the `tdd` skill's red-green loop runs.
+  When the item changes only instructions or docs, which no test can check
+  without matching their wording, the suite and the repository's checks are
+  the bar; say so in the item's findings.
 - The repository's full test suite passes.
 - When the change shows up only in the running app, you ran the app yourself
   (the `run` skill, browser tools) and checked the behaviour. Store the
-  screenshots or output you captured as the item's assets, as
-  `docs/agents/backlog.md` names them, and embed them in the item under a
-  dated `## Findings (<date>)` heading.
+  screenshots or output you captured as the item's assets, and embed or link
+  them in the item's findings, as `docs/agents/backlog.md` describes.
 
 Commit your own work at each green step, so Ship finds nothing uncommitted
-that this session made. What you ran but could not judge, such as how it
-looks or feels or its wording, does not hold the item back: name it in those
-findings, and Ship carries it into the pull request and the final report.
+that this session made. Name anything you ran but could not judge, such as
+how it looks or feels or its wording, in the item's findings; it ships
+flagged, and Ship names it in the pull request and the final report.
 
-When the item turns out larger
-than it looked (it needs a spec, or a decision only the user can make), stop and
-report: offer to record findings on the item and return it to `open`, or to
-continue.
+When the item turns out larger than it looked (it needs a spec, or a
+decision only the user can make), stop and report: offer to record findings
+on the item and return it to `open`, or to continue.
 
 ## 5. Ship
 

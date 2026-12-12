@@ -158,10 +158,10 @@ subagents are unavailable, do the stretch inline.
 
    Body: a `## Summary` (why the feature exists, what it delivers) and a
    `## Changes` list. Add `## Not judged by a person` only when the work
-   holds something an agent ran but no person has judged, such as how it
-   looks or feels or its wording: what to look at, and the backlog item
-   that holds the captured screenshots or output. The body becomes the
-   squash commit's body, so no line
+   holds something an agent ran but could not judge, such as how it looks
+   or feels or its wording: what to look at, as the backlog item's findings
+   name it, and that item, which holds any captured screenshots or output.
+   The body becomes the squash commit's body, so no line
    after a blank line may start with a conventional type (`feat: `,
    `fix(scope): `): release-please splits the message there into an extra
    changelog entry.
