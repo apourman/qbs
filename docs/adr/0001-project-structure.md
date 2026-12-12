@@ -29,3 +29,8 @@ The repository is one owned package: the Go module
 - **The layer guard is a Go test**, `structure_test.go`, not `go-arch-lint`
   or depguard: it needs only the standard library and runs in
   `go test ./...`, so no new tool joins `make test`.
+- **Tests may cross layers.** A test may import packages from any layer to
+  check them working together, such as an inbound adapter's test saving
+  through a real outbound store, and a domain test may import more than the
+  standard library. The layer guard reads each package's non-test imports
+  only.

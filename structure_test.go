@@ -9,7 +9,8 @@ import (
 
 // TestPackageLayers guards docs/adr/0001-project-structure.md: layers point
 // inward, domain uses the standard library only, and the root package, the
-// one package outside the layers, imports no other module package.
+// one package outside the layers, imports no other module package. It skips
+// test imports: the ADR lets tests cross layers.
 func TestPackageLayers(t *testing.T) {
 	const module = "github.com/apourman/qbs"
 
