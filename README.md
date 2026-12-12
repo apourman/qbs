@@ -149,7 +149,7 @@ machine has non-standard locations:
 | --- | --- |
 | `QBS_HOME` | Move the canonical catalog from `~/.qbs/`. |
 | `QBS_SKILL_TARGETS` | Provide an OS-specific path list of global skill targets. |
-| `QBS_UPDATE_BRANCH` | Tell the local update hook which branch to watch (default: the repository's default branch). |
+| `QBS_UPDATE_BRANCH` | Tell the local update hook which branch to watch (default: the branch `origin/HEAD` names, else `master`). |
 
 ## Build from source
 
