@@ -47,15 +47,11 @@ var provisionedPathspecs = []string{
 }
 
 func (c Commands) initializeRepository(dir string, stdout, stderr io.Writer) error {
-	return c.provisionRepositoryWithLabel(dir, "Initialized", stdout, stderr)
-}
-
-func (c Commands) provisionRepositoryWithLabel(dir, label string, stdout, stderr io.Writer) error {
 	repo, err := c.Repository(dir)
 	if err != nil {
 		return err
 	}
-	if err := c.prepareProvisioning(repo, repo.Root); err != nil {
+	if err := c.prepareProvisioning(repo); err != nil {
 		return fmt.Errorf("cannot provision local AI workspace: %w", err)
 	}
 	if err := c.removeLegacyInstructions(repo, stderr); err != nil {
@@ -64,11 +60,11 @@ func (c Commands) provisionRepositoryWithLabel(dir, label string, stdout, stderr
 	if err := c.provisionWorkspace(repo.Root, stderr); err != nil {
 		return fmt.Errorf("initialize local AI workspace after Git excludes were configured: %w; existing exclude changes and any files already provisioned remain", err)
 	}
-	_, err = fmt.Fprintf(stdout, "%s Git worktree: %s\n", label, repo.Root)
+	_, err = fmt.Fprintf(stdout, "Initialized Git worktree: %s\n", repo.Root)
 	return err
 }
 
-func (c Commands) prepareProvisioning(repo Repository, target string) error {
+func (c Commands) prepareProvisioning(repo Repository) error {
 	tracked, err := c.Tracked(repo.Root, provisionedPathspecs...)
 	if err != nil {
 		return fmt.Errorf("inspect tracked local AI paths: %w", err)
@@ -76,7 +72,7 @@ func (c Commands) prepareProvisioning(repo Repository, target string) error {
 	if len(tracked) > 0 {
 		return fmt.Errorf("local AI files must be untracked, but Git already tracks: %s", strings.Join(tracked, ", "))
 	}
-	if err := validateProvisioningTargets(target); err != nil {
+	if err := validateProvisioningTargets(repo.Root); err != nil {
 		return err
 	}
 	if err := updateExcludeFile(filepath.Join(repo.CommonDir, "info", "exclude")); err != nil {

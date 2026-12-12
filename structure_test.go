@@ -8,8 +8,8 @@ import (
 )
 
 // TestPackageLayers guards docs/adr/0001-project-structure.md: layers point
-// inward, domain uses the standard library only, and packages outside the
-// layers keep the module imports they had on adoption.
+// inward, domain uses the standard library only, and the root package, the
+// one package outside the layers, imports no other module package.
 func TestPackageLayers(t *testing.T) {
 	const module = "github.com/apourman/qbs"
 

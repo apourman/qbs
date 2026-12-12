@@ -5,13 +5,13 @@ import (
 	"io"
 	"strings"
 
-	"github.com/apourman/qbs/internal/app/agents"
-	"github.com/apourman/qbs/internal/app/skills"
+	appagents "github.com/apourman/qbs/internal/app/agents"
+	appskills "github.com/apourman/qbs/internal/app/skills"
 )
 
-func (c Commands) skillCatalog() (skills.Catalog, error) {
+func (c Commands) skillCatalog() (appskills.Catalog, error) {
 	root, targets, err := c.SkillDirs()
-	return skills.Catalog{Root: root, Targets: targets, Store: c.SkillStore}, err
+	return appskills.Catalog{Root: root, Targets: targets, Store: c.SkillStore}, err
 }
 
 func (c Commands) syncAll(input io.Reader, stdout io.Writer) error {
@@ -47,7 +47,7 @@ func (c Commands) syncAgents() (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	return agents.Sync(catalog, targets, c.AgentStore)
+	return appagents.Sync(catalog, targets, c.AgentStore)
 }
 
 func (c Commands) importSkills(source string, force bool, input io.Reader, stdout io.Writer) error {
@@ -107,7 +107,7 @@ func (c Commands) syncSkills(input io.Reader, stdout io.Writer) error {
 	return err
 }
 
-func (c Commands) syncSkillCopies(catalog skills.Catalog, input io.Reader, stdout io.Writer) (int, int, error) {
+func (c Commands) syncSkillCopies(catalog appskills.Catalog, input io.Reader, stdout io.Writer) (int, int, error) {
 	if _, err := catalog.InstallBuiltins(c.BuiltinSkills); err != nil {
 		return 0, 0, err
 	}
@@ -126,7 +126,7 @@ func (c Commands) syncSkillCopies(catalog skills.Catalog, input io.Reader, stdou
 	return len(names)*len(catalog.Targets) - skipped, skipped, nil
 }
 
-func replacementPrompt(input io.Reader, output io.Writer) skills.ConfirmReplacement {
+func replacementPrompt(input io.Reader, output io.Writer) appskills.ConfirmReplacement {
 	return func(name, target string) (bool, error) {
 		if _, err := fmt.Fprintf(output, "Skill %q already exists in %s. Replace it? [y/N] ", name, target); err != nil {
 			return false, err

@@ -10,7 +10,7 @@ import (
 	"strconv"
 
 	"github.com/apourman/qbs/internal/adapters/in/backlogweb"
-	app "github.com/apourman/qbs/internal/app/backlog"
+	appbacklog "github.com/apourman/qbs/internal/app/backlog"
 	"github.com/apourman/qbs/internal/domain/backlog"
 )
 
@@ -29,7 +29,7 @@ func (c Commands) serveBacklog(dir string, port int, stdout io.Writer) error {
 	if _, err := fmt.Fprintf(stdout, "Backlog: http://localhost:%d (%s)\n", port, items); err != nil {
 		return err
 	}
-	service := app.Service{Store: c.Backlog(items)}
+	service := appbacklog.Service{Store: c.Backlog(items)}
 	assets := os.DirFS(filepath.Join(items, "assets"))
 	specs := os.DirFS(filepath.Join(root, ".specs"))
 	return http.Serve(listener, backlogweb.Handler(filepath.Base(root), service, assets, specs))
@@ -42,7 +42,7 @@ func (c Commands) newBacklogItem(dir, title string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	item, err := app.Service{Store: c.Backlog(items)}.Create(backlog.Item{"title": title})
+	item, err := appbacklog.Service{Store: c.Backlog(items)}.Create(backlog.Item{"title": title})
 	if err != nil {
 		return err
 	}

@@ -12,7 +12,7 @@ import (
 
 	appagents "github.com/apourman/qbs/internal/app/agents"
 	appbacklog "github.com/apourman/qbs/internal/app/backlog"
-	"github.com/apourman/qbs/internal/app/skills"
+	appskills "github.com/apourman/qbs/internal/app/skills"
 	"github.com/apourman/qbs/internal/domain/agents"
 )
 
@@ -64,7 +64,7 @@ type Commands struct {
 	// SkillDirs returns the per-user skill catalog and the harness
 	// directories it syncs to.
 	SkillDirs  func() (catalog string, targets []string, err error)
-	SkillStore skills.Store
+	SkillStore appskills.Store
 	// BuiltinSkills holds the skills this release ships.
 	BuiltinSkills fs.FS
 	// AgentCatalog loads the built-in agent catalog.

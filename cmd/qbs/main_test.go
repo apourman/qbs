@@ -160,15 +160,7 @@ func TestRunSyncCountsSkippedSkillsAndInstallsGlobalAgents(t *testing.T) {
 }
 
 func TestRunInitOutsideGitRepository(t *testing.T) {
-	old, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chdir(t.TempDir()); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chdir(old) })
-	if err := run([]string{"init"}, &bytes.Buffer{}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "not inside a Git repository") {
+	if err := runInDirectory(t.TempDir(), []string{"init"}, &bytes.Buffer{}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "not inside a Git repository") {
 		t.Fatalf("error = %v", err)
 	}
 }
