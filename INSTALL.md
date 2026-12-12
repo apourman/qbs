@@ -70,15 +70,16 @@ export PATH="$HOME/.local/bin:$PATH"
 For a system-wide install, use `PREFIX=/usr/local` with the permissions
 required by your system.
 
-To update the local installation from the current `main` checkout:
+To update the local installation from a checkout of the default branch
+(`master`):
 
 ```text
 make update-local
 ```
 
 This rebuilds QBS into `~/.local/bin/qbs` and synchronizes the global curated
-skill catalog. To run that update automatically after commits on `main`, opt
-in once with:
+skill catalog. To run that update automatically after commits on the default
+branch, opt in once with:
 
 ```text
 make enable-local-updates
@@ -86,8 +87,10 @@ make enable-local-updates
 
 The hook is local to this Git checkout. It never prevents a commit from
 completing; if an update fails, it prints a warning and can be rerun manually.
-Set `QBS_UPDATE_BRANCH=master` when the checkout uses `master` instead of
-`main`.
+The update targets the branch `origin/HEAD` names, or `master` when it is
+unset; set `QBS_UPDATE_BRANCH` to watch a different branch. After pulling a
+change to `tools/post-commit-local`, rerun `make enable-local-updates` to
+refresh the installed hook.
 
 ## Project initialization
 

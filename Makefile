@@ -18,7 +18,7 @@ PREFIX ?= /usr/local
 
 install: build
 	mkdir -p "$(PREFIX)/bin"
-	cp qbs "$(PREFIX)/bin/qbs"
+	cp -f qbs "$(PREFIX)/bin/qbs"
 	chmod 755 "$(PREFIX)/bin/qbs"
 
 update-local:
