@@ -262,7 +262,15 @@ Plain and short, with no diagrams the user did not ask for. It lists:
 
 1. Resync staging (below) so it contains every commit on the default branch.
 2. List the waiting features with the `git log` from Ship step 7. Stop if
-   there are none.
+   there are none. Then list the **flagged** ones, whose squash commit body
+   carries `## Not judged by a person`, each with that section, which names
+   what to look at and the backlog item holding any captures
+   (`git show -s --format=%b <sha>`):
+
+   ```bash
+   git log --no-merges --format='%h %s' --grep='^## Not judged by a person$' origin/<default>..origin/<staging>
+   ```
+
 3. Audit staging: in the worktree from **Resync staging**, with `HEAD` at
    `origin/<staging>` and no local changes, invoke `security-audit` (with the
    Skill tool). Show its findings and ask which to fix. Accepted findings stay
@@ -283,7 +291,19 @@ Plain and short, with no diagrams the user did not ask for. It lists:
    entry. Body: the waiting features, one per line, and the patch notes
    link.
 6. Ask before merging. If `origin/<staging>` has moved since the audit, rerun
-   it first. Then merge with a merge commit, which keeps each
+   it first. When step 2 listed flagged features, run one batched live test
+   of staging inside this ask, adding no stop of its own:
+   - Set up the app in the worktree from step 3, with `HEAD` at
+     `origin/<staging>`, as Ship step 3.1 does, its asks included.
+   - Put Ship step 3.2's checklist in the merge ask, with what to try being
+     every flagged feature's `## Not judged by a person` items, each
+     pointing to its backlog item's captures in the primary checkout's
+     `.backlog/items/assets/`.
+   - Once the user answers, tear down as Ship step 3.4 says.
+
+   A problem the user finds is fixed through **Ship**, then Promote
+   restarts, as for an audit finding. With no flagged features, ask as is.
+   Then merge with a merge commit, which keeps each
    feature commit visible to the release tooling:
 
    ```bash
