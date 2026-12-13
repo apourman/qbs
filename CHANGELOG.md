@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.49.0](https://github.com/apourman/qbs/compare/v0.48.1...v0.49.0) (2026-12-13)
+
+
+### Features
+
+* batch unjudged features into one staging live test at Promote ([#161](https://github.com/apourman/qbs/issues/161)) ([e99c919](https://github.com/apourman/qbs/commit/e99c919a95a47388cc9a96ceee57caf1fa4c3d40))
+* check backlog items automatically before they ship ([#155](https://github.com/apourman/qbs/issues/155)) ([1ee0e91](https://github.com/apourman/qbs/commit/1ee0e914a1d85e03852771cf3437b7cfa0220ba9))
+* end a backlog session cleanly when an item turns out too big ([#159](https://github.com/apourman/qbs/issues/159)) ([ea9bdc2](https://github.com/apourman/qbs/commit/ea9bdc29fc99632ddbe992c12884d8de90db1e75))
+* fix final-review findings by rule instead of asking ([#157](https://github.com/apourman/qbs/issues/157)) ([7098ab9](https://github.com/apourman/qbs/commit/7098ab903ef5eb748274b88b27898b3d76aa6613))
+* run all of Ship in one subagent ([#160](https://github.com/apourman/qbs/issues/160)) ([f39a0ba](https://github.com/apourman/qbs/commit/f39a0ba1e2907af516a144855de1bd3361b06262))
+* run the live test only when asked ([#158](https://github.com/apourman/qbs/issues/158)) ([6086321](https://github.com/apourman/qbs/commit/60863216179f6e56c085668dc10dcbb071cbfd02))
+* ship into staging without stopping for approvals ([#156](https://github.com/apourman/qbs/issues/156)) ([a84f516](https://github.com/apourman/qbs/commit/a84f51629a67900faf4adad2e8619bf925472103))
+
 ## [0.48.1](https://github.com/apourman/qbs/compare/v0.48.0...v0.48.1) (2026-12-12)
 
 
