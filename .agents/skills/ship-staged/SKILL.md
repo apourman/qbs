@@ -216,10 +216,34 @@ rerun; a merge with resolved conflicts does. Run `code-review`,
 `origin/<staging>` (the default branch for a Hotfix), in parallel:
 `code-review` here with the Skill tool, since it starts its own review
 agents, and the other two in subagents (**Delegate routine stretches**).
-Show the three reports side by side, then
-ask which findings to fix. Commit the fixes to the branch and rerun the
-repository's tests. If a skill is unavailable, say so and continue with the
-others.
+If a skill is unavailable, say so and continue with the others.
+
+Pass `code-review` its spec source with the fixed point, so it never asks
+where the spec is: the `.backlog/items/` files the branch works (the
+session's items, or the item number in the branch name) and
+`.specs/<area>/spec.md` for their `area` when it exists. When there are
+neither, pass "no spec", and it skips the Spec axis.
+
+Handle every finding in the three reports by this table, checking the two
+stop rows first:
+
+| Finding | Action |
+| --- | --- |
+| The fix would change what the feature does in a way the item does not settle | Stop |
+| Reviewers contradict each other | Stop |
+| Security finding that survived the disprove step | Fix |
+| Hard standards violation | Fix |
+| Spec gap or wrong behaviour | Fix |
+| Behaviour nobody asked for | Fix by cutting it |
+| `ponytail-review` cut | Fix when the tests stay green; otherwise undo it and report it |
+| Judgement-call code smell | Report in the final report only |
+| Real problem too big for this item | Log a new backlog item |
+
+The stop rows are the only findings that wait on the user: show the
+finding, what each reviewer said, and the decision it needs, then wait for
+their answer. Log a new item with `qbs backlog new "<title>"`, filled in as
+`docs/agents/backlog.md` describes, with `source:` naming this review.
+Commit the fixes to the branch and rerun the repository's tests.
 
 ## Final report
 
