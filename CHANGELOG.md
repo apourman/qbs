@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.50.0](https://github.com/apourman/qbs/compare/v0.49.0...v0.50.0) (2026-12-13)
+
+
+### Features
+
+* make the project structure feature-first inside every package ([#165](https://github.com/apourman/qbs/issues/165)) ([fc803be](https://github.com/apourman/qbs/commit/fc803be9f3e04375459d6a2df7cf34f2be15d719))
+
+
+### Bug Fixes
+
+* allow one file per layer and let features use shared/ layer to layer ([#166](https://github.com/apourman/qbs/issues/166)) ([2d4ddfe](https://github.com/apourman/qbs/commit/2d4ddfe88e965cb82ff03ebd2afa0f719ca46f35))
+* say shared/ never uses a feature ([#167](https://github.com/apourman/qbs/issues/167)) ([4da1c12](https://github.com/apourman/qbs/commit/4da1c124ceaa0689d2df6a6a65e2a44f5808f9ce))
+
+
+### Documentation
+
+* count the final review's own fixes as reviewed ([#164](https://github.com/apourman/qbs/issues/164)) ([23d7c6b](https://github.com/apourman/qbs/commit/23d7c6b5ee4f1d93730969635844b5a410600bbb))
+
 ## [0.49.0](https://github.com/apourman/qbs/compare/v0.48.1...v0.49.0) (2026-12-13)
 
 
