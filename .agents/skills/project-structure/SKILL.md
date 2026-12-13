@@ -66,9 +66,9 @@ directories are skipped.
    the language's own init tool, pointed at the feature root where the tool
    lets you choose (Angular's `sourceRoot`, `tsconfig.json`'s `include`)
    instead of the `src/` its init tool makes; the composition root; and a
-   directory per feature with its four layers. Add `shared/` only once two
-   features need the same code, and reserved directories only once something
-   goes in them. Guard the package.
+   directory per feature with its four layers (one file each while it is
+   small). Add `shared/` only once two features need the same code, and
+   reserved directories only once something goes in them. Guard the package.
 4. **Record.** Write the ADR: the packages, their languages and feature
    roots, and each deviation from the standard with its reason. Install the
    root check. Run `update-readmes` for the new directories.
