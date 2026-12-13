@@ -1,7 +1,7 @@
-// Package agents holds the rules for qbs's built-in agents: the
+// Package domain holds the rules for qbs's built-in agents: the
 // harness-neutral catalog, how each agent renders for a harness, and the
 // ticket dispatch plan, its approval gate and its handoffs.
-package agents
+package domain
 
 import (
 	"errors"

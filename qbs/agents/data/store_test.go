@@ -1,4 +1,4 @@
-package agentfiles_test
+package data_test
 
 import (
 	"os"
@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apourman/qbs/internal/adapters/out/agentfiles"
-	app "github.com/apourman/qbs/internal/app/agents"
-	"github.com/apourman/qbs/internal/domain/agents"
+	agentfiles "github.com/apourman/qbs/qbs/agents/data"
+	agents "github.com/apourman/qbs/qbs/agents/domain"
+	app "github.com/apourman/qbs/qbs/agents/usecases"
 )
 
 func TestSyncRefreshesGeneratedFilesAndPreservesOthers(t *testing.T) {

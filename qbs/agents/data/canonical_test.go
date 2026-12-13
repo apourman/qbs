@@ -1,10 +1,10 @@
-package agentfiles_test
+package data_test
 
 import (
 	"strings"
 	"testing"
 
-	"github.com/apourman/qbs/internal/adapters/out/agentfiles"
+	agentfiles "github.com/apourman/qbs/qbs/agents/data"
 )
 
 func TestCanonicalCatalogParsesAndPreservesAllRoles(t *testing.T) {

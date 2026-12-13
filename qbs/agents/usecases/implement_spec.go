@@ -1,9 +1,9 @@
-package agents
+package usecases
 
 import (
 	"fmt"
 
-	"github.com/apourman/qbs/internal/domain/agents"
+	agents "github.com/apourman/qbs/qbs/agents/domain"
 )
 
 // ImplementSpecInput contains the concrete inputs needed to turn a spec's

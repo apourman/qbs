@@ -7,8 +7,8 @@ import (
 	"os"
 	"strconv"
 
-	appagents "github.com/apourman/qbs/internal/app/agents"
 	appbacklog "github.com/apourman/qbs/internal/app/backlog"
+	appagents "github.com/apourman/qbs/qbs/agents/usecases"
 	skillscli "github.com/apourman/qbs/qbs/skills/presentation"
 	workspacecli "github.com/apourman/qbs/qbs/workspace/presentation"
 	appworkspace "github.com/apourman/qbs/qbs/workspace/usecases"

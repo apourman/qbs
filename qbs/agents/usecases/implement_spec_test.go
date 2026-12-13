@@ -1,11 +1,11 @@
-package agents_test
+package usecases_test
 
 import (
 	"strings"
 	"testing"
 
-	app "github.com/apourman/qbs/internal/app/agents"
-	"github.com/apourman/qbs/internal/domain/agents"
+	agents "github.com/apourman/qbs/qbs/agents/domain"
+	app "github.com/apourman/qbs/qbs/agents/usecases"
 )
 
 func TestImplementSpecWorkflowUsesApprovalGateAndHandoff(t *testing.T) {
