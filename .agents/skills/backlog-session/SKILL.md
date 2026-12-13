@@ -96,12 +96,15 @@ When the item turns out larger than it looked (it needs a spec, or a
 decision only the user can make), record it and end the session without
 asking anything:
 
-1. Under a dated `## Findings (<date>)` heading on the item, write what you
-   found and the exact decision or spec the item needs.
+1. On the item in the primary checkout's `.backlog/`, under a dated
+   `## Findings (<date>)` heading, write what you found and the exact
+   decision or spec the item needs.
 2. Set the item back to `status: open`.
 3. If the feature branch has no commits beyond `origin/<staging>` and no
-   uncommitted changes, delete it, and the worktree made for it unless this
-   session runs there. Otherwise keep it and name it in the findings.
+   uncommitted changes, free it, then `git branch -D <branch>`: run
+   `git worktree remove <path>` on the worktree made for it, or
+   `git switch --detach origin/<staging>` where this session has it checked
+   out. Otherwise keep it and name it in the findings.
 4. End with a short report: the item, the decision or spec it needs, and
    whether the branch was deleted or kept. Skip Ship.
 
