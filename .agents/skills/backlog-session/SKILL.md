@@ -110,5 +110,4 @@ on the item and return it to `open`, or to continue.
 Run ship-staged's **Ship** action on the feature branch. It owns docs, the
 final review, the pull request, the merge into staging, marking the item
 `done`, cleanup, and the final report, and runs into staging without asking.
-Its live-test hand-off runs only when the session has a live test; a
-`live-test` tag on the item counts as the user asking for one.
+Its live-test hand-off runs only when the session has a live test.
