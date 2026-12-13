@@ -8,11 +8,11 @@ import (
 
 	"github.com/apourman/qbs"
 	"github.com/apourman/qbs/internal/adapters/in/cli"
-	"github.com/apourman/qbs/internal/adapters/out/agentfiles"
 	"github.com/apourman/qbs/internal/adapters/out/backlogfiles"
 	"github.com/apourman/qbs/internal/adapters/out/selfupdate"
-	"github.com/apourman/qbs/internal/app/agents"
 	"github.com/apourman/qbs/internal/app/backlog"
+	agentfiles "github.com/apourman/qbs/qbs/agents/data"
+	agents "github.com/apourman/qbs/qbs/agents/usecases"
 	skillfiles "github.com/apourman/qbs/qbs/skills/data"
 	skillscli "github.com/apourman/qbs/qbs/skills/presentation"
 	skills "github.com/apourman/qbs/qbs/skills/usecases"

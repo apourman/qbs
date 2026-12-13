@@ -1,6 +1,6 @@
-// Package agentfiles reads qbs's embedded agent catalog and keeps the agent
+// Package data reads qbs's embedded agent catalog and keeps the agent
 // files generated from it in each harness's per-user directory.
-package agentfiles
+package data
 
 import (
 	"bytes"
@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/apourman/qbs/internal/domain/agents"
+	agents "github.com/apourman/qbs/qbs/agents/domain"
 	"gopkg.in/yaml.v3"
 )
 

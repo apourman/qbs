@@ -1,12 +1,12 @@
-package agentfiles
+package data
 
 import (
 	"fmt"
 	"os"
 	"path/filepath"
 
-	app "github.com/apourman/qbs/internal/app/agents"
-	"github.com/apourman/qbs/internal/domain/agents"
+	agents "github.com/apourman/qbs/qbs/agents/domain"
+	app "github.com/apourman/qbs/qbs/agents/usecases"
 )
 
 // Dirs returns each harness's per-user agent directory.

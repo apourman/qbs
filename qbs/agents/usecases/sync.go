@@ -1,7 +1,7 @@
-// Package agents holds the agent use cases: installing the built-in agents
+// Package usecases holds the agent use cases: installing the built-in agents
 // for each harness, and the implement-spec workflow that prepares, approves
 // and hands off a ticket dispatch plan.
-package agents
+package usecases
 
 import (
 	"errors"
@@ -10,7 +10,7 @@ import (
 	"path"
 	"path/filepath"
 
-	"github.com/apourman/qbs/internal/domain/agents"
+	agents "github.com/apourman/qbs/qbs/agents/domain"
 )
 
 // ErrNotRegular is what a Store returns for a path that holds something

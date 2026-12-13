@@ -1,10 +1,10 @@
-package agents_test
+package domain_test
 
 import (
 	"strings"
 	"testing"
 
-	"github.com/apourman/qbs/internal/domain/agents"
+	agents "github.com/apourman/qbs/qbs/agents/domain"
 )
 
 func TestResolvePlansByRoleAndHarness(t *testing.T) {

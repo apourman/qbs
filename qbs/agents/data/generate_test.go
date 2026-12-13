@@ -1,4 +1,4 @@
-package agentfiles_test
+package data_test
 
 import (
 	"bytes"
@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apourman/qbs/internal/adapters/out/agentfiles"
-	"github.com/apourman/qbs/internal/domain/agents"
+	agentfiles "github.com/apourman/qbs/qbs/agents/data"
+	agents "github.com/apourman/qbs/qbs/agents/domain"
 	"gopkg.in/yaml.v3"
 )
 

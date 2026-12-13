@@ -1,10 +1,10 @@
-package agents_test
+package domain_test
 
 import (
 	"strings"
 	"testing"
 
-	"github.com/apourman/qbs/internal/domain/agents"
+	agents "github.com/apourman/qbs/qbs/agents/domain"
 )
 
 func TestImplementationContextPreservesApprovedPlanForHandoffs(t *testing.T) {
@@ -59,9 +59,9 @@ func TestImplementationContextRecordsRenewedApprovalAndFinalHandoff(t *testing.T
 		RequirementCoverage: []agents.RequirementResult{{
 			Requirement: "preserve handoff plan",
 			Status:      "complete",
-			Evidence:    "internal/domain/agents/handoff.go",
+			Evidence:    "qbs/agents/domain/handoff.go",
 		}},
-		VerifiedChecks:      []agents.Evidence{{Statement: "focused tests passed", Pointer: "go test ./internal/domain/agents"}},
+		VerifiedChecks:      []agents.Evidence{{Statement: "focused tests passed", Pointer: "go test ./qbs/agents/domain"}},
 		InferredConclusions: []agents.Evidence{{Statement: "reviewer can enforce current plan", Pointer: "handoff context"}},
 		RemainingGates:      []string{"review approval"},
 		Risks:               []string{"runtime adapter is outside this package"},
