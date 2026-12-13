@@ -216,10 +216,30 @@ rerun; a merge with resolved conflicts does. Run `code-review`,
 `origin/<staging>` (the default branch for a Hotfix), in parallel:
 `code-review` here with the Skill tool, since it starts its own review
 agents, and the other two in subagents (**Delegate routine stretches**).
-Show the three reports side by side, then
-ask which findings to fix. Commit the fixes to the branch and rerun the
-repository's tests. If a skill is unavailable, say so and continue with the
-others.
+If a skill is unavailable, say so and continue with the others.
+
+Pass `code-review` its spec source with the fixed point: the
+`.backlog/items/` files the branch works (the session's items, or the item
+number in the branch name) and `.specs/<area>/spec.md` for their `area` when
+it exists. When there are neither, pass "no spec: skip the Spec axis".
+
+Handle every finding in the three reports by the first row that fits:
+
+| Finding | Action |
+| --- | --- |
+| The fix would change what the feature does in a way the item does not settle | Stop |
+| Reviewers contradict each other | Stop |
+| Real problem too big for this item | Log a new backlog item |
+| Security finding that survived the disprove step, hard standards violation, spec gap, or wrong behaviour | Fix |
+| Behaviour nobody asked for | Fix by cutting it |
+| `ponytail-review` cut | Fix when the tests stay green; otherwise undo it and report it |
+| Judgement-call code smell | Report in the final report only |
+
+At a stop, show the finding, what each reviewer said, and the decision it
+needs, then wait for the user's answer. Log a new item with
+`qbs backlog new "<title>"`, filled in as `docs/agents/backlog.md`
+describes, with `source:` naming this review. Commit the fixes to the branch
+and rerun the repository's tests.
 
 ## Final report
 
@@ -309,10 +329,10 @@ Promote only: a Ship into staging or a Hotfix writes none.
 ## Hotfix
 
 Cut the branch from `origin/<default>`, then follow Ship with the default
-branch in place of staging throughout. A Hotfix stops once: before the
-merge into the default branch, show the pull request URL and title and
-what the final review fixed, and wait for the user's approval. That merge
-runs in this session, not a subagent.
+branch in place of staging throughout. Besides the final review's stop
+rows, a Hotfix stops once: before the merge into the default branch, show
+the pull request URL and title and what the final review fixed, and wait
+for the user's approval. That merge runs in this session, not a subagent.
 
 After it merges, fast-forward staging when Resync staging finds it holds
 nothing of its own. Otherwise leave staging as it is, since the next
