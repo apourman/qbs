@@ -93,8 +93,17 @@ how it looks or feels or its wording, in the item's findings; it ships
 flagged, and Ship names it in the pull request and the final report.
 
 When the item turns out larger than it looked (it needs a spec, or a
-decision only the user can make), stop and report: offer to record findings
-on the item and return it to `open`, or to continue.
+decision only the user can make), record it and end the session without
+asking anything:
+
+1. Under a dated `## Findings (<date>)` heading on the item, write what you
+   found and the exact decision or spec the item needs.
+2. Set the item back to `status: open`.
+3. If the feature branch has no commits beyond `origin/<staging>` and no
+   uncommitted changes, delete it, and the worktree made for it unless this
+   session runs there. Otherwise keep it and name it in the findings.
+4. End with a short report: the item, the decision or spec it needs, and
+   whether the branch was deleted or kept. Skip Ship.
 
 ## 5. Ship
 
