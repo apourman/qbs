@@ -1,0 +1,23 @@
+// Package presentation runs the workspace commands for the CLI.
+package presentation
+
+import (
+	"fmt"
+	"io"
+
+	workspace "github.com/apourman/qbs/qbs/workspace/usecases"
+)
+
+// Init runs qbs init from dir: it provisions the workspace, prints any
+// warnings to stderr and the worktree root to stdout.
+func Init(svc workspace.Service, dir string, stdout, stderr io.Writer) error {
+	root, warnings, err := svc.Init(dir)
+	for _, warning := range warnings {
+		_, _ = fmt.Fprintf(stderr, "warning: %s\n", warning)
+	}
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(stdout, "Initialized Git worktree: %s\n", root)
+	return err
+}

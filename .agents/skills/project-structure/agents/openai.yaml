@@ -1,5 +1,5 @@
 interface:
   display_name: "Project structure"
-  short_description: "Scaffold or adopt packages-at-the-root with inward-pointing layers"
+  short_description: "Scaffold or adopt packages at the root, features first, layers pointing inward"
 policy:
   allow_implicit_invocation: true

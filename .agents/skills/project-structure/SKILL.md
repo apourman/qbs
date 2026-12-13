@@ -14,27 +14,34 @@ instructions. This skill applies it in one of two modes:
 Both modes record the outcome in `docs/adr/<NNNN>-project-structure.md`,
 numbered after the last ADR, and update it when it already exists. The ADR
 lists every top-level directory, reserved ones included, as `` `<dir>/` ``
-with its role, since the root check reads that list.
+with its role, since the root check reads that list, and names each
+package's feature root.
 
 ## Per-language reference
 
-Names follow each language's idiom; the layers are the same.
+Names follow each language's idiom (C# spells them `Domain/`, `UseCases/`);
+the features and layers are the same everywhere.
 
-| Language | Package layout | Guard |
-| --- | --- | --- |
-| Go | `internal/{domain,app,adapters/in,adapters/out}`, `cmd/<name>/main.go` | `go-arch-lint`, or `depguard` in golangci-lint |
-| TypeScript | `src/{domain,application,adapters/in,adapters/out}`, `src/main.ts` | dependency-cruiser (`setup-ts-deep-modules` wires it) |
-| Python | `src/<pkg>/{domain,application,adapters/in,adapters/out}`, `__main__.py` | import-linter `layers` contract |
-| Kotlin, Android | Android's own layout: `:domain` (use cases and ports too), `:data` (out), `:presentation` (in), `:app` | Gradle module dependencies, plus Konsist |
-| C#, .NET | `<Name>.Domain`, `<Name>.Application`, `<Name>.Adapters` (`In/`, `Out/`), `<Name>.Host` projects | project references, plus NetArchTest |
-| Rust | `domain`, `application`, `adapters` (`in`, `out`) crates or modules, `main.rs` | crate dependencies in the workspace |
+| Toolchain | Feature root | Composition root | Guard |
+| --- | --- | --- | --- |
+| TypeScript, Node | the package directory | `main.ts` | dependency-cruiser |
+| TypeScript, Angular | the package directory, set as `sourceRoot` in `angular.json` | `main.ts`, `app.config.ts` | dependency-cruiser |
+| Go | the package directory, next to `go.mod` | `cmd/<name>/main.go` | `go-arch-lint`, or `depguard` in golangci-lint |
+| Python | the import package, `<package>/<import_name>/` | `__main__.py` | import-linter `layers` and `forbidden` contracts |
+| Kotlin, Java | `src/main/<kotlin or java>/<namespace>/` | the application class | Konsist or ArchUnit |
+| Android | `app/src/main/kotlin/<namespace>/`; a large app may give each feature its own `:feature:<name>` module | the `Application` class in `:app` | Konsist, plus Gradle module dependencies |
+| C#, .NET | the project directory | `Program.cs` | NetArchTest |
+| Rust | `src/` | `main.rs` or `lib.rs` | a test that checks each module's `use crate::` paths |
 
-**Guarding a package.** Where layers are separate modules, projects, or
-crates, the build is the guard: it refuses a dependency that is not
-declared, so keep each layer's declared dependencies pointing inward. Where
-layers are plain folders, add the linter in the Guard column and run it in
-the repository's test or CI command. A package of a few hundred lines keeps
-its layers as files rather than folders until it outgrows them.
+**Guarding a package.** The guard enforces two rules. Inside a feature,
+layers point inward: `presentation/` → `usecases/` → `domain/` ← `data/`.
+Between features, only `usecases/` and `domain/` are reachable, except that
+each layer may also use the same layer of `shared/`, or any `shared/` layer
+it could use in its own feature; `shared/` never uses a feature. Where
+features or layers are separate modules, projects, or crates, the build is
+the guard: keep their declared dependencies within those rules. Where they
+are folders, add the linter in the Guard column and run it in the
+repository's test or CI command.
 
 **The root check.** Copy [`check-structure.sh`](./check-structure.sh) to
 `tools/check-structure.sh`, replacing an older copy, and add
@@ -50,17 +57,22 @@ directories are skipped.
    they set a layout, scaffold in that layout and its naming; the default
    fills only what they leave open. Done when you can name the convention
    each new directory follows.
-2. **Shape.** Take the packages and their languages from the user's request,
-   asking only for what is missing. One package needs no `contracts/`; add it
-   when a second package has to talk to the first. Done when every package
-   has a name and a language.
-3. **Create.** For each package: a top-level directory, a build file from
-   the language's own init tool, the layers, and an entry point in the
-   composition root. Create reserved directories only once something goes
-   in them. Guard the package.
-4. **Record.** Write the ADR: the packages, their languages, and each
-   deviation from the standard with its reason. Install the root check. Run
-   `update-readmes` for the new directories.
+2. **Shape.** Take the packages, their languages, and each package's first
+   features from the user's request, asking only for what is missing. A
+   repository with one app still gets a package directory for it. One
+   package needs no `contracts/`; add it when a second package has to talk
+   to the first. Done when every package has a name, a language, and at
+   least one feature.
+3. **Create.** For each package: a top-level directory; a build file from
+   the language's own init tool, pointed at the feature root where the tool
+   lets you choose (Angular's `sourceRoot`, `tsconfig.json`'s `include`)
+   instead of the `src/` its init tool makes; the composition root; and a
+   directory per feature with its four layers (one file each while it is
+   small). Add `shared/` only once two features need the same code, and
+   reserved directories only once something goes in them. Guard the package.
+4. **Record.** Write the ADR: the packages, their languages and feature
+   roots, and each deviation from the standard with its reason. Install the
+   root check. Run `update-readmes` for the new directories.
 
 Done when every package builds and its tests, its guard, and the root check
 pass.
@@ -75,15 +87,18 @@ user, guards against new drift, and queues the moves.
    - **Inherited**: code that follows an upstream's or framework's own
      conventions, such as a fork of another project. It keeps those
      conventions inside its boundary.
-   - **Hosted**: your own project inside an inherited one. It uses the
-     inward layers with the host's naming and tools.
+   - **Hosted**: your own project inside an inherited one. It puts features
+     first with inward layers, using the host's naming and tools.
    - **Owned**: everything else. It takes the full standard.
 
    Map existing repo-wide directories to the reserved names (`docker/` serves
    as `infra/`, `scripts/` as `tools/`) instead of renaming them. Note real
-   gaps: loose source with no build file, stray build output at the root, a
-   package importing another package's source. Done when every top-level
-   directory has a kind or a reserved role.
+   gaps: a package at the repository root instead of in its own directory,
+   code sorted by layer instead of by feature, a `src/` or `internal/` the
+   toolchain does not need, a `common/` or `utils/` directory instead of `shared/`, loose
+   source with no build file, stray build output at the root, a package
+   importing another package's source. Done when every top-level directory
+   has a kind or a reserved role.
 2. **Agree.** Show the map as a table (directory, kind or role, gaps) and ask
    the user to confirm or correct it.
 3. **Record.** Write the ADR from the agreed map. For each inherited package,
@@ -91,12 +106,15 @@ user, guards against new drift, and queues the moves.
    follows and where they are documented, so agents working there follow
    them.
 4. **Guard.** Install the root check and guard each hosted and owned
-   package. Record today's outward
-   dependencies as named exceptions, in the linter config where there is
-   one and in the ADR either way, so only new ones fail.
+   package. Record today's crossings (a layer pointing outward, a feature
+   reaching into another's `data/` or `presentation/`) as named exceptions,
+   in the linter config where there is one and in the ADR either way, so
+   only new ones fail.
 5. **Queue.** Log one backlog item per move with `qbs backlog new`, `area:
    project-structure`, ordered with `blocked-by` where one move needs another
-   first. Each item removes its exceptions.
+   first. Each item removes its exceptions. Moving a package out of the
+   repository root can change its install path, module path, or release
+   tags; name that cost in the item.
 
 Done when the ADR and any `AGENTS.md` files are written, the root check
 passes, every hosted and owned package is guarded, and every gap from step 1 is an exception, a

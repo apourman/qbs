@@ -76,14 +76,14 @@ limitation and enforce the selected level through the dispatch choices.
      including the reserved review, fixes, CI, and integration capacity.
 
    Use the role-sensitive catalog resolver from
-   `internal/domain/agents/dispatch.go` to resolve every selected profile. An
+   `qbs/agents/domain/dispatch.go` to resolve every selected profile. An
    unavailable profile or harness resolution is an actionable gate failure. Do not substitute a different
    profile or model. Scores 1 and 2 stop or pause for clarification/override;
    score 3 exposes risks and asks whether to proceed; scores 4 and 5 still
    require approval of the selected cost plan. Missing information that could
    change intent always requires clarification.
 
-   Use the `internal/app/agents` implement-spec workflow seam for this artifact:
+   Use the `qbs/agents/usecases` implement-spec workflow seam for this artifact:
    build an `ImplementSpecInput`, call `PrepareImplementSpec`, and present its
    `Table`. Do not hand-render a role-only substitute. The returned approval
    remains pending until the user approves it; then call

@@ -257,7 +257,8 @@ At a stop, show the finding, what each reviewer said, and the decision it
 needs, then wait for the user's answer. Log a new item with
 `qbs backlog new "<title>"`, filled in as `docs/agents/backlog.md`
 describes, with `source:` naming this review. Commit the fixes to the branch
-and rerun the repository's tests.
+and rerun the repository's tests. Once they pass, the head with these fixes
+is the reviewed head: the review does not rerun on its own fixes.
 
 ## Final report
 
