@@ -68,8 +68,8 @@ default:
   through that feature's `usecases/` and `domain/`, never its `data/` or
   `presentation/`. `shared/` is the exception: each layer may also use the
   same layer of `shared/`, or any `shared/` layer it could use in its own
-  feature. Only the composition root wires implementations to interfaces.
-  Spell the names in the language's idiom.
+  feature, and `shared/` never uses a feature. Only the composition root wires
+  implementations to interfaces. Spell the names in the language's idiom.
 
 Put new code in its feature and layer, new features in the feature root, and
 new packages at the root. Use the `project-structure` skill to scaffold a
