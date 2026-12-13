@@ -12,8 +12,8 @@ whose `go.mod` is at the root.
 
 | Directory | Kind or role |
 | --- | --- |
-| `qbs/` | The package. Its features sit directly in it. `workspace/`, `skills/`, `agents/` and `backlog/` have moved in; `selfupdate/` is still in `internal/`. `workspace/data/templates/canonical/instructions.md` is the QBS standard that `qbs sync` installs. Each feature holds `domain/`, `usecases/`, `data/` and `presentation/`, leaving out a layer with no code. `qbs/cmd/qbs/main.go` is the composition root. It wires the data layer into the use cases the CLI runs, and holds the release version stamped with `-X main.version`. |
-| `internal/` | Legacy layer-first code (`domain/`, `app/`, `adapters/in/`, `adapters/out/`), waiting to move into features in `qbs/` |
+| `qbs/` | The package. Its features sit directly in it. They are `workspace/`, `skills/`, `agents/`, `backlog/` and `selfupdate/`. `workspace/data/templates/canonical/instructions.md` is the QBS standard that `qbs sync` installs. Each feature holds `domain/`, `usecases/`, `data/` and `presentation/`, leaving out a layer with no code. `qbs/cmd/qbs/main.go` is the composition root. It wires the data layer into the use cases the CLI runs, and holds the release version stamped with `-X main.version`. |
+| `internal/` | Legacy CLI dispatch (`adapters/in/cli`), waiting to move into `qbs/cmd/qbs` and `qbs/workspace/presentation` |
 | `docs/` | Reserved: repo-wide docs and these ADRs |
 | `tools/` | Reserved: `tools/check-structure.sh`, plus the release and local-update scripts |
 | `.agents/` | The skill catalog, embedded into the binary by the root `builtin_skills.go` |
