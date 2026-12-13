@@ -12,13 +12,13 @@ test:
 	python3 .agents/skills/reddit-research/scripts/test_reddit.py
 
 build:
-	go build -ldflags "-X main.version=$(VERSION)" -o qbs ./cmd/qbs
+	go build -ldflags "-X main.version=$(VERSION)" -o bin/qbs ./qbs/cmd/qbs
 
 PREFIX ?= /usr/local
 
 install: build
 	mkdir -p "$(PREFIX)/bin"
-	cp -f qbs "$(PREFIX)/bin/qbs"
+	cp -f bin/qbs "$(PREFIX)/bin/qbs"
 	chmod 755 "$(PREFIX)/bin/qbs"
 
 update-local:
@@ -40,4 +40,4 @@ smoke-release: release-artifacts
 	VERSION=$(VERSION) QBS_RELEASE_DIR=$(DIST_DIR) ./tools/smoke-release.sh
 
 clean:
-	rm -rf $(DIST_DIR) qbs qbs.exe
+	rm -rf $(DIST_DIR) bin

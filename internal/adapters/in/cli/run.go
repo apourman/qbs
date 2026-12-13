@@ -34,7 +34,7 @@ Commands:
   update [version] download and install the latest (or selected) release
 `
 
-// Commands runs qbs invocations with the use cases cmd/qbs wires in.
+// Commands runs qbs invocations with the use cases qbs/cmd/qbs wires in.
 type Commands struct {
 	// Version is the release this binary reports for --version.
 	Version string
