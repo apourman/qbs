@@ -1,5 +1,5 @@
-// Package backlogfiles keeps backlog items as files: <dir>/NNN-slug.md.
-package backlogfiles
+// Package data keeps backlog items as files: <dir>/NNN-slug.md.
+package data
 
 import (
 	"fmt"
@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/apourman/qbs/internal/domain/backlog"
+	backlog "github.com/apourman/qbs/qbs/backlog/domain"
 )
 
 var idPattern = regexp.MustCompile(`^[\w-]+$`)

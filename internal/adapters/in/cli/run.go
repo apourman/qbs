@@ -5,10 +5,9 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strconv"
 
-	appbacklog "github.com/apourman/qbs/internal/app/backlog"
 	appagents "github.com/apourman/qbs/qbs/agents/usecases"
+	backlogcli "github.com/apourman/qbs/qbs/backlog/presentation"
 	skillscli "github.com/apourman/qbs/qbs/skills/presentation"
 	workspacecli "github.com/apourman/qbs/qbs/workspace/presentation"
 	appworkspace "github.com/apourman/qbs/qbs/workspace/usecases"
@@ -45,8 +44,8 @@ type Commands struct {
 	Skills skillscli.Commands
 	// Agents installs the built-in agents.
 	Agents appagents.Installer
-	// Backlog opens the backlog items kept in dir.
-	Backlog func(dir string) appbacklog.Store
+	// Backlog runs the qbs backlog commands.
+	Backlog backlogcli.Commands
 	// Update installs release version, or the latest when it is empty, and
 	// returns the version installed.
 	Update func(version string) (string, error)
@@ -77,28 +76,7 @@ func (c Commands) Run(args []string, input io.Reader, stdout, stderr io.Writer) 
 			return workspacecli.Init(c.Workspace, dir, stdout, stderr)
 		})
 	case "backlog":
-		if len(args) > 1 && args[1] == "new" {
-			if len(args) != 3 {
-				return errors.New("backlog new needs one quoted title")
-			}
-			return fromCurrentDirectory(func(dir string) error {
-				return c.newBacklogItem(dir, args[2], stdout)
-			})
-		}
-		if len(args) > 2 {
-			return errors.New("backlog accepts an optional port")
-		}
-		port := defaultBacklogPort
-		if len(args) == 2 {
-			p, err := strconv.Atoi(args[1])
-			if err != nil {
-				return fmt.Errorf("invalid backlog port %q", args[1])
-			}
-			port = p
-		}
-		return fromCurrentDirectory(func(dir string) error {
-			return c.serveBacklog(dir, port, stdout)
-		})
+		return c.Backlog.Run(args[1:], currentDirectory, stdout)
 	case "update":
 		if len(args) > 2 {
 			return errors.New("update accepts an optional version")

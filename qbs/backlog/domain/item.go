@@ -1,6 +1,6 @@
-// Package backlog holds the backlog item format and numbering rules. Each item
+// Package domain holds the backlog item format and numbering rules. Each item
 // is NNN-slug.md with simple `key: value` frontmatter and a Markdown body.
-package backlog
+package domain
 
 import (
 	"crypto/sha256"

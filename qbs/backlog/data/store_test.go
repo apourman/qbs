@@ -1,11 +1,11 @@
-package backlogfiles
+package data
 
 import (
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/apourman/qbs/internal/domain/backlog"
+	backlog "github.com/apourman/qbs/qbs/backlog/domain"
 )
 
 func TestConcurrentAddsGetDistinctNumbers(t *testing.T) {

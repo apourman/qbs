@@ -1,4 +1,4 @@
-package backlogweb_test
+package presentation_test
 
 import (
 	"encoding/json"
@@ -10,10 +10,10 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/apourman/qbs/internal/adapters/in/backlogweb"
-	"github.com/apourman/qbs/internal/adapters/out/backlogfiles"
-	app "github.com/apourman/qbs/internal/app/backlog"
-	"github.com/apourman/qbs/internal/domain/backlog"
+	backlogfiles "github.com/apourman/qbs/qbs/backlog/data"
+	backlog "github.com/apourman/qbs/qbs/backlog/domain"
+	backlogweb "github.com/apourman/qbs/qbs/backlog/presentation"
+	app "github.com/apourman/qbs/qbs/backlog/usecases"
 )
 
 // serve wires the handler to item files in root/.backlog/items and specs in
