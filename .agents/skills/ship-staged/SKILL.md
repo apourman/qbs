@@ -112,9 +112,10 @@ inline.
    the final report lists them.
 2. Stay current (above), run the repository's tests, then run the final
    review (below), so a live test and the merge both cover reviewed code.
-3. Only when the user asked for a live test, hand the branch to them for
-   live testing; otherwise skip to step 5, since the automated checks are
-   the gate. Nothing is pushed and no pull request exists yet.
+3. Only when the user asked for a live test, or a backlog item the branch
+   works is tagged `live-test`, hand the branch to them for live testing;
+   otherwise skip to step 5, since the automated checks are the gate.
+   Nothing is pushed and no pull request exists yet.
    1. Set up the environment yourself, so the user only has to test:
       install dependencies, build, run migrations or seed data, and start
       any servers or watchers in the background (the `run` skill covers
@@ -410,8 +411,8 @@ If it fails, **rebase**. Below, `<old>` is the SHA from
 - Never merge the default branch into staging; Resync staging says how.
 - Delete only this feature's qualifying worktrees and branches (Ship step 9)
   without asking; ask before deleting any other.
-- When the user asked for a live test, push and open the pull request only
-  after they approve it.
+- When the user asked for a live test, or an item is tagged `live-test`,
+  push and open the pull request only after they approve it.
 - Stop on conflicts or failed checks and report the state, after tearing
   down anything the live test started.
 - Preserve unrelated user changes.
