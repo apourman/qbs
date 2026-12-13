@@ -99,8 +99,20 @@ how it looks or feels or its wording, in the item's findings; it ships
 flagged, and Ship names it in the pull request and the final report.
 
 When the item turns out larger than it looked (it needs a spec, or a
-decision only the user can make), stop and report: offer to record findings
-on the item and return it to `open`, or to continue.
+decision only the user can make), record it and end the session without
+asking anything:
+
+1. On the item in the primary checkout's `.backlog/`, under a dated
+   `## Findings (<date>)` heading, write what you found and the exact
+   decision or spec the item needs.
+2. Set the item back to `status: open`.
+3. If the feature branch has no commits beyond `origin/<staging>` and no
+   uncommitted changes, free it, then `git branch -D <branch>`: run
+   `git worktree remove <path>` on the worktree made for it, or
+   `git switch --detach origin/<staging>` where this session has it checked
+   out. Otherwise keep it and name it in the findings.
+4. End with a short report: the item, the decision or spec it needs, and
+   whether the branch was deleted or kept. Skip Ship.
 
 ## 5. Ship
 
