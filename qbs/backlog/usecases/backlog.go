@@ -1,12 +1,12 @@
-// Package backlog holds the backlog use cases: list, create and update items
+// Package usecases holds the backlog use cases: list, create and update items
 // kept in a Store.
-package backlog
+package usecases
 
 import (
 	"errors"
 	"maps"
 
-	"github.com/apourman/qbs/internal/domain/backlog"
+	backlog "github.com/apourman/qbs/qbs/backlog/domain"
 )
 
 // ErrConflict refuses a save made from a copy older than the stored item.

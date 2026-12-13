@@ -8,11 +8,12 @@ import (
 
 	"github.com/apourman/qbs"
 	"github.com/apourman/qbs/internal/adapters/in/cli"
-	"github.com/apourman/qbs/internal/adapters/out/backlogfiles"
 	"github.com/apourman/qbs/internal/adapters/out/selfupdate"
-	"github.com/apourman/qbs/internal/app/backlog"
 	agentfiles "github.com/apourman/qbs/qbs/agents/data"
 	agents "github.com/apourman/qbs/qbs/agents/usecases"
+	backlogfiles "github.com/apourman/qbs/qbs/backlog/data"
+	backlogcli "github.com/apourman/qbs/qbs/backlog/presentation"
+	backlog "github.com/apourman/qbs/qbs/backlog/usecases"
 	skillfiles "github.com/apourman/qbs/qbs/skills/data"
 	skillscli "github.com/apourman/qbs/qbs/skills/presentation"
 	skills "github.com/apourman/qbs/qbs/skills/usecases"
@@ -48,16 +49,17 @@ func main() {
 
 // commands wires the outbound adapters into the use cases the CLI runs.
 func commands() cli.Commands {
+	ws := workspace.Service{
+		Repository:       git.Detect,
+		Tracked:          git.TrackedPaths,
+		Template:         templates.Read,
+		SkillDirs:        skillfiles.Dirs,
+		InstructionFiles: workspacefiles.InstructionFiles,
+		Store:            workspacefiles.Store{},
+	}
 	return cli.Commands{
-		Version: version,
-		Workspace: workspace.Service{
-			Repository:       git.Detect,
-			Tracked:          git.TrackedPaths,
-			Template:         templates.Read,
-			SkillDirs:        skillfiles.Dirs,
-			InstructionFiles: workspacefiles.InstructionFiles,
-			Store:            workspacefiles.Store{},
-		},
+		Version:   version,
+		Workspace: ws,
 		Skills: skillscli.Commands{
 			Catalog: func() (skills.Catalog, error) {
 				root, targets, err := skillfiles.Dirs()
@@ -65,8 +67,11 @@ func commands() cli.Commands {
 			},
 			Builtins: qbs.BuiltinSkills(),
 		},
-		Agents:  agents.Installer{Catalog: agentfiles.Canonical, Dirs: agentfiles.Dirs, Store: agentfiles.Store{}},
-		Backlog: func(dir string) backlog.Store { return backlogfiles.Store{Dir: dir} },
-		Update:  selfupdate.Update,
+		Agents: agents.Installer{Catalog: agentfiles.Canonical, Dirs: agentfiles.Dirs, Store: agentfiles.Store{}},
+		Backlog: backlogcli.Commands{
+			Workspace: ws,
+			Store:     func(dir string) backlog.Store { return backlogfiles.Store{Dir: dir} },
+		},
+		Update: selfupdate.Update,
 	}
 }

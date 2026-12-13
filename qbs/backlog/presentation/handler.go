@@ -1,5 +1,6 @@
-// Package backlogweb serves a project's backlog as a small local web app.
-package backlogweb
+// Package presentation serves a project's backlog as a small local web app
+// and runs the qbs backlog commands.
+package presentation
 
 import (
 	"bytes"
@@ -14,8 +15,8 @@ import (
 	"net/url"
 	"strings"
 
-	app "github.com/apourman/qbs/internal/app/backlog"
-	"github.com/apourman/qbs/internal/domain/backlog"
+	backlog "github.com/apourman/qbs/qbs/backlog/domain"
+	app "github.com/apourman/qbs/qbs/backlog/usecases"
 )
 
 //go:embed index.html
