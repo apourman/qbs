@@ -121,5 +121,4 @@ Ship** describes: run the live test here first when the session has one,
 then hand the rest of Ship to one subagent, with this item in its brief. It
 owns docs, the final review, the pull request, the merge into staging,
 marking the item `done`, cleanup, and the final report, and runs into
-staging without asking. When it stops and reports, fix and hand Ship back,
-or stop for the user, as that section says.
+staging without asking.

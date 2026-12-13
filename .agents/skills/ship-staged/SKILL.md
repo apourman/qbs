@@ -93,11 +93,12 @@ step 3's live test, since a subagent cannot wait on the user. It then hands
 Ship to the subagent, which runs every other step, from step 1 to the final
 report.
 
-**Brief.** The worktree path, the branch, the base (`origin/<staging>`, or
-`origin/<default>` for a Hotfix), the backlog items the branch works,
-whether a live test was approved, and the report it owes: the final report,
-or at a stop, what stopped it and where (step, command, file), the head
-SHA, the pull request number, and what is pushed.
+**Brief.** The worktree path, the primary checkout's path (for the shared
+context), the branch, the base (`origin/<staging>`, or `origin/<default>`
+for a Hotfix), the backlog items the branch works, whether a live test was
+approved, and the report it owes: the final report, or at a stop, what
+stopped it and where (step, command, file), the head SHA, the head the
+final review covered, the pull request number, and what is pushed.
 
 **It may** push the feature branch, open the pull request, merge it into
 staging, run `update-docs` and commit its changes, mark items `done`, and
@@ -113,10 +114,10 @@ ask, the subagent stops and reports instead.
 **At a stop**, the main conversation fixes a failed check, or resolves a
 conflict with `resolving-merge-conflicts`, reruns the tests, commits, and
 hands Ship back: to the same subagent where the harness allows, otherwise
-to a fresh one with the brief and the step to resume from. It makes at most
-two such attempts per Ship. A third failure, or any other stop, goes to the
+to a fresh one with the brief and the stop report. It makes at most two
+such attempts per Ship. A third failure, or any other stop, goes to the
 user; once they answer, Ship is handed back. The main conversation relays
-the final report.
+the final report, adding what its live test started and tore down.
 
 ## Ship
 
@@ -219,7 +220,7 @@ the final report.
    Without asking, run `git worktree remove <path>` and
    `git branch -D <branch>` for each qualifying one. The worktree this
    session runs in stays: tell the user to archive the session so its host
-   removes it. If anything from the live test is still running, stop it now.
+   removes it.
 10. Give the final report (below).
 
 ## Final review
@@ -350,8 +351,7 @@ branch in place of staging throughout. Besides the final review's stop
 rows, a Hotfix stops once: before the merge into the default branch, show
 the pull request URL and title and what the final review fixed, and wait
 for the user's approval. That merge, and the staging step below, run in
-the main conversation: the Ship subagent stops before the merge and
-reports, and afterwards Ship goes back to it for steps 7–10.
+the main conversation; then Ship goes back to the subagent for steps 7–10.
 
 After it merges, fast-forward staging when Resync staging finds it holds
 nothing of its own. Otherwise leave staging as it is, since the next
@@ -422,8 +422,6 @@ If it fails, **rebase**. Below, `<old>` is the SHA from
 
 - Ask before every merge into the default branch and every force-push.
   Never ask before a merge into staging.
-- The Ship subagent never force-pushes, merges into the default branch, or
-  asks the user; it stops and reports to the main conversation instead.
 - Merge into staging only when the checks pass and the head is the head the
   final review covered, or a clean Stay current merge on top of it.
 - Never merge a Hotfix whose head the final review has not covered.
