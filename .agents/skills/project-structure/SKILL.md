@@ -39,8 +39,7 @@ Between features, only `usecases/` and `domain/` are reachable. Where
 features or layers are separate modules, projects, or crates, the build is
 the guard: keep their declared dependencies within those rules. Where they
 are folders, add the linter in the Guard column and run it in the
-repository's test or CI command. A small feature keeps each layer as one
-file (`orders/domain.ts`, `orders/usecases.ts`) until it outgrows it.
+repository's test or CI command.
 
 **The root check.** Copy [`check-structure.sh`](./check-structure.sh) to
 `tools/check-structure.sh`, replacing an older copy, and add
