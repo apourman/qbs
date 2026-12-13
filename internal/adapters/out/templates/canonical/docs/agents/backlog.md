@@ -35,6 +35,10 @@ What was seen or asked for, with links and screenshots.
 - `tags` is optional: comma-separated free-text labels for anything that cuts
   across kinds and areas, such as `architecture`. Reuse existing tags. Leave
   it out when the item has none.
+- The `live-test` tag means the item needs a person to try it before it
+  ships, such as how something looks or feels. `/backlog-session` leaves it
+  out of auto-picks unless the user asked for a live test, and a session
+  working it hands the branch to the user to try before pushing.
 - `blocked-by` is optional: the numbers of items that must be `done` before
   this one starts. Leave it out when nothing blocks the item.
 - Store images and captured output in `.backlog/items/assets/` as
