@@ -42,22 +42,35 @@ Every project keeps one shape. The repository's documented layout (an ADR or
 (an upstream fork, Rails, Android, a Turborepo or Nx workspace), then this
 default:
 
-- **Packages at the root.** Each package (a service, app, or library with its
-  own build file) is a top-level directory with its own README and tests.
-  `contracts/`, `infra/`, `tools/`, and `docs/` are reserved for repo-wide
-  material. Packages reach each other only through `contracts/` (API, RPC,
-  and event schemas) or a library package, never through another package's
-  source.
-- **Layers point inward.** Inside a package, `domain/` (entities and rules,
-  standard library only) is used by `application/` (use cases and the ports
-  they need), which is used by `adapters/in/` (handlers, CLIs, UI) and
-  `adapters/out/` (databases and clients that implement ports). Only the
-  composition root (`main`, `cmd/`, the app module) wires them together.
-  Spell the names in the language's idiom.
+- **Packages at the root.** Each package (an app, service, CLI, or library
+  with its own build file) is a top-level directory with its own README and
+  tests, even when it is the repository's only package. `contracts/`,
+  `infra/`, `tools/`, and `docs/` are reserved for repo-wide material.
+  Packages reach each other only through `contracts/` (API, RPC, and event
+  schemas) or a library package, never through another package's source.
+- **Features first.** A package's feature root is the shallowest directory
+  its toolchain lets hold code: the package directory itself (TypeScript,
+  Go, C#), or the one directory the toolchain requires, such as `src/` for
+  Cargo, the import package in Python, or `src/main/kotlin/<namespace>/` for
+  Gradle. Never add a `src/` or `internal/` the toolchain does not need. The feature root holds one directory
+  per feature, named for what users call it (`orders/`, `auth/`, never
+  `utils/`), and `shared/` for code several features use. The composition
+  root (`main`, `cmd/`, the app module) sits where the toolchain expects the
+  entry point.
+- **Layers point inward.** Every feature, `shared/` included, uses the same
+  layers. `domain/` holds entities, rules, and the repository interfaces they
+  need, using the standard library only. `usecases/` uses `domain/`. `data/`
+  implements those interfaces with databases, APIs, and files.
+  `presentation/` is any way in (pages, routes, CLI commands, jobs) and calls
+  `usecases/`. Each edge translates its own data, so a domain entity is
+  never a request body or a database row. A feature reaches another only
+  through that feature's `usecases/` and `domain/`, never its `data/` or
+  `presentation/`. Only the composition root wires implementations to
+  interfaces. Spell the names in the language's idiom.
 
-Put new code in the layer it belongs to and new packages at the root. Use the
-`project-structure` skill to scaffold a project or package, or to adopt this
-layout in an existing repository.
+Put new code in its feature and layer, new features in the feature root, and
+new packages at the root. Use the `project-structure` skill to scaffold a
+project or package, or to adopt this layout in an existing repository.
 
 ## Canonical knowledge layout
 
