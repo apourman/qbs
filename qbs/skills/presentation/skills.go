@@ -1,39 +1,57 @@
-package cli
+// Package presentation runs the qbs skills commands for the CLI.
+package presentation
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"strings"
 
-	appskills "github.com/apourman/qbs/internal/app/skills"
+	appskills "github.com/apourman/qbs/qbs/skills/usecases"
 )
 
-func (c Commands) syncAll(input io.Reader, stdout io.Writer) error {
-	catalog, err := c.Skills()
-	if err != nil {
-		return err
+// Commands runs qbs skills against the catalog the composition root wires in.
+type Commands struct {
+	// Catalog returns the skill catalog and the harness targets it syncs to.
+	Catalog func() (appskills.Catalog, error)
+	// Builtins holds the skills this release ships.
+	Builtins fs.FS
+}
+
+// Run dispatches qbs skills args, reading input for replacement prompts.
+func (c Commands) Run(args []string, input io.Reader, stdout io.Writer) error {
+	if len(args) == 0 {
+		return errors.New("skills requires one of: import, list, sync, remove")
 	}
-	skillCopies, skippedCopies, err := c.syncSkillCopies(catalog, input, stdout)
-	if err != nil {
-		return err
+	switch args[0] {
+	case "import":
+		if len(args) < 2 || len(args) > 3 || (len(args) == 3 && args[2] != "--force") {
+			return errors.New("skills import requires a path and optional --force")
+		}
+		return c.importSkills(args[1], len(args) == 3, input, stdout)
+	case "list":
+		if len(args) != 1 {
+			return errors.New("skills list does not accept arguments")
+		}
+		return c.listSkills(stdout)
+	case "sync":
+		if len(args) != 1 {
+			return errors.New("skills sync does not accept arguments")
+		}
+		return c.syncSkills(input, stdout)
+	case "remove":
+		if len(args) != 2 {
+			return errors.New("skills remove requires exactly one name")
+		}
+		return c.removeSkill(args[1], stdout)
+	default:
+		return fmt.Errorf("unknown skills command %q", args[0])
 	}
-	agentCount, err := c.Agents.Install()
-	if err != nil {
-		return err
-	}
-	instructions, err := c.Workspace.SyncInstructions()
-	if err != nil {
-		return err
-	}
-	if _, err := fmt.Fprintf(stdout, "Synchronized %d skill copy/copies (%d skipped) and %d agent(s) globally\n", skillCopies, skippedCopies, agentCount); err != nil {
-		return err
-	}
-	_, err = fmt.Fprintf(stdout, "Synchronized shared instructions: %s\n", strings.Join(instructions, ", "))
-	return err
 }
 
 func (c Commands) importSkills(source string, force bool, input io.Reader, stdout io.Writer) error {
-	catalog, err := c.Skills()
+	catalog, err := c.Catalog()
 	if err != nil {
 		return err
 	}
@@ -46,7 +64,7 @@ func (c Commands) importSkills(source string, force bool, input io.Reader, stdou
 }
 
 func (c Commands) listSkills(stdout io.Writer) error {
-	catalog, err := c.Skills()
+	catalog, err := c.Catalog()
 	if err != nil {
 		return err
 	}
@@ -77,11 +95,11 @@ func (c Commands) listSkills(stdout io.Writer) error {
 }
 
 func (c Commands) syncSkills(input io.Reader, stdout io.Writer) error {
-	catalog, err := c.Skills()
+	catalog, err := c.Catalog()
 	if err != nil {
 		return err
 	}
-	copies, skipped, err := c.syncSkillCopies(catalog, input, stdout)
+	copies, skipped, err := c.SyncCopies(catalog, input, stdout)
 	if err != nil {
 		return err
 	}
@@ -89,8 +107,10 @@ func (c Commands) syncSkills(input io.Reader, stdout io.Writer) error {
 	return err
 }
 
-func (c Commands) syncSkillCopies(catalog appskills.Catalog, input io.Reader, stdout io.Writer) (int, int, error) {
-	if _, err := catalog.InstallBuiltins(c.BuiltinSkills); err != nil {
+// SyncCopies installs the built-in skills into catalog and copies every
+// catalog skill to its targets, returning the copies made and skipped.
+func (c Commands) SyncCopies(catalog appskills.Catalog, input io.Reader, stdout io.Writer) (int, int, error) {
+	if _, err := catalog.InstallBuiltins(c.Builtins); err != nil {
 		return 0, 0, err
 	}
 	skipped := 0
@@ -125,7 +145,7 @@ func replacementPrompt(input io.Reader, output io.Writer) appskills.ConfirmRepla
 }
 
 func (c Commands) removeSkill(name string, stdout io.Writer) error {
-	catalog, err := c.Skills()
+	catalog, err := c.Catalog()
 	if err != nil {
 		return err
 	}

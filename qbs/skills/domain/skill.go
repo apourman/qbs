@@ -1,6 +1,6 @@
-// Package skills holds the rules for a skill: a directory named for the skill
+// Package domain holds the rules for a skill: a directory named for the skill
 // that holds SKILL.md.
-package skills
+package domain
 
 import (
 	"fmt"

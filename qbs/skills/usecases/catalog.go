@@ -1,6 +1,6 @@
-// Package skills holds the skill catalog use cases: import, list, sync and
+// Package usecases holds the skill catalog use cases: import, list, sync and
 // remove skills kept in one catalog and copied to each harness target.
-package skills
+package usecases
 
 import (
 	"errors"
@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/apourman/qbs/internal/domain/skills"
+	skills "github.com/apourman/qbs/qbs/skills/domain"
 )
 
 // Entry is what a Store finds at dir/name.
