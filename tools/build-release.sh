@@ -19,7 +19,7 @@ do
   output="$dist_dir/qbs_${version}_${os}_${arch}${suffix}"
   printf 'building %s\n' "$output"
   GOOS="$os" GOARCH="$arch" CGO_ENABLED=0 \
-    go build -trimpath -ldflags "$ldflags" -o "$output" ./cmd/qbs
+    go build -trimpath -ldflags "$ldflags" -o "$output" ./qbs/cmd/qbs
 done
 
 if command -v sha256sum >/dev/null 2>&1; then

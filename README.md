@@ -37,7 +37,7 @@ work to a hosted service.
 With Go installed:
 
 ```sh
-go install github.com/apourman/qbs/cmd/qbs@latest
+go install github.com/apourman/qbs/qbs/cmd/qbs@latest
 ```
 
 Or download a release archive from [GitHub Releases](https://github.com/apourman/qbs/releases).
@@ -161,7 +161,7 @@ git clone https://github.com/apourman/qbs.git
 cd qbs
 make test
 make build
-./qbs --version
+bin/qbs --version
 ```
 
 `make test` runs the layout check in `tools/check-structure.sh`, the Go tests,

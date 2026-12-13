@@ -1,75 +1,129 @@
 package qbs
 
 import (
+	"fmt"
 	"os/exec"
 	"slices"
 	"strings"
 	"testing"
 )
 
-// TestPackageLayers guards docs/adr/0001-project-structure.md: layers point
-// inward, domain uses the standard library only, and the root package, the
-// one package outside the layers, imports no other module package. It skips
-// test imports: the ADR lets tests cross layers.
-func TestPackageLayers(t *testing.T) {
-	const module = "github.com/apourman/qbs"
+const module = "github.com/apourman/qbs"
 
-	// Each layer and the layers it may import. cmd/ may import anything.
-	layers := map[string][]string{
-		"internal/domain":       {"internal/domain"},
-		"internal/app":          {"internal/domain", "internal/app"},
-		"internal/adapters/in":  {"internal/domain", "internal/app", "internal/adapters/in"},
-		"internal/adapters/out": {"internal/domain", "internal/app", "internal/adapters/out"},
-	}
-	// Packages outside the layers and the module packages each may import.
-	// "." is the root package, which embeds .agents/skills.
-	outside := map[string][]string{
-		".": {},
-	}
+// inward lists each layer and the layers it may import.
+var inward = map[string][]string{
+	"domain":       {"domain"},
+	"usecases":     {"domain", "usecases"},
+	"data":         {"domain", "usecases", "data"},
+	"presentation": {"domain", "usecases", "presentation"},
+}
 
-	rel := func(path string) string {
-		if path == module {
-			return "."
+// legacy maps the layer-first internal/ tree to the feature layers until
+// Backlog 039 removes it.
+var legacy = map[string]string{
+	"internal/domain":       "domain",
+	"internal/app":          "usecases",
+	"internal/adapters/out": "data",
+	"internal/adapters/in":  "presentation",
+}
+
+func under(path, dir string) bool { return path == dir || strings.HasPrefix(path, dir+"/") }
+
+func rel(path string) string {
+	if path == module {
+		return "."
+	}
+	return strings.TrimPrefix(path, module+"/")
+}
+
+// layerOf places a module package: qbs/<feature>/<layer>, or a legacy
+// internal/ layer with no feature. The root package, which embeds
+// .agents/skills, sits in no layer, so it may import no module package.
+func layerOf(pkg string) (feature, layer string, ok bool) {
+	if pkg == "." {
+		return "", "", true
+	}
+	for dir, l := range legacy {
+		if under(pkg, dir) {
+			return "", l, true
 		}
-		return strings.TrimPrefix(path, module+"/")
 	}
-	under := func(path, dir string) bool { return path == dir || strings.HasPrefix(path, dir+"/") }
+	parts := strings.Split(pkg, "/")
+	if len(parts) >= 3 && parts[0] == "qbs" && inward[parts[2]] != nil {
+		return parts[1], parts[2], true
+	}
+	return "", "", false
+}
 
+// violations lists the rules of docs/adr/0001-project-structure.md that the
+// module package pkg (relative, "." for the root) breaks by importing imports
+// (full import paths).
+func violations(pkg string, imports []string) []string {
+	if under(pkg, "qbs/cmd") {
+		return nil // the composition root wires everything
+	}
+	feature, layer, ok := layerOf(pkg)
+	if !ok {
+		return []string{pkg + " is outside the layers: put it in qbs/<feature>/{domain,usecases,data,presentation}"}
+	}
+	var errs []string
+	for _, imp := range imports {
+		if imp != module && !strings.HasPrefix(imp, module+"/") {
+			if layer == "domain" && strings.Contains(strings.Split(imp, "/")[0], ".") {
+				errs = append(errs, fmt.Sprintf("%s imports %s: domain uses the standard library only", pkg, imp))
+			}
+			continue
+		}
+		to := rel(imp)
+		toFeature, toLayer, ok := layerOf(to)
+		switch {
+		case !ok || !slices.Contains(inward[layer], toLayer):
+			errs = append(errs, fmt.Sprintf("%s may not import %s", pkg, to))
+		case feature == "" || toFeature == "" || toFeature == feature:
+		case feature == "shared":
+			errs = append(errs, fmt.Sprintf("%s may not import %s: shared/ never uses a feature", pkg, to))
+		case toFeature != "shared" && toLayer != "domain" && toLayer != "usecases":
+			errs = append(errs, fmt.Sprintf("%s may not import %s: a feature reaches another only through its usecases/ and domain/", pkg, to))
+		}
+	}
+	return errs
+}
+
+// TestPackageLayers guards docs/adr/0001-project-structure.md on every
+// package. It skips test imports: the ADR lets tests cross layers.
+func TestPackageLayers(t *testing.T) {
 	out, err := exec.Command("go", "list", "-f", "{{.ImportPath}}{{range .Imports}} {{.}}{{end}}", "./...").Output()
 	if err != nil {
 		t.Fatalf("go list: %v", err)
 	}
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 		fields := strings.Fields(line)
-		pkg := rel(fields[0])
-		if under(pkg, "cmd") {
-			continue
+		for _, v := range violations(rel(fields[0]), fields[1:]) {
+			t.Error(v)
 		}
-		var allowed []string
-		layer := ""
-		for l, inner := range layers {
-			if under(pkg, l) {
-				layer, allowed = l, inner
-			}
-		}
-		if layer == "" {
-			var ok bool
-			if allowed, ok = outside[pkg]; !ok {
-				t.Errorf("%s is outside the layers: put it under internal/{domain,app,adapters/in,adapters/out}", pkg)
-				continue
-			}
-		}
-		for _, imp := range fields[1:] {
-			if imp != module && !strings.HasPrefix(imp, module+"/") {
-				if layer == "internal/domain" && strings.Contains(strings.Split(imp, "/")[0], ".") {
-					t.Errorf("%s imports %s: domain uses the standard library only", pkg, imp)
-				}
-				continue
-			}
-			to := rel(imp)
-			if !slices.ContainsFunc(allowed, func(l string) bool { return under(to, l) }) {
-				t.Errorf("%s may not import %s", pkg, to)
-			}
+	}
+}
+
+func TestLayerRules(t *testing.T) {
+	const m = "github.com/apourman/qbs/"
+	cases := []struct {
+		pkg, imp string
+		ok       bool
+	}{
+		{"qbs/skills/presentation", m + "qbs/agents/usecases", true},
+		{"qbs/skills/presentation", m + "qbs/agents/data", false},
+		{"qbs/skills/data", m + "qbs/shared/data", true},
+		{"qbs/shared/data", m + "qbs/skills/domain", false},
+		{"qbs/skills/usecases", m + "qbs/skills/data", false},
+		{"qbs/skills/domain", "golang.org/x/text", false},
+		{"internal/adapters/in/cli", m + "qbs/skills/presentation", true},
+		{"internal/app/skills", m + "qbs/skills/data", false},
+		{"qbs/skills/helpers", "fmt", false},
+		{".", m + "qbs/skills/domain", false},
+	}
+	for _, c := range cases {
+		if got := violations(c.pkg, []string{c.imp}); (len(got) == 0) != c.ok {
+			t.Errorf("%s importing %s: got %v, want ok=%v", c.pkg, c.imp, got, c.ok)
 		}
 	}
 }

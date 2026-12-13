@@ -35,7 +35,7 @@ type Store interface {
 	Remove(path string) error
 }
 
-// Service runs the workspace use cases against the ports cmd/qbs wires in.
+// Service runs the workspace use cases against the ports qbs/cmd/qbs wires in.
 type Service struct {
 	// Repository finds the Git repository holding dir.
 	Repository func(dir string) (Repository, error)
