@@ -8,14 +8,11 @@ description: Start a session that works one `.backlog/` item end to end and ship
 One session, one backlog item, built on staging from the first edit and
 shipped through it. The user's words after the skill name narrow the pick: an
 item number, a `kind` or `area`, or a size ("easy" is the default; "meaty"
-flips it). Words that describe a new bug or idea instead of narrowing the
-pick make it a **new idea** session.
-
-The session has a **live test**, where the user tries the work before it is
-pushed, when the words after the skill name ask for one
-(`/backlog-session 381 live test`), the item is tagged `live-test`, or the
-user asks for one mid-session before the push. Otherwise the automated
-checks in Build are the gate.
+flips it). They can also ask for a **live test**, where the user tries the
+work before it is pushed (`/backlog-session 381 live test`); the session also
+has one when the item is tagged `live-test` or the user asks mid-session
+before the push. Words that describe a new bug or idea instead of narrowing
+the pick make it a **new idea** session.
 
 ## 1. Load ship-staged
 
