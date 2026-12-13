@@ -8,6 +8,8 @@ import (
 
 	appagents "github.com/apourman/qbs/qbs/agents/usecases"
 	backlogcli "github.com/apourman/qbs/qbs/backlog/presentation"
+	updatecli "github.com/apourman/qbs/qbs/selfupdate/presentation"
+	appupdate "github.com/apourman/qbs/qbs/selfupdate/usecases"
 	skillscli "github.com/apourman/qbs/qbs/skills/presentation"
 	workspacecli "github.com/apourman/qbs/qbs/workspace/presentation"
 	appworkspace "github.com/apourman/qbs/qbs/workspace/usecases"
@@ -46,9 +48,8 @@ type Commands struct {
 	Agents appagents.Installer
 	// Backlog runs the qbs backlog commands.
 	Backlog backlogcli.Commands
-	// Update installs release version, or the latest when it is empty, and
-	// returns the version installed.
-	Update func(version string) (string, error)
+	// Update installs a release over the running executable.
+	Update appupdate.Updater
 }
 
 // Run dispatches a qbs invocation, reading input for interactive prompts. It
@@ -78,19 +79,7 @@ func (c Commands) Run(args []string, input io.Reader, stdout, stderr io.Writer) 
 	case "backlog":
 		return c.Backlog.Run(args[1:], currentDirectory, stdout)
 	case "update":
-		if len(args) > 2 {
-			return errors.New("update accepts an optional version")
-		}
-		version := ""
-		if len(args) == 2 {
-			version = args[1]
-		}
-		installed, err := c.Update(version)
-		if err != nil {
-			return err
-		}
-		_, err = fmt.Fprintf(stdout, "updated qbs to %s\n", installed)
-		return err
+		return updatecli.Run(c.Update, args[1:], stdout)
 	case "skills":
 		return c.Skills.Run(args[1:], input, stdout)
 	default:

@@ -1,6 +1,6 @@
-// Package selfupdate replaces the running qbs executable with a release
+// Package data replaces the running qbs executable with a release
 // downloaded from GitHub, after checking it against the release checksums.
-package selfupdate
+package data
 
 import (
 	"archive/tar"

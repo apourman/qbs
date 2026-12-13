@@ -1,4 +1,4 @@
-package selfupdate
+package data
 
 import (
 	"archive/tar"
