@@ -96,7 +96,8 @@ The item works, with no person needed to check it, when all of these hold:
 Commit your own work at each green step, so Ship finds nothing uncommitted
 that this session made. Name anything you ran but could not judge, such as
 how it looks or feels or its wording, in the item's findings; it ships
-flagged, and Ship names it in the pull request and the final report.
+flagged, Ship names it in the pull request and the final report, and
+Promote puts it in one live test of staging before release.
 
 When the item turns out larger than it looked (it needs a spec, or a
 decision only the user can make), record it and end the session without
