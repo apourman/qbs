@@ -1,8 +1,8 @@
-// Package workspace holds the use cases for a repository's local AI
+// Package usecases holds the use cases for a repository's local AI
 // workspace and the user's harnesses: Init provisions the workspace, Backlog
 // finds the backlog its worktrees share, and SyncInstructions installs the
 // shared QBS instructions where each harness reads them.
-package workspace
+package usecases
 
 import (
 	"bytes"

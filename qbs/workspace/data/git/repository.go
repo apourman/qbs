@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/apourman/qbs/internal/app/workspace"
+	workspace "github.com/apourman/qbs/qbs/workspace/usecases"
 )
 
 // OriginURL returns the configured origin URL, or an empty string when the

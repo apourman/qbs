@@ -3,7 +3,7 @@ package templates_test
 import (
 	"testing"
 
-	"github.com/apourman/qbs/internal/adapters/out/templates"
+	"github.com/apourman/qbs/qbs/workspace/data/templates"
 )
 
 func TestReadReturnsEmbeddedCanonicalTemplate(t *testing.T) {

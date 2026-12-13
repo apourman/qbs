@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apourman/qbs/internal/adapters/out/git"
+	"github.com/apourman/qbs/qbs/workspace/data/git"
 )
 
 func TestDetectFindsRootAndCommonDirectory(t *testing.T) {
