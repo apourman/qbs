@@ -35,11 +35,12 @@ the features and layers are the same everywhere.
 
 **Guarding a package.** The guard enforces two rules. Inside a feature,
 layers point inward: `presentation/` → `usecases/` → `domain/` ← `data/`.
-Between features, only `usecases/` and `domain/` are reachable. Where
-features or layers are separate modules, projects, or crates, the build is
-the guard: keep their declared dependencies within those rules. Where they
-are folders, add the linter in the Guard column and run it in the
-repository's test or CI command.
+Between features, only `usecases/` and `domain/` are reachable, except that
+each layer may also use the same layer of `shared/`, or any `shared/` layer
+it could use in its own feature. Where features or layers are separate
+modules, projects, or crates, the build is the guard: keep their declared
+dependencies within those rules. Where they are folders, add the linter in
+the Guard column and run it in the repository's test or CI command.
 
 **The root check.** Copy [`check-structure.sh`](./check-structure.sh) to
 `tools/check-structure.sh`, replacing an older copy, and add
@@ -65,9 +66,9 @@ directories are skipped.
    the language's own init tool, pointed at the feature root where the tool
    lets you choose (Angular's `sourceRoot`, `tsconfig.json`'s `include`)
    instead of the `src/` its init tool makes; the composition root; and a
-   directory per feature with its four layers. Add `shared/` only once two
-   features need the same code, and reserved directories only once something
-   goes in them. Guard the package.
+   directory per feature with its four layers (one file each while it is
+   small). Add `shared/` only once two features need the same code, and
+   reserved directories only once something goes in them. Guard the package.
 4. **Record.** Write the ADR: the packages, their languages and feature
    roots, and each deviation from the standard with its reason. Install the
    root check. Run `update-readmes` for the new directories.

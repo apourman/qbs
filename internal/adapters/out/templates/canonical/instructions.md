@@ -48,25 +48,28 @@ default:
   `infra/`, `tools/`, and `docs/` are reserved for repo-wide material.
   Packages reach each other only through `contracts/` (API, RPC, and event
   schemas) or a library package, never through another package's source.
-- **Features first.** A package's feature root is the shallowest directory
-  its toolchain lets hold code: the package directory itself (TypeScript,
-  Go, C#), or the one directory the toolchain requires, such as `src/` for
-  Cargo, the import package in Python, or `src/main/kotlin/<namespace>/` for
-  Gradle. Never add a `src/` or `internal/` the toolchain does not need. The feature root holds one directory
-  per feature, named for what users call it (`orders/`, `auth/`, never
-  `utils/`), and `shared/` for code several features use. The composition
-  root (`main`, `cmd/`, the app module) sits where the toolchain expects the
-  entry point.
+- **Features first.** A package's feature root is the shallowest directory its
+  toolchain lets hold code: the package directory itself (TypeScript, Go, C#),
+  or the one directory the toolchain requires, such as `src/` for Cargo, the
+  import package in Python, or `src/main/kotlin/<namespace>/` for Gradle.
+  Never add a `src/` or `internal/` the toolchain does not need. The feature
+  root holds one directory per feature, named for what users call it
+  (`orders/`, `auth/`, never `utils/`), and `shared/` for code several
+  features use. The composition root (`main`, `cmd/`, the app module) sits
+  where the toolchain expects the entry point.
 - **Layers point inward.** Every feature, `shared/` included, uses the same
-  layers. `domain/` holds entities, rules, and the repository interfaces they
-  need, using the standard library only. `usecases/` uses `domain/`. `data/`
-  implements those interfaces with databases, APIs, and files.
-  `presentation/` is any way in (pages, routes, CLI commands, jobs) and calls
-  `usecases/`. Each edge translates its own data, so a domain entity is
+  layers, as directories or, while the feature is small, one file per layer
+  (`orders/domain.ts`). `domain/` holds entities, rules, and the repository
+  interfaces they need, using the standard library only. `usecases/` uses
+  `domain/`. `data/` implements those interfaces with databases, APIs, and
+  files. `presentation/` is any way in (pages, routes, CLI commands, jobs) and
+  calls `usecases/`. Each edge translates its own data, so a domain entity is
   never a request body or a database row. A feature reaches another only
   through that feature's `usecases/` and `domain/`, never its `data/` or
-  `presentation/`. Only the composition root wires implementations to
-  interfaces. Spell the names in the language's idiom.
+  `presentation/`. `shared/` is the exception: each layer may also use the
+  same layer of `shared/`, or any `shared/` layer it could use in its own
+  feature. Only the composition root wires implementations to interfaces.
+  Spell the names in the language's idiom.
 
 Put new code in its feature and layer, new features in the feature root, and
 new packages at the root. Use the `project-structure` skill to scaffold a
