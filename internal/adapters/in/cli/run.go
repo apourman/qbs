@@ -11,7 +11,8 @@ import (
 	appagents "github.com/apourman/qbs/internal/app/agents"
 	appbacklog "github.com/apourman/qbs/internal/app/backlog"
 	appskills "github.com/apourman/qbs/internal/app/skills"
-	appworkspace "github.com/apourman/qbs/internal/app/workspace"
+	workspacecli "github.com/apourman/qbs/qbs/workspace/presentation"
+	appworkspace "github.com/apourman/qbs/qbs/workspace/usecases"
 )
 
 const usage = `qbs — AI workspace and curated skill manager
@@ -76,7 +77,7 @@ func (c Commands) Run(args []string, input io.Reader, stdout, stderr io.Writer) 
 			return errors.New("init does not accept arguments")
 		}
 		return fromCurrentDirectory(func(dir string) error {
-			return c.initialize(dir, stdout, stderr)
+			return workspacecli.Init(c.Workspace, dir, stdout, stderr)
 		})
 	case "backlog":
 		if len(args) > 1 && args[1] == "new" {
@@ -168,16 +169,4 @@ func currentDirectory() (string, error) {
 		return "", fmt.Errorf("could not determine current working directory: %w", err)
 	}
 	return dir, nil
-}
-
-func (c Commands) initialize(dir string, stdout, stderr io.Writer) error {
-	root, warnings, err := c.Workspace.Init(dir)
-	for _, warning := range warnings {
-		_, _ = fmt.Fprintf(stderr, "warning: %s\n", warning)
-	}
-	if err != nil {
-		return err
-	}
-	_, err = fmt.Fprintf(stdout, "Initialized Git worktree: %s\n", root)
-	return err
 }

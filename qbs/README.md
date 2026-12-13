@@ -4,10 +4,10 @@ The QBS command-line program: a calm, local-first foundation for AI-assisted
 workspaces. It is a package inside the repository's Go module (`go.mod` stays
 at the repository root) and needs Go and Git to build.
 
-Status: only the composition root lives here so far. The features
-(`workspace/`, `skills/`, `agents/`, `backlog/`, `selfupdate/`) are moving in
-from `internal/`, and each will hold `domain/`, `usecases/`, `data/` and
-`presentation/`. The layer rules are in
+Status: `workspace/` lives here, with `usecases/`, `data/` and
+`presentation/`. `skills/`, `agents/`, `backlog/` and `selfupdate/` are still
+moving in from `internal/`, and each will hold `domain/`, `usecases/`, `data/`
+and `presentation/`, leaving out a layer with no code. The layer rules are in
 [docs/adr/0001-project-structure.md](../docs/adr/0001-project-structure.md).
 
 ## Install

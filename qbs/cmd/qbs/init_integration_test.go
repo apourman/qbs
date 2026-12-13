@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apourman/qbs/internal/adapters/out/templates"
+	"github.com/apourman/qbs/qbs/workspace/data/templates"
 )
 
 func TestMain(m *testing.M) {

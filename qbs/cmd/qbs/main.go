@@ -10,15 +10,15 @@ import (
 	"github.com/apourman/qbs/internal/adapters/in/cli"
 	"github.com/apourman/qbs/internal/adapters/out/agentfiles"
 	"github.com/apourman/qbs/internal/adapters/out/backlogfiles"
-	"github.com/apourman/qbs/internal/adapters/out/git"
 	"github.com/apourman/qbs/internal/adapters/out/selfupdate"
 	"github.com/apourman/qbs/internal/adapters/out/skillfiles"
-	"github.com/apourman/qbs/internal/adapters/out/templates"
-	"github.com/apourman/qbs/internal/adapters/out/workspacefiles"
 	"github.com/apourman/qbs/internal/app/agents"
 	"github.com/apourman/qbs/internal/app/backlog"
 	"github.com/apourman/qbs/internal/app/skills"
-	"github.com/apourman/qbs/internal/app/workspace"
+	workspacefiles "github.com/apourman/qbs/qbs/workspace/data/files"
+	"github.com/apourman/qbs/qbs/workspace/data/git"
+	"github.com/apourman/qbs/qbs/workspace/data/templates"
+	workspace "github.com/apourman/qbs/qbs/workspace/usecases"
 )
 
 // version is set at build time with -ldflags "-X main.version=...". When QBS

@@ -1,5 +1,5 @@
-// Package workspacefiles keeps the workspace use cases' files on disk.
-package workspacefiles
+// Package files keeps the workspace use cases' files on disk.
+package files
 
 import (
 	"fmt"
