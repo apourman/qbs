@@ -1,4 +1,4 @@
-// Package presentation runs the qbs skills commands for the CLI.
+// Package presentation runs the qbs skills and qbs sync commands for the CLI.
 package presentation
 
 import (
@@ -17,6 +17,12 @@ type Commands struct {
 	Catalog func() (appskills.Catalog, error)
 	// Builtins holds the skills this release ships.
 	Builtins fs.FS
+	// InstallAgents installs the built-in agents for qbs sync and returns
+	// how many it installed.
+	InstallAgents func() (int, error)
+	// SyncInstructions installs the shared QBS instructions for qbs sync and
+	// returns where.
+	SyncInstructions func() ([]string, error)
 }
 
 // Run dispatches qbs skills args, reading input for replacement prompts.
@@ -99,7 +105,7 @@ func (c Commands) syncSkills(input io.Reader, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	copies, skipped, err := c.SyncCopies(catalog, input, stdout)
+	copies, skipped, err := c.syncCopies(catalog, input, stdout)
 	if err != nil {
 		return err
 	}
@@ -107,9 +113,9 @@ func (c Commands) syncSkills(input io.Reader, stdout io.Writer) error {
 	return err
 }
 
-// SyncCopies installs the built-in skills into catalog and copies every
+// syncCopies installs the built-in skills into catalog and copies every
 // catalog skill to its targets, returning the copies made and skipped.
-func (c Commands) SyncCopies(catalog appskills.Catalog, input io.Reader, stdout io.Writer) (int, int, error) {
+func (c Commands) syncCopies(catalog appskills.Catalog, input io.Reader, stdout io.Writer) (int, int, error) {
 	if _, err := catalog.InstallBuiltins(c.Builtins); err != nil {
 		return 0, 0, err
 	}

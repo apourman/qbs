@@ -18,15 +18,6 @@ var inward = map[string][]string{
 	"presentation": {"domain", "usecases", "presentation"},
 }
 
-// legacy maps the layer-first internal/ tree to the feature layers until
-// Backlog 039 removes it.
-var legacy = map[string]string{
-	"internal/domain":       "domain",
-	"internal/app":          "usecases",
-	"internal/adapters/out": "data",
-	"internal/adapters/in":  "presentation",
-}
-
 func under(path, dir string) bool { return path == dir || strings.HasPrefix(path, dir+"/") }
 
 func rel(path string) string {
@@ -36,17 +27,12 @@ func rel(path string) string {
 	return strings.TrimPrefix(path, module+"/")
 }
 
-// layerOf places a module package: qbs/<feature>/<layer>, or a legacy
-// internal/ layer with no feature. The root package, which embeds
-// .agents/skills, sits in no layer, so it may import no module package.
+// layerOf places a module package at qbs/<feature>/<layer>. The root
+// package, which embeds .agents/skills, sits in no layer, so it may import no
+// module package.
 func layerOf(pkg string) (feature, layer string, ok bool) {
 	if pkg == "." {
 		return "", "", true
-	}
-	for dir, l := range legacy {
-		if under(pkg, dir) {
-			return "", l, true
-		}
 	}
 	parts := strings.Split(pkg, "/")
 	if len(parts) >= 3 && parts[0] == "qbs" && inward[parts[2]] != nil {
@@ -79,7 +65,7 @@ func violations(pkg string, imports []string) []string {
 		switch {
 		case !ok || !slices.Contains(inward[layer], toLayer):
 			errs = append(errs, fmt.Sprintf("%s may not import %s", pkg, to))
-		case feature == "" || toFeature == "" || toFeature == feature:
+		case toFeature == feature:
 		case feature == "shared":
 			errs = append(errs, fmt.Sprintf("%s may not import %s: shared/ never uses a feature", pkg, to))
 		case toFeature != "shared" && toLayer != "domain" && toLayer != "usecases":
@@ -116,8 +102,7 @@ func TestLayerRules(t *testing.T) {
 		{"qbs/shared/data", m + "qbs/skills/domain", false},
 		{"qbs/skills/usecases", m + "qbs/skills/data", false},
 		{"qbs/skills/domain", "golang.org/x/text", false},
-		{"internal/adapters/in/cli", m + "qbs/skills/presentation", true},
-		{"internal/app/skills", m + "qbs/skills/data", false},
+		{"internal/app/skills", "fmt", false},
 		{"qbs/skills/helpers", "fmt", false},
 		{".", m + "qbs/skills/domain", false},
 	}

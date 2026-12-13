@@ -1,4 +1,4 @@
-package cli
+package main
 
 import (
 	"errors"
@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 
-	appagents "github.com/apourman/qbs/qbs/agents/usecases"
 	backlogcli "github.com/apourman/qbs/qbs/backlog/presentation"
 	updatecli "github.com/apourman/qbs/qbs/selfupdate/presentation"
 	appupdate "github.com/apourman/qbs/qbs/selfupdate/usecases"
@@ -35,7 +34,7 @@ Commands:
   update [version] download and install the latest (or selected) release
 `
 
-// Commands runs qbs invocations with the use cases qbs/cmd/qbs wires in.
+// Commands routes qbs invocations to the features' commands main wires in.
 type Commands struct {
 	// Version is the release this binary reports for --version.
 	Version string
@@ -44,8 +43,6 @@ type Commands struct {
 	Workspace appworkspace.Service
 	// Skills runs the qbs skills commands.
 	Skills skillscli.Commands
-	// Agents installs the built-in agents.
-	Agents appagents.Installer
 	// Backlog runs the qbs backlog commands.
 	Backlog backlogcli.Commands
 	// Update installs a release over the running executable.
@@ -68,7 +65,7 @@ func (c Commands) Run(args []string, input io.Reader, stdout, stderr io.Writer) 
 		if len(args) != 1 {
 			return errors.New("sync does not accept arguments")
 		}
-		return c.syncAll(input, stdout)
+		return c.Skills.Sync(input, stdout)
 	case "init":
 		if len(args) != 1 {
 			return errors.New("init does not accept arguments")
