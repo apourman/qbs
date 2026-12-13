@@ -19,9 +19,11 @@ are one item, keep them as one.
 ## 2. Match
 
 Read the existing items' frontmatter and pick `kind`, `area`, and any `tags`
-as the format doc describes. When an open or `doing` item already covers a
-note, add to that item under a dated `## Findings (<date>)` heading instead of
-creating a duplicate, and say so.
+as the format doc describes. Tag an item `live-test` when the reporter says
+it needs a person to try it before it ships, such as how something looks or
+feels. When an open or `doing` item already covers a note, add to that item
+under a dated `## Findings (<date>)` heading instead of creating a
+duplicate, and say so.
 
 ## 3. Write
 
