@@ -37,10 +37,11 @@ the features and layers are the same everywhere.
 layers point inward: `presentation/` → `usecases/` → `domain/` ← `data/`.
 Between features, only `usecases/` and `domain/` are reachable, except that
 each layer may also use the same layer of `shared/`, or any `shared/` layer
-it could use in its own feature. Where features or layers are separate
-modules, projects, or crates, the build is the guard: keep their declared
-dependencies within those rules. Where they are folders, add the linter in
-the Guard column and run it in the repository's test or CI command.
+it could use in its own feature; `shared/` never uses a feature. Where
+features or layers are separate modules, projects, or crates, the build is
+the guard: keep their declared dependencies within those rules. Where they
+are folders, add the linter in the Guard column and run it in the
+repository's test or CI command.
 
 **The root check.** Copy [`check-structure.sh`](./check-structure.sh) to
 `tools/check-structure.sh`, replacing an older copy, and add
