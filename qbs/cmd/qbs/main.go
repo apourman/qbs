@@ -11,10 +11,11 @@ import (
 	"github.com/apourman/qbs/internal/adapters/out/agentfiles"
 	"github.com/apourman/qbs/internal/adapters/out/backlogfiles"
 	"github.com/apourman/qbs/internal/adapters/out/selfupdate"
-	"github.com/apourman/qbs/internal/adapters/out/skillfiles"
 	"github.com/apourman/qbs/internal/app/agents"
 	"github.com/apourman/qbs/internal/app/backlog"
-	"github.com/apourman/qbs/internal/app/skills"
+	skillfiles "github.com/apourman/qbs/qbs/skills/data"
+	skillscli "github.com/apourman/qbs/qbs/skills/presentation"
+	skills "github.com/apourman/qbs/qbs/skills/usecases"
 	workspacefiles "github.com/apourman/qbs/qbs/workspace/data/files"
 	"github.com/apourman/qbs/qbs/workspace/data/git"
 	"github.com/apourman/qbs/qbs/workspace/data/templates"
@@ -57,13 +58,15 @@ func commands() cli.Commands {
 			InstructionFiles: workspacefiles.InstructionFiles,
 			Store:            workspacefiles.Store{},
 		},
-		Skills: func() (skills.Catalog, error) {
-			root, targets, err := skillfiles.Dirs()
-			return skills.Catalog{Root: root, Targets: targets, Store: skillfiles.Store{}}, err
+		Skills: skillscli.Commands{
+			Catalog: func() (skills.Catalog, error) {
+				root, targets, err := skillfiles.Dirs()
+				return skills.Catalog{Root: root, Targets: targets, Store: skillfiles.Store{}}, err
+			},
+			Builtins: qbs.BuiltinSkills(),
 		},
-		BuiltinSkills: qbs.BuiltinSkills(),
-		Agents:        agents.Installer{Catalog: agentfiles.Canonical, Dirs: agentfiles.Dirs, Store: agentfiles.Store{}},
-		Backlog:       func(dir string) backlog.Store { return backlogfiles.Store{Dir: dir} },
-		Update:        selfupdate.Update,
+		Agents:  agents.Installer{Catalog: agentfiles.Canonical, Dirs: agentfiles.Dirs, Store: agentfiles.Store{}},
+		Backlog: func(dir string) backlog.Store { return backlogfiles.Store{Dir: dir} },
+		Update:  selfupdate.Update,
 	}
 }

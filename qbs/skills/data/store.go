@@ -1,6 +1,6 @@
-// Package skillfiles keeps skills as directories on disk and finds where
+// Package data keeps skills as directories on disk and finds where
 // the qbs catalog and each harness's global skills live.
-package skillfiles
+package data
 
 import (
 	"errors"
@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"sort"
 
-	app "github.com/apourman/qbs/internal/app/skills"
-	"github.com/apourman/qbs/internal/domain/skills"
+	skills "github.com/apourman/qbs/qbs/skills/domain"
+	app "github.com/apourman/qbs/qbs/skills/usecases"
 )
 
 const (

@@ -4,13 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"strconv"
 
 	appagents "github.com/apourman/qbs/internal/app/agents"
 	appbacklog "github.com/apourman/qbs/internal/app/backlog"
-	appskills "github.com/apourman/qbs/internal/app/skills"
+	skillscli "github.com/apourman/qbs/qbs/skills/presentation"
 	workspacecli "github.com/apourman/qbs/qbs/workspace/presentation"
 	appworkspace "github.com/apourman/qbs/qbs/workspace/usecases"
 )
@@ -42,10 +41,8 @@ type Commands struct {
 	// Workspace provisions repositories, finds their backlog and installs
 	// the shared instructions.
 	Workspace appworkspace.Service
-	// Skills returns the skill catalog and the harness targets it syncs to.
-	Skills func() (appskills.Catalog, error)
-	// BuiltinSkills holds the skills this release ships.
-	BuiltinSkills fs.FS
+	// Skills runs the qbs skills commands.
+	Skills skillscli.Commands
 	// Agents installs the built-in agents.
 	Agents appagents.Installer
 	// Backlog opens the backlog items kept in dir.
@@ -117,39 +114,9 @@ func (c Commands) Run(args []string, input io.Reader, stdout, stderr io.Writer) 
 		_, err = fmt.Fprintf(stdout, "updated qbs to %s\n", installed)
 		return err
 	case "skills":
-		return c.runSkills(args[1:], input, stdout)
+		return c.Skills.Run(args[1:], input, stdout)
 	default:
 		return fmt.Errorf("unknown command %q\n\n%s", args[0], usage)
-	}
-}
-
-func (c Commands) runSkills(args []string, input io.Reader, stdout io.Writer) error {
-	if len(args) == 0 {
-		return errors.New("skills requires one of: import, list, sync, remove")
-	}
-	switch args[0] {
-	case "import":
-		if len(args) < 2 || len(args) > 3 || (len(args) == 3 && args[2] != "--force") {
-			return errors.New("skills import requires a path and optional --force")
-		}
-		return c.importSkills(args[1], len(args) == 3, input, stdout)
-	case "list":
-		if len(args) != 1 {
-			return errors.New("skills list does not accept arguments")
-		}
-		return c.listSkills(stdout)
-	case "sync":
-		if len(args) != 1 {
-			return errors.New("skills sync does not accept arguments")
-		}
-		return c.syncSkills(input, stdout)
-	case "remove":
-		if len(args) != 2 {
-			return errors.New("skills remove requires exactly one name")
-		}
-		return c.removeSkill(args[1], stdout)
-	default:
-		return fmt.Errorf("unknown skills command %q", args[0])
 	}
 }
 

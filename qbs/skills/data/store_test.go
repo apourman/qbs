@@ -1,4 +1,4 @@
-package skillfiles
+package data
 
 import (
 	"os"
@@ -7,7 +7,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	app "github.com/apourman/qbs/internal/app/skills"
+	app "github.com/apourman/qbs/qbs/skills/usecases"
 )
 
 func TestImportCollectionSyncUpdateAndRemove(t *testing.T) {
