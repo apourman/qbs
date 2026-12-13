@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/apourman/qbs"
-	"github.com/apourman/qbs/internal/adapters/in/cli"
 	agentfiles "github.com/apourman/qbs/qbs/agents/data"
 	agents "github.com/apourman/qbs/qbs/agents/usecases"
 	backlogfiles "github.com/apourman/qbs/qbs/backlog/data"
@@ -48,7 +47,7 @@ func main() {
 }
 
 // commands wires the outbound adapters into the use cases the CLI runs.
-func commands() cli.Commands {
+func commands() Commands {
 	ws := workspace.Service{
 		Repository:       git.Detect,
 		Tracked:          git.TrackedPaths,
@@ -57,7 +56,7 @@ func commands() cli.Commands {
 		InstructionFiles: workspacefiles.InstructionFiles,
 		Store:            workspacefiles.Store{},
 	}
-	return cli.Commands{
+	return Commands{
 		Version:   version,
 		Workspace: ws,
 		Skills: skillscli.Commands{
@@ -65,9 +64,10 @@ func commands() cli.Commands {
 				root, targets, err := skillfiles.Dirs()
 				return skills.Catalog{Root: root, Targets: targets, Store: skillfiles.Store{}}, err
 			},
-			Builtins: qbs.BuiltinSkills(),
+			Builtins:         qbs.BuiltinSkills(),
+			InstallAgents:    agents.Installer{Catalog: agentfiles.Canonical, Dirs: agentfiles.Dirs, Store: agentfiles.Store{}}.Install,
+			SyncInstructions: ws.SyncInstructions,
 		},
-		Agents: agents.Installer{Catalog: agentfiles.Canonical, Dirs: agentfiles.Dirs, Store: agentfiles.Store{}},
 		Backlog: backlogcli.Commands{
 			Workspace: ws,
 			Store:     func(dir string) backlog.Store { return backlogfiles.Store{Dir: dir} },

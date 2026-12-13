@@ -1,8 +1,7 @@
 # Project structure
 
-qbs adopts the QBS project structure (the `project-structure` skill). Its code
-is moving out of the layer-first `internal/` tree into features under `qbs/`.
-The backlog items with `area: project-structure` move one feature each.
+qbs adopts the QBS project structure (the `project-structure` skill): one
+package at the root, with features first inside it.
 
 ## Map
 
@@ -12,8 +11,7 @@ whose `go.mod` is at the root.
 
 | Directory | Kind or role |
 | --- | --- |
-| `qbs/` | The package. Its features sit directly in it. They are `workspace/`, `skills/`, `agents/`, `backlog/` and `selfupdate/`. `workspace/data/templates/canonical/instructions.md` is the QBS standard that `qbs sync` installs. Each feature holds `domain/`, `usecases/`, `data/` and `presentation/`, leaving out a layer with no code. `qbs/cmd/qbs/main.go` is the composition root. It wires the data layer into the use cases the CLI runs, and holds the release version stamped with `-X main.version`. |
-| `internal/` | Legacy CLI dispatch (`adapters/in/cli`), waiting to move into `qbs/cmd/qbs` and `qbs/workspace/presentation` |
+| `qbs/` | The package. Its features sit directly in it. They are `workspace/`, `skills/`, `agents/`, `backlog/` and `selfupdate/`. `workspace/data/templates/canonical/instructions.md` is the QBS standard that `qbs sync` installs. Each feature holds `domain/`, `usecases/`, `data/` and `presentation/`, leaving out a layer with no code. `qbs/cmd/qbs/` is the composition root. `main.go` wires the data layer into the features' use cases and commands, and holds the release version stamped with `-X main.version`. `run.go` routes each command to its feature's `presentation/`. |
 | `docs/` | Reserved: repo-wide docs and these ADRs |
 | `tools/` | Reserved: `tools/check-structure.sh`, plus the release and local-update scripts |
 | `.agents/` | The skill catalog, embedded into the binary by the root `builtin_skills.go` |
@@ -37,12 +35,7 @@ whose `go.mod` is at the root.
   or depguard. It needs only the standard library and runs in
   `go test ./...`, so `make test` needs no new tool.
 - **Tests may cross layers.** A test may import packages from any layer to
-  check them working together, such as an inbound adapter's test saving
-  through a real outbound store. A domain test may import more than the
+  check them working together, such as a `presentation/` test saving
+  through a real `data/` store. A domain test may import more than the
   standard library. The layer guard reads each package's non-test imports
   only.
-- **While features move,** the guard treats each `internal/` layer as its
-  feature layer: `internal/domain` as `domain`, `internal/app` as
-  `usecases`, `internal/adapters/out` as `data` and `internal/adapters/in`
-  as `presentation`. Between `internal/` and `qbs/` it checks only that
-  layers point inward, so features can move one at a time.

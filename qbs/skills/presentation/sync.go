@@ -1,4 +1,4 @@
-package cli
+package presentation
 
 import (
 	"fmt"
@@ -6,20 +6,23 @@ import (
 	"strings"
 )
 
-func (c Commands) syncAll(input io.Reader, stdout io.Writer) error {
-	catalog, err := c.Skills.Catalog()
+// Sync runs qbs sync: it copies the catalog's skills, the built-in ones
+// included, to every harness, then installs the agents and the shared
+// instructions.
+func (c Commands) Sync(input io.Reader, stdout io.Writer) error {
+	catalog, err := c.Catalog()
 	if err != nil {
 		return err
 	}
-	skillCopies, skippedCopies, err := c.Skills.SyncCopies(catalog, input, stdout)
+	skillCopies, skippedCopies, err := c.syncCopies(catalog, input, stdout)
 	if err != nil {
 		return err
 	}
-	agentCount, err := c.Agents.Install()
+	agentCount, err := c.InstallAgents()
 	if err != nil {
 		return err
 	}
-	instructions, err := c.Workspace.SyncInstructions()
+	instructions, err := c.SyncInstructions()
 	if err != nil {
 		return err
 	}
