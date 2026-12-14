@@ -46,8 +46,10 @@ repository's test or CI command.
 **The root check.** Copy [`check-structure.sh`](./check-structure.sh) to
 `tools/check-structure.sh`, replacing an older copy, and add
 `sh tools/check-structure.sh` to the repository's test command. It fails
-when a top-level directory, committed or new, is missing from the ADR, so a
-new package lands only with a recorded decision. Hidden and Git-ignored
+when a top-level directory, committed or new, is missing from the ADR, or
+when a build file sits deeper inside a reserved directory
+(`infra/ansible/galaxy.yml`) whose own directory the ADR does not record, so
+a new package lands only with a recorded decision. Hidden and Git-ignored
 directories are skipped.
 
 ## New
@@ -82,10 +84,17 @@ pass.
 Adopting leaves the code where it is. It maps the repository, agrees the target with the
 user, guards against new drift, and queues the moves.
 
-1. **Map.** List the top-level directories and the build files under them.
-   Sort each package into one kind:
-   - **Inherited**: code that follows an upstream's or framework's own
-     conventions, such as a fork of another project. It keeps those
+1. **Map.** List the top-level directories and every build file at any
+   depth (`git ls-files`). A build file marks a package whatever it builds,
+   YAML included: an Ansible collection's `galaxy.yml` or a Helm chart's
+   `Chart.yaml` makes its directory a package. An existing project-structure
+   ADR is an earlier run's answer, not a convention: sort every directory
+   afresh against these definitions, and note each recorded call they
+   contradict as a gap, with the reason the ADR gave. Sort each package into
+   one kind:
+   - **Inherited**: code that follows an upstream's, framework's, or
+     toolchain's own conventions, such as a fork of another project, or an
+     Ansible collection whose roles are its features. It keeps those
      conventions inside its boundary.
    - **Hosted**: your own project inside an inherited one. It puts features
      first with inward layers, using the host's naming and tools.
@@ -94,13 +103,15 @@ user, guards against new drift, and queues the moves.
    Map existing repo-wide directories to the reserved names (`docker/` serves
    as `infra/`, `scripts/` as `tools/`) instead of renaming them. Note real
    gaps: a package at the repository root instead of in its own directory,
-   code sorted by layer instead of by feature, a `src/` or `internal/` the
+   a package inside a reserved directory (`infra/ansible/`), code sorted by
+   layer instead of by feature, a `src/` or `internal/` the
    toolchain does not need, a `common/` or `utils/` directory instead of `shared/`, loose
    source with no build file, stray build output at the root, a package
    importing another package's source. Done when every top-level directory
-   has a kind or a reserved role.
+   and every build file's directory has a kind or a reserved role.
 2. **Agree.** Show the map as a table (directory, kind or role, gaps) and ask
-   the user to confirm or correct it.
+   the user to confirm or correct it. Each recorded call the definitions
+   contradict shows with its old reason, for the user to decide again.
 3. **Record.** Write the ADR from the agreed map. For each inherited package,
    write a short `AGENTS.md` in its directory naming the conventions it
    follows and where they are documented, so agents working there follow
@@ -118,4 +129,6 @@ user, guards against new drift, and queues the moves.
 
 Done when the ADR and any `AGENTS.md` files are written, the root check
 passes, every hosted and owned package is guarded, and every gap from step 1 is an exception, a
-logged item, or recorded in the ADR as accepted.
+logged item, or recorded in the ADR as accepted. Close by listing the
+logged items: each move happens when its item is worked, for example with
+`/backlog-session <NNN>`.
