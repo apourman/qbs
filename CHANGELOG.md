@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.50.1](https://github.com/apourman/qbs/compare/v0.50.0...v0.50.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **project-structure:** catch packages nested in reserved directories during adopt ([#177](https://github.com/apourman/qbs/issues/177)) ([eda2c41](https://github.com/apourman/qbs/commit/eda2c41644224f8df7e89df17f004a5221829858))
+
 ## [0.50.0](https://github.com/apourman/qbs/compare/v0.49.0...v0.50.0) (2026-12-13)
 
 
