@@ -38,3 +38,26 @@ whose `go.mod` is at the root.
   through a real `data/` store. A domain test may import more than the
   standard library. The layer guard reads each package's non-test imports
   only.
+
+## Structure block
+
+The root check reads this block. `qbs/` is the one package, with its
+features directly in it. Every file outside a feature's layer needs an
+`allow` line with its reason; hidden paths (`.agents/`, `.github/`) and the
+reserved directories need none.
+
+```structure
+package qbs/
+allow qbs/cmd/** the composition root
+allow qbs/README.md the package README
+allow *.md repository docs: README, CHANGELOG, CONTRIBUTING, INSTALL
+allow Makefile the build, test and release commands
+allow VERSION the release version, stamped into the binary
+allow release-please-config.json release-please configuration
+allow go.mod the Go module root stays at the repository root (see Deviations)
+allow go.sum module checksums, beside go.mod
+allow builtin_skills.go the root package embeds .agents/skills (see Deviations)
+allow structure_test.go repo-wide test: the layer guard
+allow check_structure_test.go repo-wide test: the root check
+allow forgejo_api_test.go repo-wide test: the ship-staged Forgejo helper
+```
