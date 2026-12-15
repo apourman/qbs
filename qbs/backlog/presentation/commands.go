@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	backlog "github.com/apourman/qbs/qbs/backlog/domain"
 	app "github.com/apourman/qbs/qbs/backlog/usecases"
@@ -29,7 +30,7 @@ type Commands struct {
 // once the args are valid.
 func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Writer) error {
 	if len(args) > 0 && args[0] == "new" {
-		if len(args) != 2 {
+		if len(args) != 2 || strings.HasPrefix(args[1], "-") {
 			return errors.New("backlog new needs one quoted title")
 		}
 		dir, err := cwd()
