@@ -39,27 +39,28 @@ func checkRepo(t *testing.T, files map[string]string) (string, bool) {
 	return string(out), err == nil
 }
 
-// adr is a project-structure ADR recording app/ as a package and docs/ and
-// tools/ as reserved directories, with the given structure block lines.
+// adr is a project-structure ADR recording app/ as a package, the reserved
+// directories, and the other top-level directories the cases use, with the
+// given structure block lines.
 func adr(block ...string) string {
-	return "`app/` the package. `docs/` ADRs. `tools/` scripts.\n\n```structure\npackage app/\n" +
+	return "`app/` the package. `docs/` `tools/` `infra/` reserved. `lib/` `mobile/` `vendor/` others.\n\n```structure\npackage app/\n" +
 		strings.Join(block, "\n") + "\n```\n"
 }
 
 // TestCheckStructureFlagsPackagesInReservedDirs runs the root check on a
 // repository holding an Ansible collection under infra/: it fails until the
-// ADR records the collection's directory.
+// ADR's structure block declares the collection.
 func TestCheckStructureFlagsPackagesInReservedDirs(t *testing.T) {
 	files := map[string]string{
 		"infra/ansible/galaxy.yml":          "namespace: example\n",
 		"docs/adr/0001-project-structure.md": "`docs/` ADRs. `infra/` shared provisioning.\n\n```structure\n```\n",
 	}
-	if out, ok := checkRepo(t, files); ok {
-		t.Errorf("check passed with infra/ansible/galaxy.yml missing from the ADR:\n%s", out)
+	if out, ok := checkRepo(t, files); ok || !strings.Contains(out, "infra/ansible/galaxy.yml") {
+		t.Errorf("check passed, or did not name the build file, with infra/ansible/ undeclared:\n%s", out)
 	}
-	files["docs/adr/0001-project-structure.md"] = "`docs/` ADRs. `infra/` shared provisioning. `infra/ansible/` stays a package here.\n\n```structure\n```\n"
+	files["docs/adr/0001-project-structure.md"] = "`docs/` ADRs. `infra/` shared provisioning.\n\n```structure\ninherited infra/ansible/ an Ansible collection keeps its own layout\n```\n"
 	if out, ok := checkRepo(t, files); !ok {
-		t.Errorf("check failed with infra/ansible/ recorded:\n%s", out)
+		t.Errorf("check failed with infra/ansible/ declared:\n%s", out)
 	}
 }
 
@@ -87,6 +88,18 @@ func TestCheckStructurePlacement(t *testing.T) {
 		{name: "allow line without a reason", block: []string{"allow Makefile"}, files: []string{"Makefile"}, listed: []string{"allow Makefile"}},
 		{name: "unknown block line", block: []string{"bogus app/ reason"}, listed: []string{"bogus app/ reason"}},
 		{name: "hidden and ignored paths", files: []string{".github/workflows/ci.yml", "app/orders/.eslintrc", ".gitignore", "app/dist/bundle.js"}, ok: true},
+		{name: "inherited package", block: []string{"inherited vendor/upstream/ a fork that keeps upstream's layout"}, files: []string{"vendor/upstream/go.mod", "vendor/upstream/lib/x.c"}, ok: true},
+		{name: "inherited package inside a package", block: []string{"inherited app/vendor/ third-party code, kept as shipped"}, files: []string{"app/vendor/x.js"}, ok: true},
+		{name: "inherited line without a reason", block: []string{"inherited vendor/upstream/"}, listed: []string{"inherited vendor/upstream/"}},
+		{name: "deeper feature root", block: []string{"package mobile/ mobile/src/main/kotlin/com/example/", "allow mobile/build.gradle.kts the Gradle build", "allow mobile/src/test/** Gradle's test source set"},
+			files: []string{"mobile/build.gradle.kts", "mobile/src/main/kotlin/com/example/orders/domain/Order.kt", "mobile/src/test/kotlin/OrderTest.kt"}, ok: true},
+		{name: "file outside a deeper feature root", block: []string{"package mobile/ mobile/src/main/kotlin/com/example/"},
+			files: []string{"mobile/src/main/kotlin/com/example/Helpers.kt", "mobile/src/main/res/layout.xml"}, listed: []string{"mobile/src/main/kotlin/com/example/Helpers.kt", "mobile/src/main/res/layout.xml"}},
+		{name: "deepest package wins", block: []string{"package app/plugins/pay/"}, files: []string{"app/plugins/pay/checkout/domain/cart.ts"}, ok: true},
+		{name: "package line with extra words", block: []string{"package mobile/ mobile/src/ extra"}, listed: []string{"package mobile/ mobile/src/ extra"}},
+		{name: "build file outside every package", files: []string{"lib/go.mod", "lib/parse.go"}, listed: []string{"lib/go.mod"}},
+		{name: "build file in a declared package", block: []string{"package lib/", "allow lib/go.mod the module file"}, files: []string{"lib/go.mod", "lib/parse/domain/parse.go"}, ok: true},
+		{name: "allowed build file outside every package", block: []string{"allow lib/go.mod a tool module, not a package"}, files: []string{"lib/go.mod"}, ok: true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

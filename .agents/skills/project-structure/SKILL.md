@@ -45,17 +45,26 @@ repository's test or CI command.
 
 **The root check.** Copy [`check-structure.sh`](./check-structure.sh) to
 `tools/check-structure.sh`, replacing an older copy, and add
-`sh tools/check-structure.sh` to the repository's test command. It fails
-when a top-level directory, committed or new, is missing from the ADR, or
-when a build file sits deeper inside a reserved directory
-(`infra/ansible/galaxy.yml`) whose own directory the ADR does not record, so
-a new package lands only with a recorded decision. It also fails on any file
-outside a feature's layer, read from a fenced `structure` block in the ADR:
-a `package <dir>/` line per package, and an `allow <pattern> <reason>` line
-for each file that warrants living outside the layers (the composition root,
-root config, a package's README). In patterns, `*` stays within one path
-segment and `**` spans segments. A file in a recorded directory that is not a
-package passes. Hidden and Git-ignored paths are skipped.
+`sh tools/check-structure.sh` to the repository's test command. It reads a
+fenced `structure` block in the ADR, one line each:
+
+- `package <dir>/ [<feature-root>/]` declares a package. Its feature root
+  defaults to the package directory (`app/src/main/kotlin/<namespace>/` for
+  Gradle).
+- `inherited <dir>/ <reason>` declares a package that keeps its own layout.
+- `allow <pattern> <reason>` names a file that warrants living outside the
+  layers: the composition root, root config, a package's build file and
+  README. In patterns, `*` stays within one path segment and `**` spans
+  segments.
+
+The check fails when a top-level directory, committed or new, is missing
+from the ADR; when a build file sits outside every declared or inherited
+package (`infra/ansible/galaxy.yml`), so a new package lands only with a
+recorded decision; and when a file in a declared package, or at the
+repository root, sits outside a feature's layer with no `allow` line. A file
+belongs to the deepest declared package containing it; a file in a recorded
+directory that is not a package passes. Hidden and Git-ignored paths are
+skipped.
 
 ## New
 
