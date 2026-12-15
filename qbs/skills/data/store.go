@@ -3,12 +3,15 @@
 package data
 
 import (
+	"crypto/sha256"
+	_ "embed"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	skills "github.com/apourman/qbs/qbs/skills/domain"
 	app "github.com/apourman/qbs/qbs/skills/usecases"
@@ -20,6 +23,12 @@ const (
 	builtinMarker = ".qbs-builtin"
 	builtinValue  = "builtin skill shipped with qbs\n"
 )
+
+// shippedBeforeMarker lists the fingerprint of every skill version qbs
+// shipped before it marked its bundled skills.
+//
+//go:embed shipped-before-marker.txt
+var shippedBeforeMarker string
 
 // Dirs resolves the per-user catalog and the harness directories it syncs
 // to. QBS_HOME and QBS_SKILL_TARGETS override them.
@@ -161,10 +170,54 @@ func (Store) Stat(dir, name string) (app.Entry, error) {
 	entry := app.Entry{Dir: info.IsDir(), Skill: err == nil}
 	if marked(path, managedMarker, managedValue) {
 		entry.Owner = skills.Managed
-	} else if marked(path, builtinMarker, builtinValue) {
+	} else if marked(path, builtinMarker, builtinValue) || shippedUnmarked(path, name) {
 		entry.Owner = skills.Builtin
 	}
 	return entry, nil
+}
+
+// shippedUnmarked reports whether path holds, unchanged, a version of the
+// skill name that qbs shipped before it marked its bundled skills. Catalogs
+// were filled with qbs skills import then, so those copies carry no marker.
+func shippedUnmarked(path, name string) bool {
+	if !strings.Contains(shippedBeforeMarker, "\n"+name+" ") {
+		return false
+	}
+	sum, err := fingerprint(path)
+	return err == nil && strings.Contains(shippedBeforeMarker, "\n"+name+" "+sum+"\n")
+}
+
+// fingerprint hashes the files of the skill in dir, with SKILL.md normalized
+// as qbs copies it and the qbs markers left out.
+func fingerprint(dir string) (string, error) {
+	var lines []string
+	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		relative, err := filepath.Rel(dir, path)
+		if err != nil {
+			return err
+		}
+		relative = filepath.ToSlash(relative)
+		if relative == managedMarker || relative == builtinMarker {
+			return nil
+		}
+		if !entry.Type().IsRegular() {
+			return fmt.Errorf("%s is not a regular file", path)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if relative == "SKILL.md" {
+			data = skills.Normalize(data)
+		}
+		lines = append(lines, fmt.Sprintf("%s %x\n", relative, sha256.Sum256(data)))
+		return nil
+	})
+	sort.Strings(lines)
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(lines, "")))), err
 }
 
 // Copy replaces to/name with from/name, refusing symbolic links and keeping

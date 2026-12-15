@@ -7,6 +7,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	skills "github.com/apourman/qbs/qbs/skills/domain"
 	app "github.com/apourman/qbs/qbs/skills/usecases"
 )
 
@@ -333,5 +334,56 @@ func TestInstallBuiltinsRetiresDroppedBuiltins(t *testing.T) {
 	for _, name := range []string{"alpha", "user"} {
 		assertFile(t, filepath.Join(catalog.Root, name, "SKILL.md"))
 		assertFile(t, filepath.Join(target, name, "SKILL.md"))
+	}
+}
+
+// TestInstallBuiltinsRefreshesUnchangedPreMarkerCopies imports grill-me as
+// qbs v1 shipped it, the way catalogs were filled before qbs marked its
+// bundled skills: an unchanged copy is refreshed, an edited one stays.
+func TestInstallBuiltinsRefreshesUnchangedPreMarkerCopies(t *testing.T) {
+	v1 := map[string]string{
+		"SKILL.md":           "---\nname: grill-me\ndescription: A relentless interview to sharpen a plan or design.\ndisable-model-invocation: true\n---\n\nInvoke the `grilling` skill.\n",
+		"agents/openai.yaml": "interface:\n  display_name: \"Grill Me\"\n  short_description: \"Sharpen a plan through interview\"\npolicy:\n  allow_implicit_invocation: false\n",
+	}
+	shipped := fstest.MapFS{"grill-me/SKILL.md": {Data: []byte("shipped\n")}}
+	for _, c := range []struct {
+		name   string
+		edit   string
+		wantMD string
+	}{
+		{name: "unchanged", wantMD: "shipped\n"},
+		{name: "edited", edit: "my note\n", wantMD: v1["SKILL.md"] + "my note\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root := t.TempDir()
+			source := filepath.Join(root, "source", "grill-me")
+			for name, body := range v1 {
+				if name == "SKILL.md" {
+					body += c.edit
+				}
+				path := filepath.Join(source, name)
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			catalog := app.Catalog{Root: filepath.Join(root, "catalog"), Store: Store{}}
+			if _, err := catalog.Import(source, false, nil); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := catalog.InstallBuiltins(shipped); err != nil {
+				t.Fatal(err)
+			}
+			got, err := os.ReadFile(filepath.Join(catalog.Root, "grill-me", "SKILL.md"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := string(skills.Normalize([]byte(c.wantMD)))
+			if string(got) != want {
+				t.Errorf("catalog SKILL.md = %q, want %q", got, want)
+			}
+		})
 	}
 }
