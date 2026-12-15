@@ -1,0 +1,5 @@
+interface:
+  display_name: "New Project"
+  short_description: "Start a new qbs project on Forgejo and work its first backlog item"
+policy:
+  allow_implicit_invocation: true
