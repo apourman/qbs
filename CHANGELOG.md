@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.52.0](https://github.com/apourman/qbs/compare/v0.51.1...v0.52.0) (2026-12-15)
+
+
+### Features
+
+* check inherited packages, feature roots and build files in the root check ([#188](https://github.com/apourman/qbs/issues/188)) ([fc09bcb](https://github.com/apourman/qbs/commit/fc09bcb241dba05c772816139b4026ae33926918))
+* check project structure inside packages in backlog sessions and review ([#186](https://github.com/apourman/qbs/issues/186)) ([97accfd](https://github.com/apourman/qbs/commit/97accfdc31b525cf208b31f639a3d7b5e4d5957e))
+* fail the root check on files outside a feature's layer ([#187](https://github.com/apourman/qbs/issues/187)) ([a6e0109](https://github.com/apourman/qbs/commit/a6e01096d64c9f1723c0228b97017e046afc793a))
+* teach project-structure and the shared rules the structure block ([#189](https://github.com/apourman/qbs/issues/189)) ([faaa86d](https://github.com/apourman/qbs/commit/faaa86d0745f7b1f2cd93f7b5c76836ed630faeb))
+
 ## [0.51.1](https://github.com/apourman/qbs/compare/v0.51.0...v0.51.1) (2026-12-15)
 
 
