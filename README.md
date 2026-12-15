@@ -78,7 +78,8 @@ skills a newer release drops are removed from the catalog and their managed
 copies. `qbs sync` also
 installs QBS's built-in agents.
 Separately imported skills take precedence when their names match bundled
-skills.
+skills, except an unchanged copy of a bundled skill imported before v0.12.0,
+when releases began marking the skills they install: it counts as built-in.
 
 ## The skill lifecycle
 
