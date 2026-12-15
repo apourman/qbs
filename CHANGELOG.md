@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.52.1](https://github.com/apourman/qbs/compare/v0.52.0...v0.52.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* check non-ASCII paths in the root check ([#192](https://github.com/apourman/qbs/issues/192)) ([b41a7db](https://github.com/apourman/qbs/commit/b41a7dbd95c6cb389ab0c4d3efdd67caa67a7fd5))
+* refresh unchanged builtin skills imported before the marker ([#194](https://github.com/apourman/qbs/issues/194)) ([0b37542](https://github.com/apourman/qbs/commit/0b375427b092a1b1d93c981192039be1968fb705))
+* refuse flag-like titles in qbs backlog new ([#193](https://github.com/apourman/qbs/issues/193)) ([c1b6948](https://github.com/apourman/qbs/commit/c1b6948472ee5ac23f0a763ac1020eae50b2c66f))
+
 ## [0.52.0](https://github.com/apourman/qbs/compare/v0.51.1...v0.52.0) (2026-12-15)
 
 
