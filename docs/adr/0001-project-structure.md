@@ -16,7 +16,6 @@ whose `go.mod` is at the root.
 | `tools/` | Reserved: `tools/check-structure.sh`, plus the release and local-update scripts |
 | `.agents/` | The skill catalog, embedded into the binary by the root `builtin_skills.go` |
 | `.github/` | CI workflows |
-| `.specs/` | Feature specs |
 
 ## Deviations
 
