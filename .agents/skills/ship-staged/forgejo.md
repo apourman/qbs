@@ -8,6 +8,7 @@ in this skill's directory, written `F` below:
 F="sh <this skill's directory>/forgejo-api.sh"
 $F GET /pulls/12                 # paths are relative to /api/v1/repos/<owner>/<repo>
 jq -n '{...}' | $F POST /pulls   # POST reads the JSON body from stdin
+$F GET /api/v1/version           # a path under /api/v1/ is used as is, even with no origin yet
 ```
 
 A failed call prints only curl's status line (`returned error: 401`), since
@@ -27,7 +28,9 @@ request cannot merge, or the repository disallows that merge style; read
 - **An access token**, in `~/.config/qbs/forgejo-token`. Only the user can
   make one: at
   `<url>/user/settings/applications`, a token with **repository: read and
-  write**. Then they save it without it showing on screen:
+  write** and **user: read and write**. Shipping needs only the repository
+  scope; `new-project` needs the user scope to create repositories. Then they
+  save it without it showing on screen:
 
   ```bash
   mkdir -p ~/.config/qbs && (umask 077; read -rsp 'Forgejo token: ' t && printf '%s\n' "$t" > ~/.config/qbs/forgejo-token)
