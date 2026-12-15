@@ -49,8 +49,13 @@ repository's test or CI command.
 when a top-level directory, committed or new, is missing from the ADR, or
 when a build file sits deeper inside a reserved directory
 (`infra/ansible/galaxy.yml`) whose own directory the ADR does not record, so
-a new package lands only with a recorded decision. Hidden and Git-ignored
-directories are skipped.
+a new package lands only with a recorded decision. It also fails on any file
+outside a feature's layer, read from a fenced `structure` block in the ADR:
+a `package <dir>/` line per package, and an `allow <pattern> <reason>` line
+for each file that warrants living outside the layers (the composition root,
+root config, a package's README). In patterns, `*` stays within one path
+segment and `**` spans segments. A file in a recorded directory that is not a
+package passes. Hidden and Git-ignored paths are skipped.
 
 ## New
 
