@@ -101,6 +101,9 @@ func TestCheckStructurePlacement(t *testing.T) {
 		{name: "build file outside every package", files: []string{"lib/go.mod", "lib/parse.go"}, listed: []string{"lib/go.mod"}},
 		{name: "build file in a declared package", block: []string{"package lib/", "allow lib/go.mod the module file"}, files: []string{"lib/go.mod", "lib/parse/domain/parse.go"}, ok: true},
 		{name: "allowed build file outside every package", block: []string{"allow lib/go.mod a tool module, not a package"}, files: []string{"lib/go.mod"}, ok: true},
+		{name: "non-ASCII file directly in a feature", files: []string{"app/orders/hélpers.ts"}, listed: []string{"app/orders/hélpers.ts"}},
+		{name: "build file under a non-ASCII directory", files: []string{"lib/café/go.mod"}, listed: []string{"lib/café/go.mod"}},
+		{name: "non-ASCII file in a layer", files: []string{"app/commandes/domain/reçu.go"}, ok: true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
