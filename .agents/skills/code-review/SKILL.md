@@ -37,7 +37,7 @@ Look for the originating spec, in this order:
 
 Anything in the repo that documents how code should be written, such as `CODING_STANDARDS.md` or `CONTRIBUTING.md`.
 
-The project structure is always a standards source: the repo's `docs/adr/*-project-structure.md` when it exists, and the **Project structure** section of the QBS shared instructions when they are in your context. Against them, each new package has its features, layers, and guard, and each new file sits in its package's feature and layer.
+The project structure is always a standards source: the repo's `docs/adr/*-project-structure.md` when it exists, and the **Project structure** section of the QBS shared instructions when they are in your context. Against them, each new package has its features, layers, and guard, each new file sits in its package's feature and layer, and each `allow` or `inherited` line the diff adds to the ADR's `structure` block is warranted by its reason. An `allow` line for a file that could sit in a layer is a hard violation.
 
 On top of whatever the repo documents, the Standards axis always carries the **smell baseline** below: a fixed set of Fowler code smells (_Refactoring_, ch.3) that applies even when a repo documents nothing. Two rules bind it:
 
