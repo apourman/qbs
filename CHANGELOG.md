@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.51.1](https://github.com/apourman/qbs/compare/v0.51.0...v0.51.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* stop tracking .specs and guard shared context ([#183](https://github.com/apourman/qbs/issues/183)) ([f42ad39](https://github.com/apourman/qbs/commit/f42ad39f331e372d5c2a41a1b1dac3f4799d68af))
+
 ## [0.51.0](https://github.com/apourman/qbs/compare/v0.50.1...v0.51.0) (2026-12-15)
 
 
