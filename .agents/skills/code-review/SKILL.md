@@ -37,6 +37,8 @@ Look for the originating spec, in this order:
 
 Anything in the repo that documents how code should be written, such as `CODING_STANDARDS.md` or `CONTRIBUTING.md`.
 
+The project structure is always a standards source: the repo's `docs/adr/*-project-structure.md` when it exists, and the **Project structure** section of the QBS shared instructions when they are in your context. Against them, each new package has its features, layers, and guard, each new file sits in its package's feature and layer, and each `allow` or `inherited` line the diff adds to the ADR's `structure` block is warranted by its reason. An `allow` line for a file that could sit in a layer is a hard violation.
+
 On top of whatever the repo documents, the Standards axis always carries the **smell baseline** below: a fixed set of Fowler code smells (_Refactoring_, ch.3) that applies even when a repo documents nothing. Two rules bind it:
 
 - **The repo overrides.** A documented repo standard always wins; where it endorses something the baseline would flag, suppress the smell.
@@ -62,7 +64,7 @@ Each smell reads *what it is* → *how to fix*; match it against the diff:
 **`review-standards` prompt** should include:
 
 - The full diff command and commit list.
-- The list of standards-source files you found in step 3, **plus the smell baseline from step 3** pasted in full (the sub-agent has no other access to it).
+- The list of standards-source files you found in step 3, **plus the smell baseline and, when step 3 found it, the Project structure section** pasted in full (the sub-agent has no other access to them).
 - The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Under 400 words."
 
 **`review-spec` prompt** should include:

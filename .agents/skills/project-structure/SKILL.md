@@ -14,8 +14,8 @@ instructions. This skill applies it in one of two modes:
 Both modes record the outcome in `docs/adr/<NNNN>-project-structure.md`,
 numbered after the last ADR, and update it when it already exists. The ADR
 lists every top-level directory, reserved ones included, as `` `<dir>/` ``
-with its role, since the root check reads that list, and names each
-package's feature root.
+with its role, and holds the `structure` block; the root check (below) reads
+both.
 
 ## Per-language reference
 
@@ -45,12 +45,26 @@ repository's test or CI command.
 
 **The root check.** Copy [`check-structure.sh`](./check-structure.sh) to
 `tools/check-structure.sh`, replacing an older copy, and add
-`sh tools/check-structure.sh` to the repository's test command. It fails
-when a top-level directory, committed or new, is missing from the ADR, or
-when a build file sits deeper inside a reserved directory
-(`infra/ansible/galaxy.yml`) whose own directory the ADR does not record, so
-a new package lands only with a recorded decision. Hidden and Git-ignored
-directories are skipped.
+`sh tools/check-structure.sh` to the repository's test command. It reads a
+fenced `structure` block in the ADR, one line each:
+
+- `package <dir>/ [<feature-root>/]` declares a package. Its feature root
+  defaults to the package directory (`app/src/main/kotlin/<namespace>/` for
+  Gradle).
+- `inherited <dir>/ <reason>` declares a package that keeps its own layout.
+- `allow <pattern> <reason>` names a file that warrants living outside the
+  layers: the composition root, root config, a package's build file and
+  README. In patterns, `*` stays within one path segment and `**` spans
+  segments.
+
+The check fails when a top-level directory, committed or new, is missing
+from the ADR; when a build file sits outside every declared or inherited
+package (`infra/ansible/galaxy.yml`), so a new package lands only with a
+recorded decision; and when a file in a declared package, or at the
+repository root, sits outside a feature's layer with no `allow` line. A file
+belongs to the deepest declared package containing it; a file in a recorded
+directory that is not a package passes. Hidden and Git-ignored paths are
+skipped.
 
 ## New
 
@@ -73,8 +87,12 @@ directories are skipped.
    small). Add `shared/` only once two features need the same code, and
    reserved directories only once something goes in them. Guard the package.
 4. **Record.** Write the ADR: the packages, their languages and feature
-   roots, and each deviation from the standard with its reason. Install the
-   root check. Run `update-readmes` for the new directories.
+   roots, and each deviation from the standard with its reason. In its
+   `structure` block, give each package a `package` line (with its feature
+   root when that is deeper than the package directory), and give each file
+   the toolchain puts outside the layers an `allow` line with its reason:
+   the composition root, build files and lockfiles, READMEs, root config.
+   Install the root check. Run `update-readmes` for the new directories.
 
 Done when every package builds and its tests, its guard, and the root check
 pass.
@@ -106,29 +124,41 @@ user, guards against new drift, and queues the moves.
    a package inside a reserved directory (`infra/ansible/`), code sorted by
    layer instead of by feature, a `src/` or `internal/` the
    toolchain does not need, a `common/` or `utils/` directory instead of `shared/`, loose
-   source with no build file, stray build output at the root, a package
+   source with no build file, stray build output at the root, a file in a
+   package outside its features' layers (`orders/helpers.ts`), or loose at the
+   repository root, a package
    importing another package's source. Done when every top-level directory
    and every build file's directory has a kind or a reserved role.
 2. **Agree.** Show the map as a table (directory, kind or role, gaps) and ask
    the user to confirm or correct it. Each recorded call the definitions
    contradict shows with its old reason, for the user to decide again.
-3. **Record.** Write the ADR from the agreed map. For each inherited package,
+3. **Record.** Write the ADR from the agreed map. Its `structure` block
+   gives each hosted and owned package a `package` line (with its feature
+   root when that is deeper than the package directory), and each inherited
+   package an `inherited` line with its reason. For each inherited package,
    write a short `AGENTS.md` in its directory naming the conventions it
    follows and where they are documented, so agents working there follow
    them.
-4. **Guard.** Install the root check and guard each hosted and owned
-   package. Record today's crossings (a layer pointing outward, a feature
-   reaching into another's `data/` or `presentation/`) as named exceptions,
-   in the linter config where there is one and in the ADR either way, so
-   only new ones fail.
+4. **Guard.** Install the root check and run it. Give each file it lists
+   an `allow` line at the narrowest pattern that covers it (a directory when
+   the whole directory moves): a warranted file (CI, config, a repo-wide
+   script) with its plain reason, and a file that should move with the
+   reason `move:` and where it goes. Guard each hosted and owned package.
+   Record today's crossings (a layer pointing outward, a feature reaching
+   into another's `data/` or `presentation/`) as named exceptions, in the
+   linter config where there is one and in the ADR either way, so only new
+   ones fail.
 5. **Queue.** Log one backlog item per move with `qbs backlog new`, `area:
    project-structure`, ordered with `blocked-by` where one move needs another
-   first. Each item removes its exceptions. Moving a package out of the
+   first, and write its number into the `move:` reasons of the `allow` lines
+   it covers (`move: Backlog 061, to orders/data/`). Each item removes its
+   `allow` lines and exceptions. Moving a package out of the
    repository root can change its install path, module path, or release
    tags; name that cost in the item.
 
 Done when the ADR and any `AGENTS.md` files are written, the root check
-passes, every hosted and owned package is guarded, and every gap from step 1 is an exception, a
-logged item, or recorded in the ADR as accepted. Close by listing the
+passes, every hosted and owned package is guarded, every `move:` reason
+names its item, and every gap from step 1 is an exception, a logged item, or
+recorded in the ADR as accepted. Close by listing the
 logged items: each move happens when its item is worked, for example with
 `/backlog-session <NNN>`.

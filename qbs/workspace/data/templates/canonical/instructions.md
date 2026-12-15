@@ -72,7 +72,10 @@ default:
   implementations to interfaces. Spell the names in the language's idiom.
 
 Put new code in its feature and layer, new features in the feature root, and
-new packages at the root. Use the `project-structure` skill to scaffold a
+new packages at the root. A file that cannot sit in a layer, such as a
+composition root or root config, gets an `allow` line with its reason in the
+project-structure ADR's `structure` block, unless it sits in a reserved or
+other recorded non-package directory. Use the `project-structure` skill to scaffold a
 project or package, or to adopt this layout in an existing repository.
 
 ## Canonical knowledge layout
