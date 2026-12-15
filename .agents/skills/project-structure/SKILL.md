@@ -125,7 +125,8 @@ user, guards against new drift, and queues the moves.
    layer instead of by feature, a `src/` or `internal/` the
    toolchain does not need, a `common/` or `utils/` directory instead of `shared/`, loose
    source with no build file, stray build output at the root, a file in a
-   package outside its features' layers (`orders/helpers.ts`), a package
+   package outside its features' layers (`orders/helpers.ts`), or loose at the
+   repository root, a package
    importing another package's source. Done when every top-level directory
    and every build file's directory has a kind or a reserved role.
 2. **Agree.** Show the map as a table (directory, kind or role, gaps) and ask
