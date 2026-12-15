@@ -74,7 +74,9 @@ item points to them.
 
 Before the first code edit, run the `project-structure` skill when the
 repository has no `tools/check-structure.sh` yet, or when the item adds a
-service, app, or library. Done when `sh tools/check-structure.sh` passes.
+service, app, or library. When a new package only shows up mid-build, run
+its New mode then, before writing the package's code. Done when
+`sh tools/check-structure.sh` passes.
 
 Work the item as `docs/agents/backlog.md` describes, using the `ponytail`
 skill and the repository's tests. Keep the feature branch current as
@@ -88,6 +90,10 @@ The item works, with no person needed to check it, when all of these hold:
   without matching their wording, the suite and the repository's checks are
   the bar; say so in the item's findings.
 - The repository's full test suite passes.
+- The branch fits the project structure: every new top-level directory or
+  build file the branch adds is a
+  package `project-structure` scaffolded, with its features, layers, and
+  guard, and every new file sits in its package's feature and layer.
 - When the change shows up only in the running app, you ran the app yourself
   (the `run` skill, browser tools) and checked the behaviour. Store the
   screenshots or output you captured as the item's assets, and embed or link
