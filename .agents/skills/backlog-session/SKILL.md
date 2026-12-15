@@ -91,7 +91,7 @@ The item works, with no person needed to check it, when all of these hold:
   the bar; say so in the item's findings.
 - The repository's full test suite passes.
 - The branch fits the project structure: every new top-level directory or
-  build file (`git diff --name-only --diff-filter=A origin/<staging>`) is a
+  build file the branch adds is a
   package `project-structure` scaffolded, with its features, layers, and
   guard, and every new file sits in its package's feature and layer.
 - When the change shows up only in the running app, you ran the app yourself
