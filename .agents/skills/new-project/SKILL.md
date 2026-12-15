@@ -1,6 +1,6 @@
 ---
 name: new-project
-description: Start a new project powered by qbs in the current folder, with Git, `qbs init`, the project structure, a private Forgejo repository with CI, and its first backlog items, then work the first item with `backlog-session`. Use when the user wants to start, create, or set up a new project or repository.
+description: Start a new qbs project in the current folder. Use when the user wants a new project or repository.
 ---
 
 # new-project
@@ -65,10 +65,9 @@ jobs:
       - run: <the repository's test command>
 ```
 
-`runs-on: docker` is the label the `shared.infra.forgejo_runner` runner
-serves; its jobs run in a Node.js on Debian image, so add the language's
+`runs-on: docker` is the label the Forgejo runner serves; add the language's
 setup action (`actions/setup-go@v5`, `actions/setup-python@v5`) before the
-test step when the package needs another toolchain.
+test step when the package needs a toolchain the runner image lacks.
 
 Commit everything as `chore: start the project`. It is the one commit that
 lands on `main` without a pull request, since the forge has nothing to open
@@ -91,8 +90,8 @@ git push -u origin main
 git push origin main:next
 ```
 
-A 403 means the token lacks the user scope: send the user to **Setup** for a
-new one. A 409 means the name is taken: ask for another.
+If it printed no `ssh_url`, read the error and do not add `origin`. A 403 means
+the token lacks the user scope: send the user to **Setup** for a new one. A 409 means the name is taken: ask for another.
 
 Done when `$F GET '' | jq -r .default_branch` prints `main` and
 `git ls-remote origin main next` lists both branches.
@@ -115,5 +114,6 @@ holds, or `forgejo.mirror` is `no`.
 ## 7. First items
 
 Log each first feature from the interview as a backlog item with
-`backlog-add`, then invoke `backlog-session` (with the Skill tool) to work the
-first of them.
+`backlog-add`, then invoke `backlog-session` (with the Skill tool), naming the
+first item so it works that one. Done when `.backlog/items/` holds one item per
+feature and `backlog-session` has started.
