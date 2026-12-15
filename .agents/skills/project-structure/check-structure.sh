@@ -61,7 +61,7 @@ printf '%s\n' "$files" | BLOCK=$block ADR=$adr awk '
     for (i = 1; i <= n; i++) {
       k = split(line[i], f, " ")
       if (k == 0 || f[1] ~ /^#/) continue
-      if (f[1] == "package" && k <= 3) root[dir(f[2])] = dir(k == 3 ? f[3] : f[2])
+      if (f[1] == "package" && k >= 2 && k <= 3) root[dir(f[2])] = dir(k == 3 ? f[3] : f[2])
       else if (f[1] == "inherited" && k >= 3) root[dir(f[2])] = ""
       else if (f[1] == "allow" && k >= 3) allow[++na] = glob(f[2])
       else bad = bad line[i] "\n"

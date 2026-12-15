@@ -52,7 +52,7 @@ func adr(block ...string) string {
 // ADR's structure block declares the collection.
 func TestCheckStructureFlagsPackagesInReservedDirs(t *testing.T) {
 	files := map[string]string{
-		"infra/ansible/galaxy.yml":          "namespace: example\n",
+		"infra/ansible/galaxy.yml":           "namespace: example\n",
 		"docs/adr/0001-project-structure.md": "`docs/` ADRs. `infra/` shared provisioning.\n\n```structure\n```\n",
 	}
 	if out, ok := checkRepo(t, files); ok || !strings.Contains(out, "infra/ansible/galaxy.yml") {
@@ -97,6 +97,7 @@ func TestCheckStructurePlacement(t *testing.T) {
 			files: []string{"mobile/src/main/kotlin/com/example/Helpers.kt", "mobile/src/main/res/layout.xml"}, listed: []string{"mobile/src/main/kotlin/com/example/Helpers.kt", "mobile/src/main/res/layout.xml"}},
 		{name: "deepest package wins", block: []string{"package app/plugins/pay/"}, files: []string{"app/plugins/pay/checkout/domain/cart.ts"}, ok: true},
 		{name: "package line with extra words", block: []string{"package mobile/ mobile/src/ extra"}, listed: []string{"package mobile/ mobile/src/ extra"}},
+		{name: "package line without a directory", block: []string{"package"}, listed: []string{"package"}},
 		{name: "build file outside every package", files: []string{"lib/go.mod", "lib/parse.go"}, listed: []string{"lib/go.mod"}},
 		{name: "build file in a declared package", block: []string{"package lib/", "allow lib/go.mod the module file"}, files: []string{"lib/go.mod", "lib/parse/domain/parse.go"}, ok: true},
 		{name: "allowed build file outside every package", block: []string{"allow lib/go.mod a tool module, not a package"}, files: []string{"lib/go.mod"}, ok: true},
