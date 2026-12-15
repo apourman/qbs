@@ -22,7 +22,7 @@ block=$(awk '/^```structure[ \t]*$/ { on = 1; found = 1; next } on && /^```/ { e
   exit 1
 }
 
-files=$(git ls-files -co --exclude-standard)
+files=$(git -c core.quotePath=false ls-files -co --exclude-standard)
 
 missing=$(printf '%s\n' "$files" | cut -s -d/ -f1 | grep -v '^\.' | sort -u | sed 's|$|/|' |
   while IFS= read -r dir; do grep -qF "\`$dir\`" "$adr" || echo "$dir"; done)
