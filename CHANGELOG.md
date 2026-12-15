@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.51.0](https://github.com/apourman/qbs/compare/v0.50.1...v0.51.0) (2026-12-15)
+
+
+### Features
+
+* add a new-project skill that starts qbs projects on Forgejo ([#180](https://github.com/apourman/qbs/issues/180)) ([a4a4ef6](https://github.com/apourman/qbs/commit/a4a4ef6782e77d3cbae9062f11771dd94886dc25))
+
 ## [0.50.1](https://github.com/apourman/qbs/compare/v0.50.0...v0.50.1) (2026-12-14)
 
 
