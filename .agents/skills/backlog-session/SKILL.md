@@ -90,10 +90,9 @@ The item works, with no person needed to check it, when all of these hold:
   without matching their wording, the suite and the repository's checks are
   the bar; say so in the item's findings.
 - The repository's full test suite passes.
-- The branch fits the project structure: every new top-level directory or
-  build file the branch adds is a
-  package `project-structure` scaffolded, with its features, layers, and
-  guard, and every new file sits in its package's feature and layer.
+- Every package the branch adds came from `project-structure` New mode,
+  with its features, layers, guard, and `package` line. The root check in
+  the full suite covers where every file sits.
 - When the change shows up only in the running app, you ran the app yourself
   (the `run` skill, browser tools) and checked the behaviour. Store the
   screenshots or output you captured as the item's assets, and embed or link
