@@ -11,34 +11,14 @@ import (
 	"io/fs"
 	"path/filepath"
 	"strings"
+
+	workspace "github.com/apourman/qbs/qbs/workspace/domain"
 )
-
-// Repository is a Git repository: its worktree root and the Git directory
-// its linked worktrees share.
-type Repository struct {
-	Root      string
-	CommonDir string
-}
-
-// Store reads and writes local files. Errors for a missing path match
-// fs.ErrNotExist.
-type Store interface {
-	// Stat describes path, following symbolic links.
-	Stat(path string) (fs.FileInfo, error)
-	// Lstat describes path itself, without following a symbolic link.
-	Lstat(path string) (fs.FileInfo, error)
-	Read(path string) ([]byte, error)
-	// Write replaces the file at path with data, creating its directory.
-	Write(path string, data []byte) error
-	// MkdirAll creates the directory path and any missing parents.
-	MkdirAll(path string) error
-	Remove(path string) error
-}
 
 // Service runs the workspace use cases against the ports qbs/cmd/qbs wires in.
 type Service struct {
 	// Repository finds the Git repository holding dir.
-	Repository func(dir string) (Repository, error)
+	Repository func(dir string) (workspace.Repository, error)
 	// Tracked returns which of paths Git already tracks in the repository
 	// at root.
 	Tracked func(root string, paths ...string) ([]string, error)
@@ -50,7 +30,7 @@ type Service struct {
 	// InstructionFiles returns the rules file QBS owns for Claude and the
 	// shared AGENTS.md files where QBS keeps only a marked block.
 	InstructionFiles func() (rules string, shared []string, err error)
-	Store            Store
+	Store            workspace.Store
 }
 
 var projectSkillDirectories = []string{
@@ -135,7 +115,7 @@ func (s Service) Backlog(dir string) (root, items string, err error) {
 	return root, items, s.Store.MkdirAll(items)
 }
 
-func (s Service) prepareProvisioning(repo Repository) error {
+func (s Service) prepareProvisioning(repo workspace.Repository) error {
 	tracked, err := s.Tracked(repo.Root, provisionedPathspecs...)
 	if err != nil {
 		return fmt.Errorf("inspect tracked local AI paths: %w", err)

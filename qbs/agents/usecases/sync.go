@@ -13,24 +13,11 @@ import (
 	agents "github.com/apourman/qbs/qbs/agents/domain"
 )
 
-// ErrNotRegular is what a Store returns for a path that holds something
-// other than a regular file.
-var ErrNotRegular = errors.New("not a regular file")
-
-// Store reads and writes agent files.
-type Store interface {
-	// Read returns the regular file at path, or an error matching
-	// fs.ErrNotExist or ErrNotRegular.
-	Read(path string) ([]byte, error)
-	// Write replaces the file at path with data, creating its directory.
-	Write(path string, data []byte) error
-}
-
 // Sync renders every agent in catalog for each harness in targets and
 // installs it in that harness's directory. It writes nothing when a target
 // already holds a file qbs did not generate, and returns how many files it
 // wrote.
-func Sync(catalog agents.Catalog, targets map[agents.Harness]string, store Store) (int, error) {
+func Sync(catalog agents.Catalog, targets map[agents.Harness]string, store agents.Store) (int, error) {
 	type file struct {
 		path string
 		data []byte
@@ -50,7 +37,7 @@ func Sync(catalog agents.Catalog, targets map[agents.Harness]string, store Store
 			current, err := store.Read(destination)
 			switch {
 			case errors.Is(err, fs.ErrNotExist):
-			case errors.Is(err, ErrNotRegular):
+			case errors.Is(err, agents.ErrNotRegular):
 				return 0, fmt.Errorf("preserving non-regular agent target at %s", destination)
 			case err != nil:
 				return 0, fmt.Errorf("inspect agent target %s: %w", destination, err)
@@ -74,7 +61,7 @@ type Installer struct {
 	Catalog func() (agents.Catalog, error)
 	// Dirs returns each harness's per-user agent directory.
 	Dirs  func() (map[agents.Harness]string, error)
-	Store Store
+	Store agents.Store
 }
 
 // Install syncs the catalog to every harness directory and returns how many

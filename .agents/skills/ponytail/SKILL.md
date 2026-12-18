@@ -56,6 +56,7 @@ every sibling caller still broken. Fix it once, where all callers route through.
 ## Rules
 
 - No unrequested abstractions: no interface with one implementation, no factory for one product, no config for a value that never changes.
+- The project's documented structure counts as requested: keep its layers, its pass-through use cases, and its repository interfaces with one implementation, and simplify the code within them.
 - No boilerplate, no scaffolding "for later", later can scaffold for itself.
 - Deletion over addition. Boring over clever, clever is what someone decodes at 3am.
 - Fewest files possible. Shortest working diff wins — but only once you understand the problem. The smallest change in the wrong place isn't lazy, it's a second bug.

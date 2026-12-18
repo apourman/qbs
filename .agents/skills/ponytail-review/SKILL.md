@@ -25,7 +25,7 @@ Tags:
 - `stdlib:` hand-rolled thing the standard library ships. Name the function.
 - `native:` dependency or code doing what the platform already does. Name the feature.
 - `reuse:` equivalent helper, util, or pattern already in this repo. Name the path.
-- `yagni:` abstraction with one implementation, config nobody sets, layer with one caller.
+- `yagni:` abstraction with one implementation, config nobody sets, layer with one caller. The project's documented structure is requested, not yagni: its layers, pass-through use cases, and repository interfaces stay.
 - `shrink:` same logic, fewer lines. Show the shorter form.
 
 
@@ -40,7 +40,7 @@ considered whether all these validation rules are needed at this stage?"
 
 ✅ `3. L18-29: reuse: slugify helper duplicates src/lib/slug.ts slugify. Delete it, import the existing one.`
 
-✅ `4. repo.py:L88: yagni: AbstractRepository with one implementation. Inline it until a second one exists.`
+✅ `4. notify.py:L88: yagni: NotifierFactory that builds one notifier. Construct the notifier directly.`
 
 ✅ `5. L52-71: delete: retry wrapper around an idempotent local call. Nothing replaces it.`
 

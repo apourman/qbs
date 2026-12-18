@@ -14,7 +14,7 @@ const module = "github.com/apourman/qbs"
 var inward = map[string][]string{
 	"domain":       {"domain"},
 	"usecases":     {"domain", "usecases"},
-	"data":         {"domain", "usecases", "data"},
+	"data":         {"domain", "data"},
 	"presentation": {"domain", "usecases", "presentation"},
 }
 
@@ -111,6 +111,8 @@ func TestLayerRules(t *testing.T) {
 		{"qbs/skills/presentation", m + "qbs/agents/usecases", true},
 		{"qbs/skills/presentation", m + "qbs/agents/data", false},
 		{"qbs/skills/data", m + "qbs/shared/data", true},
+		{"qbs/skills/data", m + "qbs/skills/domain", true},
+		{"qbs/skills/data", m + "qbs/skills/usecases", false},
 		{"qbs/shared/data", m + "qbs/skills/domain", false},
 		{"qbs/skills/usecases", m + "qbs/skills/data", false},
 		{"qbs/skills/domain", "golang.org/x/text", false},

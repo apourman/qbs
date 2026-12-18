@@ -33,15 +33,25 @@ the features and layers are the same everywhere.
 | C#, .NET | the project directory | `Program.cs` | NetArchTest |
 | Rust | `src/` | `main.rs` or `lib.rs` | a test that checks each module's `use crate::` paths |
 
-**Guarding a package.** The guard enforces two rules. Inside a feature,
-layers point inward: `presentation/` → `usecases/` → `domain/` ← `data/`.
+**Guarding a package.** Every guard enforces the same rule set. Inside a
+feature, each layer imports its own layer and only these:
+
+| Layer | May import | The guard rejects |
+| --- | --- | --- |
+| `domain/` | the standard library | `usecases/`, `data/`, `presentation/`, third-party packages |
+| `usecases/` | `domain/` | `data/`, `presentation/` |
+| `data/` | `domain/` | `usecases/`, `presentation/` |
+| `presentation/` | `usecases/`, `domain/` | `data/` |
+
 Between features, only `usecases/` and `domain/` are reachable, except that
 each layer may also use the same layer of `shared/`, or any `shared/` layer
-it could use in its own feature; `shared/` never uses a feature. Where
-features or layers are separate modules, projects, or crates, the build is
-the guard: keep their declared dependencies within those rules. Where they
-are folders, add the linter in the Guard column and run it in the
-repository's test or CI command.
+it could use in its own feature; `shared/` never uses a feature. A guard is
+complete when its config or test names every rejected pair in the table:
+presentation → data is the one most often left out. Where features or
+layers are separate modules, projects, or crates, the build is the guard:
+keep their declared dependencies within those rules. Where they are
+folders, add the linter in the Guard column and run it in the repository's
+test or CI command.
 
 **The root check.** Copy [`check-structure.sh`](./check-structure.sh) to
 `tools/check-structure.sh`, replacing an older copy, and add
@@ -94,8 +104,8 @@ skipped.
    the composition root, build files and lockfiles, READMEs, root config.
    Install the root check. Run `update-readmes` for the new directories.
 
-Done when every package builds and its tests, its guard, and the root check
-pass.
+Done when every package builds, its guard is complete, and its tests, its
+guard, and the root check pass.
 
 ## Adopt
 
@@ -143,22 +153,30 @@ user, guards against new drift, and queues the moves.
    an `allow` line at the narrowest pattern that covers it (a directory when
    the whole directory moves): a warranted file (CI, config, a repo-wide
    script) with its plain reason, and a file that should move with the
-   reason `move:` and where it goes. Guard each hosted and owned package.
-   Record today's crossings (a layer pointing outward, a feature reaching
-   into another's `data/` or `presentation/`) as named exceptions, in the
-   linter config where there is one and in the ADR either way, so only new
-   ones fail.
-5. **Queue.** Log one backlog item per move with `qbs backlog new`, `area:
-   project-structure`, ordered with `blocked-by` where one move needs another
-   first, and write its number into the `move:` reasons of the `allow` lines
-   it covers (`move: Backlog 061, to orders/data/`). Each item removes its
-   `allow` lines and exceptions. Moving a package out of the
+   reason `move:` and where it goes. Give each hosted and owned package a
+   complete guard. Record each of today's crossings (a layer pointing
+   outward, a feature reaching into another's `data/` or `presentation/`) as
+   its own named exception: one file and the layer it reaches
+   (`orders/presentation/OrdersApi.cs → orders/data/`), in the linter config
+   where there is one and in the ADR either way, so any new crossing fails.
+   The ADR lists exceptions one per crossing; a sentence that lets a whole
+   layer skip another is a rule change, not an exception, and needs the
+   standard changed first.
+5. **Queue.** Log one backlog item per move, and one per feature with
+   recorded crossings, with `qbs backlog new`, `area: project-structure`,
+   ordered with `blocked-by` where one move needs another first, and write
+   its number into the `move:` reasons of the `allow` lines and into the
+   exceptions it covers (`move: Backlog 061, to orders/data/`). Each item names the use cases and
+   `domain/` repository interfaces its feature needs: a use case for each way
+   in that reads or writes data today, pass-throughs included, and an
+   interface for each data source those use cases reach. Each item removes
+   its `allow` lines and exceptions. Moving a package out of the
    repository root can change its install path, module path, or release
    tags; name that cost in the item.
 
 Done when the ADR and any `AGENTS.md` files are written, the root check
-passes, every hosted and owned package is guarded, every `move:` reason
-names its item, and every gap from step 1 is an exception, a logged item, or
-recorded in the ADR as accepted. Close by listing the
-logged items: each move happens when its item is worked, for example with
-`/backlog-session <NNN>`.
+passes, every hosted and owned package has a complete guard, every `move:`
+reason and every crossing exception names its item, and every gap from step
+1 is an exception, a logged item, or recorded in the ADR as accepted. Close
+by listing the logged items: each move happens when its item is worked, for
+example with `/backlog-session <NNN>`.
