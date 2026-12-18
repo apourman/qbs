@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.53.0](https://github.com/apourman/qbs/compare/v0.52.2...v0.53.0) (2026-12-18)
+
+
+### Features
+
+* give project-structure a worked example of a feature and its guard ([#203](https://github.com/apourman/qbs/issues/203)) ([a7327bc](https://github.com/apourman/qbs/commit/a7327bc7ef408e41f5ed8d5fffbea9844c22fb93))
+
+
+### Bug Fixes
+
+* run the example's layer guard on the whole package directory ([#204](https://github.com/apourman/qbs/issues/204)) ([15b5dfb](https://github.com/apourman/qbs/commit/15b5dfb6cc2b9e29607d15ce8e647c2e06061586))
+
 ## [0.52.2](https://github.com/apourman/qbs/compare/v0.52.1...v0.52.2) (2026-12-18)
 
 
