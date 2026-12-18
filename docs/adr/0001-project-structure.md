@@ -33,6 +33,8 @@ whose `go.mod` is at the root.
 - **The layer guard is a Go test**, `structure_test.go`, not `go-arch-lint`
   or depguard. It needs only the standard library and runs in
   `go test ./...`, so `make test` needs no new tool.
+- **Repository interfaces live in `domain/`.** `data/` implements them and
+  never imports `usecases/`; use cases reach data only through them.
 - **Tests may cross layers.** A test may import packages from any layer to
   check them working together, such as a `presentation/` test saving
   through a real `data/` store. A domain test may import more than the
