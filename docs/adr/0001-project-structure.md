@@ -11,7 +11,7 @@ whose `go.mod` is at the root.
 
 | Directory | Kind or role |
 | --- | --- |
-| `qbs/` | The package. Its features sit directly in it. They are `workspace/`, `skills/`, `agents/`, `backlog/` and `selfupdate/`. `workspace/data/templates/canonical/instructions.md` is the QBS standard that `qbs sync` installs. Each feature holds `domain/`, `usecases/`, `data/` and `presentation/`, leaving out a layer with no code. `qbs/cmd/qbs/` is the composition root. `main.go` wires the data layer into the features' use cases and commands, and holds the release version stamped with `-X main.version`. `run.go` routes each command to its feature's `presentation/`. |
+| `qbs/` | The package. Its features sit directly in it. They are `workspace/`, `skills/`, `agents/`, `backlog/` and `selfupdate/`. `workspace/data/templates/canonical/instructions.md` is the QBS standard that `qbs sync` installs. Each feature holds `domain/`, `usecases/`, `data/` and `presentation/`, leaving out a layer with no code. Each feature's repository interfaces sit in its `domain/`, as the standard asks, and its `data/` implements them. `qbs/cmd/qbs/` is the composition root. `main.go` wires the data layer into the features' use cases and commands, and holds the release version stamped with `-X main.version`. `run.go` routes each command to its feature's `presentation/`. |
 | `docs/` | Reserved: repo-wide docs and these ADRs |
 | `tools/` | Reserved: `tools/check-structure.sh`, plus the release and local-update scripts |
 | `.agents/` | The skill catalog, embedded into the binary by the root `builtin_skills.go` |
@@ -33,8 +33,6 @@ whose `go.mod` is at the root.
 - **The layer guard is a Go test**, `structure_test.go`, not `go-arch-lint`
   or depguard. It needs only the standard library and runs in
   `go test ./...`, so `make test` needs no new tool.
-- **Repository interfaces live in `domain/`.** `data/` implements them and
-  never imports `usecases/`; use cases reach data only through them.
 - **Tests may cross layers.** A test may import packages from any layer to
   check them working together, such as a `presentation/` test saving
   through a real `data/` store. A domain test may import more than the
