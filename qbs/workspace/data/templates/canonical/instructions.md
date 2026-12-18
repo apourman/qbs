@@ -34,6 +34,9 @@ Use the `ponytail` skill for all coding work: writing, fixing, refactoring,
 designing, and reviewing code, and choosing dependencies. When reviewing a
 diff, also run `ponytail-review` alongside any correctness review. Use
 `ponytail-debt` to list the deliberate `ponytail:` shortcuts left in the code.
+Ponytail works inside the project structure below: its layers, its
+pass-through use cases, and its repository interfaces with one implementation
+are required, so keep them and simplify the code within them.
 
 ## Project structure
 
@@ -59,24 +62,28 @@ default:
   where the toolchain expects the entry point.
 - **Layers point inward.** Every feature, `shared/` included, uses the same
   layers, as directories or, while the feature is small, one file per layer
-  (`orders/domain.ts`). `domain/` holds entities, rules, and the repository
-  interfaces they need, using the standard library only. `usecases/` uses
-  `domain/`. `data/` implements those interfaces with databases, APIs, and
-  files. `presentation/` is any way in (pages, routes, CLI commands, jobs) and
-  calls `usecases/`. Each edge translates its own data, so a domain entity is
-  never a request body or a database row. A feature reaches another only
-  through that feature's `usecases/` and `domain/`, never its `data/` or
-  `presentation/`. `shared/` is the exception: each layer may also use the
-  same layer of `shared/`, or any `shared/` layer it could use in its own
-  feature, and `shared/` never uses a feature. Only the composition root wires
-  implementations to interfaces. Spell the names in the language's idiom.
+  (`orders/domain.ts`). `domain/` holds entities, rules, and every repository
+  interface the use cases need, using the standard library only. `usecases/`
+  reaches stored data only through those interfaces. `data/` implements them
+  with databases, APIs, and files. `presentation/` is any way in (pages,
+  routes, CLI commands, jobs) and calls `usecases/`, even when a use case only
+  passes the call on. Besides its own layer, `usecases/` and `data/` import
+  only `domain/`, and `presentation/` only `usecases/` and `domain/`. Each
+  edge translates its own data, so a domain entity is never a request body or
+  a database row. A feature reaches another only through that feature's
+  `usecases/` and `domain/`, never its `data/` or `presentation/`. `shared/`
+  is the exception: each layer may also use the same layer of `shared/`, or
+  any `shared/` layer it could use in its own feature, and `shared/` never
+  uses a feature. Only the composition root wires implementations to
+  interfaces. Spell the names in the language's idiom.
 
 Put new code in its feature and layer, new features in the feature root, and
 new packages at the root. A file that cannot sit in a layer, such as a
 composition root or root config, gets an `allow` line with its reason in the
 project-structure ADR's `structure` block, unless it sits in a reserved or
-other recorded non-package directory. Use the `project-structure` skill to scaffold a
-project or package, or to adopt this layout in an existing repository.
+other recorded non-package directory. Use the `project-structure` skill to
+scaffold a project or package, or to adopt or re-check this layout in an
+existing repository.
 
 ## Canonical knowledge layout
 

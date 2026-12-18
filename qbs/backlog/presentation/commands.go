@@ -23,7 +23,7 @@ type Commands struct {
 	// Workspace finds the primary checkout's backlog from a worktree.
 	Workspace workspace.Service
 	// Store opens the backlog items kept in dir.
-	Store func(dir string) app.Store
+	Store func(dir string) backlog.Store
 }
 
 // Run runs qbs backlog args from the directory cwd returns, reading it only

@@ -1,0 +1,14 @@
+package domain
+
+// Store keeps backlog items.
+type Store interface {
+	// List returns every item.
+	List() ([]Item, error)
+	// Get returns the item with id, or an error matching fs.ErrNotExist.
+	Get(id string) (Item, error)
+	// Put saves item under its id and returns it with its new version.
+	Put(item Item) (Item, error)
+	// Add saves item under the next free number and returns it with its id
+	// and version. Concurrent adds never share a number.
+	Add(item Item) (Item, error)
+}

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	workspace "github.com/apourman/qbs/qbs/workspace/domain"
 )
 
 const (
@@ -89,7 +91,7 @@ func (s Service) writeChanged(path string, data []byte) error {
 // exact copies of what an older QBS version wrote, and drops their Git exclude
 // entries once no file remains to hide. Edited copies are preserved with a
 // warning so no user change is lost.
-func (s Service) removeLegacyInstructions(repo Repository, record warn) error {
+func (s Service) removeLegacyInstructions(repo workspace.Repository, record warn) error {
 	tracked, err := s.Tracked(repo.Root, "AGENTS.md", "CLAUDE.md")
 	if err != nil {
 		return fmt.Errorf("inspect tracked instruction files: %w", err)
