@@ -1,6 +1,6 @@
 ---
 name: project-structure
-description: Apply the QBS project structure. Use when scaffolding a new project or package, or when adopting the structure in an existing repository.
+description: Apply the QBS project structure. Use when scaffolding a new project or package, when adopting the structure in an existing repository, or when re-checking a repository that adopted it before.
 ---
 
 # project-structure
@@ -9,7 +9,9 @@ The standard is the **Project structure** section of the QBS shared
 instructions. This skill applies it in one of two modes:
 
 - **New**: an empty repository, or a new package in any repository.
-- **Adopt**: a repository that already has code.
+- **Adopt**: a repository that already has code, including one that adopted
+  the structure before; rerunning it re-checks that repository against the
+  current standard.
 
 Both modes record the outcome in `docs/adr/<NNNN>-project-structure.md`,
 numbered after the last ADR, and update it when it already exists. The ADR
