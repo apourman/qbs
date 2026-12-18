@@ -33,6 +33,7 @@ the features and layers are the same everywhere.
 | Android | `app/src/main/kotlin/<namespace>/`; a large app may give each feature its own `:feature:<name>` module | the `Application` class in `:app` | Konsist, plus Gradle module dependencies |
 | C#, .NET | the project directory | `Program.cs` | NetArchTest |
 | Rust | `src/` | `main.rs` or `lib.rs` | a test that checks each module's `use crate::` paths |
+| Any other (shell, PowerShell, …) | the package directory | where the toolchain expects its entry point | a test that checks each file's imports or calls, written as [EXAMPLE.md](EXAMPLE.md) describes |
 
 **Guarding a package.** Every guard enforces the same rule set. Inside a
 feature, each layer imports its own layer and only these:
@@ -52,7 +53,9 @@ presentation → data is the one most often left out. Where features or
 layers are separate modules, projects, or crates, the build is the guard:
 keep their declared dependencies within those rules. Where they are
 folders, add the linter in the Guard column and run it in the repository's
-test or CI command.
+test or CI command. [EXAMPLE.md](EXAMPLE.md) shows one feature and its guard
+end to end in TypeScript: give every package that shape, in its own
+language's idiom.
 
 **The root check.** Copy [`check-structure.sh`](./check-structure.sh) to
 `tools/check-structure.sh`, replacing an older copy, and add
