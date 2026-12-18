@@ -10,8 +10,8 @@ import (
 	agentfiles "github.com/apourman/qbs/qbs/agents/data"
 	agents "github.com/apourman/qbs/qbs/agents/usecases"
 	backlogfiles "github.com/apourman/qbs/qbs/backlog/data"
+	backlogdomain "github.com/apourman/qbs/qbs/backlog/domain"
 	backlogcli "github.com/apourman/qbs/qbs/backlog/presentation"
-	backlog "github.com/apourman/qbs/qbs/backlog/usecases"
 	selfupdate "github.com/apourman/qbs/qbs/selfupdate/data"
 	skillfiles "github.com/apourman/qbs/qbs/skills/data"
 	skillscli "github.com/apourman/qbs/qbs/skills/presentation"
@@ -70,7 +70,7 @@ func commands() Commands {
 		},
 		Backlog: backlogcli.Commands{
 			Workspace: ws,
-			Store:     func(dir string) backlog.Store { return backlogfiles.Store{Dir: dir} },
+			Store:     func(dir string) backlogdomain.Store { return backlogfiles.Store{Dir: dir} },
 		},
 		Update: selfupdate.Update,
 	}

@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 
 	agents "github.com/apourman/qbs/qbs/agents/domain"
-	app "github.com/apourman/qbs/qbs/agents/usecases"
 )
 
 // Dirs returns each harness's per-user agent directory.
@@ -32,7 +31,7 @@ func (Store) Read(path string) ([]byte, error) {
 		return nil, err
 	}
 	if !info.Mode().IsRegular() {
-		return nil, app.ErrNotRegular
+		return nil, agents.ErrNotRegular
 	}
 	return os.ReadFile(path)
 }

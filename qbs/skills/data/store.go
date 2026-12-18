@@ -14,7 +14,6 @@ import (
 	"strings"
 
 	skills "github.com/apourman/qbs/qbs/skills/domain"
-	app "github.com/apourman/qbs/qbs/skills/usecases"
 )
 
 const (
@@ -160,14 +159,14 @@ func (Store) List(dir string) ([]string, error) {
 }
 
 // Stat reports what is at dir/name.
-func (Store) Stat(dir, name string) (app.Entry, error) {
+func (Store) Stat(dir, name string) (skills.Entry, error) {
 	path := filepath.Join(dir, name)
 	info, err := os.Lstat(path)
 	if err != nil {
-		return app.Entry{}, err
+		return skills.Entry{}, err
 	}
 	_, err = os.Stat(filepath.Join(path, "SKILL.md"))
-	entry := app.Entry{Dir: info.IsDir(), Skill: err == nil}
+	entry := skills.Entry{Dir: info.IsDir(), Skill: err == nil}
 	if marked(path, managedMarker, managedValue) {
 		entry.Owner = skills.Managed
 	} else if marked(path, builtinMarker, builtinValue) || shippedUnmarked(path, name) {

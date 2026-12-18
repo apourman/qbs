@@ -12,21 +12,8 @@ import (
 // ErrConflict refuses a save made from a copy older than the stored item.
 var ErrConflict = errors.New("this item changed since you opened it; copy your edits, reload, and save again")
 
-// Store keeps backlog items.
-type Store interface {
-	// List returns every item.
-	List() ([]backlog.Item, error)
-	// Get returns the item with id, or an error matching fs.ErrNotExist.
-	Get(id string) (backlog.Item, error)
-	// Put saves item under its id and returns it with its new version.
-	Put(item backlog.Item) (backlog.Item, error)
-	// Add saves item under the next free number and returns it with its id
-	// and version. Concurrent adds never share a number.
-	Add(item backlog.Item) (backlog.Item, error)
-}
-
 // Service runs the use cases against a Store.
-type Service struct{ Store Store }
+type Service struct{ Store backlog.Store }
 
 // List returns every item.
 func (s Service) List() ([]backlog.Item, error) { return s.Store.List() }
