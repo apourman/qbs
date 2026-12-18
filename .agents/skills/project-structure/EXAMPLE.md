@@ -151,9 +151,9 @@ export const routes = ordersRoutes(orders);
 One rule per row of the table in [SKILL.md](SKILL.md), plus the two rules
 between features. `tsPreCompilationDeps` counts type-only imports, so
 `import type` from `data/` fails too. Run it from the package directory, in
-the test command (`depcruise --config .dependency-cruiser.cjs main.ts orders shared`). It matches directory layers; a
-feature small enough to use one file per layer (`orders/domain.ts`) needs
-the same rules written against those file names.
+the test command: `depcruise --config .dependency-cruiser.cjs .`. It matches
+directory layers; a feature small enough to use one file per layer
+(`orders/domain.ts`) needs the same rules written against those file names.
 
 ```js
 // .dependency-cruiser.cjs
