@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.52.2](https://github.com/apourman/qbs/compare/v0.52.1...v0.52.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* let architecture reviews keep the structure's seams, and name re-checks in project-structure ([#199](https://github.com/apourman/qbs/issues/199)) ([fef05c7](https://github.com/apourman/qbs/commit/fef05c7e67905051e988e02b3219a6adbd245082))
+* make the layer rule and ponytail agree, and keep repository interfaces in domain ([#197](https://github.com/apourman/qbs/issues/197)) ([8695a29](https://github.com/apourman/qbs/commit/8695a2986b08bcce7d8cb19312f6398ac4354c04))
+* qualify codebase-design's seam rules where they are stated ([#200](https://github.com/apourman/qbs/issues/200)) ([73baf1f](https://github.com/apourman/qbs/commit/73baf1f3ab2fb32e3eea23e0ed3fcda9a3f8944b))
+
+
+### Documentation
+
+* record repository interfaces in the ADR map, not as a deviation ([#198](https://github.com/apourman/qbs/issues/198)) ([625843f](https://github.com/apourman/qbs/commit/625843ffc64712734f8ee4ae8de7e8c4202bfa59))
+
 ## [0.52.1](https://github.com/apourman/qbs/compare/v0.52.0...v0.52.1) (2026-12-15)
 
 
