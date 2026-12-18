@@ -1,9 +1,10 @@
 # Example: one feature, end to end
 
 One package, `orders-app/`, in TypeScript. Its feature root is the package
-directory, and it has one feature, `orders/`. Every toolchain keeps this
-shape. In another language, keep each file's role and the guard's rules, and
-spell them in that language's idiom.
+directory, and it has one feature, `orders/`. In another language, keep each
+file's role and the guard's rules, and spell them in that language's idiom;
+where the toolchain sets another feature root or entry point, follow the
+per-language table in [SKILL.md](SKILL.md).
 
 ```text
 orders-app/
@@ -150,7 +151,9 @@ export const routes = ordersRoutes(orders);
 One rule per row of the table in [SKILL.md](SKILL.md), plus the two rules
 between features. `tsPreCompilationDeps` counts type-only imports, so
 `import type` from `data/` fails too. Run it from the package directory, in
-the test command (`depcruise --config .dependency-cruiser.cjs main.ts orders`).
+the test command (`depcruise --config .dependency-cruiser.cjs main.ts orders shared`). It matches directory layers; a
+feature small enough to use one file per layer (`orders/domain.ts`) needs
+the same rules written against those file names.
 
 ```js
 // .dependency-cruiser.cjs
@@ -184,7 +187,5 @@ module.exports = {
 
 Where the per-language table names no tool, write the guard as a test that
 reads each file's imports, or the scripts and paths it calls, and rejects
-the same pairs. It is complete when one planted import per rule fails it
-and the real code passes. This guard was checked that way with
-dependency-cruiser 18.9.1: 16 planted imports covering every rejected pair
-each failed it, and the imports the rules allow passed.
+the same pairs. It is complete when one planted import per rule fails it and the real code
+passes.
