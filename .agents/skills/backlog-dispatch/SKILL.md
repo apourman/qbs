@@ -23,6 +23,12 @@ say that this harness cannot start sessions, give the user the
 `/backlog-session <NNN>` commands to run by hand in order, and stop. A subagent
 is no substitute, since the user cannot open, steer or answer it.
 
+Run from a session opened in the project's primary checkout. From another
+folder the harness may refuse commands in the project or ask for them twice,
+and may refuse to start sessions there. If this session's folder is not the
+primary checkout, tell the user to run `/backlog-dispatch` from a session
+opened there, and stop.
+
 Note from the descriptions when a start is refused and what wakes this
 session. Expect that only a turn the user began, or the wake-up after every
 launched session has stopped, may start sessions, and that a turn begun by
@@ -109,9 +115,9 @@ note; without one, every batch is one item.
 3. Take items in list order up to the batch size: no outcome yet, every
    blocker `done`, and no two needing the same thing under **Take turns**. Read
    each candidate in full to judge what it needs.
-4. Start a session for each, in its own worktree, titled
-   `Backlog <NNN>: <title>`, with the brief below. Write its id and the usage
-   before the batch into `.backlog/dispatch.md`.
+4. Set each item to `status: doing`, then start a session for it, in its own
+   worktree, titled `Backlog <NNN>: <title>`, with the brief below. Write its
+   id and the usage before the batch into `.backlog/dispatch.md`.
 5. Tell the user what was launched, and to answer questions here: an answer
    typed into a launched session may not wake this one. Then end the turn; the
    harness wakes this session.
@@ -129,10 +135,16 @@ any reply here goes on with them.
 > - When only the user can answer something, send the question to the main
 >   session as a message, with the options and your recommendation, then end
 >   your turn. A question dialog here would go unseen.
-> - Otherwise keep your turn open until the item's `status:` is `done`, or back
->   to `open` with your findings. That includes Ship: if its subagent runs in
->   the background, wait for it with a blocking command on the item's
->   `status:` line, since the main session may not hear about a later turn.
+> - Otherwise keep your turn open until the item is shipped, or back to `open`
+>   with your findings. That includes Ship: if its subagent runs in the
+>   background, wait for it, since the main session may not hear about a later
+>   turn.
+> - The main session has set the item to `doing`. If the harness refuses your
+>   writes to the primary checkout's `.backlog/` or other shared context, as an
+>   isolated-worktree guard does, do not write around it, from Bash or any
+>   other way. Send the main session a message with the edits you would have
+>   made, word for word, and the pull request, then end your turn. It checks
+>   the pull request is merged and writes them, `status: done` included.
 > - Other sessions are running. These things take turns, and you have
 >   <"none of them" or the ones this item was given>: <Take turns list>. If you
 >   clash with another session over something new, add it under **Take turns**
@@ -149,6 +161,10 @@ batch:
 - **`done`**: the outcome is shipped, with the pull request the item names.
 - **`open`** with new findings: it came back as too big. The outcome is the
   decision or spec it needs.
+- **`doing`, with item edits the session could not write**: check on the forge
+  that its pull request is merged into `<staging>`, then write the edits, with
+  `status: done` and the pull request link, and the outcome is shipped. When it
+  came back as too big instead, write its findings with `status: open`.
 - **`doing`, with a question**: ask the user here, in the session's words. Send
   their answer back to that session, quoted.
 - **`doing`, session still working**, such as one whose Ship subagent runs on:
