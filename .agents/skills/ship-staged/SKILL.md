@@ -128,7 +128,10 @@ the final report, adding what its live test started and tore down.
    run that too. Commit the doc changes to the feature branch without asking;
    the final report lists them.
 2. Stay current (above), run the repository's tests, then run the final
-   review (below), so the merge covers reviewed code.
+   review (below), so the merge covers reviewed code. Where the repository's
+   gate runs only the suites the branch's changes can reach, that is enough,
+   since Promote runs every suite on staging; a Hotfix skips Promote, so it
+   runs every suite.
 3. Only when the user asked for a live test, or a backlog item the branch
    works is tagged `live-test`, hand the branch to them for live testing;
    otherwise there is none, since the automated checks are the gate. The
@@ -290,14 +293,17 @@ Plain and short, with no diagrams the user did not ask for. It lists:
    Show each with that section from `git show -s --format=%b <sha>`; it
    names what to look at and the backlog item holding any captures.
 
-3. Audit staging: in the worktree from **Resync staging**, with `HEAD` at
-   `origin/<staging>` and no local changes, invoke `security-audit` (with the
-   Skill tool). Show its findings and ask which to fix. Accepted findings stay
-   in the audit report and out of the pull request and patch notes. If the
-   skill is unavailable, stop and say so.
+3. Audit and test staging: in the worktree from **Resync staging**, with
+   `HEAD` at `origin/<staging>` and no local changes, invoke `security-audit`
+   (with the Skill tool). Show its findings and ask which to fix. Accepted
+   findings stay in the audit report and out of the pull request and patch
+   notes. If the skill is unavailable, stop and say so.
+
+   In the same worktree, run the repository's full test suite: every suite,
+   including any its gate skips for a branch. A failure stops the promotion.
 
    Fixes reach staging through **Ship**, then Promote restarts, so the audit
-   covers the commit being promoted.
+   and the full suite cover the commit being promoted.
 4. Write the patch notes (below).
 5. Open the pull request with a fixed, non-conventional title:
 
@@ -310,7 +316,7 @@ Plain and short, with no diagrams the user did not ask for. It lists:
    entry. Body: the waiting features, one per line, and the patch notes
    link.
 6. Ask before merging. If `origin/<staging>` has moved since the audit, rerun
-   it first. When step 2 listed no flagged features, ask as before.
+   the audit and the full suite first. When step 2 listed no flagged features, ask as before.
    Otherwise run one batched live test of staging as part of this ask, so
    the user answers once:
    - Set up the app in the worktree from step 3, with `HEAD` at
@@ -446,7 +452,8 @@ If it fails, **rebase**. Below, `<old>` is the SHA from
 - Merge into staging only when the checks pass and the head is the head the
   final review covered, or a clean Stay current merge on top of it.
 - Never merge a Hotfix whose head the final review has not covered.
-- Never merge a Promote whose staging tip the security audit has not covered.
+- Never merge a Promote whose staging tip the security audit and the full
+  test suite have not covered.
 - Never merge the default branch into staging; Resync staging says how.
 - Delete only this feature's qualifying worktrees and branches (Ship step 9)
   without asking; ask before deleting any other.
