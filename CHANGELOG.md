@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.56.0](https://github.com/apourman/qbs/compare/v0.55.0...v0.56.0) (2026-12-20)
+
+
+### Features
+
+* run every suite once at promotion, so a branch's gate may run only what it reaches ([#218](https://github.com/apourman/qbs/issues/218)) ([9602d25](https://github.com/apourman/qbs/commit/9602d25dc4229cfebf137390dcd56b478170a4f5))
+
 ## [0.55.0](https://github.com/apourman/qbs/compare/v0.54.0...v0.55.0) (2026-12-20)
 
 
