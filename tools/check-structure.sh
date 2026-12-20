@@ -33,9 +33,9 @@ missing=$(printf '%s\n' "$files" | cut -s -d/ -f1 | grep -v '^\.' | sort -u | se
 
 # A file passes when an allow line names it, when it sits in an inherited
 # package, or when it sits in a declared package's feature root as
-# <feature>/<layer>/... or <feature>/<layer>.<ext>. Outside every package, a
-# build file fails and a file at the root fails; others sit in a recorded
-# directory and pass.
+# <feature>/<layer>/..., since every layer is a directory. Outside every
+# package, a build file fails and a file at the root fails; others sit in a
+# recorded directory and pass.
 printf '%s\n' "$files" | BLOCK=$block ADR=$adr awk '
   # glob turns an allow pattern into an anchored regex: * and ? stay within
   # one path segment, ** spans segments.
@@ -87,11 +87,9 @@ printf '%s\n' "$files" | BLOCK=$block ADR=$adr awk '
     if (root[pkg] == "") next
     if (index($0, root[pkg]) != 1) { misplaced = misplaced $0 "\n"; next }
     k = split(substr($0, length(root[pkg]) + 1), part, "/")
-    name = part[2]
-    if (k == 2) sub(/\..*/, "", name)
-    name = tolower(name)
+    name = tolower(part[2])
     gsub(/[-_]/, "", name)
-    if (k < 2 || !(name in layer)) misplaced = misplaced $0 "\n"
+    if (k < 3 || !(name in layer)) misplaced = misplaced $0 "\n"
   }
   END {
     if (bad != "") exit 1

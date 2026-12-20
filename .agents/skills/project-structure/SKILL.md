@@ -75,7 +75,8 @@ The check fails when a top-level directory, committed or new, is missing
 from the ADR; when a build file sits outside every declared or inherited
 package (`infra/ansible/galaxy.yml`), so a new package lands only with a
 recorded decision; and when a file in a declared package, or at the
-repository root, sits outside a feature's layer with no `allow` line. A file
+repository root, sits outside a feature's layer directory with no `allow`
+line, so a layer kept as one file (`orders/domain.ts`) fails too. A file
 belongs to the deepest declared package containing it; a file in a recorded
 directory that is not a package passes. Hidden and Git-ignored paths are
 skipped.
@@ -97,8 +98,8 @@ skipped.
    the language's own init tool, pointed at the feature root where the tool
    lets you choose (Angular's `sourceRoot`, `tsconfig.json`'s `include`)
    instead of the `src/` its init tool makes; the composition root; and a
-   directory per feature with its four layers (one file each while it is
-   small). Add `shared/` only once two features need the same code, and
+   directory per feature with its four layer directories, never one file
+   per layer. Add `shared/` only once two features need the same code, and
    reserved directories only once something goes in them. Guard the package.
 4. **Record.** Write the ADR: the packages, their languages and feature
    roots, and each deviation from the standard with its reason. In its
@@ -136,7 +137,8 @@ user, guards against new drift, and queues the moves.
    as `infra/`, `scripts/` as `tools/`) instead of renaming them. Note real
    gaps: a package at the repository root instead of in its own directory,
    a package inside a reserved directory (`infra/ansible/`), code sorted by
-   layer instead of by feature, a `src/` or `internal/` the
+   layer instead of by feature, a layer kept as one file
+   (`orders/domain.ts`), a `src/` or `internal/` the
    toolchain does not need, a `common/` or `utils/` directory instead of `shared/`, loose
    source with no build file, stray build output at the root, a file in a
    package outside its features' layers (`orders/helpers.ts`), or loose at the

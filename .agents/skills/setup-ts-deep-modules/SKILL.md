@@ -44,7 +44,7 @@ Files at the package root (`main.ts`) match none of the layer rules, so the comp
 
 - **Package manager**: `pnpm-lock.yaml` → pnpm, `yarn.lock` → yarn, `bun.lockb` → bun, else npm. Use it for every command below (`pnpm`/`yarn`/`npm run`/`bunx`).
 - **Packages**: each top-level directory with a TypeScript `package.json`. With several, run steps 2 to 6 once per package.
-- **Layout**: each package must already hold features directly in its directory, each with `domain/`, `usecases/`, `data/` and `presentation/` directories (a layer with no code may be left out; a layer kept as one file, `orders/domain.ts`, is not guarded, so make it a directory). If not, stop and run `project-structure` first (Adopt for existing code, New for a new package), then come back.
+- **Layout**: each package must already hold features directly in its directory, each with `domain/`, `usecases/`, `data/` and `presentation/` directories (a layer with no code may be left out; a layer is never one file, such as `orders/domain.ts`). If not, stop and run `project-structure` first (Adopt for existing code, New for a new package), then come back.
 - **Existing config**: check the package for a `.dependency-cruiser.*` file. If one exists, do **not** overwrite it: merge the eight rules and the options in, and tell the user what you added.
 
 **Done when:** package manager, packages, and existing-config status are known, and every package has features with layer directories.
