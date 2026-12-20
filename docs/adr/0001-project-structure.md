@@ -27,9 +27,6 @@ whose `go.mod` is at the root.
   because `go:embed` reaches only its own directory and below. The catalog
   in `.agents/skills` is therefore embedded from the root, and the root
   package imports no other module package.
-- **Each Go layer is a directory**, never one file per layer. A directory
-  is one Go package, and the layer guard reads package imports. A layer
-  with no code is left out.
 - **The layer guard is a Go test**, `structure_test.go`, not `go-arch-lint`
   or depguard. It needs only the standard library and runs in
   `go test ./...`, so `make test` needs no new tool.

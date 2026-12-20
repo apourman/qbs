@@ -75,8 +75,8 @@ func TestCheckStructurePlacement(t *testing.T) {
 		listed []string // paths the failure must name
 	}{
 		{name: "file in a layer directory", files: []string{"app/orders/domain/order.go", "app/orders/data/sql/schema.sql"}, ok: true},
-		{name: "one-file layer form", files: []string{"app/orders/domain.ts", "app/orders/domain.test.ts"}, ok: true},
-		{name: "layer names in each language's spelling", files: []string{"app/Orders/UseCases/Place.cs", "app/orders/use_cases/place.py", "app/shared/Presentation.kt"}, ok: true},
+		{name: "layer kept as one file", files: []string{"app/orders/domain.ts", "app/orders/data.test.ts", "app/shared/Presentation.kt"}, listed: []string{"app/orders/domain.ts", "app/orders/data.test.ts", "app/shared/Presentation.kt"}},
+		{name: "layer names in each language's spelling", files: []string{"app/Orders/UseCases/Place.cs", "app/orders/use_cases/place.py", "app/shared/Presentation/Header.kt"}, ok: true},
 		{name: "file directly in a feature", files: []string{"app/orders/helpers.ts", "app/orders/helpers/format.ts"}, listed: []string{"app/orders/helpers.ts", "app/orders/helpers/format.ts"}},
 		{name: "file directly in a package", files: []string{"app/main.ts"}, listed: []string{"app/main.ts"}},
 		{name: "allowed file directly in a package", block: []string{"allow app/main.ts composition root"}, files: []string{"app/main.ts"}, ok: true},

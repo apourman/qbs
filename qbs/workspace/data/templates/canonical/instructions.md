@@ -75,8 +75,8 @@ default:
   features use. The composition root (`main`, `cmd/`, the app module) sits
   where the toolchain expects the entry point.
 - **Layers point inward.** Every feature, `shared/` included, uses the same
-  layers, as directories or, while the feature is small, one file per layer
-  (`orders/domain.ts`). `domain/` holds entities, rules, and every repository
+  layers, each a directory, never one file (`orders/domain.ts`), even while
+  the feature is small. `domain/` holds entities, rules, and every repository
   interface the use cases need, using the standard library only. `usecases/`
   reaches stored data only through those interfaces. `data/` implements them
   with databases, APIs, and files. `presentation/` is any way in (pages,
