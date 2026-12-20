@@ -45,6 +45,7 @@ Done when `$F GET '' | jq -r .default_branch` prints the default branch.
 | `gh repo view` (default branch), `gh auth status` | `$F GET '' \| jq -r .default_branch` |
 | `gh pr create --base <base> …` | `jq -n --arg head <head> --arg base <base> --arg title "<title>" --rawfile body <body> '{head: $head, base: $base, title: $title, body: $body}' \| $F POST /pulls \| jq '{number, html_url}'`, where `<head>` is the current branch, or staging for a Promote |
 | `gh pr view <n> --json …` | `$F GET /pulls/<n> \| jq '{title, body, merged, sha: .head.sha}'`; `merged: true` is `MERGED`, `sha` is `headRefOid` |
+| `gh pr list --head <branch> --state all …` | `$F GET /pulls/<staging>/<branch> \| jq '{number, state, merged}'`; 404 means it has none |
 | `gh pr checks <n> --watch` | **Checks** below |
 | Ship's `gh pr merge <n> --squash …` | `$F GET /pulls/<n> \| jq --arg sha <head that passed Ship step 6> '{Do: "squash", MergeTitleField: "\(.title) (#\(.number))", MergeMessageField: .body, head_commit_id: $sha, delete_branch_after_merge: true}' \| $F POST /pulls/<n>/merge` |
 | Promote's `gh pr merge <n> --merge` | `jq -n --arg sha <audited staging SHA> '{Do: "merge", head_commit_id: $sha, delete_branch_after_merge: false}' \| $F POST /pulls/<n>/merge` |

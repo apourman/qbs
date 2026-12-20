@@ -1,101 +1,95 @@
 ---
 name: setup-ts-deep-modules
-description: Wire dependency-cruiser into a TypeScript repo so each package is a deep module, with implementation hidden in subfolders and reachable only through its entry-point files. User-invoked.
+description: Wire dependency-cruiser into a TypeScript package so its features keep the project-structure layers, with each feature's data/ and presentation/ hidden and reachable only through its usecases/ and domain/. User-invoked.
 ---
 
 # Setup TS Deep Modules
 
-Make every package in this repo a **deep module**: a lot of behaviour behind a small interface. A package's public surface is its **entry points** (the files at the package root), and everything in its subfolders is hidden. This skill installs [dependency-cruiser](https://github.com/sverweij/dependency-cruiser) and the rules that make the entry points the only way in, then proves the rules bite.
+Make every feature of a TypeScript package a **deep module**: a lot of behaviour behind a small interface. In the QBS project structure a feature's interface is its `usecases/` and `domain/`; its `data/` and `presentation/` are hidden, and layers point inward. This skill installs [dependency-cruiser](https://github.com/sverweij/dependency-cruiser) and the rules that enforce that, then proves the rules bite. It guards the layout the `project-structure` skill creates; it does not create one.
 
 For the vocabulary (deep module, interface, seam, depth), invoke the `codebase-design` skill and use its language throughout.
 
 ## The shape this enforces
 
 ```
-src/packages/
-  <name>/
-    index.ts        ← an entry point (public). Import this from outside.
-    client.ts       ← another entry point. Packages may expose SEVERAL.
-    lib/            ← implementation: hidden from outside, free to import each other.
-    tests/          ← co-located tests + fixtures (a subfolder, so private).
+<package>/                     a top-level directory with its own package.json
+  main.ts                      composition root: the one file that wires data/ into the use cases
+  .dependency-cruiser.cjs      the guard
+  <feature>/                   named for what users call it (orders/, auth/)
+    domain/                    entities, rules, repository interfaces: standard library only
+    usecases/                  take the domain interfaces. With domain/, the feature's public surface
+    data/                      implements the interfaces
+    presentation/              a way in: calls usecases/, never data/
+  shared/                      the same layers, used by several features
 ```
 
-The public surface is the package's **root files**, not one designated `index.ts`. By convention implementation lives in `lib/` and tests in `tests/`, giving every package the same two-folder shape. The rule itself is general, though: *anything* in *any* subfolder is private, so you never extend the config to add a folder.
+Features sit directly in the package directory: no `src/` the toolchain does not need. The package directory is the **feature root**, and the config's paths are relative to it.
 
-Four rules, all `error`:
+Eight rules, all `error`. The first five cover the layer table in `project-structure`'s SKILL.md; its EXAMPLE.md shows them inline.
 
-1. **Entry-point boundary**: code outside a package (app code or another package) may import only that package's entry points (its root files), never anything in its subfolders.
-2. **Intra-package freedom**: a package's own files import each other freely.
-3. **Tests through the entry points**: files under `<pkg>/tests/` may import any package's entry points and their own `tests/` fixtures, but never any package's subfolder internals (not even their own). Integration tests across packages are fine; deep imports are not.
-4. **No cycles**: no dependency cycles.
+1. **domain-imports-only-domain**: `domain/` imports no other layer.
+2. **domain-uses-only-the-standard-library**: `domain/` imports no third-party package. An import of a package that is not installed reads as `unknown` to dependency-cruiser and passes; the typecheck catches it.
+3. **usecases-reach-data-through-domain**: `usecases/` imports neither `data/` nor `presentation/`.
+4. **data-implements-domain**: `data/` imports neither `usecases/` nor `presentation/`.
+5. **presentation-calls-usecases**: `presentation/` never imports `data/`, even for a use case that only passes the call on.
+6. **features-meet-at-usecases-and-domain**: a feature reaches another feature only through its `usecases/` and `domain/`, never its `data/` or `presentation/`.
+7. **shared-uses-no-feature**: `shared/` imports no feature. Features may use `shared/`, as far as rules 1 to 5 allow.
+8. **no-circular**: no dependency cycles.
 
-**Entry points, not a barrel.** Because the public surface is *every* root file, a package can expose several small entry points (`index.ts`, `client.ts`, `server.ts`) instead of funnelling everything through one giant `index.ts`. Barrel files that re-export a whole subtree are discouraged; keep entry points small and hide implementation in subfolders.
-
-Layering (which packages may depend on which) is a *different* concern and is left as a commented stub in the config for this repo to fill in.
+Files at the package root (`main.ts`) match none of the layer rules, so the composition root may wire every layer.
 
 ## Steps
 
 ### 1. Detect the environment
 
 - **Package manager**: `pnpm-lock.yaml` → pnpm, `yarn.lock` → yarn, `bun.lockb` → bun, else npm. Use it for every command below (`pnpm`/`yarn`/`npm run`/`bunx`).
-- **Packages root**: if `src/` exists use `src/packages`, else `packages`. Confirm the choice with the user if the repo already has a different obvious convention.
-- **Existing config**: check for a `.dependency-cruiser.*` file. If one exists, do **not** overwrite it: merge the four rules and the options in, and tell the user what you added.
+- **Packages**: each top-level directory with a TypeScript `package.json`. With several, run steps 2 to 6 once per package.
+- **Layout**: each package must already hold features directly in its directory, each with `domain/`, `usecases/`, `data/` and `presentation/` directories (a layer with no code may be left out; a layer kept as one file, `orders/domain.ts`, is not guarded, so make it a directory). If not, stop and run `project-structure` first (Adopt for existing code, New for a new package), then come back.
+- **Existing config**: check the package for a `.dependency-cruiser.*` file. If one exists, do **not** overwrite it: merge the eight rules and the options in, and tell the user what you added.
 
-**Done when:** package manager, packages root, and existing-config status are all known.
+**Done when:** package manager, packages, and existing-config status are known, and every package has features with layer directories.
 
 ### 2. Install dependency-cruiser
 
-Install `dependency-cruiser` as a devDependency with the detected package manager.
+Install `dependency-cruiser` as a devDependency of each package with the detected package manager. The config reads type-only imports, so the package needs `typescript` installed too, as a TypeScript package already does.
 
-**Done when:** `dependency-cruiser` is in `devDependencies`.
+**Done when:** `dependency-cruiser` is in the package's `devDependencies`.
 
 ### 3. Write the config
 
-Copy [`dependency-cruiser.config.cjs`](./dependency-cruiser.config.cjs) to the repo root as `.dependency-cruiser.cjs`. Set `PACKAGES_ROOT` to the root detected in step 1. The rules are path-depth based and extension-agnostic, so nothing else needs adapting.
+Copy [`dependency-cruiser.config.cjs`](./dependency-cruiser.config.cjs) to the package directory as `.dependency-cruiser.cjs`. The paths are relative to the feature root, so only a named exception (step 5) ever edits it. Where the toolchain forces features into a deeper directory, put the config there and run the guard from there.
 
-**Done when:** `.dependency-cruiser.cjs` exists with the correct `PACKAGES_ROOT`, and the four forbidden rules are present.
+**Done when:** `.dependency-cruiser.cjs` exists in the package with the eight forbidden rules present.
 
 ### 4. Wire it into the checks
 
-- Add a `lint:boundaries` script: `depcruise <packages-root>` (or `depcruise src`).
-- Fold it into the repo's umbrella check command, the one that already runs typecheck (e.g. a `check` / `ci` / `validate` script). Do **not** touch `tsconfig` or add path aliases.
-- If there is no umbrella script, add `lint:boundaries` and tell the user to include it in CI.
+- Add a `lint:boundaries` script to the package's `package.json`: `depcruise --config .dependency-cruiser.cjs .`. It runs from the feature root.
+- Fold it into the command that runs the package's tests or typecheck (a `test` / `check` / `ci` / `validate` script), so CI runs it. Do **not** touch `tsconfig` or add path aliases.
+- If there is no such script, add `lint:boundaries` and tell the user to include it in CI.
 
-**Done when:** `lint:boundaries` exists and runs as part of the same command as typecheck.
+**Done when:** `lint:boundaries` exists and runs as part of the same command as the package's tests or typecheck.
 
-### 5. Scaffold the example package
-
-Create a committed `<packages-root>/example/` as a copy-me template:
-
-- `index.ts` is an entry point. Export one function that delegates to an internal file (so the package is visibly *deep*, not a pass-through).
-- `lib/impl.ts`: an internal file in a **subfolder**, imported by `index.ts`, not reachable from outside.
-- `tests/example.test.ts` imports **only** `../index` (an entry point) and asserts against the public function.
-
-Tell the user this is a starter template to copy or delete.
-
-**Done when:** the example package exists, exposes its behaviour through a root entry point, and hides `impl` in a subfolder.
-
-### 6. Prove the rules bite
+### 5. Prove the rules bite
 
 This is the completion criterion for the whole skill: a config that doesn't fail on a violation is worthless.
 
-1. Run `lint:boundaries`. It must **pass** on the clean example.
-2. Temporarily add a deep import to `tests/example.test.ts` (e.g. `import { thing } from "../lib/impl"`). Run `lint:boundaries` again; it must **fail** with `tests-through-entrypoints`.
-3. Revert the deep import. Run once more, and it must **pass**.
+1. Run `lint:boundaries`. It must **pass** on the real code. A failure is a real crossing: fix it, or record it as `project-structure` Adopt step 4 says, as one named exception per crossing (one file and the layer it reaches), in the config and in the ADR. Never loosen a rule.
+2. In any feature, add two throwaway files: `data/probe.ts` containing `export const probe = 1;`, and `presentation/probe.ts` containing `import { probe } from "../data/probe"; export const shown = probe;`. Run `lint:boundaries` again; it must **fail** with `presentation-calls-usecases`. (This is the pair most often left out of a guard.)
+3. Delete both files. Run once more, and it must **pass**.
 
-**Done when:** you have observed a pass, then a fail on the deep import, then a pass again. If step 2 does not fail, the rules are not wired correctly, so fix before finishing.
+**Done when:** you have observed a pass, then a fail on the planted import, then a pass again, and the probe files are gone. If item 2 does not fail, the rules are not wired correctly, so fix before finishing.
 
-### 7. Document the convention
+### 6. Document the convention
 
-Write a `README.md` **in the packages folder** (`<packages-root>/README.md`, next to the packages it governs) covering: the `src/packages/<name>/` layout (entry points at the root, `lib/` for implementation, `tests/` for tests), "import only through a package's entry points (its root files)", and how to run `lint:boundaries`. **Discourage barrel files** explicitly: expose several small entry points instead of re-exporting a whole subtree through one index. Keep it to the copy-me snippet plus the four rules in one paragraph each.
+Add a short **Layers** section to the package's `README.md` (the `update-readmes` skill sets the README standard): the tree above in the package's own feature names, "import another feature only through its `usecases/` and `domain/`", and how to run `lint:boundaries`. One sentence per rule is enough.
 
-Then add a **context pointer** to it from the repo's agent-instructions file (`CLAUDE.md` if present, else `AGENTS.md`, creating `AGENTS.md` if neither exists). One line is enough, e.g. `Packages are deep modules: see [src/packages/README.md](./src/packages/README.md) before adding or importing one.` This is what makes an agent discover the boundary rule instead of tripping over it.
+Then add a **context pointer** to it from the repo's agent-instructions file (`CLAUDE.md` if present, else `AGENTS.md`, creating `AGENTS.md` if neither exists). One line is enough, e.g. `Features keep the project-structure layers: see [orders-app/README.md](./orders-app/README.md#layers) before adding or importing one.` This is what makes an agent discover the boundary rule instead of tripping over it.
 
-**Done when:** `<packages-root>/README.md` exists and discourages barrels, and the repo's `CLAUDE.md`/`AGENTS.md` links to it.
+**Done when:** the package README has a Layers section, and the repo's `CLAUDE.md`/`AGENTS.md` links to it.
 
 ## Notes
 
-- The config's `$1` back-references (dependency-cruiser's group matching) are what let a package reach its own internals while outsiders can't. Don't flatten them into separate per-package rules.
-- Public vs private is decided by **depth**: a package's root files are entry points; anything in a subfolder is private. The conventional subfolders are `lib/` (implementation) and `tests/`, but the rule doesn't hardcode them: any subfolder is private, so a new folder never needs a config change. Adding an entry point is just adding a root file (no barrel).
-- Packages are **flat**: one tier of immediate children under the root. A package's internals may nest as deep as you like; a package may not contain another package.
+- The config's `$1` back-reference (dependency-cruiser's group matching) is what lets a feature reach its own `data/` and `presentation/` while another feature cannot. Don't flatten it into separate per-feature rules.
+- Public vs private is decided by **layer**: `usecases/` and `domain/` are a feature's interface, `data/` and `presentation/` are private. A new feature needs no config change.
+- **No barrel files.** `orders/index.ts` sits outside the layers, so the root check (`tools/check-structure.sh`) fails it, and a barrel that re-exported `data/` would defeat rule 6. Import a feature's `usecases/` and `domain/` files directly.
 - Use `.cjs` (not `.js`) so the config's `module.exports` works even in `"type": "module"` repos.

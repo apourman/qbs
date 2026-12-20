@@ -519,8 +519,10 @@ window.onpagehide = () => { if (dirty()) saveDraft(); };
 window.onpageshow = e => { if (e.persisted) try { sessionStorage.removeItem(draftKey()); } catch {} };
 window.onpopstate = e => {
   if (undoingPop) { undoingPop = false; return; }
-  // Entries without state are hand-typed #fragments, which don't change the view.
-  if (!e.state || e.state.at === at) return;
+  // A hand-typed #fragment adds an entry with no state and doesn't change the view. Stamp it
+  // with this view's position, so Back onto it later restores the view it was typed on.
+  if (!e.state) { history.replaceState({ at }, ''); return; }
+  if (e.state.at === at) return;
   if (leave()) { at = e.state.at; applyUrl(); }
   // The user kept their edit: step back to the entry the browser just left.
   else { undoingPop = true; history.go(at - e.state.at); }
