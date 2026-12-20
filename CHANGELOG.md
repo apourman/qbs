@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.55.0](https://github.com/apourman/qbs/compare/v0.54.0...v0.55.0) (2026-12-20)
+
+
+### Features
+
+* give each run its own copy instead of taking turns ([#215](https://github.com/apourman/qbs/issues/215)) ([3663997](https://github.com/apourman/qbs/commit/3663997447eed59cd8363284a028c12072f5cc42))
+
 ## [0.54.0](https://github.com/apourman/qbs/compare/v0.53.0...v0.54.0) (2026-12-20)
 
 
