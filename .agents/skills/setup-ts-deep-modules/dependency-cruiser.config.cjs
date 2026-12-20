@@ -1,92 +1,87 @@
 // @ts-check
-// Deep-module enforcement for dependency-cruiser.
+// Layer guard for one TypeScript package, from the project-structure standard.
 //
-// Each package under the packages root is a DEEP MODULE: a lot of behaviour
-// behind a small interface. A package's PUBLIC SURFACE is its ENTRY POINTS:
-// the files at the package root. Implementation lives in SUBFOLDERS and is
-// private (by convention `lib/` for implementation and `tests/` for tests,
-// though any subfolder is private). A package may expose several small entry
-// points (index.ts, client.ts, server.ts, …); prefer that over one giant
-// barrel index.
+// Paths are relative to the FEATURE ROOT, the directory that holds the
+// features: the package directory. Run depcruise from there. Each top-level
+// directory is a feature (or `shared/`), and each feature holds four layers.
+// A feature is a DEEP MODULE: its public surface is `usecases/` and
+// `domain/`; its `data/` and `presentation/` are private to it. Files at the
+// feature root (`main.ts`, the composition root) match no rule, so they may
+// wire every layer together.
 //
-// The only thing you should ever need to edit here is PACKAGES_ROOT.
+// Nothing here needs editing. It matches directory layers; a feature that
+// keeps one file per layer (`orders/domain.ts`) needs the same rules written
+// against those file names.
 
-/** Where packages live. One immediate child dir per package (flat, no nesting). */
-const PACKAGES_ROOT = "src/packages";
-
-// --- derived patterns (no need to edit) -------------------------------------
-const R = PACKAGES_ROOT;
-/**
- * A package's private internals: anything nested inside a package subfolder.
- * The package's root files are its entry points and are NOT matched here:
- * they stay importable from outside.
- */
-const PACKAGE_INTERNALS = `^${R}/[^/]+/[^/]+/`;
+/** `<feature>/<layer>/` for any of the named layers. */
+const layer = (names) => `^[^/]+/(${names})/`;
+const packages = ["npm", "npm-dev", "npm-optional", "npm-peer", "npm-no-pkg", "npm-unknown"];
 
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
   forbidden: [
     {
-      name: "entrypoint-boundary-from-app",
-      comment:
-        "App/root code may import a package's entry points (its root files), but nothing inside its subfolders.",
+      name: "domain-imports-only-domain",
+      comment: "domain/ imports no other layer.",
       severity: "error",
-      from: { pathNot: `^${R}/` }, // importer is NOT inside any package
-      to: { path: PACKAGE_INTERNALS },
+      from: { path: layer("domain") },
+      to: { path: layer("usecases|data|presentation") },
     },
     {
-      name: "entrypoint-boundary-across-packages",
-      comment:
-        "A package's own files import each other freely, but may reach OTHER packages only through their entry points, never their internals.",
+      name: "domain-uses-only-the-standard-library",
+      comment: "domain/ imports no third-party package.",
       severity: "error",
-      // importer is inside a package ($1), but is not a test file
-      from: { path: `^${R}/([^/]+)/`, pathNot: `^${R}/[^/]+/tests/` },
-      to: {
-        path: PACKAGE_INTERNALS,
-        pathNot: `^${R}/$1/`, // same package → intra-package freedom
-      },
+      from: { path: layer("domain") },
+      to: { dependencyTypes: packages },
     },
     {
-      name: "tests-through-entrypoints",
-      comment:
-        "A package's tests exercise it through its entry points like everyone else: they may import any package's entry points and their own tests/ fixtures, but never any package's internals, not even their own.",
+      name: "usecases-reach-data-through-domain",
+      comment: "usecases/ reaches stored data only through the interfaces in domain/.",
       severity: "error",
-      from: { path: `^${R}/([^/]+)/tests/` }, // a test file, in package $1
-      to: {
-        path: PACKAGE_INTERNALS,
-        pathNot: `^${R}/$1/tests/`, // own tests/ fixtures → allowed
-      },
+      from: { path: layer("usecases") },
+      to: { path: layer("data|presentation") },
     },
     {
-      name: "tests-folder-is-private",
-      comment:
-        "A package's tests/ folder is reachable only from tests: nothing else may import fixtures.",
+      name: "data-implements-domain",
+      comment: "data/ implements the domain interfaces and imports no layer above it.",
       severity: "error",
-      from: { pathNot: `^${R}/[^/]+/tests/` }, // importer is not itself a test
-      to: { path: `^${R}/[^/]+/tests/` },
+      from: { path: layer("data") },
+      to: { path: layer("usecases|presentation") },
+    },
+    {
+      name: "presentation-calls-usecases",
+      comment: "presentation/ calls usecases/, even a pass-through, never data/.",
+      severity: "error",
+      from: { path: layer("presentation") },
+      to: { path: layer("data") },
+    },
+    {
+      name: "features-meet-at-usecases-and-domain",
+      comment:
+        "A feature reaches another feature only through its usecases/ and domain/, never its data/ or presentation/. shared/ is open to every feature, as far as the layer rules above allow.",
+      severity: "error",
+      from: { path: "^([^/]+)/" },
+      to: { path: layer("data|presentation"), pathNot: "^($1|shared)/" },
+    },
+    {
+      name: "shared-uses-no-feature",
+      comment: "shared/ never imports a feature.",
+      severity: "error",
+      from: { path: "^shared/" },
+      to: { path: layer("domain|usecases|data|presentation"), pathNot: "^shared/" },
     },
     {
       name: "no-circular",
-      comment: "No dependency cycles. Scope to `^${R}/` if you want to allow cycles outside packages.",
+      comment: "No dependency cycles.",
       severity: "error",
       from: {},
       to: { circular: true },
     },
-
-    // --- Layering (optional, off by default) ----------------------------------
-    // Interface-hiding controls HOW you import (through the entry points).
-    // Layering controls WHICH packages may depend on which. Add your own rules
-    // here, e.g.:
-    //
-    // {
-    //   name: "ui-may-not-depend-on-billing",
-    //   severity: "error",
-    //   from: { path: `^${R}/ui/` },
-    //   to:   { path: `^${R}/billing/` },
-    // },
   ],
   options: {
     doNotFollow: { path: "node_modules" },
+    // Type-only imports count too: `import type` from data/ is still a dependency.
+    tsPreCompilationDeps: true,
     tsConfig: { fileName: "tsconfig.json" },
     enhancedResolveOptions: {
       extensions: [".ts", ".tsx", ".js", ".jsx", ".json"],
