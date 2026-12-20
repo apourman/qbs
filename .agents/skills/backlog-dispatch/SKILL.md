@@ -86,6 +86,12 @@ and what must take turns. If it is missing, check, then write it:
 2. Run the full test suite in two temporary worktrees at `origin/<staging>`
    (the branch `ship-staged` names) at the same time, then remove both
    worktrees. This probe is the one thing the main session runs itself.
+3. Sort what the reading and the probe found. Something a run could create
+   for itself under its own name, such as a database, container, temporary
+   path, or port, gets a backlog item, with `backlog-add`, to give each run its
+   own copy; until that item is `done` it takes turns, and its line names the
+   item. Something with a single copy, such as a device, an installed app, or
+   an outside account, only takes turns.
 
 ```markdown
 # Side by side
@@ -99,7 +105,8 @@ at once, both green.
 
 ## Take turns
 
-- A shared device, copy of the app, or port: only one session at a time.
+- The game server's fixed port: one session at a time until backlog 042 is done.
+- The test device: one session at a time.
 ```
 
 A suite that fails only when run twice is itself under **Take turns**, which
@@ -148,7 +155,8 @@ any reply here goes on with them.
 > - Other sessions are running. These things take turns, and you have
 >   <"none of them" or the ones this item was given>: <Take turns list>. If you
 >   clash with another session over something new, add it under **Take turns**
->   in the primary checkout's `.backlog/side-by-side.md`.
+>   in the primary checkout's `.backlog/side-by-side.md`, and if each run could
+>   have its own copy, log a backlog item for that and name it on the line.
 
 ## 5. Monitor
 
@@ -211,5 +219,5 @@ Give one report when every item has an outcome, and add
 - what came back as too big, with the decision or spec each needs;
 - what failed or was skipped, and why;
 - what no person has judged yet, from the findings of the shipped items;
-- new backlog items the sessions logged;
+- new backlog items logged, by the sessions or by the side-by-side check;
 - how much usage each batch took.

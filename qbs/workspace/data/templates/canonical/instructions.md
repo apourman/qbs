@@ -28,6 +28,18 @@ give exact commands, or use the `wizard` skill when it has several stages.
 lives in the primary checkout. From a linked worktree, read and write the primary checkout's
 copies, not the worktree's, and never commit them.
 
+## Runs side by side
+
+Several sessions may build, test, and run one project at once, each in its own
+worktree, so every run works on its own copy of what it creates. Tests and
+scripts name their databases, containers, temporary paths, and similar
+resources after the run or worktree, and take ports chosen at run time; write
+new ones that way. A fixed name for something a run could create for itself is
+a collision waiting for a second session: log a backlog item to give each run
+its own. Only a resource with a single copy, such as a device, an installed
+app, an outside account, or a service too costly to duplicate, takes turns, as
+`.backlog/side-by-side.md` lists.
+
 ## Ponytail
 
 Use the `ponytail` skill for all coding work: writing, fixing, refactoring,
