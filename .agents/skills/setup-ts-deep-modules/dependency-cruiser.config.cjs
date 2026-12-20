@@ -6,12 +6,12 @@
 // directory is a feature (or `shared/`), and each feature holds four layers.
 // A feature is a DEEP MODULE: its public surface is `usecases/` and
 // `domain/`; its `data/` and `presentation/` are private to it. Files at the
-// feature root (`main.ts`, the composition root) match no rule, so they may
-// wire every layer together.
+// feature root (`main.ts`, the composition root) match none of the layer
+// rules, so they may wire every layer together.
 //
-// Nothing here needs editing. It matches directory layers; a feature that
-// keeps one file per layer (`orders/domain.ts`) needs the same rules written
-// against those file names.
+// Only a named exception for an existing crossing ever edits this file. It
+// matches directory layers, so a layer kept as one file (`orders/domain.ts`)
+// is not guarded until it is a directory.
 
 /** `<feature>/<layer>/` for any of the named layers. */
 const layer = (names) => `^[^/]+/(${names})/`;

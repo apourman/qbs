@@ -19,16 +19,16 @@ For the vocabulary (deep module, interface, seam, depth), invoke the `codebase-d
     domain/                    entities, rules, repository interfaces: standard library only
     usecases/                  take the domain interfaces. With domain/, the feature's public surface
     data/                      implements the interfaces
-    presentation/              a way in: calls usecases/ only
+    presentation/              a way in: calls usecases/, never data/
   shared/                      the same layers, used by several features
 ```
 
 Features sit directly in the package directory: no `src/` the toolchain does not need. The package directory is the **feature root**, and the config's paths are relative to it.
 
-Eight rules, all `error`. The first five are the rows of the layer table in `project-structure`'s SKILL.md; its EXAMPLE.md shows them inline.
+Eight rules, all `error`. The first five cover the layer table in `project-structure`'s SKILL.md; its EXAMPLE.md shows them inline.
 
 1. **domain-imports-only-domain**: `domain/` imports no other layer.
-2. **domain-uses-only-the-standard-library**: `domain/` imports no third-party package.
+2. **domain-uses-only-the-standard-library**: `domain/` imports no third-party package. An import of a package that is not installed reads as `unknown` to dependency-cruiser and passes; the typecheck catches it.
 3. **usecases-reach-data-through-domain**: `usecases/` imports neither `data/` nor `presentation/`.
 4. **data-implements-domain**: `data/` imports neither `usecases/` nor `presentation/`.
 5. **presentation-calls-usecases**: `presentation/` never imports `data/`, even for a use case that only passes the call on.
@@ -36,7 +36,7 @@ Eight rules, all `error`. The first five are the rows of the layer table in `pro
 7. **shared-uses-no-feature**: `shared/` imports no feature. Features may use `shared/`, as far as rules 1 to 5 allow.
 8. **no-circular**: no dependency cycles.
 
-Files at the package root (`main.ts`) match no rule, so the composition root may wire every layer.
+Files at the package root (`main.ts`) match none of the layer rules, so the composition root may wire every layer.
 
 ## Steps
 
@@ -44,7 +44,7 @@ Files at the package root (`main.ts`) match no rule, so the composition root may
 
 - **Package manager**: `pnpm-lock.yaml` → pnpm, `yarn.lock` → yarn, `bun.lockb` → bun, else npm. Use it for every command below (`pnpm`/`yarn`/`npm run`/`bunx`).
 - **Packages**: each top-level directory with a TypeScript `package.json`. With several, run steps 2 to 6 once per package.
-- **Layout**: each package must already hold features directly in its directory, each with `domain/`, `usecases/`, `data/` and `presentation/` directories (a layer with no code may be left out). If not, stop and run `project-structure` first (Adopt for existing code, New for a new package), then come back.
+- **Layout**: each package must already hold features directly in its directory, each with `domain/`, `usecases/`, `data/` and `presentation/` directories (a layer with no code may be left out; a layer kept as one file, `orders/domain.ts`, is not guarded, so make it a directory). If not, stop and run `project-structure` first (Adopt for existing code, New for a new package), then come back.
 - **Existing config**: check the package for a `.dependency-cruiser.*` file. If one exists, do **not** overwrite it: merge the eight rules and the options in, and tell the user what you added.
 
 **Done when:** package manager, packages, and existing-config status are known, and every package has features with layer directories.
@@ -57,13 +57,13 @@ Install `dependency-cruiser` as a devDependency of each package with the detecte
 
 ### 3. Write the config
 
-Copy [`dependency-cruiser.config.cjs`](./dependency-cruiser.config.cjs) to the package directory as `.dependency-cruiser.cjs`. The paths are relative to the feature root, so nothing needs editing there. Where the toolchain forces features into a deeper directory, put the config there and run the guard from there.
+Copy [`dependency-cruiser.config.cjs`](./dependency-cruiser.config.cjs) to the package directory as `.dependency-cruiser.cjs`. The paths are relative to the feature root, so only a named exception (step 5) ever edits it. Where the toolchain forces features into a deeper directory, put the config there and run the guard from there.
 
 **Done when:** `.dependency-cruiser.cjs` exists in the package with the eight forbidden rules present.
 
 ### 4. Wire it into the checks
 
-- Add a `lint:boundaries` script to the package's `package.json`: `depcruise --config .dependency-cruiser.cjs .`. It runs from the package directory.
+- Add a `lint:boundaries` script to the package's `package.json`: `depcruise --config .dependency-cruiser.cjs .`. It runs from the feature root.
 - Fold it into the command that runs the package's tests or typecheck (a `test` / `check` / `ci` / `validate` script), so CI runs it. Do **not** touch `tsconfig` or add path aliases.
 - If there is no such script, add `lint:boundaries` and tell the user to include it in CI.
 
@@ -77,7 +77,7 @@ This is the completion criterion for the whole skill: a config that doesn't fail
 2. In any feature, add two throwaway files: `data/probe.ts` containing `export const probe = 1;`, and `presentation/probe.ts` containing `import { probe } from "../data/probe"; export const shown = probe;`. Run `lint:boundaries` again; it must **fail** with `presentation-calls-usecases`. (This is the pair most often left out of a guard.)
 3. Delete both files. Run once more, and it must **pass**.
 
-**Done when:** you have observed a pass, then a fail on the planted import, then a pass again, and the probe files are gone. If step 2 does not fail, the rules are not wired correctly, so fix before finishing.
+**Done when:** you have observed a pass, then a fail on the planted import, then a pass again, and the probe files are gone. If item 2 does not fail, the rules are not wired correctly, so fix before finishing.
 
 ### 6. Document the convention
 
@@ -92,6 +92,4 @@ Then add a **context pointer** to it from the repo's agent-instructions file (`C
 - The config's `$1` back-reference (dependency-cruiser's group matching) is what lets a feature reach its own `data/` and `presentation/` while another feature cannot. Don't flatten it into separate per-feature rules.
 - Public vs private is decided by **layer**: `usecases/` and `domain/` are a feature's interface, `data/` and `presentation/` are private. A new feature needs no config change.
 - **No barrel files.** `orders/index.ts` sits outside the layers, so the root check (`tools/check-structure.sh`) fails it, and a barrel that re-exported `data/` would defeat rule 6. Import a feature's `usecases/` and `domain/` files directly.
-- Tests are guarded like the code beside them, since a test file sits in a layer. If a repository's integration tests must cross layers, add `pathNot: "\\.(test|spec)\\.[jt]sx?$"` to each rule's `from`, and record the deviation in the project-structure ADR.
-- The config matches directory layers. A feature that keeps one file per layer (`orders/domain.ts`) needs the same rules written against those file names, or directories first.
 - Use `.cjs` (not `.js`) so the config's `module.exports` works even in `"type": "module"` repos.
