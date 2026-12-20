@@ -63,6 +63,18 @@ What was seen or asked for, with links and screenshots.
 - When the work is finished, set the item to `done` and say what resolved it,
   such as a commit or PR. Set an item to `dropped` only with a stated reason.
 
+## Running a list of items
+
+`/backlog-dispatch` works a list of items from one main session, running
+`/backlog-session` for each item in a session of its own. It keeps two files
+beside `items/`:
+
+- `.backlog/dispatch.md`: the list, the session working each item, and each
+  outcome. `/backlog-dispatch resume` carries on from it, from any account.
+- `.backlog/side-by-side.md`: what is safe to run at the same time in this
+  project, and what must take turns. A session that clashes with another
+  over something new adds it under **Take turns**.
+
 ## Specs and areas
 
 A spec's area is its `.specs/` directory name. `.specs/<area>/spec.md` is the
