@@ -81,14 +81,15 @@ from what is on disk:
    `git branch --all --list '*/<NNN>-*'`. With no branch, follow Branch above.
    Work in the worktree that has it checked out (`git worktree list`), or add
    one for it.
-3. Do Branch's steps 2 and 3, so the item and the session list show who has
+3. Find the branch's pull request, merged ones included:
+   `gh pr list --head <branch> --state all --json number,state` (on a
+   Forgejo, the lookup in `forgejo.md`). When it is merged, only the steps
+   after the merge are left: hand those to Ship, then end.
+4. Do Branch's steps 2 and 3, so the item and the session list show who has
    it.
-4. Find the branch's pull request, merged ones included:
-   `gh pr list --head <branch> --state all --json number,state`. When it is
-   merged, only Ship from step 7 is left: hand that over, then end.
 5. Commit what is uncommitted, new files included, as a commit of its own. It
-   is the earlier session's work on this item, so ship-staged counts it as
-   this session's.
+   is the earlier session's work on this item, so Ship finds nothing
+   uncommitted.
 6. Stay current as ship-staged describes. The branch may be weeks behind, so
    resolve conflicts with `resolving-merge-conflicts`, and commit the merge
    before building on it.
