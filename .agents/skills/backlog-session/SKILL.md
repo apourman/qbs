@@ -90,7 +90,8 @@ from what is on disk:
    is the earlier session's work on this item, so ship-staged counts it as
    this session's.
 6. Stay current as ship-staged describes. The branch may be weeks behind, so
-   resolve conflicts with `resolving-merge-conflicts`.
+   resolve conflicts with `resolving-merge-conflicts`, and commit the merge
+   before building on it.
 7. Read the item's `## Progress` note beside
    `git log -p origin/<staging>..HEAD`, believing the code where they differ,
    and run the tests. Then go on with Build from what is left; its bar holds
