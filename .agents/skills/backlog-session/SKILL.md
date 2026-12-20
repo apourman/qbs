@@ -122,10 +122,12 @@ The item works, with no person needed to check it, when all of these hold:
   When the item changes only instructions or docs, which no test can check
   without matching their wording, the suite and the repository's checks are
   the bar; say so in the item's findings.
-- The repository's full test suite passes.
+- The repository's tests pass: its full suite, or its gate where the gate
+  runs only the suites the branch's changes can reach (ship-staged's
+  Promote runs every suite on staging).
 - Every package the branch adds came from `project-structure` New mode,
-  with its features, layers, guard, and `package` line. The root check in
-  the full suite covers where every file sits.
+  with its features, layers, guard, and `package` line. The root check,
+  `tools/check-structure.sh`, covers where every file sits.
 - When the change shows up only in the running app, you ran the app yourself
   (the `run` skill, browser tools) and checked the behaviour. Store the
   screenshots or output you captured as the item's assets, and embed or link
