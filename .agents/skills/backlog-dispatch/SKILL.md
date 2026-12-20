@@ -28,6 +28,13 @@ session. Expect that only a turn the user began, or the wake-up after every
 launched session has stopped, may start sessions, and that a turn begun by
 another session's message may not.
 
+Run in the project's primary checkout, where its `.backlog/` lives: this
+session's folder must be the top level of the project's own repository
+(`git rev-parse --show-toplevel` equals the parent of
+`git rev-parse --path-format=absolute --git-common-dir`). The harness checks
+commands and session starts against that folder. Otherwise tell the user to
+run `/backlog-dispatch` from a session opened there, and stop.
+
 ## 2. Fix the list
 
 Everything lives in the primary checkout's `.backlog/`. If
@@ -129,10 +136,15 @@ any reply here goes on with them.
 > - When only the user can answer something, send the question to the main
 >   session as a message, with the options and your recommendation, then end
 >   your turn. A question dialog here would go unseen.
-> - Otherwise keep your turn open until the item's `status:` is `done`, or back
->   to `open` with your findings. That includes Ship: if its subagent runs in
->   the background, wait for it with a blocking command on the item's
->   `status:` line, since the main session may not hear about a later turn.
+> - If the harness refuses your writes to the item in the primary checkout's
+>   `.backlog/`, as an isolated-worktree guard does, do not work around it.
+>   Keep the edits you would have made, and once you are finished, send them to
+>   the main session in a message, word for word, with the pull request. It
+>   checks the pull request is merged and writes them, `status: done` included.
+> - Otherwise keep your turn open until the item is `done`, or back to `open`
+>   with your findings, or you have sent those edits. That includes Ship: if
+>   its subagent runs in the background, wait for it, since the main session
+>   may not hear about a later turn.
 > - Other sessions are running. These things take turns, and you have
 >   <"none of them" or the ones this item was given>: <Take turns list>. If you
 >   clash with another session over something new, add it under **Take turns**
@@ -143,8 +155,14 @@ any reply here goes on with them.
 An item is finished when its backlog file says `done`, whatever its session
 reported. Each time this session is woken, first check `owner` in
 `.backlog/dispatch.md` as in **Launch a batch**; if another session owns the
-list, send nothing more. Then read the `status:` line of every item in the
-batch:
+list, send nothing more. Next, write into its item any edits a session sent
+because it could not write them, even if that session has stopped. When they
+mark the item `done`, first check on the forge that its pull request is merged
+into `<staging>`, and add the pull request link.
+
+Then read the `status:` line of every item in the batch. A guarded session
+cannot set its item to `doing`, so read an `open` item with no new findings as
+`doing`:
 
 - **`done`**: the outcome is shipped, with the pull request the item names.
 - **`open`** with new findings: it came back as too big. The outcome is the
