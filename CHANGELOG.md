@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.54.0](https://github.com/apourman/qbs/compare/v0.53.0...v0.54.0) (2026-12-20)
+
+
+### Features
+
+* add backlog-dispatch to run a list of backlog items, one session each ([#208](https://github.com/apourman/qbs/issues/208)) ([755a99c](https://github.com/apourman/qbs/commit/755a99c022a50e4d2a3f515397072182f9295f3c))
+* let backlog-session resume a half-done item ([#207](https://github.com/apourman/qbs/issues/207)) ([73a0518](https://github.com/apourman/qbs/commit/73a05183488deb2df409b9f2bd9e035b357b5b31))
+
+
+### Bug Fixes
+
+* let backlog-dispatch's main session mark launched items done ([#212](https://github.com/apourman/qbs/issues/212)) ([86ab986](https://github.com/apourman/qbs/commit/86ab986546aa4351a46785dbf6ea791890579728))
+* restore the view when Back lands on a hand-typed #fragment ([#211](https://github.com/apourman/qbs/issues/211)) ([7bdf5aa](https://github.com/apourman/qbs/commit/7bdf5aa170ca467bd2f77f2c0ebd4bb4365e6dc6))
+* update setup-ts-deep-modules for the feature-first layout ([#210](https://github.com/apourman/qbs/issues/210)) ([782acb3](https://github.com/apourman/qbs/commit/782acb38c527c4b9d070c9bc6e3b961835567b39))
+
+
+### Documentation
+
+* name backlog-dispatch's files in the backlog template ([#209](https://github.com/apourman/qbs/issues/209)) ([0b9c3f9](https://github.com/apourman/qbs/commit/0b9c3f90e50c0211c86aa732c71a306df3f48cbf))
+
 ## [0.53.0](https://github.com/apourman/qbs/compare/v0.52.2...v0.53.0) (2026-12-18)
 
 
