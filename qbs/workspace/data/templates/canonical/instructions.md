@@ -5,7 +5,9 @@ These instructions are installed globally by `qbs sync`; rerun it to update them
 Follow the repository's documented conventions. Verify changes with focused
 checks and tests that protect meaningful behavior; avoid redundant tests of
 implementation details. Run broader suites when required by the repository or
-when focused checks leave a material risk.
+when focused checks leave a material risk. A branch's pre-merge gate may run
+only the suites its changes can reach, as long as promoting staging runs every
+suite once.
 
 For implementation work, plan to reserve roughly 25% of the available task
 budget for review, fixes, CI, and integration. Treat this as a planning reserve,
