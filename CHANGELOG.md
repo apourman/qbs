@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.57.0](https://github.com/apourman/qbs/compare/v0.56.0...v0.57.0) (2026-12-21)
+
+
+### Features
+
+* **project-structure:** give the worked example in every main language, with an index ([#224](https://github.com/apourman/qbs/issues/224)) ([e4573e5](https://github.com/apourman/qbs/commit/e4573e5f813f485bc7403f9ec8f1f14593b872dd))
+* **project-structure:** make each use case one named class with execute ([#223](https://github.com/apourman/qbs/issues/223)) ([164d003](https://github.com/apourman/qbs/commit/164d0030a64a345311b76573d04d005dd785ebd3))
+* **project-structure:** require every layer to be a directory ([#221](https://github.com/apourman/qbs/issues/221)) ([5d7c7fe](https://github.com/apourman/qbs/commit/5d7c7fecc25d10310b8a03516470eb6ed762d258))
+* **project-structure:** tell Rust projects a layer's module file is &lt;layer&gt;/mod.rs ([#222](https://github.com/apourman/qbs/issues/222)) ([c0416fa](https://github.com/apourman/qbs/commit/c0416fafa443313159fd0f29ca8ccf89102b9763))
+
 ## [0.56.0](https://github.com/apourman/qbs/compare/v0.55.0...v0.56.0) (2026-12-20)
 
 
