@@ -177,7 +177,7 @@ mod tests {
     use std::error::Error;
     use std::rc::Rc;
 
-    use super::{PlaceOrderUseCase, PlaceOrderInput, PlaceOrderResult};
+    use super::{PlaceOrderInput, PlaceOrderResult, PlaceOrderUseCase};
     use crate::orders::domain::order::{Order, Refusal};
     use crate::orders::domain::order_store::OrderStore;
     use crate::orders::domain::receipts::Receipts;
@@ -358,7 +358,7 @@ use tiny_http::{Header, Method, Request, Response};
 
 use crate::orders::domain::order::{Order, Refusal};
 use crate::orders::usecases::get_order::GetOrderUseCase;
-use crate::orders::usecases::place_order::{PlaceOrderUseCase, PlaceOrderInput, PlaceOrderResult};
+use crate::orders::usecases::place_order::{PlaceOrderInput, PlaceOrderResult, PlaceOrderUseCase};
 
 pub struct Reply {
     pub status: u16,
@@ -382,14 +382,20 @@ fn code(reason: Refusal) -> &'static str {
     }
 }
 
-/// "12.50" → 1250; None unless the total is digits with at most two decimals.
+/// "12.50" → 1250; None unless the total is digits with at most two decimals
+/// and its cents fit in an i64.
 fn cents(total: &str) -> Option<i64> {
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     let (whole, fraction) = total.split_once('.').unwrap_or((total, "00"));
     if !digits(whole) || !digits(fraction) || fraction.len() > 2 {
         return None;
     }
-    Some(whole.parse::<i64>().ok()? * 100 + format!("{fraction:0<2}").parse::<i64>().ok()?)
+    let cents = format!("{fraction:0<2}").parse::<i64>().ok()?;
+    whole
+        .parse::<i64>()
+        .ok()?
+        .checked_mul(100)?
+        .checked_add(cents)
 }
 
 pub struct OrdersRoutes {
