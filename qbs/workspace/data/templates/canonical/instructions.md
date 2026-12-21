@@ -48,9 +48,10 @@ Use the `ponytail` skill for all coding work: writing, fixing, refactoring,
 designing, and reviewing code, and choosing dependencies. When reviewing a
 diff, also run `ponytail-review` alongside any correctness review. Use
 `ponytail-debt` to list the deliberate `ponytail:` shortcuts left in the code.
-Ponytail works inside the project structure below: its layers, its
-pass-through use cases, and its repository interfaces with one implementation
-are required, so keep them and simplify the code within them.
+Ponytail works inside the project structure below: its layers, its use
+cases as classes with one `execute`, pass-throughs included, and its
+repository interfaces with one implementation are required, so keep them and
+simplify the code within them.
 
 ## Project structure
 
@@ -75,8 +76,8 @@ default:
   features use. The composition root (`main`, `cmd/`, the app module) sits
   where the toolchain expects the entry point.
 - **Layers point inward.** Every feature, `shared/` included, uses the same
-  layers, as directories or, while the feature is small, one file per layer
-  (`orders/domain.ts`). `domain/` holds entities, rules, and every repository
+  layers, each a directory, never one file (`orders/domain.ts`), even while
+  the feature is small. `domain/` holds entities, rules, and every repository
   interface the use cases need, using the standard library only. `usecases/`
   reaches stored data only through those interfaces. `data/` implements them
   with databases, APIs, and files. `presentation/` is any way in (pages,
@@ -90,6 +91,26 @@ default:
   any `shared/` layer it could use in its own feature, and `shared/` never
   uses a feature. Only the composition root wires implementations to
   interfaces. Spell the names in the language's idiom.
+- **One use case, one class.** Each file in `usecases/` holds one use case,
+  named for what the user does, a verb and a noun (`place-order.ts` holds
+  `PlaceOrder`); a pass-through is one too (`GetOrder`). It is a class (a
+  struct in Go and Rust) that gets every interface it uses in its
+  constructor from the composition root, never per call or from a global
+  or module-level variable. Its one public method is `execute`
+  (`ExecuteAsync` in C#, `Execute` in Go), which takes one value, or an
+  input type declared in the same file, and returns its result. Outcomes
+  the caller must handle are part of the result type, and only failures
+  nobody expects throw. No presenter or output port: the way in shapes the
+  response. Rules live in `domain/`; the use case is the order of steps.
+  Each use case with a rule has a test over fakes of its interfaces.
+- **Qualified calls.** Code calls into its package's own code through a
+  qualified name: a use case through its variable or field, named for its
+  class (`this.placeOrder.execute(input)`), and a rule through its entity
+  (`Order.refusal(total)`). Only types and classes are imported by name,
+  never a function: no static imports, destructured functions,
+  `use module::function`, or `using static`. Calls within one file stay
+  bare; the standard library and third-party packages follow their own
+  docs.
 
 Put new code in its feature and layer, new features in the feature root, and
 new packages at the root. A file that cannot sit in a layer, such as a

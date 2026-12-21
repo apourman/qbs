@@ -21,19 +21,20 @@ both.
 ## Per-language reference
 
 Names follow each language's idiom (C# spells them `Domain/`, `UseCases/`);
-the features and layers are the same everywhere.
+the features and layers are the same everywhere. Each toolchain links its
+worked example, and [the examples index](examples/README.md) lists them all.
 
 | Toolchain | Feature root | Composition root | Guard |
 | --- | --- | --- | --- |
-| TypeScript, Node | the package directory | `main.ts` | dependency-cruiser |
-| TypeScript, Angular | the package directory, set as `sourceRoot` in `angular.json` | `main.ts`, `app.config.ts` | dependency-cruiser |
-| Go | the package directory, next to `go.mod` | `cmd/<name>/main.go` | `go-arch-lint`, or `depguard` in golangci-lint |
-| Python | the import package, `<package>/<import_name>/` | `__main__.py` | import-linter `layers` and `forbidden` contracts |
-| Kotlin, Java | `src/main/<kotlin or java>/<namespace>/` | the application class | Konsist or ArchUnit |
-| Android | `app/src/main/kotlin/<namespace>/`; a large app may give each feature its own `:feature:<name>` module | the `Application` class in `:app` | Konsist, plus Gradle module dependencies |
-| C#, .NET | the project directory | `Program.cs` | NetArchTest |
-| Rust | `src/` | `main.rs` or `lib.rs` | a test that checks each module's `use crate::` paths |
-| Any other (shell, PowerShell, …) | the package directory | where the toolchain expects its entry point | a test that checks each file's imports or calls, written as [EXAMPLE.md](EXAMPLE.md) describes |
+| [TypeScript, Node](examples/typescript.md) | the package directory | `main.ts` | dependency-cruiser |
+| [TypeScript, Angular](examples/typescript.md) | the package directory, set as `sourceRoot` in `angular.json` | `main.ts`, `app.config.ts` | dependency-cruiser |
+| [Go](examples/go.md) | the package directory, next to `go.mod` | `cmd/<name>/main.go` | `go-arch-lint`, or `depguard` in golangci-lint |
+| [Python](examples/python.md) | the import package, `<package>/<import_name>/` | `__main__.py` | import-linter `forbidden` contracts |
+| [Kotlin](examples/kotlin.md), [Java](examples/java.md) | `src/main/<kotlin or java>/<namespace>/` | the application class | Konsist or ArchUnit |
+| [Android](examples/kotlin.md) | `app/src/main/kotlin/<namespace>/`; a large app may give each feature its own `:feature:<name>` module | the `Application` class in `:app` | Konsist, plus Gradle module dependencies |
+| [C#, .NET](examples/csharp.md) | the project directory | `Program.cs` | NetArchTest |
+| [Rust](examples/rust.md) | `src/`, where each layer's module file is `<layer>/mod.rs` (`orders/domain/mod.rs`, not the 2018 style's `orders/domain.rs`), so the layer stays one directory, and an `allow` line covers each feature's own `mod.rs` (`allow app/src/*/mod.rs feature modules`) | `main.rs` or `lib.rs` | a test that checks each module's `use crate::` paths |
+| Any other (shell, PowerShell, …) | the package directory | where the toolchain expects its entry point | a test that checks each file's imports or calls, written as [the examples index](examples/README.md#another-language) describes |
 
 **Guarding a package.** Every guard enforces the same rule set. Inside a
 feature, each layer imports its own layer and only these:
@@ -53,9 +54,33 @@ presentation → data is the one most often left out. Where features or
 layers are separate modules, projects, or crates, the build is the guard:
 keep their declared dependencies within those rules. Where they are
 folders, add the linter in the Guard column and run it in the repository's
-test or CI command. [EXAMPLE.md](EXAMPLE.md) shows one feature and its guard
-end to end in TypeScript: give every package that shape, in its own
-language's idiom.
+test or CI command. [The examples](examples/README.md) show one feature,
+its guard, and its conventions check end to end in each main language: give
+every package that shape, in its own language's idiom.
+
+**Use cases.** Each file in `usecases/` holds one use case, named for what
+the user does, a verb and a noun: a class (a struct in Go and Rust) that
+gets every interface it uses in its constructor and has one public method,
+`execute`. Calls into the package's own code go through a qualified name
+(`this.placeOrder.execute(input)`, `Order.refusal(total)`), so only types
+and classes are imported by name. The shared instructions hold the full
+rules. Beside its guard, every package has a conventions check: a test that
+fails when a file in `usecases/` is not one class named for the file, when
+that class's one public method is not `execute`, or when the package's own
+code imports a function by name. In each language:
+
+| Toolchain | A use case | The import the conventions check rejects |
+| --- | --- | --- |
+| TypeScript | `place-order.ts`: `export class PlaceOrder`, `execute` | a lowercase name in braces from a relative path (`import { refusal } from "../domain/order"`) |
+| Go | `place_order.go`: `type PlaceOrder struct`, `Execute(ctx, in)` | a dot import (`import . "…"`); Go qualifies every other call by its package |
+| Python | `place_order.py`: `class PlaceOrder`, `execute` | `from <own package> import` a lowercase name or `*` |
+| Kotlin, Java | `PlaceOrder.kt` or `PlaceOrder.java`: `class PlaceOrder`, `execute` | Java's `import static` of the package's own code; in Kotlin, an import of it that ends in a lowercase name or `*` |
+| C#, .NET | `PlaceOrder.cs`: `sealed class PlaceOrder(IOrderStore orders, IReceipts receipts)`, `ExecuteAsync` | `using static` of the package's own code |
+| Rust | `place_order.rs`: `pub struct PlaceOrder`, `pub fn execute(&self, …)` | a `use crate::…` path that ends in a lowercase name or `*`, inside braces too; a rule is called through its type (`Order::refusal(total)`) |
+
+In another language, apply the rules as far as it has classes and modules,
+and write the check as a test. A conventions check is complete when one
+planted break per rule fails it and the real code passes.
 
 **The root check.** Copy [`check-structure.sh`](./check-structure.sh) to
 `tools/check-structure.sh`, replacing an older copy, and add
@@ -75,7 +100,8 @@ The check fails when a top-level directory, committed or new, is missing
 from the ADR; when a build file sits outside every declared or inherited
 package (`infra/ansible/galaxy.yml`), so a new package lands only with a
 recorded decision; and when a file in a declared package, or at the
-repository root, sits outside a feature's layer with no `allow` line. A file
+repository root, sits outside a feature's layer directory with no `allow`
+line, so a layer kept as one file (`orders/domain.ts`) fails too. A file
 belongs to the deepest declared package containing it; a file in a recorded
 directory that is not a package passes. Hidden and Git-ignored paths are
 skipped.
@@ -97,9 +123,10 @@ skipped.
    the language's own init tool, pointed at the feature root where the tool
    lets you choose (Angular's `sourceRoot`, `tsconfig.json`'s `include`)
    instead of the `src/` its init tool makes; the composition root; and a
-   directory per feature with its four layers (one file each while it is
-   small). Add `shared/` only once two features need the same code, and
-   reserved directories only once something goes in them. Guard the package.
+   directory per feature with its four layer directories, never one file
+   per layer. Add `shared/` only once two features need the same code, and
+   reserved directories only once something goes in them. Guard the package
+   and give it its conventions check, as its language's example shows.
 4. **Record.** Write the ADR: the packages, their languages and feature
    roots, and each deviation from the standard with its reason. In its
    `structure` block, give each package a `package` line (with its feature
@@ -108,8 +135,9 @@ skipped.
    the composition root, build files and lockfiles, READMEs, root config.
    Install the root check. Run `update-readmes` for the new directories.
 
-Done when every package builds, its guard is complete, and its tests, its
-guard, and the root check pass.
+Done when every package builds, its guard and conventions check are
+complete, and its tests, its guard, its conventions check, and the root
+check pass.
 
 ## Adopt
 
@@ -136,12 +164,15 @@ user, guards against new drift, and queues the moves.
    as `infra/`, `scripts/` as `tools/`) instead of renaming them. Note real
    gaps: a package at the repository root instead of in its own directory,
    a package inside a reserved directory (`infra/ansible/`), code sorted by
-   layer instead of by feature, a `src/` or `internal/` the
+   layer instead of by feature, a layer kept as one file
+   (`orders/domain.ts`), a `src/` or `internal/` the
    toolchain does not need, a `common/` or `utils/` directory instead of `shared/`, loose
    source with no build file, stray build output at the root, a file in a
    package outside its features' layers (`orders/helpers.ts`), or loose at the
-   repository root, a package
-   importing another package's source. Done when every top-level directory
+   repository root, a use case that is not one class named for what the user
+   does with one `execute` (free functions, several in one file, a noun name
+   such as `Records.cs`, `RunAsync`), the package's own functions imported by
+   name, a package importing another package's source. Done when every top-level directory
    and every build file's directory has a kind or a reserved role.
 2. **Agree.** Show the map as a table (directory, kind or role, gaps) and ask
    the user to confirm or correct it. Each recorded call the definitions
@@ -158,29 +189,32 @@ user, guards against new drift, and queues the moves.
    the whole directory moves): a warranted file (CI, config, a repo-wide
    script) with its plain reason, and a file that should move with the
    reason `move:` and where it goes. Give each hosted and owned package a
-   complete guard. Record each of today's crossings (a layer pointing
+   complete guard and its conventions check. Record each of today's crossings (a layer pointing
    outward, a feature reaching into another's `data/` or `presentation/`) as
    its own named exception: one file and the layer it reaches
    (`orders/presentation/OrdersApi.cs → orders/data/`), in the linter config
    where there is one and in the ADR either way, so any new crossing fails.
    The ADR lists exceptions one per crossing; a sentence that lets a whole
    layer skip another is a rule change, not an exception, and needs the
-   standard changed first.
+   standard changed first. Record each file the conventions check fails
+   today the same way: by name, in the check and in the ADR.
 5. **Queue.** Log one backlog item per move, and one per feature with
-   recorded crossings, with `qbs backlog new`, `area: project-structure`,
+   recorded crossings or use cases to reshape, with `qbs backlog new`, `area: project-structure`,
    ordered with `blocked-by` where one move needs another first, and write
    its number into the `move:` reasons of the `allow` lines and into the
    exceptions it covers (`move: Backlog 061, to orders/data/`). Each item names the use cases and
    `domain/` repository interfaces its feature needs: a use case for each way
-   in that reads or writes data today, pass-throughs included, and an
+   in that reads or writes data today, pass-throughs included, each a class
+   named for what the user does, and an
    interface for each data source those use cases reach. Each item removes
    its `allow` lines and exceptions. Moving a package out of the
    repository root can change its install path, module path, or release
    tags; name that cost in the item.
 
 Done when the ADR and any `AGENTS.md` files are written, the root check
-passes, every hosted and owned package has a complete guard, every `move:`
-reason and every crossing exception names its item, and every gap from step
+passes, every hosted and owned package has a complete guard and
+conventions check, every `move:` reason and every crossing and conventions
+exception names its item, and every gap from step
 1 is an exception, a logged item, or recorded in the ADR as accepted. Close
 by listing the logged items: each move happens when its item is worked, for
 example with `/backlog-session <NNN>`.

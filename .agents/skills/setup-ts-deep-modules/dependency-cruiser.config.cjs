@@ -10,8 +10,7 @@
 // rules, so they may wire every layer together.
 //
 // Only a named exception for an existing crossing ever edits this file. It
-// matches directory layers, so a layer kept as one file (`orders/domain.ts`)
-// is not guarded until it is a directory.
+// matches layer directories, which the project-structure standard requires.
 
 /** `<feature>/<layer>/` for any of the named layers. */
 const layer = (names) => `^[^/]+/(${names})/`;
