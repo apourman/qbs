@@ -1,11 +1,14 @@
-# Example: one feature, end to end
+# Example: one feature, end to end, in TypeScript
 
-One package, `orders-app/`, in TypeScript. Its feature root is the package
-directory, and it has one feature, `orders/`. In another language, keep each
-file's role, the use cases' shape, and the guard's and conventions check's
-rules, and spell them in that language's idiom; where the toolchain sets
-another feature root or entry point, follow the per-language tables in
-[SKILL.md](SKILL.md).
+One package, `orders-app/`, on Node. Its feature root is the package
+directory, and it has one feature, `orders/`. The composition root is
+`main.ts`. The guard is dependency-cruiser. Every example in
+[the index](README.md) has these files, roles and names; this one spells
+them in TypeScript.
+
+**Angular.** The feature root is the package directory, set as `sourceRoot`
+in `angular.json`, and the composition root is `main.ts` with
+`app.config.ts`; the files below stay the same.
 
 ```text
 orders-app/
@@ -303,7 +306,7 @@ export const routes = new OrdersRoutes(new PlaceOrder(orders, receipts), new Get
 
 ## The guard
 
-One rule per row of the table in [SKILL.md](SKILL.md), plus the two rules
+One rule per row of the table in [SKILL.md](../SKILL.md), plus the two rules
 between features. `tsPreCompilationDeps` counts type-only imports, so
 `import type` from `data/` fails too. Run it from the package directory, in
 the test command: `depcruise --config .dependency-cruiser.cjs .`. It matches
@@ -392,11 +395,14 @@ test("the package's own functions are called through a qualified name, never imp
 });
 ```
 
-## A guard for another toolchain
+## The structure block
 
-Where the per-language table names no tool, write the guard as a test that
-reads each file's imports, or the scripts and paths it calls, and rejects
-the same pairs. The conventions check is such a test in every language: it
-reads each `usecases/` file's name, its class and its public methods, and
-each file's imports of the package's own code. Each is complete when one
-planted break per rule fails it and the real code passes.
+The files outside the layers, in the ADR's `structure` block:
+
+```text
+package orders-app/
+allow orders-app/package.json build file
+allow orders-app/package-lock.json lockfile
+allow orders-app/main.ts composition root
+allow orders-app/conventions.test.ts the conventions check
+```

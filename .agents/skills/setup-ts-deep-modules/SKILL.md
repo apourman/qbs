@@ -25,7 +25,7 @@ For the vocabulary (deep module, interface, seam, depth), invoke the `codebase-d
 
 Features sit directly in the package directory: no `src/` the toolchain does not need. The package directory is the **feature root**, and the config's paths are relative to it.
 
-Eight rules, all `error`. The first five cover the layer table in `project-structure`'s SKILL.md; its EXAMPLE.md shows them inline.
+Eight rules, all `error`. The first five cover the layer table in `project-structure`'s SKILL.md; its TypeScript example, `examples/typescript.md`, shows them inline.
 
 1. **domain-imports-only-domain**: `domain/` imports no other layer.
 2. **domain-uses-only-the-standard-library**: `domain/` imports no third-party package. An import of a package that is not installed reads as `unknown` to dependency-cruiser and passes; the typecheck catches it.
