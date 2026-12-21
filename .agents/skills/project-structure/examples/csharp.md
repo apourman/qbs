@@ -16,14 +16,14 @@ orders-app/
     Domain/Order.cs                       entity and its rule
     Domain/IOrderStore.cs                 repository interface
     Domain/IReceipts.cs                   interface for sending receipts
-    UseCases/PlaceOrder.cs                PlaceOrder: steps around a rule
-    UseCases/GetOrder.cs                  GetOrder: a pass-through
+    UseCases/PlaceOrderUseCase.cs                PlaceOrderUseCase: steps around a rule
+    UseCases/GetOrderUseCase.cs                  GetOrderUseCase: a pass-through
     Data/SqlOrderStore.cs                 implements IOrderStore
     Data/MailReceipts.cs                  implements IReceipts
     Presentation/OrdersRoutes.cs          a way in
   Tests/
     OrdersApp.Tests.csproj
-    Orders/UseCases/PlaceOrderTests.cs    PlaceOrder's test, over fakes
+    Orders/UseCases/PlaceOrderUseCaseTests.cs    PlaceOrderUseCase's test, over fakes
     LayerTests.cs                         the layer guard
     ConventionsTests.cs                   the use-case shape and qualified-call check
 ```
@@ -109,7 +109,7 @@ beside it; the result is a closed set of records, so the caller must handle
 a refusal.
 
 ```csharp
-// Orders/UseCases/PlaceOrder.cs
+// Orders/UseCases/PlaceOrderUseCase.cs
 using OrdersApp.Orders.Domain;
 
 namespace OrdersApp.Orders.UseCases;
@@ -123,7 +123,7 @@ public abstract record PlaceOrderResult
 }
 
 /// <summary>A customer places an order: checked against the order's rule, kept, and a receipt sent.</summary>
-public sealed class PlaceOrder(IOrderStore orders, IReceipts receipts)
+public sealed class PlaceOrderUseCase(IOrderStore orders, IReceipts receipts)
 {
     public async Task<PlaceOrderResult> ExecuteAsync(PlaceOrderInput input)
     {
@@ -138,13 +138,13 @@ public sealed class PlaceOrder(IOrderStore orders, IReceipts receipts)
 ```
 
 ```csharp
-// Orders/UseCases/GetOrder.cs
+// Orders/UseCases/GetOrderUseCase.cs
 using OrdersApp.Orders.Domain;
 
 namespace OrdersApp.Orders.UseCases;
 
 /// <summary>Someone looks up an order. A pass-through, and it stays: presentation never reaches Data/.</summary>
-public sealed class GetOrder(IOrderStore orders)
+public sealed class GetOrderUseCase(IOrderStore orders)
 {
     public Task<Order?> ExecuteAsync(string id) => orders.GetAsync(id);
 }
@@ -153,14 +153,14 @@ public sealed class GetOrder(IOrderStore orders)
 The test lives in the test project, at the same path as its use case.
 
 ```csharp
-// Tests/Orders/UseCases/PlaceOrderTests.cs
+// Tests/Orders/UseCases/PlaceOrderUseCaseTests.cs
 using OrdersApp.Orders.Domain;
 using OrdersApp.Orders.UseCases;
 using Xunit;
 
 namespace OrdersApp.Tests.Orders.UseCases;
 
-public class PlaceOrderTests
+public class PlaceOrderUseCaseTests
 {
     sealed class FakeOrderStore : IOrderStore
     {
@@ -179,7 +179,7 @@ public class PlaceOrderTests
     public async Task AnOrderOverTheLimitIsRefusedKeptNowhereAndSendsNoReceipt()
     {
         var (orders, receipts) = (new FakeOrderStore(), new FakeReceipts());
-        var placeOrder = new PlaceOrder(orders, receipts);
+        var placeOrder = new PlaceOrderUseCase(orders, receipts);
 
         var result = await placeOrder.ExecuteAsync(new PlaceOrderInput("ana@example.com", 600_000));
 
@@ -259,7 +259,7 @@ using OrdersApp.Orders.UseCases;
 
 namespace OrdersApp.Orders.Presentation;
 
-public sealed partial class OrdersRoutes(PlaceOrder placeOrder, GetOrder getOrder)
+public sealed partial class OrdersRoutes(PlaceOrderUseCase placeOrder, GetOrderUseCase getOrder)
 {
     // The API's shapes stay here.
     public sealed record PlaceOrderBody(string? Email, string? Total);
@@ -319,7 +319,7 @@ var mailUrl = builder.Configuration["MAIL_URL"] ?? throw new InvalidOperationExc
 
 var orders = new SqlOrderStore(NpgsqlDataSource.Create(builder.Configuration["DATABASE_URL"] ?? ""));
 var receipts = new MailReceipts(new HttpClient(), new Uri(mailUrl));
-var routes = new OrdersRoutes(new PlaceOrder(orders, receipts), new GetOrder(orders));
+var routes = new OrdersRoutes(new PlaceOrderUseCase(orders, receipts), new GetOrderUseCase(orders));
 
 var app = builder.Build();
 routes.Map(app);
@@ -429,7 +429,8 @@ public class LayerTests
 ## The conventions check
 
 NetArchTest checks dependencies, not shapes, so this test sits beside it. It
-fails when a file in `UseCases/` is not one class named for the file whose
+fails when a file in `UseCases/` is not one class named for the file, ending
+in `UseCase`, whose
 one public method is `ExecuteAsync` (records beside it, its input and
 result, are fine), or when a file brings in the app's own code with
 `using static`.
@@ -466,8 +467,8 @@ public partial class ConventionsTests
                 .Where(line => line.StartsWith("public ") && line.Contains('(') && !TypeDeclaration().IsMatch(line))
                 .Select(line => MethodName().Match(line[..line.IndexOf('(')]).Groups[1].Value)
                 .ToArray();
-            if (classes is not [var only] || only != name || methods is not ["ExecuteAsync"])
-                wrong.Add($"{path}: expected one class {name} whose one public method is ExecuteAsync");
+            if (classes is not [var only] || only != name || !name.EndsWith("UseCase") || methods is not ["ExecuteAsync"])
+                wrong.Add($"{path}: expected one class {name}, ending in UseCase, whose one public method is ExecuteAsync");
         }
         Assert.Empty(wrong);
     }

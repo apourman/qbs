@@ -21,8 +21,8 @@ orders-app/
       domain/order_store.rs           repository interface
       domain/receipts.rs              interface for sending receipts
       usecases/mod.rs
-      usecases/place_order.rs         PlaceOrder: steps around a rule, and its test over fakes
-      usecases/get_order.rs           GetOrder: a pass-through
+      usecases/place_order.rs         PlaceOrderUseCase: steps around a rule, and its test over fakes
+      usecases/get_order.rs           GetOrderUseCase: a pass-through
       data/mod.rs
       data/sql_order_store.rs         implements OrderStore
       data/mail_receipts.rs           implements Receipts
@@ -145,12 +145,12 @@ pub enum PlaceOrderResult {
 }
 
 /// A customer places an order: checked against the order's rule, kept, and a receipt sent.
-pub struct PlaceOrder {
+pub struct PlaceOrderUseCase {
     orders: Rc<dyn OrderStore>,
     receipts: Rc<dyn Receipts>,
 }
 
-impl PlaceOrder {
+impl PlaceOrderUseCase {
     pub fn new(orders: Rc<dyn OrderStore>, receipts: Rc<dyn Receipts>) -> Self {
         Self { orders, receipts }
     }
@@ -177,7 +177,7 @@ mod tests {
     use std::error::Error;
     use std::rc::Rc;
 
-    use super::{PlaceOrder, PlaceOrderInput, PlaceOrderResult};
+    use super::{PlaceOrderUseCase, PlaceOrderInput, PlaceOrderResult};
     use crate::orders::domain::order::{Order, Refusal};
     use crate::orders::domain::order_store::OrderStore;
     use crate::orders::domain::receipts::Receipts;
@@ -216,7 +216,7 @@ mod tests {
             Rc::new(FakeOrderStore::default()),
             Rc::new(FakeReceipts::default()),
         );
-        let place_order = PlaceOrder::new(orders.clone(), receipts.clone());
+        let place_order = PlaceOrderUseCase::new(orders.clone(), receipts.clone());
 
         let result = place_order.execute(PlaceOrderInput {
             email: "ana@example.com".into(),
@@ -241,11 +241,11 @@ use crate::orders::domain::order::Order;
 use crate::orders::domain::order_store::OrderStore;
 
 /// Someone looks up an order. A pass-through, and it stays: presentation never reaches data/.
-pub struct GetOrder {
+pub struct GetOrderUseCase {
     orders: Rc<dyn OrderStore>,
 }
 
-impl GetOrder {
+impl GetOrderUseCase {
     pub fn new(orders: Rc<dyn OrderStore>) -> Self {
         Self { orders }
     }
@@ -357,8 +357,8 @@ use serde_json::{Value, json};
 use tiny_http::{Header, Method, Request, Response};
 
 use crate::orders::domain::order::{Order, Refusal};
-use crate::orders::usecases::get_order::GetOrder;
-use crate::orders::usecases::place_order::{PlaceOrder, PlaceOrderInput, PlaceOrderResult};
+use crate::orders::usecases::get_order::GetOrderUseCase;
+use crate::orders::usecases::place_order::{PlaceOrderUseCase, PlaceOrderInput, PlaceOrderResult};
 
 pub struct Reply {
     pub status: u16,
@@ -393,12 +393,12 @@ fn cents(total: &str) -> Option<i64> {
 }
 
 pub struct OrdersRoutes {
-    place_order: PlaceOrder,
-    get_order: GetOrder,
+    place_order: PlaceOrderUseCase,
+    get_order: GetOrderUseCase,
 }
 
 impl OrdersRoutes {
-    pub fn new(place_order: PlaceOrder, get_order: GetOrder) -> Self {
+    pub fn new(place_order: PlaceOrderUseCase, get_order: GetOrderUseCase) -> Self {
         Self {
             place_order,
             get_order,
@@ -491,8 +491,8 @@ use tiny_http::Server;
 use crate::orders::data::mail_receipts::MailReceipts;
 use crate::orders::data::sql_order_store::SqlOrderStore;
 use crate::orders::presentation::orders_routes::OrdersRoutes;
-use crate::orders::usecases::get_order::GetOrder;
-use crate::orders::usecases::place_order::PlaceOrder;
+use crate::orders::usecases::get_order::GetOrderUseCase;
+use crate::orders::usecases::place_order::PlaceOrderUseCase;
 
 /// The composition root: the one place that knows every layer.
 fn main() -> Result<(), Box<dyn Error>> {
@@ -503,8 +503,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     )?));
     let receipts = Rc::new(MailReceipts::new(mail_url));
     let routes = OrdersRoutes::new(
-        PlaceOrder::new(orders.clone(), receipts),
-        GetOrder::new(orders),
+        PlaceOrderUseCase::new(orders.clone(), receipts),
+        GetOrderUseCase::new(orders),
     );
 
     let server = Server::http("0.0.0.0:8080").map_err(|error| error.to_string())?;
@@ -522,7 +522,7 @@ every path a module names from `crate::`, its `use` braces expanded, and
 checks it against the layer table and the two rules between features. A path
 that leaves its layer starts at `crate::`, so the guard rejects
 `super::super`. `domain/` names no crate from `Cargo.toml`. The conventions
-check fails when a file in `usecases/` is not one struct named for the file
+check fails when a file in `usecases/` is not one struct named for the file plus `UseCase`
 whose one public method is `execute` (beside `new`), or when a `use` of the
 crate's own code ends in a lowercase name or `*`, braces included: a rule is
 called through its type. `cargo test` runs it with the crate's other tests.
@@ -703,12 +703,13 @@ fn each_file_in_usecases_is_one_use_case_whose_one_public_method_is_execute() {
         if !path.parent().is_some_and(|dir| dir.ends_with("usecases")) || path.ends_with("mod.rs") {
             continue;
         }
-        // place_order.rs → PlaceOrder
+        // place_order.rs → PlaceOrderUseCase
         let stem = path.file_stem().unwrap().to_str().unwrap();
         let name: String = stem
             .split('_')
             .map(|word| word[..1].to_uppercase() + &word[1..])
-            .collect();
+            .collect::<String>()
+            + "UseCase";
         let text = fs::read_to_string(&path).unwrap();
         let code = text.split("#[cfg(test)]").next().unwrap(); // its tests aside
         let impls: Vec<&str> = code

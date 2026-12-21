@@ -17,9 +17,9 @@ orders-app/
     domain/order.go                   entity and its rule
     domain/order_store.go             repository interface
     domain/receipts.go                interface for sending receipts
-    usecases/place_order.go           PlaceOrder: steps around a rule
+    usecases/place_order.go           PlaceOrderUseCase: steps around a rule
     usecases/place_order_test.go      its test, over fakes
-    usecases/get_order.go             GetOrder: a pass-through
+    usecases/get_order.go             GetOrderUseCase: a pass-through
     data/sql_order_store.go           implements OrderStore
     data/mail_receipts.go             implements Receipts
     presentation/orders_routes.go     a way in
@@ -123,18 +123,18 @@ type PlaceOrderResult struct {
 	Refusal domain.Refusal
 }
 
-// PlaceOrder: a customer places an order, checked against the order's rule,
+// PlaceOrderUseCase: a customer places an order, checked against the order's rule,
 // kept, and a receipt sent.
-type PlaceOrder struct {
+type PlaceOrderUseCase struct {
 	orders   domain.OrderStore
 	receipts domain.Receipts
 }
 
-func NewPlaceOrder(orders domain.OrderStore, receipts domain.Receipts) *PlaceOrder {
-	return &PlaceOrder{orders: orders, receipts: receipts}
+func NewPlaceOrderUseCase(orders domain.OrderStore, receipts domain.Receipts) *PlaceOrderUseCase {
+	return &PlaceOrderUseCase{orders: orders, receipts: receipts}
 }
 
-func (u *PlaceOrder) Execute(ctx context.Context, in PlaceOrderInput) (PlaceOrderResult, error) {
+func (u *PlaceOrderUseCase) Execute(ctx context.Context, in PlaceOrderInput) (PlaceOrderResult, error) {
 	if reason := domain.OrderRefusal(in.TotalCents); reason != "" {
 		return PlaceOrderResult{Refusal: reason}, nil
 	}
@@ -159,17 +159,17 @@ import (
 	"example.com/orders-app/orders/domain"
 )
 
-// GetOrder: someone looks up an order. A pass-through, and it stays:
+// GetOrderUseCase: someone looks up an order. A pass-through, and it stays:
 // presentation never reaches data/.
-type GetOrder struct {
+type GetOrderUseCase struct {
 	orders domain.OrderStore
 }
 
-func NewGetOrder(orders domain.OrderStore) *GetOrder {
-	return &GetOrder{orders: orders}
+func NewGetOrderUseCase(orders domain.OrderStore) *GetOrderUseCase {
+	return &GetOrderUseCase{orders: orders}
 }
 
-func (u *GetOrder) Execute(ctx context.Context, id string) (domain.Order, bool, error) {
+func (u *GetOrderUseCase) Execute(ctx context.Context, id string) (domain.Order, bool, error) {
 	return u.orders.Get(ctx, id)
 }
 ```
@@ -206,7 +206,7 @@ func (f *fakeReceipts) Send(_ context.Context, order domain.Order) error {
 
 func TestAnOrderOverTheLimitIsRefusedKeptNowhereAndSendsNoReceipt(t *testing.T) {
 	orders, receipts := &fakeOrderStore{}, &fakeReceipts{}
-	placeOrder := usecases.NewPlaceOrder(orders, receipts)
+	placeOrder := usecases.NewPlaceOrderUseCase(orders, receipts)
 
 	result, err := placeOrder.Execute(context.Background(), usecases.PlaceOrderInput{Email: "ana@example.com", TotalCents: 600_000})
 
@@ -379,11 +379,11 @@ func reply(w http.ResponseWriter, status int, body any) {
 }
 
 type OrdersRoutes struct {
-	placeOrder *usecases.PlaceOrder
-	getOrder   *usecases.GetOrder
+	placeOrder *usecases.PlaceOrderUseCase
+	getOrder   *usecases.GetOrderUseCase
 }
 
-func NewOrdersRoutes(placeOrder *usecases.PlaceOrder, getOrder *usecases.GetOrder) *OrdersRoutes {
+func NewOrdersRoutes(placeOrder *usecases.PlaceOrderUseCase, getOrder *usecases.GetOrderUseCase) *OrdersRoutes {
 	return &OrdersRoutes{placeOrder: placeOrder, getOrder: getOrder}
 }
 
@@ -456,7 +456,7 @@ func main() {
 
 	orders := data.NewSQLOrderStore(db)
 	receipts := data.NewMailReceipts(mailURL)
-	routes := presentation.NewOrdersRoutes(usecases.NewPlaceOrder(orders, receipts), usecases.NewGetOrder(orders))
+	routes := presentation.NewOrdersRoutes(usecases.NewPlaceOrderUseCase(orders, receipts), usecases.NewGetOrderUseCase(orders))
 
 	mux := http.NewServeMux()
 	routes.Register(mux)
@@ -525,7 +525,7 @@ deps:
 
 ## The conventions check
 
-It fails when a file in `usecases/` is not one struct named for the file
+It fails when a file in `usecases/` is not one struct named for the file plus `UseCase`
 whose one exported method is `Execute` (its `New` function, input and result
 types are fine), or when any file dot-imports a package. Go qualifies every
 other call by its package. Run it with the module's other tests:
@@ -568,10 +568,11 @@ func TestEachFileInUsecasesIsOneUseCaseWhoseOneExportedMethodIsExecute(t *testin
 		if filepath.Base(filepath.Dir(path)) != "usecases" || strings.HasSuffix(path, "_test.go") {
 			continue
 		}
-		name := "" // place_order.go → PlaceOrder
+		name := "" // place_order.go → PlaceOrderUseCase
 		for _, word := range strings.Split(strings.TrimSuffix(filepath.Base(path), ".go"), "_") {
 			name += strings.ToUpper(word[:1]) + word[1:]
 		}
+		name += "UseCase"
 		var receivers, methods, funcs []string
 		for _, decl := range file.Decls {
 			fn, ok := decl.(*ast.FuncDecl)

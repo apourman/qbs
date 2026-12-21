@@ -20,9 +20,9 @@ orders-app/
     domain/order.ts                  entity and its rule
     domain/order-store.ts            repository interface
     domain/receipts.ts               interface for sending receipts
-    usecases/place-order.ts          PlaceOrder: steps around a rule
+    usecases/place-order.ts          PlaceOrderUseCase: steps around a rule
     usecases/place-order.test.ts     its test, over fakes
-    usecases/get-order.ts            GetOrder: a pass-through
+    usecases/get-order.ts            GetOrderUseCase: a pass-through
     data/sql-order-store.ts          implements OrderStore
     data/mail-receipts.ts            implements Receipts
     presentation/orders-routes.ts    a way in
@@ -84,10 +84,11 @@ export interface Receipts {
 
 ## usecases/
 
-One use case per file, named for what the user does. Each is a class that
+One use case per file, named for what the user does. Each is a class named
+for it plus `UseCase` (`place-order.ts` holds `PlaceOrderUseCase`) that
 gets every interface it uses in its constructor and has one public method,
 `execute`, which takes one value, or an input type declared beside it, and
-returns its result. A refusal is part of `PlaceOrder`'s result, since the
+returns its result. A refusal is part of `PlaceOrderUseCase`'s result, since the
 caller must handle it; only failures nobody expects throw. The rule stays in
 `domain/`; the use case is the order of steps.
 
@@ -104,7 +105,7 @@ export type PlaceOrderResult =
   | { kind: "refused"; reason: Refusal };
 
 /** A customer places an order: checked against the order's rule, kept, and a receipt sent. */
-export class PlaceOrder {
+export class PlaceOrderUseCase {
   constructor(
     private readonly orders: OrderStore,
     private readonly receipts: Receipts,
@@ -126,7 +127,7 @@ export class PlaceOrder {
 }
 ```
 
-`GetOrder` only passes the call on, and it stays a use case of its own:
+`GetOrderUseCase` only passes the call on, and it stays a use case of its own:
 presentation comes here, never to `data/`.
 
 ```ts
@@ -135,7 +136,7 @@ import type { Order } from "../domain/order";
 import type { OrderStore } from "../domain/order-store";
 
 /** Someone looks up an order. A pass-through, and it stays: presentation never reaches data/. */
-export class GetOrder {
+export class GetOrderUseCase {
   constructor(private readonly orders: OrderStore) {}
 
   execute(id: string): Promise<Order | undefined> {
@@ -151,12 +152,12 @@ A use case with a rule gets a test over fakes of its interfaces.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Order } from "../domain/order";
-import { PlaceOrder } from "./place-order";
+import { PlaceOrderUseCase } from "./place-order";
 
 test("an order over the limit is refused, kept nowhere, and sends no receipt", async () => {
   const saved: Order[] = [];
   const sent: Order[] = [];
-  const placeOrder = new PlaceOrder(
+  const placeOrder = new PlaceOrderUseCase(
     { get: async () => undefined, save: async (order) => { saved.push(order); } },
     { send: async (order) => { sent.push(order); } },
   );
@@ -241,8 +242,8 @@ routes are a class too: as a function, `main.ts` would import it by name.
 ```ts
 // orders/presentation/orders-routes.ts
 import type { Order } from "../domain/order";
-import type { GetOrder } from "../usecases/get-order";
-import type { PlaceOrder } from "../usecases/place-order";
+import type { GetOrderUseCase } from "../usecases/get-order";
+import type { PlaceOrderUseCase } from "../usecases/place-order";
 
 type Reply = { status: number; body: unknown };
 
@@ -259,8 +260,8 @@ const view = (order: Order): OrderView => ({
 
 export class OrdersRoutes {
   constructor(
-    private readonly placeOrder: PlaceOrder,
-    private readonly getOrder: GetOrder,
+    private readonly placeOrder: PlaceOrderUseCase,
+    private readonly getOrder: GetOrderUseCase,
   ) {}
 
   async place(body: PlaceOrderBody): Promise<Reply> {
@@ -291,8 +292,8 @@ import { Pool } from "pg";
 import { MailReceipts } from "./orders/data/mail-receipts";
 import { SqlOrderStore } from "./orders/data/sql-order-store";
 import { OrdersRoutes } from "./orders/presentation/orders-routes";
-import { GetOrder } from "./orders/usecases/get-order";
-import { PlaceOrder } from "./orders/usecases/place-order";
+import { GetOrderUseCase } from "./orders/usecases/get-order";
+import { PlaceOrderUseCase } from "./orders/usecases/place-order";
 
 // The composition root: the one place that knows every layer.
 const mailUrl = process.env.MAIL_URL;
@@ -301,7 +302,7 @@ if (!mailUrl) throw new Error("MAIL_URL is not set");
 const orders = new SqlOrderStore(new Pool());
 const receipts = new MailReceipts(mailUrl);
 
-export const routes = new OrdersRoutes(new PlaceOrder(orders, receipts), new GetOrder(orders));
+export const routes = new OrdersRoutes(new PlaceOrderUseCase(orders, receipts), new GetOrderUseCase(orders));
 ```
 
 ## The guard
@@ -345,7 +346,7 @@ module.exports = {
 
 dependency-cruiser checks imports, not shapes, so this test sits beside it
 and runs with the package's other tests. It fails when a file in `usecases/`
-is not one exported class named for the file, when that class's one public
+is not one exported class named for the file plus `UseCase`, when that class's one public
 method is not `execute`, or when the package's own code imports a function
 by name instead of calling it through a qualified name.
 
@@ -360,11 +361,11 @@ const sources = () =>
   fs.readdirSync(".", { recursive: true, encoding: "utf8" })
     .filter((path) => path.endsWith(".ts") && !path.includes("node_modules"));
 
-// place-order.ts → PlaceOrder
+// place-order.ts → PlaceOrderUseCase
 const className = (file: string) =>
-  file.replace(/\.ts$/, "").replace(/(^|-)(\w)/g, (_, _dash, letter: string) => letter.toUpperCase());
+  file.replace(/\.ts$/, "").replace(/(^|-)(\w)/g, (_, _dash, letter: string) => letter.toUpperCase()) + "UseCase";
 
-test("each file in usecases/ is one use case: a class named for the file, whose one public method is execute()", () => {
+test("each file in usecases/ is one use case: a class named for the file plus UseCase, whose one public method is execute()", () => {
   const wrong: string[] = [];
   for (const path of sources().filter((p) => /(^|\/)usecases\/[^/]+\.ts$/.test(p) && !p.endsWith(".test.ts"))) {
     const text = fs.readFileSync(path, "utf8");
