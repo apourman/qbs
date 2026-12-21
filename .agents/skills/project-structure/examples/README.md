@@ -22,10 +22,10 @@ package's language and give every package its shape.
   repository interface; and `Receipts`, the interface for sending receipts.
   Every type in the interfaces' signatures lives here too, so `data/` never
   needs `usecases/`.
-- **`usecases/`**: `PlaceOrder`, the order of steps around the rule, with
-  its test over fakes; and `GetOrder`, a pass-through that stays a use case
+- **`usecases/`**: `PlaceOrderUseCase`, the order of steps around the rule, with
+  its test over fakes; and `GetOrderUseCase`, a pass-through that stays a use case
   of its own, since presentation never reaches `data/`. Each is one class (a
-  struct in Go and Rust) named for what the user does, which takes its
+  struct in Go and Rust) named for what the user does plus `UseCase`, which takes its
   interfaces in its constructor and has one public method, `execute` in its
   language's spelling. A refusal is part of the result, since the caller
   must handle it; only failures nobody expects throw.
@@ -42,7 +42,7 @@ package's language and give every package its shape.
   [SKILL.md](../SKILL.md), plus the two rules between features, `shared/`
   included.
 - **The conventions check**: a test that fails when a file in `usecases/` is
-  not one class named for the file whose one public method is `execute`, or
+  not one class named for the file plus `UseCase` whose one public method is `execute`, or
   when the package's own code imports a function by name.
 - **The structure block**: the ADR's lines for the files the toolchain puts
   outside the layers.

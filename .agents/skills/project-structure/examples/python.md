@@ -19,9 +19,9 @@ orders-app/
       domain/order.py                 entity and its rule
       domain/order_store.py           repository interface
       domain/receipts.py              interface for sending receipts
-      usecases/place_order.py         PlaceOrder: steps around a rule
+      usecases/place_order.py         PlaceOrderUseCase: steps around a rule
       usecases/test_place_order.py    its test, over fakes
-      usecases/get_order.py           GetOrder: a pass-through
+      usecases/get_order.py           GetOrderUseCase: a pass-through
       data/sql_order_store.py         implements OrderStore
       data/mail_receipts.py           implements Receipts
       presentation/orders_routes.py   a way in
@@ -117,7 +117,7 @@ class PlaceOrderInput:
     total_cents: int
 
 
-class PlaceOrder:
+class PlaceOrderUseCase:
     """A customer places an order: checked against the order's rule, kept,
     and a receipt sent."""
 
@@ -146,7 +146,7 @@ from orders_app.orders.domain.order import Order
 from orders_app.orders.domain.order_store import OrderStore
 
 
-class GetOrder:
+class GetOrderUseCase:
     """Someone looks up an order. A pass-through, and it stays: presentation
     never reaches data/."""
 
@@ -162,7 +162,7 @@ The test sits beside its use case, and pytest finds it there.
 ```python
 # orders_app/orders/usecases/test_place_order.py
 from orders_app.orders.domain.order import Order, Refusal
-from orders_app.orders.usecases.place_order import PlaceOrder, PlaceOrderInput
+from orders_app.orders.usecases.place_order import PlaceOrderUseCase, PlaceOrderInput
 
 
 class FakeOrderStore:
@@ -186,7 +186,7 @@ class FakeReceipts:
 
 def test_an_order_over_the_limit_is_refused_kept_nowhere_and_sends_no_receipt() -> None:
     orders, receipts = FakeOrderStore(), FakeReceipts()
-    place_order = PlaceOrder(orders, receipts)
+    place_order = PlaceOrderUseCase(orders, receipts)
 
     result = place_order.execute(PlaceOrderInput(email="ana@example.com", total_cents=600_000))
 
@@ -292,8 +292,8 @@ from http import HTTPStatus
 from typing import Any, Callable, Iterable
 
 from orders_app.orders.domain.order import Order, Refusal
-from orders_app.orders.usecases.get_order import GetOrder
-from orders_app.orders.usecases.place_order import PlaceOrder, PlaceOrderInput
+from orders_app.orders.usecases.get_order import GetOrderUseCase
+from orders_app.orders.usecases.place_order import PlaceOrderUseCase, PlaceOrderInput
 
 _TOTAL = re.compile(r"\d+(\.\d{1,2})?")
 
@@ -315,7 +315,7 @@ def _view(order: Order) -> dict[str, str]:
 
 
 class OrdersRoutes:
-    def __init__(self, place_order: PlaceOrder, get_order: GetOrder) -> None:
+    def __init__(self, place_order: PlaceOrderUseCase, get_order: GetOrderUseCase) -> None:
         self._place_order = place_order
         self._get_order = get_order
 
@@ -361,8 +361,8 @@ import psycopg
 from orders_app.orders.data.mail_receipts import MailReceipts
 from orders_app.orders.data.sql_order_store import SqlOrderStore
 from orders_app.orders.presentation.orders_routes import OrdersRoutes
-from orders_app.orders.usecases.get_order import GetOrder
-from orders_app.orders.usecases.place_order import PlaceOrder
+from orders_app.orders.usecases.get_order import GetOrderUseCase
+from orders_app.orders.usecases.place_order import PlaceOrderUseCase
 
 mail_url = os.environ.get("MAIL_URL")
 if not mail_url:
@@ -370,7 +370,7 @@ if not mail_url:
 
 orders = SqlOrderStore(psycopg.connect(os.environ.get("DATABASE_URL", "")))
 receipts = MailReceipts(mail_url)
-routes = OrdersRoutes(PlaceOrder(orders, receipts), GetOrder(orders))
+routes = OrdersRoutes(PlaceOrderUseCase(orders, receipts), GetOrderUseCase(orders))
 
 make_server("", 8080, routes).serve_forever()
 ```
@@ -444,7 +444,7 @@ forbidden_modules = orders_app.*
 
 ## The conventions check
 
-It fails when a file in `usecases/` is not one class named for the file
+It fails when a file in `usecases/` is not one class named for the file plus `UseCase`
 (dataclasses beside it, such as its input, are fine), when that class's one
 public method is not `execute`, when the package's own code imports a
 function, a module or `*` by name, or when `domain/` imports anything but
@@ -473,7 +473,7 @@ def test_each_file_in_usecases_is_one_use_case_whose_one_public_method_is_execut
     for path in sources():
         if path.parent.name != "usecases" or path.name.startswith(("test_", "__")):
             continue
-        name = "".join(word.title() for word in path.stem.split("_"))  # place_order → PlaceOrder
+        name = "".join(word.title() for word in path.stem.split("_")) + "UseCase"  # place_order → PlaceOrderUseCase
         tree = ast.parse(path.read_text())
         classes = [node for node in tree.body if isinstance(node, ast.ClassDef) and not is_dataclass(node)]
         methods = [

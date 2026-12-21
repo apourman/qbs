@@ -59,24 +59,26 @@ its guard, and its conventions check end to end in each main language: give
 every package that shape, in its own language's idiom.
 
 **Use cases.** Each file in `usecases/` holds one use case, named for what
-the user does, a verb and a noun: a class (a struct in Go and Rust) that
+the user does, a verb and a noun, with `UseCase` after it
+(`PlaceOrderUseCase`): a class (a struct in Go and Rust) that
 gets every interface it uses in its constructor and has one public method,
 `execute`. Calls into the package's own code go through a qualified name
 (`this.placeOrder.execute(input)`, `Order.refusal(total)`), so only types
 and classes are imported by name. The shared instructions hold the full
 rules. Beside its guard, every package has a conventions check: a test that
-fails when a file in `usecases/` is not one class named for the file, when
+fails when a file in `usecases/` is not one class named for the file and
+ending in `UseCase`, when
 that class's one public method is not `execute`, or when the package's own
 code imports a function by name. In each language:
 
 | Toolchain | A use case | The import the conventions check rejects |
 | --- | --- | --- |
-| TypeScript | `place-order.ts`: `export class PlaceOrder`, `execute` | a lowercase name in braces from a relative path (`import { refusal } from "../domain/order"`) |
-| Go | `place_order.go`: `type PlaceOrder struct`, `Execute(ctx, in)` | a dot import (`import . "…"`); Go qualifies every other call by its package |
-| Python | `place_order.py`: `class PlaceOrder`, `execute` | `from <own package> import` a lowercase name or `*` |
-| Kotlin, Java | `PlaceOrder.kt` or `PlaceOrder.java`: `class PlaceOrder`, `execute` | Java's `import static` of the package's own code; in Kotlin, an import of it that ends in a lowercase name or `*` |
-| C#, .NET | `PlaceOrder.cs`: `sealed class PlaceOrder(IOrderStore orders, IReceipts receipts)`, `ExecuteAsync` | `using static` of the package's own code |
-| Rust | `place_order.rs`: `pub struct PlaceOrder`, `pub fn execute(&self, …)` | a `use crate::…` path that ends in a lowercase name or `*`, inside braces too; a rule is called through its type (`Order::refusal(total)`) |
+| TypeScript | `place-order.ts`: `export class PlaceOrderUseCase`, `execute` | a lowercase name in braces from a relative path (`import { refusal } from "../domain/order"`) |
+| Go | `place_order.go`: `type PlaceOrderUseCase struct`, `Execute(ctx, in)` | a dot import (`import . "…"`); Go qualifies every other call by its package |
+| Python | `place_order.py`: `class PlaceOrderUseCase`, `execute` | `from <own package> import` a lowercase name or `*` |
+| Kotlin, Java | `PlaceOrderUseCase.kt` or `PlaceOrderUseCase.java`: `class PlaceOrderUseCase`, `execute` | Java's `import static` of the package's own code; in Kotlin, an import of it that ends in a lowercase name or `*` |
+| C#, .NET | `PlaceOrderUseCase.cs`: `sealed class PlaceOrderUseCase(IOrderStore orders, IReceipts receipts)`, `ExecuteAsync` | `using static` of the package's own code |
+| Rust | `place_order.rs`: `pub struct PlaceOrderUseCase`, `pub fn execute(&self, …)` | a `use crate::…` path that ends in a lowercase name or `*`, inside braces too; a rule is called through its type (`Order::refusal(total)`) |
 
 In another language, apply the rules as far as it has classes and modules,
 and write the check as a test. A conventions check is complete when one
@@ -205,7 +207,7 @@ user, guards against new drift, and queues the moves.
    exceptions it covers (`move: Backlog 061, to orders/data/`). Each item names the use cases and
    `domain/` repository interfaces its feature needs: a use case for each way
    in that reads or writes data today, pass-throughs included, each a class
-   named for what the user does, and an
+   named for what the user does plus `UseCase`, and an
    interface for each data source those use cases reach. Each item removes
    its `allow` lines and exceptions. Moving a package out of the
    repository root can change its install path, module path, or release
