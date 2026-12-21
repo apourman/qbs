@@ -32,7 +32,7 @@ the features and layers are the same everywhere.
 | Kotlin, Java | `src/main/<kotlin or java>/<namespace>/` | the application class | Konsist or ArchUnit |
 | Android | `app/src/main/kotlin/<namespace>/`; a large app may give each feature its own `:feature:<name>` module | the `Application` class in `:app` | Konsist, plus Gradle module dependencies |
 | C#, .NET | the project directory | `Program.cs` | NetArchTest |
-| Rust | `src/` | `main.rs` or `lib.rs` | a test that checks each module's `use crate::` paths |
+| Rust | `src/`, where each layer's module file is `<layer>/mod.rs` (`orders/domain/mod.rs`, not the 2018 style's `orders/domain.rs`), so the layer stays one directory, and an `allow` line covers each feature's own `mod.rs` (`allow app/src/*/mod.rs feature modules`) | `main.rs` or `lib.rs` | a test that checks each module's `use crate::` paths |
 | Any other (shell, PowerShell, …) | the package directory | where the toolchain expects its entry point | a test that checks each file's imports or calls, written as [EXAMPLE.md](EXAMPLE.md) describes |
 
 **Guarding a package.** Every guard enforces the same rule set. Inside a
