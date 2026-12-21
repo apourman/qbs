@@ -2,37 +2,59 @@
 
 One package, `orders-app/`, in TypeScript. Its feature root is the package
 directory, and it has one feature, `orders/`. In another language, keep each
-file's role and the guard's rules, and spell them in that language's idiom;
-where the toolchain sets another feature root or entry point, follow the
-per-language table in [SKILL.md](SKILL.md).
+file's role, the use cases' shape, and the guard's and conventions check's
+rules, and spell them in that language's idiom; where the toolchain sets
+another feature root or entry point, follow the per-language tables in
+[SKILL.md](SKILL.md).
 
 ```text
 orders-app/
   package.json
-  main.ts                          composition root
-  .dependency-cruiser.cjs          the layer guard
+  main.ts                            composition root
+  .dependency-cruiser.cjs            the layer guard
+  conventions.test.ts                the use-case shape and qualified-call check
   orders/
-    domain/order.ts                entity and its rule
-    domain/order-store.ts          repository interface
-    usecases/orders.ts             use cases, one a pass-through
-    data/sql-order-store.ts        implements the interface
-    presentation/orders-routes.ts  a way in
+    domain/order.ts                  entity and its rule
+    domain/order-store.ts            repository interface
+    domain/receipts.ts               interface for sending receipts
+    usecases/place-order.ts          PlaceOrder: steps around a rule
+    usecases/place-order.test.ts     its test, over fakes
+    usecases/get-order.ts            GetOrder: a pass-through
+    data/sql-order-store.ts          implements OrderStore
+    data/mail-receipts.ts            implements Receipts
+    presentation/orders-routes.ts    a way in
 ```
 
 ## domain/
 
-The entity, its rules, and the interface the use cases need. Every type in
-the interface's signatures lives here too, so `data/` never needs
-`usecases/`.
+The entity, its rules, and the interfaces the use cases need. Every type in
+the interfaces' signatures lives here too, so `data/` never needs
+`usecases/`. A rule hangs off its entity, so a caller names it,
+`Order.refusal(total)`, instead of importing a bare function.
 
 ```ts
 // orders/domain/order.ts
-export type Order = { id: string; customer: string; totalCents: number };
+export type Order = {
+  readonly id: string;
+  readonly email: string;
+  readonly totalCents: number;
+  readonly placedAt: Date;
+};
 
-export function newOrder(id: string, customer: string, totalCents: number): Order {
-  if (totalCents <= 0) throw new Error("an order needs a positive total");
-  return { id, customer, totalCents };
-}
+/** Why an order can't be placed. */
+export type Refusal = "no-total" | "over-limit";
+
+const LIMIT_CENTS = 500_000;
+
+/** The order's rules, called as Order.refusal(…). */
+export const Order = {
+  /** Why an order with this total can't be placed; undefined when it can. */
+  refusal(totalCents: number): Refusal | undefined {
+    if (totalCents <= 0) return "no-total";
+    if (totalCents > LIMIT_CENTS) return "over-limit";
+    return undefined;
+  },
+};
 ```
 
 ```ts
@@ -47,35 +69,107 @@ export interface OrderStore {
 }
 ```
 
+```ts
+// orders/domain/receipts.ts
+import type { Order } from "./order";
+
+/** How a customer hears their order was placed. */
+export interface Receipts {
+  send(order: Order): Promise<void>;
+}
+```
+
 ## usecases/
 
-The use cases take the interface. `get` only passes the call on, and it
-stays: presentation comes here, never to `data/`.
+One use case per file, named for what the user does. Each is a class that
+gets every interface it uses in its constructor and has one public method,
+`execute`, which takes one value, or an input type declared beside it, and
+returns its result. A refusal is part of `PlaceOrder`'s result, since the
+caller must handle it; only failures nobody expects throw. The rule stays in
+`domain/`; the use case is the order of steps.
 
 ```ts
-// orders/usecases/orders.ts
-import { newOrder } from "../domain/order";
+// orders/usecases/place-order.ts
+import { Order, type Refusal } from "../domain/order";
+import type { OrderStore } from "../domain/order-store";
+import type { Receipts } from "../domain/receipts";
+
+export type PlaceOrderInput = { email: string; totalCents: number };
+
+export type PlaceOrderResult =
+  | { kind: "placed"; order: Order }
+  | { kind: "refused"; reason: Refusal };
+
+/** A customer places an order: checked against the order's rule, kept, and a receipt sent. */
+export class PlaceOrder {
+  constructor(
+    private readonly orders: OrderStore,
+    private readonly receipts: Receipts,
+  ) {}
+
+  async execute(input: PlaceOrderInput): Promise<PlaceOrderResult> {
+    const reason = Order.refusal(input.totalCents);
+    if (reason) return { kind: "refused", reason };
+    const order: Order = {
+      id: crypto.randomUUID(),
+      email: input.email,
+      totalCents: input.totalCents,
+      placedAt: new Date(),
+    };
+    await this.orders.save(order);
+    await this.receipts.send(order);
+    return { kind: "placed", order };
+  }
+}
+```
+
+`GetOrder` only passes the call on, and it stays a use case of its own:
+presentation comes here, never to `data/`.
+
+```ts
+// orders/usecases/get-order.ts
+import type { Order } from "../domain/order";
 import type { OrderStore } from "../domain/order-store";
 
-export function orderUseCases(store: OrderStore) {
-  return {
-    async place(id: string, customer: string, totalCents: number) {
-      const order = newOrder(id, customer, totalCents);
-      await store.save(order);
-      return order;
-    },
-    // A pass-through. Presentation still comes here, never to data/.
-    get: (id: string) => store.get(id),
-  };
-}
+/** Someone looks up an order. A pass-through, and it stays: presentation never reaches data/. */
+export class GetOrder {
+  constructor(private readonly orders: OrderStore) {}
 
-export type OrderUseCases = ReturnType<typeof orderUseCases>;
+  execute(id: string): Promise<Order | undefined> {
+    return this.orders.get(id);
+  }
+}
+```
+
+A use case with a rule gets a test over fakes of its interfaces.
+
+```ts
+// orders/usecases/place-order.test.ts
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { Order } from "../domain/order";
+import { PlaceOrder } from "./place-order";
+
+test("an order over the limit is refused, kept nowhere, and sends no receipt", async () => {
+  const saved: Order[] = [];
+  const sent: Order[] = [];
+  const placeOrder = new PlaceOrder(
+    { get: async () => undefined, save: async (order) => { saved.push(order); } },
+    { send: async (order) => { sent.push(order); } },
+  );
+
+  const result = await placeOrder.execute({ email: "ana@example.com", totalCents: 600_000 });
+
+  assert.deepEqual(result, { kind: "refused", reason: "over-limit" });
+  assert.deepEqual([saved, sent], [[], []]);
+});
 ```
 
 ## data/
 
-The only layer that touches the database. It implements the domain
-interface and translates rows, so an `OrderRow` never leaves this file.
+The only layer that touches the database and the mail API. Each class
+implements a domain interface and translates its own shapes, so an
+`OrderRow` or a `MailBody` never leaves its file.
 
 ```ts
 // orders/data/sql-order-store.ts
@@ -84,66 +178,127 @@ import type { Order } from "../domain/order";
 import type { OrderStore } from "../domain/order-store";
 
 // The database's shape stays here; the rest of the app sees only Order.
-type OrderRow = { order_id: string; customer_name: string; total_cents: number };
+type OrderRow = { order_id: string; email: string; total_cents: number; placed_at: Date };
 
 export class SqlOrderStore implements OrderStore {
-  constructor(private pool: Pool) {}
+  constructor(private readonly pool: Pool) {}
 
   async get(id: string): Promise<Order | undefined> {
     const { rows } = await this.pool.query<OrderRow>(
-      "select order_id, customer_name, total_cents from orders where order_id = $1",
+      "select order_id, email, total_cents, placed_at from orders where order_id = $1",
       [id],
     );
     const row = rows[0];
-    return row && { id: row.order_id, customer: row.customer_name, totalCents: row.total_cents };
+    return row && { id: row.order_id, email: row.email, totalCents: row.total_cents, placedAt: row.placed_at };
   }
 
   async save(order: Order): Promise<void> {
     await this.pool.query(
-      "insert into orders (order_id, customer_name, total_cents) values ($1, $2, $3)",
-      [order.id, order.customer, order.totalCents],
+      "insert into orders (order_id, email, total_cents, placed_at) values ($1, $2, $3, $4)",
+      [order.id, order.email, order.totalCents, order.placedAt],
     );
+  }
+}
+```
+
+```ts
+// orders/data/mail-receipts.ts
+import type { Order } from "../domain/order";
+import type { Receipts } from "../domain/receipts";
+
+// The mail API's body stays here.
+type MailBody = { to: string; subject: string; text: string };
+
+export class MailReceipts implements Receipts {
+  constructor(private readonly url: string) {}
+
+  async send(order: Order): Promise<void> {
+    const body: MailBody = {
+      to: order.email,
+      subject: `Order ${order.id}`,
+      text: `Total: ${(order.totalCents / 100).toFixed(2)}`,
+    };
+    const response = await fetch(this.url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) throw new Error(`mail API answered ${response.status}`);
   }
 }
 ```
 
 ## presentation/
 
-A way in: a route, a page, a CLI command or a job. It calls use cases and
-shapes its own response, so the entity is never the response body.
+A way in: a route, a page, a CLI command or a job. It calls each use case
+through a field named for its class and shapes its own response, so a request
+body is never a use case's input and an `Order` is never the response. The
+routes are a class too: as a function, `main.ts` would import it by name.
 
 ```ts
 // orders/presentation/orders-routes.ts
-import type { OrderUseCases } from "../usecases/orders";
+import type { Order } from "../domain/order";
+import type { GetOrder } from "../usecases/get-order";
+import type { PlaceOrder } from "../usecases/place-order";
 
 type Reply = { status: number; body: unknown };
 
-// A way in. It calls use cases only, and shapes its own response body.
-export function ordersRoutes(orders: OrderUseCases) {
-  return {
-    async getOrder(id: string): Promise<Reply> {
-      const order = await orders.get(id);
-      if (!order) return { status: 404, body: { error: "no such order" } };
-      return { status: 200, body: { id: order.id, total: order.totalCents / 100 } };
-    },
-  };
+// The API's shapes stay here.
+type PlaceOrderBody = { email?: unknown; total?: unknown };
+type OrderView = { id: string; email: string; total: string; placedAt: string };
+
+const view = (order: Order): OrderView => ({
+  id: order.id,
+  email: order.email,
+  total: (order.totalCents / 100).toFixed(2),
+  placedAt: order.placedAt.toISOString(),
+});
+
+export class OrdersRoutes {
+  constructor(
+    private readonly placeOrder: PlaceOrder,
+    private readonly getOrder: GetOrder,
+  ) {}
+
+  async place(body: PlaceOrderBody): Promise<Reply> {
+    if (typeof body.email !== "string" || typeof body.total !== "string" || !/^\d+(\.\d{1,2})?$/.test(body.total)) {
+      return { status: 400, body: { error: "email and total (like 12.50) are required" } };
+    }
+    const result = await this.placeOrder.execute({ email: body.email, totalCents: Math.round(Number(body.total) * 100) });
+    return result.kind === "placed"
+      ? { status: 201, body: view(result.order) }
+      : { status: 422, body: { error: result.reason } };
+  }
+
+  async get(id: string): Promise<Reply> {
+    const order = await this.getOrder.execute(id);
+    return order ? { status: 200, body: view(order) } : { status: 404, body: { error: "no such order" } };
+  }
 }
 ```
 
 ## The composition root
 
-The only file that builds `data/` and hands it to the use cases.
+The only file that builds `data/` and hands it to each use case's
+constructor.
 
 ```ts
 // main.ts
 import { Pool } from "pg";
+import { MailReceipts } from "./orders/data/mail-receipts";
 import { SqlOrderStore } from "./orders/data/sql-order-store";
-import { orderUseCases } from "./orders/usecases/orders";
-import { ordersRoutes } from "./orders/presentation/orders-routes";
+import { OrdersRoutes } from "./orders/presentation/orders-routes";
+import { GetOrder } from "./orders/usecases/get-order";
+import { PlaceOrder } from "./orders/usecases/place-order";
 
 // The composition root: the one place that knows every layer.
-const orders = orderUseCases(new SqlOrderStore(new Pool()));
-export const routes = ordersRoutes(orders);
+const mailUrl = process.env.MAIL_URL;
+if (!mailUrl) throw new Error("MAIL_URL is not set");
+
+const orders = new SqlOrderStore(new Pool());
+const receipts = new MailReceipts(mailUrl);
+
+export const routes = new OrdersRoutes(new PlaceOrder(orders, receipts), new GetOrder(orders));
 ```
 
 ## The guard
@@ -183,9 +338,65 @@ module.exports = {
 };
 ```
 
+## The conventions check
+
+dependency-cruiser checks imports, not shapes, so this test sits beside it
+and runs with the package's other tests. It fails when a file in `usecases/`
+is not one exported class named for the file, when that class's one public
+method is not `execute`, or when the package's own code imports a function
+by name instead of calling it through a qualified name.
+
+```ts
+// conventions.test.ts
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as fs from "node:fs";
+
+/** The package's own TypeScript files, tests included. */
+const sources = () =>
+  fs.readdirSync(".", { recursive: true, encoding: "utf8" })
+    .filter((path) => path.endsWith(".ts") && !path.includes("node_modules"));
+
+// place-order.ts → PlaceOrder
+const className = (file: string) =>
+  file.replace(/\.ts$/, "").replace(/(^|-)(\w)/g, (_, _dash, letter: string) => letter.toUpperCase());
+
+test("each file in usecases/ is one use case: a class named for the file, whose one public method is execute()", () => {
+  const wrong: string[] = [];
+  for (const path of sources().filter((p) => /(^|\/)usecases\/[^/]+\.ts$/.test(p) && !p.endsWith(".test.ts"))) {
+    const text = fs.readFileSync(path, "utf8");
+    const name = className(path.split("/").pop()!);
+    const classes = [...text.matchAll(/^export class (\w+)/gm)].map((match) => match[1]);
+    // Members sit two spaces in; a private or protected one starts with its modifier.
+    const methods = [...text.matchAll(/^ {2}(?:async )?(\w+)\(/gm)]
+      .map((match) => match[1])
+      .filter((method) => method !== "constructor");
+    if (classes.length !== 1 || classes[0] !== name || methods.join() !== "execute") {
+      wrong.push(`${path}: expected one exported class ${name} whose one public method is execute()`);
+    }
+  }
+  assert.deepEqual(wrong, []);
+});
+
+test("the package's own functions are called through a qualified name, never imported by name", () => {
+  const wrong: string[] = [];
+  for (const path of sources()) {
+    const text = fs.readFileSync(path, "utf8");
+    for (const [, names] of text.matchAll(/^import\s+\{([^}]*)\}\s+from\s+"\.{1,2}\//gm)) {
+      for (const name of names.split(",").map((s) => s.trim()).filter((s) => s && !s.startsWith("type "))) {
+        if (!/^[A-Z]/.test(name.split(/\s+as\s+/).pop()!)) wrong.push(`${path}: imports ${name} by name`);
+      }
+    }
+  }
+  assert.deepEqual(wrong, []);
+});
+```
+
 ## A guard for another toolchain
 
 Where the per-language table names no tool, write the guard as a test that
 reads each file's imports, or the scripts and paths it calls, and rejects
-the same pairs. It is complete when one planted import per rule fails it and the real code
-passes.
+the same pairs. The conventions check is such a test in every language: it
+reads each `usecases/` file's name, its class and its public methods, and
+each file's imports of the package's own code. Each is complete when one
+planted break per rule fails it and the real code passes.
