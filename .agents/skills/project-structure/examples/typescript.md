@@ -235,9 +235,10 @@ export class MailReceipts implements Receipts {
 ## presentation/
 
 A way in: a route, a page, a CLI command or a job. It calls each use case
-through a field named for its class and shapes its own response, so a request
-body is never a use case's input and an `Order` is never the response. The
-routes are a class too: as a function, `main.ts` would import it by name.
+through a field named for the use case (`placeOrder`) and shapes its own
+response, so a request body is never a use case's input and an `Order` is
+never the response. The routes are a class too: as a function, `main.ts` would
+import it by name.
 
 ```ts
 // orders/presentation/orders-routes.ts
@@ -346,9 +347,9 @@ module.exports = {
 
 dependency-cruiser checks imports, not shapes, so this test sits beside it
 and runs with the package's other tests. It fails when a file in `usecases/`
-is not one exported class named for the file plus `UseCase`, when that class's one public
-method is not `execute`, or when the package's own code imports a function
-by name instead of calling it through a qualified name.
+is not one exported class named for the file plus `UseCase`, when that
+class's one public method is not `execute`, or when the package's own code
+imports a function by name instead of calling it through a qualified name.
 
 ```ts
 // conventions.test.ts

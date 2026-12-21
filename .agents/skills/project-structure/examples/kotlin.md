@@ -19,20 +19,20 @@ orders-app/
   settings.gradle.kts
   build.gradle.kts
   src/main/kotlin/com/example/ordersapp/
-    OrdersApp.kt                            composition root
+    OrdersApp.kt                              composition root
     orders/
-      domain/Order.kt                       entity and its rule
-      domain/OrderStore.kt                  repository interface
-      domain/Receipts.kt                    interface for sending receipts
-      usecases/PlaceOrderUseCase.kt                PlaceOrderUseCase: steps around a rule
-      usecases/GetOrderUseCase.kt                  GetOrderUseCase: a pass-through
-      data/SqlOrderStore.kt                 implements OrderStore
-      data/MailReceipts.kt                  implements Receipts
-      presentation/OrdersRoutes.kt          a way in
+      domain/Order.kt                         entity and its rule
+      domain/OrderStore.kt                    repository interface
+      domain/Receipts.kt                      interface for sending receipts
+      usecases/PlaceOrderUseCase.kt           PlaceOrderUseCase: steps around a rule
+      usecases/GetOrderUseCase.kt             GetOrderUseCase: a pass-through
+      data/SqlOrderStore.kt                   implements OrderStore
+      data/MailReceipts.kt                    implements Receipts
+      presentation/OrdersRoutes.kt            a way in
   src/test/kotlin/com/example/ordersapp/
-    orders/usecases/PlaceOrderUseCaseTest.kt       PlaceOrderUseCase's test, over fakes
-    LayerTest.kt                            the layer guard
-    ConventionsTest.kt                      the use-case shape and qualified-call check
+    orders/usecases/PlaceOrderUseCaseTest.kt  PlaceOrderUseCase's test, over fakes
+    LayerTest.kt                              the layer guard
+    ConventionsTest.kt                        the use-case shape and qualified-call check
 ```
 
 ```kotlin
@@ -122,7 +122,7 @@ fun interface Receipts {
 
 ## usecases/
 
-A use case is a class that takes its interfaces in its constructor, with
+A use case is a class named for it plus `UseCase` that takes its interfaces in its constructor, with
 one public method, `execute`. Its input is a data class beside it, and its
 result a sealed interface, so the caller must handle a refusal.
 

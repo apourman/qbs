@@ -522,10 +522,11 @@ every path a module names from `crate::`, its `use` braces expanded, and
 checks it against the layer table and the two rules between features. A path
 that leaves its layer starts at `crate::`, so the guard rejects
 `super::super`. `domain/` names no crate from `Cargo.toml`. The conventions
-check fails when a file in `usecases/` is not one struct named for the file plus `UseCase`
-whose one public method is `execute` (beside `new`), or when a `use` of the
-crate's own code ends in a lowercase name or `*`, braces included: a rule is
-called through its type. `cargo test` runs it with the crate's other tests.
+check fails when a file in `usecases/` is not one struct named for the file
+plus `UseCase` whose one public method is `execute` (beside `new`), or when
+a `use` of the crate's own code ends in a lowercase name or `*`, braces
+included: a rule is called through its type. `cargo test` runs it with the
+crate's other tests.
 
 ```rust
 // tests/structure.rs
