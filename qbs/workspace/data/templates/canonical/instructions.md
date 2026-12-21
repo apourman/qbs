@@ -92,25 +92,26 @@ default:
   uses a feature. Only the composition root wires implementations to
   interfaces. Spell the names in the language's idiom.
 - **One use case, one class.** Each file in `usecases/` holds one use case,
-  named for what the user does, a verb and a noun (`place-order.ts` holds
-  `PlaceOrder`); a pass-through is one too (`GetOrder`). It is a class (a
-  struct in Go and Rust) that gets every interface it uses in its
-  constructor from the composition root, never per call or from a global
-  or module-level variable. Its one public method is `execute`
-  (`ExecuteAsync` in C#, `Execute` in Go), which takes one value, or an
-  input type declared in the same file, and returns its result. Outcomes
-  the caller must handle are part of the result type, and only failures
-  nobody expects throw. No presenter or output port: the way in shapes the
-  response. Rules live in `domain/`; the use case is the order of steps.
-  Each use case with a rule has a test over fakes of its interfaces.
+  named for what the user does, a verb and a noun, and its class ends in
+  `UseCase` (`place-order.ts` holds `PlaceOrderUseCase`); a pass-through is
+  one too (`GetOrderUseCase`). It is a class (a struct in Go and Rust) that
+  gets every interface it uses in its constructor from the composition root,
+  never per call or from a global or module-level variable. Its one public
+  method is `execute` (`ExecuteAsync` in C#, `Execute` in Go), which takes
+  one value, or an input type declared in the same file, and returns its
+  result. Outcomes the caller must handle are part of the result type, and
+  only failures nobody expects throw. No presenter or output port: the way
+  in shapes the response. Rules live in `domain/`; the use case is the order
+  of steps. Each use case with a rule has a test over fakes of its
+  interfaces.
 - **Qualified calls.** Code calls into its package's own code through a
-  qualified name: a use case through its variable or field, named for its
-  class (`this.placeOrder.execute(input)`), and a rule through its entity
-  (`Order.refusal(total)`). Only types and classes are imported by name,
-  never a function: no static imports, destructured functions,
-  `use module::function`, or `using static`. Calls within one file stay
-  bare; the standard library and third-party packages follow their own
-  docs.
+  qualified name: a use case through a variable or field named for the use
+  case, without the suffix (`this.placeOrder.execute(input)`), and a rule
+  through its entity (`Order.refusal(total)`). Only types and classes are
+  imported by name, never a function: no static imports, destructured
+  functions, `use module::function`, or `using static`. Calls within one
+  file stay bare; the standard library and third-party packages follow their
+  own docs.
 
 Put new code in its feature and layer, new features in the feature root, and
 new packages at the root. A file that cannot sit in a layer, such as a
