@@ -525,11 +525,11 @@ deps:
 
 ## The conventions check
 
-It fails when a file in `usecases/` is not one struct named for the file plus `UseCase`
-whose one exported method is `Execute` (its `New` function, input and result
-types are fine), or when any file dot-imports a package. Go qualifies every
-other call by its package. Run it with the module's other tests:
-`go test ./...`.
+It fails when a file in `usecases/` is not one struct named for the file
+plus `UseCase` whose one exported method is `Execute` (its `New` function,
+input and result types are fine), or when any file dot-imports a package. Go
+qualifies every other call by its package. Run it with the module's other
+tests: `go test ./...`.
 
 ```go
 // conventions_test.go

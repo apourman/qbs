@@ -12,20 +12,20 @@ orders-app/
   settings.gradle.kts
   build.gradle.kts
   src/main/java/com/example/ordersapp/
-    OrdersApp.java                          composition root
+    OrdersApp.java                              composition root
     orders/
-      domain/Order.java                     entity and its rule
-      domain/OrderStore.java                repository interface
-      domain/Receipts.java                  interface for sending receipts
-      usecases/PlaceOrderUseCase.java              PlaceOrderUseCase: steps around a rule
-      usecases/GetOrderUseCase.java                GetOrderUseCase: a pass-through
-      data/SqlOrderStore.java               implements OrderStore
-      data/MailReceipts.java                implements Receipts
-      presentation/OrdersRoutes.java        a way in
+      domain/Order.java                         entity and its rule
+      domain/OrderStore.java                    repository interface
+      domain/Receipts.java                      interface for sending receipts
+      usecases/PlaceOrderUseCase.java           PlaceOrderUseCase: steps around a rule
+      usecases/GetOrderUseCase.java             GetOrderUseCase: a pass-through
+      data/SqlOrderStore.java                   implements OrderStore
+      data/MailReceipts.java                    implements Receipts
+      presentation/OrdersRoutes.java            a way in
   src/test/java/com/example/ordersapp/
-    orders/usecases/PlaceOrderUseCaseTest.java     PlaceOrderUseCase's test, over fakes
-    LayerTest.java                          the layer guard
-    ConventionsTest.java                    the use-case shape and qualified-call check
+    orders/usecases/PlaceOrderUseCaseTest.java  PlaceOrderUseCase's test, over fakes
+    LayerTest.java                              the layer guard
+    ConventionsTest.java                        the use-case shape and qualified-call check
 ```
 
 ```kotlin

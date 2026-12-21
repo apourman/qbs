@@ -11,21 +11,21 @@ these files, roles and names; this one spells them in C#.
 ```text
 orders-app/
   OrdersApp.csproj
-  Program.cs                              composition root
+  Program.cs                                   composition root
   Orders/
-    Domain/Order.cs                       entity and its rule
-    Domain/IOrderStore.cs                 repository interface
-    Domain/IReceipts.cs                   interface for sending receipts
-    UseCases/PlaceOrderUseCase.cs                PlaceOrderUseCase: steps around a rule
-    UseCases/GetOrderUseCase.cs                  GetOrderUseCase: a pass-through
-    Data/SqlOrderStore.cs                 implements IOrderStore
-    Data/MailReceipts.cs                  implements IReceipts
-    Presentation/OrdersRoutes.cs          a way in
+    Domain/Order.cs                            entity and its rule
+    Domain/IOrderStore.cs                      repository interface
+    Domain/IReceipts.cs                        interface for sending receipts
+    UseCases/PlaceOrderUseCase.cs              PlaceOrderUseCase: steps around a rule
+    UseCases/GetOrderUseCase.cs                GetOrderUseCase: a pass-through
+    Data/SqlOrderStore.cs                      implements IOrderStore
+    Data/MailReceipts.cs                       implements IReceipts
+    Presentation/OrdersRoutes.cs               a way in
   Tests/
     OrdersApp.Tests.csproj
-    Orders/UseCases/PlaceOrderUseCaseTests.cs    PlaceOrderUseCase's test, over fakes
-    LayerTests.cs                         the layer guard
-    ConventionsTests.cs                   the use-case shape and qualified-call check
+    Orders/UseCases/PlaceOrderUseCaseTests.cs  PlaceOrderUseCase's test, over fakes
+    LayerTests.cs                              the layer guard
+    ConventionsTests.cs                        the use-case shape and qualified-call check
 ```
 
 ```xml

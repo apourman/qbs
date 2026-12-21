@@ -444,11 +444,12 @@ forbidden_modules = orders_app.*
 
 ## The conventions check
 
-It fails when a file in `usecases/` is not one class named for the file plus `UseCase`
-(dataclasses beside it, such as its input, are fine), when that class's one
-public method is not `execute`, when the package's own code imports a
-function, a module or `*` by name, or when `domain/` imports anything but
-the standard library and itself. Run it with the package's other tests.
+It fails when a file in `usecases/` is not one class named for the file plus
+`UseCase` (dataclasses beside it, such as its input, are fine), when that
+class's one public method is not `execute`, when the package's own code
+imports a function, a module or `*` by name, or when `domain/` imports
+anything but the standard library and itself. Run it with the package's
+other tests.
 
 ```python
 # test_conventions.py
