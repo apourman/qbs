@@ -21,19 +21,20 @@ both.
 ## Per-language reference
 
 Names follow each language's idiom (C# spells them `Domain/`, `UseCases/`);
-the features and layers are the same everywhere.
+the features and layers are the same everywhere. Each toolchain links its
+worked example, and [the examples index](examples/README.md) lists them all.
 
 | Toolchain | Feature root | Composition root | Guard |
 | --- | --- | --- | --- |
-| TypeScript, Node | the package directory | `main.ts` | dependency-cruiser |
-| TypeScript, Angular | the package directory, set as `sourceRoot` in `angular.json` | `main.ts`, `app.config.ts` | dependency-cruiser |
-| Go | the package directory, next to `go.mod` | `cmd/<name>/main.go` | `go-arch-lint`, or `depguard` in golangci-lint |
-| Python | the import package, `<package>/<import_name>/` | `__main__.py` | import-linter `layers` and `forbidden` contracts |
-| Kotlin, Java | `src/main/<kotlin or java>/<namespace>/` | the application class | Konsist or ArchUnit |
-| Android | `app/src/main/kotlin/<namespace>/`; a large app may give each feature its own `:feature:<name>` module | the `Application` class in `:app` | Konsist, plus Gradle module dependencies |
-| C#, .NET | the project directory | `Program.cs` | NetArchTest |
-| Rust | `src/`, where each layer's module file is `<layer>/mod.rs` (`orders/domain/mod.rs`, not the 2018 style's `orders/domain.rs`), so the layer stays one directory, and an `allow` line covers each feature's own `mod.rs` (`allow app/src/*/mod.rs feature modules`) | `main.rs` or `lib.rs` | a test that checks each module's `use crate::` paths |
-| Any other (shell, PowerShell, …) | the package directory | where the toolchain expects its entry point | a test that checks each file's imports or calls, written as [EXAMPLE.md](EXAMPLE.md) describes |
+| [TypeScript, Node](examples/typescript.md) | the package directory | `main.ts` | dependency-cruiser |
+| [TypeScript, Angular](examples/typescript.md) | the package directory, set as `sourceRoot` in `angular.json` | `main.ts`, `app.config.ts` | dependency-cruiser |
+| [Go](examples/go.md) | the package directory, next to `go.mod` | `cmd/<name>/main.go` | `go-arch-lint`, or `depguard` in golangci-lint |
+| [Python](examples/python.md) | the import package, `<package>/<import_name>/` | `__main__.py` | import-linter `forbidden` contracts |
+| [Kotlin](examples/kotlin.md), [Java](examples/java.md) | `src/main/<kotlin or java>/<namespace>/` | the application class | Konsist or ArchUnit |
+| [Android](examples/kotlin.md) | `app/src/main/kotlin/<namespace>/`; a large app may give each feature its own `:feature:<name>` module | the `Application` class in `:app` | Konsist, plus Gradle module dependencies |
+| [C#, .NET](examples/csharp.md) | the project directory | `Program.cs` | NetArchTest |
+| [Rust](examples/rust.md) | `src/`, where each layer's module file is `<layer>/mod.rs` (`orders/domain/mod.rs`, not the 2018 style's `orders/domain.rs`), so the layer stays one directory, and an `allow` line covers each feature's own `mod.rs` (`allow app/src/*/mod.rs feature modules`) | `main.rs` or `lib.rs` | a test that checks each module's `use crate::` paths |
+| Any other (shell, PowerShell, …) | the package directory | where the toolchain expects its entry point | a test that checks each file's imports or calls, written as [the examples index](examples/README.md#another-language) describes |
 
 **Guarding a package.** Every guard enforces the same rule set. Inside a
 feature, each layer imports its own layer and only these:
@@ -53,9 +54,9 @@ presentation → data is the one most often left out. Where features or
 layers are separate modules, projects, or crates, the build is the guard:
 keep their declared dependencies within those rules. Where they are
 folders, add the linter in the Guard column and run it in the repository's
-test or CI command. [EXAMPLE.md](EXAMPLE.md) shows one feature, its guard,
-and its conventions check end to end in TypeScript: give every package that
-shape, in its own language's idiom.
+test or CI command. [The examples](examples/README.md) show one feature,
+its guard, and its conventions check end to end in each main language: give
+every package that shape, in its own language's idiom.
 
 **Use cases.** Each file in `usecases/` holds one use case, named for what
 the user does, a verb and a noun: a class (a struct in Go and Rust) that
@@ -125,7 +126,7 @@ skipped.
    directory per feature with its four layer directories, never one file
    per layer. Add `shared/` only once two features need the same code, and
    reserved directories only once something goes in them. Guard the package
-   and give it its conventions check.
+   and give it its conventions check, as its language's example shows.
 4. **Record.** Write the ADR: the packages, their languages and feature
    roots, and each deviation from the standard with its reason. In its
    `structure` block, give each package a `package` line (with its feature
