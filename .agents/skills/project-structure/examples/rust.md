@@ -177,7 +177,7 @@ mod tests {
     use std::error::Error;
     use std::rc::Rc;
 
-    use super::{PlaceOrderUseCase, PlaceOrderInput, PlaceOrderResult};
+    use super::{PlaceOrderInput, PlaceOrderResult, PlaceOrderUseCase};
     use crate::orders::domain::order::{Order, Refusal};
     use crate::orders::domain::order_store::OrderStore;
     use crate::orders::domain::receipts::Receipts;
@@ -358,7 +358,7 @@ use tiny_http::{Header, Method, Request, Response};
 
 use crate::orders::domain::order::{Order, Refusal};
 use crate::orders::usecases::get_order::GetOrderUseCase;
-use crate::orders::usecases::place_order::{PlaceOrderUseCase, PlaceOrderInput, PlaceOrderResult};
+use crate::orders::usecases::place_order::{PlaceOrderInput, PlaceOrderResult, PlaceOrderUseCase};
 
 pub struct Reply {
     pub status: u16,
@@ -391,7 +391,11 @@ fn cents(total: &str) -> Option<i64> {
         return None;
     }
     let cents = format!("{fraction:0<2}").parse::<i64>().ok()?;
-    whole.parse::<i64>().ok()?.checked_mul(100)?.checked_add(cents)
+    whole
+        .parse::<i64>()
+        .ok()?
+        .checked_mul(100)?
+        .checked_add(cents)
 }
 
 pub struct OrdersRoutes {

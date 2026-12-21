@@ -162,7 +162,7 @@ The test sits beside its use case, and pytest finds it there.
 ```python
 # orders_app/orders/usecases/test_place_order.py
 from orders_app.orders.domain.order import Order, Refusal
-from orders_app.orders.usecases.place_order import PlaceOrderUseCase, PlaceOrderInput
+from orders_app.orders.usecases.place_order import PlaceOrderInput, PlaceOrderUseCase
 
 
 class FakeOrderStore:
@@ -293,7 +293,7 @@ from typing import Any, Callable, Iterable
 
 from orders_app.orders.domain.order import Order, Refusal
 from orders_app.orders.usecases.get_order import GetOrderUseCase
-from orders_app.orders.usecases.place_order import PlaceOrderUseCase, PlaceOrderInput
+from orders_app.orders.usecases.place_order import PlaceOrderInput, PlaceOrderUseCase
 
 _TOTAL = re.compile(r"\d+(\.\d{1,2})?")
 
