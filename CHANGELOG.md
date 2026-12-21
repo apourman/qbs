@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.58.0](https://github.com/apourman/qbs/compare/v0.57.0...v0.58.0) (2026-12-21)
+
+
+### Features
+
+* **project-structure:** name every use-case class with a UseCase suffix ([#227](https://github.com/apourman/qbs/issues/227)) ([636d85c](https://github.com/apourman/qbs/commit/636d85cde79ade9f06c6754f1f3bbd6315daec80))
+
+
+### Bug Fixes
+
+* **project-structure:** refuse a Rust example total whose cents overflow ([#229](https://github.com/apourman/qbs/issues/229)) ([87a0c77](https://github.com/apourman/qbs/commit/87a0c77cad12e327fede09b29587d0a1861fe967))
+
+
+### Documentation
+
+* **project-structure:** finish the UseCase suffix rule from its review ([#228](https://github.com/apourman/qbs/issues/228)) ([3b3d4be](https://github.com/apourman/qbs/commit/3b3d4be9f3965cede9996eefa9c6e072c427df4b))
+
 ## [0.57.0](https://github.com/apourman/qbs/compare/v0.56.0...v0.57.0) (2026-12-21)
 
 
