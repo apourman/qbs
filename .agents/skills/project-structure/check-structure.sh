@@ -5,6 +5,11 @@
 #   so a new package cannot land as a plain directory;
 # - a file outside a feature's layer in a declared package, or at the
 #   repository root, that no `allow` line names.
+# It warns, without failing, when a file in a feature's domain/, usecases/ or
+# data/ names another feature's layer, when a presentation/ file names another
+# feature's data/ or presentation/, or when shared/ names a feature. It reads
+# code, not prose or data files, and the `integration` directory the block
+# names is exempt.
 # Hidden and Git-ignored paths are skipped, and inherited packages keep their
 # own layout.
 set -eu
@@ -64,10 +69,11 @@ printf '%s\n' "$files" | BLOCK=$block ADR=$adr awk '
       if (f[1] == "package" && k >= 2 && k <= 3) root[dir(f[2])] = dir(k == 3 ? f[3] : f[2])
       else if (f[1] == "inherited" && k >= 3) root[dir(f[2])] = ""
       else if (f[1] == "allow" && k >= 3) allow[++na] = glob(f[2])
+      else if (f[1] == "integration" && k >= 3) integration[dir(f[2])] = 1
       else bad = bad line[i] "\n"
     }
     if (bad != "") {
-      printf "check-structure: bad lines in the structure block of %s; each is `package <dir>/ [<feature-root>/]`, `inherited <dir>/ <reason>` or `allow <pattern> <reason>`:\n%s", ENVIRON["ADR"], bad
+      printf "check-structure: bad lines in the structure block of %s; each is `package <dir>/ [<feature-root>/]`, `inherited <dir>/ <reason>`, `integration <dir>/ <reason>` or `allow <pattern> <reason>`:\n%s", ENVIRON["ADR"], bad
       exit 1
     }
     layer["domain"] = layer["usecases"] = layer["data"] = layer["presentation"] = 1
@@ -87,12 +93,42 @@ printf '%s\n' "$files" | BLOCK=$block ADR=$adr awk '
     if (root[pkg] == "") next
     if (index($0, root[pkg]) != 1) { misplaced = misplaced $0 "\n"; next }
     k = split(substr($0, length(root[pkg]) + 1), part, "/")
-    name = tolower(part[2])
-    gsub(/[-_]/, "", name)
-    if (k < 3 || !(name in layer)) misplaced = misplaced $0 "\n"
+    name = key(part[2])
+    if (k < 3 || !(name in layer)) { misplaced = misplaced $0 "\n"; next }
+    # Remember the file for the cross-feature scan, and its package'\''s feature.
+    feature[root[pkg], key(part[1])] = 1
+    # ponytail: prose, data and images name paths without importing them; skip them by extension.
+    if (!(root[pkg] part[1] "/" in integration) && tolower($0) !~ /[.](md|markdown|txt|rst|adoc|html?|css|svg|png|jpe?g|gif|webp|ico|json|ya?ml|toml|lock|csv|sql)$/) {
+      nl++; layered[nl] = $0; froot[nl] = root[pkg]; ffeature[nl] = key(part[1]); flayer[nl] = name
+    }
+  }
+  # key spells a feature or layer name the way every language can: lowercase,
+  # without - or _ (order-history, order_history, OrderHistory).
+  function key(s) { s = tolower(s); gsub(/[-_]/, "", s); return s }
+  # crossings lists the other features file i names, with the layer named.
+  function crossings(i,   line, ref, n, seg, to, tl, out, seen) {
+    while ((getline line < layered[i]) > 0) {
+      line = key(line)
+      # A feature, then its layer after a path separator, a brace (Rust) or
+      # an import (Python), as in crate::billing::{domain or billing import usecases.
+      while (match(line, /[a-z0-9]+([\/.:\\]+[{ ]*|[ ]import[ ])(domain|usecases|data|presentation)([^a-z0-9]|$)/)) {
+        ref = substr(line, RSTART, RLENGTH)
+        line = substr(line, RSTART + RLENGTH)
+        n = split(ref, seg, /[^a-z0-9]+/)
+        to = seg[1]; tl = seg[n] == "" ? seg[n - 1] : seg[n]
+        if (to == ffeature[i] || !((froot[i], to) in feature) || seen[to "/" tl]++) continue
+        if (ffeature[i] == "shared") { if (to != "shared") out = out " " to "/" tl }
+        else if (to == "shared") continue
+        else if (flayer[i] != "presentation" || tl == "data" || tl == "presentation") out = out " " to "/" tl
+      }
+    }
+    close(layered[i])
+    return out
   }
   END {
     if (bad != "") exit 1
+    for (i = 1; i <= nl; i++) if ((c = crossings(i)) != "") crossed = crossed layered[i] " ->" c "\n"
+    if (crossed != "") printf "check-structure: warning: files that reach another feature; only presentation/ may, and only its usecases/ and domain/, and shared/ uses no feature. Move the sequence to the integration layer the structure block names, or record each as an exception (project-structure Adopt step 4), in %s:\n%s", ENVIRON["ADR"], crossed
     if (unbuilt != "") printf "check-structure: build files outside every declared package; declare the directory with `package <dir>/` or `inherited <dir>/ <reason>`, or add `allow <pattern> <reason>`, in the structure block of %s:\n%s", ENVIRON["ADR"], unbuilt
     if (misplaced != "") printf "check-structure: files outside every feature layer; move each into <feature>/<layer>/, or add `allow <pattern> <reason>` for it to the structure block in %s:\n%s", ENVIRON["ADR"], misplaced
     if (unbuilt != "" || misplaced != "") exit 1

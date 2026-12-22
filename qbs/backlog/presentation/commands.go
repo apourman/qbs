@@ -13,15 +13,20 @@ import (
 
 	backlog "github.com/apourman/qbs/qbs/backlog/domain"
 	app "github.com/apourman/qbs/qbs/backlog/usecases"
-	workspace "github.com/apourman/qbs/qbs/workspace/usecases"
 )
 
 const defaultPort = 4317
 
+// Workspace is the workspace feature's use case this command calls, wired by
+// the composition root, so the backlog feature never imports it.
+type Workspace interface {
+	Backlog(dir string) (root, items string, err error)
+}
+
 // Commands runs qbs backlog against the backlog a worktree's checkouts share.
 type Commands struct {
 	// Workspace finds the primary checkout's backlog from a worktree.
-	Workspace workspace.Service
+	Workspace Workspace
 	// Store opens the backlog items kept in dir.
 	Store func(dir string) backlog.Store
 }

@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.60.0](https://github.com/apourman/qbs/compare/v0.59.0...v0.60.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **project-structure:** guards built from the project-structure examples now reject a domain, use case or data file that imports another feature, and the conventions checks require an interface beside every use case.
+
+### Features
+
+* **project-structure:** features never reach each other, and every use case has an interface ([#240](https://github.com/apourman/qbs/issues/240)) ([6dcf41f](https://github.com/apourman/qbs/commit/6dcf41f45aefa818ac258a3a95bdf4a9bfb42b0d))
+
 ## [0.59.0](https://github.com/apourman/qbs/compare/v0.58.0...v0.59.0) (2026-12-22)
 
 

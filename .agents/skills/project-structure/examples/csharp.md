@@ -106,7 +106,9 @@ public interface IReceipts
 A use case is a sealed class whose primary constructor takes its interfaces,
 with one public method, `ExecuteAsync`. The input and result are records
 beside it; the result is a closed set of records, so the caller must handle
-a refusal.
+a refusal. Its interface sits beside it too, `I` plus the class's name
+(`IPlaceOrderUseCase`); every caller holds the interface, and only the
+composition root names the class.
 
 ```csharp
 // Orders/UseCases/PlaceOrderUseCase.cs
@@ -122,8 +124,13 @@ public abstract record PlaceOrderResult
     public sealed record Refused(Refusal Reason) : PlaceOrderResult;
 }
 
+public interface IPlaceOrderUseCase
+{
+    Task<PlaceOrderResult> ExecuteAsync(PlaceOrderInput input);
+}
+
 /// <summary>A customer places an order: checked against the order's rule, kept, and a receipt sent.</summary>
-public sealed class PlaceOrderUseCase(IOrderStore orders, IReceipts receipts)
+public sealed class PlaceOrderUseCase(IOrderStore orders, IReceipts receipts) : IPlaceOrderUseCase
 {
     public async Task<PlaceOrderResult> ExecuteAsync(PlaceOrderInput input)
     {
@@ -143,8 +150,13 @@ using OrdersApp.Orders.Domain;
 
 namespace OrdersApp.Orders.UseCases;
 
+public interface IGetOrderUseCase
+{
+    Task<Order?> ExecuteAsync(string id);
+}
+
 /// <summary>Someone looks up an order. A pass-through, and it stays: presentation never reaches Data/.</summary>
-public sealed class GetOrderUseCase(IOrderStore orders)
+public sealed class GetOrderUseCase(IOrderStore orders) : IGetOrderUseCase
 {
     public Task<Order?> ExecuteAsync(string id) => orders.GetAsync(id);
 }
@@ -259,7 +271,7 @@ using OrdersApp.Orders.UseCases;
 
 namespace OrdersApp.Orders.Presentation;
 
-public sealed partial class OrdersRoutes(PlaceOrderUseCase placeOrder, GetOrderUseCase getOrder)
+public sealed partial class OrdersRoutes(IPlaceOrderUseCase placeOrder, IGetOrderUseCase getOrder)
 {
     // The API's shapes stay here.
     public sealed record PlaceOrderBody(string? Email, string? Total);
@@ -391,10 +403,11 @@ public class LayerTests
     static bool Allowed(string feature, string layer, string toFeature, string toLayer) =>
         MayImport[layer].Contains(toLayer)
         && (toFeature == feature
-            || feature != "Shared" && (toFeature == "Shared" || toLayer is "UseCases" or "Domain"));
+            || feature != "Shared"
+                && (toFeature == "Shared" || layer == "Presentation" && toLayer is "UseCases" or "Domain"));
 
     [Fact]
-    public void LayersImportInwardAndFeaturesMeetAtUseCasesAndDomain()
+    public void LayersImportInwardAndFeaturesMeetOnlyInPresentation()
     {
         var broken = new List<string>();
         foreach (var feature in Features)
@@ -430,9 +443,9 @@ public class LayerTests
 
 NetArchTest checks dependencies, not shapes, so this test sits beside it. It
 fails when a file in `UseCases/` is not one class named for the file, ending
-in `UseCase`, whose
-one public method is `ExecuteAsync` (records beside it, its input and
-result, are fine), or when a file brings in the app's own code with
+in `UseCase` and implementing the one interface beside it, `I` plus its
+name, whose one public method is `ExecuteAsync` (records beside it, its
+input and result, are fine), or when a file brings in the app's own code with
 `using static`.
 
 ```csharp
@@ -467,8 +480,11 @@ public partial class ConventionsTests
                 .Where(line => line.StartsWith("public ") && line.Contains('(') && !TypeDeclaration().IsMatch(line))
                 .Select(line => MethodName().Match(line[..line.IndexOf('(')]).Groups[1].Value)
                 .ToArray();
-            if (classes is not [var only] || only != name || !name.EndsWith("UseCase") || methods is not ["ExecuteAsync"])
-                wrong.Add($"{path}: expected one class {name}, ending in UseCase, whose one public method is ExecuteAsync");
+            var interfaces = InterfaceDeclaration().Matches(code).Select(match => match.Groups[1].Value).ToArray();
+            var implements = Regex.IsMatch(code, $@"\bclass\s+{name}\b[^{{]*:\s*I{name}\b");
+            if (classes is not [var only] || only != name || !name.EndsWith("UseCase") || methods is not ["ExecuteAsync"]
+                || interfaces is not [var port] || port != "I" + name || !implements)
+                wrong.Add($"{path}: expected interface I{name} and one class {name}, ending in UseCase, implementing it, whose one public method is ExecuteAsync");
         }
         Assert.Empty(wrong);
     }
@@ -485,6 +501,9 @@ public partial class ConventionsTests
     // A class that is not a record: records beside a use case are its input and result.
     [GeneratedRegex(@"(?<!record\s+)\bclass\s+(\w+)")]
     private static partial Regex ClassDeclaration();
+
+    [GeneratedRegex(@"\binterface\s+(\w+)")]
+    private static partial Regex InterfaceDeclaration();
 
     [GeneratedRegex(@"\b(class|record|struct|interface|enum|delegate)\b")]
     private static partial Regex TypeDeclaration();
