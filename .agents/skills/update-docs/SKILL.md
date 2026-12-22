@@ -7,7 +7,9 @@ description: Bring every document touched by this session's work up to date — 
 
 Make the documentation match what this session actually did. Change what
 the work made stale or left unrecorded, and trim what was already stale in
-the docs you touch; do not rewrite docs for style.
+the docs you touch; do not rewrite docs for style. Moving content out of a README
+that the README standard sends elsewhere is not a style rewrite: `update-readmes`
+does it even when the text is accurate.
 
 ## 1. Inventory the session's work
 
