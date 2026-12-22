@@ -90,9 +90,9 @@ links to a child that is already finished. For each one:
 ## 3. Check links and diagrams
 
 Every file or directory named in a table's file or directory column is linked
-(unless created at run time). Every relative link in each README you touched resolves to a file in the
-repository, and every `#anchor` matches a heading in its target. Every
-diagram's child-module nodes match rows in its README's Modules table, and
+(unless created at run time). Every relative link in each README you touched
+resolves to a file in the repository, and every `#anchor` matches a heading in
+its target. Every diagram's child-module nodes match rows in its README's Modules table, and
 every diagram block stays under the character limit above.
 
 ## 4. Report
