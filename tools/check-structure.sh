@@ -93,8 +93,7 @@ printf '%s\n' "$files" | BLOCK=$block ADR=$adr awk '
     if (root[pkg] == "") next
     if (index($0, root[pkg]) != 1) { misplaced = misplaced $0 "\n"; next }
     k = split(substr($0, length(root[pkg]) + 1), part, "/")
-    name = tolower(part[2])
-    gsub(/[-_]/, "", name)
+    name = key(part[2])
     if (k < 3 || !(name in layer)) { misplaced = misplaced $0 "\n"; next }
     # Remember the file for the cross-feature scan, and its package'\''s feature.
     feature[root[pkg], key(part[1])] = 1
@@ -107,22 +106,23 @@ printf '%s\n' "$files" | BLOCK=$block ADR=$adr awk '
   # without - or _ (order-history, order_history, OrderHistory).
   function key(s) { s = tolower(s); gsub(/[-_]/, "", s); return s }
   # crossings lists the other features file i names, with the layer named.
-  function crossings(i,   path, line, k, ref, n, seg, to, tl, out, seen) {
-    path = layered[i]
-    while ((getline line < path) > 0) {
+  function crossings(i,   line, ref, n, seg, to, tl, out, seen) {
+    while ((getline line < layered[i]) > 0) {
       line = key(line)
-      while (match(line, /[a-z0-9]+[\/.:\\]+(domain|usecases|data|presentation)([^a-z0-9]|$)/)) {
+      # A feature, then its layer after a path separator, a brace (Rust) or
+      # an import (Python), as in crate::billing::{domain or billing import usecases.
+      while (match(line, /[a-z0-9]+([\/.:\\]+[{ ]*|[ ]import[ ])(domain|usecases|data|presentation)([^a-z0-9]|$)/)) {
         ref = substr(line, RSTART, RLENGTH)
         line = substr(line, RSTART + RLENGTH)
         n = split(ref, seg, /[^a-z0-9]+/)
-        to = seg[1]; tl = seg[2]
+        to = seg[1]; tl = seg[n] == "" ? seg[n - 1] : seg[n]
         if (to == ffeature[i] || !((froot[i], to) in feature) || seen[to "/" tl]++) continue
         if (ffeature[i] == "shared") { if (to != "shared") out = out " " to "/" tl }
         else if (to == "shared") continue
         else if (flayer[i] != "presentation" || tl == "data" || tl == "presentation") out = out " " to "/" tl
       }
     }
-    close(path)
+    close(layered[i])
     return out
   }
   END {

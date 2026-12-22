@@ -159,6 +159,16 @@ func TestCheckStructureWarnsOnCrossings(t *testing.T) {
 			"app/orders/data/store.rs":          "use crate::order_history::domain::Entry;\n",
 			"app/order-history/domain/entry.rs": "x\n",
 		}, warned: []string{"app/Orders/UseCases/Place.cs -> billing/domain", "app/orders/data/store.rs -> orderhistory/domain"}},
+		{name: "Rust braces and Python from-imports", files: map[string]string{
+			"app/orders/usecases/place.rs": "use crate::billing::{domain::Money, usecases::charge::Charge};\n",
+			"app/orders/data/store.py":     "from app.billing import data\n",
+			"app/billing/domain/money.rs":  "x\n",
+			"app/billing/data/ledger.py":   "x\n",
+		}, warned: []string{"app/orders/usecases/place.rs -> billing/domain", "app/orders/data/store.py -> billing/data"}},
+		{name: "prose in code names no layer", files: map[string]string{
+			"app/orders/usecases/place.go": "// sends the billing data later\n",
+			"app/billing/data/x.go":        "x\n",
+		}},
 		{name: "shared uses a feature", files: map[string]string{
 			"app/shared/domain/money.go": "import \"example.com/m/app/orders/domain\"\n",
 			"app/orders/domain/order.go": "x\n",

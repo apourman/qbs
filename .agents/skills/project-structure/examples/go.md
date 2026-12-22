@@ -329,13 +329,17 @@ func (m *MailReceipts) Send(ctx context.Context, order domain.Order) error {
 ## presentation/
 
 The routes register on a `net/http` mux. A request body is never the use
-case's input, and a `domain.Order` is never the response.
+case's input, and a `domain.Order` is never the response. The routes hold
+each use case through an interface they declare, named for the use case
+without the suffix (`PlaceOrder`): in Go the caller declares the interface it
+calls, so only the composition root names `*usecases.PlaceOrderUseCase`.
 
 ```go
 // orders/presentation/orders_routes.go
 package presentation
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -378,12 +382,23 @@ func reply(w http.ResponseWriter, status int, body any) {
 	_ = json.NewEncoder(w).Encode(body)
 }
 
-type OrdersRoutes struct {
-	placeOrder *usecases.PlaceOrderUseCase
-	getOrder   *usecases.GetOrderUseCase
+// PlaceOrder is the use case the routes call; the composition root passes
+// usecases.PlaceOrderUseCase.
+type PlaceOrder interface {
+	Execute(ctx context.Context, in usecases.PlaceOrderInput) (usecases.PlaceOrderResult, error)
 }
 
-func NewOrdersRoutes(placeOrder *usecases.PlaceOrderUseCase, getOrder *usecases.GetOrderUseCase) *OrdersRoutes {
+// GetOrder is the pass-through the routes call.
+type GetOrder interface {
+	Execute(ctx context.Context, id string) (domain.Order, bool, error)
+}
+
+type OrdersRoutes struct {
+	placeOrder PlaceOrder
+	getOrder   GetOrder
+}
+
+func NewOrdersRoutes(placeOrder PlaceOrder, getOrder GetOrder) *OrdersRoutes {
 	return &OrdersRoutes{placeOrder: placeOrder, getOrder: getOrder}
 }
 

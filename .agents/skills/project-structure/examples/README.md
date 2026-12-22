@@ -27,14 +27,15 @@ package's language and give every package its shape.
   a use case of its own, since presentation never reaches `data/`. Each is
   one class (a struct in Go and Rust) named for what the user does plus
   `UseCase`, which takes its interfaces in its constructor and has one
-  public method, `execute` in its language's spelling. A refusal is part of the result, since the caller
+  public method, `execute` in its language's spelling, from the interface
+  beside it. A refusal is part of the result, since the caller
   must handle it; only failures nobody expects throw.
 - **`data/`**: `SqlOrderStore` and `MailReceipts`, each implementing a
   domain interface and keeping its own shapes, the database row and the mail
   body, in its file.
 - **`presentation/`**: `OrdersRoutes`, the way in, a class that calls each
-  use case through a field named for it, without the suffix
-  (`placeOrder`), and shapes its own request and
+  use case through its interface, in a field named for it, without the
+  suffix (`placeOrder`), and shapes its own request and
   response, so a request body is never a use case's input and an `Order` is
   never the response.
 - **The composition root**: the one place that builds `data/` and hands it
@@ -43,8 +44,8 @@ package's language and give every package its shape.
   [SKILL.md](../SKILL.md), plus the two rules between features, `shared/`
   included.
 - **The conventions check**: a test that fails when a file in `usecases/` is
-  not one class named for the use case plus `UseCase` whose one public
-  method is `execute`, or when the package's own code imports a function by name.
+  not one class named for the use case plus `UseCase`, implementing its
+  interface, whose one public method is `execute`, or when the package's own code imports a function by name.
 - **The structure block**: the ADR's lines for the files the toolchain puts
   outside the layers.
 

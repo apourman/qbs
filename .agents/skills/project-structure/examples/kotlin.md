@@ -124,7 +124,10 @@ fun interface Receipts {
 
 A use case is a class named for it plus `UseCase` that takes its interfaces in its constructor, with
 one public method, `execute`. Its input is a data class beside it, and its
-result a sealed interface, so the caller must handle a refusal.
+result a sealed interface, so the caller must handle a refusal. Its
+interface sits beside it too, named for the use case without the suffix
+(`PlaceOrder`); every caller holds the interface, and only the composition
+root names the class.
 
 ```kotlin
 // src/main/kotlin/com/example/ordersapp/orders/usecases/PlaceOrderUseCase.kt
@@ -145,9 +148,13 @@ sealed interface PlaceOrderResult {
     data class Refused(val reason: Refusal) : PlaceOrderResult
 }
 
+interface PlaceOrder {
+    fun execute(input: PlaceOrderInput): PlaceOrderResult
+}
+
 /** A customer places an order: checked against the order's rule, kept, and a receipt sent. */
-class PlaceOrderUseCase(private val orders: OrderStore, private val receipts: Receipts) {
-    fun execute(input: PlaceOrderInput): PlaceOrderResult {
+class PlaceOrderUseCase(private val orders: OrderStore, private val receipts: Receipts) : PlaceOrder {
+    override fun execute(input: PlaceOrderInput): PlaceOrderResult {
         Order.refusal(input.totalCents)?.let { return PlaceOrderResult.Refused(it) }
         val order = Order(UUID.randomUUID().toString(), input.email, input.totalCents, Instant.now())
         orders.save(order)
@@ -164,9 +171,13 @@ package com.example.ordersapp.orders.usecases
 import com.example.ordersapp.orders.domain.Order
 import com.example.ordersapp.orders.domain.OrderStore
 
+interface GetOrder {
+    fun execute(id: String): Order?
+}
+
 /** Someone looks up an order. A pass-through, and it stays: presentation never reaches data/. */
-class GetOrderUseCase(private val orders: OrderStore) {
-    fun execute(id: String): Order? = orders.get(id)
+class GetOrderUseCase(private val orders: OrderStore) : GetOrder {
+    override fun execute(id: String): Order? = orders.get(id)
 }
 ```
 
@@ -292,8 +303,8 @@ package com.example.ordersapp.orders.presentation
 
 import com.example.ordersapp.orders.domain.Order
 import com.example.ordersapp.orders.domain.Refusal
-import com.example.ordersapp.orders.usecases.GetOrderUseCase
-import com.example.ordersapp.orders.usecases.PlaceOrderUseCase
+import com.example.ordersapp.orders.usecases.GetOrder
+import com.example.ordersapp.orders.usecases.PlaceOrder
 import com.example.ordersapp.orders.usecases.PlaceOrderInput
 import com.example.ordersapp.orders.usecases.PlaceOrderResult
 import com.sun.net.httpserver.HttpExchange
@@ -332,7 +343,7 @@ private fun code(reason: Refusal) = when (reason) {
     Refusal.OVER_LIMIT -> "over-limit"
 }
 
-class OrdersRoutes(private val placeOrder: PlaceOrderUseCase, private val getOrder: GetOrderUseCase) : HttpHandler {
+class OrdersRoutes(private val placeOrder: PlaceOrder, private val getOrder: GetOrder) : HttpHandler {
     private fun place(body: PlaceOrderBody?): Reply {
         val email = body?.email
         val total = body?.total
@@ -464,8 +475,9 @@ class LayerTest {
 ## The conventions check
 
 It fails when a file in `usecases/` is not one class named for the file, ending
-in `UseCase` (data classes and a sealed result beside it are fine) whose one public
-function is `execute`, or when an import of the app's own code ends in a
+in `UseCase` (data classes and a sealed result beside it are fine), that
+implements the one interface beside it, named for the file without the
+suffix, and whose one public function is `execute`, or when an import of the app's own code ends in a
 lowercase name or `*`.
 
 ```kotlin
@@ -484,10 +496,14 @@ class ConventionsTest {
             .filter { it.packagee?.name?.endsWith(".usecases") == true }
             .assertTrue { file ->
                 val classes = file.classes(includeNested = false).filterNot { it.hasDataModifier }
+                val interfaces = file.interfaces(includeNested = false).filterNot { it.hasSealedModifier }
                 val methods = classes.singleOrNull()?.functions()?.filter { it.hasPublicOrDefaultModifier }?.map { it.name }
+                val port = file.name.removeSuffix("UseCase")
                 file.functions(includeNested = false).isEmpty() &&
                     classes.map { it.name } == listOf(file.name) &&
                     file.name.endsWith("UseCase") &&
+                    interfaces.map { it.name } == listOf(port) &&
+                    classes.single().hasParentWithName(port) &&
                     methods == listOf("execute")
             }
     }

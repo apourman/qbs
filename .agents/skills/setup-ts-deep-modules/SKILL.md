@@ -1,6 +1,6 @@
 ---
 name: setup-ts-deep-modules
-description: Wire dependency-cruiser into a TypeScript package so its features keep the project-structure layers, with features apart: only a feature's presentation/ reaches another feature, and only its usecases/ and domain/. User-invoked.
+description: Wire dependency-cruiser into a TypeScript package so its features keep the project-structure layers and only presentation/ reaches another feature, through its usecases/ and domain/. User-invoked.
 ---
 
 # Setup TS Deep Modules

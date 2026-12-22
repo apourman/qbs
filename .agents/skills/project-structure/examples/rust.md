@@ -118,7 +118,10 @@ pub trait Receipts {
 
 ## usecases/
 
-A use case is a struct made by `new`, with one public method, `execute`. Its
+A use case is a struct made by `new`, with one public method, `execute`,
+which implements the trait beside it, named for the use case without the
+suffix (`PlaceOrder`). Every caller holds the trait, and only the
+composition root names the struct. Its
 result is an enum, so the caller must handle a refusal; an `Err` is a
 failure nobody expects. The test sits in the use case's own file, in a
 `#[cfg(test)]` module.
@@ -144,6 +147,10 @@ pub enum PlaceOrderResult {
     Refused(Refusal),
 }
 
+pub trait PlaceOrder {
+    fn execute(&self, input: PlaceOrderInput) -> Result<PlaceOrderResult, Box<dyn Error>>;
+}
+
 /// A customer places an order: checked against the order's rule, kept, and a receipt sent.
 pub struct PlaceOrderUseCase {
     orders: Rc<dyn OrderStore>,
@@ -154,8 +161,10 @@ impl PlaceOrderUseCase {
     pub fn new(orders: Rc<dyn OrderStore>, receipts: Rc<dyn Receipts>) -> Self {
         Self { orders, receipts }
     }
+}
 
-    pub fn execute(&self, input: PlaceOrderInput) -> Result<PlaceOrderResult, Box<dyn Error>> {
+impl PlaceOrder for PlaceOrderUseCase {
+    fn execute(&self, input: PlaceOrderInput) -> Result<PlaceOrderResult, Box<dyn Error>> {
         if let Some(reason) = Order::refusal(input.total_cents) {
             return Ok(PlaceOrderResult::Refused(reason));
         }
@@ -177,7 +186,7 @@ mod tests {
     use std::error::Error;
     use std::rc::Rc;
 
-    use super::{PlaceOrderInput, PlaceOrderResult, PlaceOrderUseCase};
+    use super::{PlaceOrder, PlaceOrderInput, PlaceOrderResult, PlaceOrderUseCase};
     use crate::orders::domain::order::{Order, Refusal};
     use crate::orders::domain::order_store::OrderStore;
     use crate::orders::domain::receipts::Receipts;
@@ -240,6 +249,10 @@ use std::rc::Rc;
 use crate::orders::domain::order::Order;
 use crate::orders::domain::order_store::OrderStore;
 
+pub trait GetOrder {
+    fn execute(&self, id: &str) -> Result<Option<Order>, Box<dyn Error>>;
+}
+
 /// Someone looks up an order. A pass-through, and it stays: presentation never reaches data/.
 pub struct GetOrderUseCase {
     orders: Rc<dyn OrderStore>,
@@ -249,8 +262,10 @@ impl GetOrderUseCase {
     pub fn new(orders: Rc<dyn OrderStore>) -> Self {
         Self { orders }
     }
+}
 
-    pub fn execute(&self, id: &str) -> Result<Option<Order>, Box<dyn Error>> {
+impl GetOrder for GetOrderUseCase {
+    fn execute(&self, id: &str) -> Result<Option<Order>, Box<dyn Error>> {
         self.orders.get(id)
     }
 }
@@ -357,8 +372,8 @@ use serde_json::{Value, json};
 use tiny_http::{Header, Method, Request, Response};
 
 use crate::orders::domain::order::{Order, Refusal};
-use crate::orders::usecases::get_order::GetOrderUseCase;
-use crate::orders::usecases::place_order::{PlaceOrderInput, PlaceOrderResult, PlaceOrderUseCase};
+use crate::orders::usecases::get_order::GetOrder;
+use crate::orders::usecases::place_order::{PlaceOrder, PlaceOrderInput, PlaceOrderResult};
 
 pub struct Reply {
     pub status: u16,
@@ -399,12 +414,12 @@ fn cents(total: &str) -> Option<i64> {
 }
 
 pub struct OrdersRoutes {
-    place_order: PlaceOrderUseCase,
-    get_order: GetOrderUseCase,
+    place_order: Box<dyn PlaceOrder>,
+    get_order: Box<dyn GetOrder>,
 }
 
 impl OrdersRoutes {
-    pub fn new(place_order: PlaceOrderUseCase, get_order: GetOrderUseCase) -> Self {
+    pub fn new(place_order: Box<dyn PlaceOrder>, get_order: Box<dyn GetOrder>) -> Self {
         Self {
             place_order,
             get_order,
@@ -509,8 +524,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     )?));
     let receipts = Rc::new(MailReceipts::new(mail_url));
     let routes = OrdersRoutes::new(
-        PlaceOrderUseCase::new(orders.clone(), receipts),
-        GetOrderUseCase::new(orders),
+        Box::new(PlaceOrderUseCase::new(orders.clone(), receipts)),
+        Box::new(GetOrderUseCase::new(orders)),
     );
 
     let server = Server::http("0.0.0.0:8080").map_err(|error| error.to_string())?;
@@ -529,7 +544,8 @@ checks it against the layer table and the two rules between features. A path
 that leaves its layer starts at `crate::`, so the guard rejects
 `super::super`. `domain/` names no crate from `Cargo.toml`. The conventions
 check fails when a file in `usecases/` is not one struct named for the file
-plus `UseCase` whose one public method is `execute` (beside `new`), or when
+plus `UseCase` whose one public method is `execute` (beside `new`), from the
+trait beside it named for the file, or when
 a `use` of the crate's own code ends in a lowercase name or `*`, braces
 included: a rule is called through its type. `cargo test` runs it with the
 crate's other tests.
@@ -711,13 +727,13 @@ fn each_file_in_usecases_is_one_use_case_whose_one_public_method_is_execute() {
         if !path.parent().is_some_and(|dir| dir.ends_with("usecases")) || path.ends_with("mod.rs") {
             continue;
         }
-        // place_order.rs → PlaceOrderUseCase
+        // place_order.rs → PlaceOrder, the trait, and PlaceOrderUseCase, the struct
         let stem = path.file_stem().unwrap().to_str().unwrap();
-        let name: String = stem
+        let port: String = stem
             .split('_')
             .map(|word| word[..1].to_uppercase() + &word[1..])
-            .collect::<String>()
-            + "UseCase";
+            .collect();
+        let name = format!("{port}UseCase");
         let text = fs::read_to_string(&path).unwrap();
         let code = text.split("#[cfg(test)]").next().unwrap(); // its tests aside
         let impls: Vec<&str> = code
@@ -726,16 +742,30 @@ fn each_file_in_usecases_is_one_use_case_whose_one_public_method_is_execute() {
             .filter_map(|rest| rest.split_whitespace().rfind(|word| *word != "{"))
             .map(|target| target.split('<').next().unwrap())
             .collect();
-        let methods: Vec<&str> = code
+        let methods = |prefix: &str| -> Vec<String> {
+            let mut names: Vec<String> = code
+                .lines()
+                .filter_map(|line| line.trim().strip_prefix(prefix))
+                .map(|rest| rest.split(['(', '<']).next().unwrap().to_string())
+                .filter(|method| method != "new")
+                .collect();
+            names.dedup(); // the trait's execute, then its impl's
+            names
+        };
+        let traits: Vec<&str> = code
             .lines()
-            .filter_map(|line| line.trim().strip_prefix("pub fn "))
-            .map(|rest| rest.split(['(', '<']).next().unwrap())
-            .filter(|method| *method != "new")
+            .filter_map(|line| line.strip_prefix("pub trait "))
+            .map(|rest| rest.split([' ', '{', '<']).next().unwrap())
             .collect();
-        if impls.is_empty() || impls.iter().any(|target| *target != name) || methods != ["execute"]
+        if impls.is_empty()
+            || impls.iter().any(|target| *target != name)
+            || traits != [port.as_str()]
+            || !code.contains(&format!("impl {port} for {name} "))
+            || !methods("pub fn ").is_empty()
+            || methods("fn ") != ["execute"]
         {
             wrong.push(format!(
-                "{}: expected one struct {name} whose one public method is execute",
+                "{}: expected trait {port} and one struct {name} implementing it, whose one public method is execute",
                 path.display()
             ));
         }

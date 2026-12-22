@@ -50,8 +50,8 @@ diff, also run `ponytail-review` alongside any correctness review. Use
 `ponytail-debt` to list the deliberate `ponytail:` shortcuts left in the code.
 Ponytail works inside the project structure below: its layers, its use
 cases as classes with one `execute`, pass-throughs included, and its
-repository interfaces with one implementation are required, so keep them and
-simplify the code within them.
+repository and use case interfaces with one implementation are required, so
+keep them and simplify the code within them.
 
 ## Project structure
 
@@ -72,8 +72,8 @@ default:
   import package in Python, or `src/main/kotlin/<namespace>/` for Gradle.
   Never add a `src/` or `internal/` the toolchain does not need. The feature
   root holds one directory per feature, named for what users call it
-  (`orders/`, `auth/`, never `utils/`), and `shared/` for the types and
-  rules two or more features truly share, never a rule one feature owns.
+  (`orders/`, `auth/`, never `utils/`), and `shared/` for code two or more
+  features truly share, never a rule one feature owns.
   The composition root (`main`, `cmd/`, the app module) sits
   where the toolchain expects the entry point.
 - **Layers point inward.** Every feature, `shared/` included, uses the same
@@ -96,10 +96,7 @@ default:
   repository interfaces, its input, or a read-only port declared in its own
   `domain/` and wired by the composition root. Features meet only above
   them. A feature's `presentation/` may call another feature's use cases,
-  and use the `domain/` types they return, through an interface beside the
-  use case in that feature's `usecases/` (in Go, a small interface the
-  caller declares), never the concrete class; the composition root wires the
-  class to it. When one action must always follow another to keep state
+  through their interfaces, and use the `domain/` types they return. When one action must always follow another to keep state
   valid, the sequence lives in the one integration layer the
   project-structure ADR names (a game's tick, a multi-step workflow; in a
   library with no composition root, the place that sequences features),
@@ -107,15 +104,22 @@ default:
   the only code that imports more than one feature, and it only sequences
   calls and translates one feature's output into another's input, holding
   no rules. Each feature then tests with only its own fakes, every
-  cross-feature interaction shows in one place, and cycles cannot form: the
-  bloc library's "no bloc should know about any other bloc"
+  sequence that spans features shows in one place, and use cases cannot
+  form cycles: the bloc library's "no bloc should know about any other bloc"
   (https://bloclibrary.dev/architecture/#bloc-to-bloc-communication).
 - **One use case, one class.** Each file in `usecases/` holds one use case,
   named for what the user does, a verb and a noun, and its class ends in
   `UseCase` (`place-order.ts` holds `PlaceOrderUseCase`); a pass-through is
   one too (`GetOrderUseCase`). It is a class (a struct in Go and Rust) that
   gets every interface it uses in its constructor from the composition root,
-  never per call or from a global or module-level variable. Its one public
+  never per call or from a global or module-level variable. Every use case,
+  pass-throughs included, implements an interface beside it, named for the
+  use case without the suffix (`PlaceOrder`), or `I` plus the class's name
+  in C# (`IPlaceOrderUseCase`). In Java, whose files hold one public type, it
+  takes its own file in `usecases/`; in Go, the caller declares the small
+  interface it calls in its own package, as Go's idiom has it. Whatever calls
+  a use case, its own feature's `presentation/` and the integration layer
+  included, holds the interface; only the composition root names the class. Its one public
   method is `execute` (`ExecuteAsync` in C#, `Execute` in Go), which takes
   one value, or an input type declared in the same file, and returns its
   result. Outcomes the caller must handle are part of the result type, and

@@ -52,7 +52,9 @@ feature, and only that feature's `usecases/` and `domain/`: a feature's
 case never calls another use case. And `shared/` never uses a feature;
 each layer may use the same layer of `shared/`, or any `shared/` layer it
 could use in its own feature. The composition root and the integration
-layer the ADR names (below) are the only code exempt from the first rule. A
+layer the ADR names (below) are the only code exempt from the first rule;
+a guard excludes the integration directory from it (a `pathNot`, an
+ignored import, a skipped feature in its test). A
 guard is complete when its config or test names every rejected pair in the
 table and both rules between features: presentation → data is the pair most
 often left out. A guard reads imports, so it cannot see that
@@ -68,24 +70,25 @@ every package that shape, in its own language's idiom.
 **Use cases.** Each file in `usecases/` holds one use case, named for what
 the user does, a verb and a noun, with `UseCase` after it
 (`PlaceOrderUseCase`): a class (a struct in Go and Rust) that gets every
-interface it uses in its constructor and has one public method, `execute`.
-Calls into the package's own code go through a qualified name
+interface it uses in its constructor and has one public method, `execute`,
+from the interface beside it that every caller holds; only the composition
+root names the class. Calls into the package's own code go through a qualified name
 (`this.placeOrder.execute(input)`, `Order.refusal(total)`), so only types
 and classes are imported by name. The shared instructions hold the full
 rules. Beside its guard, every package has a conventions check: a test that
 fails when a file in `usecases/` is not one class named for the use case
-and ending in `UseCase`, when that class's one public method is not
-`execute`, or when the package's own code imports a function by name. In
+and ending in `UseCase` that implements its interface, when that class's one
+public method is not `execute`, or when the package's own code imports a function by name. In
 each language:
 
-| Toolchain | A use case | The import the conventions check rejects |
+| Toolchain | A use case and its interface | The import the conventions check rejects |
 | --- | --- | --- |
-| TypeScript | `place-order.ts`: `export class PlaceOrderUseCase`, `execute` | a lowercase name in braces from a relative path (`import { refusal } from "../domain/order"`) |
-| Go | `place_order.go`: `type PlaceOrderUseCase struct`, `Execute(ctx, in)` | a dot import (`import . "…"`); Go qualifies every other call by its package |
-| Python | `place_order.py`: `class PlaceOrderUseCase`, `execute` | `from <own package> import` a lowercase name or `*` |
-| Kotlin, Java | `PlaceOrderUseCase.kt` or `PlaceOrderUseCase.java`: `class PlaceOrderUseCase`, `execute` | Java's `import static` of the package's own code; in Kotlin, an import of it that ends in a lowercase name or `*` |
-| C#, .NET | `PlaceOrderUseCase.cs`: `sealed class PlaceOrderUseCase(IOrderStore orders, IReceipts receipts)`, `ExecuteAsync` | `using static` of the package's own code |
-| Rust | `place_order.rs`: `pub struct PlaceOrderUseCase`, `pub fn execute(&self, …)` | a `use crate::…` path that ends in a lowercase name or `*`, inside braces too; a rule is called through its type (`Order::refusal(total)`) |
+| TypeScript | `place-order.ts`: `export interface PlaceOrder`, `export class PlaceOrderUseCase implements PlaceOrder`, `execute` | a lowercase name in braces from a relative path (`import { refusal } from "../domain/order"`) |
+| Go | `place_order.go`: `type PlaceOrderUseCase struct`, `Execute(ctx, in)`; the caller declares `type PlaceOrder interface` in its own package | a dot import (`import . "…"`); Go qualifies every other call by its package |
+| Python | `place_order.py`: `class PlaceOrder(Protocol)`, `class PlaceOrderUseCase(PlaceOrder)`, `execute` | `from <own package> import` a lowercase name or `*` |
+| Kotlin, Java | `PlaceOrderUseCase.kt`: `interface PlaceOrder`, `class PlaceOrderUseCase : PlaceOrder`; Java's one public type per file puts `interface PlaceOrder` in `PlaceOrder.java` beside `PlaceOrderUseCase.java`; `execute` | Java's `import static` of the package's own code; in Kotlin, an import of it that ends in a lowercase name or `*` |
+| C#, .NET | `PlaceOrderUseCase.cs`: `interface IPlaceOrderUseCase`, `sealed class PlaceOrderUseCase(IOrderStore orders, IReceipts receipts) : IPlaceOrderUseCase`, `ExecuteAsync` | `using static` of the package's own code |
+| Rust | `place_order.rs`: `pub trait PlaceOrder`, `pub struct PlaceOrderUseCase`, `impl PlaceOrder for PlaceOrderUseCase`, `fn execute(&self, …)` | a `use crate::…` path that ends in a lowercase name or `*`, inside braces too; a rule is called through its type (`Order::refusal(total)`) |
 
 In another language, apply the rules as far as it has classes and modules,
 and write the check as a test. A conventions check is complete when one
@@ -103,8 +106,9 @@ fenced `structure` block in the ADR, one line each:
 - `integration <dir>/ <reason>` names the one integration layer, a
   directory in a package's feature root laid out in layers like a feature,
   that sequences several features' use cases where one action must always
-  follow another (a game's tick, a multi-step workflow). It may import
-  other features; it holds no rules.
+  follow another (a game's tick, a multi-step workflow; in a library with no
+  composition root, the place that sequences features). It may import other
+  features, through their use cases' interfaces; it holds no rules.
 - `allow <pattern> <reason>` names a file that warrants living outside the
   layers: the composition root, root config, a package's build file and
   README. In patterns, `*` stays within one path segment and `**` spans
@@ -189,8 +193,12 @@ user, guards against new drift, and queues the moves.
    layer instead of by feature, a layer kept as one file
    (`orders/domain.ts`), a `src/` or `internal/` the
    toolchain does not need, a `common/` or `utils/` directory instead of `shared/`,
-   a rule one feature owns kept in `shared/`, a use case calling another use
-   case or any file outside `presentation/` importing another feature, loose
+   a rule one feature owns kept in `shared/`, `shared/` using a feature, a use
+   case calling another use case, a file outside `presentation/`, the
+   integration layer and the composition root importing another feature, a
+   use case with no interface or a caller holding the class instead, a
+   sequence that must always run together left in the UI rather than the
+   integration layer, loose
    source with no build file, stray build output at the root, a file in a
    package outside its features' layers (`orders/helpers.ts`), or loose at the
    repository root, a use case that is not one class named for what the user
@@ -219,7 +227,7 @@ user, guards against new drift, and queues the moves.
    reason `move:` and where it goes. Give each hosted and owned package a
    complete guard and its conventions check. Record each of today's crossings (a layer pointing
    outward, a feature's `domain/`, `usecases/` or `data/` importing another
-   feature, a `presentation/` reaching into another feature's `data/` or
+   feature outside the integration layer, a `presentation/` reaching into another feature's `data/` or
    `presentation/`; the root check's warnings list the ones it can see) as
    its own named exception: one file and the layer it reaches
    (`orders/presentation/OrdersApi.cs → orders/data/`,
