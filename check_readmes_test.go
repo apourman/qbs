@@ -1,6 +1,7 @@
 package qbs
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -56,7 +57,7 @@ func TestCheckReadmesFlagsEachBreak(t *testing.T) {
 		want  string
 	}{
 		"long section":   {map[string]string{"README.md": "# T\n\n## Code\n\n" + long + "\n"}, "words (limit 350)"},
-		"long readme":    {map[string]string{"README.md": "# T\n\n" + strings.Repeat("## S\n\n"+strings.Repeat("word ", 300)+"\n\n", 5)}, "has 1"},
+		"long readme":    {map[string]string{"README.md": "# T\n\n" + strings.Repeat("## S\n\n"+strings.Repeat("word ", 300)+"\n\n", 5)}, "limit 1200"},
 		"file tour":      {map[string]string{"README.md": "# T\n\n## Code\n\n" + tour}, "source files"},
 		"ignored link":   {map[string]string{"README.md": "# T\n\nSee [spec](.specs/x/spec.md).\n"}, "Git-ignored"},
 		"backlog number": {map[string]string{"README.md": "# T\n\nFixed in Backlog 42.\n"}, "backlog item"},
@@ -78,5 +79,19 @@ func TestCheckReadmesAllowsUnlinkedRuntimeFiles(t *testing.T) {
 	files := map[string]string{"README.md": "# T\n\n| File | For |\n| --- | --- |\n| `app.log` | Written at run time. |\n"}
 	if out, ok := checkReadmes(t, files); !ok {
 		t.Errorf("a table naming a file absent from a fresh clone failed:\n%s", out)
+	}
+}
+
+func TestCheckReadmesCopiesMatch(t *testing.T) {
+	skill, err := os.ReadFile(readmeCheck)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo, err := os.ReadFile("tools/check-readmes.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(skill, repo) {
+		t.Error("tools/check-readmes.sh differs from " + readmeCheck + "; copy the skill's script over it")
 	}
 }
