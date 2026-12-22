@@ -742,27 +742,29 @@ fn each_file_in_usecases_is_one_use_case_whose_one_public_method_is_execute() {
             .filter_map(|rest| rest.split_whitespace().rfind(|word| *word != "{"))
             .map(|target| target.split('<').next().unwrap())
             .collect();
-        let methods = |prefix: &str| -> Vec<String> {
-            let mut names: Vec<String> = code
-                .lines()
+        let methods = |text: &str, prefix: &str| -> Vec<String> {
+            text.lines()
                 .filter_map(|line| line.trim().strip_prefix(prefix))
                 .map(|rest| rest.split(['(', '<']).next().unwrap().to_string())
                 .filter(|method| method != "new")
-                .collect();
-            names.dedup(); // the trait's execute, then its impl's
-            names
+                .collect()
         };
+        // The trait's body, up to its closing brace at the start of a line.
+        let trait_body = code
+            .split(&format!("pub trait {port} "))
+            .nth(1)
+            .and_then(|rest| rest.split("\n}").next())
+            .unwrap_or("");
         let traits: Vec<&str> = code
             .lines()
             .filter_map(|line| line.strip_prefix("pub trait "))
             .map(|rest| rest.split([' ', '{', '<']).next().unwrap())
             .collect();
-        if impls.is_empty()
-            || impls.iter().any(|target| *target != name)
+        if impls.iter().any(|target| *target != name)
             || traits != [port.as_str()]
             || !code.contains(&format!("impl {port} for {name} "))
-            || !methods("pub fn ").is_empty()
-            || methods("fn ") != ["execute"]
+            || !methods(code, "pub fn ").is_empty()
+            || methods(trait_body, "fn ") != ["execute"]
         {
             wrong.push(format!(
                 "{}: expected trait {port} and one struct {name} implementing it, whose one public method is execute",

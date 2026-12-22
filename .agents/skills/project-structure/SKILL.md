@@ -242,7 +242,7 @@ user, guards against new drift, and queues the moves.
    ordered with `blocked-by` where one move needs another first, and write
    its number into the `move:` reasons of the `allow` lines and into the
    exceptions it covers (`move: Backlog 061, to orders/data/`). Each item
-   names the use cases and `domain/` repository interfaces its feature needs:
+   names the use cases, their interfaces, and the `domain/` repository interfaces its feature needs:
    a use case for each way in that reads or writes data today, pass-throughs
    included, each a class named for what the user does plus `UseCase`, and an
    interface for each data source those use cases reach. Each item removes its

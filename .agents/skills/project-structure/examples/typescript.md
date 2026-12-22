@@ -385,7 +385,8 @@ test("each file in usecases/ is one use case: an interface named for the file, a
   for (const path of sources().filter((p) => /(^|\/)usecases\/[^/]+\.ts$/.test(p) && !p.endsWith(".test.ts"))) {
     const text = fs.readFileSync(path, "utf8");
     const name = useCaseName(path.split("/").pop()!);
-    const classes = [...text.matchAll(/^export class (\w+ implements \w+)/gm)].map((match) => match[1]);
+    const classes = [...text.matchAll(/^export class (\w+)(?: implements (\w+))?/gm)]
+      .map((match) => (match[2] ? `${match[1]} implements ${match[2]}` : match[1]));
     const interfaces = [...text.matchAll(/^export interface (\w+)/gm)].map((match) => match[1]);
     // Members sit two spaces in; a private or protected one starts with its modifier.
     const methods = new Set([...text.matchAll(/^ {2}(?:async )?(\w+)\(/gm)]

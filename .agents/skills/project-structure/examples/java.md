@@ -620,7 +620,7 @@ class ConventionsTest {
                             .map(JavaMember::getName)
                             .toList();
                     var shaped = type.isInterface()
-                            ? LayerTest.APP.containsClass(type.getName() + "UseCase")
+                            ? LayerTest.APP.contain(type.getName() + "UseCase")
                             : name.endsWith("UseCase")
                                     && type.getRawInterfaces().stream().map(JavaClass::getSimpleName).toList()
                                             .equals(List.of(name.substring(0, name.length() - "UseCase".length())));
