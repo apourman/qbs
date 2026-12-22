@@ -14,6 +14,7 @@ package's language and give every package its shape.
 | C#, .NET | [csharp.md](csharp.md) | NetArchTest | an xUnit test |
 | Java | [java.md](java.md) | ArchUnit | ArchUnit and a JUnit test |
 | Kotlin (JVM, Android) | [kotlin.md](kotlin.md) | Konsist | Konsist |
+| Godot (GDScript) | [godot.md](godot.md) | a test of the classes and `res://` paths each file names | the same test file |
 
 ## What every example shows
 
