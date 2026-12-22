@@ -59,6 +59,11 @@ sentence of status: what works now and what is still missing.
 A README links only to files a fresh clone has. `.backlog/`, `.research/`,
 `.specs/` and `.artifacts/` are Git-ignored, so they are not among them.
 
+**Tables link their files.** Every file or directory a table's file or
+directory column names links to it, as [`host.rs`](host.rs) does, when it
+exists in a fresh clone. Names of files created at run time, such as a log
+beside an installed DLL, stay unlinked.
+
 ## 1. Scope
 
 List the directories the work changed:
@@ -84,9 +89,10 @@ links to a child that is already finished. For each one:
 
 ## 3. Check links and diagrams
 
-Every relative link in each README you touched resolves to a file in the
-repository, and every `#anchor` matches a heading in its target. Every
-diagram's child-module nodes match rows in its README's Modules table, and
+Every file or directory named in a table's file or directory column is linked
+(unless created at run time). Every relative link in each README you touched
+resolves to a file in the repository, and every `#anchor` matches a heading in
+its target. Every diagram's child-module nodes match rows in its README's Modules table, and
 every diagram block stays under the character limit above.
 
 ## 4. Report
