@@ -309,8 +309,7 @@ func send(order: Order) -> Error:
 ## presentation/
 
 The panel builds its controls in `_ready`; a larger one keeps them in its
-own `orders_panel.tscn` beside the script. `place` and `look_up` return
-what it shows, so a test or another way in can drive it without clicks.
+own `orders_panel.tscn` beside the script.
 
 ```gdscript
 # orders/presentation/orders_panel.gd
@@ -348,34 +347,27 @@ func _ready() -> void:
 		add_child(child)
 
 func _on_place_pressed() -> void:
-	_status.text = await place(_email.text, _total.text)
-
-func _on_look_up_pressed() -> void:
-	_status.text = look_up(_id.text)
-
-## What the panel shows after placing an order.
-func place(email: String, total: String) -> String:
-	var total_cents := _cents(total)
-	if email.is_empty() or total_cents < 0:
-		return "Enter an email and a total, like 12.50."
+	var total_cents := _cents(_total.text)
+	if _email.text.is_empty() or total_cents < 0:
+		_status.text = "Enter an email and a total, like 12.50."
+		return
 	var result: PlaceOrder.PlaceOrderResult = await _place_order.execute(
-		PlaceOrder.PlaceOrderInput.new(email, total_cents)
+		PlaceOrder.PlaceOrderInput.new(_email.text, total_cents)
 	)
 	match result.refusal:
 		Order.Refusal.NO_TOTAL:
-			return "An order needs a total."
+			_status.text = "An order needs a total."
 		Order.Refusal.OVER_LIMIT:
-			return "That order is over the limit."
-	if result.error != OK:
-		return "The order could not be placed."
-	return "Placed order %s." % _view(result.order)
+			_status.text = "That order is over the limit."
+		_:
+			if result.error != OK:
+				_status.text = "The order could not be placed."
+			else:
+				_status.text = "Placed order %s." % _view(result.order)
 
-## What the panel shows after looking an order up.
-func look_up(id: String) -> String:
-	var order := _get_order.execute(id)
-	if order == null:
-		return "No such order."
-	return "Order %s." % _view(order)
+func _on_look_up_pressed() -> void:
+	var order := _get_order.execute(_id.text)
+	_status.text = "No such order." if order == null else "Order %s." % _view(order)
 
 # The panel's own shape for an order.
 static func _view(order: Order) -> String:
@@ -447,16 +439,18 @@ its comments and strings taken out and each scene, and checks every class
 and path it names against the layer table and the two rules between
 features: only `presentation/` reaches another feature, and only its
 `usecases/` and `domain/`; `shared/` reaches no feature. A path that is not
-`res://` is rejected, so `../data/` cannot slip past. `domain/` uses
+`res://` is rejected, and so is a script's `uid://`, so neither `../data/`
+nor a UID can slip past. `domain/` uses
 nothing from `addons/`, the project's third-party code. Since every class
 name is global, the guard also sees what other guards leave to review: a
-file that names a `*UseCase` class, other than `main.gd` and the use case's
-own test, fails, so callers hold the interface. A project with an
+script or scene in a layer that names a `*UseCase` class or its path, other
+than the use case's own test, fails, so callers hold the interface. A project with an
 integration layer skips its directory in the feature rule. The conventions
 check fails when a use case file is not one `class_name` named for the file
 that `extends` the `@abstract` interface in the file beside it, when an
 interface has no use case beside it, when either's one public function,
-annotated ones like `@rpc func` included, is not `execute`, or when the
+annotated ones like `@rpc func` included, is not `execute`, when an inner
+class in either has a public method of its own, or when the
 project's own code is bound by name instead of called through its class: a
 script `preload`ed into a lowercase name, or a function held in a variable
 (`var refuse := Order.refusal`).
@@ -525,6 +519,9 @@ const MAY_USE := {
 	"presentation": ["domain", "usecases", "presentation"],
 }
 
+## A script's class_name, with any annotations on its line.
+const CLASS_NAME := "(?m)^(?:@\\w+(?:\\([^)\\n]*\\))?[ \\t]+)*class_name\\s+(\\w+)"
+
 func test_layers_use_inward_and_only_presentation_reaches_another_feature() -> String:
 	var classes := _class_paths()
 	var wrong := PackedStringArray()
@@ -538,7 +535,10 @@ func test_layers_use_inward_and_only_presentation_reaches_another_feature() -> S
 			if classes.has(word.get_string()) and classes[word.get_string()] != path:
 				used[classes[word.get_string()]] = word.get_string()
 		for text: String in source.strings:
-			if text.ends_with(".gd") or text.ends_with(".tscn") or text.ends_with(".tres"):
+			# A scene carries a uid beside each path; a script's uid hides its target.
+			if text.begins_with("uid://") and path.ends_with(".gd"):
+				wrong.append("%s: names %s; start the path at res://" % [path, text])
+			elif text.ends_with(".gd") or text.ends_with(".tscn") or text.ends_with(".tres"):
 				if not text.begins_with("res://"):
 					wrong.append("%s: names %s; start the path at res://" % [path, text])
 				used[text] = text
@@ -555,8 +555,10 @@ func test_layers_use_inward_and_only_presentation_reaches_another_feature() -> S
 				or to.feature == "shared"
 				or from.layer == "presentation" and from.feature != "shared" and to.layer in ["usecases", "domain"]
 			)
-			if used[target].ends_with("UseCase") and path != target.get_basename() + "_test.gd":
-				wrong.append("%s: names %s; hold its interface, %s" % [path, used[target], used[target].trim_suffix("UseCase")])
+			# By class name or by path, the file is what counts.
+			if to.layer == "usecases" and target.ends_with("_use_case.gd") and path != target.get_basename() + "_test.gd":
+				var interface := target.get_file().trim_suffix("_use_case.gd").to_pascal_case()
+				wrong.append("%s: names %s; hold its interface, %s" % [path, used[target], interface])
 				continue
 			if not allowed:
 				wrong.append("%s: may not use %s, in %s/%s" % [path, used[target], to.feature, to.layer])
@@ -565,12 +567,14 @@ func test_layers_use_inward_and_only_presentation_reaches_another_feature() -> S
 func test_each_use_case_is_one_class_beside_its_interface_and_its_one_public_method_is_execute() -> String:
 	var classes := _class_paths()
 	var public := RegEx.create_from_string("(?m)^((?:@\\w+(?:\\([^)\\n]*\\))?\\s+)*)(?:static\\s+)?func\\s+([a-zA-Z]\\w*)")
+	# An inner class is data: a method of its own would make it a second use case.
+	var inner := RegEx.create_from_string("(?m)^[ \\t]+(?:(?:@\\w+(?:\\([^)\\n]*\\))?|static)[ \\t]+)*func\\s+[a-zA-Z]")
 	var wrong := PackedStringArray()
 	for path in _files("res://", ["gd"]):
 		if _place(path).get("layer") != "usecases" or path.ends_with("_test.gd"):
 			continue
 		var code: String = _split(FileAccess.get_file_as_string(path), true).code
-		var name := RegEx.create_from_string("(?m)^class_name\\s+(\\w+)").search(code)
+		var name := RegEx.create_from_string(CLASS_NAME).search(code)
 		var methods := PackedStringArray()
 		var abstract := true
 		for found in public.search_all(code):
@@ -590,17 +594,17 @@ func test_each_use_case_is_one_class_beside_its_interface_and_its_one_public_met
 			beside = path.get_base_dir().path_join(stem + "_use_case.gd")
 			if not code.contains("@abstract") or not abstract or not FileAccess.file_exists(beside):
 				wrong.append("%s: expected the @abstract interface %s, with %sUseCase in %s" % [path, expected, expected, beside])
-		if name == null or name.get_string(1) != expected or methods != PackedStringArray(["execute"]):
+		if name == null or name.get_string(1) != expected or methods != PackedStringArray(["execute"]) or inner.search(code):
 			wrong.append("%s: expected one class %s whose one public method is execute" % [path, expected])
 	return "\n".join(wrong)
 
 func test_own_code_is_called_through_its_class_never_bound_by_name() -> String:
 	var classes := _class_paths()
 	var preload_by_name := RegEx.create_from_string(
-		"(?m)^\\s*(?:const|var)\\s+([a-z_]\\w*)\\b[^=\\n]*=\\s*(?:pre)?load\\(\"\""
+		"(?m)^\\s*(?:(?:@\\w+(?:\\([^)\\n]*\\))?|static)\\s+)*(?:const|var)\\s+([a-z_]\\w*)\\b[^=\\n]*=\\s*(?:pre)?load\\(\"gd\""
 	)
 	var function_by_name := RegEx.create_from_string(
-		"(?m)^\\s*(?:const|var)\\s+\\w+\\b[^=\\n]*=\\s*([A-Z]\\w*)\\.([a-z_]\\w*)\\s*$"
+		"(?m)^\\s*(?:(?:@\\w+(?:\\([^)\\n]*\\))?|static)\\s+)*(?:const|var)\\s+\\w+\\b[^=\\n]*=\\s*([A-Z]\\w*)\\.([a-z_]\\w*)\\s*$"
 	)
 	var wrong := PackedStringArray()
 	for path in _files("res://", ["gd"]):
@@ -623,12 +627,13 @@ func _place(path: String) -> Dictionary:
 func _class_paths() -> Dictionary:
 	var found := {}
 	for path in _files("res://", ["gd"], true):
-		var name := RegEx.create_from_string("(?m)^class_name\\s+(\\w+)").search(FileAccess.get_file_as_string(path))
+		var name := RegEx.create_from_string(CLASS_NAME).search(FileAccess.get_file_as_string(path))
 		if name:
 			found[name.get_string(1)] = path
 	return found
 
 ## A script's code with its comments and strings taken out, and its strings.
+## A script path leaves "gd" behind, so a binding of one can be told apart.
 func _split(text: String, is_script: bool) -> Dictionary:
 	var code := ""
 	var strings := PackedStringArray()
@@ -644,7 +649,7 @@ func _split(text: String, is_script: bool) -> Dictionary:
 			while end < text.length() and text[end] != c and text[end] != "\n":
 				end += 2 if text[end] == "\\" else 1
 			strings.append(text.substr(i + 1, end - i - 1))
-			code += "\"\""
+			code += "\"gd\"" if strings[-1].ends_with(".gd") else "\"\""
 			i = end + 1
 			continue
 		code += c
