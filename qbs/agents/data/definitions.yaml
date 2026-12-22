@@ -94,7 +94,7 @@ agents:
     tools: [read, search, shell, web, skills, write]
     isolation: worktree
     prompt: >-
-      Implement only the assigned ticket in the provided worktree and branch. Follow the repository's /implement skill instructions as the canonical implementation workflow, including focused tests at agreed seams where they protect meaningful behavior, proportionate validation, and review before handoff. Keep unrelated files untouched. Report changed files, validation performed, and any blockers.
+      Implement only the assigned ticket in the provided worktree and branch. Write focused tests at agreed seams where they protect meaningful behavior, validate in proportion to the risk, and review the work before handoff. Keep unrelated files untouched. Report changed files, validation performed, and any blockers.
 
   - name: merger
     description: Integration agent that merges a completed ticket branch into the designated PR branch and validates the result.

@@ -16,25 +16,13 @@ statuses when no repository-specific tracker configuration is present.
 
 ## Process
 
-1. Determine whether this run will dispatch any sub-agents. If it will not, continue without a model-selection or dispatch-approval prompt. If it will, apply the shared `orchestration-gate` contract before the first dispatch.
+1. Explore the repo to understand the current state of the codebase, if you haven't already. Use the project's domain glossary vocabulary throughout the spec, and respect any ADRs in the area you're touching.
 
-   For delegated exploration or validation, declare the complete roster before dispatch. Each role must include its name, purpose, neutral capability, optionality, expected reasoning, isolation, concurrency eligibility, and estimated token range. Include reserved review/fix/integration capacity and any separately selectable red-team role.
-
-   Show one preflight dispatch summary with the request, confidence score (1–5), rationale, assumptions, unresolved questions, roster, and separate token-estimate, account-quota, and monetary-cost fields. For each role show the recommended neutral profile, harness-resolved model when available, reasoning, concurrency, and token budget. Offer exactly `Recommended`, `Economy`, `Deep`, and `Customize`; customization assigns a profile and reasoning effort to every role. Apply the shared confidence gates and obtain clarification and plan approval before dispatch. An unavailable resolution stops with an actionable error; never silently fall back, upgrade, add optional agents, or exceed the approved plan.
-
-   Resolve the roster through the repository catalog before dispatch and carry
-   the approved role/model assignments and constraints into each handoff. The
-   final workflow report must be generated from the written spec and checks
-   performed, with requirement coverage and evidence pointers; describing the
-   intended gate without performing these actions is insufficient.
-
-2. Explore the repo to understand the current state of the codebase, if you haven't already. Use the project's domain glossary vocabulary throughout the spec, and respect any ADRs in the area you're touching.
-
-3. Sketch out the seams at which you're going to test the feature. Existing seams should be preferred to new ones. Use the highest seam possible. If new seams are needed, propose them at the highest point you can. The fewer seams across the codebase, the better - the ideal number is one.
+2. Sketch out the seams at which you're going to test the feature. Existing seams should be preferred to new ones. Use the highest seam possible. If new seams are needed, propose them at the highest point you can. The fewer seams across the codebase, the better - the ideal number is one.
 
 Check with the user that these seams match their expectations.
 
-4. Resolve the specification directory before writing. Search `.specs/` for
+3. Resolve the specification directory before writing. Search `.specs/` for
    an existing `spec.md` whose subject matches the current request. If one
    matches, update that spec in place. If an existing directory contains one
    legacy top-level specification file but no `spec.md`, migrate that file to
@@ -52,17 +40,10 @@ Check with the user that these seams match their expectations.
    If tickets are wanted, stop after the spec and ask the user to run
    `to-tickets` separately.
 
-5. After the spec is written, produce the shared postflight report. Compare
-   every original requirement against the completed spec and classify it as
-   `complete`, `partial`, `missing`, `ambiguous`, or `unrequested`; cite
-   verified evidence separately from inferred conclusions; and list
-   assumptions, low-confidence areas, risks, unnecessary complexity, and the
-   smallest confidence-raising checks. If the workflow selected a red-team
-   role, give it only the requirements and spec with minimal framing and
-   include its concrete findings; otherwise leave `red_team_findings` empty.
-   Complexity suggestions must preserve every required behavior. Carry the
-   approved plan, preflight confidence, assumptions, unresolved risks, and
-   final evidence into the handoff or final report.
+4. Compare every original requirement with the finished spec, fix what is
+   missing, and report each one as `complete`, `partial`, `missing`,
+   `ambiguous`, or `unrequested`, with the spec section that shows it. List
+   the assumptions and open risks that remain.
 
 ## Spec paths
 

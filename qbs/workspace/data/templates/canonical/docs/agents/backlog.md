@@ -66,14 +66,18 @@ What was seen or asked for, with links and screenshots.
 ## Running a list of items
 
 `/backlog-dispatch` works a list of items from one main session, running
-`/backlog-session` for each item in a session of its own. It keeps two files
-beside `items/`:
+`/backlog-session` for each item in a session of its own. Several lists can
+run at once, each from its own main session. It keeps these beside `items/`:
 
-- `.backlog/dispatch.md`: the list, the session working each item, and each
-  outcome. `/backlog-dispatch resume` carries on from it, from any account.
+- `.backlog/dispatch/<name>.md`: one named list, with the session working
+  each item, each outcome, and any standing rules under **Rules**. It is
+  yours to edit; the main session rereads it before every batch.
+  `/backlog-dispatch resume <name>` carries on from it, from any account.
+  No item sits on two unfinished lists.
 - `.backlog/side-by-side.md`: what is safe to run at the same time in this
-  project, and what must take turns. A session that clashes with another
-  over something new adds it under **Take turns**.
+  project, what must take turns, and the **Limit** on sessions running at
+  once across every list (2 unless it says otherwise). A session that clashes
+  with another over something new adds it under **Take turns**.
 
 ## Specs and areas
 

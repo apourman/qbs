@@ -16,7 +16,7 @@ func TestSyncInstallsSkillsShippedWithThisRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	source := filepath.Join(repoRoot, ".agents", "skills", "goal-ticket")
+	source := filepath.Join(repoRoot, ".agents", "skills", "wizard")
 	if _, err := os.Stat(filepath.Join(source, "SKILL.md")); err != nil {
 		t.Fatalf("release skill source is missing: %v", err)
 	}
@@ -37,9 +37,9 @@ func TestSyncInstallsSkillsShippedWithThisRelease(t *testing.T) {
 	}
 
 	destinations := []string{
-		filepath.Join(catalog, "skills", "goal-ticket"),
-		filepath.Join(codexSkills, "goal-ticket"),
-		filepath.Join(claudeSkills, "goal-ticket"),
+		filepath.Join(catalog, "skills", "wizard"),
+		filepath.Join(codexSkills, "wizard"),
+		filepath.Join(claudeSkills, "wizard"),
 	}
 	for _, destination := range destinations {
 		assertDirectoryFilesMatch(t, source, destination)
