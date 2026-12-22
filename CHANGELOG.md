@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.59.0](https://github.com/apourman/qbs/compare/v0.58.0...v0.59.0) (2026-12-22)
+
+
+### Features
+
+* **update-readmes:** add check-readmes.sh as the skill's done condition ([#235](https://github.com/apourman/qbs/issues/235)) ([c282ba0](https://github.com/apourman/qbs/commit/c282ba0828101dc12e427a524713aee7e54fe72b))
+
+
+### Bug Fixes
+
+* **update-readmes:** audit the whole README and move misplaced content out before updating facts ([#233](https://github.com/apourman/qbs/issues/233)) ([5d06b7e](https://github.com/apourman/qbs/commit/5d06b7e933a43bfd595c0c203009d2d1da3bf475))
+* **update-readmes:** sort a deleted child README's content instead of pasting it into the parent ([#234](https://github.com/apourman/qbs/issues/234)) ([6ed2bcf](https://github.com/apourman/qbs/commit/6ed2bcf748e0e153af77586e60c52acd0af2bf1b))
+
+
+### Documentation
+
+* **update-readmes:** link files named in a README table ([#232](https://github.com/apourman/qbs/issues/232)) ([47ef1b0](https://github.com/apourman/qbs/commit/47ef1b044177292d04dd42241b0c59402b1e78d8))
+
 ## [0.58.0](https://github.com/apourman/qbs/compare/v0.57.0...v0.58.0) (2026-12-21)
 
 
