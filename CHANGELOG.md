@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.62.0](https://github.com/apourman/qbs/compare/v0.61.0...v0.62.0) (2026-12-22)
+
+
+### Features
+
+* **backlog-dispatch:** named lists, one file each, with a shared session limit ([#238](https://github.com/apourman/qbs/issues/238)) ([5b104c7](https://github.com/apourman/qbs/commit/5b104c740cbb82a819b5318363dbc5ee60a91b24))
+* **skills:** stop shipping 23 unused or replaced skills ([#243](https://github.com/apourman/qbs/issues/243)) ([64b30f2](https://github.com/apourman/qbs/commit/64b30f2fb22f23e003fb4a41a00f74bbf306bb0f))
+
 ## [0.61.0](https://github.com/apourman/qbs/compare/v0.60.0...v0.61.0) (2026-12-22)
 
 
