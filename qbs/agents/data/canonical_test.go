@@ -17,7 +17,7 @@ func TestCanonicalCatalogParsesAndPreservesAllRoles(t *testing.T) {
 	}
 	wants := map[string]string{
 		"architecture-explorer": "Walk the codebase organically",
-		"implementer":           "Follow the repository's /implement skill instructions",
+		"implementer":           "Implement only the assigned ticket",
 		"merger":                "Do not rewrite unrelated history or push",
 		"review-spec":           "If no specification is available",
 		"task-agent":            "Complete only the tightly scoped task",
