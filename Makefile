@@ -8,6 +8,7 @@ DIST_DIR ?= dist
 
 test:
 	sh tools/check-structure.sh
+	sh tools/check-readmes.sh
 	go test ./...
 	python3 .agents/skills/reddit-research/scripts/test_reddit.py
 

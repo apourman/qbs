@@ -111,17 +111,26 @@ skipped this.
 Applying the standard is not a style rewrite, and it is in scope even when
 the work touched one line of the README.
 
-## 3. Check links and diagrams
+## 3. Check diagrams
 
-Every file or directory named in a table's file or directory column is linked
-(unless created at run time). Every relative link in each README you touched
-resolves to a file in the repository, and every `#anchor` matches a heading in
-its target. Every diagram's child-module nodes match rows in its README's Modules table, and
+Every diagram's child-module nodes match rows in its README's Modules table, and
 every diagram block stays under the character limit above.
 
-## 4. Report
+## 4. Run the check
 
-Done when every scoped README meets the standard and every link resolves.
+Copy [`check-readmes.sh`](./check-readmes.sh) to `tools/check-readmes.sh`,
+replacing an older copy, and run `sh tools/check-readmes.sh`. It fails a
+section over 350 words, a README over 1,200, a section naming more than five
+source files, a link into `.backlog/`, `.research/`, `.specs/` or
+`.artifacts/`, a cited backlog or ticket number, an unlinked file in a table
+cell, and a broken relative link or `#anchor`. Fix what it names; move the
+material out rather than trimming words to fit. Add the command to the
+repository's test command so the gate keeps READMEs within the standard.
+
+## 5. Report
+
+Done when `sh tools/check-readmes.sh` passes and every scoped README meets
+the standard.
 List each README and `AGENTS.md` created or changed, with a line on what moved
 out and where. Leave the changes uncommitted unless the user asked for a
 commit.
