@@ -424,7 +424,7 @@ code. The conventions check fails when a file in `usecases/` is not one
 called through its class: a script `preload`ed into a lowercase name, or a
 function held in a variable (`var refuse := Order.refusal`).
 
-`tests/run.gd` is the test command, a dozen lines in place of an addon such
+`tests/run.gd` is the test command, a short script in place of an addon such
 as GUT or gdUnit4. A project that uses one of those puts the same three
 tests in its suite. Run it from the project directory; `--import` builds
 the class cache on a fresh checkout:
