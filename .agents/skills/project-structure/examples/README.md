@@ -3,7 +3,8 @@
 One package, `orders-app/`, with one feature, `orders/`, written once per
 language: the same files, roles and names, each in its language's idiom,
 with that language's guard and conventions check. Open the example for your
-package's language and give every package its shape.
+package's language and give every package its shape. Godot's package is
+`orders-game/`, and its page names its other renames.
 
 | Language | Example | Guard | Conventions check |
 | --- | --- | --- | --- |
@@ -14,6 +15,7 @@ package's language and give every package its shape.
 | C#, .NET | [csharp.md](csharp.md) | NetArchTest | an xUnit test |
 | Java | [java.md](java.md) | ArchUnit | ArchUnit and a JUnit test |
 | Kotlin (JVM, Android) | [kotlin.md](kotlin.md) | Konsist | Konsist |
+| Godot (GDScript) | [godot.md](godot.md) | a test of the classes and `res://` paths each file names | the same test file |
 
 ## What every example shows
 

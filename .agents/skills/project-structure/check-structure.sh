@@ -78,7 +78,7 @@ printf '%s\n' "$files" | BLOCK=$block ADR=$adr awk '
     }
     layer["domain"] = layer["usecases"] = layer["data"] = layer["presentation"] = 1
     # ponytail: a fixed list of build file names; add a toolchain'\''s when one is missed.
-    build = "(^|/)(package[.]json|go[.]mod|Cargo[.]toml|pyproject[.]toml|setup[.]py|pom[.]xml|build[.]gradle([.]kts)?|[^/]+[.](cs|fs)proj|[^/]+[.]gemspec|composer[.]json|mix[.]exs|pubspec[.]yaml|Package[.]swift|galaxy[.]yml|Chart[.]yaml)$"
+    build = "(^|/)(package[.]json|go[.]mod|Cargo[.]toml|pyproject[.]toml|setup[.]py|pom[.]xml|build[.]gradle([.]kts)?|[^/]+[.](cs|fs)proj|[^/]+[.]gemspec|composer[.]json|mix[.]exs|pubspec[.]yaml|Package[.]swift|galaxy[.]yml|Chart[.]yaml|project[.]godot)$"
   }
   $0 == "" || $0 ~ /(^|\/)\./ { next }
   {
