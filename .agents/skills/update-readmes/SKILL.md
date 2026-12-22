@@ -59,6 +59,11 @@ sentence of status: what works now and what is still missing.
 A README links only to files a fresh clone has. `.backlog/`, `.research/`,
 `.specs/` and `.artifacts/` are Git-ignored, so they are not among them.
 
+**Tables link their files.** Every file or directory a table's file or
+directory column names links to it, as [`host.rs`](host.rs) does, when it
+exists in a fresh clone. Names of files created at run time, such as a log
+beside an installed DLL, stay unlinked.
+
 ## 1. Scope
 
 List the directories the work changed:
@@ -66,32 +71,66 @@ List the directories the work changed:
 `<base>` is the branch the work will merge into. When the user names a
 directory instead, the scope is every module under it.
 
+Name every README the change deleted (`git diff --name-only --diff-filter=D
+<base>...HEAD`, plus uncommitted deletions) too, since its directory may no
+longer exist. Its nearest surviving ancestor README is in scope, and so are the
+ancestors above it.
+
 For each changed directory, take the README of its nearest module, then each
 ancestor README up to the repository root. A changed directory inside a new
 module with no README gets one when it meets the module test above. Ancestors
-are in scope only for the rows and links that point at their children.
+get the same whole-README audit (step 2); their facts are updated only for the
+rows and links that point at their children.
 
 ## 2. Rewrite, deepest first
 
 Work through the scoped READMEs from the deepest directory up, so each parent
-links to a child that is already finished. For each one:
+links to a child that is already finished. For each one, in this order:
 
-- Bring every fact the work changed up to date, checking it against the code,
-  build files and `--help` output rather than the old text.
-- Move out what the table above sends elsewhere. When an `AGENTS.md` already
-  sits beside the README, add to it; keep only what is still true.
-- Add, fix or remove the module rows for its children.
+1. **Audit the whole README against the standard**, not only the lines the
+   diff touched. Read it top to bottom and mark everything the "What moves
+   out" table sends elsewhere, plus any section that outgrew a screen. A
+   file-by-file tour that is still accurate is still misplaced.
+2. **Move the marked material out** before touching any fact: to its home in
+   the table: add to the `AGENTS.md` beside the README, creating it when none
+   exists, and keep only what is still true there. Move a file-by-file tour
+   into doc comments in the code, or drop it where they already say it. Do
+   not update a row or line whose home is elsewhere; move it.
+3. **Bring the facts that are left up to date**, checking each against the
+   code, build files and `--help` output rather than the old text.
+4. Add, fix or remove the module rows for its children.
 
-## 3. Check links and diagrams
+When a change deleted a child README (modules merged or removed), the parent
+gets the same full pass, and the child's content is not pasted in. Read the
+deleted README from the base (`git show <base>:<path>`) and sort each part
+through the "What moves out" table: keep what the parent's reader needs, send
+the rest to its home (doc comments, `AGENTS.md`, the changelog or `docs/`), and
+drop what is stale. A parent that grows by most of the child's length has
+skipped this.
 
-Every relative link in each README you touched resolves to a file in the
-repository, and every `#anchor` matches a heading in its target. Every
-diagram's child-module nodes match rows in its README's Modules table, and
+Applying the standard is not a style rewrite, and it is in scope even when
+the work touched one line of the README.
+
+## 3. Check diagrams
+
+Every diagram's child-module nodes match rows in its README's Modules table, and
 every diagram block stays under the character limit above.
 
-## 4. Report
+## 4. Run the check
 
-Done when every scoped README meets the standard and every link resolves.
+Copy [`check-readmes.sh`](./check-readmes.sh) to `tools/check-readmes.sh`,
+replacing an older copy, and run `sh tools/check-readmes.sh`. It fails a
+section over 350 words, a README over 1,200, a section naming more than five
+source files, a link into `.backlog/`, `.research/`, `.specs/` or
+`.artifacts/`, a cited backlog or ticket number, an unlinked file in a table
+cell, and a broken relative link or `#anchor`. Fix what it names; move the
+material out rather than trimming words to fit. Add the command to the
+repository's test command so the gate keeps READMEs within the standard.
+
+## 5. Report
+
+Done when `sh tools/check-readmes.sh` passes and every scoped README meets
+the standard.
 List each README and `AGENTS.md` created or changed, with a line on what moved
 out and where. Leave the changes uncommitted unless the user asked for a
 commit.
