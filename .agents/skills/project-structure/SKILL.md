@@ -34,6 +34,7 @@ worked example, and [the examples index](examples/README.md) lists them all.
 | [Android](examples/kotlin.md) | `app/src/main/kotlin/<namespace>/`; a large app may give each feature its own `:feature:<name>` module | the `Application` class in `:app` | Konsist, plus Gradle module dependencies |
 | [C#, .NET](examples/csharp.md) | the project directory | `Program.cs` | NetArchTest |
 | [Rust](examples/rust.md) | `src/`, where each layer's module file is `<layer>/mod.rs` (`orders/domain/mod.rs`, not the 2018 style's `orders/domain.rs`), so the layer stays one directory, and an `allow` line covers each feature's own `mod.rs` (`allow app/src/*/mod.rs feature modules`) | `main.rs` or `lib.rs` | a test that checks each module's `use crate::` paths |
+| [Godot (GDScript)](examples/godot.md) | the project directory, `res://`, next to `project.godot` | `main.gd` on the main scene | a test that checks the classes and `res://` paths each script and scene names |
 | Any other (shell, PowerShell, …) | the package directory | where the toolchain expects its entry point | a test that checks each file's imports or calls, written as [the examples index](examples/README.md#another-language) describes |
 
 **Guarding a package.** Every guard enforces the same rule set. Inside a
@@ -90,6 +91,7 @@ each language:
 | Kotlin, Java | `PlaceOrderUseCase.kt`: `interface PlaceOrder`, `class PlaceOrderUseCase : PlaceOrder`; Java's one public type per file puts `interface PlaceOrder` in `PlaceOrder.java` beside `PlaceOrderUseCase.java`; `execute` | Java's `import static` of the package's own code; in Kotlin, an import of it that ends in a lowercase name or `*` |
 | C#, .NET | `PlaceOrderUseCase.cs`: `interface IPlaceOrderUseCase`, `sealed class PlaceOrderUseCase(IOrderStore orders, IReceipts receipts) : IPlaceOrderUseCase`, `ExecuteAsync` | `using static` of the package's own code |
 | Rust | `place_order.rs`: `pub trait PlaceOrder`, `pub struct PlaceOrderUseCase`, `impl PlaceOrder for PlaceOrderUseCase`, `fn execute(&self, …)` | a `use crate::…` path that ends in a lowercase name or `*`, inside braces too; a rule is called through its type (`Order::refusal(total)`) |
+| Godot (GDScript) | `place_order_use_case.gd`: `class_name PlaceOrderUseCase`, `extends PlaceOrder`; a script's one `class_name` puts `@abstract class_name PlaceOrder` in `place_order.gd` beside it; `execute` | a script `preload`ed into a lowercase name, or a function held in a variable (`var refuse := Order.refusal`); GDScript has no import of a function, so a call goes through its class (`Order.refusal(total)`) |
 
 In another language, apply the rules as far as it has classes and modules,
 and write the check as a test. A conventions check is complete when one
@@ -173,8 +175,9 @@ user, guards against new drift, and queues the moves.
 
 1. **Map.** List the top-level directories and every build file at any
    depth (`git ls-files`). A build file marks a package whatever it builds,
-   YAML included: an Ansible collection's `galaxy.yml` or a Helm chart's
-   `Chart.yaml` makes its directory a package. An existing project-structure
+   YAML included: an Ansible collection's `galaxy.yml`, a Helm chart's
+   `Chart.yaml` or a Godot project's `project.godot` makes its directory a
+   package. An existing project-structure
    ADR is an earlier run's answer, not a convention: sort every directory
    afresh against these definitions, and note each recorded call they
    contradict as a gap, with the reason the ADR gave. Sort each package into
