@@ -456,6 +456,8 @@ allowed_imports =
 name = only presentation crosses features
 type = independence
 modules = orders_app.*
+# shared/ and a second feature may not exist yet.
+unmatched_ignore_imports_alerting = none
 ignored_imports =
     orders_app.__main__ -> orders_app.**
     orders_app.** -> orders_app.shared.**

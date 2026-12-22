@@ -71,13 +71,14 @@ every package that shape, in its own language's idiom.
 the user does, a verb and a noun, with `UseCase` after it
 (`PlaceOrderUseCase`): a class (a struct in Go and Rust) that gets every
 interface it uses in its constructor and has one public method, `execute`,
-from the interface beside it that every caller holds; only the composition
-root names the class. Calls into the package's own code go through a qualified name
+from the interface beside it that every caller holds (in Go, the caller
+declares it); only the composition root names the class. Calls into the package's own code go through a qualified name
 (`this.placeOrder.execute(input)`, `Order.refusal(total)`), so only types
 and classes are imported by name. The shared instructions hold the full
 rules. Beside its guard, every package has a conventions check: a test that
 fails when a file in `usecases/` is not one class named for the use case
-and ending in `UseCase` that implements its interface, when that class's one
+and ending in `UseCase` that implements its interface (Go's caller-declared
+interface aside), when that class's one
 public method is not `execute`, or when the package's own code imports a function by name. In
 each language:
 

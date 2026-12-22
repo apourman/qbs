@@ -4,12 +4,14 @@
 // Paths are relative to the FEATURE ROOT, the directory that holds the
 // features: the package directory. Run depcruise from there. Each top-level
 // directory is a feature (or `shared/`), and each feature holds four layers.
-// A feature is a DEEP MODULE: its public surface is `usecases/` and
-// `domain/`; its `data/` and `presentation/` are private to it. Files at the
+// A feature is a DEEP MODULE: its public surface, to other features'
+// `presentation/` only, is `usecases/` and `domain/`; its `data/` and
+// `presentation/` are private to it. Files at the
 // feature root (`main.ts`, the composition root) match none of the layer
 // rules, so they may wire every layer together.
 //
-// Only a named exception for an existing crossing ever edits this file. It
+// Only a named exception for an existing crossing, or a `pathNot` for the
+// integration layer the project-structure ADR names, ever edits this file. It
 // matches layer directories, which the project-structure standard requires.
 
 /** `<feature>/<layer>/` for any of the named layers. */

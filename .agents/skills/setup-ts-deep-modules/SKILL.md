@@ -58,7 +58,7 @@ Install `dependency-cruiser` as a devDependency of each package with the detecte
 
 ### 3. Write the config
 
-Copy [`dependency-cruiser.config.cjs`](./dependency-cruiser.config.cjs) to the package directory as `.dependency-cruiser.cjs`. The paths are relative to the feature root, so only a named exception (step 5) ever edits it. Where the toolchain forces features into a deeper directory, put the config there and run the guard from there.
+Copy [`dependency-cruiser.config.cjs`](./dependency-cruiser.config.cjs) to the package directory as `.dependency-cruiser.cjs`. The paths are relative to the feature root, so only a named exception (step 5) or the integration layer's `pathNot` (rule 6) ever edits it. Where the toolchain forces features into a deeper directory, put the config there and run the guard from there.
 
 **Done when:** `.dependency-cruiser.cjs` exists in the package with the nine forbidden rules present.
 

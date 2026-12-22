@@ -129,7 +129,8 @@ default:
   interfaces.
 - **Qualified calls.** Code calls into its package's own code through a
   qualified name: a use case through a variable or field named for the use
-  case, without the suffix (`this.placeOrder.execute(input)`), and a rule
+  case, without the suffix, that holds its interface
+  (`this.placeOrder.execute(input)`), and a rule
   through its entity (`Order.refusal(total)`). Only types and classes are
   imported by name, never a function: no static imports, destructured
   functions, `use module::function`, or `using static`. Calls within one
