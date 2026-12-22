@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.61.0](https://github.com/apourman/qbs/compare/v0.60.0...v0.61.0) (2026-12-22)
+
+
+### Features
+
+* **project-structure:** add the Godot (GDScript) worked example ([#239](https://github.com/apourman/qbs/issues/239)) ([b7a5c0f](https://github.com/apourman/qbs/commit/b7a5c0f2e5e82b69220ba1a43d06c5f7e4cd6b79))
+
 ## [0.60.0](https://github.com/apourman/qbs/compare/v0.59.0...v0.60.0) (2026-12-22)
 
 
