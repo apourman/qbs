@@ -68,8 +68,11 @@ func violations(pkg string, imports []string) []string {
 		case toFeature == feature:
 		case feature == "shared":
 			errs = append(errs, fmt.Sprintf("%s may not import %s: shared/ never uses a feature", pkg, to))
-		case toFeature != "shared" && toLayer != "domain" && toLayer != "usecases":
-			errs = append(errs, fmt.Sprintf("%s may not import %s: a feature reaches another only through its usecases/ and domain/", pkg, to))
+		case toFeature == "shared":
+		case layer != "presentation":
+			errs = append(errs, fmt.Sprintf("%s may not import %s: features never reach each other; only presentation/ may call another feature's use cases", pkg, to))
+		case toLayer != "domain" && toLayer != "usecases":
+			errs = append(errs, fmt.Sprintf("%s may not import %s: presentation/ reaches another feature only through its usecases/ and domain/", pkg, to))
 		}
 	}
 	return errs
@@ -110,6 +113,9 @@ func TestLayerRules(t *testing.T) {
 	}{
 		{"qbs/skills/presentation", m + "qbs/agents/usecases", true},
 		{"qbs/skills/presentation", m + "qbs/agents/data", false},
+		{"qbs/skills/usecases", m + "qbs/agents/usecases", false},
+		{"qbs/skills/data", m + "qbs/agents/domain", false},
+		{"qbs/skills/usecases", m + "qbs/shared/usecases", true},
 		{"qbs/skills/data", m + "qbs/shared/data", true},
 		{"qbs/skills/data", m + "qbs/skills/domain", true},
 		{"qbs/skills/data", m + "qbs/skills/usecases", false},

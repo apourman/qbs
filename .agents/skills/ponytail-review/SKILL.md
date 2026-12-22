@@ -25,7 +25,7 @@ Tags:
 - `stdlib:` hand-rolled thing the standard library ships. Name the function.
 - `native:` dependency or code doing what the platform already does. Name the feature.
 - `reuse:` equivalent helper, util, or pattern already in this repo. Name the path.
-- `yagni:` abstraction with one implementation, config nobody sets, layer with one caller. The project's documented structure is requested, not yagni: its layers, use cases as classes with one `execute`, pass-throughs included, and repository interfaces stay.
+- `yagni:` abstraction with one implementation, config nobody sets, layer with one caller. The project's documented structure is requested, not yagni: its layers, use cases as classes with one `execute`, pass-throughs included, each use case's interface, and repository interfaces stay.
 - `shrink:` same logic, fewer lines. Show the shorter form.
 
 

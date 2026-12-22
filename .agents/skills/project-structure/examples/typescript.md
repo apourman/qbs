@@ -88,7 +88,9 @@ One use case per file, named for what the user does. Each is a class named
 for it plus `UseCase` (`place-order.ts` holds `PlaceOrderUseCase`) that
 gets every interface it uses in its constructor and has one public method,
 `execute`, which takes one value, or an input type declared beside it, and
-returns its result. A refusal is part of `PlaceOrderUseCase`'s result, since the
+returns its result. Beside the class sits its interface, named for the use
+case without the suffix (`PlaceOrder`), which every caller holds; only the
+composition root names the class. A refusal is part of `PlaceOrderUseCase`'s result, since the
 caller must handle it; only failures nobody expects throw. The rule stays in
 `domain/`; the use case is the order of steps.
 
@@ -104,8 +106,13 @@ export type PlaceOrderResult =
   | { kind: "placed"; order: Order }
   | { kind: "refused"; reason: Refusal };
 
+/** What callers hold: the composition root alone names PlaceOrderUseCase. */
+export interface PlaceOrder {
+  execute(input: PlaceOrderInput): Promise<PlaceOrderResult>;
+}
+
 /** A customer places an order: checked against the order's rule, kept, and a receipt sent. */
-export class PlaceOrderUseCase {
+export class PlaceOrderUseCase implements PlaceOrder {
   constructor(
     private readonly orders: OrderStore,
     private readonly receipts: Receipts,
@@ -135,8 +142,12 @@ presentation comes here, never to `data/`.
 import type { Order } from "../domain/order";
 import type { OrderStore } from "../domain/order-store";
 
+export interface GetOrder {
+  execute(id: string): Promise<Order | undefined>;
+}
+
 /** Someone looks up an order. A pass-through, and it stays: presentation never reaches data/. */
-export class GetOrderUseCase {
+export class GetOrderUseCase implements GetOrder {
   constructor(private readonly orders: OrderStore) {}
 
   execute(id: string): Promise<Order | undefined> {
@@ -243,8 +254,8 @@ import it by name.
 ```ts
 // orders/presentation/orders-routes.ts
 import type { Order } from "../domain/order";
-import type { GetOrderUseCase } from "../usecases/get-order";
-import type { PlaceOrderUseCase } from "../usecases/place-order";
+import type { GetOrder } from "../usecases/get-order";
+import type { PlaceOrder } from "../usecases/place-order";
 
 type Reply = { status: number; body: unknown };
 
@@ -261,8 +272,8 @@ const view = (order: Order): OrderView => ({
 
 export class OrdersRoutes {
   constructor(
-    private readonly placeOrder: PlaceOrderUseCase,
-    private readonly getOrder: GetOrderUseCase,
+    private readonly placeOrder: PlaceOrder,
+    private readonly getOrder: GetOrder,
   ) {}
 
   async place(body: PlaceOrderBody): Promise<Reply> {
@@ -334,7 +345,9 @@ module.exports = {
       from: { path: layer("data") }, to: { path: layer("usecases|presentation") } },
     { name: "presentation-calls-usecases", severity: "error",
       from: { path: layer("presentation") }, to: { path: layer("data") } },
-    { name: "features-meet-at-usecases-and-domain", severity: "error",
+    { name: "only-presentation-crosses-features", severity: "error",
+      from: { path: "^([^/]+)/(domain|usecases|data)/" }, to: { path: layer("domain|usecases|data|presentation"), pathNot: "^($1|shared)/" } },
+    { name: "no-feature-reaches-anothers-data-or-presentation", severity: "error",
       from: { path: "^([^/]+)/" }, to: { path: layer("data|presentation"), pathNot: "^($1|shared)/" } },
     { name: "shared-uses-no-feature", severity: "error",
       from: { path: "^shared/" }, to: { path: layer("domain|usecases|data|presentation"), pathNot: "^shared/" } },
@@ -347,8 +360,9 @@ module.exports = {
 
 dependency-cruiser checks imports, not shapes, so this test sits beside it
 and runs with the package's other tests. It fails when a file in `usecases/`
-is not one exported class named for the file plus `UseCase`, when that
-class's one public method is not `execute`, or when the package's own code
+is not one exported class named for the file plus `UseCase` that implements
+an exported interface named for the file, when that class's one public
+method is not `execute`, or when the package's own code
 imports a function by name instead of calling it through a qualified name.
 
 ```ts
@@ -362,22 +376,24 @@ const sources = () =>
   fs.readdirSync(".", { recursive: true, encoding: "utf8" })
     .filter((path) => path.endsWith(".ts") && !path.includes("node_modules"));
 
-// place-order.ts → PlaceOrderUseCase
-const className = (file: string) =>
-  file.replace(/\.ts$/, "").replace(/(^|-)(\w)/g, (_, _dash, letter: string) => letter.toUpperCase()) + "UseCase";
+// place-order.ts → PlaceOrder, the interface; its class is PlaceOrderUseCase.
+const useCaseName = (file: string) =>
+  file.replace(/\.ts$/, "").replace(/(^|-)(\w)/g, (_, _dash, letter: string) => letter.toUpperCase());
 
-test("each file in usecases/ is one use case: a class named for the file plus UseCase, whose one public method is execute()", () => {
+test("each file in usecases/ is one use case: an interface named for the file, and a class implementing it named for the file plus UseCase, whose one public method is execute()", () => {
   const wrong: string[] = [];
   for (const path of sources().filter((p) => /(^|\/)usecases\/[^/]+\.ts$/.test(p) && !p.endsWith(".test.ts"))) {
     const text = fs.readFileSync(path, "utf8");
-    const name = className(path.split("/").pop()!);
-    const classes = [...text.matchAll(/^export class (\w+)/gm)].map((match) => match[1]);
+    const name = useCaseName(path.split("/").pop()!);
+    const classes = [...text.matchAll(/^export class (\w+)(?: implements (\w+))?/gm)]
+      .map((match) => (match[2] ? `${match[1]} implements ${match[2]}` : match[1]));
+    const interfaces = [...text.matchAll(/^export interface (\w+)/gm)].map((match) => match[1]);
     // Members sit two spaces in; a private or protected one starts with its modifier.
-    const methods = [...text.matchAll(/^ {2}(?:async )?(\w+)\(/gm)]
+    const methods = new Set([...text.matchAll(/^ {2}(?:async )?(\w+)\(/gm)]
       .map((match) => match[1])
-      .filter((method) => method !== "constructor");
-    if (classes.length !== 1 || classes[0] !== name || methods.join() !== "execute") {
-      wrong.push(`${path}: expected one exported class ${name} whose one public method is execute()`);
+      .filter((method) => method !== "constructor"));
+    if (classes.join() !== `${name}UseCase implements ${name}` || interfaces.join() !== name || [...methods].join() !== "execute") {
+      wrong.push(`${path}: expected interface ${name} and class ${name}UseCase implementing it, whose one public method is execute()`);
     }
   }
   assert.deepEqual(wrong, []);

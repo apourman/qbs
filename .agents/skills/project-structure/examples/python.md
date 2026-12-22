@@ -98,13 +98,17 @@ class Receipts(Protocol):
 ## usecases/
 
 `execute` returns the placed `Order` or the `Refusal`, so the caller must
-handle both. The input is a dataclass beside the use case.
+handle both. The input is a dataclass beside the use case, and so is its
+interface, a `Protocol` named for the use case without the suffix
+(`PlaceOrder`), which every caller holds; only the composition root names
+the class.
 
 ```python
 # orders_app/orders/usecases/place_order.py
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from typing import Protocol
 
 from orders_app.orders.domain.order import Order, Refusal
 from orders_app.orders.domain.order_store import OrderStore
@@ -117,7 +121,11 @@ class PlaceOrderInput:
     total_cents: int
 
 
-class PlaceOrderUseCase:
+class PlaceOrder(Protocol):
+    def execute(self, input: PlaceOrderInput) -> Order | Refusal: ...
+
+
+class PlaceOrderUseCase(PlaceOrder):
     """A customer places an order: checked against the order's rule, kept,
     and a receipt sent."""
 
@@ -142,11 +150,17 @@ class PlaceOrderUseCase:
 
 ```python
 # orders_app/orders/usecases/get_order.py
+from typing import Protocol
+
 from orders_app.orders.domain.order import Order
 from orders_app.orders.domain.order_store import OrderStore
 
 
-class GetOrderUseCase:
+class GetOrder(Protocol):
+    def execute(self, id: str) -> Order | None: ...
+
+
+class GetOrderUseCase(GetOrder):
     """Someone looks up an order. A pass-through, and it stays: presentation
     never reaches data/."""
 
@@ -292,8 +306,8 @@ from http import HTTPStatus
 from typing import Any, Callable, Iterable
 
 from orders_app.orders.domain.order import Order, Refusal
-from orders_app.orders.usecases.get_order import GetOrderUseCase
-from orders_app.orders.usecases.place_order import PlaceOrderInput, PlaceOrderUseCase
+from orders_app.orders.usecases.get_order import GetOrder
+from orders_app.orders.usecases.place_order import PlaceOrder, PlaceOrderInput
 
 _TOTAL = re.compile(r"\d+(\.\d{1,2})?")
 
@@ -315,7 +329,7 @@ def _view(order: Order) -> dict[str, str]:
 
 
 class OrdersRoutes:
-    def __init__(self, place_order: PlaceOrderUseCase, get_order: GetOrderUseCase) -> None:
+    def __init__(self, place_order: PlaceOrder, get_order: GetOrder) -> None:
         self._place_order = place_order
         self._get_order = get_order
 
@@ -380,7 +394,11 @@ make_server("", 8080, routes).serve_forever()
 One contract per row of the layer table, plus the two rules between
 features. `*` stands for any feature. A forbidden contract allows imports
 inside the overlap of its two sides, so `orders_app.*.presentation` reaching
-`orders_app.*.presentation` rejects only another feature's. import-linter
+`orders_app.*.presentation` rejects only another feature's. The
+independence contract keeps features apart, ignoring only imports into
+`shared/` and `presentation/`'s calls to another feature's `usecases/` and
+`domain/`; it also fails on a chain of imports, not only a direct one.
+import-linter
 counts the standard library as an outside package, so the conventions check
 below holds the rule that `domain/` uses only the standard library. Run it
 from the package directory, in the test command: `lint-imports`.
@@ -423,7 +441,7 @@ source_modules = orders_app.*.presentation
 forbidden_modules = orders_app.*.data
 
 [importlinter:contract:features]
-name = features meet at usecases and domain
+name = presentation meets features at usecases and domain
 type = forbidden
 source_modules = orders_app.*
 forbidden_modules =
@@ -433,6 +451,18 @@ allowed_imports =
     orders_app.__main__ -> orders_app.**
     orders_app.*.data.** -> orders_app.shared.data.**
     orders_app.*.presentation.** -> orders_app.shared.presentation.**
+
+[importlinter:contract:crossing]
+name = only presentation crosses features
+type = independence
+modules = orders_app.*
+# shared/ and a second feature may not exist yet.
+unmatched_ignore_imports_alerting = none
+ignored_imports =
+    orders_app.__main__ -> orders_app.**
+    orders_app.** -> orders_app.shared.**
+    orders_app.*.presentation.** -> orders_app.*.usecases.**
+    orders_app.*.presentation.** -> orders_app.*.domain.**
 
 [importlinter:contract:shared]
 name = shared uses no feature
@@ -444,8 +474,9 @@ forbidden_modules = orders_app.*
 
 ## The conventions check
 
-It fails when a file in `usecases/` is not one class named for the file plus
-`UseCase` (dataclasses beside it, such as its input, are fine), when that
+It fails when a file in `usecases/` is not one `Protocol` named for the file
+and one class implementing it named for the file plus `UseCase`
+(dataclasses beside them, such as the input, are fine), when that
 class's one public method is not `execute`, when the package's own code
 imports a function, a module or `*` by name, or when `domain/` imports
 anything but the standard library and itself. Run it with the package's
@@ -474,16 +505,17 @@ def test_each_file_in_usecases_is_one_use_case_whose_one_public_method_is_execut
     for path in sources():
         if path.parent.name != "usecases" or path.name.startswith(("test_", "__")):
             continue
-        name = "".join(word.title() for word in path.stem.split("_")) + "UseCase"  # place_order → PlaceOrderUseCase
+        name = "".join(word.title() for word in path.stem.split("_"))  # place_order → PlaceOrder
         tree = ast.parse(path.read_text())
         classes = [node for node in tree.body if isinstance(node, ast.ClassDef) and not is_dataclass(node)]
+        shapes = [(c.name, [ast.unparse(base) for base in c.bases]) for c in classes]
         methods = [
             node.name
-            for node in (classes[0].body if classes else [])
+            for node in (classes[-1].body if classes else [])
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and not node.name.startswith("_")
         ]
-        if [c.name for c in classes] != [name] or methods != ["execute"]:
-            wrong.append(f"{path}: expected one class {name} whose one public method is execute()")
+        if shapes != [(name, ["Protocol"]), (name + "UseCase", [name])] or methods != ["execute"]:
+            wrong.append(f"{path}: expected Protocol {name}, then class {name}UseCase({name}) whose one public method is execute()")
     assert wrong == []
 
 
