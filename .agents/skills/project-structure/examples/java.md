@@ -17,7 +17,9 @@ orders-app/
       domain/Order.java                         entity and its rule
       domain/OrderStore.java                    repository interface
       domain/Receipts.java                      interface for sending receipts
+      usecases/PlaceOrder.java                  PlaceOrderUseCase's interface, input and result
       usecases/PlaceOrderUseCase.java           PlaceOrderUseCase: steps around a rule
+      usecases/GetOrder.java                    GetOrderUseCase's interface
       usecases/GetOrderUseCase.java             GetOrderUseCase: a pass-through
       data/SqlOrderStore.java                   implements OrderStore
       data/MailReceipts.java                    implements Receipts
@@ -120,8 +122,32 @@ public interface Receipts {
 ## usecases/
 
 A use case is a final class that takes its interfaces in its constructor,
-with one public method, `execute`. Its input and result are nested in it;
-the result is a sealed interface, so the caller must handle a refusal.
+with one public method, `execute`, which implements its interface, named for
+the use case without the suffix (`PlaceOrder`). Every caller holds the
+interface, and only the composition root names the class. A Java file holds
+one public type, so the interface takes its own file beside the class, with
+the input and result nested in it; the result is a sealed interface, so the
+caller must handle a refusal.
+
+```java
+// src/main/java/com/example/ordersapp/orders/usecases/PlaceOrder.java
+package com.example.ordersapp.orders.usecases;
+
+import com.example.ordersapp.orders.domain.Order;
+
+/** What callers hold: the composition root alone names PlaceOrderUseCase. */
+public interface PlaceOrder {
+    record Input(String email, long totalCents) {}
+
+    sealed interface Result {
+        record Placed(Order order) implements Result {}
+
+        record Refused(Order.Refusal reason) implements Result {}
+    }
+
+    Result execute(Input input);
+}
+```
 
 ```java
 // src/main/java/com/example/ordersapp/orders/usecases/PlaceOrderUseCase.java
@@ -134,16 +160,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /** A customer places an order: checked against the order's rule, kept, and a receipt sent. */
-public final class PlaceOrderUseCase {
-
-    public record Input(String email, long totalCents) {}
-
-    public sealed interface Result {
-        record Placed(Order order) implements Result {}
-
-        record Refused(Order.Refusal reason) implements Result {}
-    }
-
+public final class PlaceOrderUseCase implements PlaceOrder {
     private final OrderStore orders;
     private final Receipts receipts;
 
@@ -152,6 +169,7 @@ public final class PlaceOrderUseCase {
         this.receipts = receipts;
     }
 
+    @Override
     public Result execute(Input input) {
         var reason = Order.refusal(input.totalCents());
         if (reason.isPresent()) return new Result.Refused(reason.get());
@@ -164,6 +182,18 @@ public final class PlaceOrderUseCase {
 ```
 
 ```java
+// src/main/java/com/example/ordersapp/orders/usecases/GetOrder.java
+package com.example.ordersapp.orders.usecases;
+
+import com.example.ordersapp.orders.domain.Order;
+import java.util.Optional;
+
+public interface GetOrder {
+    Optional<Order> execute(String id);
+}
+```
+
+```java
 // src/main/java/com/example/ordersapp/orders/usecases/GetOrderUseCase.java
 package com.example.ordersapp.orders.usecases;
 
@@ -172,13 +202,14 @@ import com.example.ordersapp.orders.domain.OrderStore;
 import java.util.Optional;
 
 /** Someone looks up an order. A pass-through, and it stays: presentation never reaches data/. */
-public final class GetOrderUseCase {
+public final class GetOrderUseCase implements GetOrder {
     private final OrderStore orders;
 
     public GetOrderUseCase(OrderStore orders) {
         this.orders = orders;
     }
 
+    @Override
     public Optional<Order> execute(String id) {
         return orders.get(id);
     }
@@ -211,9 +242,9 @@ class PlaceOrderUseCaseTest {
         Receipts receipts = sent::add;
         var placeOrder = new PlaceOrderUseCase(orders, receipts);
 
-        var result = placeOrder.execute(new PlaceOrderUseCase.Input("ana@example.com", 600_000));
+        var result = placeOrder.execute(new PlaceOrder.Input("ana@example.com", 600_000));
 
-        assertEquals(new PlaceOrderUseCase.Result.Refused(Order.Refusal.OVER_LIMIT), result);
+        assertEquals(new PlaceOrder.Result.Refused(Order.Refusal.OVER_LIMIT), result);
         assertEquals(List.of(), saved);
         assertEquals(List.of(), sent);
     }
@@ -340,8 +371,8 @@ case's input, and an `Order` is never the response.
 package com.example.ordersapp.orders.presentation;
 
 import com.example.ordersapp.orders.domain.Order;
-import com.example.ordersapp.orders.usecases.GetOrderUseCase;
-import com.example.ordersapp.orders.usecases.PlaceOrderUseCase;
+import com.example.ordersapp.orders.usecases.GetOrder;
+import com.example.ordersapp.orders.usecases.PlaceOrder;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
@@ -361,10 +392,10 @@ public final class OrdersRoutes implements HttpHandler {
     private static final Pattern TOTAL = Pattern.compile("\\d+(\\.\\d{1,2})?");
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    private final PlaceOrderUseCase placeOrder;
-    private final GetOrderUseCase getOrder;
+    private final PlaceOrder placeOrder;
+    private final GetOrder getOrder;
 
-    public OrdersRoutes(PlaceOrderUseCase placeOrder, GetOrderUseCase getOrder) {
+    public OrdersRoutes(PlaceOrder placeOrder, GetOrder getOrder) {
         this.placeOrder = placeOrder;
         this.getOrder = getOrder;
     }
@@ -386,9 +417,9 @@ public final class OrdersRoutes implements HttpHandler {
             return new Reply(400, Map.of("error", "email and total (like 12.50) are required"));
         }
         var totalCents = new BigDecimal(body.total()).movePointRight(2).longValueExact();
-        return switch (placeOrder.execute(new PlaceOrderUseCase.Input(body.email(), totalCents))) {
-            case PlaceOrderUseCase.Result.Placed placed -> new Reply(201, view(placed.order()));
-            case PlaceOrderUseCase.Result.Refused refused -> new Reply(422, Map.of("error", code(refused.reason())));
+        return switch (placeOrder.execute(new PlaceOrder.Input(body.email(), totalCents))) {
+            case PlaceOrder.Result.Placed placed -> new Reply(201, view(placed.order()));
+            case PlaceOrder.Result.Refused refused -> new Reply(422, Map.of("error", code(refused.reason())));
         };
     }
 
@@ -516,11 +547,12 @@ class LayerTest {
         return MAY_IMPORT.get(layer).contains(toLayer)
                 && (toFeature.equals(feature)
                         || !feature.equals("shared")
-                                && (toFeature.equals("shared") || List.of("usecases", "domain").contains(toLayer)));
+                                && (toFeature.equals("shared")
+                                        || layer.equals("presentation") && List.of("usecases", "domain").contains(toLayer)));
     }
 
     @Test
-    void layersImportInwardAndFeaturesMeetAtUsecasesAndDomain() {
+    void layersImportInwardAndFeaturesMeetOnlyInPresentation() {
         for (var feature : features()) {
             for (var layer : LAYERS) {
                 var forbidden = features().stream()
@@ -548,10 +580,12 @@ class LayerTest {
 
 ## The conventions check
 
-It fails when a class in `usecases/` is not named for its file, ending in
-`UseCase`, or its
-public methods are not just `execute` (its nested input and result are
-fine), or when a file statically imports the app's own code.
+It fails when a type in `usecases/` is not named for its file, when a
+class there does not end in `UseCase` or implement the one interface named
+for it without the suffix, when an interface there has no such class, or
+when either's public methods are not just `execute` (the interface's nested
+input and result are fine), or when a file statically imports the app's own
+code.
 
 ```java
 // src/test/java/com/example/ordersapp/ConventionsTest.java
@@ -576,17 +610,23 @@ import org.junit.jupiter.api.Test;
 
 class ConventionsTest {
     static final ArchCondition<JavaClass> ONE_USE_CASE =
-            new ArchCondition<>("be named for its file, ending in UseCase, with one public method, execute") {
+            new ArchCondition<>("be a use case or its interface, named for its file, with one public method, execute") {
                 @Override
                 public void check(JavaClass type, ConditionEvents events) {
                     var file = type.getSource().flatMap(Source::getFileName).orElse("");
+                    var name = type.getSimpleName();
                     var methods = type.getMethods().stream()
                             .filter(method -> method.getModifiers().contains(JavaModifier.PUBLIC))
                             .map(JavaMember::getName)
                             .toList();
-                    if (!file.equals(type.getSimpleName() + ".java") || !type.getSimpleName().endsWith("UseCase") || !methods.equals(List.of("execute"))) {
-                        events.add(SimpleConditionEvent.violated(type,
-                                type.getName() + " in " + file + ": expected one class named for its file, ending in UseCase, whose one public method is execute"));
+                    var shaped = type.isInterface()
+                            ? LayerTest.APP.contain(type.getName() + "UseCase")
+                            : name.endsWith("UseCase")
+                                    && type.getRawInterfaces().stream().map(JavaClass::getSimpleName).toList()
+                                            .equals(List.of(name.substring(0, name.length() - "UseCase".length())));
+                    if (!file.equals(name + ".java") || !shaped || !methods.equals(List.of("execute"))) {
+                        events.add(SimpleConditionEvent.violated(type, type.getName() + " in " + file
+                                + ": expected an interface and a class named for it plus UseCase that implements it, each named for its file, whose one public method is execute"));
                     }
                 }
             };

@@ -50,8 +50,8 @@ diff, also run `ponytail-review` alongside any correctness review. Use
 `ponytail-debt` to list the deliberate `ponytail:` shortcuts left in the code.
 Ponytail works inside the project structure below: its layers, its use
 cases as classes with one `execute`, pass-throughs included, and its
-repository interfaces with one implementation are required, so keep them and
-simplify the code within them.
+repository and use case interfaces with one implementation are required, so
+keep them and simplify the code within them.
 
 ## Project structure
 
@@ -72,8 +72,9 @@ default:
   import package in Python, or `src/main/kotlin/<namespace>/` for Gradle.
   Never add a `src/` or `internal/` the toolchain does not need. The feature
   root holds one directory per feature, named for what users call it
-  (`orders/`, `auth/`, never `utils/`), and `shared/` for code several
-  features use. The composition root (`main`, `cmd/`, the app module) sits
+  (`orders/`, `auth/`, never `utils/`), and `shared/` for code two or more
+  features truly share, never a rule one feature owns.
+  The composition root (`main`, `cmd/`, the app module) sits
   where the toolchain expects the entry point.
 - **Layers point inward.** Every feature, `shared/` included, uses the same
   layers, each a directory, never one file (`orders/domain.ts`), even while
@@ -85,18 +86,40 @@ default:
   passes the call on. Besides its own layer, `usecases/` and `data/` import
   only `domain/`, and `presentation/` only `usecases/` and `domain/`. Each
   edge translates its own data, so a domain entity is never a request body or
-  a database row. A feature reaches another only through that feature's
-  `usecases/` and `domain/`, never its `data/` or `presentation/`. `shared/`
-  is the exception: each layer may also use the same layer of `shared/`, or
+  a database row. Each layer may also use the same layer of `shared/`, or
   any `shared/` layer it could use in its own feature, and `shared/` never
   uses a feature. Only the composition root wires implementations to
   interfaces. Spell the names in the language's idiom.
+- **Features never reach each other.** A feature's `domain/`, `usecases/`,
+  and `data/` import only their own feature and `shared/`, so a use case
+  never calls another use case: it gets what it needs from its own
+  repository interfaces, its input, or a read-only port declared in its own
+  `domain/` and wired by the composition root. Features meet only above
+  them. A feature's `presentation/` may call another feature's use cases,
+  through their interfaces, and use the `domain/` types they return. When one action must always follow another to keep state
+  valid, the sequence lives in the one integration layer the
+  project-structure ADR names (a game's tick, a multi-step workflow; in a
+  library with no composition root, the place that sequences features),
+  never in the UI. Besides `presentation/` and the composition root, it is
+  the only code that imports more than one feature, and it only sequences
+  calls and translates one feature's output into another's input, holding
+  no rules. Each feature then tests with only its own fakes, every
+  sequence that spans features shows in one place, and use cases cannot
+  form cycles: the bloc library's "no bloc should know about any other bloc"
+  (https://bloclibrary.dev/architecture/#bloc-to-bloc-communication).
 - **One use case, one class.** Each file in `usecases/` holds one use case,
   named for what the user does, a verb and a noun, and its class ends in
   `UseCase` (`place-order.ts` holds `PlaceOrderUseCase`); a pass-through is
   one too (`GetOrderUseCase`). It is a class (a struct in Go and Rust) that
   gets every interface it uses in its constructor from the composition root,
-  never per call or from a global or module-level variable. Its one public
+  never per call or from a global or module-level variable. Every use case,
+  pass-throughs included, implements an interface beside it, named for the
+  use case without the suffix (`PlaceOrder`), or `I` plus the class's name
+  in C# (`IPlaceOrderUseCase`). In Java, whose files hold one public type, it
+  takes its own file in `usecases/`; in Go, the caller declares the small
+  interface it calls in its own package, as Go's idiom has it. Whatever calls
+  a use case, its own feature's `presentation/` and the integration layer
+  included, holds the interface; only the composition root names the class. Its one public
   method is `execute` (`ExecuteAsync` in C#, `Execute` in Go), which takes
   one value, or an input type declared in the same file, and returns its
   result. Outcomes the caller must handle are part of the result type, and
@@ -106,7 +129,8 @@ default:
   interfaces.
 - **Qualified calls.** Code calls into its package's own code through a
   qualified name: a use case through a variable or field named for the use
-  case, without the suffix (`this.placeOrder.execute(input)`), and a rule
+  case, without the suffix, that holds its interface
+  (`this.placeOrder.execute(input)`), and a rule
   through its entity (`Order.refusal(total)`). Only types and classes are
   imported by name, never a function: no static imports, destructured
   functions, `use module::function`, or `using static`. Calls within one
