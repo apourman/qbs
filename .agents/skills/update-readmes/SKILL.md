@@ -71,6 +71,11 @@ List the directories the work changed:
 `<base>` is the branch the work will merge into. When the user names a
 directory instead, the scope is every module under it.
 
+Name every README the change deleted (`git diff --name-only --diff-filter=D
+<base>...HEAD`, plus uncommitted deletions) too, since its directory may no
+longer exist. Its nearest surviving ancestor README is in scope, and so are the
+ancestors above it.
+
 For each changed directory, take the README of its nearest module, then each
 ancestor README up to the repository root. A changed directory inside a new
 module with no README gets one when it meets the module test above. Ancestors
@@ -94,6 +99,14 @@ links to a child that is already finished. For each one, in this order:
 3. **Bring the facts that are left up to date**, checking each against the
    code, build files and `--help` output rather than the old text.
 4. Add, fix or remove the module rows for its children.
+
+When a change deleted a child README (modules merged or removed), the parent
+gets the same full pass, and the child's content is not pasted in. Read the
+deleted README from the base (`git show <base>:<path>`) and sort each part
+through the "What moves out" table: keep what the parent's reader needs, send
+the rest to its home (doc comments, `AGENTS.md`, the changelog or `docs/`), and
+drop what is stale. A parent that grows by most of the child's length has
+skipped this.
 
 Applying the standard is not a style rewrite, and it is in scope even when
 the work touched one line of the README.
