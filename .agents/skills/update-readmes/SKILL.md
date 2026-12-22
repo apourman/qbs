@@ -74,7 +74,8 @@ directory instead, the scope is every module under it.
 For each changed directory, take the README of its nearest module, then each
 ancestor README up to the repository root. A changed directory inside a new
 module with no README gets one when it meets the module test above. Ancestors
-are in scope only for the rows and links that point at their children.
+get the same whole-README audit (step 2); their facts are updated only for the
+rows and links that point at their children.
 
 ## 2. Rewrite, deepest first
 
@@ -86,9 +87,10 @@ links to a child that is already finished. For each one, in this order:
    out" table sends elsewhere, plus any section that outgrew a screen. A
    file-by-file tour that is still accurate is still misplaced.
 2. **Move the marked material out** before touching any fact: to its home in
-   the table, adding to an `AGENTS.md` that already sits beside the README
-   and keeping only what is still true there. Do not update a row or line
-   whose home is elsewhere; move it.
+   the table: add to the `AGENTS.md` beside the README, creating it when none
+   exists, and keep only what is still true there. Move a file-by-file tour
+   into doc comments in the code, or drop it where they already say it. Do
+   not update a row or line whose home is elsewhere; move it.
 3. **Bring the facts that are left up to date**, checking each against the
    code, build files and `--help` output rather than the old text.
 4. Add, fix or remove the module rows for its children.
