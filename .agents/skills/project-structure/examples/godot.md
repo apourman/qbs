@@ -24,9 +24,11 @@ orders-game/
     domain/order.gd                      entity and its rule
     domain/order_store.gd                repository interface
     domain/receipts.gd                   interface for sending receipts
-    usecases/place_order.gd              PlaceOrderUseCase: steps around a rule
-    usecases/place_order_test.gd         its test over fakes
-    usecases/get_order.gd                GetOrderUseCase: a pass-through
+    usecases/place_order.gd              PlaceOrder: PlaceOrderUseCase's interface, input and result
+    usecases/place_order_use_case.gd     PlaceOrderUseCase: steps around a rule
+    usecases/place_order_use_case_test.gd  its test over fakes
+    usecases/get_order.gd                GetOrder: GetOrderUseCase's interface
+    usecases/get_order_use_case.gd       GetOrderUseCase: a pass-through
     data/file_order_store.gd             implements OrderStore
     data/mail_receipts.gd                implements Receipts
     presentation/orders_panel.gd         a way in
@@ -100,18 +102,23 @@ extends RefCounted
 
 ## usecases/
 
-A use case is a `RefCounted` class whose `_init` takes its interfaces and
-whose one public method is `execute`; a name starting with `_` is private.
-Its input and result are inner classes in the same file, named
-`PlaceOrderInput` and `PlaceOrderResult`, since `Input` would shadow the
-engine's `Input` singleton. Sending a receipt waits on the network, so
-`execute` is a coroutine and callers `await` it. The test sits beside the
-use case as `place_order_test.gd`, which the conventions check skips.
+A script holds one `class_name`, so, as in Java, a use case's interface
+takes its own file beside it: `place_order.gd` holds `PlaceOrder`, an
+`@abstract` class with the input and result as inner classes, and
+`place_order_use_case.gd` holds `PlaceOrderUseCase`, which `extends` it.
+Callers hold `PlaceOrder`; only `main.gd` names `PlaceOrderUseCase`. The
+inner classes are `PlaceOrderInput` and `PlaceOrderResult`, since `Input`
+would shadow the engine's `Input` singleton. The use case's `_init` takes
+its interfaces, and its one public method is `execute`; a name starting
+with `_` is private. Sending a receipt waits on the network, so `execute`
+is a coroutine and callers `await` it. The test sits beside the use case
+as `place_order_use_case_test.gd`, which the conventions check skips.
 
 ```gdscript
 # orders/usecases/place_order.gd
-## A customer places an order: checked against the order's rule, kept, and a receipt sent.
-class_name PlaceOrderUseCase
+## What callers hold: the composition root alone names PlaceOrderUseCase.
+@abstract
+class_name PlaceOrder
 extends RefCounted
 
 class PlaceOrderInput:
@@ -128,6 +135,16 @@ class PlaceOrderResult:
 	var order: Order
 	var refusal := Order.Refusal.NONE
 	var error := OK
+
+## A coroutine: callers await it.
+@abstract func execute(input: PlaceOrderInput) -> PlaceOrderResult
+```
+
+```gdscript
+# orders/usecases/place_order_use_case.gd
+## A customer places an order: checked against the order's rule, kept, and a receipt sent.
+class_name PlaceOrderUseCase
+extends PlaceOrder
 
 var _orders: OrderStore
 var _receipts: Receipts
@@ -152,7 +169,7 @@ func execute(input: PlaceOrderInput) -> PlaceOrderResult:
 ```
 
 ```gdscript
-# orders/usecases/place_order_test.gd
+# orders/usecases/place_order_use_case_test.gd
 ## PlaceOrderUseCase over fakes of its interfaces.
 extends RefCounted
 
@@ -180,8 +197,8 @@ func test_an_order_over_the_limit_is_refused_kept_nowhere_and_sends_no_receipt()
 	var receipts := FakeReceipts.new()
 	var place_order := PlaceOrderUseCase.new(orders, receipts)
 
-	var result: PlaceOrderUseCase.PlaceOrderResult = await place_order.execute(
-		PlaceOrderUseCase.PlaceOrderInput.new("ana@example.com", 600_000)
+	var result: PlaceOrder.PlaceOrderResult = await place_order.execute(
+		PlaceOrder.PlaceOrderInput.new("ana@example.com", 600_000)
 	)
 
 	if result.refusal != Order.Refusal.OVER_LIMIT or result.order != null:
@@ -193,9 +210,20 @@ func test_an_order_over_the_limit_is_refused_kept_nowhere_and_sends_no_receipt()
 
 ```gdscript
 # orders/usecases/get_order.gd
+## What callers hold: the composition root alone names GetOrderUseCase.
+@abstract
+class_name GetOrder
+extends RefCounted
+
+## The order with this id, or null when there is none.
+@abstract func execute(id: String) -> Order
+```
+
+```gdscript
+# orders/usecases/get_order_use_case.gd
 ## Someone looks up an order. A pass-through, and it stays: presentation never reaches data/.
 class_name GetOrderUseCase
-extends RefCounted
+extends GetOrder
 
 var _orders: OrderStore
 
@@ -291,16 +319,17 @@ what it shows, so a test or another way in can drive it without clicks.
 class_name OrdersPanel
 extends VBoxContainer
 
-var _place_order: PlaceOrderUseCase
-var _get_order: GetOrderUseCase
+var _place_order: PlaceOrder
+var _get_order: GetOrder
 var _email := LineEdit.new()
 var _total := LineEdit.new()
 var _id := LineEdit.new()
 var _status := Label.new()
 
 ## A node can't take constructor arguments when a scene instances it, so the
-## composition root hands it its use cases before adding it to the tree.
-func setup(place_order: PlaceOrderUseCase, get_order: GetOrderUseCase) -> OrdersPanel:
+## composition root hands it its use cases, through their interfaces, before
+## adding it to the tree.
+func setup(place_order: PlaceOrder, get_order: GetOrder) -> OrdersPanel:
 	_place_order = place_order
 	_get_order = get_order
 	return self
@@ -329,8 +358,8 @@ func place(email: String, total: String) -> String:
 	var total_cents := _cents(total)
 	if email.is_empty() or total_cents < 0:
 		return "Enter an email and a total, like 12.50."
-	var result: PlaceOrderUseCase.PlaceOrderResult = await _place_order.execute(
-		PlaceOrderUseCase.PlaceOrderInput.new(email, total_cents)
+	var result: PlaceOrder.PlaceOrderResult = await _place_order.execute(
+		PlaceOrder.PlaceOrderInput.new(email, total_cents)
 	)
 	match result.refusal:
 		Order.Refusal.NO_TOTAL:
@@ -416,13 +445,21 @@ scene names its scripts by path. So the guard is a test. It indexes every
 `class_name` in the project, addons included, then reads each script with
 its comments and strings taken out and each scene, and checks every class
 and path it names against the layer table and the two rules between
-features. A path that is not `res://` is rejected, so `../data/` cannot
-slip past. `domain/` uses nothing from `addons/`, the project's third-party
-code. The conventions check fails when a file in `usecases/` is not one
-`class_name` named for the file plus `UseCase` whose one public function is
-`execute`, or when the project's own code is bound by name instead of
-called through its class: a script `preload`ed into a lowercase name, or a
-function held in a variable (`var refuse := Order.refusal`).
+features: only `presentation/` reaches another feature, and only its
+`usecases/` and `domain/`; `shared/` reaches no feature. A path that is not
+`res://` is rejected, so `../data/` cannot slip past. `domain/` uses
+nothing from `addons/`, the project's third-party code. Since every class
+name is global, the guard also sees what other guards leave to review: a
+file that names a `*UseCase` class, other than `main.gd` and the use case's
+own test, fails, so callers hold the interface. A project with an
+integration layer skips its directory in the feature rule. The conventions
+check fails when a use case file is not one `class_name` named for the file
+that `extends` the `@abstract` interface in the file beside it, when an
+interface has no use case beside it, when either's one public function,
+annotated ones like `@rpc func` included, is not `execute`, or when the
+project's own code is bound by name instead of called through its class: a
+script `preload`ed into a lowercase name, or a function held in a variable
+(`var refuse := Order.refusal`).
 
 `tests/run.gd` is the test command, a short script in place of an addon such
 as GUT or gdUnit4. A project that uses one of those puts the same three
@@ -488,7 +525,7 @@ const MAY_USE := {
 	"presentation": ["domain", "usecases", "presentation"],
 }
 
-func test_layers_use_inward_and_features_meet_at_usecases_and_domain() -> String:
+func test_layers_use_inward_and_only_presentation_reaches_another_feature() -> String:
 	var classes := _class_paths()
 	var wrong := PackedStringArray()
 	for path in _files("res://", ["gd", "tscn", "tres"]):
@@ -511,29 +548,50 @@ func test_layers_use_inward_and_features_meet_at_usecases_and_domain() -> String
 				wrong.append("%s: uses %s; domain uses only the engine" % [path, used[target]])
 			if to.is_empty():
 				continue
+			# Within a feature or into shared/, the layer table; into another
+			# feature, only presentation/, and only its usecases/ and domain/.
 			var allowed: bool = MAY_USE[from.layer].has(to.layer) and (
 				to.feature == from.feature
-				or from.feature != "shared"
-				and (to.feature == "shared" or to.layer in ["usecases", "domain"])
+				or to.feature == "shared"
+				or from.layer == "presentation" and from.feature != "shared" and to.layer in ["usecases", "domain"]
 			)
+			if used[target].ends_with("UseCase") and path != target.get_basename() + "_test.gd":
+				wrong.append("%s: names %s; hold its interface, %s" % [path, used[target], used[target].trim_suffix("UseCase")])
+				continue
 			if not allowed:
 				wrong.append("%s: may not use %s, in %s/%s" % [path, used[target], to.feature, to.layer])
 	return "\n".join(wrong)
 
-func test_each_file_in_usecases_is_one_use_case_whose_one_public_method_is_execute() -> String:
+func test_each_use_case_is_one_class_beside_its_interface_and_its_one_public_method_is_execute() -> String:
+	var classes := _class_paths()
+	var public := RegEx.create_from_string("(?m)^((?:@\\w+(?:\\([^)\\n]*\\))?\\s+)*)(?:static\\s+)?func\\s+([a-zA-Z]\\w*)")
 	var wrong := PackedStringArray()
 	for path in _files("res://", ["gd"]):
 		if _place(path).get("layer") != "usecases" or path.ends_with("_test.gd"):
 			continue
-		# place_order.gd → PlaceOrderUseCase
-		var name := path.get_file().get_basename().to_pascal_case() + "UseCase"
 		var code: String = _split(FileAccess.get_file_as_string(path), true).code
-		var classes := RegEx.create_from_string("(?m)^class_name\\s+(\\w+)").search_all(code)
+		var name := RegEx.create_from_string("(?m)^class_name\\s+(\\w+)").search(code)
 		var methods := PackedStringArray()
-		for found in RegEx.create_from_string("(?m)^(?:static\\s+)?func\\s+([a-zA-Z]\\w*)").search_all(code):
-			methods.append(found.get_string(1))
-		if classes.size() != 1 or classes[0].get_string(1) != name or methods != PackedStringArray(["execute"]):
-			wrong.append("%s: expected one class %s whose one public method is execute" % [path, name])
+		var abstract := true
+		for found in public.search_all(code):
+			methods.append(found.get_string(2))
+			abstract = abstract and found.get_string(1).contains("@abstract")
+		# place_order_use_case.gd → PlaceOrderUseCase, which extends PlaceOrder,
+		# the @abstract class in place_order.gd beside it.
+		var stem := path.get_file().get_basename()
+		var interface := stem.trim_suffix("_use_case").to_pascal_case()
+		var expected := stem.to_pascal_case()
+		var beside := path.get_base_dir().path_join(stem.trim_suffix("_use_case") + ".gd")
+		if stem.ends_with("_use_case"):
+			var extends_ok := RegEx.create_from_string("(?m)^extends\\s+" + interface + "\\s*$").search(code) != null
+			if classes.get(interface) != beside or not extends_ok:
+				wrong.append("%s: expected %s to extend %s, the interface in %s" % [path, expected, interface, beside])
+		else:
+			beside = path.get_base_dir().path_join(stem + "_use_case.gd")
+			if not code.contains("@abstract") or not abstract or not FileAccess.file_exists(beside):
+				wrong.append("%s: expected the @abstract interface %s, with %sUseCase in %s" % [path, expected, expected, beside])
+		if name == null or name.get_string(1) != expected or methods != PackedStringArray(["execute"]):
+			wrong.append("%s: expected one class %s whose one public method is execute" % [path, expected])
 	return "\n".join(wrong)
 
 func test_own_code_is_called_through_its_class_never_bound_by_name() -> String:
