@@ -84,11 +84,11 @@ func TestRunSyncPreservesImportedSameNameSkill(t *testing.T) {
 	target := filepath.Join(root, "managed-skills")
 	t.Setenv("QBS_SKILL_TARGETS", target)
 
-	source := filepath.Join(root, "source", "goal-ticket")
+	source := filepath.Join(root, "source", "wizard")
 	if err := os.MkdirAll(filepath.Join(source, "references"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(source, "SKILL.md"), []byte("custom goal-ticket\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(source, "SKILL.md"), []byte("custom wizard\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(source, "references", "custom.md"), []byte("custom supporting file\n"), 0o644); err != nil {
@@ -104,8 +104,8 @@ func TestRunSyncPreservesImportedSameNameSkill(t *testing.T) {
 	}
 
 	for _, destination := range []string{
-		filepath.Join(root, "qbs-home", "skills", "goal-ticket"),
-		filepath.Join(target, "goal-ticket"),
+		filepath.Join(root, "qbs-home", "skills", "wizard"),
+		filepath.Join(target, "wizard"),
 	} {
 		assertDirectoryFilesMatch(t, source, destination)
 	}

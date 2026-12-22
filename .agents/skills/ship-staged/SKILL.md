@@ -14,8 +14,8 @@ master ◄── merge-commit PR ── next ◄── squash PR ── feature 
 - **Staging branch**: `next` unless the user names another. Long-lived; holds
   finished features waiting for the next release.
 - **Feature branch**: one integration branch per feature, cut from
-  `origin/<staging>`. Ticket worktrees merge into it locally through the
-  implement and goal flows; it reaches staging as exactly one squash commit.
+  `origin/<staging>`. Ticket worktrees, when a feature has any, merge
+  into it locally; it reaches staging as exactly one squash commit.
 - **Forge**: picked by the host of `git remote get-url origin`. On
   `github.com`, run the `gh` commands below as written. Any other host is a
   Forgejo: read [forgejo.md](forgejo.md) before Preflight and use its
