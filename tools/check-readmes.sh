@@ -42,6 +42,7 @@ for readme in $(git -c core.quotePath=false ls-files -co --exclude-standard | gr
       delete tour; words = 0
     }
     function bad(msg) { printf "%s: %s\n", F, msg; failed = 1 }
+    function test(p, flag) { if (p !~ /^[A-Za-z0-9_.\/-]+$/) return 1; return system("test -" flag " \"" p "\"") }
     BEGIN { dir = F; if (!sub(/\/[^\/]*$/, "", dir)) dir = "."; title = "(opening)" }
     /^```/ {
       if (!fence) { fence = 1; mermaid = ($0 ~ /^```mermaid/) } else { fence = 0; mermaid = 0 }
@@ -66,7 +67,7 @@ for readme in $(git -c core.quotePath=false ls-files -co --exclude-standard | gr
           c = cells[i]; gsub(/^ +| +$/, "", c)
           if (c ~ /^`[A-Za-z0-9_.\/-]+\/?`$/) {
             p = substr(c, 2, length(c) - 2); path = (dir == "." ? "" : dir "/") p
-            if (system("test -e \"" path "\"") == 0) bad("line " NR " table cell " c " is not linked")
+            if (test(path, "e") == 0) bad("line " NR " table cell " c " is not linked")
           }
         }
       }
@@ -78,8 +79,8 @@ for readme in $(git -c core.quotePath=false ls-files -co --exclude-standard | gr
         a = ""; i = index(t, "#")
         if (i) { a = substr(t, i + 1); t = substr(t, 1, i - 1) }
         path = (t == "" ? F : (dir == "." ? "" : dir "/") t)
-        if (t != "" && system("test -e \"" path "\"") != 0) { bad("line " NR " links to missing " t); continue }
-        if (a != "" && path ~ /\.md$/ && system("test -f \"" path "\"") == 0 && !has_anchor(path, a)) bad("line " NR " links to missing anchor #" a " in " path)
+        if (t != "" && test(path, "e") != 0) { bad("line " NR " links to missing " t); continue }
+        if (a != "" && path ~ /\.md$/ && test(path, "f") == 0 && !has_anchor(path, a)) bad("line " NR " links to missing anchor #" a " in " path)
       }
     }
     END {

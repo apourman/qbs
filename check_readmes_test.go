@@ -62,6 +62,7 @@ func TestCheckReadmesFlagsEachBreak(t *testing.T) {
 		"backlog number": {map[string]string{"README.md": "# T\n\nFixed in Backlog 42.\n"}, "backlog item"},
 		"unlinked cell":  {map[string]string{"README.md": "# T\n\n| File | For |\n| --- | --- |\n| `host.rs` | Host. |\n", "host.rs": ""}, "not linked"},
 		"broken link":    {map[string]string{"README.md": "# T\n\nSee [x](missing.md).\n"}, "missing missing.md"},
+		"injected link":  {map[string]string{"README.md": "# T\n\nSee [x](a`touch${IFS}PWNED`.md).\n"}, "links to missing"},
 		"broken anchor":  {map[string]string{"README.md": "# T\n\nSee [x](#nowhere).\n"}, "missing anchor #nowhere"},
 	}
 	for name, c := range cases {
