@@ -13,7 +13,7 @@ whose `go.mod` is at the root.
 | --- | --- |
 | `qbs/` | The package. Its features sit directly in it. They are `workspace/`, `skills/`, `agents/`, `backlog/` and `selfupdate/`. `workspace/data/templates/canonical/instructions.md` is the QBS standard that `qbs sync` installs. Each feature holds `domain/`, `usecases/`, `data/` and `presentation/`, leaving out a layer with no code. Repository interfaces sit in each feature's `domain/`, implemented by `data/`. `qbs/cmd/qbs/` is the composition root. `main.go` wires the data layer into the features' use cases and commands, and holds the release version stamped with `-X main.version`. `run.go` routes each command to its feature's `presentation/`. |
 | `docs/` | Reserved: repo-wide docs and these ADRs |
-| `tools/` | Reserved: `tools/check-structure.sh`, plus the release and local-update scripts |
+| `tools/` | Reserved: `tools/check-structure.sh`, `tools/check-readmes.sh`, plus the release and local-update scripts |
 | `.agents/` | The skill catalog, embedded into the binary by the root `builtin_skills.go` |
 | `.github/` | CI workflows |
 
@@ -56,5 +56,6 @@ allow go.sum module checksums, beside go.mod
 allow builtin_skills.go the root package embeds .agents/skills (see Deviations)
 allow structure_test.go repo-wide test: the layer guard
 allow check_structure_test.go repo-wide test: the root check
+allow check_readmes_test.go repo-wide test: the README check
 allow forgejo_api_test.go repo-wide test: the ship-staged Forgejo helper
 ```
