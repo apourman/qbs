@@ -29,7 +29,7 @@ package's language and give every package its shape.
   `UseCase`, which takes its interfaces in its constructor and has one
   public method, `execute` in its language's spelling, from the interface
   beside it (in Go, the caller's). A refusal is part of the result, since the caller
-  must handle it; only failures nobody expects throw.
+  must handle it; only unexpected failures throw.
 - **`data/`**: `SqlOrderStore` and `MailReceipts`, each implementing a
   domain interface and keeping its own shapes, the database row and the mail
   body, in its file.
