@@ -112,7 +112,7 @@ In either form, avoid specific file paths or code snippets: they go stale fast. 
 
 ### 6. Report the result
 
-Compare each source requirement with the published tickets, fix what is
-missing, and report each one as `complete`, `partial`, `missing`, `ambiguous`,
-or `unrequested`, with the ticket that covers it. List the assumptions and
-open risks that remain.
+Compare each source requirement with the published tickets and report each one
+as `complete`, `partial`, `missing`, `ambiguous`, or `unrequested`, with the
+ticket that covers it. Ask before changing the approved breakdown to close a
+gap. List the assumptions and open risks that remain.
