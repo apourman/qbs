@@ -72,8 +72,9 @@ default:
   import package in Python, or `src/main/kotlin/<namespace>/` for Gradle.
   Never add a `src/` or `internal/` the toolchain does not need. The feature
   root holds one directory per feature, named for what users call it
-  (`orders/`, `auth/`, never `utils/`), and `shared/` for code several
-  features use. The composition root (`main`, `cmd/`, the app module) sits
+  (`orders/`, `auth/`, never `utils/`), and `shared/` for the types and
+  rules two or more features truly share, never a rule one feature owns.
+  The composition root (`main`, `cmd/`, the app module) sits
   where the toolchain expects the entry point.
 - **Layers point inward.** Every feature, `shared/` included, uses the same
   layers, each a directory, never one file (`orders/domain.ts`), even while
@@ -85,12 +86,30 @@ default:
   passes the call on. Besides its own layer, `usecases/` and `data/` import
   only `domain/`, and `presentation/` only `usecases/` and `domain/`. Each
   edge translates its own data, so a domain entity is never a request body or
-  a database row. A feature reaches another only through that feature's
-  `usecases/` and `domain/`, never its `data/` or `presentation/`. `shared/`
-  is the exception: each layer may also use the same layer of `shared/`, or
+  a database row. Each layer may also use the same layer of `shared/`, or
   any `shared/` layer it could use in its own feature, and `shared/` never
   uses a feature. Only the composition root wires implementations to
   interfaces. Spell the names in the language's idiom.
+- **Features never reach each other.** A feature's `domain/`, `usecases/`,
+  and `data/` import only their own feature and `shared/`, so a use case
+  never calls another use case: it gets what it needs from its own
+  repository interfaces, its input, or a read-only port declared in its own
+  `domain/` and wired by the composition root. Features meet only above
+  them. A feature's `presentation/` may call another feature's use cases,
+  and use the `domain/` types they return, through an interface beside the
+  use case in that feature's `usecases/` (in Go, a small interface the
+  caller declares), never the concrete class; the composition root wires the
+  class to it. When one action must always follow another to keep state
+  valid, the sequence lives in the one integration layer the
+  project-structure ADR names (a game's tick, a multi-step workflow; in a
+  library with no composition root, the place that sequences features),
+  never in the UI. Besides `presentation/` and the composition root, it is
+  the only code that imports more than one feature, and it only sequences
+  calls and translates one feature's output into another's input, holding
+  no rules. Each feature then tests with only its own fakes, every
+  cross-feature interaction shows in one place, and cycles cannot form: the
+  bloc library's "no bloc should know about any other bloc"
+  (https://bloclibrary.dev/architecture/#bloc-to-bloc-communication).
 - **One use case, one class.** Each file in `usecases/` holds one use case,
   named for what the user does, a verb and a noun, and its class ends in
   `UseCase` (`place-order.ts` holds `PlaceOrderUseCase`); a pass-through is

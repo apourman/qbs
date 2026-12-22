@@ -391,10 +391,11 @@ public class LayerTests
     static bool Allowed(string feature, string layer, string toFeature, string toLayer) =>
         MayImport[layer].Contains(toLayer)
         && (toFeature == feature
-            || feature != "Shared" && (toFeature == "Shared" || toLayer is "UseCases" or "Domain"));
+            || feature != "Shared"
+                && (toFeature == "Shared" || layer == "Presentation" && toLayer is "UseCases" or "Domain"));
 
     [Fact]
-    public void LayersImportInwardAndFeaturesMeetAtUseCasesAndDomain()
+    public void LayersImportInwardAndFeaturesMeetOnlyInPresentation()
     {
         var broken = new List<string>();
         foreach (var feature in Features)

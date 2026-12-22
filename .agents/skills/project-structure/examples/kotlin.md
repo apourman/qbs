@@ -437,14 +437,15 @@ private fun allowed(from: Pair<String, String>, to: Pair<String, String>): Boole
     val (feature, layer) = from
     val (toFeature, toLayer) = to
     return toLayer in mayImport.getValue(layer) &&
-        (toFeature == feature || feature != "shared" && (toFeature == "shared" || toLayer in listOf("usecases", "domain")))
+        (toFeature == feature || feature != "shared" &&
+            (toFeature == "shared" || layer == "presentation" && toLayer in listOf("usecases", "domain")))
 }
 
 class LayerTest {
     private val layered = Konsist.scopeFromProduction().files.filter { place(it.packagee?.name) != null }
 
     @Test
-    fun `layers import inward and features meet at usecases and domain`() {
+    fun `layers import inward and features meet only in presentation`() {
         layered.assertTrue { file ->
             val from = place(file.packagee?.name)!!
             file.imports.all { import -> place(import.name)?.let { allowed(from, it) } ?: true }

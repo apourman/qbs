@@ -46,11 +46,18 @@ feature, each layer imports its own layer and only these:
 | `data/` | `domain/` | `usecases/`, `presentation/` |
 | `presentation/` | `usecases/`, `domain/` | `data/` |
 
-Between features, only `usecases/` and `domain/` are reachable, except that
-each layer may also use the same layer of `shared/`, or any `shared/` layer
-it could use in its own feature; `shared/` never uses a feature. A guard is
-complete when its config or test names every rejected pair in the table:
-presentation → data is the one most often left out. Where features or
+Between features, two rules hold. Only `presentation/` imports another
+feature, and only that feature's `usecases/` and `domain/`: a feature's
+`domain/`, `usecases/` and `data/` never import another feature, so a use
+case never calls another use case. And `shared/` never uses a feature;
+each layer may use the same layer of `shared/`, or any `shared/` layer it
+could use in its own feature. The composition root and the integration
+layer the ADR names (below) are the only code exempt from the first rule. A
+guard is complete when its config or test names every rejected pair in the
+table and both rules between features: presentation → data is the pair most
+often left out. A guard reads imports, so it cannot see that
+`presentation/` holds another feature's use case through an interface
+rather than the concrete class; review keeps that. Where features or
 layers are separate modules, projects, or crates, the build is the guard:
 keep their declared dependencies within those rules. Where they are
 folders, add the linter in the Guard column and run it in the repository's
@@ -93,6 +100,11 @@ fenced `structure` block in the ADR, one line each:
   defaults to the package directory (`app/src/main/kotlin/<namespace>/` for
   Gradle).
 - `inherited <dir>/ <reason>` declares a package that keeps its own layout.
+- `integration <dir>/ <reason>` names the one integration layer, a
+  directory in a package's feature root laid out in layers like a feature,
+  that sequences several features' use cases where one action must always
+  follow another (a game's tick, a multi-step workflow). It may import
+  other features; it holds no rules.
 - `allow <pattern> <reason>` names a file that warrants living outside the
   layers: the composition root, root config, a package's build file and
   README. In patterns, `*` stays within one path segment and `**` spans
@@ -107,6 +119,14 @@ line, so a layer kept as one file (`orders/domain.ts`) fails too. A file
 belongs to the deepest declared package containing it; a file in a recorded
 directory that is not a package passes. Hidden and Git-ignored paths are
 skipped.
+
+The check also warns, without failing, when a file in a feature's
+`domain/`, `usecases/` or `data/` names another feature's layer
+(`orders/usecases/…` naming `billing/usecases`, `crate::billing::domain`,
+`App.Billing.Data`), or a file in `presentation/` names another feature's
+`data/` or `presentation/`. It matches names in the text, so it is a
+pointer for review, not the guard; the integration layer is exempt. Each
+warning is a crossing to record and queue (Adopt step 4).
 
 ## New
 
@@ -168,7 +188,9 @@ user, guards against new drift, and queues the moves.
    a package inside a reserved directory (`infra/ansible/`), code sorted by
    layer instead of by feature, a layer kept as one file
    (`orders/domain.ts`), a `src/` or `internal/` the
-   toolchain does not need, a `common/` or `utils/` directory instead of `shared/`, loose
+   toolchain does not need, a `common/` or `utils/` directory instead of `shared/`,
+   a rule one feature owns kept in `shared/`, a use case calling another use
+   case or any file outside `presentation/` importing another feature, loose
    source with no build file, stray build output at the root, a file in a
    package outside its features' layers (`orders/helpers.ts`), or loose at the
    repository root, a use case that is not one class named for what the user
@@ -183,7 +205,10 @@ user, guards against new drift, and queues the moves.
 3. **Record.** Write the ADR from the agreed map. Its `structure` block
    gives each hosted and owned package a `package` line (with its feature
    root when that is deeper than the package directory), and each inherited
-   package an `inherited` line with its reason. For each inherited package,
+   package an `inherited` line with its reason. Where today's crossings
+   sequence several features for a rule (one action must always follow
+   another), agree with the user one integration layer to move them to and
+   give it an `integration` line. For each inherited package,
    write a short `AGENTS.md` in its directory naming the conventions it
    follows and where they are documented, so agents working there follow
    them.
@@ -193,9 +218,12 @@ user, guards against new drift, and queues the moves.
    script) with its plain reason, and a file that should move with the
    reason `move:` and where it goes. Give each hosted and owned package a
    complete guard and its conventions check. Record each of today's crossings (a layer pointing
-   outward, a feature reaching into another's `data/` or `presentation/`) as
+   outward, a feature's `domain/`, `usecases/` or `data/` importing another
+   feature, a `presentation/` reaching into another feature's `data/` or
+   `presentation/`; the root check's warnings list the ones it can see) as
    its own named exception: one file and the layer it reaches
-   (`orders/presentation/OrdersApi.cs → orders/data/`), in the linter config
+   (`orders/presentation/OrdersApi.cs → orders/data/`,
+   `orders/usecases/PlaceOrderUseCase.cs → billing/usecases/`), in the linter config
    where there is one and in the ADR either way, so any new crossing fails.
    The ADR lists exceptions one per crossing; a sentence that lets a whole
    layer skip another is a rule change, not an exception, and needs the

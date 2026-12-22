@@ -380,7 +380,11 @@ make_server("", 8080, routes).serve_forever()
 One contract per row of the layer table, plus the two rules between
 features. `*` stands for any feature. A forbidden contract allows imports
 inside the overlap of its two sides, so `orders_app.*.presentation` reaching
-`orders_app.*.presentation` rejects only another feature's. import-linter
+`orders_app.*.presentation` rejects only another feature's. The
+independence contract keeps features apart, ignoring only imports into
+`shared/` and `presentation/`'s calls to another feature's `usecases/` and
+`domain/`; it also fails on a chain of imports, not only a direct one.
+import-linter
 counts the standard library as an outside package, so the conventions check
 below holds the rule that `domain/` uses only the standard library. Run it
 from the package directory, in the test command: `lint-imports`.
@@ -423,7 +427,7 @@ source_modules = orders_app.*.presentation
 forbidden_modules = orders_app.*.data
 
 [importlinter:contract:features]
-name = features meet at usecases and domain
+name = presentation meets features at usecases and domain
 type = forbidden
 source_modules = orders_app.*
 forbidden_modules =
@@ -433,6 +437,16 @@ allowed_imports =
     orders_app.__main__ -> orders_app.**
     orders_app.*.data.** -> orders_app.shared.data.**
     orders_app.*.presentation.** -> orders_app.shared.presentation.**
+
+[importlinter:contract:crossing]
+name = only presentation crosses features
+type = independence
+modules = orders_app.*
+ignored_imports =
+    orders_app.__main__ -> orders_app.**
+    orders_app.** -> orders_app.shared.**
+    orders_app.*.presentation.** -> orders_app.*.usecases.**
+    orders_app.*.presentation.** -> orders_app.*.domain.**
 
 [importlinter:contract:shared]
 name = shared uses no feature

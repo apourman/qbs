@@ -516,11 +516,12 @@ class LayerTest {
         return MAY_IMPORT.get(layer).contains(toLayer)
                 && (toFeature.equals(feature)
                         || !feature.equals("shared")
-                                && (toFeature.equals("shared") || List.of("usecases", "domain").contains(toLayer)));
+                                && (toFeature.equals("shared")
+                                        || layer.equals("presentation") && List.of("usecases", "domain").contains(toLayer)));
     }
 
     @Test
-    void layersImportInwardAndFeaturesMeetAtUsecasesAndDomain() {
+    void layersImportInwardAndFeaturesMeetOnlyInPresentation() {
         for (var feature : features()) {
             for (var layer : LAYERS) {
                 var forbidden = features().stream()

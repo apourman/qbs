@@ -91,6 +91,7 @@ func TestCheckStructurePlacement(t *testing.T) {
 		{name: "hidden and ignored paths", files: []string{".github/workflows/ci.yml", "app/orders/.eslintrc", ".gitignore", "app/dist/bundle.js"}, ok: true},
 		{name: "inherited package", block: []string{"inherited vendor/upstream/ a fork that keeps upstream's layout"}, files: []string{"vendor/upstream/go.mod", "vendor/upstream/lib/x.c"}, ok: true},
 		{name: "inherited package inside a package", block: []string{"inherited app/vendor/ third-party code, kept as shipped"}, files: []string{"app/vendor/x.js"}, ok: true},
+		{name: "integration line without a reason", block: []string{"integration app/tick/"}, listed: []string{"integration app/tick/"}},
 		{name: "inherited line without a reason", block: []string{"inherited vendor/upstream/"}, listed: []string{"inherited vendor/upstream/"}},
 		{name: "deeper feature root", block: []string{"package mobile/ mobile/src/main/kotlin/com/example/", "allow mobile/build.gradle.kts the Gradle build", "allow mobile/src/test/** Gradle's test source set"},
 			files: []string{"mobile/build.gradle.kts", "mobile/src/main/kotlin/com/example/orders/domain/Order.kt", "mobile/src/test/kotlin/OrderTest.kt"}, ok: true},
@@ -122,6 +123,71 @@ func TestCheckStructurePlacement(t *testing.T) {
 			for _, p := range c.listed {
 				if !strings.Contains(out, p) {
 					t.Errorf("output does not name %q:\n%s", p, out)
+				}
+			}
+		})
+	}
+}
+
+// TestCheckStructureWarnsOnCrossings checks the warning, which never fails
+// the check, for a file that reaches another feature: from domain/, usecases/
+// or data/ at all, from presentation/ into data/ or presentation/, and from
+// shared/ into any feature. The integration layer is exempt.
+func TestCheckStructureWarnsOnCrossings(t *testing.T) {
+	cases := []struct {
+		name   string
+		block  []string
+		files  map[string]string
+		warned []string // "<file> -> <feature>/<layer>" the warning must list
+	}{
+		{name: "use case calls another feature's use case", files: map[string]string{
+			"app/orders/usecases/place.ts":   "import { ChargeUseCase } from \"../../billing/usecases/charge\";\n",
+			"app/billing/usecases/charge.ts": "x\n",
+		}, warned: []string{"app/orders/usecases/place.ts -> billing/usecases"}},
+		{name: "presentation calls another feature's use case", files: map[string]string{
+			"app/orders/presentation/routes.ts": "import { ChargeUseCase } from \"../../billing/usecases/charge\";\nimport { Money } from \"../../billing/domain/money\";\n",
+			"app/billing/usecases/charge.ts":    "x\n",
+			"app/billing/domain/money.ts":       "x\n",
+		}},
+		{name: "presentation reaches another feature's data", files: map[string]string{
+			"app/orders/presentation/routes.ts": "import { SqlLedger } from \"../../billing/data/sql-ledger\";\n",
+			"app/billing/data/sql-ledger.ts":    "x\n",
+		}, warned: []string{"app/orders/presentation/routes.ts -> billing/data"}},
+		{name: "namespaces in each language's spelling", files: map[string]string{
+			"app/Orders/UseCases/Place.cs":      "using App.Billing.Domain;\n",
+			"app/Billing/Domain/Money.cs":       "x\n",
+			"app/orders/data/store.rs":          "use crate::order_history::domain::Entry;\n",
+			"app/order-history/domain/entry.rs": "x\n",
+		}, warned: []string{"app/Orders/UseCases/Place.cs -> billing/domain", "app/orders/data/store.rs -> orderhistory/domain"}},
+		{name: "shared uses a feature", files: map[string]string{
+			"app/shared/domain/money.go": "import \"example.com/m/app/orders/domain\"\n",
+			"app/orders/domain/order.go": "x\n",
+		}, warned: []string{"app/shared/domain/money.go -> orders/domain"}},
+		{name: "own feature, shared and prose", files: map[string]string{
+			"app/orders/usecases/place.go": "import (\n\"example.com/m/app/orders/domain\"\n\"example.com/m/app/shared/domain\"\n)\n",
+			"app/orders/domain/README.md":  "See billing/usecases for charges.\n",
+			"app/billing/usecases/x.go":    "x\n",
+			"app/shared/domain/money.go":   "x\n",
+		}},
+		{name: "integration layer", block: []string{"integration app/tick/ the game tick sequences features"}, files: map[string]string{
+			"app/tick/usecases/step.go": "import (\n\"example.com/m/app/orders/usecases\"\n\"example.com/m/app/billing/usecases\"\n)\n",
+			"app/orders/usecases/x.go":  "x\n",
+			"app/billing/usecases/x.go": "x\n",
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			c.files["docs/adr/0001-project-structure.md"] = adr(c.block...)
+			out, ok := checkRepo(t, c.files)
+			if !ok {
+				t.Fatalf("check failed; a crossing only warns:\n%s", out)
+			}
+			if warned := strings.Contains(out, "warning"); warned != (len(c.warned) > 0) {
+				t.Fatalf("warned = %v, want %v:\n%s", warned, len(c.warned) > 0, out)
+			}
+			for _, w := range c.warned {
+				if !strings.Contains(out, w) {
+					t.Errorf("warning does not list %q:\n%s", w, out)
 				}
 			}
 		})

@@ -468,9 +468,10 @@ func main() {
 
 Each feature's layers are components, and each `mayDependOn` list is a row
 of the layer table: a component may import only itself, the standard
-library, and what its list names, so every other pair fails. Another
-feature's `usecases/` and `domain/` go in the list, which is how features
-meet only there; `shared/`'s components never list a feature. Only `data/`
+library, and what its list names, so every other pair fails. Only a
+`presentation` component's list may name another feature's `usecases` and
+`domain` components, which is how features meet only there; `shared/`'s
+components never list a feature. Only `data/`
 and `presentation/` may use third-party modules. A package in no component
 fails, so a new feature gets its four components and their rows before its
 code lands. Run it from the module directory, in the test command:

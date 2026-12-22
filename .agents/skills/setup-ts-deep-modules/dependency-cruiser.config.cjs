@@ -55,9 +55,17 @@ module.exports = {
       to: { path: layer("data") },
     },
     {
-      name: "features-meet-at-usecases-and-domain",
+      name: "only-presentation-crosses-features",
       comment:
-        "A feature reaches another feature only through its usecases/ and domain/, never its data/ or presentation/. shared/ is open to every feature, as far as the layer rules above allow.",
+        "A feature's domain/, usecases/ and data/ import no other feature, so a use case never calls another use case. shared/ is open to every feature, as far as the layer rules above allow.",
+      severity: "error",
+      from: { path: "^([^/]+)/(domain|usecases|data)/" },
+      to: { path: layer("domain|usecases|data|presentation"), pathNot: "^($1|shared)/" },
+    },
+    {
+      name: "presentation-meets-features-at-usecases-and-domain",
+      comment:
+        "presentation/ reaches another feature only through its usecases/ and domain/, never its data/ or presentation/.",
       severity: "error",
       from: { path: "^([^/]+)/" },
       to: { path: layer("data|presentation"), pathNot: "^($1|shared)/" },

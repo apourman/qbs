@@ -638,7 +638,7 @@ fn starts_a_path(text: &str, at: usize) -> bool {
 }
 
 #[test]
-fn layers_import_inward_and_features_meet_at_usecases_and_domain() {
+fn layers_import_inward_and_features_meet_only_in_presentation() {
     let mut wrong = Vec::new();
     for path in rust_files(Path::new("src")) {
         let parts: Vec<&str> = path
@@ -677,7 +677,8 @@ fn layers_import_inward_and_features_meet_at_usecases_and_domain() {
             let allowed = may_import(layer).contains(&to_layer)
                 && (to_feature == feature
                     || feature != "shared"
-                        && (to_feature == "shared" || matches!(to_layer, "usecases" | "domain")));
+                        && (to_feature == "shared"
+                            || layer == "presentation" && matches!(to_layer, "usecases" | "domain")));
             if !allowed {
                 wrong.push(format!(
                     "{}: may not use crate::{to_feature}::{to_layer}",
