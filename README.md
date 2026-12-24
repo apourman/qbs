@@ -152,6 +152,12 @@ machine has non-standard locations:
 | `QBS_SKILL_TARGETS` | Provide an OS-specific path list of global skill targets. |
 | `QBS_UPDATE_BRANCH` | Tell the local update hook which branch to watch (default: the branch `origin/HEAD` names, else `master`). |
 
+## Modules
+
+| Module | What it is for |
+| --- | --- |
+| [`qbs/`](qbs/README.md) | The `qbs` command-line program. |
+
 ## Build from source
 
 QBS is a small Go program with no runtime dependencies beyond Git for project

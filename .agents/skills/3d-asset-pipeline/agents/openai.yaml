@@ -1,0 +1,5 @@
+interface:
+  display_name: "3D asset pipeline"
+  short_description: "Build approved concepts into 3D assets, checked in the engine"
+policy:
+  allow_implicit_invocation: true
