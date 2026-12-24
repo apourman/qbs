@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.65.1](https://github.com/apourman/qbs/compare/v0.65.0...v0.65.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **skills:** make 3d-asset-pipeline match the approved picture up close ([#254](https://github.com/apourman/qbs/issues/254)) ([4760228](https://github.com/apourman/qbs/commit/476022867237c2a30425b24f6c9bdae3d7f9d2ca))
+
 ## [0.65.0](https://github.com/apourman/qbs/compare/v0.64.0...v0.65.0) (2026-12-24)
 
 
