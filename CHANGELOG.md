@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.64.0](https://github.com/apourman/qbs/compare/v0.63.0...v0.64.0) (2026-12-24)
+
+
+### Features
+
+* **backlog-dispatch:** run every list from one top session ([#248](https://github.com/apourman/qbs/issues/248)) ([448d865](https://github.com/apourman/qbs/commit/448d8652d5a81c1d62d7ddb2476e01d9bdc1ec12))
+
 ## [0.63.0](https://github.com/apourman/qbs/compare/v0.62.0...v0.63.0) (2026-12-24)
 
 
