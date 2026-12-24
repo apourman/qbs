@@ -42,8 +42,9 @@ each shines, wear and dirt, and light and shadow (lamps, glow, contact
 shadow). Then write what is left to you, and what no picture shows. An unseen
 side that changes the design is a question for the user, not a guess.
 
-Done when those three lists are written, everything the crops show is on the
-fixed list, and each such question is answered.
+Done when those three lists are written, everything the crops show of the
+asset and its objects is on the fixed list, and each such question is
+answered.
 
 ## 3. Trace a sibling asset
 
@@ -133,15 +134,15 @@ Take game screenshots from the concept's own angles and from the gameplay
 camera. Compare them with the approved pictures in matched **crops**: the same
 region of each, at the same size, side by side. Go object by object down the
 step 2 fixed list, checking shape, colour, shine, wear and light on each, and
-list **every** difference. A whole-frame comparison hides most of them.
+list **every** difference.
 
 The goal is as close to the picture as the engine allows. Fix every
 difference you can: the scene's light is not the picture's, so tune colour,
 brightness and shine until the crops match, and build the lamps, glow and
 contact shadow the picture shows. Keep a difference only when something real
 forces it, such as the budget, a runtime contract, or a project rule, and
-write that reason beside it. A difference you would rather keep is a change to
-the approved design, so it goes to the user.
+write that reason beside it. A forced difference that visibly changes the
+approved design goes under **Stop and ask**.
 
 Done when every item on the fixed list has been compared in matched crops,
 and each difference left names what forces it.

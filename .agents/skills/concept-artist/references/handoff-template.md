@@ -41,7 +41,7 @@ Only include views that actually exist. Do not imply missing views were generate
 - **Materials:** [visual material intent]
 - **Colour palette:** [palette]
 - **Lighting / emissive elements:** [intent]
-- **Surface condition:** [wear, dirt, damage, cleanliness]
+- **Surface condition:** [wear, dirt, shine, damage, cleanliness]
 - **Camera / perspective:** [view and intended use]
 
 ## Fixed decisions
