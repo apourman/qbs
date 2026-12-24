@@ -22,11 +22,11 @@ this is the top session.
 
 The user's words after the skill name fix each list: item numbers
 (`/backlog-dispatch 012 015 018`), a count (`3 easy`), an area, or any mix of
-frontmatter criteria in plain words (`tagged crash`, `open client items tagged
-crash, no live-test`). `as <name>` names a list. One request can hold several
-lists, and another can join a run at any time. They can also set a list's batch
-size ("three at a time"); it is two otherwise. `resume`, with or without names,
-carries on stopped lists: go to **Resume**.
+frontmatter criteria in plain words (`open client items tagged crash`). `as
+<name>` names a list. One request can hold several lists, and another can join a
+run at any time. They can also set a list's batch size ("three at a time"); it
+is two otherwise. `resume`, with or without names, carries on stopped lists: go
+to **Resume**.
 
 **Every turn below is begun from here.** Expect the harness to wake this
 session once every session it started has stopped, counting only turns this
@@ -59,7 +59,9 @@ Each list is a file, `.backlog/dispatch/<name>.md`, **unfinished** while it has
 no `finished:` line. A `.backlog/dispatch.md` from before named lists counts as
 one more. **Migrate** it first: move it, unchanged, to
 `.backlog/dispatch/<name>.md`, named for its area or a short form of its
-`asked:` words, unless its `owner` session still runs and writes to it.
+`asked:` words. While its `owner` session still runs, leave it where it is,
+since that session writes to it; to resume it sooner, ask the user to stop that
+session.
 
 **Name** a list from `as <name>`, else a short kebab-case form of the request
 (`area-client`, `tagged-crash`). When an unfinished list has that name, ask
@@ -113,9 +115,7 @@ Kept by `backlog-dispatch`. Carry on with
 and followed in every step; leave it out until they give one. The list is now
 fixed: items found along the way go in the report, not on it.
 
-Tell the user each list, its path, and that the file is theirs to edit:
-reorder, drop or add rows, change the batch size, or add rules. Then go on
-without asking.
+Go on without asking.
 
 ## 3. Open the dispatch sessions
 
@@ -129,9 +129,11 @@ When `.backlog/side-by-side.md` is missing, open one dispatch session first,
 with that last sentence. Open the others once it has stopped, before the first
 **Start**.
 
-Tell the user the sessions are open, that everything can be answered and
-steered from here, that words typed into another session may not wake this one,
-and that a long run may pause until they say something here. End the turn.
+Tell the user each list, its path, and that the file is theirs to edit:
+reorder, drop or add rows, change the batch size, or add rules. Say that the
+sessions are open, that everything can be answered and steered from here, that
+words typed into another session may not wake this one, and that a long run may
+pause until they say something here. End the turn.
 
 ## 4. Run the rounds
 
@@ -141,13 +143,16 @@ the user gives here goes into the file that way.
 
 Each time this session wakes, for whatever reason, reread every list it runs,
 leaving alone one whose dispatch session is working. Drop a list whose `owner`
-is now another session, and say so. Then **Check** if anything is unchecked,
-else **Start**.
+is now another session, and say so. Then **Check** if anything is unchecked or
+a `wait` entry names something that has since changed, else **Start**.
 
-**Pass on an answer** the user gives as soon as it comes: send it in their words
-to the item session that asked, and remove its `ask` entry. With no slot free it
-waits as a `tell`. When the row has no session, or the question was about the
-list, it goes to the dispatch session.
+**Pass on an answer** as soon as the user gives it, in their words, to the item
+session that asked. It waits as a `tell` while no slot is free, something the
+item `needs` is in use, or a limit is reached (**Start**). It replaces every
+earlier `ask` and `tell` for that item: send none of them, and remove them as
+soon as the dispatch session has stopped. When the row has no session or an `(earlier)`
+one, or the question was about the list, the answer goes to the dispatch
+session.
 
 ### Check
 
@@ -167,11 +172,13 @@ too, tell the user and leave its list.
 ### Start
 
 1. Read the 5-hour and weekly limits of the account in use. At 80% or more of
-   either, or a list's own limit under its **Rules**, **Stop**. Where limits do
-   not apply or cannot be read, say so and go on.
+   either, **Stop**. A list at its own limit under its **Rules** stops alone:
+   leave its entries. Where limits do not apply or cannot be read, say so and go
+   on.
 2. Settle each `ask` entry that the list's rules or the user's earlier words
-   answer, and pass that on as if the user had said it. Keep the others for
-   step 5.
+   answer, and pass that on beginning `Not from the user:`, with what settled
+   it. An approval, or anything else a skill reserves for the user, is settled
+   only by their own words naming that action. Keep the others for step 5.
 3. Count the free slots: **Limit** in `.backlog/side-by-side.md` (2 when it has
    none), less the item sessions the harness shows working on every unfinished
    list, other top sessions' included. Without that file, run one item at a
@@ -200,8 +207,8 @@ When a list gets its `finished:` line, say so. When every list has one,
 ## 5. Stop
 
 Nothing restarts by itself when a limit resets. The entries under **Next** are
-the saved place. Tell the user what is left on each list, when the limit
-resets, and that `/backlog-dispatch resume` carries on, here or in a new
+the saved place. Tell the user what is left on each list, each open question,
+when the limit resets, and that `/backlog-dispatch resume` carries on, here or in a new
 session on any account.
 
 ## 6. Resume

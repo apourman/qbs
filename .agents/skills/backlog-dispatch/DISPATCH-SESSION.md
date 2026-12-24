@@ -11,11 +11,15 @@ waiting for any background work, because the top session is woken only by a turn
 it began. Put questions under **Next** too: a message to the top session would
 stop it starting work until the user is back, and a dialog here would go unseen.
 
-Each turn, reread the file first. When `owner` is not the top session your brief
-names, another one has taken the list over: change nothing and end. Set
-`dispatcher` to this session, and add a missing `needs` column or **Next**
-section. Then **Learn what runs side by side** if your brief says so, **Resume**
-if the list was just resumed, and go on with **Check** and **Hand over**.
+Each turn, reread the file first, and again before each save. When `owner` is
+not the top session your brief names, another one has taken the list over:
+change nothing and end. Set `dispatcher` to this session, and add a missing
+`needs` column or **Next** section. On your first turn only, **Learn what runs
+side by side** if your brief says so, and **Resume** if it says resumed;
+**Resume** again on each `Resumed: hand over again`. A message with the user's
+answer or rule goes into the file first: add a rule to **Rules**; an answer
+removes the `ask` it settles and goes into that item's `tell` or `start`. Then
+**Check** and **Hand over**.
 
 ## Learn what runs side by side
 
@@ -64,18 +68,24 @@ session then runs one item at a time.
 1. Bring the outcomes up to date from each item's `status:`. Clear a skipped
    one whose blockers are now `done`, and a failed one. A returned item stays
    returned unless the user names it.
-2. Leave an item whose session the harness still shows working.
-3. **Check** the other items that have a session and no outcome.
+2. Unless the message was `Resumed: hand over again`, which leaves the sessions
+   with the same top session, add `(earlier)` after the id in every `session`
+   cell of a row with no outcome.
+3. Leave an item whose session the harness still shows working, and **Check**
+   the others that have a session and no outcome.
 
-From here on, an item session from before the resume gets no `tell`, since it
-may belong to another top session or account. Clear its `session` cell and hand
-over a new `start` ahead of the rest, with any answer in its brief;
-`backlog-session` resumes the item from what is on disk.
+An `(earlier)` session gets no `tell`, since it may belong to another top session
+or account. Once it has stopped, clear its cell and, where Check would `tell`
+it, or a `tell` already waits, hand over a new `start` instead, ahead of the
+rest, with those words in the brief; `backlog-session` resumes the item from
+what is on disk. An `ask` stays, and its answer goes into that `start`.
 
 ## Check
 
-For each item whose session has stopped, read that session's last message in
-full with the harness's transcript reader, and the item's `status:` line.
+For each item with no outcome and no entry under **Next** whose session has
+stopped, read in full, with the harness's transcript reader, its last message and
+anything it sent another session, and the item's `status:` line. Each leaves
+with an outcome or an entry.
 
 First write into the item, or into the side-by-side note, any edits the session
 sent because it could not write them. When they mark the item `done`, first
@@ -83,22 +93,29 @@ check on the forge that its pull request is merged into `<staging>`, and add the
 pull request link. Then:
 
 - **`done`**: the outcome is shipped, with the pull request the item names, once
-  the forge shows it merged.
+  the forge shows it merged. Until then, `tell` it to finish shipping, once;
+  after that the outcome is failed.
 - **`open`** with new findings: it came back as too big. The outcome is the
   decision or spec it needs.
 - **Neither, and it ended on a question**: answer it with a `tell` when the
   list's rules, the item, its spec or the code settle it. Otherwise pass it up
-  as an `ask`.
-- **Neither, and it just stopped**: `tell` it to carry on, once. If it stops
-  again without finishing, and no usage limit cut it off, the outcome is failed,
-  with the reason.
+  as an `ask`. An approval, or anything else a skill reserves for the user (a
+  live test, a force-push, a merge into the default branch, others' work,
+  secrets, money, devices, shared data, a final-review stop), is always an
+  `ask`, unless the user's own words in **Rules** name that action.
+- **Neither, and it just stopped**: `tell` it to carry on, once, and again each
+  time a usage limit cut it off. If it otherwise stops again without finishing,
+  the outcome is failed, with the reason.
+
+Begin every `tell` of your own with `Not from the user:` and what settled it.
 
 An `open` item with no new findings counts as neither, since a guarded session
 cannot set it to `doing`. Skip every item that a failed or returned one blocks,
 directly or through another: its outcome is skipped, with that blocker.
 
-Record under **Usage** how much each account limit rose since the round was
-handed over, noting a reset in between. Other lists' work is in that figure.
+Complete the round's line under **Usage** with how much each account limit rose
+since it was handed over, noting a reset in between. Other lists' work is in
+that figure.
 
 ## Hand over
 
@@ -121,7 +138,8 @@ that shares a need with an item of this list that is working or already under
 ```
 
 An `ask` about the list and not one item names the list. When nothing can go on
-yet, write `- wait: <what for>`. Note the limits now for **Usage**.
+yet, write `- wait: <what for>`. Open the round's line under **Usage** with the
+limits now.
 
 **Brief.** Fill in whole:
 
@@ -133,8 +151,10 @@ yet, write `- wait: <what for>`. Note the limits now for **Usage**.
 >
 > - When only the user can answer something, end your turn with the question,
 >   its options and your recommendation as your last message. The answer comes
->   back here. Do not message another session: that stops the top session
->   starting work until the user is back. A question dialog would go unseen.
+>   back here; one beginning `Not from the user:` approves nothing that needs
+>   the user's approval. Do not message another session: that stops the top
+>   session starting work until the user is back. A question dialog would go
+>   unseen.
 > - If the harness refuses your writes to the primary checkout's `.backlog/`,
 >   as an isolated-worktree guard does, do not work around it. Put the edits you
 >   would have made in your last message, word for word, with the pull request.
