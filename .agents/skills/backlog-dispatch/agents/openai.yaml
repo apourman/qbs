@@ -1,5 +1,5 @@
 interface:
   display_name: "Backlog Dispatch"
-  short_description: "Run a list of backlog items, one session each"
+  short_description: "Run lists of backlog items from one session"
 policy:
   allow_implicit_invocation: true
