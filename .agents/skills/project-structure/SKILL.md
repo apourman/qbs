@@ -203,9 +203,10 @@ user, guards against new drift, and queues the moves.
    integration layer and the composition root importing another feature, a
    use case with no interface or a caller holding the class instead, a
    sequence that must always run together left in the UI rather than the
-   integration layer, a feature subscribing to another's events to change
-   state, other than for a side effect that may happen later and that the
-   ADR records with its reason, loose
+   integration layer, a feature's `domain/`, `usecases/` or `data/`
+   subscribing to another's events, or its `presentation/` doing so to change
+   state other than for a side effect that may happen later and that the ADR
+   records with its reason, loose
    source with no build file, stray build output at the root, a file in a
    package outside its features' layers (`orders/helpers.ts`), or loose at the
    repository root, a use case that is not one class named for what the user

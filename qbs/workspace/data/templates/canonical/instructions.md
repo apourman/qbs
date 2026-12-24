@@ -117,14 +117,16 @@ default:
     with "when this happens, do that" handlers registered there, run in the
     order written there. No feature's `domain/`, `usecases/` or `data/`
     subscribes to another feature's events, so everything an event changes,
-    and in what order, shows in one place.
+    and in what order, shows in one place. A use case whose events change
+    another feature's state is called through the integration layer, never
+    straight from `presentation/`.
   - **It only shows what happened** (a sound, an alert, a refreshed screen):
     any feature's `presentation/` may subscribe. Whatever called the use case
     broadcasts the events it returned, the composition root wires the
     subscribers, and a subscriber never calls a use case that changes state.
   - **It is a side effect that may happen later**, such as an email after an
-    order: it may go through a queue or bus, and the project-structure ADR
-    records it with its reason.
+    order: as an exception to both, it may go through a queue or bus, and
+    the project-structure ADR records it with its reason.
 - **One use case, one class.** Each file in `usecases/` holds one use case,
   named for what the user does, a verb and a noun, and its class ends in
   `UseCase` (`place-order.ts` holds `PlaceOrderUseCase`); a pass-through is
