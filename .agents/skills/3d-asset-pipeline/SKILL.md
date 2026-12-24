@@ -30,15 +30,21 @@ named `unknown`.
 ## 2. Read the concept
 
 Open every image and the hand-off, if there is one. The approved image wins
-over text about it. Go on only when the user has approved this design; when
-the status is unclear, ask.
+over text about it, a ticket's or hand-off's included: text keeps the big
+shapes and drops the surface and light. Go on only when the user has approved
+this design; when the status is unclear, ask.
 
-Write down what is fixed (silhouette, proportions, major forms, materials,
-palette, distinctive features), what is left to you, and what no picture
-shows. An unseen side that changes the design is a question for the user, not
-a guess.
+Take stock of the picture in **crops**: go over it region by region at full
+size, since a whole frame hides what a crop shows. Write down what is fixed:
+silhouette, proportions and forms, every object on and around the asset down
+to the small ones, palette down to its darkest tones, materials and how much
+each shines, wear and dirt, and light and shadow (lamps, glow, contact
+shadow). Then write what is left to you, and what no picture shows. An unseen
+side that changes the design is a question for the user, not a guess.
 
-Done when those three lists are written and each such question is answered.
+Done when those three lists are written, everything the crops show of the
+asset and its objects is on the fixed list, and each such question is
+answered.
 
 ## 3. Trace a sibling asset
 
@@ -125,27 +131,35 @@ Then check, in the target engine:
   it.
 
 Take game screenshots from the concept's own angles and from the gameplay
-camera, put them beside the approved pictures, and list **every** difference.
-Game lighting differs from concept lighting, so expect to tune colour and
-brightness here. Fix the defects. A difference you would rather keep is a
-change to the approved design, so it goes to the user.
+camera. Compare them with the approved pictures in matched **crops**: the same
+region of each, at the same size, side by side. Go object by object down the
+step 2 fixed list, checking shape, colour, shine, wear and light on each, and
+list **every** difference.
 
-Done when the difference list holds only entries the user has accepted or is
-about to judge.
+The goal is as close to the picture as the engine allows. Fix every
+difference you can: the scene's light is not the picture's, so tune colour,
+brightness and shine until the crops match, and build the lamps, glow and
+contact shadow the picture shows. Keep a difference only when something real
+forces it, such as the budget, a runtime contract, or a project rule, and
+write that reason beside it. A forced difference that visibly changes the
+approved design goes under **Stop and ask**.
+
+Done when every item on the fixed list has been compared in matched crops,
+and each difference left names what forces it.
 
 ## 7. Get the look approved
 
-Show the user the side-by-side pictures and the list. A build that passes
-every check is still unapproved until they say so. When they want a different
-design rather than a closer match, that is concept work: stop here and return
-to it.
+Show the user the matched crops, the whole views, and the differences left
+with their reasons. A build that passes every check is still unapproved until
+they say so. When they want a different design rather than a closer match,
+that is concept work: stop here and return to it.
 
 ## 8. Report
 
 Source files changed, the build command and its result, outputs, runtime
-integration changes, measured
-counts, sizes and cost, accepted differences from the concept, licences added,
-and anything unmeasured or untried, named as such. Update the asset profile
+integration changes, measured counts, sizes and cost, differences from the
+concept left with their reasons, licences added, and anything unmeasured or
+untried, named as such. Update the asset profile
 with every fact, contract or budget this asset settled.
 
 ## Stop and ask
