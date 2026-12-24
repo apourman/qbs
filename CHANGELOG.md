@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.65.0](https://github.com/apourman/qbs/compare/v0.64.0...v0.65.0) (2026-12-24)
+
+
+### Features
+
+* **skills:** add concept-artist and 3d-asset-pipeline, a shared standard for 3D assets ([#251](https://github.com/apourman/qbs/issues/251)) ([a229a2a](https://github.com/apourman/qbs/commit/a229a2a7920e20ea2f894b494642b1ad4f57be40))
+
 ## [0.64.0](https://github.com/apourman/qbs/compare/v0.63.0...v0.64.0) (2026-12-24)
 
 
