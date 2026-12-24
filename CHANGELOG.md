@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.63.0](https://github.com/apourman/qbs/compare/v0.62.0...v0.63.0) (2026-12-24)
+
+
+### Features
+
+* **project-structure:** report effects on other features as domain events, and say who may react ([#246](https://github.com/apourman/qbs/issues/246)) ([4c3427f](https://github.com/apourman/qbs/commit/4c3427fcf15aae65e34b75f3699972b91feff22e))
+
 ## [0.62.0](https://github.com/apourman/qbs/compare/v0.61.0...v0.62.0) (2026-12-22)
 
 
