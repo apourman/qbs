@@ -114,9 +114,9 @@ default:
   The integration layer reads them and calls the use cases that follow, in
   the order written there. Features never publish or subscribe to each
   other's events, so everything an event causes, and in what order, shows in
-  one place. Only side effects that may happen later, such as an email after
-  an order, may go through a queue or bus, and the project-structure ADR
-  records it with its reason.
+  one place. The one exception is a side effect that may happen later, such
+  as an email after an order: it may go through a queue or bus, and the
+  project-structure ADR records it with its reason.
 - **One use case, one class.** Each file in `usecases/` holds one use case,
   named for what the user does, a verb and a noun, and its class ends in
   `UseCase` (`place-order.ts` holds `PlaceOrderUseCase`); a pass-through is
