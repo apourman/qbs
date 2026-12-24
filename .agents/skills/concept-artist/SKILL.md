@@ -124,11 +124,11 @@ Never represent an exploration image as approved.
 ### 6. Prepare the handoff
 
 Use the template in [`references/handoff-template.md`](references/handoff-template.md). Include:
-- Actual image files or stable references to them.
+- Actual image files or stable references to them, with the prompt each was generated from.
 - A short asset identity and purpose.
 - Approval state and version.
 - Project profile/reference sources used.
-- Key silhouette, proportions, components, materials, lighting, and visual features.
+- Key silhouette, proportions, components, materials, lighting, and visual features, and the surface condition (wear, dirt, shine) as the images show it.
 - Camera/view information.
 - Explicit constraints and exclusions.
 - Known unknowns and areas where the downstream stage must ask rather than guess.

@@ -42,6 +42,14 @@ damage shader working; a piece with its own baked material drops out of it.
 
 ## Surfaces
 
+Surface and light carry half the likeness: the right shapes, clean and evenly
+lit, read as a different building. Build the condition the picture shows:
+worn and chipped edges, streaks where rain runs, soot where smoke rises, grime
+in corners and gaps, wet or shiny patches, and the near-black tones these
+leave. Build its light too: lit windows and lamps as glow with the light they
+cast, and contact shadow where walls meet the ground and under overhangs,
+baked into the asset when the engine does not give it.
+
 Work out the texel density before choosing textures. A 20 m square building
 10 m tall has about 1,200 m² of wall and roof, so one 2048 px atlas gives at
 best 1.7 cm a pixel, which is blurry up close. Use shared tileable materials,

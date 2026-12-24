@@ -20,14 +20,14 @@
 
 ## Image set
 
-| File / reference | View | Purpose | Notes |
-|---|---|---|---|
-| [image] | Primary three-quarter / hero | Overall design | [notes] |
-| [image] | Front | Front proportions and features | [notes] |
-| [image] | Side | Depth and profile | [notes] |
-| [image] | Rear | Rear features | [notes] |
-| [image] | Detail | Specific assembly/material | [notes] |
-| [image] | Gameplay camera | Silhouette/readability | [notes] |
+| File / reference | View | Purpose | Prompt | Notes |
+|---|---|---|---|---|
+| [image] | Primary three-quarter / hero | Overall design | [prompt or source] | [notes] |
+| [image] | Front | Front proportions and features | [prompt or source] | [notes] |
+| [image] | Side | Depth and profile | [prompt or source] | [notes] |
+| [image] | Rear | Rear features | [prompt or source] | [notes] |
+| [image] | Detail | Specific assembly/material | [prompt or source] | [notes] |
+| [image] | Gameplay camera | Silhouette/readability | [prompt or source] | [notes] |
 
 Only include views that actually exist. Do not imply missing views were generated.
 
