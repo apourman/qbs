@@ -1,0 +1,5 @@
+interface:
+  display_name: "Concept artist"
+  short_description: "Explore, refine and hand off approved concept images"
+policy:
+  allow_implicit_invocation: true
