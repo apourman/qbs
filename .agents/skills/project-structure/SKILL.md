@@ -111,7 +111,8 @@ fenced `structure` block in the ADR, one line each:
   that sequences several features' use cases where one action must always
   follow another (a game's tick, a multi-step workflow; in a library with no
   composition root, the place that sequences features). It may import other
-  features, through their use cases' interfaces; it holds no rules.
+  features, through their use cases' interfaces, and reads the domain events
+  their results carry to call what follows; it holds no rules.
 - `allow <pattern> <reason>` names a file that warrants living outside the
   layers: the composition root, root config, a package's build file and
   README. In patterns, `*` stays within one path segment and `**` spans
@@ -202,7 +203,10 @@ user, guards against new drift, and queues the moves.
    integration layer and the composition root importing another feature, a
    use case with no interface or a caller holding the class instead, a
    sequence that must always run together left in the UI rather than the
-   integration layer, loose
+   integration layer, a feature's `domain/`, `usecases/` or `data/`
+   subscribing to another's events, or its `presentation/` doing so to change
+   state other than for a side effect that may happen later and that the ADR
+   records with its reason, loose
    source with no build file, stray build output at the root, a file in a
    package outside its features' layers (`orders/helpers.ts`), or loose at the
    repository root, a use case that is not one class named for what the user
