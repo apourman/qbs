@@ -107,6 +107,16 @@ default:
   sequence that spans features shows in one place, and use cases cannot
   form cycles: the bloc library's "no bloc should know about any other bloc"
   (https://bloclibrary.dev/architecture/#bloc-to-bloc-communication).
+- **Domain events, no event bus.** When something a use case did matters to
+  another feature, its result says so in domain events: plain records in its
+  own feature's `domain/`, named in the past tense for what happened
+  (`OrderPlaced`), never for what another feature should do (`SendReceipt`).
+  The integration layer reads them and calls the use cases that follow, in
+  the order written there. Features never publish or subscribe to each
+  other's events, so everything an event causes, and in what order, shows in
+  one place. Only side effects that may happen later, such as an email after
+  an order, may go through a queue or bus, and the project-structure ADR
+  records it with its reason.
 - **One use case, one class.** Each file in `usecases/` holds one use case,
   named for what the user does, a verb and a noun, and its class ends in
   `UseCase` (`place-order.ts` holds `PlaceOrderUseCase`); a pass-through is
