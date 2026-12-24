@@ -1,6 +1,6 @@
 ---
 name: 3d-asset-pipeline
-description: Build a 3D asset from approved concept art as source that rebuilds it on command, checked in the target engine. Use when the user wants a building, character, creature, vehicle, weapon or prop modelled, changed or exported for a game or app, hands over an approved concept to implement, or wants a project's 3D asset profile written.
+description: Build a 3D asset from approved concept art. Use when the user wants a building, character, creature, vehicle, weapon or prop modelled, changed or exported for a game or app, hands over an approved concept to implement, or wants a project's 3D asset profile written.
 ---
 
 # 3D asset pipeline
@@ -38,6 +38,8 @@ palette, distinctive features), what is left to you, and what no picture
 shows. An unseen side that changes the design is a question for the user, not
 a guess.
 
+Done when those three lists are written and each such question is answered.
+
 ## 3. Trace a sibling asset
 
 Follow the closest existing asset from its source to the screen: source,
@@ -45,6 +47,8 @@ shared helpers, build script, exporter, output path, import settings, runtime
 code that loads it, materials and shaders, tests. Extend that route. A new
 route beside it needs a reason you can name, such as a runtime contract the
 old one cannot meet.
+
+Done when you can name each file the new asset adds or changes along that route.
 
 Then read the chapter for the asset's kind:
 
@@ -68,6 +72,7 @@ Before modelling, write down:
 - detail levels and the distances they change at;
 - collision;
 - export format, import settings and output path;
+- runtime integration: what loads the asset and what it expects;
 - the budget, and the scene it is measured in.
 
 Take each value from the profile or the sibling. When no budget covers this
@@ -98,6 +103,9 @@ has answered every question that would change the hierarchy or the look.
   textures for small unique objects.
 - **Record every outside input** as it comes in: source, author, licence.
   Use only what the profile's licence rules allow.
+
+Done when one command rebuilds every output from source and each outside input
+is recorded.
 
 ## 6. Check it
 
@@ -134,7 +142,8 @@ to it.
 
 ## 8. Report
 
-Source files changed, the build command and its result, outputs, measured
+Source files changed, the build command and its result, outputs, runtime
+integration changes, measured
 counts, sizes and cost, accepted differences from the concept, licences added,
 and anything unmeasured or untried, named as such. Update the asset profile
 with every fact, contract or budget this asset settled.
@@ -143,6 +152,9 @@ with every fact, contract or budget this asset settled.
 
 - The design is not approved, or it conflicts with a project rule.
 - The runtime contract is unclear and the answer changes the parts.
-- The budget can only be met by visibly changing the design.
+- A budget is needed, and there is nothing comparable to measure and no
+  approval.
+- The only feasible build visibly changes the approved design, for the budget
+  or any other reason.
 - An input's licence is unclear or not allowed.
 - The build tool or engine is unavailable, so the result cannot be checked.

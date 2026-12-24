@@ -1,6 +1,6 @@
 ---
 name: concept-artist
-description: Explore a visual idea as generated concept images, iterate on them with the user, and package the approved design for whoever builds it. Use when the user wants concept art, visual directions or reference images for an asset, a change to an existing concept, or an approved concept handed off. Stops at the approved hand-off; building the asset is another skill's job.
+description: Explore a visual idea as generated concept images, iterate on them with the user, and package the approved design for downstream modelling, fabrication, UI or asset production. Use when the user wants an idea explored visually, concept art or reference images, a change to an existing concept, or an approved concept handed off.
 ---
 
 # Concept Artist
@@ -52,6 +52,8 @@ Establish enough context to create the concept. Read available project instructi
 
 Ask only for essential missing information. If the user has provided enough to proceed, do not delay with a questionnaire. Make reasonable, reversible creative choices and label them.
 
+Done when the subject, its use and the hard constraints are known, or each gap is a labelled choice.
+
 ### 2. Develop the visual direction
 
 Translate the brief into a compact design intent:
@@ -67,9 +69,11 @@ For assets intended for a game, prioritize the actual gameplay camera and requir
 
 If useful, present a small number of genuinely different visual directions. Do not create near-duplicates merely to inflate options.
 
+Done when every line of the design intent has an answer or is marked open.
+
 ### 3. Generate concept images
 
-Use the available image-generation capability when the user requests new concept imagery. When the session has none, say so and offer what it can do instead, such as a written image prompt the user can run elsewhere or a rough render from a tool that is installed.
+Use the available image-generation capability when the user requests new concept imagery. When the session has none, say so and offer what it can do instead, such as a written image prompt the user can run elsewhere.
 
 Choose views that serve the implementation purpose:
 - A primary hero view that clearly communicates the overall design.
@@ -103,6 +107,8 @@ Keep a short decision log during the session:
 - Open questions.
 - Latest image/version and what changed.
 
+Done when the log records the user's answer to the latest images: approval, a change to make, or an open question.
+
 ### 5. Approval gate
 
 Only create a final approved handoff when the user explicitly approves the design or explicitly instructs you to prepare the handoff.
@@ -130,7 +136,7 @@ Use the template in [`references/handoff-template.md`](references/handoff-templa
 
 The image is the primary visual source. The text clarifies intent; it must not override what the user approved in the image without calling out the discrepancy.
 
-If the environment supports creating files, save the images and `concept-handoff.md` together in one directory per asset: where the project's asset profile says concepts go, otherwise `.artifacts/<domain-or-feature>/<asset>-concept/` in the primary checkout. Do not invent file paths or claim an artifact was saved unless it was actually created.
+If the environment supports creating files, save the images and `concept-handoff.md` together in one clearly named directory per asset, where the project's asset profile says concepts go when it says. Do not invent file paths or claim an artifact was saved unless it was actually created.
 
 ## Quality checklist
 

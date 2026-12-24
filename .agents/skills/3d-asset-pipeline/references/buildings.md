@@ -23,8 +23,8 @@ farthest gameplay distance. Judge the plain dark shape before adding surface.
 Read the runtime record that consumes it before drawing anything. It commonly
 needs:
 
-- parts in construction order, kept separate when the game raises, tilts or
-  drops them one by one;
+- parts in construction order, kept separate when the game animates them
+  one by one;
 - a deliberate pivot for each part that turns, slides or falls;
 - windows and lamps as their own glow meshes when the game switches them off;
 - attachment points for lights, smoke, fire, steam and interaction;
