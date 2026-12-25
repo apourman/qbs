@@ -107,7 +107,8 @@ Kept by `backlog-dispatch`. Carry on with
 **Rules** holds the user's standing rules for the list, kept as they gave them
 and followed in every step; leave it out until they give one. **Next** holds
 what waits on an item: an `ask` only the user can settle, or a `tell`, words
-for its session that have not been sent yet. The list is now fixed: items found
+for its session that have not been sent yet. An `ask` about the list and not one
+item names the list. The list is now fixed: items found
 along the way go in the report, not on it.
 
 Tell the user each list, its path, and that the file is theirs to edit:
@@ -123,8 +124,7 @@ the harness has them, and wait for it.
 ## 3. Run the rounds
 
 A **round** is **Check**, then **Start**, in one turn. Run one now, and again
-each time this session wakes or the user speaks, since any such turn can fill a
-free slot. Begin each by rereading every list this session runs. Drop a list
+each time this session wakes or the user speaks. Begin each by rereading every list this session runs. Drop a list
 whose `owner` is now another session, and say so.
 
 Write what the user says into the files first: a rule or list change into its
@@ -135,8 +135,9 @@ earlier `ask` and `tell` for it.
 
 Take each item with a session, no outcome and nothing under **Next**, whose
 session has stopped. Read its last message, from the harness's note or, where
-that is missing or cut short, its transcript, and the item's `status:` line.
-Each leaves with an outcome, an `ask` or a `tell`.
+that is missing or cut short, its transcript, anything it sent another session,
+and the item's `status:` line. Each leaves with an outcome, an `ask` or a
+`tell`.
 
 First write into the item, or into the side-by-side note, any edits the session
 sent because it could not write them. When they mark the item `done`, first
@@ -161,42 +162,53 @@ pull request link. Then:
 Begin every `tell` of your own with `Not from the user:` and what settled it.
 
 An `open` item with no new findings counts as neither, since a guarded session
-cannot set it to `doing`. Skip every item that a failed or returned one blocks,
-directly or through another: its outcome is skipped, with that blocker.
+cannot set it to `doing`. Skip every item that a failed, returned or skipped
+one blocks, directly or through another: its outcome is skipped, with that
+blocker.
 
-Complete the last line under **Usage** with how much each account limit rose
-since that round began, noting a reset in between. Other lists' work is in that
-figure. **Finish** each list whose items all have an outcome.
+**Finish** each list whose items all have an outcome.
 
 ### Start
 
 1. Read the 5-hour and weekly limits of the account in use. At 80% or more of
    either, **Stop**. A list at its own limit under its **Rules** stops alone.
    Where limits do not apply or cannot be read, say so and go on.
-2. Count the free slots: **Limit** in `.backlog/side-by-side.md` (2 when it has
+2. Turn each `ask` that the list's rules or the user's earlier words now answer
+   into a `tell` beginning `Not from the user:`, with what settled it. An
+   approval, or anything else a skill reserves for the user, is settled only by
+   their own words naming that action.
+3. Count the free slots: **Limit** in `.backlog/side-by-side.md` (2 when it has
    none), less the item sessions the harness shows working on every unfinished
    list, other top sessions' included. Without that file, run one item at a
    time in the whole project. When the user sets the limit, write it there.
-3. Fill the slots, never past a list's batch size, one item per list in turn
-   unless the user ranked the lists. Within a list, send every `tell` before
-   starting anything new, then take items in list order that have no outcome, no
+4. Fill the slots, never letting a list's working item sessions pass its batch
+   size, one item per list in turn unless the user
+   ranked the lists. Within a list, send every `tell` before starting anything
+   new, then take items in list order that have no outcome, no
    session and no `ask`, and whose blockers are all `done`. Pass over an item
    whose `needs` another item, on any list, is using now.
    - **`tell`**: send the words to that item's session, and remove the entry.
-   - **New item**: when **Take turns** has entries, first settle its `needs`
-     cell. Check its `status:` and `triage:` lines again, leaving out one now
-     awaiting triage, then read as much of the item as tells which it uses.
-     Start a session in its own worktree with the brief below, titled
-     `Backlog <NNN>: <title>`, plus ` (<list>)` when several lists run. Write
-     its id into the row at once.
-4. Open a line under **Usage** for what started, with the limits now.
-5. End the turn with one message: what finished, what started, what you decided
+     A row whose session is `(earlier)` or empty gets no message: once the old
+     session has stopped, clear the cell and start a new one as below, with
+     those words added to the brief; `backlog-session` resumes the item from
+     what is on disk. Remove the entry once it has started.
+   - **New item**: check its `status:` and `triage:` lines again; one now
+     awaiting triage gets the outcome skipped, awaiting triage. When **Take
+     turns** has entries, read as much of the item as settles its `needs` cell.
+     Start a session in its own worktree with the brief below, on the model the
+     list's rules name, if any, titled `Backlog <NNN>: <title>`, plus
+     ` (<list>)` when several lists run. Write its id into the row at once.
+5. Complete each open line under **Usage** whose items have all stopped with how
+   much each account limit rose since it was opened, noting a reset in between;
+   other lists' work is in that figure. When something started, open a line for
+   it with the limits now.
+6. End the turn with one message: what finished, what started, what you decided
    for the user and why, each `ask` with its options and a recommendation, and
    what waits. Ask in that message, since an open question dialog keeps this
    session from waking.
 
-When nothing this session started is running after this, nothing wakes it: say
-so, and that any reply here goes on. A refused start is final for that turn:
+When nothing this session started is running after this, say that nothing will
+wake it and that any reply here goes on. A refused start is final for that turn:
 say which items wait, and that any reply here starts them.
 
 **Brief.** Fill in whole:
@@ -204,15 +216,14 @@ say which items wait, and that any reply here starts them.
 > Run `/backlog-session <NNN>`, the `backlog-session` skill with item <NNN>,
 > in this project. The primary checkout is `<path>`. Keep this session's title.
 >
-> You are one of several sessions started from a top session, which is woken
-> when your turn ends and reads your last message.
+> A top session started you and several others, and reads your last message
+> when your turn ends.
 >
-> - When only the user can answer something, end your turn with the question,
->   its options and your recommendation as your last message. The answer comes
->   back here; one beginning `Not from the user:` approves nothing that needs
+> - For something only the user can answer, end your turn with the question,
+>   its options and your recommendation; no question dialog, which would go
+>   unseen. An answer beginning `Not from the user:` approves nothing that needs
 >   the user's approval. Do not message another session: that stops the top
->   session starting work until the user is back. A question dialog would go
->   unseen.
+>   session starting work until the user is back.
 > - If the harness refuses your writes to the primary checkout's `.backlog/`,
 >   as an isolated-worktree guard does, do not work around it. Put the edits you
 >   would have made in your last message, word for word, with the pull request.
@@ -241,8 +252,8 @@ Run **Check sessions can be started** and **Migrate**, then take the lists:
 - **Named**: those lists, whoever runs them now.
 - **No name**: every unfinished list, except one that another top session is
   still running: its `owner` is another session, and the harness shows that
-  session or one of its item sessions working. Name each list left out, with
-  the `resume <name>` that takes it over.
+  session, a `dispatcher:` it names or one of its item sessions working. Name
+  each list left out, with the `resume <name>` that takes it over.
 
 With none to take, say so and stop. Show the user each list taken (its name,
 `asked:`, and items with an outcome out of the total) and set its `owner` to
@@ -251,23 +262,19 @@ starts anything more. Then, in each list:
 
 1. Bring it to the format in **Fix the lists**: add a missing `needs` column or
    **Next** section, and drop a `dispatcher:` line and any `start` or `wait`
-   entry, which an older version wrote.
+   entry, which an older version wrote. First keep any answer a `start` brief
+   carries as that item's `tell`.
 2. Bring the outcomes up to date from each item's `status:`. Clear a skipped
    one whose blockers are now `done`, and a failed one. A returned item stays
    returned unless the user names it.
 3. When the list came from another session, add `(earlier)` after the id in
    every `session` cell of a row with no outcome.
 
-An `(earlier)` session may belong to another top session or account, so it gets
-no `tell` and does not wake this one when it stops: say so when one is still
-working, and leave its item until it stops. Then **Check** it. Where that leaves
-a `tell`, or one already waits, clear the cell and start a new session for the
-item ahead of the rest, with those words in the brief; `backlog-session` resumes
-the item from what is on disk. An `ask` stays, and its answer goes into that
-brief.
+An `(earlier)` session may belong to another top session or account, so it does
+not wake this one when it stops: say so when one is still working.
 
-When `.backlog/side-by-side.md` is missing, write it as **Fix the lists** says.
-Then **Run the rounds**.
+When `.backlog/side-by-side.md` is missing, follow
+[`SIDE-BY-SIDE.md`](SIDE-BY-SIDE.md). Then **Run the rounds**.
 
 ## 6. Finish
 
