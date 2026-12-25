@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.66.0](https://github.com/apourman/qbs/compare/v0.65.1...v0.66.0) (2026-12-25)
+
+
+### Features
+
+* **backlog-dispatch:** run lists in two layers, without a dispatch session per list ([#257](https://github.com/apourman/qbs/issues/257)) ([a02865e](https://github.com/apourman/qbs/commit/a02865e67eff23458d34665626063b82b7e1e38f))
+
 ## [0.65.1](https://github.com/apourman/qbs/compare/v0.65.0...v0.65.1) (2026-12-24)
 
 
