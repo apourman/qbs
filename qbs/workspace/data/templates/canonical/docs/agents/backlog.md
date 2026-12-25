@@ -66,13 +66,13 @@ What was seen or asked for, with links and screenshots.
 ## Running a list of items
 
 `/backlog-dispatch` works one or more lists of items from one top session, the
-only one you type in. It opens a dispatch session for each list, which picks
-the items and checks the results, and a session running `/backlog-session` for
-each item. It keeps these beside `items/`:
+only one you type in. It opens a session running `/backlog-session` for each
+item, a few at a time, and checks the results. It keeps these beside `items/`:
 
 - `.backlog/dispatch/<name>.md`: one named list, with the session working
-  each item, each outcome, what comes **Next**, and any standing rules under
-  **Rules**. It is yours to edit; it is reread before every round.
+  each item, each outcome, what waits on an item under **Next**, and any
+  standing rules under **Rules**. It is yours to edit; it is reread before
+  every round.
   `/backlog-dispatch resume` carries on every unfinished list, and
   `resume <name>` just that one, from any account. No item sits on two
   unfinished lists.
