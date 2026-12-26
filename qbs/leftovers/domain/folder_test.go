@@ -1,0 +1,116 @@
+package domain_test
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	leftovers "github.com/apourman/qbs/qbs/leftovers/domain"
+)
+
+var now = time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+
+// idle is a worktree that passes every rule.
+func idle() leftovers.Folder {
+	return leftovers.Folder{Name: "097-qbs-clean", Changed: now.Add(-73 * time.Hour), OnBranch: true}
+}
+
+func TestIdleCleanWorktreeMayGo(t *testing.T) {
+	for _, name := range []string{"097-qbs-clean", "agent-ac618a8b8f20333dd", "readme-sweep", "abcdef", "x-12345", "x-1234567"} {
+		folder := idle()
+		folder.Name = name
+		if reason := folder.Keep(now); reason != "" {
+			t.Errorf("%s is kept: %s", name, reason)
+		}
+	}
+}
+
+func TestReasonsToKeepEverything(t *testing.T) {
+	cases := map[string]struct {
+		change func(*leftovers.Folder)
+		want   string
+	}{
+		"changed within 3 days": {func(f *leftovers.Folder) { f.Changed = now.Add(-71 * time.Hour) }, "changed within 3 days"},
+		"changed in the future": {func(f *leftovers.Folder) { f.Changed = now.Add(time.Hour) }, "changed within 3 days"},
+		"running process":       {func(f *leftovers.Folder) { f.InUse = true }, "a running process works in it"},
+		"outside":               {func(f *leftovers.Folder) { f.Outside = true }, "outside the repository's folder"},
+		"unread":                {func(f *leftovers.Folder) { f.Unread = "permission denied" }, "could not be checked: permission denied"},
+	}
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			for _, unlisted := range []bool{false, true} {
+				folder := idle()
+				folder.Unlisted = unlisted
+				test.change(&folder)
+				if got := folder.KeepAll(now); got != test.want {
+					t.Errorf("build output: got %q, want %q", got, test.want)
+				}
+				if got := folder.Keep(now); got != test.want {
+					t.Errorf("folder: got %q, want %q", got, test.want)
+				}
+			}
+		})
+	}
+}
+
+func TestReasonsToKeepWorktreeButNotItsBuildOutput(t *testing.T) {
+	cases := map[string]struct {
+		change func(*leftovers.Folder)
+		want   string
+	}{
+		"uncommitted or untracked": {func(f *leftovers.Folder) { f.Uncommitted = "a.rs" }, "uncommitted or untracked file: a.rs"},
+		"commit on no branch":      {func(f *leftovers.Folder) { f.OnBranch = false }, "its commit is on no branch"},
+		"unique ignored file":      {func(f *leftovers.Folder) { f.Unique = ".env" }, "ignored file unlike the primary checkout's: .env"},
+		"locked":                   {func(f *leftovers.Folder) { f.Locked = true }, "locked"},
+		"app-made name":            {func(f *leftovers.Folder) { f.Name = "ecstatic-elgamal-d1be56" }, "made by the Claude app: archive its session"},
+		"nested repository":        {func(f *leftovers.Folder) { f.Nested = "vendor/x" }, "holds another Git repository: vendor/x"},
+	}
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			folder := idle()
+			test.change(&folder)
+			if got := folder.Keep(now); got != test.want {
+				t.Errorf("got %q, want %q", got, test.want)
+			}
+			if got := folder.KeepAll(now); got != "" {
+				t.Errorf("build output is kept: %s", got)
+			}
+		})
+	}
+}
+
+func TestUnlistedFolderGoesOnlyWhenNothingElseIsInIt(t *testing.T) {
+	folder := leftovers.Folder{Name: "old", Unlisted: true, Changed: now.Add(-73 * time.Hour)}
+	if reason := folder.Keep(now); reason != "" {
+		t.Errorf("empty folder is kept: %s", reason)
+	}
+	folder.Unique = "notes.md"
+	if got, want := folder.Keep(now), "Git no longer lists it, and it holds other files: notes.md"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestBuildOutput(t *testing.T) {
+	yes := func() (bool, error) { return true, nil }
+	no := func() (bool, error) { return false, nil }
+	cases := map[string]struct {
+		dir  leftovers.Directory
+		want bool
+	}{
+		"tagged":              {leftovers.Directory{Name: "cache", Tagged: true, Ignored: no}, true},
+		"tagged but tracked":  {leftovers.Directory{Name: "cache", Tagged: true, Tracked: true, Ignored: yes}, false},
+		"named and ignored":   {leftovers.Directory{Name: "node_modules", Ignored: yes}, true},
+		"named, not ignored":  {leftovers.Directory{Name: "build", Ignored: no}, false},
+		"named but tracked":   {leftovers.Directory{Name: "bin", Tracked: true, Ignored: yes}, false},
+		"ignored, other name": {leftovers.Directory{Name: "secrets", Ignored: yes}, false},
+	}
+	for name, test := range cases {
+		if got, err := test.dir.IsBuildOutput(); err != nil || got != test.want {
+			t.Errorf("%s: got %v, %v, want %v", name, got, err, test.want)
+		}
+	}
+	failed := func() (bool, error) { return false, errors.New("git failed") }
+	if _, err := (leftovers.Directory{Name: "bin", Ignored: failed}).IsBuildOutput(); err == nil {
+		t.Error("a failed Git check is not reported")
+	}
+}

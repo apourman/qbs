@@ -1,0 +1,135 @@
+package data
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"slices"
+	"strings"
+)
+
+// worktree is one entry of git worktree list.
+type worktree struct {
+	path string
+	head string
+	// branch is empty when the worktree is on a detached HEAD.
+	branch string
+	locked bool
+}
+
+// git runs a Git command in dir. It never takes the locks that would refresh
+// an index, so looking changes nothing.
+func git(dir string, args ...string) (string, error) {
+	cmd := exec.Command("git", append([]string{"-C", dir, "--no-optional-locks"}, args...)...)
+	// Inside a Git hook these would point every command at one repository.
+	cmd.Env = slices.DeleteFunc(os.Environ(), func(entry string) bool {
+		name, _, _ := strings.Cut(entry, "=")
+		return slices.Contains([]string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"}, name)
+	})
+	out, err := cmd.Output()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && len(exit.Stderr) > 0 {
+		err = fmt.Errorf("%s (%w)", strings.TrimSpace(string(exit.Stderr)), err)
+	}
+	return string(out), err
+}
+
+// worktrees lists the repository's worktrees, the primary checkout first.
+func worktrees(dir string) ([]worktree, error) {
+	out, err := git(dir, "worktree", "list", "--porcelain", "-z")
+	if err != nil {
+		return nil, err
+	}
+	var trees []worktree
+	for line := range strings.SplitSeq(out, "\x00") {
+		key, value, _ := strings.Cut(line, " ")
+		if key == "worktree" {
+			trees = append(trees, worktree{path: value})
+			continue
+		}
+		if len(trees) == 0 {
+			continue
+		}
+		tree := &trees[len(trees)-1]
+		switch key {
+		case "HEAD":
+			tree.head = value
+		case "branch":
+			tree.branch = value
+		case "locked":
+			tree.locked = true
+		}
+	}
+	if len(trees) == 0 {
+		return nil, errors.New("Git lists no worktree")
+	}
+	return trees, nil
+}
+
+// onBranch reports whether a local branch holds the worktree's commit. Remote
+// branches do not count: a fetch can prune them.
+func (w worktree) onBranch() (bool, error) {
+	if strings.Trim(w.head, "0") == "" {
+		return false, nil // no commit yet
+	}
+	if w.branch != "" {
+		return true, nil
+	}
+	out, err := git(w.path, "for-each-ref", "--count=1", "--contains", w.head, "refs/heads")
+	return out != "", err
+}
+
+// uncommitted lists the uncommitted and untracked files in the worktree at dir.
+func uncommitted(dir string) ([]string, error) {
+	out, err := git(dir, "status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=none", "--no-renames")
+	if err != nil {
+		return nil, err
+	}
+	var files []string
+	for line := range strings.SplitSeq(out, "\x00") {
+		if len(line) > 3 {
+			files = append(files, line[3:])
+		}
+	}
+	return files, nil
+}
+
+// index is what Git tracks in a checkout.
+type index struct {
+	// files maps each tracked file to whether git status watches it. It skips
+	// files marked assume-unchanged or skip-worktree.
+	files map[string]bool
+	// dirs holds every directory with a tracked file in it.
+	dirs map[string]bool
+}
+
+func tracked(dir string) (index, error) {
+	idx := index{files: map[string]bool{}, dirs: map[string]bool{}}
+	out, err := git(dir, "ls-files", "-v", "-z", "--full-name")
+	if err != nil {
+		return idx, err
+	}
+	for line := range strings.SplitSeq(out, "\x00") {
+		flag, file, ok := strings.Cut(line, " ")
+		if !ok {
+			continue
+		}
+		idx.files[file] = flag == "H"
+		for i := strings.LastIndexByte(file, '/'); i > 0 && !idx.dirs[file[:i]]; i = strings.LastIndexByte(file[:i], '/') {
+			idx.dirs[file[:i]] = true
+		}
+	}
+	return idx, nil
+}
+
+// ignored reports whether Git ignores the directory rel of the checkout at
+// dir, which need not exist there.
+func ignored(dir, rel string) (bool, error) {
+	_, err := git(dir, "check-ignore", "-q", "--", "./"+rel+"/")
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 1 {
+		return false, nil
+	}
+	return err == nil, err
+}
