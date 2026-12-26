@@ -147,6 +147,15 @@ default:
   in shapes the response. Rules live in `domain/`; the use case is the order
   of steps. Each use case with a rule has a test over fakes of its
   interfaces.
+- **Tests in their own tree.** A package keeps its tests in one test
+  directory, never beside the code: the one its language or framework makes
+  standard, such as `src/test/kotlin/<namespace>/` for Gradle, or `tests/`
+  in the package directory (`Tests/` in C#). A test sits there at the path
+  its code has below the feature root, so `orders/usecases/place-order.ts`
+  has `tests/orders/usecases/place-order.test.ts`. A test that spans
+  features, the layer guard, and the conventions check sit directly in the
+  test directory. A test reaches its code as any caller does, through what
+  the code makes public.
 - **Qualified calls.** Code calls into its package's own code through a
   qualified name: a use case through a variable or field named for the use
   case, without the suffix, that holds its interface

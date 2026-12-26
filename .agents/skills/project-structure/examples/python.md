@@ -12,7 +12,6 @@ them in Python. Every directory under `orders_app/` holds an empty
 orders-app/
   pyproject.toml
   .importlinter                       the layer guard
-  test_conventions.py                 the use-case shape and qualified-call check
   orders_app/
     __main__.py                       composition root
     orders/
@@ -20,11 +19,14 @@ orders-app/
       domain/order_store.py           repository interface
       domain/receipts.py              interface for sending receipts
       usecases/place_order.py         PlaceOrderUseCase: steps around a rule
-      usecases/test_place_order.py    its test, over fakes
       usecases/get_order.py           GetOrderUseCase: a pass-through
       data/sql_order_store.py         implements OrderStore
       data/mail_receipts.py           implements Receipts
       presentation/orders_routes.py   a way in
+  tests/
+    test_conventions.py               the use-case shape and qualified-call check
+    orders/usecases/
+      test_place_order.py             PlaceOrderUseCase's test, over fakes
 ```
 
 ## domain/
@@ -171,10 +173,20 @@ class GetOrderUseCase(GetOrder):
         return self._orders.get(id)
 ```
 
-The test sits beside its use case, and pytest finds it there.
+The test sits in `tests/` at the same path as its use case. pytest reaches
+the import package through these lines, whose import mode also lets two
+features have a test file of the same name:
+
+```toml
+# pyproject.toml
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = ["--import-mode=importlib"]
+```
 
 ```python
-# orders_app/orders/usecases/test_place_order.py
+# tests/orders/usecases/test_place_order.py
 from orders_app.orders.domain.order import Order, Refusal
 from orders_app.orders.usecases.place_order import PlaceOrderInput, PlaceOrderUseCase
 
@@ -480,10 +492,10 @@ and one class implementing it named for the file plus `UseCase`
 class's one public method is not `execute`, when the package's own code
 imports a function, a module or `*` by name, or when `domain/` imports
 anything but the standard library and itself. Run it with the package's
-other tests.
+other tests, from the package directory: `pytest`.
 
 ```python
-# test_conventions.py
+# tests/test_conventions.py
 import ast
 import pathlib
 import sys
@@ -491,9 +503,9 @@ import sys
 PACKAGE = "orders_app"
 
 
-def sources() -> list[pathlib.Path]:
-    """The package's own Python files, tests included."""
-    return sorted(pathlib.Path(PACKAGE).rglob("*.py"))
+def sources(*roots: str) -> list[pathlib.Path]:
+    """The Python files under roots: the import package's, unless told otherwise."""
+    return sorted(path for root in roots or (PACKAGE,) for path in pathlib.Path(root).rglob("*.py"))
 
 
 def is_dataclass(node: ast.ClassDef) -> bool:
@@ -503,7 +515,7 @@ def is_dataclass(node: ast.ClassDef) -> bool:
 def test_each_file_in_usecases_is_one_use_case_whose_one_public_method_is_execute() -> None:
     wrong = []
     for path in sources():
-        if path.parent.name != "usecases" or path.name.startswith(("test_", "__")):
+        if path.parent.name != "usecases" or path.name.startswith("__"):
             continue
         name = "".join(word.title() for word in path.stem.split("_"))  # place_order → PlaceOrder
         tree = ast.parse(path.read_text())
@@ -521,7 +533,7 @@ def test_each_file_in_usecases_is_one_use_case_whose_one_public_method_is_execut
 
 def test_the_package_s_own_functions_are_called_through_a_qualified_name_never_imported_by_name() -> None:
     wrong = []
-    for path in sources():
+    for path in sources(PACKAGE, "tests"):
         for node in ast.walk(ast.parse(path.read_text())):
             own = isinstance(node, ast.ImportFrom) and (node.level > 0 or (node.module or "").startswith(PACKAGE))
             for alias in node.names if own else []:
@@ -556,7 +568,7 @@ The files outside the layers, in the ADR's `structure` block:
 ```text
 package orders-app/ orders-app/orders_app/
 allow orders-app/pyproject.toml build file
-allow orders-app/test_conventions.py the conventions check
+allow orders-app/tests/** the tests and the conventions check
 allow orders-app/orders_app/__main__.py composition root
 allow orders-app/orders_app/__init__.py import package
 allow orders-app/orders_app/*/__init__.py feature packages

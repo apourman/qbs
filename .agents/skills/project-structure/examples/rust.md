@@ -11,7 +11,6 @@ this one spells them in Rust.
 ```text
 orders-app/
   Cargo.toml
-  tests/structure.rs                  the layer guard and the conventions check
   src/
     main.rs                           composition root
     orders/
@@ -21,13 +20,16 @@ orders-app/
       domain/order_store.rs           repository interface
       domain/receipts.rs              interface for sending receipts
       usecases/mod.rs
-      usecases/place_order.rs         PlaceOrderUseCase: steps around a rule, and its test over fakes
+      usecases/place_order.rs         PlaceOrderUseCase: steps around a rule
       usecases/get_order.rs           GetOrderUseCase: a pass-through
       data/mod.rs
       data/sql_order_store.rs         implements OrderStore
       data/mail_receipts.rs           implements Receipts
       presentation/mod.rs
       presentation/orders_routes.rs   a way in
+  tests/
+    structure.rs                      the layer guard and the conventions check
+    orders/usecases/place_order.rs    PlaceOrderUseCase's test, over fakes
 ```
 
 ## The module files
@@ -123,8 +125,11 @@ which implements the trait beside it, named for the use case without the
 suffix (`PlaceOrder`). Every caller holds the trait, and only the
 composition root names the struct. Its
 result is an enum, so the caller must handle a refusal; an `Err` is a
-failure nobody expects. The test sits in the use case's own file, in a
-`#[cfg(test)]` module.
+failure nobody expects. The test sits in `tests/` at the
+same path as the use case, whose file mounts it as its `#[cfg(test)]` module.
+A binary crate has no public API for a test crate to call, and Cargo builds
+only the files directly in `tests/` as test crates, so the mount is what runs
+it.
 
 ```rust
 // src/orders/usecases/place_order.rs
@@ -181,63 +186,67 @@ impl PlaceOrder for PlaceOrderUseCase {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::cell::RefCell;
-    use std::error::Error;
-    use std::rc::Rc;
+#[path = "../../../tests/orders/usecases/place_order.rs"]
+mod tests;
+```
 
-    use super::{PlaceOrder, PlaceOrderInput, PlaceOrderResult, PlaceOrderUseCase};
-    use crate::orders::domain::order::{Order, Refusal};
-    use crate::orders::domain::order_store::OrderStore;
-    use crate::orders::domain::receipts::Receipts;
+```rust
+// tests/orders/usecases/place_order.rs
+use std::cell::RefCell;
+use std::error::Error;
+use std::rc::Rc;
 
-    #[derive(Default)]
-    struct FakeOrderStore {
-        saved: RefCell<Vec<Order>>,
+use super::{PlaceOrder, PlaceOrderInput, PlaceOrderResult, PlaceOrderUseCase};
+use crate::orders::domain::order::{Order, Refusal};
+use crate::orders::domain::order_store::OrderStore;
+use crate::orders::domain::receipts::Receipts;
+
+#[derive(Default)]
+struct FakeOrderStore {
+    saved: RefCell<Vec<Order>>,
+}
+
+impl OrderStore for FakeOrderStore {
+    fn get(&self, _id: &str) -> Result<Option<Order>, Box<dyn Error>> {
+        Ok(None)
     }
 
-    impl OrderStore for FakeOrderStore {
-        fn get(&self, _id: &str) -> Result<Option<Order>, Box<dyn Error>> {
-            Ok(None)
-        }
-
-        fn save(&self, order: &Order) -> Result<(), Box<dyn Error>> {
-            self.saved.borrow_mut().push(order.clone());
-            Ok(())
-        }
+    fn save(&self, order: &Order) -> Result<(), Box<dyn Error>> {
+        self.saved.borrow_mut().push(order.clone());
+        Ok(())
     }
+}
 
-    #[derive(Default)]
-    struct FakeReceipts {
-        sent: RefCell<Vec<Order>>,
+#[derive(Default)]
+struct FakeReceipts {
+    sent: RefCell<Vec<Order>>,
+}
+
+impl Receipts for FakeReceipts {
+    fn send(&self, order: &Order) -> Result<(), Box<dyn Error>> {
+        self.sent.borrow_mut().push(order.clone());
+        Ok(())
     }
+}
 
-    impl Receipts for FakeReceipts {
-        fn send(&self, order: &Order) -> Result<(), Box<dyn Error>> {
-            self.sent.borrow_mut().push(order.clone());
-            Ok(())
-        }
-    }
+#[test]
+fn an_order_over_the_limit_is_refused_kept_nowhere_and_sends_no_receipt() {
+    let (orders, receipts) = (
+        Rc::new(FakeOrderStore::default()),
+        Rc::new(FakeReceipts::default()),
+    );
+    let place_order = PlaceOrderUseCase::new(orders.clone(), receipts.clone());
 
-    #[test]
-    fn an_order_over_the_limit_is_refused_kept_nowhere_and_sends_no_receipt() {
-        let (orders, receipts) = (
-            Rc::new(FakeOrderStore::default()),
-            Rc::new(FakeReceipts::default()),
-        );
-        let place_order = PlaceOrderUseCase::new(orders.clone(), receipts.clone());
+    let result = place_order.execute(PlaceOrderInput {
+        email: "ana@example.com".into(),
+        total_cents: 600_000,
+    });
 
-        let result = place_order.execute(PlaceOrderInput {
-            email: "ana@example.com".into(),
-            total_cents: 600_000,
-        });
-
-        assert_eq!(
-            result.unwrap(),
-            PlaceOrderResult::Refused(Refusal::OverLimit)
-        );
-        assert!(orders.saved.borrow().is_empty() && receipts.sent.borrow().is_empty());
-    }
+    assert_eq!(
+        result.unwrap(),
+        PlaceOrderResult::Refused(Refusal::OverLimit)
+    );
+    assert!(orders.saved.borrow().is_empty() && receipts.sent.borrow().is_empty());
 }
 ```
 
@@ -778,7 +787,8 @@ fn each_file_in_usecases_is_one_use_case_whose_one_public_method_is_execute() {
 #[test]
 fn the_crate_s_own_functions_are_called_through_their_type_never_imported_by_name() {
     let mut wrong = Vec::new();
-    for path in rust_files(Path::new("src")) {
+    let sources = ["src", "tests"].map(|root| rust_files(Path::new(root)));
+    for path in sources.concat() {
         for used in use_paths(&fs::read_to_string(&path).unwrap()) {
             let own = ["crate::", "super::", "self::"]
                 .iter()
@@ -803,5 +813,5 @@ allow orders-app/Cargo.toml build file
 allow orders-app/Cargo.lock lockfile
 allow orders-app/src/main.rs composition root
 allow orders-app/src/*/mod.rs feature modules
-allow orders-app/tests/** the layer guard and the conventions check
+allow orders-app/tests/** the tests, the layer guard and the conventions check
 ```

@@ -18,20 +18,22 @@ orders-game/
   project.godot
   main.tscn                              main scene
   main.gd                                composition root
-  tests/run.gd                           runs every *_test.gd
-  tests/structure_test.gd                the layer guard and the conventions check
   orders/
     domain/order.gd                      entity and its rule
     domain/order_store.gd                repository interface
     domain/receipts.gd                   interface for sending receipts
     usecases/place_order.gd              PlaceOrder: PlaceOrderUseCase's interface, input and result
     usecases/place_order_use_case.gd     PlaceOrderUseCase: steps around a rule
-    usecases/place_order_use_case_test.gd  its test over fakes
     usecases/get_order.gd                GetOrder: GetOrderUseCase's interface
     usecases/get_order_use_case.gd       GetOrderUseCase: a pass-through
     data/file_order_store.gd             implements OrderStore
     data/mail_receipts.gd                implements Receipts
     presentation/orders_panel.gd         a way in
+  tests/
+    run.gd                               runs every *_test.gd in tests/
+    structure_test.gd                    the layer guard and the conventions check
+    orders/usecases/
+      place_order_use_case_test.gd       PlaceOrderUseCase's test, over fakes
 ```
 
 Godot 4.4 and later write a `<file>.uid` beside each script; commit them
@@ -111,8 +113,8 @@ inner classes are `PlaceOrderInput` and `PlaceOrderResult`, since `Input`
 would shadow the engine's `Input` singleton. The use case's `_init` takes
 its interfaces, and its one public method is `execute`; a name starting
 with `_` is private. Sending a receipt waits on the network, so `execute`
-is a coroutine and callers `await` it. The test sits beside the use case
-as `place_order_use_case_test.gd`, which the conventions check skips.
+is a coroutine and callers `await` it. The test sits in `tests/` at
+the same path as the use case.
 
 ```gdscript
 # orders/usecases/place_order.gd
@@ -169,7 +171,7 @@ func execute(input: PlaceOrderInput) -> PlaceOrderResult:
 ```
 
 ```gdscript
-# orders/usecases/place_order_use_case_test.gd
+# tests/orders/usecases/place_order_use_case_test.gd
 ## PlaceOrderUseCase over fakes of its interfaces.
 extends RefCounted
 
@@ -443,8 +445,8 @@ features: only `presentation/` reaches another feature, and only its
 nor a UID can slip past. `domain/` uses
 nothing from `addons/`, the project's third-party code. Since every class
 name is global, the guard also sees what other guards leave to review: a
-script or scene in a layer that names a `*UseCase` class or its path, other
-than the use case's own test, fails, so callers hold the interface. A project with an
+script or scene in a layer that names a `*UseCase` class or its path fails,
+so callers hold the interface. A project with an
 integration layer skips its directory in the feature rule. The conventions
 check fails when a use case file is not one `class_name` named for the file
 that `extends` the `@abstract` interface in the file beside it, when an
@@ -467,7 +469,7 @@ godot --headless --script res://tests/run.gd
 
 ```gdscript
 # tests/run.gd
-## Runs every *_test.gd in the project: each test_ method returns "" when it
+## Runs every *_test.gd in tests/: each test_ method returns "" when it
 ## passes, or what went wrong. godot --headless --script res://tests/run.gd
 extends SceneTree
 
@@ -476,7 +478,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var failures := 0
-	for path in _test_files("res://"):
+	for path in _test_files("res://tests"):
 		var script: GDScript = load(path)
 		if script == null or not script.can_instantiate():
 			print("FAIL %s does not load" % path)
@@ -496,8 +498,7 @@ func _run() -> void:
 func _test_files(dir: String) -> PackedStringArray:
 	var found := PackedStringArray()
 	for sub in DirAccess.get_directories_at(dir):
-		if not sub.begins_with(".") and sub != "addons":
-			found.append_array(_test_files(dir.path_join(sub)))
+		found.append_array(_test_files(dir.path_join(sub)))
 	for file in DirAccess.get_files_at(dir):
 		if file.ends_with("_test.gd"):
 			found.append(dir.path_join(file))
@@ -556,7 +557,7 @@ func test_layers_use_inward_and_only_presentation_reaches_another_feature() -> S
 				or from.layer == "presentation" and from.feature != "shared" and to.layer in ["usecases", "domain"]
 			)
 			# By class name or by path, the file is what counts.
-			if to.layer == "usecases" and target.ends_with("_use_case.gd") and path != target.get_basename() + "_test.gd":
+			if to.layer == "usecases" and target.ends_with("_use_case.gd"):
 				var interface := target.get_file().trim_suffix("_use_case.gd").to_pascal_case()
 				wrong.append("%s: names %s; hold its interface, %s" % [path, used[target], interface])
 				continue
@@ -571,7 +572,7 @@ func test_each_use_case_is_one_class_beside_its_interface_and_its_one_public_met
 	var inner := RegEx.create_from_string("(?m)^[ \\t]+(?:(?:@\\w+(?:\\([^)\\n]*\\))?|static)[ \\t]+)*func\\s+[a-zA-Z]")
 	var wrong := PackedStringArray()
 	for path in _files("res://", ["gd"]):
-		if _place(path).get("layer") != "usecases" or path.ends_with("_test.gd"):
+		if _place(path).get("layer") != "usecases":
 			continue
 		var code: String = _split(FileAccess.get_file_as_string(path), true).code
 		var name := RegEx.create_from_string(CLASS_NAME).search(code)
@@ -677,5 +678,5 @@ allow orders-game/project.godot project file
 allow orders-game/main.tscn main scene
 allow orders-game/main.gd composition root
 allow orders-game/main.gd.uid composition root's uid
-allow orders-game/tests/** the test runner, the layer guard and the conventions check
+allow orders-game/tests/** the tests, their runner, the layer guard and the conventions check
 ```

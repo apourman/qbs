@@ -15,17 +15,19 @@ orders-app/
   package.json
   main.ts                            composition root
   .dependency-cruiser.cjs            the layer guard
-  conventions.test.ts                the use-case shape and qualified-call check
   orders/
     domain/order.ts                  entity and its rule
     domain/order-store.ts            repository interface
     domain/receipts.ts               interface for sending receipts
     usecases/place-order.ts          PlaceOrderUseCase: steps around a rule
-    usecases/place-order.test.ts     its test, over fakes
     usecases/get-order.ts            GetOrderUseCase: a pass-through
     data/sql-order-store.ts          implements OrderStore
     data/mail-receipts.ts            implements Receipts
     presentation/orders-routes.ts    a way in
+  tests/
+    conventions.test.ts              the use-case shape and qualified-call check
+    orders/usecases/
+      place-order.test.ts            PlaceOrderUseCase's test, over fakes
 ```
 
 ## domain/
@@ -156,14 +158,15 @@ export class GetOrderUseCase implements GetOrder {
 }
 ```
 
-A use case with a rule gets a test over fakes of its interfaces.
+A use case with a rule gets a test over fakes of its interfaces, in `tests/`
+at the same path as the use case.
 
 ```ts
-// orders/usecases/place-order.test.ts
+// tests/orders/usecases/place-order.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { Order } from "../domain/order";
-import { PlaceOrderUseCase } from "./place-order";
+import type { Order } from "../../../orders/domain/order";
+import { PlaceOrderUseCase } from "../../../orders/usecases/place-order";
 
 test("an order over the limit is refused, kept nowhere, and sends no receipt", async () => {
   const saved: Order[] = [];
@@ -320,7 +323,7 @@ export const routes = new OrdersRoutes(new PlaceOrderUseCase(orders, receipts), 
 ## The guard
 
 One rule per row of the table in [SKILL.md](../SKILL.md), plus the two rules
-between features. `tsPreCompilationDeps` counts type-only imports, so
+between features; a test may import the layer it tests. `tsPreCompilationDeps` counts type-only imports, so
 `import type` from `data/` fails too. Run it from the package directory, in
 the test command: `depcruise --config .dependency-cruiser.cjs .`. It matches
 layer directories, which every layer is; the root check rejects a layer kept
@@ -348,7 +351,7 @@ module.exports = {
     { name: "only-presentation-crosses-features", severity: "error",
       from: { path: "^([^/]+)/(domain|usecases|data)/" }, to: { path: layer("domain|usecases|data|presentation"), pathNot: "^($1|shared)/" } },
     { name: "no-feature-reaches-anothers-data-or-presentation", severity: "error",
-      from: { path: "^([^/]+)/" }, to: { path: layer("data|presentation"), pathNot: "^($1|shared)/" } },
+      from: { path: "^([^/]+)/", pathNot: "^tests/" }, to: { path: layer("data|presentation"), pathNot: "^($1|shared)/" } },
     { name: "shared-uses-no-feature", severity: "error",
       from: { path: "^shared/" }, to: { path: layer("domain|usecases|data|presentation"), pathNot: "^shared/" } },
   ],
@@ -358,7 +361,7 @@ module.exports = {
 
 ## The conventions check
 
-dependency-cruiser checks imports, not shapes, so this test sits beside it
+dependency-cruiser checks imports, not shapes, so this test adds to it
 and runs with the package's other tests. It fails when a file in `usecases/`
 is not one exported class named for the file plus `UseCase` that implements
 an exported interface named for the file, when that class's one public
@@ -366,12 +369,12 @@ method is not `execute`, or when the package's own code
 imports a function by name instead of calling it through a qualified name.
 
 ```ts
-// conventions.test.ts
+// tests/conventions.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
 
-/** The package's own TypeScript files, tests included. */
+/** The package's own TypeScript files, tests included; the tests run from the package directory. */
 const sources = () =>
   fs.readdirSync(".", { recursive: true, encoding: "utf8" })
     .filter((path) => path.endsWith(".ts") && !path.includes("node_modules"));
@@ -382,7 +385,7 @@ const useCaseName = (file: string) =>
 
 test("each file in usecases/ is one use case: an interface named for the file, and a class implementing it named for the file plus UseCase, whose one public method is execute()", () => {
   const wrong: string[] = [];
-  for (const path of sources().filter((p) => /(^|\/)usecases\/[^/]+\.ts$/.test(p) && !p.endsWith(".test.ts"))) {
+  for (const path of sources().filter((p) => /^(?!tests\/)[^/]+\/usecases\/[^/]+\.ts$/.test(p))) {
     const text = fs.readFileSync(path, "utf8");
     const name = useCaseName(path.split("/").pop()!);
     const classes = [...text.matchAll(/^export class (\w+)(?: implements (\w+))?/gm)]
@@ -422,5 +425,5 @@ package orders-app/
 allow orders-app/package.json build file
 allow orders-app/package-lock.json lockfile
 allow orders-app/main.ts composition root
-allow orders-app/conventions.test.ts the conventions check
+allow orders-app/tests/** the tests and the conventions check
 ```
