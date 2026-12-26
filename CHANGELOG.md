@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.68.0](https://github.com/apourman/qbs/compare/v0.67.0...v0.68.0) (2026-12-26)
+
+
+### Features
+
+* **backlog-dispatch:** title the top session after its lists and the items being worked ([#262](https://github.com/apourman/qbs/issues/262)) ([422091c](https://github.com/apourman/qbs/commit/422091c13f3b3b5df7d8cb7d7a097275144e9077))
+
 ## [0.67.0](https://github.com/apourman/qbs/compare/v0.66.0...v0.67.0) (2026-12-26)
 
 
