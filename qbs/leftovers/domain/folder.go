@@ -47,12 +47,42 @@ type Folder struct {
 	Nested string
 	// Unread says why it could not be checked, if it could not.
 	Unread string
+	// BuildFailed means some of its build output could not be removed.
+	BuildFailed bool
 }
 
 // Build is a build output directory.
 type Build struct {
 	Path string
 	Size int64
+	// Nested is a Git repository inside it, if any.
+	Nested string
+}
+
+// File is a file of a linked worktree, outside its build output.
+type File struct {
+	// Path is relative to the worktree.
+	Path string
+	// Tracked means Git's index has it, and Watched that git status looks at it.
+	Tracked, Watched bool
+	// Changed means git status lists it.
+	Changed bool
+	// Link means it is a symbolic link.
+	Link bool
+	// Copied asks whether the primary checkout has the same file.
+	Copied func() bool
+}
+
+// See records what removing the worktree would lose of one of its files.
+func (f *Folder) See(file File) {
+	switch {
+	case file.Path == ".git" || file.Watched || file.Changed: // git status answers for these
+	case file.Tracked:
+		f.Uncommitted = file.Path // Git was told not to look, so nobody knows
+	case file.Link:
+	case f.Unique == "" && !file.Copied():
+		f.Unique = file.Path
+	}
 }
 
 // Directory is what decides whether a directory is build output.
@@ -60,6 +90,8 @@ type Directory struct {
 	Name string
 	// Tracked means Git tracks a file in it.
 	Tracked bool
+	// Untracked means it holds a file that is neither tracked nor ignored.
+	Untracked bool
 	// Tagged means it carries a CACHEDIR.TAG.
 	Tagged bool
 	// Ignored asks Git whether it ignores the directory.
@@ -74,7 +106,8 @@ func (d Directory) IsBuildOutput() (bool, error) {
 	if d.Tagged {
 		return true, nil
 	}
-	if !slices.Contains(buildNames, d.Name) {
+	// Git does not ignore a directory that has a file it would list.
+	if d.Untracked || !slices.Contains(buildNames, d.Name) {
 		return false, nil
 	}
 	return d.Ignored()
@@ -96,8 +129,27 @@ func (f Folder) KeepAll(now time.Time) string {
 	return ""
 }
 
+// KeepBuild returns why one of the folder's build output directories must
+// stay, or "" when it may go.
+func (f Folder) KeepBuild(build Build, now time.Time) string {
+	if reason := f.KeepAll(now); reason != "" {
+		return reason
+	}
+	if build.Nested != "" {
+		return "holds another Git repository: " + build.Nested
+	}
+	return ""
+}
+
 // Keep returns why the folder itself must stay, or "" when it may go.
 func (f Folder) Keep(now time.Time) string {
+	if reason := f.keep(now); reason != "" || !f.BuildFailed {
+		return reason
+	}
+	return "its build output could not be removed"
+}
+
+func (f Folder) keep(now time.Time) string {
 	if reason := f.KeepAll(now); reason != "" {
 		return reason
 	}

@@ -49,18 +49,16 @@ func (u CleanLeftoversUseCase) Execute(input CleanLeftoversInput) ([]Leftover, e
 
 func (u CleanLeftoversUseCase) clean(folder leftovers.Folder, apply bool) []Leftover {
 	now := time.Now()
-	whole := Leftover{Path: folder.Path, Size: folder.Size, Kept: folder.Keep(now)}
-	found := []Leftover{whole}
+	var builds []Leftover
 	for _, build := range folder.Build {
-		left := Leftover{Path: build.Path, Size: build.Size, Kept: folder.KeepAll(now)}
+		left := Leftover{Path: build.Path, Size: build.Size, Kept: folder.KeepBuild(build, now)}
 		if apply && left.Kept == "" {
 			left.Err = u.store.RemoveDirectory(build.Path)
 		}
-		if left.Err != nil && whole.Kept == "" {
-			whole.Kept = "its build output could not be removed"
-		}
-		found = append(found, left)
+		folder.BuildFailed = folder.BuildFailed || left.Err != nil
+		builds = append(builds, left)
 	}
+	whole := Leftover{Path: folder.Path, Size: folder.Size, Kept: folder.Keep(now)}
 	if apply && whole.Kept == "" {
 		if folder.Unlisted {
 			whole.Err = u.store.RemoveDirectory(folder.Path)
@@ -68,6 +66,5 @@ func (u CleanLeftoversUseCase) clean(folder leftovers.Folder, apply bool) []Left
 			whole.Err = u.store.RemoveWorktree(folder.Path)
 		}
 	}
-	found[0] = whole
-	return found
+	return append([]Leftover{whole}, builds...)
 }

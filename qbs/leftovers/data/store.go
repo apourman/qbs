@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -58,8 +57,17 @@ func (s Store) Folders() ([]string, error) {
 		paths = append(paths, path)
 	}
 	dir := filepath.Join(s.primary, ".claude", "worktrees")
+	// Only a real folder of the primary checkout is listed: through a link, its
+	// entries could be anywhere, and no process would seem to work in them.
+	real, err := filepath.EvalSymlinks(dir)
+	if errors.Is(err, fs.ErrNotExist) || err == nil && real != dir {
+		return paths, nil
+	}
+	if err != nil {
+		return nil, err
+	}
 	entries, err := os.ReadDir(dir)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err != nil {
 		return nil, err
 	}
 	for _, entry := range entries {
@@ -107,7 +115,17 @@ func (s Store) Inspect(path string) leftovers.Folder {
 }
 
 func (s Store) inspectWorktree(folder *leftovers.Folder, tree worktree) error {
-	var err error
+	// Without its .git file, Git would answer for the checkout around it.
+	top, err := git(tree.path, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return err
+	}
+	if top, err = filepath.EvalSymlinks(strings.TrimSuffix(top, "\n")); err != nil {
+		return err
+	}
+	if top != tree.path {
+		return errors.New("Git sees no worktree here")
+	}
 	if folder.OnBranch, err = tree.onBranch(); err != nil {
 		return err
 	}
@@ -119,20 +137,20 @@ func (s Store) inspectWorktree(folder *leftovers.Folder, tree worktree) error {
 	if err != nil {
 		return err
 	}
-	untracked := map[string]bool{}
+	changed := map[string]bool{}
 	for _, file := range changes {
-		untracked[file] = true
+		changed[file] = true
 	}
-	err = s.scan(folder, tree.path, idx, func(file, rel string, info fs.FileInfo) {
-		watched, tracked := idx.files[rel]
-		switch {
-		case rel == ".git" || watched || untracked[rel]:
-		case tracked:
-			folder.Uncommitted = rel // Git was told not to look, so nobody knows
-		case info.Mode()&fs.ModeSymlink != 0:
-		case folder.Unique == "" && !s.copied(file, rel, info, folder.Path):
-			folder.Unique = rel
-		}
+	err = s.scan(folder, tree.path, idx, parents(changes), func(file, rel string, info fs.FileInfo) {
+		watched, inIndex := idx.files[rel]
+		folder.See(leftovers.File{
+			Path:    rel,
+			Tracked: inIndex,
+			Watched: watched,
+			Changed: changed[rel],
+			Link:    info.Mode()&fs.ModeSymlink != 0,
+			Copied:  func() bool { return s.copied(file, rel, info, folder.Path) },
+		})
 	})
 	for _, file := range changes {
 		if buildAt(folder.Build, filepath.Join(folder.Path, file)) < 0 {
@@ -153,7 +171,7 @@ func (s Store) inspectUnlisted(folder *leftovers.Folder) error {
 	if err != nil {
 		return err
 	}
-	return s.scan(folder, s.primary, idx, func(_, rel string, _ fs.FileInfo) {
+	return s.scan(folder, s.primary, idx, nil, func(_, rel string, _ fs.FileInfo) {
 		if rel != ".git" && folder.Unique == "" {
 			folder.Unique = rel
 		}
@@ -162,8 +180,8 @@ func (s Store) inspectUnlisted(folder *leftovers.Folder) error {
 
 // scan measures the folder and finds its build output, asking Git about the
 // checkout at base. It calls visit for every file outside build output and
-// nested repositories.
-func (s Store) scan(folder *leftovers.Folder, base string, idx index, visit func(file, rel string, info fs.FileInfo)) error {
+// nested repositories. untracked holds the directories with untracked files.
+func (s Store) scan(folder *leftovers.Folder, base string, idx index, untracked map[string]bool, visit func(file, rel string, info fs.FileInfo)) error {
 	seen := map[fileID]bool{}
 	nested := ""
 	if folder.Nested != "" {
@@ -185,11 +203,14 @@ func (s Store) scan(folder *leftovers.Folder, base string, idx index, visit func
 			folder.Changed = info.ModTime()
 		}
 		size := usage(info, seen)
+		rel := strings.TrimPrefix(strings.TrimPrefix(path, folder.Path), string(filepath.Separator))
 		if i := buildAt(folder.Build, path); i >= 0 {
 			folder.Build[i].Size += size
+			if entry.Name() == ".git" && alive(path) {
+				folder.Build[i].Nested, folder.Nested = rel, rel
+			}
 			return nil
 		}
-		rel := strings.TrimPrefix(strings.TrimPrefix(path, folder.Path), string(filepath.Separator))
 		switch {
 		case rel == "" || nested != "" && inside(nested, path):
 		case !entry.IsDir():
@@ -198,10 +219,11 @@ func (s Store) scan(folder *leftovers.Folder, base string, idx index, visit func
 			nested, folder.Nested = path, filepath.Join(rel, ".git")
 		case !s.holdsWorktree(path):
 			build, err := leftovers.Directory{
-				Name:    entry.Name(),
-				Tracked: idx.dirs[rel],
-				Tagged:  exists(filepath.Join(path, "CACHEDIR.TAG")),
-				Ignored: func() (bool, error) { return ignored(base, rel) },
+				Name:      entry.Name(),
+				Tracked:   idx.dirs[rel],
+				Untracked: untracked[rel],
+				Tagged:    exists(filepath.Join(path, "CACHEDIR.TAG")),
+				Ignored:   func() (bool, error) { return ignored(base, rel) },
 			}.IsBuildOutput()
 			if err != nil {
 				return err
@@ -232,31 +254,12 @@ func (s Store) copied(file, rel string, info fs.FileInfo, folder string) bool {
 	return err == nil && other.Mode().IsRegular() && other.Size() == info.Size() && sameContent(file, original)
 }
 
+// ponytail: reads both files whole; compare in chunks if large copies matter.
 func sameContent(a, b string) bool {
-	left, err := os.Open(a)
-	if err != nil {
-		return false
-	}
-	defer left.Close()
-	right, err := os.Open(b)
-	if err != nil {
-		return false
-	}
-	defer right.Close()
-	x, y := make([]byte, 1<<16), make([]byte, 1<<16)
-	for {
-		n, errX := io.ReadFull(left, x)
-		m, errY := io.ReadFull(right, y)
-		if !bytes.Equal(x[:n], y[:m]) {
-			return false
-		}
-		if errX != nil || errY != nil {
-			return ended(errX) && ended(errY)
-		}
-	}
+	x, errX := os.ReadFile(a)
+	y, errY := os.ReadFile(b)
+	return errX == nil && errY == nil && bytes.Equal(x, y)
 }
-
-func ended(err error) bool { return err == io.EOF || err == io.ErrUnexpectedEOF }
 
 // alive reports whether the .git at path still leads to a repository. A
 // worktree Git no longer lists keeps a .git file that points nowhere.

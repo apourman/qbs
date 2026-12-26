@@ -415,6 +415,59 @@ func TestCleanReportsAFailedRemovalAndGoesOn(t *testing.T) {
 	}
 }
 
+// Through a link, the folders "Git no longer lists" could be anywhere.
+func TestCleanDoesNotFollowALinkedWorktreesFolder(t *testing.T) {
+	repo := cleanRepo(t)
+	elsewhere := filepath.Join(filepath.Dir(repo), "elsewhere")
+	writeFiles(t, elsewhere, map[string]string{"project/target/CACHEDIR.TAG": ""})
+	if err := os.MkdirAll(filepath.Join(repo, ".claude"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(elsewhere, filepath.Join(repo, ".claude", "worktrees")); err != nil {
+		t.Fatal(err)
+	}
+	age(t, elsewhere)
+	if out := mustClean(t, repo, "--apply"); !strings.HasPrefix(out, "No worktrees to clean.") {
+		t.Errorf("out = %s", out)
+	}
+	if !present(filepath.Join(elsewhere, "project/target/CACHEDIR.TAG")) {
+		t.Error("a folder outside the repository was cleaned")
+	}
+}
+
+func TestCleanKeepsWhatItCannotAccountFor(t *testing.T) {
+	repo := cleanRepo(t)
+	nested := addWorktree(t, repo, "nested")
+	writeFiles(t, nested, map[string]string{"web/node_modules/pages/a": ""})
+	runGit(t, filepath.Join(nested, "web/node_modules/pages"), "init", "-q")
+	partial := addWorktree(t, repo, "partial")
+	writeFiles(t, partial, map[string]string{".gitignore": "target/\nbin/*\n!bin/deploy.sh\n"})
+	runGit(t, partial, "commit", "-qam", "partial ignore")
+	writeFiles(t, partial, map[string]string{"bin/deploy.sh": "mine\n"})
+	lost := addWorktree(t, repo, "lost")
+	writeFiles(t, lost, map[string]string{"tools/bin/run.sh": "changed\n"})
+	if err := os.Remove(filepath.Join(lost, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	age(t, filepath.Join(repo, ".claude"))
+
+	out := mustClean(t, repo, "--apply")
+	for _, path := range []string{filepath.Join(nested, "web/node_modules/pages/.git"), filepath.Join(partial, "bin/deploy.sh"), filepath.Join(lost, "tools/bin/run.sh")} {
+		if !present(path) {
+			t.Errorf("%s is gone:\n%s", path, out)
+		}
+	}
+	for path, want := range map[string]string{
+		nested:  "(holds another Git repository: web/node_modules/pages/.git)",
+		partial: "(uncommitted or untracked file: bin/deploy.sh)",
+		lost:    "(could not be checked: Git sees no worktree here)",
+	} {
+		if l := line(t, out, path); !strings.HasSuffix(l, want) {
+			t.Errorf("line = %q, want %s", l, want)
+		}
+	}
+}
+
 func TestCleanRejectsOtherArguments(t *testing.T) {
 	for _, args := range [][]string{{"--force"}, {"--apply", "--apply"}, {"now"}} {
 		if _, err := clean(t, t.TempDir(), args...); err == nil || err.Error() != "clean accepts only --apply" {

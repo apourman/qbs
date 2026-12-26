@@ -90,6 +90,13 @@ func TestUnlistedFolderGoesOnlyWhenNothingElseIsInIt(t *testing.T) {
 	}
 }
 
+func TestBuildOutputHoldingARepositoryStays(t *testing.T) {
+	got := idle().KeepBuild(leftovers.Build{Nested: "dist/pages/.git"}, now)
+	if want := "holds another Git repository: dist/pages/.git"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 func TestBuildOutput(t *testing.T) {
 	yes := func() (bool, error) { return true, nil }
 	no := func() (bool, error) { return false, nil }
@@ -103,6 +110,7 @@ func TestBuildOutput(t *testing.T) {
 		"named, not ignored":  {leftovers.Directory{Name: "build", Ignored: no}, false},
 		"named but tracked":   {leftovers.Directory{Name: "bin", Tracked: true, Ignored: yes}, false},
 		"ignored, other name": {leftovers.Directory{Name: "secrets", Ignored: yes}, false},
+		"holds untracked":     {leftovers.Directory{Name: "build", Untracked: true, Ignored: yes}, false},
 	}
 	for name, test := range cases {
 		if got, err := test.dir.IsBuildOutput(); err != nil || got != test.want {

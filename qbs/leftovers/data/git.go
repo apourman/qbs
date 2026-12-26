@@ -3,6 +3,7 @@ package data
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"slices"
@@ -95,6 +96,17 @@ func uncommitted(dir string) ([]string, error) {
 	return files, nil
 }
 
+// parents returns every directory that holds one of the files.
+func parents(files []string) map[string]bool {
+	dirs := map[string]bool{}
+	for _, file := range files {
+		for i := strings.LastIndexByte(file, '/'); i > 0 && !dirs[file[:i]]; i = strings.LastIndexByte(file[:i], '/') {
+			dirs[file[:i]] = true
+		}
+	}
+	return dirs
+}
+
 // index is what Git tracks in a checkout.
 type index struct {
 	// files maps each tracked file to whether git status watches it. It skips
@@ -105,7 +117,7 @@ type index struct {
 }
 
 func tracked(dir string) (index, error) {
-	idx := index{files: map[string]bool{}, dirs: map[string]bool{}}
+	idx := index{files: map[string]bool{}}
 	out, err := git(dir, "ls-files", "-v", "-z", "--full-name")
 	if err != nil {
 		return idx, err
@@ -116,10 +128,8 @@ func tracked(dir string) (index, error) {
 			continue
 		}
 		idx.files[file] = flag == "H"
-		for i := strings.LastIndexByte(file, '/'); i > 0 && !idx.dirs[file[:i]]; i = strings.LastIndexByte(file[:i], '/') {
-			idx.dirs[file[:i]] = true
-		}
 	}
+	idx.dirs = parents(slices.Collect(maps.Keys(idx.files)))
 	return idx, nil
 }
 
