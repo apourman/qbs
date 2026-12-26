@@ -40,7 +40,6 @@ package's language and give every package its shape. Godot's package is
   and shapes its own request and
   response, so a request body is never a use case's input and an `Order` is
   never the response.
-- **The tests**: in one test directory, at the same path as their code.
 - **The composition root**: the one place that builds `data/` and hands it
   to each use case's constructor.
 - **The guard**: one rule per row of the layer table in

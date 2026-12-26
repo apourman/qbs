@@ -93,14 +93,14 @@ each language:
 | Rust | `place_order.rs`: `pub trait PlaceOrder`, `pub struct PlaceOrderUseCase`, `impl PlaceOrder for PlaceOrderUseCase`, `fn execute(&self, …)` | a `use crate::…` path that ends in a lowercase name or `*`, inside braces too; a rule is called through its type (`Order::refusal(total)`) |
 | Godot (GDScript) | `place_order_use_case.gd`: `class_name PlaceOrderUseCase`, `extends PlaceOrder`; a script's one `class_name` puts `@abstract class_name PlaceOrder` in `place_order.gd` beside it; `execute` | a script `preload`ed into a lowercase name, or a function held in a variable (`var refuse := Order.refusal`); GDScript has no import of a function, so a call goes through its class (`Order.refusal(total)`) |
 
-**Tests.** A package's tests sit in one test directory, the one its language
-or framework makes standard where there is one, each at the path its code has
-below the feature root; a test that spans features, the guard, and the
-conventions check sit directly in it. One `allow <test directory>/**` line
+**Tests.** Tests sit as the shared instructions say under **Tests in their
+own tree**: one test directory, never beside the code, each test at its
+code's path below the feature root. One `allow <test directory>/**` line
 covers it. No script checks this, since the standard directory differs by
-toolchain: list the package's test files yourself, judge each against the
-package's test directory, and report or move the ones beside the code. In
-each language:
+toolchain: list the package's test files yourself and judge each against the
+package's test directory and its code's path. A test beside the code or
+anywhere else is wrong: move it when writing it, and queue the move when
+adopting. In each language:
 
 | Toolchain | Test directory | `PlaceOrderUseCase`'s test |
 | --- | --- | --- |
@@ -185,8 +185,9 @@ warning is a crossing to record and queue (Adopt step 4).
    Install the root check. Run `update-readmes` for the new directories.
 
 Done when every package builds, its guard and conventions check are
-complete, you have checked that no test sits beside the code, and its tests, its guard, its conventions check, and the root
-check pass.
+complete, you have checked that every test sits at its code's path in the
+test directory, and its tests, its guard, its conventions check, and the
+root check pass.
 
 ## Adopt
 
@@ -226,8 +227,8 @@ user, guards against new drift, and queues the moves.
    subscribing to another's events, or its `presentation/` doing so to change
    state other than for a side effect that may happen later and that the ADR
    records with its reason, loose
-   source with no build file, stray build output at the root, a test beside
-   the code instead of in the package's test directory, a file in a
+   source with no build file, stray build output at the root, a test that is
+   not at its code's path in the package's test directory, a file in a
    package outside its features' layers (`orders/helpers.ts`), or loose at the
    repository root, a use case that is not one class named for what the user
    does plus `UseCase` with one `execute` (free functions, several in one
@@ -265,8 +266,8 @@ user, guards against new drift, and queues the moves.
    layer skip another is a rule change, not an exception, and needs the
    standard changed first. Record each file the conventions check fails
    today the same way: by name, in the check and in the ADR.
-5. **Queue.** Log one backlog item per move, one per package whose tests sit
-   beside the code, and one per feature with
+5. **Queue.** Log one backlog item per move, one per package with tests out of
+   place, and one per feature with
    recorded crossings or use cases to reshape, with `qbs backlog new`, `area: project-structure`,
    ordered with `blocked-by` where one move needs another first, and write
    its number into the `move:` reasons of the `allow` lines and into the

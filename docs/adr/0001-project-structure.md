@@ -33,7 +33,9 @@ whose `go.mod` is at the root.
 - **Tests still sit beside the code.** The standard keeps them in one test
   directory, `qbs/tests/`, at the path of the code they test. 8 of the 22
   sit in the package they test, so they can use its unexported names and
-  need reworking; Backlog 094 moves them all.
+  need reworking. Backlog 094 moves them, and decides whether
+  `qbs/cmd/qbs/`'s move too, since `package main` cannot be imported. The
+  repo-wide tests, `structure_test.go` among them, sit at the root.
 - **Tests may cross layers.** A test may import packages from any layer to
   check them working together, such as a `presentation/` test saving
   through a real `data/` store. A domain test may import more than the

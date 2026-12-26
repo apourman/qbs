@@ -561,7 +561,8 @@ crate's other tests.
 
 ```rust
 // tests/structure.rs
-//! The layer guard and the conventions check, over the files in src/.
+//! The layer guard and the conventions check, over the files in src/, and the
+//! import rule over tests/ too.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -787,8 +788,7 @@ fn each_file_in_usecases_is_one_use_case_whose_one_public_method_is_execute() {
 #[test]
 fn the_crate_s_own_functions_are_called_through_their_type_never_imported_by_name() {
     let mut wrong = Vec::new();
-    let sources = ["src", "tests"].map(|root| rust_files(Path::new(root)));
-    for path in sources.concat() {
+    for path in ["src", "tests"].into_iter().flat_map(|root| rust_files(Path::new(root))) {
         for used in use_paths(&fs::read_to_string(&path).unwrap()) {
             let own = ["crate::", "super::", "self::"]
                 .iter()

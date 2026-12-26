@@ -557,7 +557,7 @@ func test_layers_use_inward_and_only_presentation_reaches_another_feature() -> S
 				or from.layer == "presentation" and from.feature != "shared" and to.layer in ["usecases", "domain"]
 			)
 			# By class name or by path, the file is what counts.
-			if to.layer == "usecases" and target.ends_with("_use_case.gd"):
+			if to.layer == "usecases" and target.ends_with("_use_case.gd") and path != target.get_basename() + "_test.gd":
 				var interface := target.get_file().trim_suffix("_use_case.gd").to_pascal_case()
 				wrong.append("%s: names %s; hold its interface, %s" % [path, used[target], interface])
 				continue
@@ -572,7 +572,7 @@ func test_each_use_case_is_one_class_beside_its_interface_and_its_one_public_met
 	var inner := RegEx.create_from_string("(?m)^[ \\t]+(?:(?:@\\w+(?:\\([^)\\n]*\\))?|static)[ \\t]+)*func\\s+[a-zA-Z]")
 	var wrong := PackedStringArray()
 	for path in _files("res://", ["gd"]):
-		if _place(path).get("layer") != "usecases":
+		if _place(path).get("layer") != "usecases" or path.ends_with("_test.gd"):
 			continue
 		var code: String = _split(FileAccess.get_file_as_string(path), true).code
 		var name := RegEx.create_from_string(CLASS_NAME).search(code)

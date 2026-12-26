@@ -153,9 +153,8 @@ default:
   in the package directory (`Tests/` in C#). A test sits there at the path
   its code has below the feature root, so `orders/usecases/place-order.ts`
   has `tests/orders/usecases/place-order.test.ts`. A test that spans
-  features, the layer guard, and the conventions check sit directly in the
-  test directory. A test reaches its code as any caller does, through what
-  the code makes public.
+  features, and a layer guard or conventions check written as a test, sit
+  directly in the test directory.
 - **Qualified calls.** Code calls into its package's own code through a
   qualified name: a use case through a variable or field named for the use
   case, without the suffix, that holds its interface

@@ -177,9 +177,7 @@ func (u *GetOrderUseCase) Execute(ctx context.Context, id string) (domain.Order,
 ```
 
 The test sits in `tests/` at the same path as its use case, in a package of
-its own, so it reaches only what `usecases` exports. To count the coverage
-of the code it tests, name that code:
-`go test -coverpkg=./orders/... ./tests/...`.
+its own, so it reaches only what `usecases` exports.
 
 ```go
 // tests/orders/usecases/place_order_test.go

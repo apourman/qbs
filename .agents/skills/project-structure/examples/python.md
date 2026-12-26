@@ -180,7 +180,6 @@ features have a test file of the same name:
 ```toml
 # pyproject.toml
 [tool.pytest.ini_options]
-testpaths = ["tests"]
 pythonpath = ["."]
 addopts = ["--import-mode=importlib"]
 ```
@@ -504,8 +503,8 @@ PACKAGE = "orders_app"
 
 
 def sources(*roots: str) -> list[pathlib.Path]:
-    """The Python files under roots: the import package's, unless told otherwise."""
-    return sorted(path for root in roots or (PACKAGE,) for path in pathlib.Path(root).rglob("*.py"))
+    """The Python files under roots."""
+    return sorted(path for root in roots for path in pathlib.Path(root).rglob("*.py"))
 
 
 def is_dataclass(node: ast.ClassDef) -> bool:
@@ -514,8 +513,8 @@ def is_dataclass(node: ast.ClassDef) -> bool:
 
 def test_each_file_in_usecases_is_one_use_case_whose_one_public_method_is_execute() -> None:
     wrong = []
-    for path in sources():
-        if path.parent.name != "usecases" or path.name.startswith("__"):
+    for path in sources(PACKAGE):
+        if path.parent.name != "usecases" or path.name.startswith(("test_", "__")):
             continue
         name = "".join(word.title() for word in path.stem.split("_"))  # place_order → PlaceOrder
         tree = ast.parse(path.read_text())
@@ -544,7 +543,7 @@ def test_the_package_s_own_functions_are_called_through_a_qualified_name_never_i
 
 def test_domain_uses_only_the_standard_library() -> None:
     wrong = []
-    for path in sources():
+    for path in sources(PACKAGE):
         if "domain" not in path.parts:
             continue
         for node in ast.walk(ast.parse(path.read_text())):

@@ -385,7 +385,7 @@ const useCaseName = (file: string) =>
 
 test("each file in usecases/ is one use case: an interface named for the file, and a class implementing it named for the file plus UseCase, whose one public method is execute()", () => {
   const wrong: string[] = [];
-  for (const path of sources().filter((p) => /^(?!tests\/)[^/]+\/usecases\/[^/]+\.ts$/.test(p))) {
+  for (const path of sources().filter((p) => /^(?!tests\/)[^/]+\/usecases\/[^/]+\.ts$/.test(p) && !p.endsWith(".test.ts"))) {
     const text = fs.readFileSync(path, "utf8");
     const name = useCaseName(path.split("/").pop()!);
     const classes = [...text.matchAll(/^export class (\w+)(?: implements (\w+))?/gm)]
