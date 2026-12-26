@@ -67,8 +67,7 @@ What was seen or asked for, with links and screenshots.
 
 `/backlog-dispatch` works one or more lists of items from one top session, the
 only one you type in. It opens a session running `/backlog-session` for each
-item, a few at a time, and checks the results. Its title names the unfinished
-lists and the items being worked. It keeps these beside `items/`:
+item, a few at a time, and checks the results. It keeps these beside `items/`:
 
 - `.backlog/dispatch/<name>.md`: one named list, with the session working
   each item, each outcome, what waits on an item under **Next**, and any
