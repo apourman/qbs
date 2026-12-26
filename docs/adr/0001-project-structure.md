@@ -31,7 +31,7 @@ whose `go.mod` is at the root.
   or depguard. It needs only the standard library and runs in
   `go test ./...`, so `make test` needs no new tool.
 - **Tests still sit beside the code.** The standard keeps them in one test
-  directory, `qbs/tests/`, at the path of the code they test. 9 of the 25
+  directory, `qbs/tests/`, at the path of the code they test. 10 of the 26
   sit in the package they test, so they can use its unexported names and
   need reworking. Backlog 094 moves them, and decides whether
   `qbs/cmd/qbs/`'s move too, since `package main` cannot be imported. The
