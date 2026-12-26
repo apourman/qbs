@@ -153,13 +153,15 @@ asking anything:
    `## Findings (<date>)` heading, write what you found and the exact
    decision or spec the item needs.
 2. Set the item back to `status: open`.
-3. If the feature branch has no commits beyond `origin/<staging>` and no
-   uncommitted changes, free it, then `git branch -D <branch>`: run
-   `git worktree remove <path>` on the worktree made for it, or
-   `git switch --detach origin/<staging>` where this session has it checked
-   out. Otherwise keep it and name it in the findings.
-4. End with a short report: the item, the decision or spec it needs, and
-   whether the branch was deleted or kept. Skip Ship.
+3. Commit what this session left uncommitted, then run ship-staged's
+   **Session cleanup**. Nothing merged, so a worktree this session added or
+   entered qualifies when it is clean and was created for this item: its
+   branch keeps the commits.
+4. When the feature branch has commits beyond `origin/<staging>`, keep it and
+   name it in the findings. Otherwise run `git branch -D <branch>`, after
+   `git switch --detach origin/<staging>` where it is still checked out.
+5. End with a short report: the item, the decision or spec it needs, whether
+   the branch was deleted or kept, and what the cleanup removed. Skip Ship.
 
 ## 5. Ship
 
@@ -167,5 +169,5 @@ Run ship-staged's **Ship** action on the feature branch, as its **Delegate
 Ship** describes: run the live test here first when the session has one,
 then hand the rest of Ship to one subagent, with this item in its brief. It
 owns docs, the final review, the pull request, the merge into staging,
-marking the item `done`, cleanup, and the final report, and runs into
-staging without asking.
+marking the item `done`, and the final report, and runs into staging without
+asking. This conversation then runs ship-staged's **Session cleanup**.
