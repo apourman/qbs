@@ -34,7 +34,9 @@ type Folder struct {
 	Outside bool
 	// Unlisted means Git no longer lists it as a worktree.
 	Unlisted bool
-	Locked   bool
+	// Moved means Git still lists it as a worktree, but at another path.
+	Moved  bool
+	Locked bool
 	// UnderWay names the Git operation not finished in it, such as "rebase".
 	UnderWay string
 	// OnBranch means a local branch holds its commit.
@@ -51,6 +53,14 @@ type Folder struct {
 	Unread string
 	// BuildFailed means some of its build output could not be removed.
 	BuildFailed bool
+}
+
+// SeeUnlisted records a file outside the build output of a folder Git no
+// longer lists, where any file but the .git pointer is one to lose.
+func (f *Folder) SeeUnlisted(path string) {
+	if path != ".git" && f.Unique == "" {
+		f.Unique = path
+	}
 }
 
 // Build is a build output directory.
@@ -122,6 +132,8 @@ func (f Folder) KeepAll(now time.Time) string {
 		return "could not be checked: " + f.Unread
 	case f.Outside:
 		return "outside the repository's folder"
+	case f.Moved:
+		return "Git lists it at another path: run git worktree repair"
 	case f.InUse:
 		return "a running process works in it"
 	case now.Sub(f.Changed) < idleAfter:

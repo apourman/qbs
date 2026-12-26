@@ -528,6 +528,53 @@ func TestCleanKeepsWhatItCannotAccountFor(t *testing.T) {
 	}
 }
 
+func TestCleanKeepsAFileExceptedFromAnIgnorePatternInAnUnlistedFolder(t *testing.T) {
+	t.Parallel()
+	repo := cleanRepo(t)
+	writeFiles(t, repo, map[string]string{".gitignore": "target/\ndist/*\n!dist/notes.txt\n.claude/\n"})
+	path := addWorktree(t, repo, "unlisted")
+	writeFiles(t, path, map[string]string{"dist/app.js": "", "dist/notes.txt": "mine\n"})
+	if err := os.RemoveAll(filepath.Join(repo, ".git", "worktrees", "unlisted")); err != nil {
+		t.Fatal(err)
+	}
+	age(t, path)
+	if out := mustClean(t, repo, "--apply"); !present(filepath.Join(path, "dist/notes.txt")) {
+		t.Errorf("the excepted file is gone:\n%s", out)
+	}
+}
+
+func TestCleanKeepsAWorktreeGitListsAtAnotherPath(t *testing.T) {
+	t.Parallel()
+	repo := cleanRepo(t)
+	before := addWorktree(t, repo, "before")
+	after := filepath.Join(filepath.Dir(before), "after")
+	if err := os.Rename(before, after); err != nil {
+		t.Fatal(err)
+	}
+	age(t, after)
+	out := mustClean(t, repo, "--apply")
+	if l := line(t, out, after); !strings.HasSuffix(l, "(Git lists it at another path: run git worktree repair)") {
+		t.Errorf("line = %q", l)
+	}
+	if !present(filepath.Join(after, "target/out")) {
+		t.Error("its build output is gone")
+	}
+}
+
+func TestCleanLeavesAFolderThePrimaryCheckoutTracks(t *testing.T) {
+	t.Parallel()
+	repo := cleanRepo(t)
+	tool := filepath.Join(repo, ".claude/worktrees/kept/bin/tool")
+	writeFiles(t, repo, map[string]string{".claude/worktrees/kept/bin/tool": "tracked\n"})
+	runGit(t, repo, "add", "-f", ".claude")
+	runGit(t, repo, "commit", "-qm", "track")
+	writeFiles(t, repo, map[string]string{".claude/worktrees/kept/bin/tool": "edited\n"})
+	age(t, filepath.Join(repo, ".claude"))
+	if out := mustClean(t, repo, "--apply"); !present(tool) {
+		t.Errorf("a tracked file of the primary checkout is gone:\n%s", out)
+	}
+}
+
 func TestCleanRejectsOtherArguments(t *testing.T) {
 	t.Parallel()
 	for _, args := range [][]string{{"--force"}, {"--apply", "--apply"}, {"now"}} {

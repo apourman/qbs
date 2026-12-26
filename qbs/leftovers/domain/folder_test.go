@@ -34,6 +34,7 @@ func TestReasonsToKeepEverything(t *testing.T) {
 		"changed in the future": {func(f *leftovers.Folder) { f.Changed = now.Add(time.Hour) }, "changed within 3 days"},
 		"running process":       {func(f *leftovers.Folder) { f.InUse = true }, "a running process works in it"},
 		"outside":               {func(f *leftovers.Folder) { f.Outside = true }, "outside the repository's folder"},
+		"moved":                 {func(f *leftovers.Folder) { f.Moved = true }, "Git lists it at another path: run git worktree repair"},
 		"unread":                {func(f *leftovers.Folder) { f.Unread = "permission denied" }, "could not be checked: permission denied"},
 	}
 	for name, test := range cases {
@@ -85,7 +86,12 @@ func TestUnlistedFolderGoesOnlyWhenNothingElseIsInIt(t *testing.T) {
 	if reason := folder.Keep(now); reason != "" {
 		t.Errorf("empty folder is kept: %s", reason)
 	}
-	folder.Unique = "notes.md"
+	folder.SeeUnlisted(".git")
+	if folder.Unique != "" {
+		t.Errorf("the .git pointer counts as a file: %q", folder.Unique)
+	}
+	folder.SeeUnlisted("notes.md")
+	folder.SeeUnlisted("other.md")
 	if got, want := folder.Keep(now), "Git no longer lists it, and it holds other files: notes.md"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}

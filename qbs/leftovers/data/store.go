@@ -70,8 +70,14 @@ func (s Store) Folders() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	idx, err := tracked(s.primary)
+	if err != nil {
+		return nil, err
+	}
 	for _, entry := range entries {
-		if path := filepath.Join(dir, entry.Name()); entry.IsDir() && !s.holdsWorktree(path) {
+		// A folder with a file the primary checkout tracks is part of it.
+		path := filepath.Join(dir, entry.Name())
+		if entry.IsDir() && !s.holdsWorktree(path) && !idx.dirs[".claude/worktrees/"+entry.Name()] {
 			paths = append(paths, path)
 		}
 	}
@@ -168,6 +174,10 @@ func (s Store) inspectUnlisted(folder *leftovers.Folder) error {
 	if alive(filepath.Join(folder.Path, ".git")) {
 		folder.Nested = ".git"
 	}
+	var err error
+	if folder.Moved, err = s.stillListed(folder.Path); err != nil {
+		return err
+	}
 	idx, err := tracked(s.primary)
 	if err != nil {
 		return err
@@ -175,14 +185,27 @@ func (s Store) inspectUnlisted(folder *leftovers.Folder) error {
 	// Without an index of its own, every file in it that Git does not ignore
 	// counts as untracked.
 	untracked := func(rel string) (bool, error) {
-		skip, err := ignored(s.primary, rel)
-		return !skip, err
+		return unignored(s.primary, filepath.Join(folder.Path, rel), rel)
 	}
 	return s.scan(folder, s.primary, idx, untracked, func(_, rel string, _ fs.FileInfo) {
-		if rel != ".git" && folder.Unique == "" {
-			folder.Unique = rel
-		}
+		folder.SeeUnlisted(rel)
 	})
+}
+
+// stillListed reports whether the .git file in the folder at path names a
+// worktree the repository still has, as after the repository or the worktree
+// was moved.
+func (s Store) stillListed(path string) (bool, error) {
+	data, err := os.ReadFile(filepath.Join(path, ".git"))
+	target, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "gitdir: ")
+	if err != nil || !ok {
+		return false, nil // no pointer; alive reports one that cannot be read
+	}
+	common, err := git(s.primary, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		return false, err
+	}
+	return exists(filepath.Join(strings.TrimSuffix(common, "\n"), "worktrees", filepath.Base(target))), nil
 }
 
 // scan measures the folder and finds its build output, asking Git about the

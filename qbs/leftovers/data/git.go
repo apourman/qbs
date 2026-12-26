@@ -3,6 +3,8 @@ package data
 import (
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
@@ -23,12 +25,18 @@ type worktree struct {
 // git runs a Git command in dir. It never takes the locks that would refresh
 // an index, so looking changes nothing.
 func git(dir string, args ...string) (string, error) {
+	return gitWith(nil, dir, args...)
+}
+
+// gitWith runs git with stdin as its input.
+func gitWith(stdin io.Reader, dir string, args ...string) (string, error) {
 	cmd := exec.Command("git", append([]string{"-C", dir, "--no-optional-locks"}, args...)...)
 	// Inside a Git hook these would point every command at one repository.
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(entry string) bool {
 		name, _, _ := strings.Cut(entry, "=")
 		return slices.Contains([]string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"}, name)
 	})
+	cmd.Stdin = stdin
 	out, err := cmd.Output()
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && len(exit.Stderr) > 0 {
@@ -169,4 +177,31 @@ func ignored(dir, rel string) (bool, error) {
 		return false, nil
 	}
 	return err == nil, err
+}
+
+// unignored reports whether the directory at path holds a file that the
+// checkout at dir would not ignore at rel. Ignoring the directory is not
+// enough: a pattern such as dist/* does so and can still except a file.
+func unignored(dir, path, rel string) (bool, error) {
+	var names strings.Builder
+	files := 0
+	err := filepath.WalkDir(path, func(file string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		name, err := filepath.Rel(path, file)
+		fmt.Fprintf(&names, "./%s/%s\x00", rel, name)
+		files++
+		return err
+	})
+	if err != nil || files == 0 {
+		return false, err
+	}
+	// It prints back the names it ignores, and exits 1 when there are none.
+	out, err := gitWith(strings.NewReader(names.String()), dir, "check-ignore", "-z", "--stdin")
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 1 {
+		err = nil
+	}
+	return strings.Count(out, "\x00") < files, err
 }
