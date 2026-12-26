@@ -87,8 +87,8 @@ Kept by `backlog-dispatch`. Carry on with
 
 ## Rules
 
-- <standing rules the user sets: models per item, cleanup after ship, which
-  limit stops the list>
+- <standing rules the user sets: models per item, cleanup after ship, whether
+  to remove leftovers at the finish, which limit stops the list>
 
 | item | session | needs | outcome |
 | --- | --- | --- | --- |
@@ -291,9 +291,36 @@ When `.backlog/side-by-side.md` is missing, follow
 When every item on a list has an outcome, write a `## Report` section into its
 file: what shipped, with pull request links; what came back as too big, with the
 decision or spec each needs; what failed or was skipped, and why; what no person
-has judged yet, from the findings of the shipped items; and new backlog items
-logged by the sessions or the side-by-side check. Then add
-`- finished: <date>`, and say so.
+has judged yet, from the findings of the shipped items; new backlog items
+logged by the sessions or the side-by-side check; and the **leftovers**. Then
+add `- finished: <date>`, and say so.
 
 When every list is finished, give the user one report across them, from their
-**Report** and **Usage** sections, leaving out nothing a **Report** names.
+**Report** and **Usage** sections, leaving out nothing a **Report** names. Of
+several leftovers totals, give the latest.
+
+### Leftovers
+
+Leftovers are what old sessions, this list's or not, still hold on disk in this
+project. Run `sh <this skill's directory>/leftovers.sh` once for all the lists
+finishing in this round. It removes nothing, and prints the worktrees that stay
+and the total. Put the total in the **Report**, and each of those worktrees
+under its reason.
+
+If the script fails, the list still finishes: the **Report** gives the error
+instead, and for `unknown command "clean"` says that this qbs is too old and
+that `qbs update` updates it.
+
+When something can go, only the user's own word removes it, given in one of two
+ways:
+
+- **A standing rule** on a finishing list that says whether to remove
+  leftovers. Follow it without asking; when two rules disagree, ask.
+- **Their answer** to one question in this turn's message: whether to remove
+  that total, which covers every old session in the project. Ask it once, and
+  keep it out of **Next**, so no later round repeats it.
+
+When that word is to remove them, run
+`qbs clean --apply | grep -vE '^(kept|removed) '`, which can take minutes. Add
+what it prints to the **Report** and tell the user: what could not be removed,
+the new total, and any note on when the space comes back.
