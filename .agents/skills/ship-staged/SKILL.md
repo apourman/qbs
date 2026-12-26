@@ -240,9 +240,9 @@ A squash merge hides the feature branch from `git branch -d`, so a worktree
    the next steps would lose: anything a backlog item links to becomes that
    item's asset, with the link pointed at it. Removing a worktree deletes its
    ignored files without a warning, so read
-   `git -C <worktree> status --porcelain --ignored` and move into the primary
-   checkout any file it lacks that the user would miss, such as local settings
-   or a `.backlog/` note written to the wrong place.
+   `git -C <worktree> status --porcelain --ignored`, copy into the primary
+   checkout any file it lacks that the user would miss, such as a `.backlog/`
+   note written to the wrong place, and name each in the report.
 2. Who made a worktree decides who removes it. Go through the feature branch's
    and, when it is another one, the one this session started in:
    - **This session added or entered it**, having started somewhere else: go
@@ -251,9 +251,9 @@ A squash merge hides the feature branch from `git branch -d`, so a worktree
      with `cd`. If the worktree qualifies, run `git worktree remove <path>`,
      then `git branch -D <branch>` when the branch is merged, without asking.
    - **This session started in it**: the host made it, and removes it once the
-     session is archived. Delete its build output, which is the ignored
-     directories a build or package manager fills, such as `target/`,
-     `node_modules/` or `dist/`; `-X` spares tracked files:
+     session is archived, so it and its branch stay. Delete its build output,
+     which is the ignored directories a build or package manager fills, such
+     as `target/`, `node_modules/` or `dist/`; `-X` spares tracked files:
      `git -C <worktree> clean -fdX -- <directory>...`. Then tell the user to
      archive the session.
    - **It is the primary checkout**: leave it as it is.
