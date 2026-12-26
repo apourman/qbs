@@ -154,12 +154,11 @@ asking anything:
    decision or spec the item needs.
 2. Set the item back to `status: open`.
 3. Commit what this session left uncommitted, then run ship-staged's
-   **Session cleanup**. Nothing merged, so a worktree this session added or
-   entered qualifies when it is clean and was created for this item: its
-   branch keeps the commits.
+   **Session cleanup**.
 4. When the feature branch has commits beyond `origin/<staging>`, keep it and
    name it in the findings. Otherwise run `git branch -D <branch>`, after
-   `git switch --detach origin/<staging>` where it is still checked out.
+   `git switch --detach origin/<staging>` where this session has it checked
+   out; where another checkout has it, keep it.
 5. End with a short report: the item, the decision or spec it needs, whether
    the branch was deleted or kept, and what the cleanup removed. Skip Ship.
 
