@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.67.0](https://github.com/apourman/qbs/compare/v0.66.0...v0.67.0) (2026-12-26)
+
+
+### Features
+
+* **project-structure:** keep tests in their own directory, not beside the code ([#259](https://github.com/apourman/qbs/issues/259)) ([7b5e25a](https://github.com/apourman/qbs/commit/7b5e25afed4d32bdf30105d787df79cc745535de))
+
 ## [0.66.0](https://github.com/apourman/qbs/compare/v0.65.1...v0.66.0) (2026-12-25)
 
 
