@@ -25,19 +25,19 @@ package's language and give every package its shape. Godot's package is
   Every type in the interfaces' signatures lives here too, so `data/` never
   needs `usecases/`.
 - **`usecases/`**: `PlaceOrderUseCase`, the order of steps around the rule,
-  with its test over fakes; and `GetOrderUseCase`, a pass-through that stays
+  tested over fakes; and `GetOrderUseCase`, a pass-through that stays
   a use case of its own, since presentation never reaches `data/`. Each is
   one class (a struct in Go and Rust) named for what the user does plus
   `UseCase`, which takes its interfaces in its constructor and has one
   public method, `execute` in its language's spelling, from the interface
-  beside it (in Go, the caller's). A refusal is part of the result, since the caller
-  must handle it; only unexpected failures throw.
+  beside it (in Go, the caller's). A refusal is part of the result; only
+  unexpected failures throw.
 - **`data/`**: `SqlOrderStore` and `MailReceipts`, each implementing a
-  domain interface and keeping its own shapes, the database row and the mail
-  body, in its file.
+  domain interface and keeping its own shapes (database row, mail body) in its
+  file.
 - **`presentation/`**: `OrdersRoutes`, the way in, a class that calls each
-  use case through its interface, in a field named for it, without the
-  suffix (`placeOrder`), and shapes its own request and
+  use case through its interface, in a field named for it (`placeOrder`),
+  and shapes its own request and
   response, so a request body is never a use case's input and an `Order` is
   never the response.
 - **The composition root**: the one place that builds `data/` and hands it

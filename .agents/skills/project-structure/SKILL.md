@@ -93,6 +93,25 @@ each language:
 | Rust | `place_order.rs`: `pub trait PlaceOrder`, `pub struct PlaceOrderUseCase`, `impl PlaceOrder for PlaceOrderUseCase`, `fn execute(&self, …)` | a `use crate::…` path that ends in a lowercase name or `*`, inside braces too; a rule is called through its type (`Order::refusal(total)`) |
 | Godot (GDScript) | `place_order_use_case.gd`: `class_name PlaceOrderUseCase`, `extends PlaceOrder`; a script's one `class_name` puts `@abstract class_name PlaceOrder` in `place_order.gd` beside it; `execute` | a script `preload`ed into a lowercase name, or a function held in a variable (`var refuse := Order.refusal`); GDScript has no import of a function, so a call goes through its class (`Order.refusal(total)`) |
 
+**Tests.** Tests sit as the shared instructions say under **Tests in their
+own tree**: one test directory, never beside the code, each test at its
+code's path below the feature root. One `allow <test directory>/**` line
+covers it. No script checks this, since the standard directory differs by
+toolchain: list the package's test files yourself and judge each against the
+package's test directory and its code's path. A test beside the code or
+anywhere else is wrong: move it when writing it, and queue the move when
+adopting. In each language:
+
+| Toolchain | Test directory | `PlaceOrderUseCase`'s test |
+| --- | --- | --- |
+| TypeScript | `tests/` | `tests/orders/usecases/place-order.test.ts` |
+| Go | `tests/` | `tests/orders/usecases/place_order_test.go`, in package `usecases_test`; it reaches exported names only |
+| Python | `tests/`, beside the import package | `tests/orders/usecases/test_place_order.py`, with pytest's `importlib` import mode |
+| Kotlin, Java | `src/test/<kotlin or java>/<namespace>/` | `orders/usecases/PlaceOrderUseCaseTest.kt` |
+| C#, .NET | `Tests/`, a test project | `Tests/Orders/UseCases/PlaceOrderUseCaseTests.cs` |
+| Rust | `tests/` | `tests/orders/usecases/place_order.rs`, which the use case's file mounts with `#[cfg(test)] #[path = "…"] mod tests;` |
+| Godot (GDScript) | `tests/` | `tests/orders/usecases/place_order_use_case_test.gd` |
+
 In another language, apply the rules as far as it has classes and modules,
 and write the check as a test. A conventions check is complete when one
 planted break per rule fails it and the real code passes.
@@ -154,7 +173,7 @@ warning is a crossing to record and queue (Adopt step 4).
    lets you choose (Angular's `sourceRoot`, `tsconfig.json`'s `include`)
    instead of the `src/` its init tool makes; the composition root; and a
    directory per feature with its four layer directories, never one file
-   per layer. Add `shared/` only once two features need the same code, and
+   per layer; and the test directory, laid out like the feature root. Add `shared/` only once two features need the same code, and
    reserved directories only once something goes in them. Guard the package
    and give it its conventions check, as its language's example shows.
 4. **Record.** Write the ADR: the packages, their languages and feature
@@ -166,8 +185,9 @@ warning is a crossing to record and queue (Adopt step 4).
    Install the root check. Run `update-readmes` for the new directories.
 
 Done when every package builds, its guard and conventions check are
-complete, and its tests, its guard, its conventions check, and the root
-check pass.
+complete, you have checked that every test sits at its code's path in the
+test directory, and its tests, its guard, its conventions check, and the
+root check pass.
 
 ## Adopt
 
@@ -207,7 +227,8 @@ user, guards against new drift, and queues the moves.
    subscribing to another's events, or its `presentation/` doing so to change
    state other than for a side effect that may happen later and that the ADR
    records with its reason, loose
-   source with no build file, stray build output at the root, a file in a
+   source with no build file, stray build output at the root, a test that is
+   not at its code's path in the package's test directory, a file in a
    package outside its features' layers (`orders/helpers.ts`), or loose at the
    repository root, a use case that is not one class named for what the user
    does plus `UseCase` with one `execute` (free functions, several in one
@@ -245,7 +266,8 @@ user, guards against new drift, and queues the moves.
    layer skip another is a rule change, not an exception, and needs the
    standard changed first. Record each file the conventions check fails
    today the same way: by name, in the check and in the ADR.
-5. **Queue.** Log one backlog item per move, and one per feature with
+5. **Queue.** Log one backlog item per move, one per package with tests out of
+   place, and one per feature with
    recorded crossings or use cases to reshape, with `qbs backlog new`, `area: project-structure`,
    ordered with `blocked-by` where one move needs another first, and write
    its number into the `move:` reasons of the `allow` lines and into the
