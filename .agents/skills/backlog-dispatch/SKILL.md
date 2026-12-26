@@ -303,9 +303,9 @@ several leftovers totals, give the latest.
 
 Leftovers are what old sessions, this list's or not, still hold on disk in this
 project. Run `sh <this skill's directory>/leftovers.sh` once for all the lists
-finishing in this round. It removes nothing: it cuts the long preview of
-`qbs clean` down to the worktrees that stay and the total. Put the total in the
-**Report**, and each of those worktrees under its reason.
+finishing in this round. It removes nothing, and prints the worktrees that stay
+and the total. Put the total in the **Report**, and each of those worktrees
+under its reason.
 
 If the script fails, the list still finishes: the **Report** gives the error
 instead, and for `unknown command "clean"` says that this qbs is too old and
@@ -315,7 +315,7 @@ When something can go, only the user's own word removes it, given in one of two
 ways:
 
 - **A standing rule** on a finishing list that says whether to remove
-  leftovers. Follow it without asking.
+  leftovers. Follow it without asking; when two rules disagree, ask.
 - **Their answer** to one question in this turn's message: whether to remove
   that total, which covers every old session in the project. Ask it once, and
   keep it out of **Next**, so no later round repeats it.

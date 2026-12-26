@@ -7,8 +7,10 @@ if ! out=$(qbs clean 2>&1); then
   printf '%s\n' "$out" | head -n 1
   exit 1
 fi
-# A worktree's line holds "  <path> (<reason>)"; its build output has longer paths.
-worktrees=$(git worktree list --porcelain | sed -n 's/^worktree \(.*\)/  \1 (/p')
-printf '%s\n' "$out" | grep '^keep' | grep -F "$worktrees
-(Git no longer lists it"
+# A worktree's line holds "  <path> (<reason>)"; its build output has longer
+# paths. The folders in .claude/worktrees include the ones Git no longer lists.
+worktrees=$(git worktree list --porcelain | sed -n 's/^worktree //p')
+primary=$(printf '%s\n' "$worktrees" | head -n 1)
+folders=$({ printf '%s\n' "$worktrees"; find "$primary/.claude/worktrees" -mindepth 1 -maxdepth 1 2>/dev/null; } | sed 's/.*/  & (/')
+printf '%s\n' "$out" | grep '^keep' | grep -F "$folders"
 printf '%s\n' "$out" | tail -n 1

@@ -17,6 +17,8 @@ func TestDispatchLeftoversScript(t *testing.T) {
 	writeFiles(t, repo, map[string]string{".claude/worktrees/lost/notes.txt": "mine\n"})
 	age(t, filepath.Join(repo, ".claude"))
 	recent := addWorktree(t, repo, "recent")
+	// Git does not list it either, and it is kept for another reason.
+	writeFiles(t, repo, map[string]string{".claude/worktrees/new/notes.txt": "mine\n"})
 	preview := mustClean(t, repo)
 
 	script, err := filepath.Abs("../../../.agents/skills/backlog-dispatch/leftovers.sh")
@@ -40,6 +42,7 @@ func TestDispatchLeftoversScript(t *testing.T) {
 	lines := strings.Split(strings.TrimSpace(preview), "\n")
 	want := strings.Join([]string{
 		line(t, preview, filepath.Join(repo, ".claude/worktrees/lost")),
+		line(t, preview, filepath.Join(repo, ".claude/worktrees/new")),
 		line(t, preview, recent),
 		lines[len(lines)-1],
 	}, "\n") + "\n"
