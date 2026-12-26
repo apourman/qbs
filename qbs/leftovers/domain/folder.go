@@ -17,12 +17,12 @@ var appMade = regexp.MustCompile(`-[0-9a-fA-F]{6}$`)
 
 var buildNames = []string{"target", "bin", "obj", "node_modules", "build", "dist", ".gradle"}
 
-// Folder is one folder a session may have left: a linked worktree, or a folder
-// in .claude/worktrees that Git no longer lists.
+// Folder is one folder a session may have left: a linked worktree, a folder in
+// .claude/worktrees that Git no longer lists, or a session's temp folder.
 type Folder struct {
 	Path string
 	Name string
-	// Size is the disk space of everything in it besides Build.
+	// Size is the disk space of everything in it besides Build and Worktrees.
 	Size  int64
 	Build []Build
 	// Changed is when something in it last changed.
@@ -47,8 +47,19 @@ type Folder struct {
 	// same as the primary checkout's copy, if any. In an unlisted folder it is
 	// any file at all.
 	Unique string
-	// Nested is another Git repository inside it, if any.
+	// Nested is another Git repository inside it, if any. In a session's temp
+	// folder, where clones may go, it is a worktree of one that is elsewhere.
 	Nested string
+	// Backs is a worktree elsewhere of a repository in a session's temp folder.
+	Backs string
+	// Session means it is a session's temp folder.
+	Session bool
+	// Worktrees are the repository's linked worktrees in a session's temp folder.
+	Worktrees []Folder
+	// Stays is one of Worktrees that is still there after cleaning, if any.
+	Stays string
+	// Held says why nothing in the session's temp folder around it may go, if so.
+	Held string
 	// Unread says why it could not be checked, if it could not.
 	Unread string
 	// BuildFailed means some of its build output could not be removed.
@@ -138,6 +149,8 @@ func (f Folder) KeepAll(now time.Time) string {
 		return "a running process works in it"
 	case now.Sub(f.Changed) < idleAfter:
 		return "changed within 3 days"
+	case f.Held != "":
+		return "its session's temp folder stays: " + f.Held
 	}
 	return ""
 }
@@ -167,6 +180,14 @@ func (f Folder) keep(now time.Time) string {
 		return reason
 	}
 	switch {
+	case f.Stays != "":
+		return "holds a worktree that stays: " + f.Stays
+	case f.Session && f.Nested != "":
+		return "holds a worktree of another repository: " + f.Nested
+	case f.Session && f.Backs != "":
+		return "holds the repository of a worktree elsewhere: " + f.Backs
+	case f.Session:
+		return ""
 	case f.Nested != "":
 		return "holds another Git repository: " + f.Nested
 	case f.Unlisted && f.Unique != "":

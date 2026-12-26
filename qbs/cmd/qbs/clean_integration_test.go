@@ -486,7 +486,7 @@ func TestCleanDoesNotFollowALinkedWorktreesFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	age(t, elsewhere)
-	if out := mustClean(t, repo, "--apply"); !strings.HasPrefix(out, "No worktrees to clean.") {
+	if out := mustClean(t, repo, "--apply"); !strings.HasPrefix(out, "Nothing to clean.") {
 		t.Errorf("out = %s", out)
 	}
 	if !present(filepath.Join(elsewhere, "project/target/CACHEDIR.TAG")) {

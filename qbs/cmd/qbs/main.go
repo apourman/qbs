@@ -1,8 +1,10 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime/debug"
 	"strings"
 
@@ -77,11 +79,16 @@ func commands() Commands {
 		},
 		Leftovers: leftoverscli.Commands{
 			CleanLeftovers: func(dir string) (leftoverscli.CleanLeftovers, error) {
-				store, err := leftoverfiles.Open(dir)
+				store, err := leftoverfiles.Open(dir, sessionTemp())
 				return leftovers.NewCleanLeftoversUseCase(store), err
 			},
 			WSL: leftoverfiles.WSL(),
 		},
 		Update: selfupdate.Update,
 	}
+}
+
+// sessionTemp is where Claude Code keeps the temp files of its sessions.
+func sessionTemp() string {
+	return filepath.Join(cmp.Or(os.Getenv("CLAUDE_CODE_TMPDIR"), "/tmp"), fmt.Sprintf("claude-%d", os.Getuid()))
 }

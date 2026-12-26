@@ -1,5 +1,5 @@
 // Package data finds, measures and removes what sessions left in a Git
-// repository's worktrees.
+// repository's worktrees and in their temp folders.
 package data
 
 import (
@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,10 +22,13 @@ type Store struct {
 	primary string
 	// linked holds the repository's other worktrees by path.
 	linked map[string]worktree
+	// sessions holds the temp folders of the repository's sessions.
+	sessions []string
 }
 
-// Open reads the worktrees of the repository holding dir.
-func Open(dir string) (Store, error) {
+// Open reads the worktrees of the repository holding dir, and finds its
+// sessions' folders in temp, where Claude Code keeps those of every project.
+func Open(dir, temp string) (Store, error) {
 	// ponytail: Linux and WSL only; use lsof for macOS when someone needs it.
 	if _, err := os.Readlink("/proc/self/cwd"); err != nil {
 		return Store{}, errors.New("cannot see which folders running processes work in; this command needs Linux or WSL")
@@ -47,41 +51,77 @@ func Open(dir string) (Store, error) {
 		}
 		store.linked[tree.path] = tree
 	}
+	projects, err := folders(temp)
+	if err != nil {
+		return Store{}, err
+	}
+	for _, project := range projects {
+		if !leftovers.HoldsSessions(store.primary, filepath.Base(project)) {
+			continue
+		}
+		found, err := folders(project)
+		if err != nil {
+			return Store{}, err
+		}
+		for _, path := range found {
+			if _, linked := store.linked[path]; !linked && leftovers.IsSession(filepath.Base(path)) {
+				store.sessions = append(store.sessions, path)
+			}
+		}
+	}
 	return store, nil
 }
 
-// Folders implements leftovers.Store.
-func (s Store) Folders() ([]string, error) {
-	var paths []string
-	for path := range s.linked {
-		paths = append(paths, path)
-	}
-	dir := filepath.Join(s.primary, ".claude", "worktrees")
-	// Only a real folder of the primary checkout is listed: through a link, its
-	// entries could be anywhere, and no process would seem to work in them.
+// folders returns the folders in dir. There are none when dir does not exist,
+// or is a relative path or reached through a link: its entries could then be
+// anywhere, and no process would seem to work in them.
+func folders(dir string) ([]string, error) {
 	real, err := filepath.EvalSymlinks(dir)
-	if errors.Is(err, fs.ErrNotExist) || err == nil && real != dir {
-		return paths, nil
+	if errors.Is(err, fs.ErrNotExist) || err == nil && (real != dir || !filepath.IsAbs(dir)) {
+		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
 	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil, err
+	var paths []string
+	for _, entry := range entries {
+		if entry.IsDir() {
+			paths = append(paths, filepath.Join(dir, entry.Name()))
+		}
+	}
+	return paths, err
+}
+
+// Folders implements leftovers.Store.
+func (s Store) Folders() ([]string, error) {
+	paths := slices.Clone(s.sessions)
+	for path := range s.linked {
+		if !s.inSession(path) {
+			paths = append(paths, path)
+		}
+	}
+	found, err := folders(filepath.Join(s.primary, ".claude", "worktrees"))
+	if err != nil || len(found) == 0 {
+		return paths, err
 	}
 	idx, err := tracked(s.primary)
 	if err != nil {
 		return nil, err
 	}
-	for _, entry := range entries {
+	for _, path := range found {
 		// A folder with a file the primary checkout tracks is part of it.
-		path := filepath.Join(dir, entry.Name())
-		if entry.IsDir() && !s.holdsWorktree(path) && !idx.dirs[".claude/worktrees/"+entry.Name()] {
+		if !s.holdsWorktree(path) && !idx.dirs[".claude/worktrees/"+filepath.Base(path)] {
 			paths = append(paths, path)
 		}
 	}
 	return paths, nil
+}
+
+// inSession reports whether path is in a temp folder of the repository's
+// sessions.
+func (s Store) inSession(path string) bool {
+	return slices.ContainsFunc(s.sessions, func(session string) bool { return inside(session, path) })
 }
 
 // holdsWorktree reports whether path is, or has inside it, a listed worktree.
@@ -97,17 +137,22 @@ func (s Store) holdsWorktree(path string) bool {
 // Inspect implements leftovers.Store.
 func (s Store) Inspect(path string) leftovers.Folder {
 	tree, listed := s.linked[path]
+	session := slices.Contains(s.sessions, path)
 	folder := leftovers.Folder{
 		Path:     path,
 		Name:     filepath.Base(path),
-		Outside:  !inside(s.primary, path),
-		Unlisted: !listed,
+		Outside:  !inside(s.primary, path) && !s.inSession(path),
+		Session:  session,
+		Unlisted: !listed && !session,
 		Locked:   tree.locked,
 	}
 	var err error
-	if listed {
+	switch {
+	case listed:
 		err = s.inspectWorktree(&folder, tree)
-	} else {
+	case folder.Session:
+		err = s.inspectSession(&folder)
+	default:
 		err = s.inspectUnlisted(&folder)
 	}
 	// Read last, so a session that started meanwhile still counts.
@@ -196,10 +241,9 @@ func (s Store) inspectUnlisted(folder *leftovers.Folder) error {
 // worktree the repository still has, as after the repository or the worktree
 // was moved.
 func (s Store) stillListed(path string) (bool, error) {
-	data, err := os.ReadFile(filepath.Join(path, ".git"))
-	target, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "gitdir: ")
-	if err != nil || !ok {
-		return false, nil // no pointer; alive reports one that cannot be read
+	target := pointer(filepath.Join(path, ".git"))
+	if target == "" {
+		return false, nil // alive reports one that cannot be read
 	}
 	common, err := git(s.primary, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
@@ -208,16 +252,41 @@ func (s Store) stillListed(path string) (bool, error) {
 	return exists(filepath.Join(strings.TrimSuffix(common, "\n"), "worktrees", filepath.Base(target))), nil
 }
 
-// scan measures the folder and finds its build output, asking Git about the
-// checkout at base. It calls visit for every file outside build output and
-// nested repositories. untracked reports whether a directory holds a file that
-// Git neither tracks nor ignores.
-func (s Store) scan(folder *leftovers.Folder, base string, idx index, untracked func(rel string) (bool, error), visit func(file, rel string, info fs.FileInfo)) error {
-	seen := map[fileID]bool{}
-	nested := ""
-	if folder.Nested != "" {
-		nested = folder.Path
+// inspectSession looks at a session's temp folder. The repository's worktrees
+// in it are folders of their own, so their size is theirs.
+func (s Store) inspectSession(folder *leftovers.Folder) error {
+	for _, path := range slices.Sorted(maps.Keys(s.linked)) {
+		if inside(folder.Path, path) {
+			folder.Worktrees = append(folder.Worktrees, s.Inspect(path))
+		}
 	}
+	return walk(folder, func(path string, info fs.FileInfo, size int64) error {
+		if slices.ContainsFunc(folder.Worktrees, func(w leftovers.Folder) bool { return inside(w.Path, path) }) {
+			return nil
+		}
+		folder.Size += size
+		// A worktree and its repository go together or not at all: each may hold
+		// work the other needs. A repository that is gone may only have moved.
+		switch {
+		case info.Name() == ".git" && info.Mode().IsRegular():
+			if !inside(folder.Path, pointer(path)) {
+				folder.Nested = filepath.Dir(path)
+			}
+		case info.Name() == "gitdir" && filepath.Base(filepath.Dir(filepath.Dir(path))) == "worktrees":
+			// A copy of a repository names worktrees that lead back to the
+			// original, so only one that leads here counts.
+			if tree := backlink(path); !inside(folder.Path, tree) && inside(folder.Path, pointer(tree)) {
+				folder.Backs = filepath.Dir(tree)
+			}
+		}
+		return nil
+	})
+}
+
+// walk calls visit for the folder and everything in it, with the disk space
+// each takes, and records when any of it last changed.
+func walk(folder *leftovers.Folder, visit func(path string, info fs.FileInfo, size int64) error) error {
+	seen := map[fileID]bool{}
 	return filepath.WalkDir(folder.Path, func(path string, entry fs.DirEntry, err error) error {
 		var info fs.FileInfo
 		if err == nil {
@@ -233,24 +302,37 @@ func (s Store) scan(folder *leftovers.Folder, base string, idx index, untracked 
 		if info.ModTime().After(folder.Changed) {
 			folder.Changed = info.ModTime()
 		}
-		size := usage(info, seen)
+		return visit(path, info, usage(info, seen))
+	})
+}
+
+// scan measures the folder and finds its build output, asking Git about the
+// checkout at base. It calls visit for every file outside build output and
+// nested repositories. untracked reports whether a directory holds a file that
+// Git neither tracks nor ignores.
+func (s Store) scan(folder *leftovers.Folder, base string, idx index, untracked func(rel string) (bool, error), visit func(file, rel string, info fs.FileInfo)) error {
+	nested := ""
+	if folder.Nested != "" {
+		nested = folder.Path
+	}
+	return walk(folder, func(path string, info fs.FileInfo, size int64) error {
 		rel := strings.TrimPrefix(strings.TrimPrefix(path, folder.Path), string(filepath.Separator))
 		if i := buildAt(folder.Build, path); i >= 0 {
 			folder.Build[i].Size += size
-			if entry.Name() == ".git" && alive(path) {
+			if info.Name() == ".git" && alive(path) {
 				folder.Build[i].Nested, folder.Nested = rel, rel
 			}
 			return nil
 		}
 		switch {
 		case rel == "" || nested != "" && inside(nested, path):
-		case !entry.IsDir():
+		case !info.IsDir():
 			visit(path, rel, info)
 		case exists(filepath.Join(path, ".git")):
 			nested, folder.Nested = path, filepath.Join(rel, ".git")
 		case !s.holdsWorktree(path):
 			build, err := leftovers.Directory{
-				Name:      entry.Name(),
+				Name:      info.Name(),
 				Tracked:   idx.dirs[rel],
 				Untracked: func() (bool, error) { return untracked(rel) },
 				Tagged:    exists(filepath.Join(path, "CACHEDIR.TAG")),
@@ -302,15 +384,32 @@ func alive(path string) bool {
 	if err != nil || !info.Mode().IsRegular() {
 		return true
 	}
+	target := pointer(path)
+	return target == "" || exists(target)
+}
+
+// pointer returns where the .git file at path leads, or "" when it leads
+// nowhere or cannot be read.
+func pointer(path string) string {
 	data, err := os.ReadFile(path)
 	target, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "gitdir: ")
 	if err != nil || !ok {
-		return true
+		return ""
 	}
 	if !filepath.IsAbs(target) {
 		target = filepath.Join(filepath.Dir(path), target)
 	}
-	return exists(target)
+	return target
+}
+
+// backlink returns the .git file that a repository's gitdir file at path names.
+func backlink(path string) string {
+	data, _ := os.ReadFile(path)
+	target := strings.TrimSpace(string(data))
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(filepath.Dir(path), target)
+	}
+	return target
 }
 
 // exists reports whether path is there, or might be.

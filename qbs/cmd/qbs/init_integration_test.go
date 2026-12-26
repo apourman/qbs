@@ -18,7 +18,24 @@ func TestMain(m *testing.M) {
 		_ = os.WriteFile(marker, []byte("invoked\n"), 0o644)
 		os.Exit(99)
 	}
-	os.Exit(m.Run())
+	os.Exit(runTests(m))
+}
+
+// runTests gives this run a session temp root of its own, so that no qbs clean
+// in it reaches the real one.
+func runTests(m *testing.M) int {
+	temp, err := os.MkdirTemp("", "qbs-sessions-")
+	if err == nil {
+		temp, err = filepath.EvalSymlinks(temp)
+	}
+	if err != nil {
+		panic(err)
+	}
+	defer func() { _ = os.RemoveAll(temp) }()
+	if err := os.Setenv("CLAUDE_CODE_TMPDIR", temp); err != nil {
+		panic(err)
+	}
+	return m.Run()
 }
 
 func TestInitProvisionsIgnoredAIWorkspaceIdempotently(t *testing.T) {

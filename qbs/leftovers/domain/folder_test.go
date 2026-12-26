@@ -36,6 +36,7 @@ func TestReasonsToKeepEverything(t *testing.T) {
 		"outside":               {func(f *leftovers.Folder) { f.Outside = true }, "outside the repository's folder"},
 		"moved":                 {func(f *leftovers.Folder) { f.Moved = true }, "Git lists it at another path: run git worktree repair"},
 		"unread":                {func(f *leftovers.Folder) { f.Unread = "permission denied" }, "could not be checked: permission denied"},
+		"in a busy temp folder": {func(f *leftovers.Folder) { f.Held = "changed within 3 days" }, "its session's temp folder stays: changed within 3 days"},
 	}
 	for name, test := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -94,6 +95,52 @@ func TestUnlistedFolderGoesOnlyWhenNothingElseIsInIt(t *testing.T) {
 	folder.SeeUnlisted("other.md")
 	if got, want := folder.Keep(now), "Git no longer lists it, and it holds other files: notes.md"; got != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestIdleSessionFolderGoesUnlessItHoldsAWorktreeThatStays(t *testing.T) {
+	cases := map[string]struct {
+		change func(*leftovers.Folder)
+		want   string
+	}{
+		"idle":                  {func(*leftovers.Folder) {}, ""},
+		"changed within 3 days": {func(f *leftovers.Folder) { f.Changed = now.Add(-71 * time.Hour) }, "changed within 3 days"},
+		"running process":       {func(f *leftovers.Folder) { f.InUse = true }, "a running process works in it"},
+		"worktree that stays":   {func(f *leftovers.Folder) { f.Stays = "scratchpad/wt" }, "holds a worktree that stays: scratchpad/wt"},
+		"another's worktree":    {func(f *leftovers.Folder) { f.Nested = "scratchpad/other" }, "holds a worktree of another repository: scratchpad/other"},
+		"another's repository":  {func(f *leftovers.Folder) { f.Backs = "/elsewhere/wt" }, "holds the repository of a worktree elsewhere: /elsewhere/wt"},
+	}
+	for name, test := range cases {
+		folder := leftovers.Folder{Session: true, Changed: now.Add(-73 * time.Hour)}
+		test.change(&folder)
+		if got := folder.Keep(now); got != test.want {
+			t.Errorf("%s: got %q, want %q", name, got, test.want)
+		}
+	}
+}
+
+func TestSessionFoldersOfTheRepository(t *testing.T) {
+	for name, want := range map[string]bool{
+		"-home-me-my-repo-js":                           true,
+		"-home-me-my-repo-js--claude-worktrees-a-1b2c3": true,
+		"-home-me-my-repo-js-next":                      false,
+		"-home-me-my-repo-js--claude-worktree":          false,
+		"-home-me-my-repo":                              false,
+		"-home-me-my-repo-jsx--claude-worktrees-a":      false,
+		"-home-me": false,
+	} {
+		if got := leftovers.HoldsSessions("/home/me/my_repo.js", name); got != want {
+			t.Errorf("%s: got %v", name, got)
+		}
+	}
+	for name, want := range map[string]bool{
+		"a680d7bb-5fbb-41da-9a6e-65a595aa2c2e":     true,
+		"a680d7bb-5fbb-41da-9a6e-65a595aa2c2e.old": false,
+		"shared-notes": false,
+	} {
+		if got := leftovers.IsSession(name); got != want {
+			t.Errorf("%s: got %v", name, got)
+		}
 	}
 }
 
