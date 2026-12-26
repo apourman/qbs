@@ -81,7 +81,7 @@ Order the rest so blockers come first, and write the file:
 Kept by `backlog-dispatch`. Carry on with
 `/backlog-dispatch resume tagged-crash`.
 
-- owner: <this session's title and id>
+- owner: <this session's id>
 - asked: "3 easy"
 - batch size: 2
 
@@ -110,6 +110,16 @@ what waits on an item: an `ask` only the user can settle, or a `tell`, words
 for its session that have not been sent yet. An `ask` about the list and not one
 item names the list. The list is now fixed: items found
 along the way go in the report, not on it.
+
+**Title** this session with the harness's session-title tool, now and whenever
+what it is working on changes, so at least at the end of every round, on
+resume, at a stop and at the finish: `Dispatch: `, then each unfinished list
+this session runs and the items whose sessions are working, such as
+`Dispatch: tagged-crash (012, 015), area-client (018)`. A list with none working
+shows its name alone; once every list is finished, name them all and end with
+`(done)`. Work on no list, such as an idea the user brings here, joins the title
+in a few words while it lasts. When the user refuses a rename, or has titled the
+session themselves, keep their title.
 
 Tell the user each list, its path, and that the file is theirs to edit:
 reorder, drop or add rows, change the batch size, or add rules. Say that
