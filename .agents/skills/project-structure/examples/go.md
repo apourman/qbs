@@ -12,17 +12,19 @@ orders-app/
   go.mod
   cmd/orders-app/main.go              composition root
   .go-arch-lint.yml                   the layer guard
-  conventions_test.go                 the use-case shape and qualified-call check
   orders/
     domain/order.go                   entity and its rule
     domain/order_store.go             repository interface
     domain/receipts.go                interface for sending receipts
     usecases/place_order.go           PlaceOrderUseCase: steps around a rule
-    usecases/place_order_test.go      its test, over fakes
     usecases/get_order.go             GetOrderUseCase: a pass-through
     data/sql_order_store.go           implements OrderStore
     data/mail_receipts.go             implements Receipts
     presentation/orders_routes.go     a way in
+  tests/
+    conventions_test.go               the use-case shape and qualified-call check
+    orders/usecases/
+      place_order_test.go             PlaceOrderUseCase's test, over fakes
 ```
 
 ## domain/
@@ -174,8 +176,11 @@ func (u *GetOrderUseCase) Execute(ctx context.Context, id string) (domain.Order,
 }
 ```
 
+The test sits in `tests/` at the same path as its use case, in a package of
+its own, so it reaches only what `usecases` exports.
+
 ```go
-// orders/usecases/place_order_test.go
+// tests/orders/usecases/place_order_test.go
 package usecases_test
 
 import (
@@ -548,8 +553,8 @@ qualifies every other call by its package. Run it with the module's other
 tests: `go test ./...`.
 
 ```go
-// conventions_test.go
-package ordersapp_test
+// tests/conventions_test.go
+package tests_test
 
 import (
 	"go/ast"
@@ -566,7 +571,8 @@ import (
 func sources(t *testing.T) map[string]*ast.File {
 	t.Helper()
 	files := map[string]*ast.File{}
-	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
+	// Go runs a test in its own directory, tests/.
+	err := filepath.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
 			return err
 		}
@@ -638,5 +644,5 @@ package orders-app/
 allow orders-app/go.mod build file
 allow orders-app/go.sum lockfile
 allow orders-app/cmd/** composition root
-allow orders-app/conventions_test.go the conventions check
+allow orders-app/tests/** the tests and the conventions check
 ```
