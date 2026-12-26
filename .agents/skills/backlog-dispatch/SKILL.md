@@ -81,7 +81,7 @@ Order the rest so blockers come first, and write the file:
 Kept by `backlog-dispatch`. Carry on with
 `/backlog-dispatch resume tagged-crash`.
 
-- owner: <this session's title and id>
+- owner: <this session's id>
 - asked: "3 easy"
 - batch size: 2
 
@@ -110,6 +110,15 @@ what waits on an item: an `ask` only the user can settle, or a `tell`, words
 for its session that have not been sent yet. An `ask` about the list and not one
 item names the list. The list is now fixed: items found
 along the way go in the report, not on it.
+
+**Title** this session with the harness's session-title tool, now and whenever
+what it is working on changes: `Dispatch: `, then each unfinished list's name
+and the items whose sessions are working, such as
+`Dispatch: tagged-crash (012, 015), area-client (018)`. A list with none working
+shows its name alone; once every list is finished, name them all and end with
+`(done)`. Work on no list, such as an idea the user brings here, joins the title
+in a few words while it lasts. When the user refuses a rename, or has titled the
+session themselves since, keep their title.
 
 Tell the user each list, its path, and that the file is theirs to edit:
 reorder, drop or add rows, change the batch size, or add rules. Say that
@@ -202,10 +211,10 @@ blocker.
    much each account limit rose since it was opened, noting a reset in between;
    other lists' work is in that figure. When something started, open a line for
    it with the limits now.
-6. End the turn with one message: what finished, what started, what you decided
-   for the user and why, each `ask` with its options and a recommendation, and
-   what waits. Ask in that message, since an open question dialog keeps this
-   session from waking.
+6. **Title** this session again, then end the turn with one message: what
+   finished, what started, what you decided for the user and why, each `ask`
+   with its options and a recommendation, and what waits. Ask in that message,
+   since an open question dialog keeps this session from waking.
 
 When nothing this session started is running after this, say that nothing will
 wake it and that any reply here goes on. A refused start is final for that turn:
@@ -241,9 +250,9 @@ say which items wait, and that any reply here starts them.
 ## 4. Stop
 
 Nothing restarts by itself when a limit resets; the list files are the saved
-place. Tell the user what is left on each list, each open question, when the
-limit resets, and that `/backlog-dispatch resume` carries on, here or in a new
-session on any account.
+place. **Title** this session again, then tell the user what is left on each
+list, each open question, when the limit resets, and that
+`/backlog-dispatch resume` carries on, here or in a new session on any account.
 
 ## 5. Resume
 
@@ -257,8 +266,8 @@ Run **Check sessions can be started** and **Migrate**, then take the lists:
 
 With none to take, say so and stop. Show the user each list taken (its name,
 `asked:`, and items with an outcome out of the total) and set its `owner` to
-this session. That stops the old top session: it sees the change before it
-starts anything more. Then, in each list:
+this session, then **Title** it. The new `owner` stops the old top session: it
+sees the change before it starts anything more. Then, in each list:
 
 1. Bring it to the format in **Fix the lists**: add a missing `needs` column or
    **Next** section, and drop a `dispatcher:` line and any `start` or `wait`
@@ -285,5 +294,6 @@ has judged yet, from the findings of the shipped items; and new backlog items
 logged by the sessions or the side-by-side check. Then add
 `- finished: <date>`, and say so.
 
-When every list is finished, give the user one report across them, from their
-**Report** and **Usage** sections, leaving out nothing a **Report** names.
+When every list is finished, **Title** this session again and give the user one
+report across them, from their **Report** and **Usage** sections, leaving out
+nothing a **Report** names.
