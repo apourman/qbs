@@ -69,7 +69,7 @@ func (c Commands) report(found []leftovers.Leftover, apply bool, stdout io.Write
 		}
 	}
 	if len(found) == 0 {
-		if _, err := fmt.Fprintln(stdout, "No worktrees to clean."); err != nil {
+		if _, err := fmt.Fprintln(stdout, "Nothing to clean."); err != nil {
 			return err
 		}
 	}

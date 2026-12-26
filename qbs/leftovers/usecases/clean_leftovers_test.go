@@ -4,13 +4,14 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	leftovers "github.com/apourman/qbs/qbs/leftovers/domain"
 	"github.com/apourman/qbs/qbs/leftovers/usecases"
 )
 
-// fakeStore holds idle folders and records what is removed. Removing "stuck"
-// fails.
+// fakeStore holds idle folders and records what is removed. Removing "stuck" or
+// "refused" fails.
 type fakeStore struct {
 	folders []leftovers.Folder
 	removed []string
@@ -37,6 +38,9 @@ func (s *fakeStore) RemoveDirectory(path string) error {
 }
 
 func (s *fakeStore) RemoveWorktree(path string) error {
+	if path == "refused" {
+		return errors.New("contains modified files")
+	}
 	s.removed = append(s.removed, "worktree "+path)
 	return nil
 }
@@ -58,6 +62,30 @@ func TestCleanLeftovers(t *testing.T) {
 		}
 		if apply && found[0].Kept != "its build output could not be removed" {
 			t.Errorf("the worktree with stuck build output: %q", found[0].Kept)
+		}
+	}
+}
+
+// Deleting a temp folder deletes the worktrees in it, past any reason to keep
+// them and any refusal of Git.
+func TestCleanKeepsATempFolderWithAWorktreeThatIsStillThere(t *testing.T) {
+	busy := time.Now()
+	for name, test := range map[string]struct {
+		session leftovers.Folder
+		want    []string
+	}{
+		"both go":              {leftovers.Folder{Worktrees: []leftovers.Folder{{Path: "wt", OnBranch: true}}}, []string{"worktree wt", "directory s"}},
+		"the worktree may not": {leftovers.Folder{Worktrees: []leftovers.Folder{{Path: "wt", Locked: true}, {Path: "wt2", OnBranch: true}}}, []string{"worktree wt2"}},
+		"Git refuses":          {leftovers.Folder{Worktrees: []leftovers.Folder{{Path: "refused", OnBranch: true}}}, nil},
+		"the folder is busy":   {leftovers.Folder{Changed: busy, Worktrees: []leftovers.Folder{{Path: "wt", OnBranch: true, Build: []leftovers.Build{{Path: "wt/target"}}}}}, nil},
+	} {
+		test.session.Path, test.session.Session = "s", true
+		store := &fakeStore{folders: []leftovers.Folder{test.session}}
+		if _, err := usecases.NewCleanLeftoversUseCase(store).Execute(usecases.CleanLeftoversInput{Apply: true}); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(store.removed, test.want) {
+			t.Errorf("%s: removed %q, want %q", name, store.removed, test.want)
 		}
 	}
 }

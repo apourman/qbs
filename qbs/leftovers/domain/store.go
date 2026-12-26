@@ -2,11 +2,12 @@ package domain
 
 // Store reaches the folders sessions left in one Git repository.
 type Store interface {
-	// Folders returns the paths of the repository's linked worktrees and of
-	// the folders in .claude/worktrees that Git no longer lists.
+	// Folders returns the paths of the repository's linked worktrees, of the
+	// folders in .claude/worktrees that Git no longer lists, and of its
+	// sessions' temp folders. It leaves out a worktree in a temp folder.
 	Folders() ([]string, error)
-	// Inspect describes the folder at path. What it cannot read it reports in
-	// Folder.Unread.
+	// Inspect describes the folder at path, with the worktrees in a session's
+	// temp folder. What it cannot read it reports in Folder.Unread.
 	Inspect(path string) Folder
 	// RemoveDirectory deletes a directory and everything in it.
 	RemoveDirectory(path string) error

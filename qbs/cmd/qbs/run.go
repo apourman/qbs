@@ -33,8 +33,8 @@ Options:
       --version    show version
 
 Commands:
-  clean            list the worktrees and build output old sessions left here;
-                   --apply removes those that may go
+  clean            list the worktrees, build output and temp folders old
+                   sessions left; --apply removes those that may go
   update [version] download and install the latest (or selected) release
 `
 
