@@ -129,6 +129,9 @@ func (s Store) inspectWorktree(folder *leftovers.Folder, tree worktree) error {
 	if folder.OnBranch, err = tree.onBranch(); err != nil {
 		return err
 	}
+	if folder.UnderWay, err = underWay(tree.path); err != nil {
+		return err
+	}
 	idx, err := tracked(tree.path)
 	if err != nil {
 		return err
@@ -141,7 +144,12 @@ func (s Store) inspectWorktree(folder *leftovers.Folder, tree worktree) error {
 	for _, file := range changes {
 		changed[file] = true
 	}
-	err = s.scan(folder, tree.path, idx, parents(changes), func(file, rel string, info fs.FileInfo) {
+	if len(changes) > 0 {
+		folder.Uncommitted = changes[0]
+	}
+	dirs := parents(changes)
+	untracked := func(rel string) (bool, error) { return dirs[rel], nil }
+	return s.scan(folder, tree.path, idx, untracked, func(file, rel string, info fs.FileInfo) {
 		watched, inIndex := idx.files[rel]
 		folder.See(leftovers.File{
 			Path:    rel,
@@ -152,13 +160,6 @@ func (s Store) inspectWorktree(folder *leftovers.Folder, tree worktree) error {
 			Copied:  func() bool { return s.copied(file, rel, info, folder.Path) },
 		})
 	})
-	for _, file := range changes {
-		if buildAt(folder.Build, filepath.Join(folder.Path, file)) < 0 {
-			folder.Uncommitted = file
-			break
-		}
-	}
-	return err
 }
 
 // inspectUnlisted looks at a folder Git knows nothing about any more. The
@@ -171,7 +172,13 @@ func (s Store) inspectUnlisted(folder *leftovers.Folder) error {
 	if err != nil {
 		return err
 	}
-	return s.scan(folder, s.primary, idx, nil, func(_, rel string, _ fs.FileInfo) {
+	// Without an index of its own, every file in it that Git does not ignore
+	// counts as untracked.
+	untracked := func(rel string) (bool, error) {
+		skip, err := ignored(s.primary, rel)
+		return !skip, err
+	}
+	return s.scan(folder, s.primary, idx, untracked, func(_, rel string, _ fs.FileInfo) {
 		if rel != ".git" && folder.Unique == "" {
 			folder.Unique = rel
 		}
@@ -180,8 +187,9 @@ func (s Store) inspectUnlisted(folder *leftovers.Folder) error {
 
 // scan measures the folder and finds its build output, asking Git about the
 // checkout at base. It calls visit for every file outside build output and
-// nested repositories. untracked holds the directories with untracked files.
-func (s Store) scan(folder *leftovers.Folder, base string, idx index, untracked map[string]bool, visit func(file, rel string, info fs.FileInfo)) error {
+// nested repositories. untracked reports whether a directory holds a file that
+// Git neither tracks nor ignores.
+func (s Store) scan(folder *leftovers.Folder, base string, idx index, untracked func(rel string) (bool, error), visit func(file, rel string, info fs.FileInfo)) error {
 	seen := map[fileID]bool{}
 	nested := ""
 	if folder.Nested != "" {
@@ -221,7 +229,7 @@ func (s Store) scan(folder *leftovers.Folder, base string, idx index, untracked 
 			build, err := leftovers.Directory{
 				Name:      entry.Name(),
 				Tracked:   idx.dirs[rel],
-				Untracked: untracked[rel],
+				Untracked: func() (bool, error) { return untracked(rel) },
 				Tagged:    exists(filepath.Join(path, "CACHEDIR.TAG")),
 				Ignored:   func() (bool, error) { return ignored(base, rel) },
 			}.IsBuildOutput()

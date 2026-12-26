@@ -107,7 +107,7 @@ skill. The original source directory is not changed.
 | `qbs backlog [port]` | Browse and edit the repository's `.backlog/items/` at http://localhost:4317. |
 | `qbs backlog new <title>` | Create a backlog item with the next free number and print its path. |
 | `qbs clean` | List the worktrees and build output old agent sessions left in this repository, with sizes and why each one goes or stays. Deletes nothing. Linux and WSL only. |
-| `qbs clean --apply` | Remove those that may go. Branches, uncommitted work and files found nowhere else stay. |
+| `qbs clean --apply` | Remove those that may go. Branches and uncommitted work stay. Anything inside ignored build output goes, files you edited there included. |
 | `qbs sync` | Refresh skills shipped with this release, sync cataloged skills, and install generated agents and shared instructions globally. |
 | `qbs skills import <path>` | Add a skill or collection to the catalog and sync it. |
 | `qbs skills list` | Show the catalog and configured global targets. |

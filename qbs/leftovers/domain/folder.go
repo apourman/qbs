@@ -35,9 +35,11 @@ type Folder struct {
 	// Unlisted means Git no longer lists it as a worktree.
 	Unlisted bool
 	Locked   bool
+	// UnderWay names the Git operation not finished in it, such as "rebase".
+	UnderWay string
 	// OnBranch means a local branch holds its commit.
 	OnBranch bool
-	// Uncommitted is an uncommitted or untracked file outside Build, if any.
+	// Uncommitted is an uncommitted or untracked file, if any.
 	Uncommitted string
 	// Unique is an ignored file outside Build that is neither a link nor the
 	// same as the primary checkout's copy, if any. In an unlisted folder it is
@@ -91,7 +93,7 @@ type Directory struct {
 	// Tracked means Git tracks a file in it.
 	Tracked bool
 	// Untracked means it holds a file that is neither tracked nor ignored.
-	Untracked bool
+	Untracked func() (bool, error)
 	// Tagged means it carries a CACHEDIR.TAG.
 	Tagged bool
 	// Ignored asks Git whether it ignores the directory.
@@ -100,15 +102,14 @@ type Directory struct {
 
 // IsBuildOutput reports whether a build can make the directory again.
 func (d Directory) IsBuildOutput() (bool, error) {
-	if d.Tracked {
+	if d.Tracked || !d.Tagged && !slices.Contains(buildNames, d.Name) {
 		return false, nil
+	}
+	if untracked, err := d.Untracked(); err != nil || untracked {
+		return false, err
 	}
 	if d.Tagged {
 		return true, nil
-	}
-	// Git does not ignore a directory that has a file it would list.
-	if d.Untracked || !slices.Contains(buildNames, d.Name) {
-		return false, nil
 	}
 	return d.Ignored()
 }
@@ -164,6 +165,8 @@ func (f Folder) keep(now time.Time) string {
 		return "locked"
 	case appMade.MatchString(f.Name):
 		return "made by the Claude app: archive its session"
+	case f.UnderWay != "":
+		return "a " + f.UnderWay + " is under way"
 	case f.Uncommitted != "":
 		return "uncommitted or untracked file: " + f.Uncommitted
 	case !f.OnBranch:

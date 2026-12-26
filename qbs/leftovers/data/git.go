@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -79,6 +80,32 @@ func (w worktree) onBranch() (bool, error) {
 	}
 	out, err := git(w.path, "for-each-ref", "--count=1", "--contains", w.head, "refs/heads")
 	return out != "", err
+}
+
+// operations maps the files Git keeps while an operation waits to be finished
+// to its name.
+var operations = [][2]string{
+	{"rebase-merge", "rebase"},
+	{"rebase-apply", "rebase"},
+	{"MERGE_HEAD", "merge"},
+	{"CHERRY_PICK_HEAD", "cherry-pick"},
+	{"REVERT_HEAD", "revert"},
+	{"sequencer", "cherry-pick or revert"},
+	{"BISECT_LOG", "bisect"},
+}
+
+// underWay names the operation not finished in the worktree at dir, if any.
+func underWay(dir string) (string, error) {
+	gitDir, err := git(dir, "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return "", err
+	}
+	for _, operation := range operations {
+		if exists(filepath.Join(strings.TrimSuffix(gitDir, "\n"), operation[0])) {
+			return operation[1], nil
+		}
+	}
+	return "", nil
 }
 
 // uncommitted lists the uncommitted and untracked files in the worktree at dir.

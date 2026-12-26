@@ -63,6 +63,7 @@ func TestReasonsToKeepWorktreeButNotItsBuildOutput(t *testing.T) {
 		"unique ignored file":      {func(f *leftovers.Folder) { f.Unique = ".env" }, "ignored file unlike the primary checkout's: .env"},
 		"locked":                   {func(f *leftovers.Folder) { f.Locked = true }, "locked"},
 		"app-made name":            {func(f *leftovers.Folder) { f.Name = "ecstatic-elgamal-d1be56" }, "made by the Claude app: archive its session"},
+		"operation under way":      {func(f *leftovers.Folder) { f.UnderWay = "rebase" }, "a rebase is under way"},
 		"nested repository":        {func(f *leftovers.Folder) { f.Nested = "vendor/x" }, "holds another Git repository: vendor/x"},
 	}
 	for name, test := range cases {
@@ -104,13 +105,14 @@ func TestBuildOutput(t *testing.T) {
 		dir  leftovers.Directory
 		want bool
 	}{
-		"tagged":              {leftovers.Directory{Name: "cache", Tagged: true, Ignored: no}, true},
-		"tagged but tracked":  {leftovers.Directory{Name: "cache", Tagged: true, Tracked: true, Ignored: yes}, false},
-		"named and ignored":   {leftovers.Directory{Name: "node_modules", Ignored: yes}, true},
-		"named, not ignored":  {leftovers.Directory{Name: "build", Ignored: no}, false},
-		"named but tracked":   {leftovers.Directory{Name: "bin", Tracked: true, Ignored: yes}, false},
-		"ignored, other name": {leftovers.Directory{Name: "secrets", Ignored: yes}, false},
-		"holds untracked":     {leftovers.Directory{Name: "build", Untracked: true, Ignored: yes}, false},
+		"tagged":              {leftovers.Directory{Name: "cache", Tagged: true, Untracked: no, Ignored: no}, true},
+		"tagged but tracked":  {leftovers.Directory{Name: "cache", Tagged: true, Tracked: true, Untracked: no, Ignored: yes}, false},
+		"tagged, untracked":   {leftovers.Directory{Name: "cache", Tagged: true, Untracked: yes, Ignored: no}, false},
+		"named and ignored":   {leftovers.Directory{Name: "node_modules", Untracked: no, Ignored: yes}, true},
+		"named, not ignored":  {leftovers.Directory{Name: "build", Untracked: no, Ignored: no}, false},
+		"named but tracked":   {leftovers.Directory{Name: "bin", Tracked: true, Untracked: no, Ignored: yes}, false},
+		"ignored, other name": {leftovers.Directory{Name: "secrets", Untracked: no, Ignored: yes}, false},
+		"named, untracked":    {leftovers.Directory{Name: "build", Untracked: yes, Ignored: yes}, false},
 	}
 	for name, test := range cases {
 		if got, err := test.dir.IsBuildOutput(); err != nil || got != test.want {
@@ -118,7 +120,12 @@ func TestBuildOutput(t *testing.T) {
 		}
 	}
 	failed := func() (bool, error) { return false, errors.New("git failed") }
-	if _, err := (leftovers.Directory{Name: "bin", Ignored: failed}).IsBuildOutput(); err == nil {
-		t.Error("a failed Git check is not reported")
+	for _, dir := range []leftovers.Directory{
+		{Name: "bin", Untracked: no, Ignored: failed},
+		{Name: "cache", Tagged: true, Untracked: failed},
+	} {
+		if build, err := dir.IsBuildOutput(); err == nil || build {
+			t.Errorf("a failed Git check on %s: got %v, %v", dir.Name, build, err)
+		}
 	}
 }

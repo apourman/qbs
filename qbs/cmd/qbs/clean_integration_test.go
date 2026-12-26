@@ -81,10 +81,12 @@ func age(t *testing.T, dir string) {
 	}
 }
 
+// clean runs the command as if from dir, without changing the directory every
+// test in this process shares.
 func clean(t *testing.T, dir string, args ...string) (string, error) {
 	t.Helper()
 	var out bytes.Buffer
-	err := runInDirectory(dir, append([]string{"clean"}, args...), &out, &bytes.Buffer{})
+	err := commands().Leftovers.Clean(args, func() (string, error) { return dir, nil }, &out)
 	return out.String(), err
 }
 
@@ -115,6 +117,7 @@ func line(t *testing.T, out, path string) string {
 }
 
 func TestCleanListsThenRemovesAnIdleWorktree(t *testing.T) {
+	t.Parallel()
 	repo := cleanRepo(t)
 	old := addWorktree(t, repo, "old")
 	// A megabyte under two names takes a megabyte.
@@ -166,6 +169,7 @@ func TestCleanListsThenRemovesAnIdleWorktree(t *testing.T) {
 }
 
 func TestCleanKeepsWorktreeAndSaysWhy(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		name       string
 		beforeAge  func(t *testing.T, repo, path string)
@@ -218,6 +222,23 @@ func TestCleanKeepsWorktreeAndSaysWhy(t *testing.T) {
 			},
 			want: "its commit is on no branch",
 		},
+		"rebase under way": {
+			beforeAge: func(t *testing.T, _, path string) {
+				runGit(t, path, "commit", "-q", "--allow-empty", "-m", "second")
+				runGit(t, path, "-c", "sequence.editor=sed -i 1s/pick/edit/", "rebase", "-q", "-i", "HEAD~1")
+			},
+			want: "a rebase is under way",
+		},
+		"merge under way": {
+			beforeAge: func(t *testing.T, _, path string) {
+				runGit(t, path, "switch", "-q", "-c", "side")
+				runGit(t, path, "commit", "-q", "--allow-empty", "-m", "side")
+				runGit(t, path, "switch", "-q", "work/kept")
+				runGit(t, path, "commit", "-q", "--allow-empty", "-m", "second")
+				runGit(t, path, "merge", "-q", "--no-ff", "--no-commit", "side")
+			},
+			want: "a merge is under way",
+		},
 		"ignored file the primary lacks": {
 			beforeAge: func(t *testing.T, repo, path string) {
 				if err := os.Remove(filepath.Join(repo, ".env")); err != nil {
@@ -254,6 +275,7 @@ func TestCleanKeepsWorktreeAndSaysWhy(t *testing.T) {
 	}
 	for name, test := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			repo := cleanRepo(t)
 			if test.name == "" {
 				test.name = "kept"
@@ -281,6 +303,7 @@ func TestCleanKeepsWorktreeAndSaysWhy(t *testing.T) {
 }
 
 func TestCleanKeepsWorktreeOutsideTheRepository(t *testing.T) {
+	t.Parallel()
 	repo := cleanRepo(t)
 	outside := filepath.Join(filepath.Dir(repo), "codex")
 	runGit(t, repo, "worktree", "add", "-q", "-b", "codex", outside)
@@ -297,6 +320,7 @@ func TestCleanKeepsWorktreeOutsideTheRepository(t *testing.T) {
 // A worktree nested in another is in an ignored folder of the outer one, where
 // its own tracked bin directory looks like build output.
 func TestCleanNeverLooksForBuildOutputInAnotherRepository(t *testing.T) {
+	t.Parallel()
 	repo := cleanRepo(t)
 	outer := addWorktree(t, repo, "outer")
 	inner := filepath.Join(outer, ".claude", "worktrees", "inner")
@@ -322,6 +346,7 @@ func TestCleanNeverLooksForBuildOutputInAnotherRepository(t *testing.T) {
 }
 
 func TestCleanFoldersGitNoLongerLists(t *testing.T) {
+	t.Parallel()
 	repo := cleanRepo(t)
 	worktrees := filepath.Join(repo, ".claude", "worktrees")
 	empty := addWorktree(t, repo, "empty")
@@ -361,12 +386,44 @@ func TestCleanFoldersGitNoLongerLists(t *testing.T) {
 	}
 }
 
+// A CACHEDIR.TAG marks a cache, but Git not ignoring it means nobody said its
+// files may go.
+func TestCleanKeepsATaggedFolderGitDoesNotIgnore(t *testing.T) {
+	t.Parallel()
+	repo := cleanRepo(t)
+	listed, unlisted := addWorktree(t, repo, "listed"), addWorktree(t, repo, "unlisted")
+	for _, path := range []string{listed, unlisted} {
+		writeFiles(t, path, map[string]string{"results/CACHEDIR.TAG": "", "results/analysis.txt": "mine\n"})
+		age(t, path)
+	}
+	if err := os.RemoveAll(filepath.Join(repo, ".git", "worktrees", "unlisted")); err != nil {
+		t.Fatal(err)
+	}
+
+	out := mustClean(t, repo, "--apply")
+	if l := line(t, out, listed); !strings.HasSuffix(l, "(uncommitted or untracked file: results/CACHEDIR.TAG)") {
+		t.Errorf("line = %q", l)
+	}
+	for _, path := range []string{listed, unlisted} {
+		if !present(filepath.Join(path, "results/analysis.txt")) {
+			t.Errorf("%s lost results/analysis.txt:\n%s", path, out)
+		}
+		if present(filepath.Join(path, "target")) {
+			t.Errorf("%s still has its ignored build output", path)
+		}
+	}
+}
+
 func TestCleanFromALinkedWorktree(t *testing.T) {
 	repo := cleanRepo(t)
 	here, other := addWorktree(t, repo, "here"), addWorktree(t, repo, "other")
 	age(t, repo)
 
-	out := mustClean(t, filepath.Join(here, "tools"), "--apply")
+	var stdout bytes.Buffer
+	if err := runInDirectory(filepath.Join(here, "tools"), []string{"clean", "--apply"}, &stdout, &bytes.Buffer{}); err != nil {
+		t.Fatalf("%v\n%s", err, stdout.String())
+	}
+	out := stdout.String()
 	if l := line(t, out, here); !strings.HasSuffix(l, "(a running process works in it)") {
 		t.Errorf("line = %q", l)
 	}
@@ -384,6 +441,7 @@ func TestCleanFromALinkedWorktree(t *testing.T) {
 }
 
 func TestCleanReportsAFailedRemovalAndGoesOn(t *testing.T) {
+	t.Parallel()
 	if os.Getuid() == 0 {
 		t.Skip("root can delete anything")
 	}
@@ -417,6 +475,7 @@ func TestCleanReportsAFailedRemovalAndGoesOn(t *testing.T) {
 
 // Through a link, the folders "Git no longer lists" could be anywhere.
 func TestCleanDoesNotFollowALinkedWorktreesFolder(t *testing.T) {
+	t.Parallel()
 	repo := cleanRepo(t)
 	elsewhere := filepath.Join(filepath.Dir(repo), "elsewhere")
 	writeFiles(t, elsewhere, map[string]string{"project/target/CACHEDIR.TAG": ""})
@@ -436,6 +495,7 @@ func TestCleanDoesNotFollowALinkedWorktreesFolder(t *testing.T) {
 }
 
 func TestCleanKeepsWhatItCannotAccountFor(t *testing.T) {
+	t.Parallel()
 	repo := cleanRepo(t)
 	nested := addWorktree(t, repo, "nested")
 	writeFiles(t, nested, map[string]string{"web/node_modules/pages/a": ""})
@@ -469,6 +529,7 @@ func TestCleanKeepsWhatItCannotAccountFor(t *testing.T) {
 }
 
 func TestCleanRejectsOtherArguments(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{{"--force"}, {"--apply", "--apply"}, {"now"}} {
 		if _, err := clean(t, t.TempDir(), args...); err == nil || err.Error() != "clean accepts only --apply" {
 			t.Errorf("%v: %v", args, err)
