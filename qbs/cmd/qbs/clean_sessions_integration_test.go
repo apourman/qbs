@@ -114,7 +114,18 @@ func TestCleanSessionFolderHoldingWorktrees(t *testing.T) {
 	// A clone, and a worktree of that clone, go with the folder they are in.
 	runGit(t, repo, "clone", "-q", repo, filepath.Join(goes, "scratchpad/clone"))
 	runGit(t, filepath.Join(goes, "scratchpad/clone"), "worktree", "add", "-q", "--detach", filepath.Join(goes, "scratchpad/clone-wt"))
-	for _, dir := range []string{goes, stays, foreign, busy} {
+	// A copy of a repository goes: its worktrees lead back to the original.
+	if out, err := exec.Command("cp", "-a", other, filepath.Join(goes, "scratchpad/copy")).CombinedOutput(); err != nil {
+		t.Fatalf("copy: %v\n%s", err, out)
+	}
+	// A clone with a worktree elsewhere stays, and so does a worktree whose
+	// repository is gone, which may only have moved.
+	backs, orphan := start("backs"), start("orphan")
+	clone, outside := filepath.Join(backs, "scratchpad/clone"), filepath.Join(t.TempDir(), "outside")
+	runGit(t, repo, "clone", "-q", repo, clone)
+	runGit(t, clone, "worktree", "add", "-q", "--detach", outside)
+	writeFiles(t, orphan, map[string]string{"scratchpad/wt/.git": "gitdir: " + filepath.Join(t.TempDir(), "gone") + "\n"})
+	for _, dir := range []string{goes, stays, foreign, busy, backs, orphan} {
 		age(t, dir)
 	}
 	writeFiles(t, busy, map[string]string{"tasks/log": "still writing\n"})
@@ -139,6 +150,8 @@ func TestCleanSessionFolderHoldingWorktrees(t *testing.T) {
 		stays:   "(holds a worktree that stays: " + dirty + ")",
 		dirty:   "(uncommitted or untracked file: main.rs)",
 		foreign: "(holds a worktree of another repository: " + theirs + ")",
+		backs:   "(holds the repository of a worktree elsewhere: " + outside + ")",
+		orphan:  "(holds a worktree of another repository: " + filepath.Join(orphan, "scratchpad/wt") + ")",
 		inBusy:  "(its session's temp folder stays: changed within 3 days)",
 	} {
 		if l := line(t, out, path); !strings.HasSuffix(l, want) {

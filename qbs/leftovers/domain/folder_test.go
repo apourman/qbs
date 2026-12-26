@@ -108,6 +108,7 @@ func TestIdleSessionFolderGoesUnlessItHoldsAWorktreeThatStays(t *testing.T) {
 		"running process":       {func(f *leftovers.Folder) { f.InUse = true }, "a running process works in it"},
 		"worktree that stays":   {func(f *leftovers.Folder) { f.Stays = "scratchpad/wt" }, "holds a worktree that stays: scratchpad/wt"},
 		"another's worktree":    {func(f *leftovers.Folder) { f.Nested = "scratchpad/other" }, "holds a worktree of another repository: scratchpad/other"},
+		"another's repository":  {func(f *leftovers.Folder) { f.Backs = "/elsewhere/wt" }, "holds the repository of a worktree elsewhere: /elsewhere/wt"},
 	}
 	for name, test := range cases {
 		folder := leftovers.Folder{Session: true, Changed: now.Add(-73 * time.Hour)}

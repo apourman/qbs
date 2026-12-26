@@ -50,6 +50,8 @@ type Folder struct {
 	// Nested is another Git repository inside it, if any. In a session's temp
 	// folder, where clones may go, it is a worktree of one that is elsewhere.
 	Nested string
+	// Backs is a worktree elsewhere of a repository in a session's temp folder.
+	Backs string
 	// Session means it is a session's temp folder.
 	Session bool
 	// Worktrees are the repository's linked worktrees in a session's temp folder.
@@ -182,6 +184,8 @@ func (f Folder) keep(now time.Time) string {
 		return "holds a worktree that stays: " + f.Stays
 	case f.Session && f.Nested != "":
 		return "holds a worktree of another repository: " + f.Nested
+	case f.Session && f.Backs != "":
+		return "holds the repository of a worktree elsewhere: " + f.Backs
 	case f.Session:
 		return ""
 	case f.Nested != "":

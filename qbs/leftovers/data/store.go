@@ -137,14 +137,15 @@ func (s Store) holdsWorktree(path string) bool {
 // Inspect implements leftovers.Store.
 func (s Store) Inspect(path string) leftovers.Folder {
 	tree, listed := s.linked[path]
+	session := slices.Contains(s.sessions, path)
 	folder := leftovers.Folder{
-		Path:    path,
-		Name:    filepath.Base(path),
-		Outside: !inside(s.primary, path) && !s.inSession(path),
-		Session: slices.Contains(s.sessions, path),
-		Locked:  tree.locked,
+		Path:     path,
+		Name:     filepath.Base(path),
+		Outside:  !inside(s.primary, path) && !s.inSession(path),
+		Session:  session,
+		Unlisted: !listed && !session,
+		Locked:   tree.locked,
 	}
-	folder.Unlisted = !listed && !folder.Session
 	var err error
 	switch {
 	case listed:
@@ -264,11 +265,18 @@ func (s Store) inspectSession(folder *leftovers.Folder) error {
 			return nil
 		}
 		folder.Size += size
-		// A worktree's commits and changes belong to a repository that would
-		// outlive this folder, unless that is in here too.
-		if info.Name() == ".git" && info.Mode().IsRegular() {
-			if target := pointer(path); target != "" && exists(target) && !inside(folder.Path, target) {
+		// A worktree and its repository go together or not at all: each may hold
+		// work the other needs. A repository that is gone may only have moved.
+		switch {
+		case info.Name() == ".git" && info.Mode().IsRegular():
+			if !inside(folder.Path, pointer(path)) {
 				folder.Nested = filepath.Dir(path)
+			}
+		case info.Name() == "gitdir" && filepath.Base(filepath.Dir(filepath.Dir(path))) == "worktrees":
+			// A copy of a repository names worktrees that lead back to the
+			// original, so only one that leads here counts.
+			if tree := backlink(path); !inside(folder.Path, tree) && inside(folder.Path, pointer(tree)) {
+				folder.Backs = filepath.Dir(tree)
 			}
 		}
 		return nil
@@ -388,6 +396,16 @@ func pointer(path string) string {
 	if err != nil || !ok {
 		return ""
 	}
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(filepath.Dir(path), target)
+	}
+	return target
+}
+
+// backlink returns the .git file that a repository's gitdir file at path names.
+func backlink(path string) string {
+	data, _ := os.ReadFile(path)
+	target := strings.TrimSpace(string(data))
 	if !filepath.IsAbs(target) {
 		target = filepath.Join(filepath.Dir(path), target)
 	}
