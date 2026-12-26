@@ -11,7 +11,7 @@ whose `go.mod` is at the root.
 
 | Directory | Kind or role |
 | --- | --- |
-| `qbs/` | The package. Its features sit directly in it. They are `workspace/`, `skills/`, `agents/`, `backlog/` and `selfupdate/`. `workspace/data/templates/canonical/instructions.md` is the QBS standard that `qbs sync` installs. Each feature holds `domain/`, `usecases/`, `data/` and `presentation/`, leaving out a layer with no code. Repository interfaces sit in each feature's `domain/`, implemented by `data/`. `qbs/cmd/qbs/` is the composition root. `main.go` wires the data layer into the features' use cases and commands, and holds the release version stamped with `-X main.version`. `run.go` routes each command to its feature's `presentation/`. Features never import each other outside `presentation/`, which reaches another feature's use case through an interface it declares (`backlog/presentation`'s `Workspace`). qbs has no integration layer. The other `presentation/` packages still hold their use case structs, not interfaces, and those structs are not yet one `...UseCase` per file: Backlog 073 reshapes them. |
+| `qbs/` | The package. Its features sit directly in it. They are `workspace/`, `skills/`, `agents/`, `backlog/`, `leftovers/` (what old sessions left, for `qbs clean`) and `selfupdate/`. `workspace/data/templates/canonical/instructions.md` is the QBS standard that `qbs sync` installs. Each feature holds `domain/`, `usecases/`, `data/` and `presentation/`, leaving out a layer with no code. Repository interfaces sit in each feature's `domain/`, implemented by `data/`. `qbs/cmd/qbs/` is the composition root. `main.go` wires the data layer into the features' use cases and commands, and holds the release version stamped with `-X main.version`. `run.go` routes each command to its feature's `presentation/`. Features never import each other outside `presentation/`, which reaches another feature's use case through an interface it declares (`backlog/presentation`'s `Workspace`). qbs has no integration layer. `leftovers/` has the standard use case shape: one `...UseCase` per file, held by `presentation/` through an interface. The features before it still hold their use case structs, not yet one `...UseCase` per file: Backlog 073 reshapes them. |
 | `docs/` | Reserved: repo-wide docs and these ADRs |
 | `tools/` | Reserved: `tools/check-structure.sh`, `tools/check-readmes.sh`, plus the release and local-update scripts |
 | `.agents/` | The skill catalog, embedded into the binary by the root `builtin_skills.go` |
@@ -31,7 +31,7 @@ whose `go.mod` is at the root.
   or depguard. It needs only the standard library and runs in
   `go test ./...`, so `make test` needs no new tool.
 - **Tests still sit beside the code.** The standard keeps them in one test
-  directory, `qbs/tests/`, at the path of the code they test. 8 of the 22
+  directory, `qbs/tests/`, at the path of the code they test. 9 of the 24
   sit in the package they test, so they can use its unexported names and
   need reworking. Backlog 094 moves them, and decides whether
   `qbs/cmd/qbs/`'s move too, since `package main` cannot be imported. The
