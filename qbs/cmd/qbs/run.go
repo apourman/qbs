@@ -7,6 +7,7 @@ import (
 	"os"
 
 	backlogcli "github.com/apourman/qbs/qbs/backlog/presentation"
+	leftoverscli "github.com/apourman/qbs/qbs/leftovers/presentation"
 	updatecli "github.com/apourman/qbs/qbs/selfupdate/presentation"
 	appupdate "github.com/apourman/qbs/qbs/selfupdate/usecases"
 	skillscli "github.com/apourman/qbs/qbs/skills/presentation"
@@ -21,6 +22,7 @@ Usage:
   qbs sync
   qbs backlog [port]
   qbs backlog new <title>
+  qbs clean [--apply]
   qbs skills import <path> [--force]
   qbs skills list
   qbs skills sync
@@ -31,6 +33,8 @@ Options:
       --version    show version
 
 Commands:
+  clean            list the worktrees and build output old sessions left here;
+                   --apply removes those that may go
   update [version] download and install the latest (or selected) release
 `
 
@@ -45,6 +49,8 @@ type Commands struct {
 	Skills skillscli.Commands
 	// Backlog runs the qbs backlog commands.
 	Backlog backlogcli.Commands
+	// Leftovers runs the qbs clean command.
+	Leftovers leftoverscli.Commands
 	// Update installs a release over the running executable.
 	Update appupdate.Updater
 }
@@ -75,6 +81,8 @@ func (c Commands) Run(args []string, input io.Reader, stdout, stderr io.Writer) 
 		})
 	case "backlog":
 		return c.Backlog.Run(args[1:], currentDirectory, stdout)
+	case "clean":
+		return c.Leftovers.Clean(args[1:], currentDirectory, stdout)
 	case "update":
 		return updatecli.Run(c.Update, args[1:], stdout)
 	case "skills":

@@ -12,6 +12,9 @@ import (
 	backlogfiles "github.com/apourman/qbs/qbs/backlog/data"
 	backlogdomain "github.com/apourman/qbs/qbs/backlog/domain"
 	backlogcli "github.com/apourman/qbs/qbs/backlog/presentation"
+	leftoverfiles "github.com/apourman/qbs/qbs/leftovers/data"
+	leftoverscli "github.com/apourman/qbs/qbs/leftovers/presentation"
+	leftovers "github.com/apourman/qbs/qbs/leftovers/usecases"
 	selfupdate "github.com/apourman/qbs/qbs/selfupdate/data"
 	skillfiles "github.com/apourman/qbs/qbs/skills/data"
 	skillscli "github.com/apourman/qbs/qbs/skills/presentation"
@@ -71,6 +74,13 @@ func commands() Commands {
 		Backlog: backlogcli.Commands{
 			Workspace: ws,
 			Store:     func(dir string) backlogdomain.Store { return backlogfiles.Store{Dir: dir} },
+		},
+		Leftovers: leftoverscli.Commands{
+			CleanLeftovers: func(dir string) (leftoverscli.CleanLeftovers, error) {
+				store, err := leftoverfiles.Open(dir)
+				return leftovers.NewCleanLeftoversUseCase(store), err
+			},
+			WSL: leftoverfiles.WSL(),
 		},
 		Update: selfupdate.Update,
 	}
