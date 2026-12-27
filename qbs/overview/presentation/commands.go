@@ -14,7 +14,6 @@ import (
 	"strings"
 	"time"
 
-	app "github.com/apourman/qbs/qbs/overview/usecases"
 	web "github.com/apourman/qbs/qbs/shared/presentation"
 )
 
@@ -23,6 +22,20 @@ type Workspace interface {
 	Backlog(dir string) (root, items string, err error)
 }
 
+// The use cases this command calls.
+type (
+	// OpenPage opens the page in the browser.
+	OpenPage interface{ Execute(url string) }
+	// OpenWindow opens it in a window of its own.
+	OpenWindow interface{ Execute(url string) }
+	// FindApp looks for an app to use again instead of starting another.
+	FindApp interface{ Execute(folder string) bool }
+	// AddIcon adds an icon that starts the app.
+	AddIcon interface {
+		Execute(folder string) (where string, err error)
+	}
+)
+
 // Commands runs qbs app.
 type Commands struct {
 	// Workspace finds the primary checkout of the project a directory is in.
@@ -30,13 +43,13 @@ type Commands struct {
 	// Open wires the page to the projects in folder.
 	Open func(folder string) Page
 	// OpenPage opens the page in the browser, or is nil to only print its address.
-	OpenPage app.OpenPage
+	OpenPage OpenPage
 	// OpenWindow opens it in a window of its own, for --window.
-	OpenWindow app.OpenPage
+	OpenWindow OpenWindow
 	// FindApp finds the app that --window can use again.
-	FindApp app.FindApp
+	FindApp FindApp
 	// AddIcon adds the icon of --icon.
-	AddIcon app.AddIcon
+	AddIcon AddIcon
 	// Address is where the page is served, unless something else uses it.
 	Address string
 }

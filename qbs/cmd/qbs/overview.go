@@ -121,7 +121,7 @@ func unquoted(title string) string {
 
 // openPage opens pages in the browser when a person is at the terminal. An agent
 // or script running qbs app gets only the address.
-func openPage() overview.OpenPage {
+func openPage() overviewcli.OpenPage {
 	if info, err := os.Stdout.Stat(); err != nil || info.Mode()&os.ModeCharDevice == 0 {
 		return nil
 	}

@@ -2,11 +2,6 @@ package usecases
 
 import overview "github.com/apourman/qbs/qbs/overview/domain"
 
-// AddIcon lets the user start the app like any other program.
-type AddIcon interface {
-	Execute(folder string) (where string, err error)
-}
-
 // AddIconUseCase adds an icon that opens the app in a window of its own.
 type AddIconUseCase struct{ desktop overview.Desktop }
 

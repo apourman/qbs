@@ -2,9 +2,6 @@ package usecases
 
 import overview "github.com/apourman/qbs/qbs/overview/domain"
 
-// FindApp looks for an app to use again instead of starting another.
-type FindApp interface{ Execute(folder string) bool }
-
 // FindAppUseCase finds the app that already runs for a folder.
 type FindAppUseCase struct{ instance overview.Instance }
 

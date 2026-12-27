@@ -23,8 +23,7 @@ type Desktop struct {
 // windowed are the browsers that show a page as an app, with --app=<address>.
 // Firefox has no such thing.
 var (
-	windowedPrograms = []string{"google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "brave-browser",
-		"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"}
+	windowedPrograms  = []string{"google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "brave-browser"}
 	windowedOnWindows = []string{"Program Files/Google/Chrome/Application/chrome.exe", "Program Files (x86)/Google/Chrome/Application/chrome.exe",
 		"Users/*/AppData/Local/Google/Chrome/Application/chrome.exe",
 		"Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "Program Files/Microsoft/Edge/Application/msedge.exe"}
@@ -33,16 +32,13 @@ var (
 // browserStarts is ample time for a browser to start.
 const browserStarts = 5 * time.Second
 
-// inWSL returns the name of the WSL distribution this runs in, or "".
-func inWSL() string { return os.Getenv("WSL_DISTRO_NAME") }
-
 // Window starts the first of those browsers that is here.
 func (Desktop) Window(url string) bool {
 	var found []string
 	drive := ""
 	if runtime.GOOS == "windows" {
 		drive = `C:\`
-	} else if inWSL() != "" {
+	} else if os.Getenv("WSL_DISTRO_NAME") != "" {
 		drive, _ = said("wslpath", "-u", `C:\`)
 	}
 	if drive != "" {
@@ -110,10 +106,10 @@ func (d Desktop) AddIcon(args ...string) (string, error) {
 		}
 		command = append(command, `"`+word+`"`)
 	}
-	switch {
-	case inWSL() != "":
+	switch distro := os.Getenv("WSL_DISTRO_NAME"); {
+	case distro != "":
 		// wslg.exe takes quotes around the distribution as part of its name.
-		return "the Windows Start menu", d.addToWindows("-d " + inWSL() + ` --cd "~" --shell-type login -- ` + strings.Join(command, " "))
+		return "the Windows Start menu", d.addToWindows("-d " + distro + ` --cd "~" --shell-type login -- ` + strings.Join(command, " "))
 	case runtime.GOOS == "linux":
 		return "the menu of your desktop", d.addToLinux(strings.Join(command, " "))
 	}
