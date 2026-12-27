@@ -19,6 +19,7 @@ import (
 	overview "github.com/apourman/qbs/qbs/overview/usecases"
 	projectfiles "github.com/apourman/qbs/qbs/projects/data"
 	making "github.com/apourman/qbs/qbs/projects/usecases"
+	web "github.com/apourman/qbs/qbs/shared/presentation"
 	workflows "github.com/apourman/qbs/qbs/workflows/usecases"
 	workspace "github.com/apourman/qbs/qbs/workspace/usecases"
 )
@@ -26,6 +27,20 @@ import (
 // beforeLookingAgain is how long a new project waits before it looks again for its
 // code on GitHub. Tests do not wait.
 var beforeLookingAgain = 3 * time.Second
+
+// overviewCommands wires qbs app, which serves its page at address.
+func overviewCommands(ws workspace.Service, address string) overviewcli.Commands {
+	desktop := overviewfiles.Desktop{Icon: web.Icon}
+	return overviewcli.Commands{
+		Workspace:  ws,
+		Open:       func(folder string) overviewcli.Page { return overviewPage(ws, folder) },
+		OpenPage:   openPage(),
+		OpenWindow: overview.NewOpenWindowUseCase(desktop, overviewfiles.Browser{}),
+		FindApp:    overview.NewFindAppUseCase(overviewfiles.Instance{Address: address}),
+		AddIcon:    overview.NewAddIconUseCase(desktop),
+		Address:    address,
+	}
+}
 
 // overviewPage wires the Overview page to the projects in folder.
 func overviewPage(ws workspace.Service, folder string) overviewcli.Page {
