@@ -21,7 +21,7 @@ const usage = `qbs — AI workspace and curated skill manager
 Usage:
   qbs init
   qbs sync
-  qbs app [folder]
+  qbs app [--window | --icon] [folder]
   qbs backlog [port]
   qbs backlog new <title>
   qbs clean [--apply]
@@ -36,7 +36,10 @@ Options:
 
 Commands:
   app [folder]     open one page with the work and notes of every project in the
-                   folder; without one, the projects beside this one
+                   folder; without one, the projects beside this one.
+                   --window opens it in a window of its own, and --icon adds an
+                   icon for that to the menu of a Linux desktop or, from WSL, to
+                   the Windows Start menu
   clean            list the worktrees, build output and temp folders old
                    sessions left; --apply removes those that may go
   update [version] download and install the latest (or selected) release

@@ -105,7 +105,9 @@ skill. The original source directory is not changed.
 | Command | What it does |
 | --- | --- |
 | `qbs init` | Prepare the current Git repository for local AI work. |
-| `qbs app [folder]` | Open Home: what waits for you, and a page for each project in the folder with its work, notes, repositories and what Claude remembers. Its New project screen sets up a project's folders, repositories and first items. Without a folder, the projects beside the current one. |
+| `qbs app [folder]` | Open Home: what waits for you in every project in the folder, with each one's work, notes and repositories, and a New project screen. Without a folder, the projects beside the current one. |
+| `qbs app --window [folder]` | The same in a window of its own, through Chrome, Edge or Chromium. |
+| `qbs app --icon [folder]` | Add its icon to a Linux desktop's menu or, from WSL, the Windows Start menu. |
 | `qbs backlog [port]` | Browse and edit the repository's `.backlog/items/` at http://localhost:4317. |
 | `qbs backlog new <title>` | Create a backlog item with the next free number and print its path. |
 | `qbs clean` | List what old agent sessions left of this repository: worktrees, build output and Claude Code's temp folders under `/tmp`, with sizes and why each one goes or stays. Deletes nothing. Linux and WSL only. |

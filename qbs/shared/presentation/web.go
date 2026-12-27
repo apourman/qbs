@@ -12,14 +12,20 @@ import (
 	"strings"
 )
 
-//go:embed ui.css markdown.js
+//go:embed ui.css markdown.js icon.png
 var assets embed.FS
 
-// Assets adds the shared ui.css and markdown.js to mux.
+// Icon is qbs's icon, a PNG of 256 pixels.
+//
+//go:embed icon.png
+var Icon []byte
+
+// Assets adds the shared ui.css, markdown.js and icon.png to mux.
 func Assets(mux *http.ServeMux) {
 	files := http.FileServerFS(assets)
 	mux.Handle("GET /ui.css", files)
 	mux.Handle("GET /markdown.js", files)
+	mux.Handle("GET /icon.png", files)
 }
 
 // LocalOnly refuses what another website could make the user's browser send:

@@ -17,7 +17,6 @@ import (
 	leftoverfiles "github.com/apourman/qbs/qbs/leftovers/data"
 	leftoverscli "github.com/apourman/qbs/qbs/leftovers/presentation"
 	leftovers "github.com/apourman/qbs/qbs/leftovers/usecases"
-	overviewcli "github.com/apourman/qbs/qbs/overview/presentation"
 	selfupdate "github.com/apourman/qbs/qbs/selfupdate/data"
 	skillfiles "github.com/apourman/qbs/qbs/skills/data"
 	skillscli "github.com/apourman/qbs/qbs/skills/presentation"
@@ -78,7 +77,7 @@ func commands() Commands {
 			Workspace: ws,
 			Store:     func(dir string) backlogdomain.Store { return backlogfiles.Store{Dir: dir} },
 		},
-		Overview: overviewcli.Commands{Workspace: ws, Open: func(folder string) overviewcli.Page { return overviewPage(ws, folder) }, OpenPage: openPage()},
+		Overview: overviewCommands(ws, "127.0.0.1:4318"),
 		Leftovers: leftoverscli.Commands{
 			CleanLeftovers: func(dir string) (leftoverscli.CleanLeftovers, error) {
 				store, err := leftoverfiles.Open(dir, sessionTemp())
