@@ -11,7 +11,7 @@ whose `go.mod` is at the root.
 
 | Directory | Kind or role |
 | --- | --- |
-| `qbs/` | The package. Its features sit directly in it. They are `workspace/`, `skills/`, `agents/`, `backlog/`, `leftovers/` (what old sessions left, for `qbs clean`) and `selfupdate/`. `workspace/data/templates/canonical/instructions.md` is the QBS standard that `qbs sync` installs. Each feature holds `domain/`, `usecases/`, `data/` and `presentation/`, leaving out a layer with no code. Repository interfaces sit in each feature's `domain/`, implemented by `data/`. `qbs/cmd/qbs/` is the composition root. `main.go` wires the data layer into the features' use cases and commands, and holds the release version stamped with `-X main.version`. `run.go` routes each command to its feature's `presentation/`. Features never import each other outside `presentation/`, which reaches another feature's use case through an interface it declares (`backlog/presentation`'s `Workspace`). qbs has no integration layer. `leftovers/` has the standard use case shape: one `...UseCase` per file, held by `presentation/` through an interface. The features before it still hold their use case structs, not yet one `...UseCase` per file: Backlog 073 reshapes them. |
+| `qbs/` | The package. Its features sit directly in it. They are `workspace/`, `skills/`, `agents/`, `backlog/`, `leftovers/` (what old sessions left, for `qbs clean`) and `selfupdate/`. `workspace/data/templates/canonical/instructions.md` is the QBS standard that `qbs sync` installs. Each feature holds `domain/`, `usecases/`, `data/` and `presentation/`, leaving out a layer with no code. Repository interfaces sit in each feature's `domain/`, implemented by `data/`. `qbs/cmd/qbs/` is the composition root. `main.go` wires the data layer into the features' use cases and commands, and holds the release version stamped with `-X main.version`. `run.go` routes each command to its feature's `presentation/`. Features never import each other outside `presentation/`, which reaches another feature's use case through an interface it declares (`backlog/presentation`'s `Workspace`). `leftovers/` has the standard use case shape: one `...UseCase` per file, held by `presentation/` through an interface. The other features predate it (see Exceptions). `qbs/tests/` is the test directory. |
 | `docs/` | Reserved: repo-wide docs and these ADRs |
 | `tools/` | Reserved: `tools/check-structure.sh`, `tools/check-readmes.sh`, plus the release and local-update scripts |
 | `.agents/` | The skill catalog, embedded into the binary by the root `builtin_skills.go` |
@@ -29,18 +29,51 @@ whose `go.mod` is at the root.
   package imports no other module package.
 - **The layer guard is a Go test**, `structure_test.go`, not `go-arch-lint`
   or depguard. It needs only the standard library and runs in
-  `go test ./...`, so `make test` needs no new tool.
+  `go test ./...`, so `make test` needs no new tool. It sits at the root until
+  Backlog 094 moves it to `qbs/tests/`, beside the conventions check,
+  `qbs/tests/conventions_test.go`.
+- **There is no integration layer.** `qbs sync` installs the skills, the
+  agents and the shared instructions in turn, from `skills/presentation`. No
+  install needs another one's result, and stopping between two leaves each
+  feature valid, so no rule needs that order. Give qbs an integration layer
+  once one feature's action must always follow another's.
 - **Tests still sit beside the code.** The standard keeps them in one test
   directory, `qbs/tests/`, at the path of the code they test. 11 of the 27
   sit in the package they test, so they can use its unexported names and
   need reworking. Backlog 094 moves them, and decides whether
-  `qbs/cmd/qbs/`'s move too, since `package main` cannot be imported. The
-  repo-wide tests, `structure_test.go` among them, sit at the root.
+  `qbs/cmd/qbs/`'s move too, since `package main` cannot be imported. New
+  tests go in `qbs/tests/` now. Tests of the repository rather than the
+  package (the scripts in `tools/`, the skills, the untracked context) stay at
+  the root.
 - **Tests may cross layers.** A test may import packages from any layer to
   check them working together, such as a `presentation/` test saving
   through a real `data/` store. A domain test may import more than the
   standard library. The layer guard reads each package's non-test imports
   only.
+
+## Exceptions
+
+No import crosses a layer or a feature the wrong way, so the layer guard has no
+exceptions. These files break the use case rule. The conventions check lists
+the same ones, and fails when a new file breaks the rule or a listed one no
+longer does:
+
+- `agents/usecases/implement_spec.go`: free functions nothing calls. Backlog
+  085 deletes it.
+- `agents/usecases/sync.go`: `Installer` and a free function. Backlog 109.
+- `backlog/usecases/backlog.go`: three use cases in `Service`. Backlog 107.
+- `selfupdate/usecases/update.go`: a function type and no use case; the rules
+  and steps are in `selfupdate/data/`. Backlog 108.
+- `skills/usecases/catalog.go`: five use cases in `Catalog`. Backlog 106.
+- `workspace/usecases/init.go` and `workspace/usecases/instructions.go`: three
+  use cases in `Service`. Backlog 105.
+
+No check sees these, which Backlog 107 also fixes:
+
+- `backlog/presentation/` reads specs and item images from disk itself, and
+  uses the domain's `Item` as its request and response body.
+- `backlog/domain/item.go` holds the item file format, which belongs in
+  `backlog/data/`.
 
 ## Structure block
 
@@ -53,6 +86,7 @@ reserved directories need none.
 package qbs/
 allow qbs/cmd/** the composition root
 allow qbs/README.md the package README
+allow qbs/tests/** the tests and the conventions check
 allow *.md repository docs: README, CHANGELOG, CONTRIBUTING, INSTALL
 allow Makefile the build, test and release commands
 allow VERSION the release version, stamped into the binary
