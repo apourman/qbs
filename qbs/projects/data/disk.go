@@ -87,7 +87,7 @@ func (d Disk) MakeHome(card projects.Card) (string, error) {
 			code = "~/" + filepath.ToSlash(rest)
 		}
 	}
-	text := fmt.Sprintf("---\nname: %q\ncode: %q\nsave-online: %v\n---\n\nqbs made this card. Turn `save-online` off to keep these notes on this computer only.\n", card.Name, code, card.SaveOnline)
+	text := fmt.Sprintf("---\nname: %q\ncode: %q\nsave-online: %v\n---\n\nqbs made this card. While `save-online` is false, the automatic save keeps these notes on this computer.\n", card.Name, code, card.SaveOnline)
 	return home, os.WriteFile(filepath.Join(home, "project.md"), []byte(text), 0o644)
 }
 

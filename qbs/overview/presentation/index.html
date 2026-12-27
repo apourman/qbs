@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>qbs</title>
 <link rel="icon" href="data:,">
-<link rel="icon" href="data:,">
 <link rel="stylesheet" href="ui.css">
 <style>
   :focus-visible { outline:2px solid var(--link); outline-offset:-2px; }
@@ -62,7 +61,22 @@
   .rel { margin-top:22px; padding-top:14px; border-top:1px solid var(--line); max-width:72ch; }
   #problem { margin:12px 44px 0; white-space:pre-line; max-height:20vh; overflow:auto; }
 
-  @media (max-width: 1100px) { .two, #results .two, .proj { grid-template-columns:minmax(0,1fr); gap:28px; } }
+  .form { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:56px; align-items:start; }
+  .fl { display:block; border:0; margin:0 0 22px; padding:0; min-width:0; } .fl > b, .fl > legend { display:block; font-weight:600; margin:0 0 6px; padding:0; } .fl small { display:block; color:var(--muted); font-size:13px; margin:-4px 0 7px; }
+  .fl input, .fl textarea { display:block; width:100%; background:var(--panel); border:1px solid var(--line-strong); border-radius:8px; padding:9px 12px; } .fl textarea { min-height:64px; resize:vertical; } .fl input + input { margin-top:7px; } fieldset.fl input:last-child:placeholder-shown { border-style:dashed; }
+  .fl input::placeholder, .fl textarea::placeholder { color:var(--faint); opacity:1; } .fl .bad { margin:7px 0 0; }
+  .form :disabled { opacity:.6; cursor:not-allowed; }
+  .tg { display:flex; align-items:center; gap:12px; padding:11px 0; border-bottom:1px solid var(--line); line-height:1.4; cursor:pointer; } .tg b { font-weight:600; } .tg small { display:block; color:var(--muted); font-size:13px; }
+  .sw { appearance:none; margin:0 0 0 auto; padding:0; width:34px; height:20px; border-radius:20px; border:2px solid var(--faint); background:none; flex:none; cursor:inherit; }
+  .sw::before { content:""; display:block; width:10px; height:10px; margin:3px; border-radius:50%; background:var(--faint); } .sw:checked { background:var(--accent); border-color:var(--accent); } .sw:checked::before { margin-left:17px; background:var(--on-accent); }
+  .do { border-left:1px solid var(--line); padding-left:32px; } .do ol { list-style:none; margin:0 0 18px; padding:0; } .do li { display:grid; grid-template-columns:24px minmax(0,1fr); padding:7px 0; line-height:1.4; overflow-wrap:anywhere; }
+  .do li > :first-child { color:var(--faint); font-variant-numeric:tabular-nums; } .do small { display:block; color:var(--muted); font-size:13px; } .do .failed small { color:var(--ink); } .do .i { color:var(--ink); stroke-width:2; margin-top:1px; } .do .bad::before { margin:2px 0 0 2px; }
+  .do .btn { width:100%; padding:9px 16px; font-size:14px; } .do p { color:var(--muted); font-size:13px; margin:12px 0 0; }
+  .spin { display:block; width:13px; height:13px; margin-top:3px; border:2px solid var(--line-strong); border-top-color:var(--doing); border-radius:50%; animation:spin 1s linear infinite; } @keyframes spin { to { transform:rotate(1turn); } }
+  .made { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px,1fr)); gap:10px 16px; border:solid var(--line); border-width:1px 0; padding:13px 0; line-height:1.45; } .made b { font-weight:600; display:flex; gap:6px; align-items:center; } .made .i { color:var(--ink); } .made div > :last-child { display:block; margin-left:22px; padding:0; font-size:13px; overflow-wrap:anywhere; } .made span { color:var(--muted); }
+  .next { display:flex; align-items:center; gap:12px 16px; flex-wrap:wrap; background:var(--sunk); border-radius:10px; padding:16px 20px; } .next > div { flex:1 1 300px; } .next small { display:block; color:var(--muted); font-size:13.5px; } .next .btn { padding:9px 16px; font-size:14px; }
+
+  @media (max-width: 1100px) { .two, #results .two, .proj, .form { grid-template-columns:minmax(0,1fr); gap:28px; } .do { border-left:0; padding-left:0; } }
   @media (max-width: 800px) {
     .page { display:flex; flex-direction:column; }
     .side { border-right:0; border-bottom:1px solid var(--line); padding:8px 12px; } .side .h, .side kbd { display:none; } .side .logo { padding-bottom:4px; }
@@ -92,8 +106,9 @@ const FOLDERS = ['backlog', 'specs', 'research', 'artifacts', 'memory'];
 const NOTE = { spec:'spec', research:'research', page:'page', ticket:'old ticket', memory:'Claude memory' };
 const PAGE = 6; // rows shown before "Show more"
 // The URL's query holds the view, so links, reload and Back restore it:
-// project, page (notes, or none for the overview), tab (ready, waiting or
-// finished), notes (a kind) and open (project/path).
+// project, page (notes, new for a new project, or none for the overview), tab
+// (ready, waiting or finished), notes (a kind), made (1 when the project is just
+// made) and open (project/path).
 let view = {}, data = { projects:[], items:[], notes:[], saved:null }, loaded = '', opened = null;
 const more = new Set();
 
@@ -173,6 +188,15 @@ function home(bySize, count) {
     </div>`;
 }
 
+const CHECK = '<svg class="i" viewBox="0 0 16 16"><path d="m3 8.5 3.2 3.2L13 5"/></svg>';
+// ready says what was made for p, a new project, and how to start on it.
+function ready(p) {
+  const [forgejo, copy] = ['Forgejo', 'GitHub'].map(host => p.places.find(at => at.host === host)), items = here(data.items), first = items.find(i => number(i) === '001');
+  const made = (what, text) => `<div><b>${CHECK}${what}</b>${text}</div>`, link = (at, text) => `<a class="more" href="${esc(at.url)}" target="_blank" rel="noopener">${text}</a>`;
+  return `<div class="made">${made('Home for its notes', `<span>${esc(p.notesDir === p.dir ? 'With the code' : p.notesDir)}</span>`)}${made('Code folder', `<span>${esc(p.dir)}</span>`)}${forgejo ? made('Forgejo', link(forgejo, 'Open repository')) : ''}${copy ? made('GitHub copy', link(copy, 'Open the private copy')) : ''}${made('First work', `<span>${items.length} item${items.length === 1 ? '' : 's'}</span>`)}</div>
+    ${first && first.status === 'open' ? `<div class="next"><div><b>Next, start the first item</b><small>Agents run in Claude for now. Start a session there in ${esc(p.dir)} and paste this message.</small></div><button class="btn primary" data-copy="/backlog-session 001">Copy for Claude</button></div>` : ''}`;
+}
+
 const COLUMN = 5, SHORT = 4; // cards in each column of a project's overview, and notes beside them
 function project(p) {
   const w = work(), notes = here(data.notes), written = notes.filter(n => !isMemory(n)), remembered = notes.filter(isMemory), board = `/p/${encodeURIComponent(p.name)}/`;
@@ -180,13 +204,111 @@ function project(p) {
   const place = (name, text, action = '') => `<dt>${esc(name)}</dt><dd>${text}</dd><span>${action}</span>`, copy = path => `<button class="more" data-copy="${esc(path)}">Copy</button>`;
   const short = (list, kind) => list.length ? rows('', list.slice(0, SHORT), SHORT) + (list.length > SHORT ? `<button class="more" data-set="page" data-value="notes" data-kind="${kind}">See all ${list.length}</button>` : '') : '<div class="rows"><div class="none">Nothing yet</div></div>';
   const kind = view.notes ?? '', shown = notes.filter(n => kind ? n.kind === kind : !isMemory(n));
-  return `<div class="title">${square(p.name, 'xl')}<div><h1>${esc(p.name)}</h1>${p.about ? `<p>${esc(p.about)}</p>` : ''}</div>${p.board ? `<a class="btn primary" href="${board}new">New item</a>` : ''}</div>
+  return `<div class="title">${square(p.name, 'xl')}<div><h1>${esc(p.name)}${view.made ? ' is ready' : ''}</h1>${p.about ? `<p>${esc(p.about)}</p>` : ''}</div>${p.board ? `<a class="btn primary" href="${board}new">New item</a>` : ''}</div>
+    ${view.made ? ready(p) : ''}
     <div class="views"><button data-set="page" data-value="" class="${view.page ? '' : 'on'}">Overview</button>${p.board ? `<a href="${board}">Board</a>` : ''}<button data-set="page" data-value="notes" class="${view.page ? 'on' : ''}">Notes</button></div>
     ${view.page === 'notes' ? section(tabs('notes', kind, Object.entries({ ...kinds, memory: 'What Claude remembers' }).map(([k, label]) => [k, `${label} ${k ? notes.filter(n => n.kind === k).length : written.length}`])), '', rows(`all-${kind}`, shown, 40))
-    : `${waiting()}<div class="proj">${!p.board ? section('Latest notes', '', rows('all-', written, 12)) : `<div class="cols">${column('open', 'To do', [...w.ready, ...w.waiting], 'Nothing to do')}${column('doing', 'In progress', w.doing, 'Nothing in progress')}${column('done', 'Done', w.done, 'Nothing done yet')}</div>`}
+    : `${waiting()}<div class="proj">${!p.board ? section('Latest notes', '', rows('all-', written, 12)) : `<div class="cols">${column('open', 'To do', [...w.ready, ...(view.made ? w.waiting.toReversed() : w.waiting)], 'Nothing to do')}${column('doing', 'In progress', w.doing, 'Nothing in progress')}${column('done', 'Done', w.done, 'Nothing done yet')}</div>`}
       <div>${section('Where everything is', '', `<dl class="kv">${place('Code', esc(p.dir), copy(p.dir))}${p.places.map(at => place(at.host, esc(at.name), at.url ? `<a class="more" href="${esc(at.url)}" target="_blank" rel="noopener">Open</a>` : '')).join('')}${p.onlyHere ? place('Backup', '<span class="bad">None off this computer</span>') : ''}${p.notesDir && p.notesDir !== p.dir ? place('Notes', esc(p.notesDir), copy(p.notesDir)) : place('Notes', 'With the code')}</dl>`)}
         ${p.board ? section('Latest notes', '', short(written, '')) : ''}
         ${section('What Claude remembers', '', short(remembered, 'memory'))}</div></div>`}`;
+}
+
+// The New project form. The draft and the steps of a run outlive the form, so
+// looking at another page loses neither.
+const EMPTY = { name:'', about:'', first:[''], builtWith:'', forgejo:true, github:true, saveOnline:true };
+let draft = structuredClone(EMPTY), setup = null, run = null;
+// slug shows the folder name to expect. The server has the rule and the last word.
+const slug = name => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-+|-+$/g, '');
+const wanted = () => { const forgejo = draft.forgejo && !!setup?.forgejo.account; return { ...draft, first: draft.first.filter(t => t.trim()), forgejo, github: forgejo && draft.github && !!setup?.github.account, saveOnline: draft.saveOnline && !!setup?.vault }; };
+
+function newProject() {
+  const field = (name, label, input) => `<label class="fl"><b>${label}</b>${input}</label>`, toggle = (name, label) => `<label class="tg"><span><b>${label}</b><small data-hint="${name}"></small></span><input class="sw" type="checkbox" role="switch" name="${name}"></label>`;
+  return `<div class="title"><div><h1>New project</h1><p>Say what it is. qbs sets up everything it needs.</p></div></div>
+    <form class="form" id="form" autocomplete="off"><div>
+      ${field('name', 'Name', `<input name="name" required maxlength="80" value="${esc(draft.name)}"><span id="refusal" role="alert"></span>`)}
+      ${field('about', 'What is it?', `<textarea name="about" required maxlength="2000" placeholder="A sentence or two">${esc(draft.about)}</textarea>`)}
+      <fieldset class="fl"><legend>What should it do first?</legend><small>Each line becomes an item in its backlog.</small>${draft.first.map(task).join('')}</fieldset>
+      ${field('builtWith', 'What will it be built with?', `<input name="builtWith" maxlength="200" placeholder="Not sure, let the agent suggest" value="${esc(draft.builtWith)}">`)}
+      ${toggle('forgejo', 'Code on my Forgejo')}${toggle('github', 'Private copy on GitHub')}${toggle('saveOnline', 'Save its notes online')}
+    </div><div class="do"><h2 class="sec">What Create does</h2><ol id="plan" aria-live="polite"></ol><button class="btn primary" id="create">Create project</button><p id="after"></p></div></form>`;
+}
+const task = text => `<input name="first" aria-label="Something it should do" maxlength="200" placeholder="Add ${draft.first.length > 1 ? 'another' : 'a first task'}" value="${esc(text)}">`;
+
+// showPlan brings the form's hints, switches and steps in line with the draft,
+// the setup and the run, without touching what the user is typing.
+function showPlan() {
+  const form = $('form');
+  if (!form) return;
+  const want = wanted(), name = slug(draft.name) || '…', busy = run?.busy, n = want.first.length;
+  const hints = { forgejo: setup?.forgejo.problem || slug(draft.name) ? `A private repository called ${name}` : 'A private repository',
+    github: !setup || want.forgejo ? setup?.github.problem || `Under ${setup?.github.account ?? '…'}, so the code survives if this computer doesn't` : 'Needs the repository on Forgejo',
+    saveOnline: 'Turn off for projects that belong to someone else' };
+  const can = { forgejo: setup?.forgejo.account, github: want.forgejo && setup?.github.account, saveOnline: setup?.vault };
+  for (const key of Object.keys(hints)) {
+    form.elements[key].checked = want[key]; form.elements[key].disabled = busy || !can[key];
+    form.querySelector(`[data-hint="${key}"]`).textContent = setup ? hints[key] : 'Checking…';
+  }
+  form.elements.saveOnline.closest('label').hidden = !!setup && !setup.vault;
+  // Once its folder is made, another name would make another project.
+  form.elements.name.disabled = busy || run?.steps.code?.state === 'done';
+  for (const el of form.querySelectorAll('textarea, [name=first], [name=builtWith]')) el.disabled = busy;
+  const steps = [['home', 'Makes its home', 'Backlog, specs, research and pages'], ['code', 'Makes its code folder', `${setup?.folder ?? '…'}/${name}`],
+    want.forgejo && ['forgejo', 'Creates its Forgejo repository', 'Private, with main and next branches'], want.github && ['github', 'Turns on the GitHub copy', 'Private, updated after every change'],
+    ['work', 'Adds the first work', n ? `Your ${n === 1 ? 'item' : `${n} items`}, plus one to set up the code` : 'One item, to set up the code']].filter(Boolean);
+  const plan = steps.map(([key, title, text], i) => {
+    const { state, text: said } = run?.steps[key] ?? {}, mark = { doing:'<span class="spin"></span>', done:CHECK, failed:'<span class="bad"></span>' }[state] ?? `<span>${i + 1}</span>`;
+    const now = state === 'doing' ? key === 'github' ? 'Sending the code. This can take a minute.' : 'Working on it…' : state === 'failed' ? `This did not work. ${said}` : said || text;
+    return `<li class="${state ?? ''}">${mark}<span>${title}<small>${esc(now)}</small></span></li>`;
+  }).join('');
+  if ($('plan').innerHTML !== plan) $('plan').innerHTML = plan;
+  $('refusal').innerHTML = run?.refusal ? `<span class="bad" style="display:block">${esc(run.refusal)}</span>` : '';
+  $('create').disabled = busy || !setup;
+  $('create').textContent = busy ? 'Creating…' : run?.failed ? 'Try again' : 'Create project';
+  $('after').textContent = run?.failed ? 'What is ticked off stays. Trying again carries on from there.' : 'No agent needed. Coding starts when you start the first item in Claude.';
+}
+
+async function loadSetup() {
+  if (view.page !== 'new' || run?.busy) return;
+  try { setup = JSON.parse(await get('/api/setup')); } catch { setup = null; }
+  showPlan();
+}
+
+async function create() {
+  if (run?.busy) return;
+  run = { busy:true, steps:{} };
+  showPlan();
+  let made = '';
+  try {
+    const res = await fetch('/api/projects', { method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify(wanted()) });
+    if (!res.ok) throw new Error((await res.json()).error);
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    for (let rest = '';;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      const lines = (rest + value).split('\n'); rest = lines.pop();
+      for (const line of lines.map(l => JSON.parse(l))) {
+        if (line.step) { run.steps[line.step] = line; run.failed = line.state === 'failed'; }
+        else { run.refusal = line.refusal; made = line.project; }
+      }
+      showPlan();
+    }
+  } catch (e) { stop(e instanceof TypeError ? 'qbs stopped answering. Start it again.' : e.message); }
+  run.busy = false;
+  if (!made) {
+    if (!run.failed && !run.refusal) stop('qbs stopped before it was done.');
+    showPlan();
+    if (run.refusal) $('form')?.elements.name.focus();
+    return;
+  }
+  run = null; draft = structuredClone(EMPTY);
+  await load();
+  if (view.page === 'new') { $('form')?.remove(); await go({ page:'', project:made, made:'1' }); $('scroll').scrollTop = 0; }
+}
+// stop puts text on the step a run broke off at.
+function stop(text) {
+  const [step] = Object.entries(run.steps).find(([, s]) => s.state === 'doing') ?? ['home'];
+  run.steps[step] = { state:'failed', text }; run.failed = true;
 }
 
 function render() {
@@ -195,12 +317,15 @@ function render() {
   const count = (name, status) => data.items.filter(i => i.project === name && (status ? i.status === status : !finished(i) && i.status !== 'doing')).length;
   const bySize = [...data.projects].sort((a, b) => count(b.name) - count(a.name)), p = data.projects.find(p => p.name === view.project);
 
-  const nav = (name, icon, label) => { const on = (view.project ?? '') === name; return `<button data-set="project" data-value="${esc(name)}" class="${on ? 'on' : ''}" ${on ? 'aria-current="true"' : ''}>${icon}${esc(label)}${name ? `<span class="c" title="to do">${count(name) || ''}</span>` : ''}</button>`; };
-  $('nav').innerHTML = nav('', '<svg class="i" viewBox="0 0 16 16"><path d="M2.5 7 8 2.5 13.5 7v6.5h-11z"/></svg>', 'Home') + '<div class="h">Projects</div>' + bySize.map(p => nav(p.name, square(p.name), p.name)).join('');
-  $('lists').innerHTML = `
-    <div class="top">${view.project ? `<span>Projects</span><span>/</span><b>${esc(view.project)}</b>` : '<b>Home</b>'}<span class="spacer"></span>${data.saved ? `<span>${data.saved.problem ? 'Saving needs attention' : `Notes saved ${ago(data.saved.at)}`}</span>` : ''}</div>
-    ${!view.project ? home(bySize, count) : p ? project(p) : loaded ? '<div class="title"><div><h1>No such project</h1><p>It may have been renamed or have no notes yet.</p></div></div>' : ''}`;
-  document.title = view.project ? `${view.project} · qbs` : 'qbs';
+  const nav = (name, icon, label) => { const on = (view.project ?? '') === name && view.page !== 'new'; return `<button data-set="project" data-value="${esc(name)}" class="${on ? 'on' : ''}" ${on ? 'aria-current="true"' : ''}>${icon}${esc(label)}${name ? `<span class="c" title="to do">${count(name) || ''}</span>` : ''}</button>`; };
+  $('nav').innerHTML = nav('', '<svg class="i" viewBox="0 0 16 16"><path d="M2.5 7 8 2.5 13.5 7v6.5h-11z"/></svg>', 'Home') + '<div class="h">Projects</div>' + bySize.map(p => nav(p.name, square(p.name), p.name)).join('') +
+    `<button id="new" class="${view.page === 'new' ? 'on' : ''}" ${view.page === 'new' ? 'aria-current="true"' : ''}><svg class="i" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>New project</button>`;
+  // A form being filled in stays as it is.
+  if (view.page !== 'new' || !$('form')) $('lists').innerHTML = `
+    <div class="top">${view.page === 'new' ? '<span>Projects</span><span>/</span><b>New</b>' : view.project ? `<span>Projects</span><span>/</span><b>${esc(view.project)}</b>` : '<b>Home</b>'}<span class="spacer"></span>${data.saved ? `<span>${data.saved.problem ? 'Saving needs attention' : `Notes saved ${ago(data.saved.at)}`}</span>` : ''}</div>
+    ${view.page === 'new' ? newProject() : !view.project ? home(bySize, count) : p ? project(p) : loaded ? '<div class="title"><div><h1>No such project</h1><p>It may have been renamed or have no notes yet.</p></div></div>' : ''}`;
+  showPlan();
+  document.title = view.page === 'new' ? 'New project · qbs' : view.project ? `${view.project} · qbs` : 'qbs';
   $('problem').hidden = !data.problem;
   $('problem').textContent = data.problem ? `Some files could not be read:\n${data.problem}` : '';
   renderReader();
@@ -268,6 +393,7 @@ async function load() {
   } catch (e) { data.problem = navigator.onLine === false || e instanceof TypeError ? 'qbs app is not running. Start it again to refresh this page.' : e.message; loaded = ''; }
   const was = JSON.stringify(opened);
   await read();
+  loadSetup();
   if (loaded !== load.shown || was !== JSON.stringify(opened)) { load.shown = loaded; render(); }
 }
 
@@ -278,6 +404,7 @@ async function go(change) {
   history.pushState(null, '', url(change)); fromUrl();
   if (view.open !== from) { more.delete('about'); await read(); }
   render();
+  loadSetup();
   if (view.open && view.open !== from) $('drawer').focus();
   else if (from && !view.open) document.querySelector(`[data-open="${CSS.escape(from)}"]`)?.focus({ preventScroll: true });
 }
@@ -308,16 +435,30 @@ document.addEventListener('click', e => {
     if (to.origin === location.origin && to.pathname === '/' && to.searchParams.has('open')) { e.preventDefault(); endSearch(); go({ open: to.searchParams.get('open') }); return; }
   }
   if (b?.id === 'close') go({ open: '' });
+  else if (b?.id === 'new') { go({ project: '', page: 'new', open: '', tab: '', notes: '', made: '' }).then(() => $('form').elements.name.focus()); $('scroll').scrollTop = 0; }
   else if (b?.dataset.more) { more.has(b.dataset.more) ? more.delete(b.dataset.more) : more.add(b.dataset.more); render(); }
-  else if (b?.dataset.set) { go({ ...{ project: { open: '', page: '', tab: '', notes: '' }, page: { notes: b.dataset.kind ?? '' } }[b.dataset.set], [b.dataset.set]: b.dataset.value }); if (b.dataset.set !== 'tab' && b.dataset.set !== 'notes') $('scroll').scrollTop = 0; }
-  else if (b?.dataset.copy) navigator.clipboard.writeText(b.dataset.copy).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1500); });
+  else if (b?.dataset.set) { go({ ...{ project: { open: '', page: '', tab: '', notes: '', made: '' }, page: { made: '', notes: b.dataset.kind ?? '' } }[b.dataset.set], [b.dataset.set]: b.dataset.value }); if (b.dataset.set !== 'tab' && b.dataset.set !== 'notes') $('scroll').scrollTop = 0; }
+  else if (b?.dataset.copy) navigator.clipboard.writeText(b.dataset.copy).then(() => { const was = b.textContent; b.textContent = 'Copied'; setTimeout(() => { b.textContent = was; }, 1500); });
   else if (!e.target.closest('#results, .search')) $('results').hidden = true;
 });
+$('lists').oninput = e => {
+  const { name, value, checked, type } = e.target, tasks = [...document.querySelectorAll('[name=first]')];
+  if (name === 'first') {
+    draft.first = tasks.map(t => t.value);
+    // There is always an empty line to add one more.
+    if (tasks.at(-1).value) { draft.first.push(''); tasks.at(-1).insertAdjacentHTML('afterend', task('')); }
+  } else draft[name] = type === 'checkbox' ? checked : value;
+  if (run?.refusal) run = null;
+  showPlan();
+};
+$('lists').onsubmit = e => { e.preventDefault(); create(); };
 $('q').oninput = search;
 $('q').onfocus = search;
 document.onkeydown = e => {
-  const typing = e.target === $('q');
-  if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); $('q').focus(); }
+  const typing = e.target === $('q'), field = e.target.matches('input, textarea');
+  // Only the button creates a project: Enter goes to the next field.
+  if (e.key === 'Enter' && e.target.matches('#form input')) { e.preventDefault(); const all = [...$('form').elements].filter(x => !x.disabled && x.matches('input, textarea, button')); all[all.indexOf(e.target) + 1]?.focus(); }
+  else if (e.key === '/' && !field && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); $('q').focus(); }
   else if (e.key === 'Escape' && (typing || !$('results').hidden)) { endSearch(); $('q').blur(); }
   else if (e.key === 'Escape' && view.open) go({ open: '' });
   else if (e.key === 'Enter' && typing) document.querySelector('#results .r')?.click();

@@ -6,8 +6,9 @@ at the repository root) and needs Go and Git to build.
 
 Its features sit directly in this directory: `workspace/`, `skills/`,
 `agents/`, `backlog/`, `overview/` (every project on one page, for `qbs app`),
-`leftovers/` and `selfupdate/`, beside `shared/`, which holds what the two web
-pages have in common. Each holds `domain/`, `usecases/`, `data/` and
+`projects/` (making a new project), `leftovers/` and `selfupdate/`, beside
+`shared/`, which holds what the two web pages have in common, and `workflows/`,
+which runs several features in order to make a project. Each holds `domain/`, `usecases/`, `data/` and
 `presentation/`, leaving out a layer with no code. `cmd/qbs/` is the composition
 root and routes each command to its feature. New tests go in `tests/`, at the
 path of the code they test. The layer rules are in
