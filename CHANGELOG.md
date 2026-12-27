@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.69.0](https://github.com/apourman/qbs/compare/v0.68.0...v0.69.0) (2026-12-27)
+
+
+### Features
+
+* **backlog-dispatch:** report what old sessions left when a list finishes, and ask before removing it ([#267](https://github.com/apourman/qbs/issues/267)) ([1a33481](https://github.com/apourman/qbs/commit/1a33481663a3103834ac16b2c53feddc20587554))
+* **clean:** add qbs clean to list and remove what old sessions left in worktrees ([#266](https://github.com/apourman/qbs/issues/266)) ([66b10cd](https://github.com/apourman/qbs/commit/66b10cdf32d308904fbd7251b571df1801fbbbd0))
+* **clean:** list and remove old session temp folders ([#268](https://github.com/apourman/qbs/issues/268)) ([1a96743](https://github.com/apourman/qbs/commit/1a96743f1781cbadef80eec861f6ffdf2c24eff5))
+
+
+### Bug Fixes
+
+* **clean:** read only small ordinary files as Git pointers ([#269](https://github.com/apourman/qbs/issues/269)) ([c98d52b](https://github.com/apourman/qbs/commit/c98d52b961914421b36582e251c7d5c96b879100))
+* **ship-staged:** remove what a session made when it ships or hands an item back ([#265](https://github.com/apourman/qbs/issues/265)) ([7419d14](https://github.com/apourman/qbs/commit/7419d1418ffc52417f65ff241558727e0cf39d0e))
+
 ## [0.68.0](https://github.com/apourman/qbs/compare/v0.67.0...v0.68.0) (2026-12-26)
 
 
