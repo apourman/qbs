@@ -105,7 +105,7 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 		return err
 	}
 	if open != nil {
-		open.Execute(url)
+		go open.Execute(url) // it may take a while, and the page must answer meanwhile
 	}
 	return serve(listener, Handler(c.Open(folder)), folder)
 }

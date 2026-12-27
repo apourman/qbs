@@ -21,7 +21,8 @@ import (
 func program(t *testing.T, bin, name, show, does string) string {
 	t.Helper()
 	log := filepath.Join(bin, name+".log")
-	script := "#!/bin/sh\n{ printf '%s\\n' \"$@\"; for v in " + show + "; do eval \"echo $v=\\$$v\"; done; } >>'" + log + "'\n" + does + "\n"
+	// It takes a moment to start, as programs do.
+	script := "#!/bin/sh\nsleep 0.2\n{ printf '%s\\n' \"$@\"; for v in " + show + "; do eval \"echo $v=\\$$v\"; done; } >>'" + log + "'\n" + does + "\n"
 	if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -80,8 +81,10 @@ func TestAppWindowReusesTheAppThatRuns(t *testing.T) {
 		t.Fatalf("opened %q, want %q", got, window)
 	}
 	ends("a second start", run())
-	if got := eventually(t, opened, 2); got != window+window {
-		t.Errorf("opened %q", got)
+	// Windows drops what a program started from an icon asks for when that program
+	// ends first, so the window is asked for by now.
+	if got, _ := os.ReadFile(opened); string(got) != window+window {
+		t.Errorf("a second start ended after opening %q", got)
 	}
 
 	// After an update the old one makes way for the new.

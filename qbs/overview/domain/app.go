@@ -27,7 +27,8 @@ type Instance interface {
 // Desktop is what the user's computer shows beside the browser.
 type Desktop interface {
 	// Window shows url in a window of its own, without tabs or an address bar. It
-	// returns false when no program here can.
+	// returns once that is under way, so that qbs may end, or false when no program
+	// here can.
 	Window(url string) bool
 	// AddIcon adds an icon called qbs that runs this program with args where the
 	// user starts programs, and says where that is. It replaces an earlier one.

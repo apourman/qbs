@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"time"
 )
 
 // Desktop is the user's desktop: that of Windows when this runs in WSL.
@@ -28,6 +29,9 @@ var (
 		"Users/*/AppData/Local/Google/Chrome/Application/chrome.exe",
 		"Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "Program Files/Microsoft/Edge/Application/msedge.exe"}
 )
+
+// browserStarts is ample time for a browser to start.
+const browserStarts = 5 * time.Second
 
 // inWSL returns the name of the WSL distribution this runs in, or "".
 func inWSL() string { return os.Getenv("WSL_DISTRO_NAME") }
@@ -55,7 +59,18 @@ func (Desktop) Window(url string) bool {
 	for _, program := range found {
 		cmd := exec.Command(program, "--app="+url)
 		if cmd.Start() == nil {
-			go func() { _ = cmd.Wait() }()
+			done := make(chan struct{})
+			go func() {
+				_ = cmd.Wait()
+				close(done)
+			}()
+			// Windows drops the request when a qbs started from an icon ends before
+			// the browser has it. One that already runs hands it on and ends; one that
+			// did not stays, so waiting stops after a while.
+			select {
+			case <-done:
+			case <-time.After(browserStarts):
+			}
 			return true
 		}
 	}
