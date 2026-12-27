@@ -1,0 +1,57 @@
+// Package presentation holds what qbs's local web pages share: styles, the
+// Markdown renderer, JSON replies and the guard that keeps them local.
+package presentation
+
+import (
+	"embed"
+	"encoding/json"
+	"mime"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+)
+
+//go:embed ui.css markdown.js
+var assets embed.FS
+
+// Assets adds the shared ui.css and markdown.js to mux.
+func Assets(mux *http.ServeMux) {
+	files := http.FileServerFS(assets)
+	mux.Handle("GET /ui.css", files)
+	mux.Handle("GET /markdown.js", files)
+}
+
+// LocalOnly refuses what another website could make the user's browser send:
+// a request under a non-loopback Host (DNS rebinding), or a write that is not
+// JSON (browsers send text/plain cross-site without asking the server first).
+// It also caps write bodies at 1 MiB.
+func LocalOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := (&url.URL{Host: r.Host}).Hostname()
+		if ip := net.ParseIP(host); !strings.EqualFold(host, "localhost") && (ip == nil || !ip.IsLoopback()) {
+			Fail(w, http.StatusForbidden, "open this page at localhost")
+			return
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			if t, _, _ := mime.ParseMediaType(r.Header.Get("content-type")); t != "application/json" {
+				Fail(w, http.StatusUnsupportedMediaType, "send JSON")
+				return
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// Send writes body as JSON with status.
+func Send(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("content-type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+// Fail writes msg as a JSON error with status.
+func Fail(w http.ResponseWriter, status int, msg string) {
+	Send(w, status, map[string]string{"error": msg})
+}

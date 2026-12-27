@@ -25,7 +25,7 @@ func serve(t *testing.T, root string) (http.Handler, string) {
 		t.Fatal(err)
 	}
 	items := app.Service{Store: backlogfiles.Store{Dir: dir}}
-	return backlogweb.Handler(filepath.Base(root), items, os.DirFS(filepath.Join(dir, "assets")), os.DirFS(filepath.Join(root, ".specs"))), dir
+	return backlogweb.Handler(filepath.Base(root), "/", "/", items, os.DirFS(filepath.Join(dir, "assets")), os.DirFS(filepath.Join(root, ".specs"))), dir
 }
 
 func do(t *testing.T, h http.Handler, method, path, body string) (int, backlog.Item) {
@@ -101,12 +101,12 @@ func TestServesPageAtViewRoutes(t *testing.T) {
 }
 
 func TestPageNamesTheProject(t *testing.T) {
-	h := backlogweb.Handler("my<app>", app.Service{}, fstest.MapFS{}, fstest.MapFS{})
+	h := backlogweb.Handler("my<app>", "/", "/?project=my+app&x", app.Service{}, fstest.MapFS{}, fstest.MapFS{})
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "http://localhost/", nil))
 	body := rec.Body.String()
-	if !strings.Contains(body, `<title>my&lt;app&gt; · Backlog</title>`) || !strings.Contains(body, `<span class="project">my&lt;app&gt;</span>`) {
-		t.Errorf("want the escaped project name in the title and header, got %q", body)
+	if !strings.Contains(body, `<title>my&lt;app&gt; · Backlog</title>`) || !strings.Contains(body, `<a class="project" href="/?project=my+app&amp;x" title="The project's page">my&lt;app&gt;</a>`) {
+		t.Errorf("want the escaped project name in the title, and in the header as a link, got %.3000s", body)
 	}
 }
 
