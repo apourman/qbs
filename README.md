@@ -58,7 +58,8 @@ qbs init
 
 QBS creates the local structure for research, specifications, and engineering
 guidance. It also configures shared Git excludes so private workspace context
-does not get committed accidentally.
+does not get committed accidentally. A workspace folder that is a link to a
+directory elsewhere, such as a notes vault, is used as it is.
 
 ### 3. Add curated skills
 
@@ -104,6 +105,7 @@ skill. The original source directory is not changed.
 | Command | What it does |
 | --- | --- |
 | `qbs init` | Prepare the current Git repository for local AI work. |
+| `qbs app [folder]` | Open Home: what waits for you, and a page for each project in the folder with its work, notes, repositories and what Claude remembers. Its New project screen sets up a project's folders, repositories and first items. Without a folder, the projects beside the current one. |
 | `qbs backlog [port]` | Browse and edit the repository's `.backlog/items/` at http://localhost:4317. |
 | `qbs backlog new <title>` | Create a backlog item with the next free number and print its path. |
 | `qbs clean` | List what old agent sessions left of this repository: worktrees, build output and Claude Code's temp folders under `/tmp`, with sizes and why each one goes or stays. Deletes nothing. Linux and WSL only. |
@@ -153,6 +155,14 @@ machine has non-standard locations:
 | `QBS_HOME` | Move the canonical catalog from `~/.qbs/`. |
 | `QBS_SKILL_TARGETS` | Provide an OS-specific path list of global skill targets. |
 | `QBS_UPDATE_BRANCH` | Tell the local update hook which branch to watch (default: the branch `origin/HEAD` names, else `master`). |
+
+The New project screen of `qbs app` uses these when they are there:
+
+| Setting | What it turns on |
+| --- | --- |
+| `~/vault/` | The new project's notes live there, linked from its code folder. |
+| Git's global `forgejo.url` and a token in `~/.config/qbs/forgejo-token` | A private Forgejo repository. The token needs `chmod 600` and may read and write repositories and the user. The address must use `https` unless it is on this computer. |
+| `gh`, signed in | A private GitHub copy, which Forgejo keeps up to date. It needs the Forgejo repository. |
 
 ## Modules
 

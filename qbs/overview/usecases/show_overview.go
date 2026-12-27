@@ -1,0 +1,97 @@
+// Package usecases holds what the user does on the Overview page.
+package usecases
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"slices"
+
+	overview "github.com/apourman/qbs/qbs/overview/domain"
+)
+
+// Overview is all work and notes, without their text.
+type Overview struct {
+	// Projects are those with any item or note.
+	Projects []Listed
+	// Items are newest first.
+	Items []overview.Item
+	// Notes are latest changed first.
+	Notes []overview.Note
+	// Saved is the last automatic save of the notes, or nil without one.
+	Saved *overview.Saved
+	// Problem names what could not be read, or is nil.
+	Problem error
+}
+
+// Listed is a project with what is known about it.
+type Listed struct {
+	overview.Project
+	overview.Profile
+}
+
+// ShowOverviewUseCase lists every project's work and notes.
+type ShowOverviewUseCase struct {
+	store  overview.Store
+	work   overview.Work
+	saving overview.Saving
+}
+
+// NewShowOverviewUseCase returns the use case over store, work and
+// saving.
+func NewShowOverviewUseCase(store overview.Store, work overview.Work, saving overview.Saving) ShowOverviewUseCase {
+	return ShowOverviewUseCase{store, work, saving}
+}
+
+// Execute reads everything it can and reports the rest in Problem.
+func (u ShowOverviewUseCase) Execute() (Overview, error) {
+	projects, err := u.store.Projects()
+	if err != nil {
+		return Overview{}, err
+	}
+	var all Overview
+	for _, project := range projects {
+		items, notes, problem := read(u.store, u.work, project)
+		all.Problem = errors.Join(all.Problem, problem)
+		if len(items) == 0 && len(notes) == 0 && problem == nil {
+			continue
+		}
+		all.Projects = append(all.Projects, Listed{project, u.store.Profile(project)})
+		for _, item := range items {
+			item.Text = ""
+			all.Items = append(all.Items, item)
+		}
+		for _, note := range notes {
+			if note.Kind != overview.Ticket {
+				note.Text = ""
+				all.Notes = append(all.Notes, note)
+			}
+		}
+	}
+	slices.SortStableFunc(all.Items, newest)
+	slices.SortStableFunc(all.Notes, latest)
+	if saved, ok := u.saving.Saved(); ok {
+		all.Saved = &saved
+	}
+	return all, nil
+}
+
+// read returns project's items and notes, with an error for what it could not
+// read of them.
+func read(store overview.Store, work overview.Work, project overview.Project) ([]overview.Item, []overview.Note, error) {
+	items, itemsErr := work.Items(project)
+	notes, notesErr := store.Notes(project)
+	err := errors.Join(itemsErr, notesErr)
+	if err != nil {
+		err = fmt.Errorf("%s: %w", project.Name, err)
+	}
+	return items, notes, err
+}
+
+func newest(a, b overview.Item) int {
+	return cmp.Or(cmp.Compare(b.Created, a.Created), cmp.Compare(a.Project, b.Project), cmp.Compare(b.ID, a.ID))
+}
+
+func latest(a, b overview.Note) int {
+	return cmp.Or(b.Changed.Compare(a.Changed), cmp.Compare(a.Project+a.Path, b.Project+b.Path))
+}
