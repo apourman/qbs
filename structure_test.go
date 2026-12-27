@@ -45,8 +45,8 @@ func layerOf(pkg string) (feature, layer string, ok bool) {
 // module package pkg (relative, "." for the root) breaks by importing imports
 // (full import paths).
 func violations(pkg string, imports []string) []string {
-	if under(pkg, "qbs/cmd") {
-		return nil // the composition root wires everything
+	if under(pkg, "qbs/cmd") || under(pkg, "qbs/tests") {
+		return nil // the composition root wires everything, and tests may cross layers
 	}
 	feature, layer, ok := layerOf(pkg)
 	if !ok {
@@ -122,6 +122,8 @@ func TestLayerRules(t *testing.T) {
 		{"qbs/shared/data", m + "qbs/skills/domain", false},
 		{"qbs/skills/usecases", m + "qbs/skills/data", false},
 		{"qbs/skills/domain", "golang.org/x/text", false},
+		{"qbs/skills/data", m + "qbs/tests/skills", false},
+		{"qbs/tests/skills/presentation", m + "qbs/skills/data", true},
 		{"internal/app/skills", "fmt", false},
 		{"qbs/skills/helpers", "fmt", false},
 		{".", m + "qbs/skills/domain", false},
