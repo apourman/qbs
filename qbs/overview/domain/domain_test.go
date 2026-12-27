@@ -62,9 +62,41 @@ func TestExcerptIsTheFirstPlainParagraph(t *testing.T) {
 		"## What\n\n> quote\n\nThe **first**\nparagraph.\n\nNext":  "The first paragraph.",
 		"## What\nRight below [the spec](../a.md).\n![pic](b.png)": "Right below the spec.",
 		"- only\n- a list": "",
+		"<div align=\"center\">\n\n# QBS\n\n### Calm\n\nPrepares\na repository.\n\n<p>": "Prepares a repository.",
 	} {
 		if got := Excerpt(text); got != want {
 			t.Errorf("Excerpt(%q) = %q, want %q", text, got, want)
+		}
+	}
+}
+
+func TestCopyHostIsNeverThisComputer(t *testing.T) {
+	for remote, want := range map[string]string{
+		"https://user:secret@github.com/me/x.git": "github.com",
+		"git@github.com:me/x.git":                 "github.com",
+		"ssh://git@localhost:2222/me/x.git":       "",
+		"http://127.0.0.1:3000/me/x.git":          "",
+		"http://[::1]:3000/me/x.git":              "",
+		"ssh://git@192.168.1.5/me/x.git":          "192.168.1.5",
+		"file:///srv/x.git":                       "",
+		"/mnt/d/x.git":                            "",
+		"../x.git":                                "",
+		`C:\x.git`:                                "",
+	} {
+		p := Profile{Git: true, Remotes: []string{"ssh://git@localhost/me/x.git", remote}}
+		if p.CopyHost() != want || p.OnlyHere() != (want == "") {
+			t.Errorf("%s: CopyHost = %q, OnlyHere = %v; want %q", remote, p.CopyHost(), p.OnlyHere(), want)
+		}
+	}
+	if (Profile{}).OnlyHere() {
+		t.Error("a project that is no repository has no code to lose")
+	}
+}
+
+func TestNeedsYou(t *testing.T) {
+	for status, want := range map[string]bool{"open": false, "doing": false, "done": false, "dropped": false, "triage": true, "": true} {
+		if (Item{Status: status}).NeedsYou() != want {
+			t.Errorf("status %q: NeedsYou = %v", status, !want)
 		}
 	}
 }

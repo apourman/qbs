@@ -8,14 +8,16 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
 	overview "github.com/apourman/qbs/qbs/overview/domain"
 )
 
-// htmlHead is how much of an HTML file is read to find its title.
-const htmlHead = 64 << 10
+// head is how much is read of a file whose start is enough: an HTML file for
+// its title, a README for its first paragraph.
+const head = 64 << 10
 
 // skipped directories hold build output, not notes.
 var skipped = map[string]bool{"node_modules": true, "bin": true, "obj": true}
@@ -53,10 +55,36 @@ func (s Store) Projects() ([]overview.Project, error) {
 			}
 		}
 		if len(folders) > 0 {
-			projects = append(projects, overview.Project{Name: entry.Name(), Folders: folders})
+			projects = append(projects, overview.Project{Name: entry.Name(), Dir: dir, Folders: folders})
 		}
 	}
 	return projects, nil
+}
+
+// Profile reads project's README and Git remotes.
+func (s Store) Profile(project overview.Project) overview.Profile {
+	var profile overview.Profile
+	if root, err := os.OpenRoot(project.Dir); err == nil {
+		defer root.Close()
+		if file, err := regular(root, "README.md"); err == nil {
+			defer file.Close()
+			text, _ := io.ReadAll(io.LimitReader(file, head))
+			profile.About = overview.Excerpt(string(text))
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(project.Dir, ".git")); err != nil {
+		return profile
+	}
+	out, err := exec.Command("git", "-C", project.Dir, "config", "--local", "--get-regexp", `^remote\..*\.url$`).Output()
+	// Git exits with 1 when there is no remote, and with more when it could not look.
+	var exit *exec.ExitError
+	profile.Git = err == nil || errors.As(err, &exit) && exit.ExitCode() == 1
+	for _, line := range strings.Split(string(out), "\n") {
+		if _, remote, ok := strings.Cut(line, " "); ok {
+			profile.Remotes = append(profile.Remotes, remote)
+		}
+	}
+	return profile
 }
 
 // Notes reads every note under project's folders.
@@ -144,7 +172,7 @@ func read(root *os.Root, project, folder, name string) (overview.Note, error) {
 	}
 	var content io.Reader = file
 	if strings.HasSuffix(name, ".html") {
-		content = io.LimitReader(file, htmlHead)
+		content = io.LimitReader(file, head)
 	}
 	text, err := io.ReadAll(content)
 	if err != nil {

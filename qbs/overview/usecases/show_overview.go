@@ -13,24 +13,34 @@ import (
 // Overview is all work and notes, without their text.
 type Overview struct {
 	// Projects are those with any item or note.
-	Projects []overview.Project
-	// Items are newest first. One in progress has an excerpt as its Text.
+	Projects []Listed
+	// Items are newest first.
 	Items []overview.Item
 	// Notes are latest changed first.
 	Notes []overview.Note
+	// Saved is the last automatic save of the notes, or nil without one.
+	Saved *overview.Saved
 	// Problem names what could not be read, or is nil.
 	Problem error
 }
 
-// ShowOverviewUseCase lists every project's work and notes.
-type ShowOverviewUseCase struct {
-	store overview.Store
-	work  overview.Work
+// Listed is a project with what is known about it.
+type Listed struct {
+	overview.Project
+	overview.Profile
 }
 
-// NewShowOverviewUseCase returns the use case over store and work.
-func NewShowOverviewUseCase(store overview.Store, work overview.Work) ShowOverviewUseCase {
-	return ShowOverviewUseCase{store, work}
+// ShowOverviewUseCase lists every project's work and notes.
+type ShowOverviewUseCase struct {
+	store  overview.Store
+	work   overview.Work
+	saving overview.Saving
+}
+
+// NewShowOverviewUseCase returns the use case over store, work and
+// saving.
+func NewShowOverviewUseCase(store overview.Store, work overview.Work, saving overview.Saving) ShowOverviewUseCase {
+	return ShowOverviewUseCase{store, work, saving}
 }
 
 // Execute reads everything it can and reports the rest in Problem.
@@ -46,13 +56,9 @@ func (u ShowOverviewUseCase) Execute() (Overview, error) {
 		if len(items) == 0 && len(notes) == 0 && problem == nil {
 			continue
 		}
-		all.Projects = append(all.Projects, project)
+		all.Projects = append(all.Projects, Listed{project, u.store.Profile(project)})
 		for _, item := range items {
-			if item.Status == "doing" {
-				item.Text = overview.Excerpt(item.Text)
-			} else {
-				item.Text = ""
-			}
+			item.Text = ""
 			all.Items = append(all.Items, item)
 		}
 		for _, note := range notes {
@@ -64,6 +70,9 @@ func (u ShowOverviewUseCase) Execute() (Overview, error) {
 	}
 	slices.SortStableFunc(all.Items, newest)
 	slices.SortStableFunc(all.Notes, latest)
+	if saved, ok := u.saving.Saved(); ok {
+		all.Saved = &saved
+	}
 	return all, nil
 }
 

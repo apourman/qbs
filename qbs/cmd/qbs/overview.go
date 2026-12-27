@@ -18,11 +18,17 @@ import (
 	overview "github.com/apourman/qbs/qbs/overview/usecases"
 )
 
+// savingNote is the note the automatic save keeps in the user's notes vault.
+func savingNote() overviewfiles.SavingNote {
+	home, _ := os.UserHomeDir()
+	return overviewfiles.SavingNote(filepath.Join(home, "vault", "Saving status.md"))
+}
+
 // overviewPage wires the Overview page to the projects in folder.
 func overviewPage(folder string) overviewcli.Page {
 	store := overviewfiles.Store{Folder: folder}
 	return overviewcli.Page{
-		ShowOverview:     overview.NewShowOverviewUseCase(store, work{}),
+		ShowOverview:     overview.NewShowOverviewUseCase(store, work{}, savingNote()),
 		SearchEverything: overview.NewSearchEverythingUseCase(store, work{}),
 		ReadItem:         overview.NewReadItemUseCase(store, work{}),
 		ReadNote:         overview.NewReadNoteUseCase(store),

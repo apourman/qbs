@@ -14,6 +14,7 @@ var Folders = []string{"backlog", "specs", "research", "artifacts"}
 // Project is a directory holding at least one of Folders.
 type Project struct {
 	Name string
+	Dir  string
 	// Folders maps each of Folders the project has to where it is.
 	Folders map[string]string
 }

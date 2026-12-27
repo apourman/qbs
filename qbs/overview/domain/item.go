@@ -11,3 +11,7 @@ type Item struct {
 
 // Finished reports whether nothing is left to do on the item.
 func (i Item) Finished() bool { return i.Status == "done" || i.Status == "dropped" }
+
+// NeedsYou reports whether the item's status is none of those the work moves
+// through by itself, such as triage: a person has to decide what happens to it.
+func (i Item) NeedsYou() bool { return i.Status != "open" && i.Status != "doing" && !i.Finished() }

@@ -6,6 +6,9 @@ import "io/fs"
 type Store interface {
 	// Projects returns every project, by name.
 	Projects() ([]Project, error)
+	// Profile returns what is known about project. It leaves out what it cannot
+	// read.
+	Profile(project Project) Profile
 	// Notes returns project's notes. When some cannot be read, it returns the
 	// rest with an error naming them.
 	Notes(project Project) ([]Note, error)

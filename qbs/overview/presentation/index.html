@@ -3,80 +3,89 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>All projects · qbs</title>
+<title>qbs</title>
+<link rel="icon" href="data:,">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="ui.css">
 <style>
-  :focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
-  .search { max-width:460px; }
-  .sum { font-size:12px; color:var(--muted); }
-  .proj { font-size:12px; font-weight:600; color:var(--accent); white-space:nowrap; }
-  .pill.wait { background:var(--accent-soft); color:var(--accent); border-color:transparent; }
-  .seg button { font-size:12px; padding:3px 10px; }
-  a.btn { color:inherit; text-decoration:none; font-size:13px; } a.btn.primary { color:var(--on-accent); }
+  :focus-visible { outline:2px solid var(--link); outline-offset:-2px; }
+  .i { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; flex:none; color:var(--muted); }
+  .page { display:grid; grid-template-columns:232px minmax(0,1fr); height:100%; }
+  .side { background:var(--side); border-right:1px solid var(--line); padding:14px 10px; display:flex; flex-direction:column; gap:1px; }
+  .side .logo { font-weight:700; font-size:15px; padding:2px 8px 10px; }
+  .side .h { font-size:12px; color:var(--muted); padding:16px 8px 5px; }
+  .side button { display:flex; align-items:center; gap:9px; width:100%; padding:5px 8px; border:0; background:none; border-radius:6px; cursor:pointer; text-align:left; }
+  .side button:hover { background:var(--sunk); } .side button.on { background:var(--accent-soft); font-weight:600; }
+  .side .c { margin-left:auto; font-size:12px; color:var(--faint); font-weight:400; font-variant-numeric:tabular-nums; }
+  .search { flex:none; max-width:none; gap:9px; padding:0 8px; margin-bottom:1px; border-radius:6px; background:none; border-color:transparent; }
+  .search:focus-within { background:var(--panel); border-color:var(--line-strong); } .search input { width:100%; padding:4px 0; }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--c); flex:none; margin:0 4px; }
+  .sq { width:22px; height:22px; border-radius:6px; background:var(--c); color:#fff; font-weight:650; font-size:12px; display:grid; place-items:center; flex:none; }
+  .sq.xl { width:44px; height:44px; border-radius:10px; font-size:22px; }
 
-  .page { display:grid; grid-template-columns:210px minmax(0,1fr); height:100%; }
-  nav { border-right:1px solid var(--line); padding:14px 10px; display:flex; flex-direction:column; gap:2px; background:var(--panel); }
-  nav button { display:flex; align-items:center; gap:8px; width:100%; padding:7px 10px; border:0; background:none; border-radius:8px; cursor:pointer; text-align:left; }
-  nav button:hover { background:var(--sunk); } nav button.on { background:var(--accent-soft); font-weight:600; }
-  nav .c { margin-left:auto; font-size:12px; color:var(--faint); font-weight:400; font-variant-numeric:tabular-nums; }
-  nav .go { font-size:12px; color:var(--doing); font-weight:600; }
-  .hint { font-size:12px; color:var(--faint); padding:10px; }
-  .lists { padding:18px 20px 40px; display:grid; gap:24px; align-content:start; }
-  h2.sec { font-size:13px; margin:0 0 10px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; min-height:26px; }
-  h2.sec .c { color:var(--faint); font-weight:400; }
-  .strip { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px,1fr)); gap:10px; }
-  .strip .card { align-content:start; }
-  .two { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:20px; align-items:start; }
+  .in { padding:0 44px 44px; max-width:1240px; display:grid; gap:34px; align-content:start; }
+  .top { height:46px; margin-bottom:-20px; display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted); } .top b { font-weight:500; color:var(--ink); }
+  .title { display:flex; gap:16px; align-items:flex-start; flex-wrap:wrap; } .title > div:not(.spacer) { flex:1 1 300px; }
+  h1 { font:700 30px/1.2 "Segoe UI Variable Display", var(--sans); letter-spacing:-.02em; margin:0; overflow-wrap:anywhere; }
+  .title p { margin:6px 0 0; font-size:15px; color:var(--muted); max-width:64ch; }
+  h2.sec { font-size:15px; font-weight:650; margin:0 0 10px; display:flex; gap:8px 16px; align-items:baseline; flex-wrap:wrap; } h2.sec .c { font-weight:400; font-size:13px; color:var(--faint); margin-left:-8px; }
+  .projects { display:grid; grid-template-columns:repeat(auto-fill, minmax(270px,1fr)); gap:14px; }
+  .p { border:1px solid var(--line); border-radius:10px; background:var(--panel); padding:15px 16px; display:flex; flex-direction:column; gap:9px; min-height:142px; text-align:left; cursor:pointer; }
+  .p:hover { border-color:var(--line-strong); }
+  .p .n { display:flex; gap:9px; align-items:center; font-weight:650; font-size:15px; }
+  .p .d { color:var(--muted); font-size:13.5px; line-height:1.45; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+  .p .f { margin-top:auto; display:flex; gap:10px; font-size:12.5px; color:var(--muted); width:100%; } .p .f b { font-weight:600; color:var(--ink); } .p .f .w { margin-left:auto; color:var(--faint); } .p .f .w.bad { color:var(--bug); }
+  .strip { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px,1fr)); gap:12px; } .strip .card { align-content:start; }
+  .strip .card .t { font-size:13.5px; } .strip .o { font-size:12px; color:var(--muted); display:flex; align-items:center; gap:6px; } .strip .o .dot { margin:0; } .strip .m { font-size:12px; color:var(--faint); }
+  .two { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:44px; align-items:start; }
 
-  .rows { background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
-  .r { display:grid; gap:2px; padding:9px 12px; border-bottom:1px solid var(--line); color:inherit; text-decoration:none; }
-  .r:last-child { border-bottom:0; } .r:hover { background:var(--sunk); } .r.sel { background:var(--accent-soft); }
-  .r .t { font-weight:550; line-height:1.35; overflow-wrap:anywhere; }
-  .r .ex { font-size:12.5px; color:var(--muted); overflow-wrap:anywhere; }
-  .r .m { display:flex; gap:6px 8px; align-items:center; flex-wrap:wrap; font-size:12px; color:var(--muted); }
-  .more { border:0; background:none; color:var(--accent); cursor:pointer; font-size:12px; padding:9px 12px; }
+  .rows { border-top:1px solid var(--line); }
+  .r { display:flex; align-items:baseline; gap:10px; padding:9px 0; border-bottom:1px solid var(--line); color:inherit; text-decoration:none; }
+  .r .dot { transform:translateY(-1px); } a.r:hover .t { text-decoration:underline; text-underline-offset:3px; text-decoration-color:var(--line-strong); } .r.sel .t { font-weight:700; }
+  .r .b { min-width:0; } .r .t { font-weight:500; overflow-wrap:anywhere; } .r .s { color:var(--muted); font-size:13px; margin-left:8px; }
+  .r .ex { display:block; font-size:12.5px; color:var(--muted); overflow-wrap:anywhere; }
+  .r .w { margin-left:auto; color:var(--faint); font-size:13px; white-space:nowrap; flex:none; } .r .btn { margin:-4px 0; color:var(--ink); }
+  .more { border:0; background:none; color:var(--link); cursor:pointer; font-size:13px; padding:9px 0; }
+  .none { text-align:left; font-size:13px; }
+  .tabs { display:inline-flex; gap:14px; } .tabs button { border:0; background:none; padding:0 0 2px; font-size:13px; font-weight:400; color:var(--muted); cursor:pointer; } .tabs button.on { color:var(--ink); font-weight:600; box-shadow:0 2px var(--ink); }
   mark { background:var(--accent-soft); color:inherit; border-radius:3px; }
 
-  #results { position:absolute; z-index:2; inset:0 0 auto; max-height:min(76vh, 100%); overflow:auto; background:var(--panel); border-bottom:1px solid var(--line-strong); box-shadow:var(--shadow-lg); padding:14px 20px 20px; }
+  #results { position:absolute; z-index:2; inset:0 0 auto; max-height:min(76vh, 100%); overflow:auto; background:var(--panel); border-bottom:1px solid var(--line-strong); box-shadow:var(--shadow-lg); padding:18px 44px 24px; }
   #results .two { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
   .rel { margin-top:22px; padding-top:14px; border-top:1px solid var(--line); max-width:72ch; }
-  #problem { margin:12px 20px 0; white-space:pre-line; max-height:20vh; overflow:auto; }
+  #problem { margin:12px 44px 0; white-space:pre-line; max-height:20vh; overflow:auto; }
 
-  @media (max-width: 1000px) { .two, #results .two { grid-template-columns:minmax(0,1fr); } }
+  @media (max-width: 1000px) { .two, #results .two { grid-template-columns:minmax(0,1fr); gap:28px; } }
   @media (max-width: 800px) {
-    .page { display:block; overflow:auto; } .page .scroll { overflow:visible; }
-    nav { flex-direction:row; overflow-x:auto; border-right:0; border-bottom:1px solid var(--line); padding:8px; } nav button { width:auto; white-space:nowrap; }
-    .sum, nav .hint { display:none; }
+    .page { display:flex; flex-direction:column; }
+    .side { border-right:0; border-bottom:1px solid var(--line); padding:8px 12px; } .side .h, .side kbd { display:none; } .side .logo { padding-bottom:4px; }
+    #nav { display:flex; overflow-x:auto; } #nav button { width:auto; white-space:nowrap; }
+    .in { padding:0 16px 32px; } #results { padding:14px 16px 20px; } #problem { margin-inline:16px; }
   }
 </style>
 </head>
 <body>
-<header>
-  <div class="brand"><a class="logo" href="/" title="All projects">Q</a>qbs<span class="project" id="where"></span></div>
-  <label class="search"><input id="q" type="search" placeholder="Search every project's work and notes" aria-label="Search every project's work and notes" autocomplete="off"><kbd>/</kbd></label>
-  <span class="sum" id="sum"></span>
-  <div class="spacer"></div>
-  <a class="btn" id="board" hidden>Board</a>
-  <a class="btn primary" id="new" hidden>+ New item</a>
-</header>
-<main>
-  <div class="page">
-    <nav class="scroll" id="nav" aria-label="Projects"></nav>
-    <div class="scroll" id="scroll"><div class="banner" id="problem" role="alert" hidden></div><div class="lists" id="lists"></div></div>
-  </div>
-  <aside class="drawer" id="drawer" tabindex="-1" aria-label="Reader" hidden></aside>
-  <div id="results" aria-live="polite" hidden></div>
-</main>
+<div class="page">
+  <nav class="side scroll" aria-label="Projects">
+    <a class="logo" href="/">qbs</a>
+    <label class="search"><svg class="i" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><input id="q" type="search" placeholder="Search" aria-label="Search every project's work and notes" autocomplete="off"><kbd>/</kbd></label>
+    <div id="nav"></div>
+  </nav>
+  <main>
+    <div class="scroll" id="scroll" style="height:100%"><div class="banner" id="problem" role="alert" hidden></div><div class="in" id="lists"></div></div>
+    <aside class="drawer" id="drawer" tabindex="-1" aria-label="Reader" hidden></aside>
+    <div id="results" aria-live="polite" hidden></div>
+  </main>
+</div>
 <script src="markdown.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const FOLDERS = ['backlog', 'specs', 'research', 'artifacts'];
 const NOTE = { spec:'spec', research:'research', page:'page', ticket:'old ticket' };
-const PAGE = 12; // rows shown before "Show more"
+const PAGE = 6; // rows shown before "Show more"
 // The URL's query holds the view, so links, reload and Back restore it:
 // project, tab (ready, waiting or finished), notes (a kind) and open (project/path).
-let view = {}, data = { projects:[], items:[], notes:[] }, loaded = '', opened = null;
+let view = {}, data = { projects:[], items:[], notes:[], saved:null }, loaded = '', opened = null;
 const more = new Set();
 
 const finished = i => i.status === 'done' || i.status === 'dropped';
@@ -90,40 +99,73 @@ const url = change => { const q = new URLSearchParams(); for (const [k, v] of Ob
 const link = d => isPage(d.path) ? `href="/files/${esc(enc(key(d)))}" target="_blank" rel="noopener"` : `href="${esc(url({ open: key(d) }))}" data-open="${esc(key(d))}"`;
 const day = iso => { const d = new Date(iso), now = new Date(); return d.toDateString() === now.toDateString() ? 'today' : d.toLocaleDateString(undefined, { day:'numeric', month:'short', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' }); };
 
+const ago = iso => { const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `on ${day(iso)}`; };
+
+// A project's name picks its colour; the next free one goes to a name whose
+// colour is taken, until all are in use.
+const COLOURS = ['#e5484d', '#2f9e63', '#3e63dd', '#ab4aba', '#0797b9', '#d6409f', '#6e56cf', '#5a9216'];
+let colours = {};
+function pickColours() {
+  const used = new Set();
+  colours = {};
+  for (const { name } of data.projects) {
+    let at = [...name].reduce((h, c) => (h * 31 + c.codePointAt(0)) >>> 0, 7) % COLOURS.length;
+    while (used.size < COLOURS.length && used.has(at)) at = (at + 1) % COLOURS.length;
+    used.add(at); colours[name] = COLOURS[at];
+  }
+}
+const colour = name => `style="--c:${colours[name] ?? 'var(--faint)'}"`;
+const dot = name => `<span class="dot" ${colour(name)}></span>`;
+const square = (name, size = '') => `<span class="sq ${size}" ${colour(name)} aria-hidden="true">${esc([...name][0].toUpperCase())}</span>`;
+
 const pill = (cls, text) => text ? `<span class="pill ${esc(cls)}">${esc(text)}</span>` : '';
-const waits = i => i.waitsOn ? pill('wait', `waiting on ${i.waitsOn}`) : '';
+const waits = i => i.waitsOn ? pill('', `waiting on ${i.waitsOn}`) : '';
 const status = i => `<span class="status st ${esc(i.status)}">${esc(i.status || 'no status')}</span>`;
-const oddStatus = i => i.status === 'open' || i.status === 'doing' ? '' : status(i);
-const itemMeta = i => `<span class="proj">${esc(i.project)}</span><span class="num">#${esc(number(i))}</span>${oddStatus(i)}${pill(i.kind, i.kind)}${waits(i)}`;
-const noteMeta = n => `<span class="proj">${esc(n.project)}</span><span>${NOTE[n.kind]}</span>${n.area ? `<span>${esc(n.area)}</span>` : ''}<span class="num">${day(n.changed)}</span>${isPage(n.path) ? '<span>opens in a new tab</span>' : ''}`;
-const row = (d, title = esc(d.title), extra = '') => `<a class="r ${view.open === key(d) ? 'sel' : ''}" ${link(d)}><span class="t">${title}</span>${extra}<span class="m">${d.id ? itemMeta(d) : noteMeta(d)}</span></a>`;
-const card = i => `<a class="card ${view.open === key(i) ? 'sel' : ''}" ${link(i)}><span class="t">${esc(i.title)}</span>${i.text ? `<span class="ex">${esc(i.text)}</span>` : ''}<span class="m">${itemMeta(i)}</span></a>`;
+const about = d => d.id ? [i => i.waitsOn && `waiting on ${i.waitsOn}`, i => (i.needsYou || i.status === 'dropped') && (i.status || 'no status'), i => i.kind === 'bug' && 'bug'].map(f => f(d)).filter(Boolean).join(', ') : NOTE[d.kind];
+// Projects reuse the same numbers, so a number never stands without its project.
+const where = (d, name = !view.project) => [name ? d.project : '', d.id ? number(d) : day(d.changed)].filter(Boolean).join(d.id ? ' ' : ', ');
+const row = (d, title = esc(d.title), extra = '', end = `<span class="w">${esc(where(d))}</span>`) => `<a class="r ${view.open === key(d) ? 'sel' : ''}" ${link(d)}>${dot(d.project)}<span class="b"><span class="t">${title}</span>${about(d) ? `<span class="s">${esc(about(d))}</span>` : ''}${extra}</span>${end}</a>`;
+const card = i => `<a class="card ${view.open === key(i) ? 'sel' : ''}" ${link(i)}>${view.project ? '' : `<span class="o">${dot(i.project)}${esc(i.project)}</span>`}<span class="t">${esc(i.title)}</span><span class="m">${esc([number(i), i.kind].filter(Boolean).join(' · '))}</span></a>`;
 const rows = (id, list) => `<div class="rows">${(more.has(id) ? list : list.slice(0, PAGE)).map(d => row(d)).join('') || '<div class="none">Nothing here</div>'}</div>${list.length > PAGE ? `<button class="more" data-more="${esc(id)}">${more.has(id) ? 'Show fewer' : `Show ${list.length - PAGE} more`}</button>` : ''}`;
-const seg = (name, now, options) => `<span class="seg" role="group">${options.map(([v, label]) => `<button data-set="${name}" data-value="${v}" aria-pressed="${now === v}" class="${now === v ? 'on' : ''}">${label}</button>`).join('')}</span>`;
+const tabs = (name, now, options) => `<span class="tabs" role="group">${options.map(([v, label]) => `<button data-set="${name}" data-value="${v}" aria-pressed="${now === v}" class="${now === v ? 'on' : ''}">${label}</button>`).join('')}</span>`;
+
+const codeAt = p => p.onlyHere ? '<span class="w bad">Only on this computer</span>' : p.copyHost ? `<span class="w">On ${esc(p.copyHost === 'github.com' ? 'GitHub' : p.copyHost)}</span>` : '';
+
+// waiting lists what only the user can settle.
+function waiting() {
+  const say = (name, title, text) => `<div class="r">${dot(name)}<span class="b"><span class="t">${esc(title)}</span><span class="s">${esc(text)}</span></span></div>`;
+  return [
+    ...(data.saved?.problem ? [say('', 'Saving your notes needs attention', data.saved.problem)] : []),
+    ...here(data.items).filter(i => i.needsYou).map(i => row(i, esc(i.title), '', `<span class="w">${esc(where(i))}</span><span class="btn">Open</span>`)),
+    ...data.projects.filter(p => p.onlyHere && (!view.project || p.name === view.project)).map(p => say(p.name, `The code of ${p.name} is only on this computer`, 'It has no copy anywhere else')),
+  ];
+}
 
 function render() {
-  const doing = data.items.filter(i => i.status === 'doing'), next = data.items.filter(i => !finished(i) && i.status !== 'doing');
-  const at = list => here(list).length;
+  const doing = data.items.filter(i => i.status === 'doing'), todo = data.items.filter(i => !finished(i) && i.status !== 'doing');
+  const of = (list, name) => list.filter(i => i.project === name).length, needs = waiting(), project = data.projects.find(p => p.name === view.project);
   // Rebuilding a list drops the focus inside it, so put it back on the same control.
   const f = document.activeElement?.dataset ?? {}, focus = ['open', 'more'].filter(k => f[k]).map(k => `[data-${k}="${CSS.escape(f[k])}"]`)[0] ?? (f.set && `[data-set="${f.set}"][data-value="${CSS.escape(f.value)}"]`);
+  const bySize = [...data.projects].sort((a, b) => of(todo, b.name) - of(todo, a.name));
 
-  const nav = (name, label) => { const mine = l => l.filter(i => !name || i.project === name).length, g = mine(doing);
-    return `<button data-set="project" data-value="${esc(name)}" class="${(view.project ?? '') === name ? 'on' : ''}" ${(view.project ?? '') === name ? 'aria-current="true"' : ''}>${esc(label)}${g ? `<span class="go" title="in progress">◐ ${g}</span>` : ''}<span class="c" title="not started">${mine(next) || ''}</span></button>`; };
-  const size = p => next.filter(i => i.project === p.name).length;
-  $('nav').innerHTML = nav('', 'All projects') + [...data.projects].sort((a, b) => size(b) - size(a)).map(p => nav(p.name, p.name)).join('') + '<div class="hint">◐ in progress. The number on the right is work not started.</div>';
+  const nav = (name, icon, label) => { const on = (view.project ?? '') === name; return `<button data-set="project" data-value="${esc(name)}" class="${on ? 'on' : ''}" ${on ? 'aria-current="true"' : ''}>${icon}${esc(label)}${name ? `<span class="c" title="to do">${of(todo, name) || ''}</span>` : ''}</button>`; };
+  $('nav').innerHTML = nav('', '<svg class="i" viewBox="0 0 16 16"><path d="M2.5 7 8 2.5 13.5 7v6.5h-11z"/></svg>', 'Home') + '<div class="h">Projects</div>' + bySize.map(p => nav(p.name, dot(p.name), p.name)).join('');
 
-  const tabs = { ready: here(next).filter(i => !i.waitsOn), waiting: here(next).filter(i => i.waitsOn), finished: here(data.items).filter(finished) };
-  const tab = tabs[view.tab] ? view.tab : 'ready', notes = here(data.notes).filter(n => !view.notes || n.kind === view.notes);
+  const next = here(todo).filter(i => !i.needsYou), lists = { ready: next.filter(i => !i.waitsOn), waiting: next.filter(i => i.waitsOn), finished: here(data.items).filter(finished) };
+  const tab = lists[view.tab] ? view.tab : 'ready', notes = here(data.notes).filter(n => !view.notes || n.kind === view.notes), now = here(doing);
+  const board = `/p/${encodeURIComponent(view.project)}/`, progress = n => n ? `<b>${n} in progress</b>, ` : '';
   $('lists').innerHTML = `
-    <section><h2 class="sec">In progress <span class="c">${at(doing)}</span></h2>${at(doing) ? `<div class="strip">${here(doing).map(card).join('')}</div>` : '<div class="rows"><div class="none">Nothing in progress</div></div>'}</section>
+    <div class="top">${view.project ? `<span>Projects</span><span>/</span><b>${esc(view.project)}</b>` : '<b>Home</b>'}<span class="spacer"></span>${data.saved ? `<span>${data.saved.problem ? 'Saving needs attention' : `Notes saved ${ago(data.saved.at)}`}</span>` : ''}</div>
+    <div class="title">${view.project ? `${square(view.project, 'xl')}<div><h1>${esc(view.project)}</h1>${project?.about ? `<p>${esc(project.about)}</p>` : ''}</div>${project?.board ? `<a class="btn" href="${board}">Board</a><a class="btn primary" href="${board}new">New item</a>` : ''}`
+      : `<h1>${new Date().toLocaleDateString(undefined, { weekday:'long', day:'numeric', month:'long' })}</h1>`}</div>
+    ${needs.length ? `<section><h2 class="sec">Waiting for you <span class="c">${needs.length}</span></h2><div class="rows">${needs.join('')}</div></section>` : ''}
+    ${view.project ? '' : `<section><h2 class="sec">Projects</h2><div class="projects">${bySize.map(p => `<button class="p" data-set="project" data-value="${esc(p.name)}"><span class="n">${square(p.name)}${esc(p.name)}</span><span class="d">${esc(p.about)}</span><span class="f"><span>${progress(of(doing, p.name))}${of(todo, p.name)} to do</span>${codeAt(p)}</span></button>`).join('')}</div></section>`}
+    <section><h2 class="sec">In progress <span class="c">${now.length}</span></h2>${now.length ? `<div class="strip">${now.map(card).join('')}</div>` : '<div class="rows"><div class="none">Nothing in progress</div></div>'}</section>
     <div class="two">
-      <section><h2 class="sec">Up next ${seg('tab', tab, Object.entries(tabs).map(([k, l]) => [k, `${k[0].toUpperCase()}${k.slice(1)} ${l.length}`]))}</h2>${rows(`tab-${tab}`, tabs[tab])}</section>
-      <section><h2 class="sec">Latest notes ${seg('notes', view.notes ?? '', [['', 'All'], ['spec', 'Specs'], ['research', 'Research'], ['page', 'Pages']])}</h2>${rows(`notes-${view.notes ?? ''}`, notes)}</section>
+      <section><h2 class="sec">Up next ${tabs('tab', tab, Object.entries(lists).map(([k, l]) => [k, `${k[0].toUpperCase()}${k.slice(1)} ${l.length}`]))}</h2>${rows(`tab-${tab}`, lists[tab])}</section>
+      <section><h2 class="sec">Latest notes ${tabs('notes', view.notes ?? '', [['', 'All'], ['spec', 'Specs'], ['research', 'Research'], ['page', 'Pages']])}</h2>${rows(`notes-${view.notes ?? ''}`, notes)}</section>
     </div>`;
-  $('where').textContent = view.project || 'All projects';
-  $('sum').textContent = `${at(doing)} in progress · ${at(next)} not started · ${at(data.notes)} notes`;
-  const board = data.projects.find(p => p.name === view.project)?.board;
-  for (const [id, path] of [['board', ''], ['new', 'new']]) { $(id).hidden = !board; $(id).href = `/p/${encodeURIComponent(view.project)}/${path}`; }
+  document.title = view.project ? `${view.project} · qbs` : 'qbs';
   $('problem').hidden = !data.problem;
   $('problem').textContent = data.problem ? `Some files could not be read:\n${data.problem}` : '';
   renderReader();
@@ -153,16 +195,16 @@ function renderReader() {
   if (!view.open) { $('drawer').innerHTML = ''; return; }
   const d = opened;
   if (!d) { $('drawer').innerHTML = ''; return; }
-  const item = !!d.id, about = d.area && !d.error ? (item ? data.notes : data.items.filter(i => !finished(i))).filter(x => x.project === d.project && x.area === d.area) : [];
+  const item = !!d.id, related = d.area && !d.error ? (item ? data.notes : data.items.filter(i => !finished(i))).filter(x => x.project === d.project && x.area === d.area) : [];
   const top = $('drawer').dataset.key === view.open ? $('drawer').firstElementChild?.scrollTop : 0;
   $('drawer').dataset.key = view.open;
   $('drawer').innerHTML = `<div class="scroll"><div class="dhead">
-      <div class="row"><span class="proj">${esc(d.project)}</span><span class="num">${esc(item ? `#${number(d)}` : d.path)}</span><div class="spacer"></div>
+      <div class="row">${dot(d.project)}<span>${esc(d.project)}</span><span class="num">${esc(item ? number(d) : d.path)}</span><div class="spacer"></div>
         ${item ? `<a class="btn" href="/p/${encodeURIComponent(d.project)}/items/${encodeURIComponent(d.id)}/edit">Edit</a>` : ''}<button class="btn ghost" id="close">Close ✕</button></div>
       <h2>${esc(d.title)}</h2>
       <div class="props">${item ? status(d) + pill(d.kind, d.kind) + waits(d) : `<span>${NOTE[d.kind] ?? ''}</span>${d.changed ? `<span><span class="k">changed</span>${day(d.changed)}</span>` : ''}`}${d.area ? `<span><span class="k">area</span>${esc(d.area)}</span>` : ''}</div></div>
-    <div class="doc"><div class="md serif">${d.error ? `<p class="blank">${esc(d.error)}</p>` : d.text ? md(d.text, resolve) : '<p class="blank">No text yet.</p>'}</div>
-      ${about.length ? `<div class="rel"><h2 class="sec">${item ? 'Notes about' : 'Unfinished work on'} ${esc(d.area)}</h2>${rows('about', about)}</div>` : ''}</div></div>`;
+    <div class="doc"><div class="md">${d.error ? `<p class="blank">${esc(d.error)}</p>` : d.text ? md(d.text, resolve) : '<p class="blank">No text yet.</p>'}</div>
+      ${related.length ? `<div class="rel"><h2 class="sec">${item ? 'Notes about' : 'Unfinished work on'} ${esc(d.area)}</h2>${rows('about', related)}</div>` : ''}</div></div>`;
   $('drawer').querySelectorAll('.md input').forEach(box => { box.disabled = true; });
   $('drawer').firstElementChild.scrollTop = top ?? 0;
 }
@@ -187,7 +229,7 @@ async function read() {
 async function load() {
   try {
     const body = await get('/api/overview');
-    if (body !== loaded) { loaded = body; data = JSON.parse(body); }
+    if (body !== loaded) { loaded = body; data = JSON.parse(body); pickColours(); }
   } catch (e) { data.problem = navigator.onLine === false || e instanceof TypeError ? 'qbs app is not running. Start it again to refresh this page.' : e.message; loaded = ''; }
   const was = JSON.stringify(opened);
   await read();
@@ -216,7 +258,7 @@ async function search() {
   if (turn !== typed) return;
   const words = q.split(/\s+/).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), any = new RegExp(`(${words.join('|')})`, 'gi');
   const mark = text => text.split(any).map((part, i) => i % 2 ? `<mark>${esc(part)}</mark>` : esc(part)).join('');
-  const column = (title, list) => `<section><h2 class="sec">${title} <span class="c">${list.length}</span></h2><div class="rows">${list.slice(0, 20).map(d => row(d, mark(d.title), d.text ? `<span class="ex">${mark(d.text)}</span>` : '')).join('') || '<div class="none">No matches</div>'}</div>${list.length > 20 ? '<div class="hint">These are the best 20. Add a word to narrow it.</div>' : ''}</section>`;
+  const column = (title, list) => `<section><h2 class="sec">${title}<span class="c" style="margin:0">${list.length}</span></h2><div class="rows">${list.slice(0, 20).map(d => row(d, mark(d.title), d.text ? `<span class="ex">${mark(d.text)}</span>` : '', `<span class="w">${esc(where(d, true))}</span>`)).join('') || '<div class="none">No matches</div>'}</div>${list.length > 20 ? '<div class="none">These are the best 20. Add a word to narrow it.</div>' : ''}</section>`;
   $('results').innerHTML = found.error ? `<div class="banner">${esc(found.error)}</div>` : `<div class="two">${column('Work', found.items)}${column('Notes', found.notes)}</div>`;
   $('results').hidden = false;
 }

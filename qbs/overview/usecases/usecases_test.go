@@ -27,6 +27,19 @@ func (f fakeStore) Notes(p overview.Project) ([]overview.Note, error) {
 func (fakeStore) Note(overview.Project, string) (overview.Note, error) { return overview.Note{}, nil }
 func (fakeStore) Open(overview.Project, string) (fs.File, error)       { return nil, nil }
 
+func (fakeStore) Profile(p overview.Project) overview.Profile {
+	return overview.Profile{About: "about " + p.Name}
+}
+
+type fakeSaving struct{ saved *overview.Saved }
+
+func (f fakeSaving) Saved() (overview.Saved, bool) {
+	if f.saved == nil {
+		return overview.Saved{}, false
+	}
+	return *f.saved, true
+}
+
 type fakeWork map[string][]overview.Item
 
 func (f fakeWork) Items(p overview.Project) ([]overview.Item, error) { return f[p.Name], nil }
@@ -49,10 +62,10 @@ func TestShowOverviewListsAllProjectsNewestFirst(t *testing.T) {
 		"b": {{Project: "b", Path: "new", Changed: day.Add(time.Hour)}},
 	}}
 	work := fakeWork{
-		"a": {{Project: "a", ID: "1", Created: "2026-12-01", Text: "Long"}, {Project: "a", ID: "2", Created: "2026-12-03", Status: "doing", Text: "# T\n\nFirst."}},
+		"a": {{Project: "a", ID: "1", Created: "2026-12-01", Text: "Long"}, {Project: "a", ID: "2", Created: "2026-12-03", Status: "doing", Text: "Long"}},
 		"b": {{Project: "b", ID: "1", Created: "2026-12-02"}},
 	}
-	all, err := NewShowOverviewUseCase(store, work).Execute()
+	all, err := NewShowOverviewUseCase(store, work, fakeSaving{&overview.Saved{Problem: "full"}}).Execute()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,11 +73,17 @@ func TestShowOverviewListsAllProjectsNewestFirst(t *testing.T) {
 	if items != "a2 b1 a1" || notes != "b/new a/old" {
 		t.Errorf("got items %q and notes %q", items, notes)
 	}
-	if all.Items[0].Text != "First." || all.Items[2].Text != "" || all.Notes[1].Text != "" {
-		t.Errorf("only work in progress keeps an excerpt: %+v", all)
+	if all.Items[0].Text != "" || all.Notes[1].Text != "" {
+		t.Errorf("text is listed: %+v", all)
 	}
-	if len(all.Projects) != 2 {
-		t.Errorf("a project with nothing in it is listed: %v", all.Projects)
+	if len(all.Projects) != 2 || all.Projects[1].About != "about b" {
+		t.Errorf("projects = %+v, want a and b with their profiles", all.Projects)
+	}
+	if all.Saved == nil || all.Saved.Problem != "full" {
+		t.Errorf("Saved = %v", all.Saved)
+	}
+	if all, _ := NewShowOverviewUseCase(store, work, fakeSaving{}).Execute(); all.Saved != nil {
+		t.Errorf("Saved without an automatic save = %v", all.Saved)
 	}
 	if all.Problem == nil || all.Problem.Error() != "b: b/x.md: denied" {
 		t.Errorf("Problem = %v", all.Problem)

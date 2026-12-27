@@ -56,7 +56,16 @@ type Page struct {
 type projectView struct {
 	Name string `json:"name"`
 	// Board says whether the project has a backlog board.
-	Board bool `json:"board"`
+	Board bool   `json:"board"`
+	About string `json:"about"`
+	// CopyHost is where the code is kept besides this computer, or "".
+	CopyHost string `json:"copyHost"`
+	OnlyHere bool   `json:"onlyHere"`
+}
+
+type savedView struct {
+	At      time.Time `json:"at"`
+	Problem string    `json:"problem"`
 }
 
 type itemView struct {
@@ -69,7 +78,9 @@ type itemView struct {
 	Status  string `json:"status"`
 	Created string `json:"created"`
 	WaitsOn string `json:"waitsOn,omitempty"`
-	Text    string `json:"text,omitempty"`
+	// NeedsYou says that a person has to decide what happens to the item.
+	NeedsYou bool   `json:"needsYou,omitempty"`
+	Text     string `json:"text,omitempty"`
 }
 
 type noteView struct {
@@ -83,7 +94,7 @@ type noteView struct {
 }
 
 func viewItem(i overview.Item) itemView {
-	return itemView{i.Project, i.ID, "backlog/items/" + i.ID + ".md", i.Title, i.Kind, i.Area, i.Status, i.Created, i.WaitsOn, i.Text}
+	return itemView{i.Project, i.ID, "backlog/items/" + i.ID + ".md", i.Title, i.Kind, i.Area, i.Status, i.Created, i.WaitsOn, i.NeedsYou(), i.Text}
 }
 
 func viewNote(n overview.Note) noteView {
@@ -118,9 +129,10 @@ func Handler(page Page) http.Handler {
 			problem = all.Problem.Error()
 		}
 		web.Send(w, http.StatusOK, map[string]any{
-			"projects": views(all.Projects, func(p overview.Project) projectView {
-				return projectView{p.Name, p.Folders["backlog"] != ""}
+			"projects": views(all.Projects, func(p app.Listed) projectView {
+				return projectView{p.Name, p.Folders["backlog"] != "", p.About, p.CopyHost(), p.OnlyHere()}
 			}),
+			"saved":   (*savedView)(all.Saved),
 			"items":   views(all.Items, viewItem),
 			"notes":   views(all.Notes, viewNote),
 			"problem": problem,

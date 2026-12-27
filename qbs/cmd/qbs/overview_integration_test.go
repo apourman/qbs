@@ -158,3 +158,37 @@ func TestOverviewKeepsNotesPrivate(t *testing.T) {
 		t.Errorf("overview = %s", body)
 	}
 }
+
+func TestOverviewSaysWhereTheCodeIsWithoutItsAddress(t *testing.T) {
+	folder := projects(t, map[string]string{
+		"copied/README.md": "# Copied\n\nWhat it [does](x.md).\n", "copied/.specs/x/spec.md": "",
+		"here/.specs/x/spec.md": "", "plain/.specs/x/spec.md": "",
+	})
+	for _, name := range []string{"copied", "here"} {
+		runGit(t, filepath.Join(folder, name), "init", "-q")
+	}
+	runGit(t, filepath.Join(folder, "copied"), "remote", "add", "origin", "https://me:hunter2@example.com/x.git")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	note := filepath.Join(home, "vault", "Saving status.md")
+	if err := os.MkdirAll(filepath.Dir(note), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(note, []byte("# Saving status\n\n**Needs attention.** The disk is full.\n\n- Last\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	body := request(overviewcli.Handler(overviewPage(folder)), "GET", "http://localhost/api/overview", "").Body.String()
+	for _, want := range []string{
+		`{"name":"copied","board":false,"about":"What it does.","copyHost":"example.com","onlyHere":false}`,
+		`{"name":"here","board":false,"about":"","copyHost":"","onlyHere":true}`,
+		`{"name":"plain","board":false,"about":"","copyHost":"","onlyHere":false}`,
+		`"problem":"The disk is full."`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %s in\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "hunter2") {
+		t.Error("a remote's password was sent to the page")
+	}
+}
