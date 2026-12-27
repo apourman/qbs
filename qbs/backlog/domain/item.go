@@ -18,16 +18,20 @@ import (
 // fields are written first, in this order; any other frontmatter keys follow.
 var fields = []string{"title", "kind", "area", "status", "source", "created"}
 
+// derived keys describe an item without being saved as frontmatter. MarkWaiting
+// sets "waits-on"; Parse sets the others.
+var derived = []string{"id", "body", "version", "waits-on"}
+
 var (
 	frontmatter = regexp.MustCompile(`(?s)^---\n(.*?)\n---\n?(.*)$`)
+	number      = regexp.MustCompile(`\d+`)
 	nonSlug     = regexp.MustCompile(`[^a-z0-9]+`)
 )
 
 // ErrNoTitle refuses a new item without a title.
 var ErrNoTitle = errors.New("title required")
 
-// Item is one backlog entry: its frontmatter keys plus "id", "body" and
-// "version".
+// Item is one backlog entry: its frontmatter keys plus the derived ones.
 type Item map[string]string
 
 // New checks a new item and fills its defaults: status open, created today.
@@ -60,6 +64,32 @@ func Parse(id, text string) Item {
 	return item
 }
 
+// MarkWaiting sets "waits-on" on each unfinished item to the numbers in its
+// blocked-by that are not done in items, which are all of one project's.
+func MarkWaiting(items []Item) {
+	done := map[int]bool{}
+	for _, item := range items {
+		if item["status"] == "done" {
+			done[Number(item["id"])] = true
+		}
+	}
+	for _, item := range items {
+		delete(item, "waits-on")
+		if item["status"] == "done" || item["status"] == "dropped" {
+			continue
+		}
+		var waits []string
+		for _, n := range number.FindAllString(item["blocked-by"], -1) {
+			if !done[Number(n)] {
+				waits = append(waits, n)
+			}
+		}
+		if waits != nil {
+			item["waits-on"] = strings.Join(waits, ", ")
+		}
+	}
+}
+
 // Version identifies a file's content, so a save made from a stale copy can
 // be refused instead of overwriting newer edits.
 func Version(data []byte) string {
@@ -71,7 +101,7 @@ func Version(data []byte) string {
 func Serialize(item Item) []byte {
 	var extra []string
 	for k := range item {
-		if k != "id" && k != "body" && k != "version" && item[k] != "" && !slices.Contains(fields, k) {
+		if !slices.Contains(derived, k) && item[k] != "" && !slices.Contains(fields, k) {
 			extra = append(extra, k)
 		}
 	}

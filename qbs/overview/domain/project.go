@@ -1,0 +1,29 @@
+// Package domain holds what the Overview page shows across projects: their
+// notes and their backlog items.
+package domain
+
+import (
+	"fmt"
+	"io/fs"
+)
+
+// Folders names the directories a project keeps its notes and work in. On disk
+// each may also start with a dot, as in a repository.
+var Folders = []string{"backlog", "specs", "research", "artifacts"}
+
+// Project is a directory holding at least one of Folders.
+type Project struct {
+	Name string
+	// Folders maps each of Folders the project has to where it is.
+	Folders map[string]string
+}
+
+// Find returns the project called name, or an error matching fs.ErrNotExist.
+func Find(projects []Project, name string) (Project, error) {
+	for _, project := range projects {
+		if project.Name == name {
+			return project, nil
+		}
+	}
+	return Project{}, fmt.Errorf("project %q: %w", name, fs.ErrNotExist)
+}

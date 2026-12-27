@@ -5,9 +5,11 @@ workspaces. It is a package inside the repository's Go module (`go.mod` stays
 at the repository root) and needs Go and Git to build.
 
 Its features sit directly in this directory: `workspace/`, `skills/`,
-`agents/`, `backlog/`, `leftovers/` and `selfupdate/`. Each holds `domain/`, `usecases/`,
-`data/` and `presentation/`, leaving out a layer with no code. `cmd/qbs/` is
-the composition root and routes each command to its feature. The layer rules
+`agents/`, `backlog/`, `overview/` (every project on one page, for `qbs app`),
+`leftovers/` and `selfupdate/`, beside `shared/`, which holds what the two web
+pages have in common. Each holds `domain/`, `usecases/`, `data/` and
+`presentation/`, leaving out a layer with no code. `cmd/qbs/` is the composition
+root and routes each command to its feature. The layer rules
 are in [docs/adr/0001-project-structure.md](../docs/adr/0001-project-structure.md).
 
 ## Install

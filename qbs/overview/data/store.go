@@ -1,0 +1,167 @@
+// Package data reads projects and their notes from the directories of one
+// folder.
+package data
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+
+	overview "github.com/apourman/qbs/qbs/overview/domain"
+)
+
+// htmlHead is how much of an HTML file is read to find its title.
+const htmlHead = 64 << 10
+
+// skipped directories hold build output, not notes.
+var skipped = map[string]bool{"node_modules": true, "bin": true, "obj": true}
+
+// Store reads the projects directly inside Folder.
+type Store struct{ Folder string }
+
+// Projects returns each directory holding a note folder. A repository's start
+// with a dot, and only those count there, since it may keep code in a directory
+// called specs.
+func (s Store) Projects() ([]overview.Project, error) {
+	entries, err := os.ReadDir(s.Folder)
+	if err != nil {
+		return nil, err
+	}
+	var projects []overview.Project
+	for _, entry := range entries {
+		dir := filepath.Join(s.Folder, entry.Name())
+		if strings.HasPrefix(entry.Name(), ".") {
+			continue
+		}
+		prefixes := []string{"."}
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err != nil {
+			prefixes = append(prefixes, "")
+		}
+		folders := map[string]string{}
+		for _, name := range overview.Folders {
+			for _, prefix := range prefixes {
+				path := filepath.Join(dir, prefix+name)
+				// Stat follows a link, so a linked folder counts too.
+				if info, err := os.Stat(path); err == nil && info.IsDir() {
+					folders[name] = path
+					break
+				}
+			}
+		}
+		if len(folders) > 0 {
+			projects = append(projects, overview.Project{Name: entry.Name(), Folders: folders})
+		}
+	}
+	return projects, nil
+}
+
+// Notes reads every note under project's folders.
+func (s Store) Notes(project overview.Project) ([]overview.Note, error) {
+	var notes []overview.Note
+	var problems []error
+	for _, folder := range overview.Folders {
+		dir, ok := project.Folders[folder]
+		if !ok || folder == "backlog" {
+			continue
+		}
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			problems = append(problems, err)
+			continue
+		}
+		_ = fs.WalkDir(root.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
+			path := folder + "/" + name
+			switch {
+			case err != nil:
+				problems = append(problems, fmt.Errorf("%s: %w", path, err))
+			case entry.IsDir():
+				if skipped[entry.Name()] {
+					return fs.SkipDir
+				}
+			case overview.IsNote(path):
+				note, err := read(root, project.Name, folder, name)
+				if err != nil {
+					problems = append(problems, err)
+					return nil
+				}
+				notes = append(notes, note)
+			}
+			return nil
+		})
+		root.Close()
+	}
+	return notes, errors.Join(problems...)
+}
+
+// Note reads the note at path in project.
+func (s Store) Note(project overview.Project, path string) (overview.Note, error) {
+	if !overview.IsNote(path) {
+		return overview.Note{}, fmt.Errorf("note %q: %w", path, fs.ErrNotExist)
+	}
+	root, folder, name, err := open(project, path)
+	if err != nil {
+		return overview.Note{}, err
+	}
+	defer root.Close()
+	return read(root, project.Name, folder, name)
+}
+
+// Open opens the regular file at path in project.
+func (s Store) Open(project overview.Project, path string) (fs.File, error) {
+	root, _, name, err := open(project, path)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return regular(root, name)
+}
+
+// open returns the folder of project that path starts with, as a root nothing
+// can be read outside of, even through a link inside it.
+func open(project overview.Project, path string) (root *os.Root, folder, name string, err error) {
+	folder, name, _ = strings.Cut(path, "/")
+	dir, ok := project.Folders[folder]
+	if !ok || name == "" {
+		return nil, "", "", fmt.Errorf("%q: %w", path, fs.ErrNotExist)
+	}
+	root, err = os.OpenRoot(dir)
+	return root, folder, name, err
+}
+
+func read(root *os.Root, project, folder, name string) (overview.Note, error) {
+	file, err := regular(root, name)
+	if err != nil {
+		return overview.Note{}, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return overview.Note{}, err
+	}
+	var content io.Reader = file
+	if strings.HasSuffix(name, ".html") {
+		content = io.LimitReader(file, htmlHead)
+	}
+	text, err := io.ReadAll(content)
+	if err != nil {
+		return overview.Note{}, fmt.Errorf("%s/%s: %w", folder, name, err)
+	}
+	return overview.NewNote(project, folder+"/"+name, info.ModTime(), string(text)), nil
+}
+
+// regular opens name if it is an ordinary file. It checks first, because
+// opening a named pipe would wait for a writer.
+func regular(root *os.Root, name string) (*os.File, error) {
+	info, err := root.Stat(filepath.FromSlash(name))
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s: %w", name, fs.ErrNotExist)
+	}
+	return root.Open(filepath.FromSlash(name))
+}

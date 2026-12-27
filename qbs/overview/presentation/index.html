@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>All projects · qbs</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="ui.css">
+<style>
+  :focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+  .search { max-width:460px; }
+  .sum { font-size:12px; color:var(--muted); }
+  .proj { font-size:12px; font-weight:600; color:var(--accent); white-space:nowrap; }
+  .pill.wait { background:var(--accent-soft); color:var(--accent); border-color:transparent; }
+  .seg button { font-size:12px; padding:3px 10px; }
+  a.btn { color:inherit; text-decoration:none; font-size:13px; } a.btn.primary { color:var(--on-accent); }
+
+  .page { display:grid; grid-template-columns:210px minmax(0,1fr); height:100%; }
+  nav { border-right:1px solid var(--line); padding:14px 10px; display:flex; flex-direction:column; gap:2px; background:var(--panel); }
+  nav button { display:flex; align-items:center; gap:8px; width:100%; padding:7px 10px; border:0; background:none; border-radius:8px; cursor:pointer; text-align:left; }
+  nav button:hover { background:var(--sunk); } nav button.on { background:var(--accent-soft); font-weight:600; }
+  nav .c { margin-left:auto; font-size:12px; color:var(--faint); font-weight:400; font-variant-numeric:tabular-nums; }
+  nav .go { font-size:12px; color:var(--doing); font-weight:600; }
+  .hint { font-size:12px; color:var(--faint); padding:10px; }
+  .lists { padding:18px 20px 40px; display:grid; gap:24px; align-content:start; }
+  h2.sec { font-size:13px; margin:0 0 10px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; min-height:26px; }
+  h2.sec .c { color:var(--faint); font-weight:400; }
+  .strip { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px,1fr)); gap:10px; }
+  .strip .card { align-content:start; }
+  .two { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:20px; align-items:start; }
+
+  .rows { background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  .r { display:grid; gap:2px; padding:9px 12px; border-bottom:1px solid var(--line); color:inherit; text-decoration:none; }
+  .r:last-child { border-bottom:0; } .r:hover { background:var(--sunk); } .r.sel { background:var(--accent-soft); }
+  .r .t { font-weight:550; line-height:1.35; overflow-wrap:anywhere; }
+  .r .ex { font-size:12.5px; color:var(--muted); overflow-wrap:anywhere; }
+  .r .m { display:flex; gap:6px 8px; align-items:center; flex-wrap:wrap; font-size:12px; color:var(--muted); }
+  .more { border:0; background:none; color:var(--accent); cursor:pointer; font-size:12px; padding:9px 12px; }
+  mark { background:var(--accent-soft); color:inherit; border-radius:3px; }
+
+  #results { position:absolute; z-index:2; inset:0 0 auto; max-height:min(76vh, 100%); overflow:auto; background:var(--panel); border-bottom:1px solid var(--line-strong); box-shadow:var(--shadow-lg); padding:14px 20px 20px; }
+  #results .two { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+  .rel { margin-top:22px; padding-top:14px; border-top:1px solid var(--line); max-width:72ch; }
+  #problem { margin:12px 20px 0; white-space:pre-line; max-height:20vh; overflow:auto; }
+
+  @media (max-width: 1000px) { .two, #results .two { grid-template-columns:minmax(0,1fr); } }
+  @media (max-width: 800px) {
+    .page { display:block; overflow:auto; } .page .scroll { overflow:visible; }
+    nav { flex-direction:row; overflow-x:auto; border-right:0; border-bottom:1px solid var(--line); padding:8px; } nav button { width:auto; white-space:nowrap; }
+    .sum, nav .hint { display:none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><a class="logo" href="/" title="All projects">Q</a>qbs<span class="project" id="where"></span></div>
+  <label class="search"><input id="q" type="search" placeholder="Search every project's work and notes" aria-label="Search every project's work and notes" autocomplete="off"><kbd>/</kbd></label>
+  <span class="sum" id="sum"></span>
+  <div class="spacer"></div>
+  <a class="btn" id="board" hidden>Board</a>
+  <a class="btn primary" id="new" hidden>+ New item</a>
+</header>
+<main>
+  <div class="page">
+    <nav class="scroll" id="nav" aria-label="Projects"></nav>
+    <div class="scroll" id="scroll"><div class="banner" id="problem" role="alert" hidden></div><div class="lists" id="lists"></div></div>
+  </div>
+  <aside class="drawer" id="drawer" tabindex="-1" aria-label="Reader" hidden></aside>
+  <div id="results" aria-live="polite" hidden></div>
+</main>
+<script src="markdown.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const FOLDERS = ['backlog', 'specs', 'research', 'artifacts'];
+const NOTE = { spec:'spec', research:'research', page:'page', ticket:'old ticket' };
+const PAGE = 12; // rows shown before "Show more"
+// The URL's query holds the view, so links, reload and Back restore it:
+// project, tab (ready, waiting or finished), notes (a kind) and open (project/path).
+let view = {}, data = { projects:[], items:[], notes:[] }, loaded = '', opened = null;
+const more = new Set();
+
+const finished = i => i.status === 'done' || i.status === 'dropped';
+const key = d => `${d.project}/${d.path}`;
+const enc = path => path.split('/').map(encodeURIComponent).join('/');
+const number = i => i.id.split('-')[0];
+const here = list => list.filter(d => !view.project || d.project === view.project);
+const isPage = path => path.endsWith('.html');
+const url = change => { const q = new URLSearchParams(); for (const [k, v] of Object.entries({ ...view, ...change })) if (v) q.set(k, v); return String(q) ? `/?${q}` : '/'; };
+// An HTML note opens as its own page; everything else opens in the reader.
+const link = d => isPage(d.path) ? `href="/files/${esc(enc(key(d)))}" target="_blank" rel="noopener"` : `href="${esc(url({ open: key(d) }))}" data-open="${esc(key(d))}"`;
+const day = iso => { const d = new Date(iso), now = new Date(); return d.toDateString() === now.toDateString() ? 'today' : d.toLocaleDateString(undefined, { day:'numeric', month:'short', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' }); };
+
+const pill = (cls, text) => text ? `<span class="pill ${esc(cls)}">${esc(text)}</span>` : '';
+const waits = i => i.waitsOn ? pill('wait', `waiting on ${i.waitsOn}`) : '';
+const status = i => `<span class="status st ${esc(i.status)}">${esc(i.status || 'no status')}</span>`;
+const oddStatus = i => i.status === 'open' || i.status === 'doing' ? '' : status(i);
+const itemMeta = i => `<span class="proj">${esc(i.project)}</span><span class="num">#${esc(number(i))}</span>${oddStatus(i)}${pill(i.kind, i.kind)}${waits(i)}`;
+const noteMeta = n => `<span class="proj">${esc(n.project)}</span><span>${NOTE[n.kind]}</span>${n.area ? `<span>${esc(n.area)}</span>` : ''}<span class="num">${day(n.changed)}</span>${isPage(n.path) ? '<span>opens in a new tab</span>' : ''}`;
+const row = (d, title = esc(d.title), extra = '') => `<a class="r ${view.open === key(d) ? 'sel' : ''}" ${link(d)}><span class="t">${title}</span>${extra}<span class="m">${d.id ? itemMeta(d) : noteMeta(d)}</span></a>`;
+const card = i => `<a class="card ${view.open === key(i) ? 'sel' : ''}" ${link(i)}><span class="t">${esc(i.title)}</span>${i.text ? `<span class="ex">${esc(i.text)}</span>` : ''}<span class="m">${itemMeta(i)}</span></a>`;
+const rows = (id, list) => `<div class="rows">${(more.has(id) ? list : list.slice(0, PAGE)).map(d => row(d)).join('') || '<div class="none">Nothing here</div>'}</div>${list.length > PAGE ? `<button class="more" data-more="${esc(id)}">${more.has(id) ? 'Show fewer' : `Show ${list.length - PAGE} more`}</button>` : ''}`;
+const seg = (name, now, options) => `<span class="seg" role="group">${options.map(([v, label]) => `<button data-set="${name}" data-value="${v}" aria-pressed="${now === v}" class="${now === v ? 'on' : ''}">${label}</button>`).join('')}</span>`;
+
+function render() {
+  const doing = data.items.filter(i => i.status === 'doing'), next = data.items.filter(i => !finished(i) && i.status !== 'doing');
+  const at = list => here(list).length;
+  // Rebuilding a list drops the focus inside it, so put it back on the same control.
+  const f = document.activeElement?.dataset ?? {}, focus = ['open', 'more'].filter(k => f[k]).map(k => `[data-${k}="${CSS.escape(f[k])}"]`)[0] ?? (f.set && `[data-set="${f.set}"][data-value="${CSS.escape(f.value)}"]`);
+
+  const nav = (name, label) => { const mine = l => l.filter(i => !name || i.project === name).length, g = mine(doing);
+    return `<button data-set="project" data-value="${esc(name)}" class="${(view.project ?? '') === name ? 'on' : ''}" ${(view.project ?? '') === name ? 'aria-current="true"' : ''}>${esc(label)}${g ? `<span class="go" title="in progress">◐ ${g}</span>` : ''}<span class="c" title="not started">${mine(next) || ''}</span></button>`; };
+  const size = p => next.filter(i => i.project === p.name).length;
+  $('nav').innerHTML = nav('', 'All projects') + [...data.projects].sort((a, b) => size(b) - size(a)).map(p => nav(p.name, p.name)).join('') + '<div class="hint">◐ in progress. The number on the right is work not started.</div>';
+
+  const tabs = { ready: here(next).filter(i => !i.waitsOn), waiting: here(next).filter(i => i.waitsOn), finished: here(data.items).filter(finished) };
+  const tab = tabs[view.tab] ? view.tab : 'ready', notes = here(data.notes).filter(n => !view.notes || n.kind === view.notes);
+  $('lists').innerHTML = `
+    <section><h2 class="sec">In progress <span class="c">${at(doing)}</span></h2>${at(doing) ? `<div class="strip">${here(doing).map(card).join('')}</div>` : '<div class="rows"><div class="none">Nothing in progress</div></div>'}</section>
+    <div class="two">
+      <section><h2 class="sec">Up next ${seg('tab', tab, Object.entries(tabs).map(([k, l]) => [k, `${k[0].toUpperCase()}${k.slice(1)} ${l.length}`]))}</h2>${rows(`tab-${tab}`, tabs[tab])}</section>
+      <section><h2 class="sec">Latest notes ${seg('notes', view.notes ?? '', [['', 'All'], ['spec', 'Specs'], ['research', 'Research'], ['page', 'Pages']])}</h2>${rows(`notes-${view.notes ?? ''}`, notes)}</section>
+    </div>`;
+  $('where').textContent = view.project || 'All projects';
+  $('sum').textContent = `${at(doing)} in progress · ${at(next)} not started · ${at(data.notes)} notes`;
+  const board = data.projects.find(p => p.name === view.project)?.board;
+  for (const [id, path] of [['board', ''], ['new', 'new']]) { $(id).hidden = !board; $(id).href = `/p/${encodeURIComponent(view.project)}/${path}`; }
+  $('problem').hidden = !data.problem;
+  $('problem').textContent = data.problem ? `Some files could not be read:\n${data.problem}` : '';
+  renderReader();
+  if (focus) document.querySelector(focus)?.focus({ preventScroll: true });
+}
+
+// resolve maps a link or picture in the open document to where it leads: a note
+// or item to the reader, any other file in the note folders to the file, and
+// anything local outside them to #outside.
+function resolve(href) {
+  if (/^([a-z][a-z+.-]*:|#|\/\/)/i.test(href)) return href;
+  const [target] = href.split(/[?#]/), rooted = target.replace(/^\.?\//, '');
+  let path = [];
+  if (FOLDERS.some(f => rooted.startsWith(`.${f}/`))) path = rooted.split('/');
+  else for (const part of [...opened.path.split('/').slice(0, -1), ...target.split('/')]) {
+    if (part === '..') path.pop(); else if (part && part !== '.') path.push(part);
+  }
+  path[0] = path[0]?.replace(/^\./, '');
+  if (!FOLDERS.includes(path[0])) return '#outside';
+  try { path = path.map(decodeURIComponent); } catch { return '#outside'; }
+  const to = `${opened.project}/${path.join('/')}`;
+  return to.endsWith('.md') ? url({ open: to }) : `/files/${enc(to)}`;
+}
+
+function renderReader() {
+  $('drawer').hidden = !view.open;
+  if (!view.open) { $('drawer').innerHTML = ''; return; }
+  const d = opened;
+  if (!d) { $('drawer').innerHTML = ''; return; }
+  const item = !!d.id, about = d.area && !d.error ? (item ? data.notes : data.items.filter(i => !finished(i))).filter(x => x.project === d.project && x.area === d.area) : [];
+  const top = $('drawer').dataset.key === view.open ? $('drawer').firstElementChild?.scrollTop : 0;
+  $('drawer').dataset.key = view.open;
+  $('drawer').innerHTML = `<div class="scroll"><div class="dhead">
+      <div class="row"><span class="proj">${esc(d.project)}</span><span class="num">${esc(item ? `#${number(d)}` : d.path)}</span><div class="spacer"></div>
+        ${item ? `<a class="btn" href="/p/${encodeURIComponent(d.project)}/items/${encodeURIComponent(d.id)}/edit">Edit</a>` : ''}<button class="btn ghost" id="close">Close ✕</button></div>
+      <h2>${esc(d.title)}</h2>
+      <div class="props">${item ? status(d) + pill(d.kind, d.kind) + waits(d) : `<span>${NOTE[d.kind] ?? ''}</span>${d.changed ? `<span><span class="k">changed</span>${day(d.changed)}</span>` : ''}`}${d.area ? `<span><span class="k">area</span>${esc(d.area)}</span>` : ''}</div></div>
+    <div class="doc"><div class="md serif">${d.error ? `<p class="blank">${esc(d.error)}</p>` : d.text ? md(d.text, resolve) : '<p class="blank">No text yet.</p>'}</div>
+      ${about.length ? `<div class="rel"><h2 class="sec">${item ? 'Notes about' : 'Unfinished work on'} ${esc(d.area)}</h2>${rows('about', about)}</div>` : ''}</div></div>`;
+  $('drawer').querySelectorAll('.md input').forEach(box => { box.disabled = true; });
+  $('drawer').firstElementChild.scrollTop = top ?? 0;
+}
+
+async function get(path) {
+  const res = await fetch(path), body = await res.text();
+  if (!res.ok) throw new Error(JSON.parse(body).error);
+  return body;
+}
+
+// read fetches what view.open names, unless the user has moved on meanwhile.
+async function read() {
+  const at = view.open;
+  if (!at) { opened = null; return; }
+  const [project, ...rest] = at.split('/'), path = rest.join('/'), id = path.match(/^backlog\/items\/([^/]+)\.md$/)?.[1];
+  let doc;
+  try { doc = JSON.parse(await get(id ? `/api/items/${enc(`${project}/${id}`)}` : `/api/notes/${enc(at)}`)); }
+  catch (e) { doc = { project, path, title: path.split('/').pop(), error: e.message === 'not found' ? 'This note is not there any more.' : e.message }; }
+  if (view.open === at) opened = doc;
+}
+
+async function load() {
+  try {
+    const body = await get('/api/overview');
+    if (body !== loaded) { loaded = body; data = JSON.parse(body); }
+  } catch (e) { data.problem = navigator.onLine === false || e instanceof TypeError ? 'qbs app is not running. Start it again to refresh this page.' : e.message; loaded = ''; }
+  const was = JSON.stringify(opened);
+  await read();
+  if (loaded !== load.shown || was !== JSON.stringify(opened)) { load.shown = loaded; render(); }
+}
+
+const fromUrl = () => { view = Object.fromEntries(new URLSearchParams(location.search)); };
+// go changes the view and adds it to the browser's history.
+async function go(change) {
+  const from = view.open;
+  history.pushState(null, '', url(change)); fromUrl();
+  if (view.open !== from) { more.delete('about'); await read(); }
+  render();
+  if (view.open && view.open !== from) $('drawer').focus();
+  else if (from && !view.open) document.querySelector(`[data-open="${CSS.escape(from)}"]`)?.focus({ preventScroll: true });
+}
+
+let typed = 0;
+async function search() {
+  const q = $('q').value.trim(), turn = ++typed;
+  if (!q) { $('results').hidden = true; return; }
+  await new Promise(r => setTimeout(r, 120));
+  if (turn !== typed) return;
+  let found;
+  try { found = JSON.parse(await get(`/api/search?q=${encodeURIComponent(q)}`)); } catch (e) { found = { items: [], notes: [], error: e.message }; }
+  if (turn !== typed) return;
+  const words = q.split(/\s+/).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), any = new RegExp(`(${words.join('|')})`, 'gi');
+  const mark = text => text.split(any).map((part, i) => i % 2 ? `<mark>${esc(part)}</mark>` : esc(part)).join('');
+  const column = (title, list) => `<section><h2 class="sec">${title} <span class="c">${list.length}</span></h2><div class="rows">${list.slice(0, 20).map(d => row(d, mark(d.title), d.text ? `<span class="ex">${mark(d.text)}</span>` : '')).join('') || '<div class="none">No matches</div>'}</div>${list.length > 20 ? '<div class="hint">These are the best 20. Add a word to narrow it.</div>' : ''}</section>`;
+  $('results').innerHTML = found.error ? `<div class="banner">${esc(found.error)}</div>` : `<div class="two">${column('Work', found.items)}${column('Notes', found.notes)}</div>`;
+  $('results').hidden = false;
+}
+const endSearch = () => { typed++; $('q').value = ''; $('results').hidden = true; };
+
+// Modified clicks fall through to the link, so anything can open in a new tab.
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[href]'), b = e.target.closest('button');
+  if (a && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+    const to = new URL(a.href, location.href);
+    if (a.getAttribute('href') === '#outside') { e.preventDefault(); a.replaceWith(...a.childNodes, ' (outside your notes)'); return; }
+    if (to.origin === location.origin && to.pathname === '/' && to.searchParams.has('open')) { e.preventDefault(); endSearch(); go({ open: to.searchParams.get('open') }); return; }
+  }
+  if (b?.id === 'close') go({ open: '' });
+  else if (b?.dataset.more) { more.has(b.dataset.more) ? more.delete(b.dataset.more) : more.add(b.dataset.more); render(); }
+  else if (b?.dataset.set) { go(b.dataset.set === 'project' ? { project: b.dataset.value, open: '' } : { [b.dataset.set]: b.dataset.value }); if (b.dataset.set === 'project') $('scroll').scrollTop = 0; }
+  else if (!e.target.closest('#results, .search')) $('results').hidden = true;
+});
+$('q').oninput = search;
+$('q').onfocus = search;
+document.onkeydown = e => {
+  const typing = e.target === $('q');
+  if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); $('q').focus(); }
+  else if (e.key === 'Escape' && (typing || !$('results').hidden)) { endSearch(); $('q').blur(); }
+  else if (e.key === 'Escape' && view.open) go({ open: '' });
+  else if (e.key === 'Enter' && typing) document.querySelector('#results .r')?.click();
+};
+window.onpopstate = async () => { fromUrl(); await read(); render(); };
+// Agents change these files all day, so catch up whenever the user comes back.
+window.onfocus = load;
+
+fromUrl();
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,90 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+
+	backlogfiles "github.com/apourman/qbs/qbs/backlog/data"
+	backlogcli "github.com/apourman/qbs/qbs/backlog/presentation"
+	backlog "github.com/apourman/qbs/qbs/backlog/usecases"
+	overviewfiles "github.com/apourman/qbs/qbs/overview/data"
+	overviewdomain "github.com/apourman/qbs/qbs/overview/domain"
+	overviewcli "github.com/apourman/qbs/qbs/overview/presentation"
+	overview "github.com/apourman/qbs/qbs/overview/usecases"
+)
+
+// overviewPage wires the Overview page to the projects in folder.
+func overviewPage(folder string) overviewcli.Page {
+	store := overviewfiles.Store{Folder: folder}
+	return overviewcli.Page{
+		ShowOverview:     overview.NewShowOverviewUseCase(store, work{}),
+		SearchEverything: overview.NewSearchEverythingUseCase(store, work{}),
+		ReadItem:         overview.NewReadItemUseCase(store, work{}),
+		ReadNote:         overview.NewReadNoteUseCase(store),
+		OpenFile:         overview.NewOpenFileUseCase(store),
+		Board: func(name, base string) (http.Handler, error) {
+			projects, err := store.Projects()
+			if err != nil {
+				return nil, err
+			}
+			project, err := overviewdomain.Find(projects, name)
+			if err != nil {
+				return nil, err
+			}
+			if project.Folders["backlog"] == "" {
+				return nil, fmt.Errorf("backlog of %s: %w", name, fs.ErrNotExist)
+			}
+			dir := itemsDir(project)
+			return backlogcli.Handler(name, base, backlog.Service{Store: backlogfiles.Store{Dir: dir}},
+				os.DirFS(filepath.Join(dir, "assets")), os.DirFS(project.Folders["specs"])), nil
+		},
+	}
+}
+
+func itemsDir(project overviewdomain.Project) string {
+	return filepath.Join(project.Folders["backlog"], "items")
+}
+
+// work reads the Overview page's items through the backlog feature.
+type work struct{}
+
+func (work) Items(project overviewdomain.Project) ([]overviewdomain.Item, error) {
+	if project.Folders["backlog"] == "" {
+		return nil, nil
+	}
+	list, err := backlog.Service{Store: backlogfiles.Store{Dir: itemsDir(project)}}.List()
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	items := make([]overviewdomain.Item, len(list))
+	for i, item := range list {
+		items[i] = overviewdomain.Item{
+			Project: project.Name, ID: item["id"], Title: unquoted(item["title"]), Kind: item["kind"], Area: item["area"],
+			Status: item["status"], Created: item["created"], WaitsOn: item["waits-on"], Text: item["body"],
+		}
+	}
+	return items, err
+}
+
+// unquoted drops the quotes YAML needs around a title holding a colon. The
+// backlog keeps them, so saving an item leaves its file as it was.
+func unquoted(title string) string {
+	if plain, err := strconv.Unquote(title); err == nil {
+		return plain
+	}
+	return title
+}
+
+// browse opens pages in the browser when a person is at the terminal. An agent
+// or script running qbs app gets only the address.
+func browse() func(string) {
+	if info, err := os.Stdout.Stat(); err != nil || info.Mode()&os.ModeCharDevice == 0 {
+		return nil
+	}
+	return overviewfiles.Browse
+}

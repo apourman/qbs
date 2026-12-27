@@ -1,0 +1,191 @@
+package presentation
+
+import (
+	_ "embed"
+	"errors"
+	"io"
+	"io/fs"
+	"net/http"
+	"path"
+	"strings"
+	"time"
+
+	overview "github.com/apourman/qbs/qbs/overview/domain"
+	app "github.com/apourman/qbs/qbs/overview/usecases"
+	web "github.com/apourman/qbs/qbs/shared/presentation"
+)
+
+//go:embed index.html
+var index []byte
+
+// The use cases the page calls.
+type (
+	// ShowOverview lists all work and notes.
+	ShowOverview interface{ Execute() (app.Overview, error) }
+	// SearchEverything searches all work and notes.
+	SearchEverything interface {
+		Execute(query string) (app.Found, error)
+	}
+	// ReadItem returns one item with its text.
+	ReadItem interface {
+		Execute(app.ReadItemInput) (overview.Item, error)
+	}
+	// ReadNote returns one note with its text.
+	ReadNote interface {
+		Execute(app.ReadNoteInput) (overview.Note, error)
+	}
+	// OpenFile opens one file as it is.
+	OpenFile interface {
+		Execute(app.OpenFileInput) (fs.File, error)
+	}
+)
+
+// Page is what the Overview page is wired to.
+type Page struct {
+	ShowOverview     ShowOverview
+	SearchEverything SearchEverything
+	ReadItem         ReadItem
+	ReadNote         ReadNote
+	OpenFile         OpenFile
+	// Board serves the backlog board of project under base, a path ending in a
+	// slash that is already stripped from its requests. It is where items are
+	// added and edited.
+	Board func(project, base string) (http.Handler, error)
+}
+
+type projectView struct {
+	Name string `json:"name"`
+	// Board says whether the project has a backlog board.
+	Board bool `json:"board"`
+}
+
+type itemView struct {
+	Project string `json:"project"`
+	ID      string `json:"id"`
+	Path    string `json:"path"`
+	Title   string `json:"title"`
+	Kind    string `json:"kind"`
+	Area    string `json:"area"`
+	Status  string `json:"status"`
+	Created string `json:"created"`
+	WaitsOn string `json:"waitsOn,omitempty"`
+	Text    string `json:"text,omitempty"`
+}
+
+type noteView struct {
+	Project string        `json:"project"`
+	Path    string        `json:"path"`
+	Title   string        `json:"title"`
+	Kind    overview.Kind `json:"kind"`
+	Area    string        `json:"area"`
+	Changed time.Time     `json:"changed"`
+	Text    string        `json:"text,omitempty"`
+}
+
+func viewItem(i overview.Item) itemView {
+	return itemView{i.Project, i.ID, "backlog/items/" + i.ID + ".md", i.Title, i.Kind, i.Area, i.Status, i.Created, i.WaitsOn, i.Text}
+}
+
+func viewNote(n overview.Note) noteView {
+	return noteView{n.Project, n.Path, n.Title, n.Kind, n.Area, n.Changed, n.Text}
+}
+
+func views[T, V any](list []T, view func(T) V) []V {
+	out := make([]V, len(list))
+	for i, one := range list {
+		out[i] = view(one)
+	}
+	return out
+}
+
+// Handler serves the page, its JSON API and, under /p/<project>/, each
+// project's board. The page itself changes nothing.
+func Handler(page Page) http.Handler {
+	mux := http.NewServeMux()
+	web.Assets(mux)
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("content-type", "text/html; charset=utf-8")
+		_, _ = w.Write(index)
+	})
+	mux.HandleFunc("GET /api/overview", func(w http.ResponseWriter, r *http.Request) {
+		all, err := page.ShowOverview.Execute()
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		problem := ""
+		if all.Problem != nil {
+			problem = all.Problem.Error()
+		}
+		web.Send(w, http.StatusOK, map[string]any{
+			"projects": views(all.Projects, func(p overview.Project) projectView {
+				return projectView{p.Name, p.Folders["backlog"] != ""}
+			}),
+			"items":   views(all.Items, viewItem),
+			"notes":   views(all.Notes, viewNote),
+			"problem": problem,
+		})
+	})
+	mux.HandleFunc("GET /api/search", func(w http.ResponseWriter, r *http.Request) {
+		found, err := page.SearchEverything.Execute(r.URL.Query().Get("q"))
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		web.Send(w, http.StatusOK, map[string]any{"items": views(found.Items, viewItem), "notes": views(found.Notes, viewNote)})
+	})
+	mux.HandleFunc("GET /api/items/{project}/{id}", func(w http.ResponseWriter, r *http.Request) {
+		item, err := page.ReadItem.Execute(app.ReadItemInput{Project: r.PathValue("project"), ID: r.PathValue("id")})
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		web.Send(w, http.StatusOK, viewItem(item))
+	})
+	mux.HandleFunc("GET /api/notes/{project}/{path...}", func(w http.ResponseWriter, r *http.Request) {
+		note, err := page.ReadNote.Execute(app.ReadNoteInput{Project: r.PathValue("project"), Path: r.PathValue("path")})
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		web.Send(w, http.StatusOK, viewNote(note))
+	})
+	mux.HandleFunc("GET /files/{project}/{path...}", func(w http.ResponseWriter, r *http.Request) {
+		file, err := page.OpenFile.Execute(app.OpenFileInput{Project: r.PathValue("project"), Path: r.PathValue("path")})
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		defer file.Close()
+		content, ok := file.(io.ReadSeeker)
+		info, err := file.Stat()
+		if err != nil || !ok {
+			fail(w, errors.Join(err, errors.New("this file cannot be shown")))
+			return
+		}
+		// An artifact page runs its own scripts. The sandbox gives it an origin
+		// of its own, so they cannot read notes or change items here.
+		w.Header().Set("Content-Security-Policy", "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		http.ServeContent(w, r, path.Base(info.Name()), info.ModTime(), content)
+	})
+	mux.HandleFunc("/p/{project}/", func(w http.ResponseWriter, r *http.Request) {
+		// The path as the browser wrote it, since the board compares it with its own.
+		name, _, _ := strings.Cut(strings.TrimPrefix(r.URL.EscapedPath(), "/p/"), "/")
+		board, err := page.Board(r.PathValue("project"), "/p/"+name+"/")
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		http.StripPrefix("/p/"+r.PathValue("project"), board).ServeHTTP(w, r)
+	})
+	return web.LocalOnly(mux)
+}
+
+func fail(w http.ResponseWriter, err error) {
+	if errors.Is(err, fs.ErrNotExist) {
+		web.Fail(w, http.StatusNotFound, "not found")
+		return
+	}
+	web.Fail(w, http.StatusInternalServerError, err.Error())
+}
