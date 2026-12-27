@@ -127,17 +127,25 @@ const ago = iso => { const m = Math.round((Date.now() - new Date(iso)) / 60000);
 
 // Background and letter colours that stay apart for red-green colour blindness.
 // A project's name picks its own; the next free one goes to a name whose colour
-// is taken, until all are in use. The letter and the name always go with it.
+// is taken, until all are in use. This browser remembers each, so a new project
+// changes no other's. The letter and the name always go with it.
 const COLOURS = [['#1f2937', '#fff'], ['#1d6fd8', '#fff'], ['#7b8794', '#fff'], ['#0b3d91', '#fff'], ['#63b3ed', '#0f1720'], ['#b8c2cc', '#0f1720'], ['#ffd166', '#0f1720'], ['#d18a00', '#0f1720']];
 let colours = {};
 function pickColours() {
-  const used = new Set();
+  let kept = {};
+  try { kept = JSON.parse(localStorage.getItem('qbs.colours')) ?? {}; } catch {}
+  const names = data.projects.map(p => p.name), used = new Set(names.map(name => kept[name]).filter(at => at in COLOURS));
   colours = {};
-  for (const { name } of data.projects) {
-    let at = [...name].reduce((h, c) => (h * 31 + c.codePointAt(0)) >>> 0, 7) % COLOURS.length;
-    while (used.size < COLOURS.length && used.has(at)) at = (at + 1) % COLOURS.length;
-    used.add(at); colours[name] = COLOURS[at];
+  for (const name of names) {
+    let at = kept[name];
+    if (!(at in COLOURS)) {
+      at = [...name].reduce((h, c) => (h * 31 + c.codePointAt(0)) >>> 0, 7) % COLOURS.length;
+      while (used.size < COLOURS.length && used.has(at)) at = (at + 1) % COLOURS.length;
+      used.add(at); kept[name] = at;
+    }
+    colours[name] = COLOURS[at];
   }
+  try { localStorage.setItem('qbs.colours', JSON.stringify(kept)); } catch {}
 }
 const square = (name, size = 'sm') => { const [c, on] = colours[name] ?? ['var(--faint)', '#fff']; return `<span class="sq ${size}" style="--c:${c};--on:${on}" aria-hidden="true">${esc([...name || '!'][0].toUpperCase())}</span>`; };
 

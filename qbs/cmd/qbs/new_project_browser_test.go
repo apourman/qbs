@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/apourman/qbs/qbs/tests/browser"
@@ -51,6 +52,8 @@ func TestNewProjectScreenFromFormToFirstItem(t *testing.T) {
 		$('[name=about]').dispatchEvent(key);
 		check('a slash can be typed', !key.defaultPrevented);
 
+		const colours = () => $$('#nav .sq').map(s => s.style.cssText + s.nextSibling.textContent).filter(s => !s.includes('recipe-box')).join('|'), before = colours();
+		check('there are projects to compare', before.split('|').length === 8);
 		$('#nav button').click();
 		await until('Home', () => $('.projects'));
 		$('#new').click();
@@ -60,6 +63,7 @@ func TestNewProjectScreenFromFormToFirstItem(t *testing.T) {
 		$('#create').click();
 		check('the form waits', $('#create').disabled && $('[name=name]').disabled);
 		await until('the project', () => $('.made'));
+		check('the other projects keep their colours', colours() === before);
 		check('it is ready', $('h1').textContent === 'recipe-box is ready');
 		check('it lists what was made', ['Home for its notes', 'Code folder', 'Forgejo', 'GitHub copy', '3 items'].every(x => $('.made').textContent.includes(x)));
 		check('titles read as they were typed', $$('.col .t').map(t => t.textContent).join('|') === 'Set up the code structure and checks|Add a recipe: paste a link|List <b>"all"</b> recipes');
@@ -80,8 +84,16 @@ func TestNewProjectScreenFromFormToFirstItem(t *testing.T) {
 		$('#new').click();
 		check('the next form is empty', !$('[name=name]').value && $$('[name=first]').length === 1);`, func() http.Handler {
 		c = newComputer(t)
-		if err := os.MkdirAll(c.path("repos", "Socorro"), 0o755); err != nil {
-			t.Fatal(err)
+		// Enough others to want the new one's colour, whatever its name gives.
+		for _, dir := range []string{"Socorro", "a/.specs", "b/.specs", "c/.specs", "d/.specs", "e/.specs", "s/.specs", "t/.specs", "z/.specs"} {
+			if err := os.MkdirAll(c.path("repos", dir), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if strings.HasSuffix(dir, ".specs") {
+				if err := os.WriteFile(c.path("repos", dir, "spec.md"), nil, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
 		}
 		return c.page
 	})
