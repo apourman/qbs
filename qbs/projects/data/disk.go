@@ -56,16 +56,25 @@ func (d Disk) Find(slug string) (projects.Found, error) {
 			}
 		}
 	}
-	home := filepath.Join(d.Vault, slug)
-	err = filepath.WalkDir(home, func(path string, entry fs.DirEntry, err error) error {
-		if err == nil && !entry.IsDir() && path != filepath.Join(home, card) {
-			found.Notes = true
-			return fs.SkipAll
-		}
-		return err
-	})
+	homes, err := os.ReadDir(d.Vault)
 	if errors.Is(err, fs.ErrNotExist) {
-		err = nil
+		return found, nil
+	}
+	for _, entry := range homes {
+		if !strings.EqualFold(entry.Name(), slug) {
+			continue
+		}
+		home := filepath.Join(d.Vault, entry.Name())
+		// The slash follows a home that is a link.
+		if err := filepath.WalkDir(home+string(filepath.Separator), func(path string, entry fs.DirEntry, err error) error {
+			if err == nil && !entry.IsDir() && filepath.Clean(path) != filepath.Join(home, card) {
+				found.Notes = true
+				return fs.SkipAll
+			}
+			return err
+		}); err != nil {
+			return found, err
+		}
 	}
 	return found, err
 }
@@ -99,7 +108,8 @@ func (d Disk) MakeCode(slug, name, about string) (string, error) {
 	folder, vault := d.Places()
 	dir, building := filepath.Join(folder, slug), filepath.Join(folder, ".qbs-new-"+slug)
 	if _, err := os.Lstat(dir); err == nil {
-		return dir, nil
+		// One that the new-project skill started has no links yet.
+		return dir, link(dir, vault, slug)
 	}
 	if err := os.RemoveAll(building); err != nil {
 		return "", err
@@ -116,12 +126,39 @@ func (d Disk) MakeCode(slug, name, about string) (string, error) {
 			return "", err
 		}
 	}
-	if vault != "" {
-		for _, name := range noteFolders {
-			if err := os.Symlink(filepath.Join(vault, slug, name), filepath.Join(building, "."+name)); err != nil {
-				return "", err
-			}
-		}
+	if err := link(building, vault, slug); err != nil {
+		return "", err
 	}
 	return dir, os.Rename(building, dir)
+}
+
+// link points dir's dot folders at the note folders in the vault, when there is
+// one. A folder that holds anything, and a link already there, stay as they are.
+func link(dir, vault, slug string) error {
+	if vault == "" {
+		return nil
+	}
+	for _, name := range noteFolders {
+		at := filepath.Join(dir, "."+name)
+		info, err := os.Lstat(at)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+		case err != nil:
+			return err
+		case !info.IsDir():
+			continue
+		default:
+			// qbs init leaves .backlog/items behind; Remove takes only what is empty.
+			if items, err := os.Lstat(filepath.Join(at, "items")); err == nil && items.IsDir() {
+				_ = os.Remove(filepath.Join(at, "items"))
+			}
+			if os.Remove(at) != nil {
+				continue
+			}
+		}
+		if err := os.Symlink(filepath.Join(vault, slug, name), at); err != nil {
+			return err
+		}
+	}
+	return nil
 }

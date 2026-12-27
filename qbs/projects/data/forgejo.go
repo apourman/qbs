@@ -176,6 +176,13 @@ type mirror struct {
 	Address string `json:"remote_address"`
 	Key     string `json:"public_key"`
 	Problem string `json:"last_error"`
+	Name    string `json:"remote_name"`
+}
+
+// github reports whether m is a copy on GitHub at path, signing in with a key.
+func (m mirror) github(path string) bool {
+	// Forgejo may write the same address another way, such as ssh://git@host/x.
+	return m.Key != "" && strings.Contains(m.Address, "github.com") && strings.HasSuffix(strings.ReplaceAll(m.Address, ":", "/"), "/"+path)
 }
 
 // domain keeps the first line of the problem that says anything. Git repeats it
@@ -197,10 +204,9 @@ func (f Forgejo) Copy(of projects.Repository, address string) (projects.Copy, er
 	if err := f.call("GET", "/repos/"+of.Name+"/push_mirrors", nil, &mirrors); err != nil {
 		return projects.Copy{}, err
 	}
-	// Forgejo may write the same address another way, such as ssh://git@host/x.
 	_, path, _ := strings.Cut(address, ":")
 	for _, m := range mirrors {
-		if m.Key != "" && strings.Contains(m.Address, "github.com") && strings.HasSuffix(strings.ReplaceAll(m.Address, ":", "/"), "/"+path) {
+		if m.github(path) {
 			return m.domain(), nil
 		}
 	}
@@ -213,6 +219,23 @@ func (f Forgejo) Copy(of projects.Repository, address string) (projects.Copy, er
 		err = errors.New("Forgejo made no key for the GitHub copy.")
 	}
 	return made.domain(), err
+}
+
+// Uncopy removes of's push mirrors to a GitHub repository of the same name.
+func (f Forgejo) Uncopy(of projects.Repository) error {
+	var mirrors []mirror
+	if err := f.call("GET", "/repos/"+of.Name+"/push_mirrors", nil, &mirrors); err != nil {
+		return err
+	}
+	_, slug, _ := strings.Cut(of.Name, "/")
+	for _, m := range mirrors {
+		if m.github(slug + ".git") {
+			if err := f.call("DELETE", "/repos/"+of.Name+"/push_mirrors/"+url.PathEscape(m.Name), nil, nil); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // Update has Forgejo push to the copies now. It answers when that is done, or with

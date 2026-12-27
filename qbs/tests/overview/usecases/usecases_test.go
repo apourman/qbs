@@ -1,7 +1,8 @@
-package usecases
+package usecases_test
 
 import (
 	"errors"
+	uc "github.com/apourman/qbs/qbs/overview/usecases"
 	"io/fs"
 	"strings"
 	"testing"
@@ -44,7 +45,7 @@ type fakeWork map[string][]overview.Item
 
 func (f fakeWork) Items(p overview.Project) ([]overview.Item, error) { return f[p.Name], nil }
 
-func names(found Found) (items, notes string) {
+func names(found uc.Found) (items, notes string) {
 	var i, n []string
 	for _, item := range found.Items {
 		i = append(i, item.Project+item.ID)
@@ -65,11 +66,11 @@ func TestShowOverviewListsAllProjectsNewestFirst(t *testing.T) {
 		"a": {{Project: "a", ID: "1", Created: "2026-12-01", Text: "Long"}, {Project: "a", ID: "2", Created: "2026-12-03", Status: "doing", Text: "Long"}},
 		"b": {{Project: "b", ID: "1", Created: "2026-12-02"}},
 	}
-	all, err := NewShowOverviewUseCase(store, work, fakeSaving{&overview.Saved{Problem: "full"}}).Execute()
+	all, err := uc.NewShowOverviewUseCase(store, work, fakeSaving{&overview.Saved{Problem: "full"}}).Execute()
 	if err != nil {
 		t.Fatal(err)
 	}
-	items, notes := names(Found{Items: all.Items, Notes: all.Notes})
+	items, notes := names(uc.Found{Items: all.Items, Notes: all.Notes})
 	if items != "a2 b1 a1" || notes != "b/new a/old" {
 		t.Errorf("got items %q and notes %q", items, notes)
 	}
@@ -82,7 +83,7 @@ func TestShowOverviewListsAllProjectsNewestFirst(t *testing.T) {
 	if all.Saved == nil || all.Saved.Problem != "full" {
 		t.Errorf("Saved = %v", all.Saved)
 	}
-	if all, _ := NewShowOverviewUseCase(store, work, fakeSaving{}).Execute(); all.Saved != nil {
+	if all, _ := uc.NewShowOverviewUseCase(store, work, fakeSaving{}).Execute(); all.Saved != nil {
 		t.Errorf("Saved without an automatic save = %v", all.Saved)
 	}
 	if all.Problem == nil || all.Problem.Error() != "b: b/x.md: denied" {
@@ -99,7 +100,7 @@ func TestSearchPutsUnfinishedWorkThenTitlesFirst(t *testing.T) {
 		"a": {{Project: "a", ID: "1", Title: "horse", Status: "done"}, {Project: "a", ID: "2", Text: "horse", Status: "open"}},
 		"b": {{Project: "b", ID: "3", Title: "horse", Status: "open"}, {Project: "b", ID: "4", Title: "cow"}},
 	}
-	found, err := NewSearchEverythingUseCase(store, work).Execute("horse")
+	found, err := uc.NewSearchEverythingUseCase(store, work).Execute("horse")
 	if err != nil {
 		t.Fatal(err)
 	}

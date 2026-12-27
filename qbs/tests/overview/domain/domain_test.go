@@ -1,6 +1,7 @@
-package domain
+package domain_test
 
 import (
+	overview "github.com/apourman/qbs/qbs/overview/domain"
 	"slices"
 	"strings"
 	"testing"
@@ -11,17 +12,17 @@ func TestNewNote(t *testing.T) {
 	for _, c := range []struct {
 		path, content     string
 		title, area, text string
-		kind              Kind
+		kind              overview.Kind
 	}{
-		{"specs/auth/spec.md", "# Sign `in`\n\nBody", "Sign in", "auth", "Body", Spec},
-		{"specs/auth/spec.md", "## Problem\n\nBody", "auth spec", "auth", "## Problem\n\nBody", Spec},
-		{"specs/auth/tickets/01-x.md", "", "01-x.md", "auth", "", Ticket},
-		{"research/a.md", "---\ntitle: \"From fields\"\n---\n\n# Heading\nBody", "From fields", "", "Body", Research},
-		{"artifacts/ui/mock.html", "<html><title>Mock &amp;\n up</title>", "Mock & up", "ui", "", Page},
-		{"artifacts/ui/mock.html", "<html>", "mock.html", "ui", "", Page},
-		{"memory/a-slug.md", "---\nname: a-slug\ndescription: \"What it says\"\n---\n\nBody", "What it says", "", "Body", Remembered},
+		{"specs/auth/spec.md", "# Sign `in`\n\nBody", "Sign in", "auth", "Body", overview.Spec},
+		{"specs/auth/spec.md", "## Problem\n\nBody", "auth spec", "auth", "## Problem\n\nBody", overview.Spec},
+		{"specs/auth/tickets/01-x.md", "", "01-x.md", "auth", "", overview.Ticket},
+		{"research/a.md", "---\ntitle: \"From fields\"\n---\n\n# Heading\nBody", "From fields", "", "Body", overview.Research},
+		{"artifacts/ui/mock.html", "<html><title>Mock &amp;\n up</title>", "Mock & up", "ui", "", overview.Page},
+		{"artifacts/ui/mock.html", "<html>", "mock.html", "ui", "", overview.Page},
+		{"memory/a-slug.md", "---\nname: a-slug\ndescription: \"What it says\"\n---\n\nBody", "What it says", "", "Body", overview.Remembered},
 	} {
-		n := NewNote("p", c.path, time.Time{}, c.content)
+		n := overview.NewNote("p", c.path, time.Time{}, c.content)
 		if n.Title != c.title || n.Area != c.area || n.Text != c.text || n.Kind != c.kind {
 			t.Errorf("%s = %q %q %q %q, want %q %q %q %q", c.path, n.Title, n.Area, n.Text, n.Kind, c.title, c.area, c.text, c.kind)
 		}
@@ -33,7 +34,7 @@ func TestIsNote(t *testing.T) {
 		"specs/a/spec.md": true, "artifacts/a/b.html": true, "artifacts/index.md": false,
 		"research/a/page.html": false, "backlog/items/001-a.md": false, "memory/a.md": true, "memory/MEMORY.md": false, "specs/a/pic.png": false,
 	} {
-		if IsNote(path) != want {
+		if overview.IsNote(path) != want {
 			t.Errorf("IsNote(%q) = %v", path, !want)
 		}
 	}
@@ -52,7 +53,7 @@ func TestMatch(t *testing.T) {
 		{"  ", "The horse", "", "", "", false, false},
 		{"horse", "x", "", long, "…" + strings.Repeat("é", 38) + " the Horse jumps " + strings.Repeat("é", 37) + "…", false, true},
 	} {
-		snippet, inTitle, ok := Match(c.query, c.title, c.about, c.text)
+		snippet, inTitle, ok := overview.Match(c.query, c.title, c.about, c.text)
 		if snippet != c.snippet || inTitle != c.inTitle || ok != c.ok {
 			t.Errorf("Match(%q, %q) = %q %v %v, want %q %v %v", c.query, c.title, snippet, inTitle, ok, c.snippet, c.inTitle, c.ok)
 		}
@@ -66,7 +67,7 @@ func TestExcerptIsTheFirstPlainParagraph(t *testing.T) {
 		"- only\n- a list": "",
 		"<div align=\"center\">\n\n# QBS\n\n### Calm\n\nPrepares\na repository.\n\n<p>": "Prepares a repository.",
 	} {
-		if got := Excerpt(text); got != want {
+		if got := overview.Excerpt(text); got != want {
 			t.Errorf("Excerpt(%q) = %q, want %q", text, got, want)
 		}
 	}
@@ -85,44 +86,52 @@ func TestCopyHostIsNeverThisComputer(t *testing.T) {
 		"../x.git":                                "",
 		`C:\x.git`:                                "",
 	} {
-		p := Profile{Git: true, Remotes: []string{"ssh://git@localhost/me/x.git", remote}}
+		p := overview.Profile{Git: true, Remotes: []string{"ssh://git@localhost/me/x.git", remote}}
 		if p.CopyHost() != want || p.OnlyHere() != (want == "") {
 			t.Errorf("%s: CopyHost = %q, OnlyHere = %v; want %q", remote, p.CopyHost(), p.OnlyHere(), want)
 		}
 	}
-	if (Profile{}).OnlyHere() {
+	if (overview.Profile{}).OnlyHere() {
 		t.Error("a project that is no repository has no code to lose")
 	}
 }
 
 func TestExcerptOfALongParagraphEndsAtASentence(t *testing.T) {
-	if got := Excerpt("One. Two. " + strings.Repeat("long ", 50)); got != "One. Two." {
+	if got := overview.Excerpt("One. Two. " + strings.Repeat("long ", 50)); got != "One. Two." {
 		t.Errorf("Excerpt = %q", got)
 	}
 }
 
 func TestPlacesLeadToEachRepositoryWithoutItsPassword(t *testing.T) {
-	p := Profile{Forge: "http://localhost:3000/", Remotes: []string{
+	p := overview.Profile{Forge: "http://localhost:3000/", Remotes: []string{
 		"ssh://git@localhost:2222/me/x.git", "https://me:secret@github.com/me/x.git", "git@github.com:me/x.git",
 		"https://me:secret@example.com/git/x.git", "git@example.com:me/x.git", "/srv/x.git",
 	}}
-	want := []Place{
-		{"Forgejo", "me/x", "http://localhost:3000/me/x"}, {"GitHub", "me/x", "https://github.com/me/x"},
-		{"example.com", "git/x", "https://example.com/git/x"}, {"example.com", "me/x", ""}, {"This computer", "srv/x", ""},
+	want := []overview.Place{
+		{Host: "Forgejo", Name: "me/x", URL: "http://localhost:3000/me/x"}, {Host: "GitHub", Name: "me/x", URL: "https://github.com/me/x"},
+		{Host: "example.com", Name: "git/x", URL: "https://example.com/git/x"}, {Host: "example.com", Name: "me/x", URL: ""}, {Host: "This computer", Name: "srv/x", URL: ""},
 	}
 	if got := p.Places(); !slices.Equal(got, want) {
 		t.Errorf("Places = %+v\nwant     %+v", got, want)
 	}
 	p.Forge = "javascript:alert(1)"
-	if got := p.Places()[0]; got != (Place{"This computer", "me/x", ""}) {
+	if got := p.Places()[0]; got != (overview.Place{Host: "This computer", Name: "me/x", URL: ""}) {
 		t.Errorf("a Forge that is no web address gave %+v", got)
 	}
 }
 
 func TestNeedsYou(t *testing.T) {
 	for status, want := range map[string]bool{"open": false, "doing": false, "done": false, "dropped": false, "triage": true, "": true} {
-		if (Item{Status: status}).NeedsYou() != want {
+		if (overview.Item{Status: status}).NeedsYou() != want {
 			t.Errorf("status %q: NeedsYou = %v", status, !want)
 		}
+	}
+}
+
+func TestAForgejoElsewhereIsCalledForgejo(t *testing.T) {
+	p := overview.Profile{Forge: "https://git.example.org/", Remotes: []string{"git@git.example.org:me/x.git"}}
+	want := []overview.Place{{Host: "Forgejo", Name: "me/x", URL: "https://git.example.org/me/x"}}
+	if got := p.Places(); !slices.Equal(got, want) {
+		t.Errorf("Places = %+v, want %+v", got, want)
 	}
 }

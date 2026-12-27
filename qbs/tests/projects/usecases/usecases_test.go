@@ -39,6 +39,7 @@ func (h *host) Copy(projects.Repository, string) (projects.Copy, error) {
 	return projects.Copy{Key: "key", Problem: h.problem}, nil
 }
 func (h *host) Update(projects.Repository) error { return nil }
+func (h *host) Uncopy(projects.Repository) error { return nil }
 func (h *host) Allow(_ projects.Repository, key string) error {
 	h.allowed = key
 	return nil

@@ -41,6 +41,13 @@ func (u HostCodeUseCase) Execute(in HostCodeInput) (projects.Repository, error) 
 			return repository, err
 		}
 	}
+	// An earlier try may have connected a copy the user has since switched off.
+	// It goes before the code does.
+	if !in.Project.GitHub && !repository.Empty {
+		if err := u.forgejo.Uncopy(repository); err != nil {
+			return repository, err
+		}
+	}
 	if err := u.forgejo.Push(in.Dir, repository); err != nil {
 		return repository, err
 	}

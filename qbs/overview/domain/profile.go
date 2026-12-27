@@ -19,7 +19,7 @@ type Profile struct {
 	Remotes []string
 	// Git says whether Remotes are known: the project is a Git repository.
 	Git bool
-	// Forge is the web address of the Forgejo on this computer, or "".
+	// Forge is the web address of the user's Forgejo, or "".
 	Forge string
 }
 
@@ -36,15 +36,21 @@ type Place struct {
 // Places returns where Remotes lead, without any user or password in them.
 func (p Profile) Places() []Place {
 	var places []Place
+	forge, err := url.Parse(p.Forge)
+	if err != nil || forge.Scheme != "http" && forge.Scheme != "https" {
+		forge = nil
+	}
 	for _, remote := range p.Remotes {
 		web, host, path := splitRemote(remote)
 		place := Place{Host: host, Name: strings.TrimSuffix(strings.Trim(path, "/"), ".git")}
 		switch {
 		case local(host):
 			place.Host = "This computer"
-			if forge, err := url.Parse(p.Forge); err == nil && host != "" && (forge.Scheme == "http" || forge.Scheme == "https") {
+			if forge != nil && host != "" {
 				place.Host, place.URL = "Forgejo", forge.JoinPath(place.Name).String()
 			}
+		case forge != nil && strings.EqualFold(host, forge.Hostname()):
+			place.Host, place.URL = "Forgejo", forge.JoinPath(place.Name).String()
 		case strings.EqualFold(host, "github.com"):
 			place.Host, web = "GitHub", "https"
 			fallthrough

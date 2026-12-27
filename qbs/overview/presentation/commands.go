@@ -20,14 +20,17 @@ type Workspace interface {
 	Backlog(dir string) (root, items string, err error)
 }
 
+// OpenPage is the use case that opens the page in the browser.
+type OpenPage interface{ Execute(url string) }
+
 // Commands runs qbs app.
 type Commands struct {
 	// Workspace finds the primary checkout of the project a directory is in.
 	Workspace Workspace
 	// Open wires the page to the projects in folder.
 	Open func(folder string) Page
-	// Browse opens url in the browser, or is nil to only print it.
-	Browse func(url string)
+	// OpenPage opens the page in the browser, or is nil to only print its address.
+	OpenPage OpenPage
 }
 
 // Run runs qbs app args. Without a folder it shows the projects beside the one
@@ -64,8 +67,8 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 	if _, err := fmt.Fprintf(stdout, "All projects in %s: %s\nPress Ctrl+C to stop.\n", folder, url); err != nil {
 		return err
 	}
-	if c.Browse != nil {
-		c.Browse(url)
+	if c.OpenPage != nil {
+		c.OpenPage.Execute(url)
 	}
 	return http.Serve(listener, Handler(c.Open(folder)))
 }

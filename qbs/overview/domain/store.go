@@ -23,3 +23,6 @@ type Store interface {
 type Work interface {
 	Items(project Project) ([]Item, error)
 }
+
+// Browser shows the user a web page.
+type Browser interface{ Open(url string) }

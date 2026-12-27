@@ -21,6 +21,9 @@ const (
 	// with a file called public in it when it is not private.
 	ghStandIn = `#!/bin/sh
 at=$FAKE_GITHUB
+if [ -f "$at/fail" ]; then
+  case "$*" in *"$(cat "$at/fail")"*) echo "gh: no (HTTP 403)" >&2; exit 1 ;; esac
+fi
 case "$1 $2" in
 "api user") echo octo ;;
 "repo view")
@@ -144,7 +147,7 @@ func (c *computer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		// The real one writes git@github.com:a/b.git like this.
 		address = "ssh://" + strings.Replace(strings.TrimPrefix(address, "git@"), ":", "/", 1)
-		return fmt.Sprintf(`{"remote_address":%q,"public_key":"ssh-ed25519 KEY","last_error":%q}`, address, problem)
+		return fmt.Sprintf(`{"remote_name":"copy","remote_address":%q,"public_key":"ssh-ed25519 KEY","last_error":%q}`, address, problem)
 	}
 	name, rest, _ := strings.Cut(name, "/")
 	switch r.Method + " " + rest {
@@ -157,6 +160,9 @@ func (c *computer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		fmt.Fprint(w, "[]")
+	case "DELETE push_mirrors/copy":
+		delete(c.mirrors, name)
+		w.WriteHeader(http.StatusNoContent)
 	case "POST push_mirrors":
 		if !body.Use_ssh {
 			http.Error(w, `{"message":"needs a password"}`, http.StatusBadRequest)
@@ -344,12 +350,15 @@ func TestNewProjectRefusesANameInUse(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, note := range []string{"only-notes/specs/x/spec.md", "loose/idea.md"} {
+	if err := os.MkdirAll(c.path("vault", "Capitals"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, note := range []string{"only-notes/specs/x/spec.md", "loose/idea.md", "Capitals/idea.md"} {
 		if err := os.WriteFile(c.path("vault", note), nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, name := range []string{"socorro", "Other", "Only notes", "Loose", "", " ?! ", "レシピ"} {
+	for _, name := range []string{"socorro", "Other", "Only notes", "Loose", "capitals", "", " ?! ", "レシピ"} {
 		body, _ := json.Marshal(map[string]any{"name": name, "about": "A thing.", "forgejo": true})
 		if steps, last := c.create(string(body)); len(steps) > 0 || last["refusal"] == "" {
 			t.Errorf("%q: %v %v", name, steps, last)
@@ -391,6 +400,55 @@ func TestNewProjectCanBeTriedAgain(t *testing.T) {
 				t.Errorf("GitHub has %d keys, want 1", keys)
 			}
 		})
+	}
+}
+
+func TestNewProjectCanBeTriedAgainAfterGitHubFails(t *testing.T) {
+	for _, at := range []string{"repo create", "key="} {
+		t.Run(at, func(t *testing.T) {
+			c := newComputer(t)
+			fail := c.path("github", "fail")
+			if err := os.WriteFile(fail, []byte(at), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if steps, last := c.create(recipeBox); steps[len(steps)-1] != "github failed" {
+				t.Fatalf("got %v, then %v", steps, last)
+			}
+			if err := os.Remove(fail); err != nil {
+				t.Fatal(err)
+			}
+			if steps, last := c.create(recipeBox); strings.Join(steps, ", ") != allDone {
+				t.Errorf("got %v, then %v", steps, last)
+			}
+		})
+	}
+}
+
+func TestNewProjectDropsACopySwitchedOffAfterAFailure(t *testing.T) {
+	c := newComputer(t)
+	c.refused = 1000
+	if steps, last := c.create(recipeBox); steps[len(steps)-1] != "github failed" || c.mirrors["recipe-box"] == "" {
+		t.Fatalf("got %v, then %v", steps, last)
+	}
+	body := strings.Replace(recipeBox, `"github":true`, `"github":false`, 1)
+	if steps, last := c.create(body); steps[len(steps)-1] != "work done" || c.mirrors["recipe-box"] != "" {
+		t.Errorf("got %v, then %v; still copied to %q", steps, last, c.mirrors["recipe-box"])
+	}
+}
+
+func TestNewProjectLinksAFolderThatWasOnlyStarted(t *testing.T) {
+	c := newComputer(t)
+	dir := c.path("repos", "recipe-box")
+	runGit(t, c.home, "init", "-q", "-b", "main", dir)
+	runGit(t, dir, "commit", "-q", "--allow-empty", "-m", "chore: start the project")
+	if err := os.MkdirAll(filepath.Join(dir, ".backlog", "items"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if steps, last := c.create(recipeBox); strings.Join(steps, ", ") != allDone {
+		t.Fatalf("got %v, then %v", steps, last)
+	}
+	if items, _ := os.ReadDir(c.path("vault", "recipe-box", "backlog", "items")); len(items) != 3 {
+		t.Errorf("%d items in the vault, want 3", len(items))
 	}
 }
 

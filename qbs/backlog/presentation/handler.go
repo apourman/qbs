@@ -45,6 +45,9 @@ func Handler(project, base, home string, items app.Service, assets, specs fs.FS)
 		files.ServeHTTP(w, r)
 	})
 	mux.HandleFunc("GET /specs/{area}/spec.md", func(w http.ResponseWriter, r *http.Request) {
+		// Where no system says what .md is, it would be guessed, maybe as HTML.
+		web.Sandbox(w)
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		http.ServeFileFS(w, r, specs, r.PathValue("area")+"/spec.md")
 	})
 	mux.HandleFunc("GET /api/specs", func(w http.ResponseWriter, r *http.Request) {

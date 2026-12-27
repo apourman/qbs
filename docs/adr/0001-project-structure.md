@@ -40,6 +40,9 @@ whose `go.mod` is at the root.
   out of it: it installs the skills, the agents and the shared instructions in
   turn, from `skills/presentation`, but no install needs another one's result,
   and stopping between two leaves each feature valid.
+- **`CreateProjectUseCase` takes a `Report` callback** and calls it as each
+  step starts and ends, because the page ticks the steps off while they run. A
+  failed step reaches the caller only that way.
 - **Tests still sit beside the code.** The standard keeps them in one test
   directory, `qbs/tests/`, at the path of the code they test. 11 of the 27
   sit in the package they test, so they can use its unexported names and

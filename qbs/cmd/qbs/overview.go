@@ -104,11 +104,11 @@ func unquoted(title string) string {
 	return title
 }
 
-// browse opens pages in the browser when a person is at the terminal. An agent
+// openPage opens pages in the browser when a person is at the terminal. An agent
 // or script running qbs app gets only the address.
-func browse() func(string) {
+func openPage() overviewcli.OpenPage {
 	if info, err := os.Stdout.Stat(); err != nil || info.Mode()&os.ModeCharDevice == 0 {
 		return nil
 	}
-	return overviewfiles.Browse
+	return overview.NewOpenPageUseCase(overviewfiles.Browser{})
 }

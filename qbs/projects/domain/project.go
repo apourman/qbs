@@ -98,10 +98,14 @@ type Work struct {
 	Title string
 	Kind  string
 	Text  string
+	// Source says who asked for it.
+	Source string
+	// Waits says that it cannot start before the first is done.
+	Waits bool
 }
 
 // FirstWork returns what to do in p: first setting up its code, which every
-// other task waits for, and then its tasks.
+// other task waits for, and then its tasks. No two have the same title.
 func (p NewProject) FirstWork() []Work {
 	with := p.BuiltWith
 	if with == "" {
@@ -120,9 +124,13 @@ func (p NewProject) FirstWork() []Work {
 	for i, step := range steps {
 		text += fmt.Sprintf("%d. %s\n", i+1, step)
 	}
-	work := []Work{{Title: "Set up the code structure and checks", Kind: "chore", Text: text + "\nDone when the structure check and the tests pass."}}
+	work := []Work{{Title: "Set up the code structure and checks", Kind: "chore", Source: "qbs, when the project was made", Text: text + "\nDone when the structure check and the tests pass."}}
+	seen := map[string]bool{work[0].Title: true}
 	for _, task := range p.First {
-		work = append(work, Work{Title: task, Kind: "feature"})
+		if !seen[task] {
+			seen[task] = true
+			work = append(work, Work{Title: task, Kind: "feature", Source: "user, when the project was made", Waits: true})
+		}
 	}
 	return work
 }

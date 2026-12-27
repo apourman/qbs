@@ -90,6 +90,15 @@ func MarkWaiting(items []Item) {
 	}
 }
 
+// QuotedTitle puts title in the quotes YAML needs around one that would
+// otherwise mean something else, as the backlog's own items have them.
+func QuotedTitle(title string) string {
+	if strings.ContainsAny(title, `:#"\`) || title != "" && strings.ContainsAny(title[:1], "'[]{}&*!|>%@`-?,") {
+		return strconv.Quote(title)
+	}
+	return title
+}
+
 // Version identifies a file's content, so a save made from a stale copy can
 // be refused instead of overwriting newer edits.
 func Version(data []byte) string {

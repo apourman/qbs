@@ -146,6 +146,9 @@ func TestListsAndServesAreaSpecs(t *testing.T) {
 	if rec.Code != http.StatusOK || rec.Body.String() != "# Chat" {
 		t.Errorf("GET spec = %d %q", rec.Code, rec.Body.String())
 	}
+	if got := rec.Header().Get("Content-Type"); got != "text/plain; charset=utf-8" {
+		t.Errorf("a spec is served as %q, want plain text", got)
+	}
 }
 
 func TestEmptyOptionalFieldsAreNotWritten(t *testing.T) {

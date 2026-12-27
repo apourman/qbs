@@ -4,7 +4,6 @@ package usecases
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
 	backlog "github.com/apourman/qbs/qbs/backlog/domain"
@@ -145,7 +144,8 @@ func (u CreateProjectUseCase) Execute(in CreateProjectInput) CreatedProject {
 	return CreatedProject{Name: p.Slug()}
 }
 
-// addWork adds each of list that the backlog lacks. All wait for the first.
+// addWork adds each of list that the backlog lacks, and has those that wait
+// name the first.
 func (u CreateProjectUseCase) addWork(dir string, list []projects.Work) (string, error) {
 	_, items, err := u.workspace.Backlog(dir)
 	if err != nil {
@@ -162,12 +162,11 @@ func (u CreateProjectUseCase) addWork(dir string, list []projects.Work) (string,
 	}
 	first := ""
 	for i, work := range list {
-		title := quoted(work.Title)
+		title := backlog.QuotedTitle(work.Title)
 		if ids[title] == "" {
-			item := backlog.Item{"title": title, "kind": work.Kind, "source": "qbs, when the project was made", "body": work.Text}
-			if i > 0 {
+			item := backlog.Item{"title": title, "kind": work.Kind, "source": work.Source, "body": work.Text}
+			if work.Waits {
 				item["blocked-by"] = first
-				item["source"] = "user, when the project was made"
 			}
 			made, err := store.Create(item)
 			if err != nil {
@@ -180,13 +179,4 @@ func (u CreateProjectUseCase) addWork(dir string, list []projects.Work) (string,
 		}
 	}
 	return fmt.Sprintf("%d items", len(list)), nil
-}
-
-// quoted puts title in the quotes YAML needs around one that would otherwise
-// mean something else, as the backlog's own items have them.
-func quoted(title string) string {
-	if strings.ContainsAny(title, `:#"\`) || strings.ContainsAny(title[:1], "'[]{}&*!|>%@`-?,") {
-		return strconv.Quote(title)
-	}
-	return title
 }
