@@ -27,14 +27,24 @@ var reshape = map[string]string{
 
 // breaks lists the conventions the Go file at path, relative to qbs/, breaks.
 func breaks(path string, file *ast.File) []string {
+	return append(dotImports(file), shapeBreaks(path, file)...)
+}
+
+// dotImports is the rule no file is excused from, those in reshape included.
+func dotImports(file *ast.File) []string {
 	var errs []string
 	for _, spec := range file.Imports {
 		if spec.Name != nil && spec.Name.Name == "." {
 			errs = append(errs, "dot-imports "+spec.Path.Value+"; call it through its package name")
 		}
 	}
+	return errs
+}
+
+// shapeBreaks is the use case rule, the one the files in reshape break.
+func shapeBreaks(path string, file *ast.File) []string {
 	if !strings.Contains(path, "/usecases/") || strings.HasSuffix(path, "_test.go") {
-		return errs
+		return nil
 	}
 	name := "" // clean_leftovers.go holds CleanLeftoversUseCase
 	for _, word := range strings.Split(strings.TrimSuffix(filepath.Base(path), ".go"), "_") {
@@ -42,7 +52,15 @@ func breaks(path string, file *ast.File) []string {
 	}
 	name += "UseCase"
 	var receivers, methods, funcs []string
+	isStruct := false
 	for _, decl := range file.Decls {
+		if gen, ok := decl.(*ast.GenDecl); ok {
+			for _, spec := range gen.Specs {
+				if t, ok := spec.(*ast.TypeSpec); ok && t.Name.Name == name {
+					_, isStruct = t.Type.(*ast.StructType)
+				}
+			}
+		}
 		fn, ok := decl.(*ast.FuncDecl)
 		if !ok {
 			continue
@@ -57,17 +75,17 @@ func breaks(path string, file *ast.File) []string {
 		if star, ok := receiver.(*ast.StarExpr); ok {
 			receiver = star.X
 		}
-		if id, ok := receiver.(*ast.Ident); ok && !slices.Contains(receivers, id.Name) {
+		if id, ok := receiver.(*ast.Ident); ok {
 			receivers = append(receivers, id.Name)
 		}
 		if fn.Name.IsExported() {
 			methods = append(methods, fn.Name.Name)
 		}
 	}
-	if !slices.Equal(receivers, []string{name}) || !slices.Equal(methods, []string{"Execute"}) || !slices.Equal(funcs, []string{"New" + name}) {
-		errs = append(errs, "is not one struct "+name+" whose one exported method is Execute, made by New"+name)
+	if !isStruct || !slices.Equal(slices.Compact(receivers), []string{name}) || !slices.Equal(methods, []string{"Execute"}) || !slices.Equal(funcs, []string{"New" + name}) {
+		return []string{"is not one struct " + name + " whose one exported method is Execute, made by New" + name}
 	}
-	return errs
+	return nil
 }
 
 func TestConventions(t *testing.T) {
@@ -85,10 +103,10 @@ func TestConventions(t *testing.T) {
 		errs := breaks(path, file)
 		if item := reshape[path]; item != "" {
 			seen[path] = true
-			if len(errs) == 0 {
+			if len(shapeBreaks(path, file)) == 0 {
 				t.Errorf("%s follows the conventions now: remove it from reshape and the ADR (%s)", path, item)
 			}
-			return nil
+			errs = dotImports(file)
 		}
 		for _, e := range errs {
 			t.Errorf("%s %s", path, e)
@@ -120,7 +138,7 @@ func (u *PlaceOrderUseCase) check() error { return nil }
 	}{
 		{"one use case", useCase, good, true},
 		{"named for another file", "orders/usecases/get_order.go", good, false},
-		{"no UseCase suffix", useCase, strings.ReplaceAll(good, "PlaceOrderUseCase", "PlaceOrder"), false},
+		{"not a struct", useCase, strings.ReplaceAll(good, "PlaceOrderUseCase struct{}", "PlaceOrderUseCase int"), false},
 		{"method not called Execute", useCase, strings.ReplaceAll(good, "Execute", "Run"), false},
 		{"second exported method", useCase, good + "func (u *PlaceOrderUseCase) Cancel() {}\n", false},
 		{"second struct with methods", useCase, good + "type Other struct{}\nfunc (o Other) help() {}\n", false},

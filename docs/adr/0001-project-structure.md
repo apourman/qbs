@@ -11,7 +11,7 @@ whose `go.mod` is at the root.
 
 | Directory | Kind or role |
 | --- | --- |
-| `qbs/` | The package. Its features sit directly in it. They are `workspace/`, `skills/`, `agents/`, `backlog/`, `leftovers/` (what old sessions left, for `qbs clean`) and `selfupdate/`. `workspace/data/templates/canonical/instructions.md` is the QBS standard that `qbs sync` installs. Each feature holds `domain/`, `usecases/`, `data/` and `presentation/`, leaving out a layer with no code. Repository interfaces sit in each feature's `domain/`, implemented by `data/`. `qbs/cmd/qbs/` is the composition root. `main.go` wires the data layer into the features' use cases and commands, and holds the release version stamped with `-X main.version`. `run.go` routes each command to its feature's `presentation/`. Features never import each other outside `presentation/`, which reaches another feature's use case through an interface it declares (`backlog/presentation`'s `Workspace`). `leftovers/` has the standard use case shape: one `...UseCase` per file, held by `presentation/` through an interface. The other features predate it (see Exceptions). `qbs/tests/` is the test directory. |
+| `qbs/` | The package. Its features sit directly in it. They are `workspace/`, `skills/`, `agents/`, `backlog/`, `leftovers/` (what old sessions left, for `qbs clean`) and `selfupdate/`. `workspace/data/templates/canonical/instructions.md` is the QBS standard that `qbs sync` installs. Each feature holds `domain/`, `usecases/`, `data/` and `presentation/`, leaving out a layer with no code. Repository interfaces sit in each feature's `domain/`, implemented by `data/`, except where Exceptions says otherwise. `qbs/cmd/qbs/` is the composition root. `main.go` wires the data layer into the features' use cases and commands, and holds the release version stamped with `-X main.version`. `run.go` routes each command to its feature's `presentation/`. Features never import each other outside `presentation/`, which reaches another feature's use case through an interface it declares (`backlog/presentation`'s `Workspace`; `skills/presentation` is an exception). `leftovers/` has the standard use case shape: one `...UseCase` per file, held by `presentation/` through an interface. The other features predate it (see Exceptions). `qbs/tests/` is the test directory. |
 | `docs/` | Reserved: repo-wide docs and these ADRs |
 | `tools/` | Reserved: `tools/check-structure.sh`, `tools/check-readmes.sh`, plus the release and local-update scripts |
 | `.agents/` | The skill catalog, embedded into the binary by the root `builtin_skills.go` |
@@ -58,8 +58,8 @@ exceptions. These files break the use case rule. The conventions check lists
 the same ones, and fails when a new file breaks the rule or a listed one no
 longer does:
 
-- `agents/usecases/implement_spec.go`: free functions nothing calls. Backlog
-  085 deletes it.
+- `agents/usecases/implement_spec.go`: free functions nothing in the binary
+  calls. Backlog 085 deletes it.
 - `agents/usecases/sync.go`: `Installer` and a free function. Backlog 109.
 - `backlog/usecases/backlog.go`: three use cases in `Service`. Backlog 107.
 - `selfupdate/usecases/update.go`: a function type and no use case; the rules
@@ -68,12 +68,18 @@ longer does:
 - `workspace/usecases/init.go` and `workspace/usecases/instructions.go`: three
   use cases in `Service`. Backlog 105.
 
-No check sees these, which Backlog 107 also fixes:
+No check sees these:
 
+- `selfupdate/` has no `domain/`. Backlog 108.
+- `workspace/` and `agents/` reach most of their sources through function
+  fields, not interfaces in `domain/`. Backlog 105 and 109.
+- `skills/presentation/` takes other features' use cases as function fields
+  (`InstallAgents`, `SyncInstructions`), not interfaces it declares. Backlog
+  106.
 - `backlog/presentation/` reads specs and item images from disk itself, and
-  uses the domain's `Item` as its request and response body.
+  uses the domain's `Item` as its request and response body. Backlog 107.
 - `backlog/domain/item.go` holds the item file format, which belongs in
-  `backlog/data/`.
+  `backlog/data/`. Backlog 107.
 
 ## Structure block
 
@@ -94,7 +100,7 @@ allow release-please-config.json release-please configuration
 allow go.mod the Go module root stays at the repository root (see Deviations)
 allow go.sum module checksums, beside go.mod
 allow builtin_skills.go the root package embeds .agents/skills (see Deviations)
-allow structure_test.go repo-wide test: the layer guard
+allow structure_test.go move: Backlog 094, the layer guard to qbs/tests/; the repo-wide tests stay
 allow check_structure_test.go repo-wide test: the root check
 allow check_readmes_test.go repo-wide test: the README check
 allow forgejo_api_test.go repo-wide test: the ship-staged Forgejo helper
