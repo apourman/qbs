@@ -31,9 +31,11 @@ Done when two or more seats are filled and the topic and outcome are known.
 
 ## 2. Write the brief
 
-Start the meeting's file, `.research/<topic>/board-meeting-<slug>.md`, in the
+Start the meeting's file, `.research/<area>/board-meeting-<slug>.md`, in the
 primary checkout (the first path of `git worktree list`; outside a repository,
-the current folder). It opens with `## Brief`:
+the current folder). `<area>` is the domain or feature name in lowercase
+kebab-case, reused when the project already has one. Pick a new `<slug>` rather
+than write over an earlier meeting. The file opens with `## Brief`:
 
 - **Topic**, in the user's own words, and the **outcome**.
 - **Fixed points**: everything the user has already decided, such as theme,
@@ -43,7 +45,8 @@ the current folder). It opens with `## Brief`:
 - **Unknown**: what a seat will want to know that nobody has said.
 
 Done when every decision in the user's words is a fixed point. Show the user the
-seats and the fixed points in a few lines, and go on without waiting.
+seats, the fixed points and the unknowns in a few lines, and go on without
+waiting.
 
 ## 3. Opening round
 
@@ -57,6 +60,8 @@ by name. Tell it who else attends.
 The seats open **blind**: add their statements to the file, word for word under
 `## Opening round`, only once all are in.
 
+Done when every seat's statement is in the file.
+
 ## 4. Discussion
 
 Run rounds. In each one:
@@ -64,8 +69,10 @@ Run rounds. In each one:
 1. Under a new `## Round <n>` heading, list the **disputes**: where two seats
    want different things, and what each wants.
 2. Continue every seat's subagent, all at once (`SendMessage` in Claude Code).
-   Where the harness cannot, start a fresh one as in step 3. Ask it to read
-   what is new in the file and take its turn as the house rules say.
+   Ask it to read what is new in the file and take its turn as the house rules
+   say. Where the harness cannot, start a fresh one with step 3's paths and
+   seat, and ask it to read the whole file, its own earlier turns included,
+   before it takes its turn.
 3. Add every turn to the file, word for word.
 4. Post the round to the user as a conversation, one to three sentences a seat,
    then the disputes it settled and those still open.
@@ -82,10 +89,13 @@ to the user as options.
 
 Write the outcome above the brief, in the format below. Every idea in it came
 from a seat, and what each seat **Owns in the outcome** has a place in it. Then
-continue every seat once more for its **vote**: approve, or object and name the
-one change that would win its vote. Make a change that no other seat's position
-speaks against; record any other as dissent. Add the votes to the file under
-`## Vote`.
+continue every seat once more, as in step 4, for its **vote**: approve, or object
+and name the one change that would win its vote. Make a change that no other
+seat's position speaks against; record any other as dissent. Add the votes to
+the file under `## Vote`.
+
+Done when every seat's vote is in the file and each objection is either made or
+recorded as dissent.
 
 ```markdown
 # <Topic>: <plan, milestone or road map>
@@ -125,6 +135,8 @@ Show the user the outcome, then ask each of its **Decisions for the user**, with
 the option most seats backed first. Write the answers into the file, move them
 to **Decisions** as argued by the user, and change "Draft, waiting on the user"
 to "Decided by the user, <date>".
+
+Done when each of the user's answers is in the file.
 
 End with the file's path and one offer for what comes next: `to-spec` to write
 it up as a spec, `to-tickets` to break it into tickets, or `backlog-add` to log
