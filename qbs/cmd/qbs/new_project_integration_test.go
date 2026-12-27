@@ -323,15 +323,17 @@ func TestNewProjectDoesOnlyWhatIsSwitchedOn(t *testing.T) {
 
 func TestNewProjectRefusesANameInUse(t *testing.T) {
 	c := newComputer(t)
-	for _, dir := range []string{"repos/Socorro", "repos/other/.git", "vault/only-notes/specs/x"} {
+	for _, dir := range []string{"repos/Socorro", "repos/other/.git", "vault/only-notes/specs/x", "vault/loose"} {
 		if err := os.MkdirAll(c.path(dir), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(c.path("vault", "only-notes", "specs", "x", "spec.md"), nil, 0o644); err != nil {
-		t.Fatal(err)
+	for _, note := range []string{"only-notes/specs/x/spec.md", "loose/idea.md"} {
+		if err := os.WriteFile(c.path("vault", note), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
-	for _, name := range []string{"socorro", "Other", "Only notes", "", " ?! ", "レシピ"} {
+	for _, name := range []string{"socorro", "Other", "Only notes", "Loose", "", " ?! ", "レシピ"} {
 		body, _ := json.Marshal(map[string]any{"name": name, "about": "A thing.", "forgejo": true})
 		if steps, last := c.create(string(body)); len(steps) > 0 || last["refusal"] == "" {
 			t.Errorf("%q: %v %v", name, steps, last)

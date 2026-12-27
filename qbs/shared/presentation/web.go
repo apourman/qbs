@@ -46,6 +46,14 @@ func LocalOnly(next http.Handler) http.Handler {
 	})
 }
 
+// Sandbox marks the answer as one of the user's own files. A page among them may
+// run its scripts, but gets an origin of its own, so they cannot read notes or
+// change anything here.
+func Sandbox(w http.ResponseWriter) {
+	w.Header().Set("Content-Security-Policy", "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+}
+
 // Send writes body as JSON with status.
 func Send(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("content-type", "application/json")

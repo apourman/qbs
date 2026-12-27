@@ -158,12 +158,18 @@ func (f Forgejo) Push(dir string, to projects.Repository) error {
 		"GIT_CONFIG_KEY_1=http.followRedirects", "GIT_CONFIG_VALUE_1=false",
 		"GIT_CONFIG_KEY_2=credential.helper", "GIT_CONFIG_VALUE_2=",
 	}
-	push := []string{"-c", "remote.origin.pushurl=" + address + "/" + to.Name + ".git", "push", "-q"}
-	if _, err := git(dir, env, append(push, "-u", "origin", "main")...); err != nil {
+	send := func(args ...string) error {
+		_, err := git(dir, env, args...)
+		if err != nil { // what Git repeats from the server could hold them
+			err = errors.New(strings.NewReplacer(sign, "(token)", token, "(token)").Replace(err.Error()))
+		}
 		return err
 	}
-	_, err = git(dir, env, append(push, "origin", "main:next")...)
-	return err
+	push := []string{"-c", "remote.origin.pushurl=" + address + "/" + to.Name + ".git", "push", "-q"}
+	if err := send(append(push, "-u", "origin", "main")...); err != nil {
+		return err
+	}
+	return send(append(push, "origin", "main:next")...)
 }
 
 type mirror struct {

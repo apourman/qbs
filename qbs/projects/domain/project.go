@@ -65,7 +65,7 @@ type Found struct {
 	Folder string
 	// Commits are the subjects of that folder's latest commits, two at most.
 	Commits []string
-	// Notes says whether its home in the vault holds any note.
+	// Notes says whether its home in the vault holds anything but its card.
 	Notes bool
 }
 

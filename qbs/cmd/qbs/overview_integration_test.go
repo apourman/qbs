@@ -128,17 +128,20 @@ func TestOverviewEditsOnlyTheProjectsOwnBoard(t *testing.T) {
 
 func TestOverviewKeepsNotesPrivate(t *testing.T) {
 	folder := projects(t, map[string]string{
-		"one/.artifacts/ui/mock.html": "<title>Mock</title><script>1</script>",
-		"one/.specs/x/spec.md":        "# X",
-		"one/secret.md":               "# Secret",
+		"one/.artifacts/ui/mock.html":          "<title>Mock</title><script>1</script>",
+		"one/.specs/x/spec.md":                 "# X",
+		"one/secret.md":                        "# Secret",
+		"one/.backlog/items/assets/001-1.html": "<script>1</script>",
 	})
 	if err := os.Symlink(filepath.Join(folder, "one", "secret.md"), filepath.Join(folder, "one", ".specs", "x", "link.md")); err != nil {
 		t.Skip("no symbolic links here: ", err)
 	}
 	h := overviewcli.Handler(commands().Overview.Open(folder))
-	page := request(h, "GET", "http://localhost/files/one/artifacts/ui/mock.html", "")
-	if policy := page.Header().Get("Content-Security-Policy"); page.Code != http.StatusOK || !strings.HasPrefix(policy, "sandbox ") || strings.Contains(policy, "allow-same-origin") {
-		t.Errorf("an artifact page is not sandboxed: %d %q", page.Code, policy)
+	for _, path := range []string{"/files/one/artifacts/ui/mock.html", "/p/one/assets/001-1.html"} {
+		page := request(h, "GET", "http://localhost"+path, "")
+		if policy := page.Header().Get("Content-Security-Policy"); page.Code != http.StatusOK || !strings.HasPrefix(policy, "sandbox ") || strings.Contains(policy, "allow-same-origin") {
+			t.Errorf("%s is not sandboxed: %d %q", path, page.Code, policy)
+		}
 	}
 	for _, path := range []string{
 		"/files/one/specs/x/link.md", "/api/notes/one/specs/x/link.md", "/files/one/specs/..%2F..%2Fsecret.md", "/api/notes/one/specs/..%2F..%2Fsecret.md",

@@ -39,7 +39,11 @@ func Handler(project, base, home string, items app.Service, assets, specs fs.FS)
 			_, _ = w.Write(rendered)
 		})
 	}
-	mux.Handle("GET /assets/", http.StripPrefix("/assets/", http.FileServerFS(assets)))
+	files := http.StripPrefix("/assets/", http.FileServerFS(assets))
+	mux.HandleFunc("GET /assets/", func(w http.ResponseWriter, r *http.Request) {
+		web.Sandbox(w)
+		files.ServeHTTP(w, r)
+	})
 	mux.HandleFunc("GET /specs/{area}/spec.md", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFileFS(w, r, specs, r.PathValue("area")+"/spec.md")
 	})

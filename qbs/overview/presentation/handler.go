@@ -278,10 +278,7 @@ func Handler(page Page) http.Handler {
 			fail(w, errors.Join(err, errors.New("this file cannot be shown")))
 			return
 		}
-		// An artifact page runs its own scripts. The sandbox gives it an origin
-		// of its own, so they cannot read notes or change items here.
-		w.Header().Set("Content-Security-Policy", "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
+		web.Sandbox(w)
 		http.ServeContent(w, r, path.Base(info.Name()), info.ModTime(), content)
 	})
 	mux.HandleFunc("/p/{project}/", func(w http.ResponseWriter, r *http.Request) {

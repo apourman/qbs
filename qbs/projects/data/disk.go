@@ -17,6 +17,9 @@ import (
 // is a link whose name starts with a dot.
 var noteFolders = []string{"backlog", "specs", "research", "artifacts"}
 
+// card is the file in a project's home that says what qbs knows about it.
+const card = "project.md"
+
 // Disk makes projects in Folder, with their notes in Vault while that exists.
 type Disk struct{ Folder, Vault string }
 
@@ -53,42 +56,41 @@ func (d Disk) Find(slug string) (projects.Found, error) {
 			}
 		}
 	}
-	for _, folder := range noteFolders {
-		err := filepath.WalkDir(filepath.Join(d.Vault, slug, folder), func(_ string, entry fs.DirEntry, err error) error {
-			if err == nil && !entry.IsDir() {
-				found.Notes = true
-				return fs.SkipAll
-			}
-			return err
-		})
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return found, err
+	home := filepath.Join(d.Vault, slug)
+	err = filepath.WalkDir(home, func(path string, entry fs.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() && path != filepath.Join(home, card) {
+			found.Notes = true
+			return fs.SkipAll
 		}
+		return err
+	})
+	if errors.Is(err, fs.ErrNotExist) {
+		err = nil
 	}
-	return found, nil
+	return found, err
 }
 
 // MakeHome makes the note folders, and writes the card anew so that it says
 // what the user chose last.
-func (d Disk) MakeHome(card projects.Card) (string, error) {
+func (d Disk) MakeHome(about projects.Card) (string, error) {
 	folder, vault := d.Places()
 	if vault == "" {
 		return "", nil
 	}
-	home := filepath.Join(vault, card.Slug)
+	home := filepath.Join(vault, about.Slug)
 	for _, name := range noteFolders {
 		if err := os.MkdirAll(filepath.Join(home, name), 0o755); err != nil {
 			return "", err
 		}
 	}
-	code := filepath.Join(folder, card.Slug)
+	code := filepath.Join(folder, about.Slug)
 	if user, err := os.UserHomeDir(); err == nil {
 		if rest, ok := strings.CutPrefix(code, user+string(filepath.Separator)); ok {
 			code = "~/" + filepath.ToSlash(rest)
 		}
 	}
-	text := fmt.Sprintf("---\nname: %q\ncode: %q\nsave-online: %v\n---\n\nqbs made this card. While `save-online` is false, the automatic save keeps these notes on this computer.\n", card.Name, code, card.SaveOnline)
-	return home, os.WriteFile(filepath.Join(home, "project.md"), []byte(text), 0o644)
+	text := fmt.Sprintf("---\nname: %q\ncode: %q\nsave-online: %v\n---\n\nqbs made this card. While `save-online` is false, the automatic save keeps these notes on this computer.\n", about.Name, code, about.SaveOnline)
+	return home, os.WriteFile(filepath.Join(home, card), []byte(text), 0o644)
 }
 
 // MakeCode builds the folder under a hidden name and renames it once it has its
