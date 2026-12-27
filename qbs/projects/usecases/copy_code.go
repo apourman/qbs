@@ -6,9 +6,9 @@ import (
 	projects "github.com/apourman/qbs/qbs/projects/domain"
 )
 
-// looks is how often CopyCodeUseCase looks for the code on GitHub, pausing
-// between, before it gives up.
-const looks = 30
+// tries is how often CopyCodeUseCase has the code sent to GitHub, pausing
+// between, before it gives up. The first can fail while the key is new.
+const tries = 10
 
 // CopyCodeInput names the project, its code folder and its repository on
 // Forgejo.
@@ -27,7 +27,7 @@ type CopyCodeUseCase struct {
 }
 
 // NewCopyCodeUseCase returns the use case over checkout and the two hosts. It
-// calls pause between looks at whether the code has arrived.
+// calls pause before it tries again to send the code.
 func NewCopyCodeUseCase(checkout projects.Checkout, forgejo projects.Forgejo, github projects.GitHub, pause func()) CopyCodeUseCase {
 	return CopyCodeUseCase{checkout, forgejo, github, pause}
 }
@@ -54,14 +54,11 @@ func (u CopyCodeUseCase) Execute(in CopyCodeInput) (projects.Repository, error) 
 	if err := u.github.Allow(copied, kept.Key); err != nil {
 		return copied, err
 	}
-	if err := u.forgejo.Update(in.Repository); err != nil {
-		return copied, err
-	}
-	if !u.arrived(copied, head) {
+	if err := u.send(in.Repository, copied, head); err != nil {
 		if kept, err := u.forgejo.Copy(in.Repository, address); err == nil && kept.Problem != "" {
 			return copied, errors.New("Forgejo could not send the code to GitHub: " + kept.Problem)
 		}
-		return copied, errors.New("The code has not reached GitHub yet. Try again in a minute.")
+		return copied, err
 	}
 	if known, err := u.checkout.Remote(in.Dir, "github"); err != nil || known != "" {
 		return copied, err
@@ -69,17 +66,24 @@ func (u CopyCodeUseCase) Execute(in CopyCodeInput) (projects.Repository, error) 
 	return copied, u.checkout.AddRemote(in.Dir, "github", copied.Address)
 }
 
-// arrived waits until copied has head on both branches.
-func (u CopyCodeUseCase) arrived(copied projects.Repository, head string) bool {
-	for look := range looks {
-		if look > 0 {
+// send has Forgejo bring copied up to date until it has head on both branches.
+func (u CopyCodeUseCase) send(from, copied projects.Repository, head string) error {
+	var err error
+	for try := range tries {
+		if try > 0 {
 			u.pause()
+		}
+		if err = u.forgejo.Update(from); err != nil {
+			continue
 		}
 		main, mainErr := u.github.Head(copied, "main")
 		next, nextErr := u.github.Head(copied, "next")
-		if mainErr == nil && nextErr == nil && main == head && next == head {
-			return true
+		if err = errors.Join(mainErr, nextErr); err == nil && main == head && next == head {
+			return nil
 		}
 	}
-	return false
+	if err != nil {
+		return err
+	}
+	return errors.New("The code has not reached GitHub yet. Try again in a minute.")
 }

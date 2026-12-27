@@ -178,6 +178,18 @@ type mirror struct {
 	Problem string `json:"last_error"`
 }
 
+// domain keeps the first line of the problem that says anything. Git repeats it
+// for every try, after a remark that it had not met the host before.
+func (m mirror) domain() projects.Copy {
+	for line := range strings.Lines(m.Problem) {
+		line = strings.TrimSpace(strings.TrimPrefix(line, "push failed: "))
+		if line != "" && !strings.Contains(line, "Warning: Permanently added") {
+			return projects.Copy{Key: m.Key, Problem: line}
+		}
+	}
+	return projects.Copy{Key: m.Key}
+}
+
 // Copy finds the push mirror to address, or adds one that signs in with a key
 // Forgejo makes for it.
 func (f Forgejo) Copy(of projects.Repository, address string) (projects.Copy, error) {
@@ -189,7 +201,7 @@ func (f Forgejo) Copy(of projects.Repository, address string) (projects.Copy, er
 	_, path, _ := strings.Cut(address, ":")
 	for _, m := range mirrors {
 		if m.Key != "" && strings.Contains(m.Address, "github.com") && strings.HasSuffix(strings.ReplaceAll(m.Address, ":", "/"), "/"+path) {
-			return projects.Copy{Key: m.Key, Problem: m.Problem}, nil
+			return m.domain(), nil
 		}
 	}
 	var made mirror
@@ -200,10 +212,11 @@ func (f Forgejo) Copy(of projects.Repository, address string) (projects.Copy, er
 	if err == nil && made.Key == "" {
 		err = errors.New("Forgejo made no key for the GitHub copy.")
 	}
-	return projects.Copy{Key: made.Key, Problem: made.Problem}, err
+	return made.domain(), err
 }
 
-// Update asks Forgejo to bring the copies up to date now.
+// Update has Forgejo push to the copies now. It answers when that is done, or with
+// an error that says nothing when it failed.
 func (f Forgejo) Update(of projects.Repository) error {
 	return f.call("POST", "/repos/"+of.Name+"/push_mirrors-sync", nil, nil)
 }

@@ -106,6 +106,9 @@
 <script src="markdown.js"></script>
 <script>
 const STATUSES = ['open', 'doing', 'done', 'dropped'];
+// plain drops the quotes YAML needs around a title such as "Add: a link". Only
+// for showing: the form edits the title as its file has it.
+const plain = title => { try { return title.startsWith('"') ? JSON.parse(title) : title; } catch { return title; } };
 const FIELDS = ['title', 'kind', 'area', 'tags', 'status', 'source', 'blocked-by', 'body'];
 // Where this board sits: / for qbs backlog, /p/<project>/ inside qbs app.
 const BASE = new URL(document.baseURI).pathname;
@@ -169,7 +172,7 @@ function renderBoard() {
 function card(i) {
   const html = md(i.body), [d, n] = tasks(html), ex = excerpt(html);
   return `<a class="card ${esc(i.status)} ${current?.id === i.id && open ? 'sel' : ''}" href="items/${encodeURIComponent(i.id)}" draggable="true" data-id="${esc(i.id)}">
-    <div class="t">${esc(i.title)}</div>${ex ? `<div class="ex">${ex}</div>` : ''}
+    <div class="t">${esc(plain(i.title))}</div>${ex ? `<div class="ex">${ex}</div>` : ''}
     ${n ? `<div class="bar"><i style="width:${Math.round(100 * d / n)}%"></i></div>` : ''}
     <div class="m"><span class="num">#${esc(num(i))}</span>${pills(i)}${blockedPill(i)}${n ? `<span class="num prog">${d}/${n}</span>` : ''}</div></a>`;
 }
@@ -184,7 +187,7 @@ function renderDrawer() {
   if (!open || editing) return;
   const i = current;
   $('rFile').textContent = `${i.id}.md`;
-  $('rTitle').textContent = i.title;
+  $('rTitle').textContent = plain(i.title);
   $('rProps').innerHTML = `<span class="status st ${esc(i.status)}">${esc(i.status)}</span>${pills(i)}${blockedPill(i)}
     ${specs.includes(i.area) ? `<a href="specs/${encodeURIComponent(i.area)}/spec.md" target="_blank" rel="noopener">${esc(i.area)} spec ↗</a>` : ''}
     ${i['blocked-by'] ? `<span><span class="k">blocked by</span>${esc(i['blocked-by'])}</span>` : ''}

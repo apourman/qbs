@@ -31,3 +31,11 @@ make build   # writes bin/qbs from ./qbs/cmd/qbs
 ```sh
 make test
 ```
+
+Tests that play a person in the browser need `chrome-headless-shell`, and the one
+that makes a project on a real Forgejo needs `podman` and Forgejo's image. Each is
+skipped where those are missing. To get the image:
+
+```sh
+podman pull data.forgejo.org/forgejo/forgejo:17-rootless
+```

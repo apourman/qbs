@@ -438,7 +438,10 @@ document.addEventListener('click', e => {
   else if (b?.id === 'new') { go({ project: '', page: 'new', open: '', tab: '', notes: '', made: '' }).then(() => $('form').elements.name.focus()); $('scroll').scrollTop = 0; }
   else if (b?.dataset.more) { more.has(b.dataset.more) ? more.delete(b.dataset.more) : more.add(b.dataset.more); render(); }
   else if (b?.dataset.set) { go({ ...{ project: { open: '', page: '', tab: '', notes: '', made: '' }, page: { made: '', notes: b.dataset.kind ?? '' } }[b.dataset.set], [b.dataset.set]: b.dataset.value }); if (b.dataset.set !== 'tab' && b.dataset.set !== 'notes') $('scroll').scrollTop = 0; }
-  else if (b?.dataset.copy) navigator.clipboard.writeText(b.dataset.copy).then(() => { const was = b.textContent; b.textContent = 'Copied'; setTimeout(() => { b.textContent = was; }, 1500); });
+  else if (b?.dataset.copy) {
+    const was = b.dataset.label ??= b.textContent;
+    navigator.clipboard.writeText(b.dataset.copy).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = was; }, 3000); }, () => prompt('Your browser did not let qbs copy this. Copy it here:', b.dataset.copy));
+  }
   else if (!e.target.closest('#results, .search')) $('results').hidden = true;
 });
 $('lists').oninput = e => {
@@ -448,7 +451,7 @@ $('lists').oninput = e => {
     // There is always an empty line to add one more.
     if (tasks.at(-1).value) { draft.first.push(''); tasks.at(-1).insertAdjacentHTML('afterend', task('')); }
   } else draft[name] = type === 'checkbox' ? checked : value;
-  if (run?.refusal) run = null;
+  if (run?.refusal && (name === 'name' || name === 'about')) run = null; // a refusal is about one of these
   showPlan();
 };
 $('lists').onsubmit = e => { e.preventDefault(); create(); };

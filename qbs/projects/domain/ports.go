@@ -86,7 +86,8 @@ type Forgejo interface {
 	// Copy returns the copy of repository kept at address, making it when there
 	// is none.
 	Copy(repository Repository, address string) (Copy, error)
-	// Update starts bringing repository's copies up to date.
+	// Update brings repository's copies up to date. When it fails, their Problem
+	// says why.
 	Update(repository Repository) error
 }
 

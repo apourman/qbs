@@ -23,6 +23,10 @@ import (
 	workspace "github.com/apourman/qbs/qbs/workspace/usecases"
 )
 
+// beforeLookingAgain is how long a new project waits before it looks again for its
+// code on GitHub. Tests do not wait.
+var beforeLookingAgain = 3 * time.Second
+
 // overviewPage wires the Overview page to the projects in folder.
 func overviewPage(ws workspace.Service, folder string) overviewcli.Page {
 	home, _ := os.UserHomeDir()
@@ -38,7 +42,7 @@ func overviewPage(ws workspace.Service, folder string) overviewcli.Page {
 			making.NewMakeHomeUseCase(disk),
 			making.NewMakeCodeUseCase(disk),
 			making.NewHostCodeUseCase(checkout, forgejo),
-			making.NewCopyCodeUseCase(checkout, forgejo, github, func() { time.Sleep(2 * time.Second) }),
+			making.NewCopyCodeUseCase(checkout, forgejo, github, func() { time.Sleep(beforeLookingAgain) }),
 			ws,
 			func(items string) workflows.Backlog { return backlog.Service{Store: backlogfiles.Store{Dir: items}} },
 		),

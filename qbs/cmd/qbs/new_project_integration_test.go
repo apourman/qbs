@@ -55,6 +55,7 @@ type computer struct {
 	url                 string
 	fail                map[string]int    // "METHOD /path" prefix to the status it gets
 	mirrors             map[string]string // repository to the address it is copied to
+	refused             int               // how often GitHub still refuses a copy
 	asked               []string
 }
 
@@ -83,6 +84,9 @@ func newComputer(t *testing.T) *computer {
 		}
 	}
 	t.Setenv("HOME", home)
+	was := beforeLookingAgain
+	beforeLookingAgain = 0
+	t.Cleanup(func() { beforeLookingAgain = was })
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(home, ".gitconfig"))
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
@@ -134,7 +138,13 @@ func (c *computer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, `{"full_name":"me/%s","private":true,"empty":%v,"ssh_url":"ssh://git@localhost:2222/me/%[1]s.git"}`, name, empty)
 	}
 	mirror := func(address string) string {
-		return fmt.Sprintf(`{"remote_address":%q,"public_key":"ssh-ed25519 KEY forgejo","last_error":""}`, address)
+		problem := ""
+		if c.refused > 0 {
+			problem = "push failed: exit status 128 - Warning: Permanently added 'github.com' (RSA) to the list of known hosts.\r\ngit@github.com: Permission denied (publickey).\r\nfatal: Could not read"
+		}
+		// The real one writes git@github.com:a/b.git like this.
+		address = "ssh://" + strings.Replace(strings.TrimPrefix(address, "git@"), ":", "/", 1)
+		return fmt.Sprintf(`{"remote_address":%q,"public_key":"ssh-ed25519 KEY","last_error":%q}`, address, problem)
 	}
 	name, rest, _ := strings.Cut(name, "/")
 	switch r.Method + " " + rest {
@@ -155,6 +165,12 @@ func (c *computer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		c.mirrors[name] = body.Remote_address
 		fmt.Fprint(w, mirror(body.Remote_address))
 	case "POST push_mirrors-sync":
+		// It answers once it has pushed, and with this when it could not.
+		if c.refused > 0 {
+			c.refused--
+			http.Error(w, `{"message":"","url":"http://localhost/api/swagger"}`, http.StatusInternalServerError)
+			return
+		}
 		copied := filepath.Join(c.github, strings.TrimSuffix(strings.TrimPrefix(c.mirrors[name], "git@github.com:"), ".git"))
 		if keys, _ := os.ReadFile(filepath.Join(copied, "keys")); strings.Contains(string(keys), "KEY") {
 			runGit(c.t, filepath.Join(c.forge, "me", name+".git"), "push", "-q", "--mirror", copied)
@@ -375,6 +391,19 @@ func TestNewProjectCanBeTriedAgain(t *testing.T) {
 				t.Errorf("GitHub has %d keys, want 1", keys)
 			}
 		})
+	}
+}
+
+func TestNewProjectWaitsForGitHubToTakeTheKey(t *testing.T) {
+	c := newComputer(t)
+	c.refused = 2
+	if steps, last := c.create(recipeBox); strings.Join(steps, ", ") != allDone {
+		t.Errorf("got %v, then %v", steps, last)
+	}
+	c = newComputer(t)
+	c.refused = 1000
+	if steps, last := c.create(recipeBox); steps[len(steps)-1] != "github failed" || !strings.HasSuffix(last["text"], "to GitHub: git@github.com: Permission denied (publickey).") {
+		t.Errorf("got %v, then %v", steps, last)
 	}
 }
 

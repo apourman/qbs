@@ -1,79 +1,58 @@
 package presentation_test
 
 import (
-	"context"
 	"net/http"
-	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
-	"time"
+
+	"github.com/apourman/qbs/qbs/tests/browser"
 )
 
-// headlessChrome finds chrome-headless-shell to drive the page, or skips the
-// test: $QBS_TEST_CHROME, then PATH, then a Playwright download.
-func headlessChrome(t *testing.T) string {
+// writeItems puts an item with each title in dir, under its id.
+func writeItems(t *testing.T, dir string, titles map[string]string) {
 	t.Helper()
-	if path := os.Getenv("QBS_TEST_CHROME"); path != "" {
-		return path
-	}
-	if path, err := exec.LookPath("chrome-headless-shell"); err == nil {
-		return path
-	}
-	home, _ := os.UserHomeDir()
-	if found, _ := filepath.Glob(filepath.Join(home, ".cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell")); len(found) > 0 {
-		return found[len(found)-1]
-	}
-	t.Skip("no chrome-headless-shell found; set QBS_TEST_CHROME")
-	return ""
-}
-
-// driver loads the portal in a same-origin frame and plays the user: open an
-// item, type a #fragment into the address bar, close the drawer, press Back.
-// A typed fragment adds a history entry with no state of its own, as here.
-const driver = `<iframe src="/" width="1000" height="700"></iframe><script>
-const f = document.querySelector('iframe'), wait = ms => new Promise(r => setTimeout(r, ms));
-f.onload = async () => {
-  const w = f.contentWindow, d = f.contentDocument;
-  while (!d.querySelector('.card')) await wait(50);
-  d.querySelector('.card[data-id="001-a"]').click();
-  w.location.hash = 'typed';
-  await wait(200);
-  d.querySelector('.close').click();
-  await wait(200);
-  w.history.back();
-  await wait(500);
-  document.body.dataset.result = d.getElementById('drawer').hidden ? 'closed' : d.getElementById('rFile').textContent;
-};
-</script>`
-
-func TestBackOntoHandTypedFragmentRestoresThatView(t *testing.T) {
-	bin := headlessChrome(t)
-	h, dir := serve(t, t.TempDir())
-	for id, title := range map[string]string{"001-a": "First", "002-b": "Second"} {
+	for id, title := range titles {
 		if err := os.WriteFile(filepath.Join(dir, id+".md"), []byte("---\ntitle: "+title+"\nkind: bug\nstatus: open\n---\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/drive" {
-			_, _ = w.Write([]byte(driver))
-			return
-		}
-		h.ServeHTTP(w, r)
-	}))
-	defer srv.Close()
+}
 
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, bin, "--disable-gpu", "--no-sandbox", "--user-data-dir="+t.TempDir(),
-		"--dump-dom", "--virtual-time-budget=10000", srv.URL+"/drive").Output()
-	if err != nil {
-		t.Fatalf("running %s: %v", bin, err)
+// The script opens an item, types a #fragment into the address bar, closes the
+// drawer and presses Back. A typed fragment adds a history entry with no state of
+// its own, as here.
+func TestBackOntoHandTypedFragmentRestoresThatView(t *testing.T) {
+	got := browser.Play(t, `
+		(await until('the board', () => $('.card[data-id="001-a"]'))).click();
+		f.contentWindow.location.hash = 'typed';
+		await wait(200);
+		$('.close').click();
+		await wait(200);
+		f.contentWindow.history.back();
+		await wait(500);
+		return $('#drawer').hidden ? 'closed' : $('#rFile').textContent;`, func() http.Handler {
+		h, dir := serve(t, t.TempDir())
+		writeItems(t, dir, map[string]string{"001-a": "First", "002-b": "Second"})
+		return h
+	})
+	if got != "001-a.md" {
+		t.Errorf("Back onto the typed #fragment should reopen item 001-a, got %q", got)
 	}
-	if want := `data-result="001-a.md"`; !strings.Contains(string(out), want) {
-		t.Errorf("Back onto the typed #fragment should reopen item 001-a, want %s in %s", want, out)
+}
+
+func TestTitlesShowWithoutTheQuotesTheirFileNeeds(t *testing.T) {
+	got := browser.Play(t, `
+		(await until('the board', () => $('.card'))).click();
+		const said = $('.card .t').textContent + ' | ' + $('#rTitle').textContent;
+		$('#toEdit').click();
+		return said + ' | ' + $('input[name=title]').value;`, func() http.Handler {
+		h, dir := serve(t, t.TempDir())
+		writeItems(t, dir, map[string]string{"001-a": `"Add: a \"link\""`})
+		return h
+	})
+	// The form keeps them, so saving leaves the title as the file has it.
+	if want := `Add: a "link" | Add: a "link" | "Add: a \"link\""`; got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
 	}
 }
