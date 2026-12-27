@@ -1,16 +1,16 @@
 /* Styles shared by qbs's local web pages. */
+/* Red-green colour blindness: no meaning rests on red against green, or on
+   colour alone. States differ by shape and words; blue and amber only help. */
 :root { --sans:"Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
-        --bg:#fff; --panel:#fff; --side:#f7f7f8; --sunk:#f4f4f5; --ink:#18181b; --muted:#5f5f68; --faint:#74747d;
-        --line:#e9e9ec; --line-strong:#d4d4d8; --accent:#18181b; --accent-soft:#e9e9ec; --on-accent:#fff; --link:#2563eb; --code:#f4f4f5;
-        --bug:#c8372d; --bug-soft:#fdeeed;
-        --doing:#2563eb; --done:#1f8a4c; --dropped:#74747d;
-        --open-soft:#f6f6f7; --doing-soft:#f0f5fe; --done-soft:#eff8f2;
-        --shadow-lg:0 8px 40px rgba(24,24,27,.16); }
-@media (prefers-color-scheme: dark) { :root { --bg:#17171a; --panel:#1d1d21; --side:#1b1b1f; --sunk:#232328; --ink:#ececef; --muted:#a2a2ad; --faint:#85858f;
-        --line:#2c2c32; --line-strong:#41414a; --accent:#ececef; --accent-soft:#2f2f36; --on-accent:#17171a; --link:#7aa7ff; --code:#26262b;
-        --bug:#f2877e; --bug-soft:#3a2120;
-        --doing:#7aa7ff; --done:#6cc48d; --dropped:#85858f;
-        --open-soft:#202024; --doing-soft:#1b2436; --done-soft:#1a2a20;
+        --bg:#fff; --panel:#fff; --side:#f5f6f8; --sunk:#f1f3f5; --ink:#161a1f; --muted:#56606b; --faint:#6b7580;
+        --line:#e5e8ec; --line-strong:#cbd1d8; --accent:#1f2730; --accent-soft:#e4e8ec; --on-accent:#fff; --link:#1d5fc4; --code:#f1f3f5;
+        --bug:#8a5a00; --bug-soft:#fff4d6;
+        --doing:#1d6fd8; --done:#3b4652; --dropped:#6b7580; --column:#f3f5f7; --doing-soft:#eaf2fd;
+        --shadow-lg:0 8px 40px rgba(22,26,31,.16); }
+@media (prefers-color-scheme: dark) { :root { --bg:#14171b; --panel:#1b1f24; --side:#181c20; --sunk:#22272d; --ink:#e9edf1; --muted:#a3adb8; --faint:#8893a0;
+        --line:#2a3037; --line-strong:#414a54; --accent:#e9edf1; --accent-soft:#2c333b; --on-accent:#14171b; --link:#7ab0ff; --code:#23282e;
+        --bug:#f2b84b; --bug-soft:#3a2f16;
+        --doing:#63a4ff; --done:#b4bec9; --dropped:#8893a0; --column:#1a1e23; --doing-soft:#1a2738;
         --shadow-lg:0 8px 40px rgba(0,0,0,.5); } }
 * { box-sizing:border-box; }
 html, body { height:100%; }
@@ -30,7 +30,7 @@ a.btn { color:inherit; text-decoration:none; } a.btn.primary { color:var(--on-ac
 
 header { display:flex; align-items:center; gap:10px; padding:10px 16px; border-bottom:1px solid var(--line); background:var(--panel); flex-wrap:wrap; }
 .brand { display:flex; align-items:center; gap:8px; font-weight:700; font-size:15px; }
-.project { font-weight:500; color:var(--muted); }
+.project { font-weight:500; color:var(--muted); text-decoration:none; } a.project:hover { color:var(--ink); }
 .project::before { content:"/"; margin-right:8px; color:var(--faint); }
 .logo { color:inherit; text-decoration:none; }
 .search { flex:1; min-width:160px; max-width:320px; display:flex; align-items:center; gap:8px; background:var(--sunk); border:1px solid var(--line); border-radius:8px; padding:0 10px; }

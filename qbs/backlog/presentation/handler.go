@@ -22,14 +22,16 @@ var page []byte
 
 // Handler serves the backlog UI and its JSON API for items, headed with the
 // project's name. base is the path the page is reached at, ending in a slash;
-// whoever mounts the handler below / strips it from requests. Items embed
+// whoever mounts the handler below / strips it from requests. home is the
+// project's own page, or base when there is none. Items embed
 // images from assets as assets/<file>; specs holds <area>/spec.md for the areas
 // items link to.
-func Handler(project, base string, items app.Service, assets, specs fs.FS) http.Handler {
+func Handler(project, base, home string, items app.Service, assets, specs fs.FS) http.Handler {
 	mux := http.NewServeMux()
 	web.Assets(mux)
 	rendered := bytes.ReplaceAll(page, []byte("__PROJECT__"), []byte(html.EscapeString(project)))
 	rendered = bytes.ReplaceAll(rendered, []byte("__BASE__"), []byte(html.EscapeString(base)))
+	rendered = bytes.ReplaceAll(rendered, []byte("__HOME__"), []byte(html.EscapeString(home)))
 	// The page reads these paths itself, so links and refreshes restore a view.
 	for _, route := range []string{"GET /{$}", "GET /new", "GET /new/", "GET /items/"} {
 		mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {

@@ -14,8 +14,8 @@
   .chip.on { background:var(--ink); color:var(--bg); border-color:var(--ink); }
   .chip.on.st::before { border-color:var(--bg); }
   .board { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(260px, 1fr); gap:14px; padding:16px; height:100%; overflow:auto; }
-  .col { background:var(--sunk); border-radius:12px; padding:10px; display:flex; flex-direction:column; gap:8px; min-height:0; border:2px solid transparent; }
-  .col[data-status=open] { background:var(--open-soft); } .col[data-status=doing] { background:var(--doing-soft); } .col[data-status=done] { background:var(--done-soft); }
+  .col { background:var(--column); border-radius:12px; padding:10px; display:flex; flex-direction:column; gap:8px; min-height:0; border:2px solid transparent; }
+  .col[data-status=doing] { background:var(--doing-soft); }
   .col.over { border-color:var(--accent); border-style:dashed; }
   .col h3 { margin:2px 4px 4px; font-size:13px; display:flex; gap:8px; align-items:center; text-transform:capitalize; }
   .col h3 .c { color:var(--faint); font-weight:400; }
@@ -50,7 +50,7 @@
 </head>
 <body>
 <header>
-  <div class="brand"><a class="logo" href="/" title="Home">qbs</a><span class="project">__PROJECT__</span></div>
+  <div class="brand"><a class="logo" href="/" title="Home">qbs</a><a class="project" href="__HOME__" title="The project's page">__PROJECT__</a><span class="project">Board</span></div>
   <label class="search"><input id="fText" type="search" placeholder="Search titles and notes…"><kbd>/</kbd></label>
   <div class="chips" id="fStatus"></div>
   <select id="fKind"><option value="">all kinds</option></select>

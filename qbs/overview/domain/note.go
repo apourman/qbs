@@ -14,12 +14,14 @@ const (
 	Spec     Kind = "spec"
 	Research Kind = "research"
 	Page     Kind = "page"
+	// Remembered is a memory Claude keeps about the project.
+	Remembered Kind = "memory"
 	// Ticket is a legacy ticket file kept under a spec. It is only searched.
 	Ticket Kind = "ticket"
 )
 
-// Note is one Markdown or HTML file in a project's specs, research or
-// artifacts.
+// Note is one Markdown or HTML file in a project's specs, research, artifacts
+// or memory.
 type Note struct {
 	Project string
 	// Path is where the note is in its project, without a leading dot:
@@ -37,6 +39,7 @@ type Note struct {
 var (
 	frontmatter = regexp.MustCompile(`(?s)^---\r?\n(.*?)\r?\n---[ \t]*(\r?\n|$)`)
 	titleField  = regexp.MustCompile(`(?m)^title:[ \t]*(.+)$`)
+	description = regexp.MustCompile(`(?m)^description:[ \t]*(.+)$`)
 	htmlTitle   = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
 	marks       = strings.NewReplacer("`", "", "**", "")
 )
@@ -45,7 +48,7 @@ var (
 func IsNote(path string) bool {
 	folder, name, _ := strings.Cut(path, "/")
 	switch {
-	case folder == "backlog" || path == "artifacts/index.md":
+	case folder == "backlog" || path == "artifacts/index.md" || path == Memory+"/MEMORY.md":
 		return false
 	case strings.HasSuffix(name, ".md"):
 		return true
@@ -69,6 +72,8 @@ func NewNote(project, path string, changed time.Time, content string) Note {
 		}
 	case "research":
 		note.Kind = Research
+	case Memory:
+		note.Kind = Remembered
 	default:
 		note.Kind = Page
 	}
@@ -80,7 +85,11 @@ func NewNote(project, path string, changed time.Time, content string) Note {
 	} else {
 		if m := frontmatter.FindStringSubmatch(content); m != nil {
 			content = content[len(m[0]):]
-			if t := titleField.FindStringSubmatch(m[1]); t != nil {
+			field := titleField
+			if note.Kind == Remembered {
+				field = description // A memory's own name is only a slug.
+			}
+			if t := field.FindStringSubmatch(m[1]); t != nil {
 				note.Title = strings.Trim(strings.TrimSpace(t[1]), `"'`)
 			}
 		}

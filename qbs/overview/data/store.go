@@ -10,6 +10,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 
 	overview "github.com/apourman/qbs/qbs/overview/domain"
@@ -23,7 +25,16 @@ const head = 64 << 10
 var skipped = map[string]bool{"node_modules": true, "bin": true, "obj": true}
 
 // Store reads the projects directly inside Folder.
-type Store struct{ Folder string }
+type Store struct {
+	Folder string
+	// Memories is where Claude keeps a directory for each project it worked in,
+	// or "".
+	Memories string
+}
+
+// special matches what Claude replaces with a dash when it names a project's
+// directory after the project's path.
+var special = regexp.MustCompile(`[^a-zA-Z0-9]`)
 
 // Projects returns each directory holding a note folder. A repository's start
 // with a dot, and only those count there, since it may keep code in a directory
@@ -55,6 +66,10 @@ func (s Store) Projects() ([]overview.Project, error) {
 			}
 		}
 		if len(folders) > 0 {
+			memory := filepath.Join(s.Memories, special.ReplaceAllString(dir, "-"), "memory")
+			if info, err := os.Stat(memory); s.Memories != "" && err == nil && info.IsDir() {
+				folders[overview.Memory] = memory
+			}
 			projects = append(projects, overview.Project{Name: entry.Name(), Dir: dir, Folders: folders})
 		}
 	}
@@ -72,6 +87,12 @@ func (s Store) Profile(project overview.Project) overview.Profile {
 			profile.About = overview.Excerpt(string(text))
 		}
 	}
+	for _, name := range overview.Folders {
+		if real, err := filepath.EvalSymlinks(project.Folders[name]); err == nil && project.Folders[name] != "" {
+			profile.NotesDir = filepath.Dir(real)
+			break
+		}
+	}
 	if _, err := os.Lstat(filepath.Join(project.Dir, ".git")); err != nil {
 		return profile
 	}
@@ -84,6 +105,8 @@ func (s Store) Profile(project overview.Project) overview.Profile {
 			profile.Remotes = append(profile.Remotes, remote)
 		}
 	}
+	forge, _ := exec.Command("git", "-C", project.Dir, "config", "--get", "forgejo.url").Output()
+	profile.Forge = strings.TrimSpace(string(forge))
 	return profile
 }
 
@@ -91,7 +114,7 @@ func (s Store) Profile(project overview.Project) overview.Profile {
 func (s Store) Notes(project overview.Project) ([]overview.Note, error) {
 	var notes []overview.Note
 	var problems []error
-	for _, folder := range overview.Folders {
+	for _, folder := range slices.Concat(overview.Folders, []string{overview.Memory}) {
 		dir, ok := project.Folders[folder]
 		if !ok || folder == "backlog" {
 			continue

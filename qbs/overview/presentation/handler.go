@@ -6,7 +6,10 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
+	"net/url"
+	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -48,9 +51,9 @@ type Page struct {
 	ReadNote         ReadNote
 	OpenFile         OpenFile
 	// Board serves the backlog board of project under base, a path ending in a
-	// slash that is already stripped from its requests. It is where items are
-	// added and edited.
-	Board func(project, base string) (http.Handler, error)
+	// slash that is already stripped from its requests, and links to home. It is
+	// where items are added and edited.
+	Board func(project, base, home string) (http.Handler, error)
 }
 
 type projectView struct {
@@ -61,6 +64,16 @@ type projectView struct {
 	// CopyHost is where the code is kept besides this computer, or "".
 	CopyHost string `json:"copyHost"`
 	OnlyHere bool   `json:"onlyHere"`
+	// Dir and NotesDir are for people: ~ stands for the home directory.
+	Dir      string      `json:"dir"`
+	NotesDir string      `json:"notesDir"`
+	Places   []placeView `json:"places"`
+}
+
+type placeView struct {
+	Host string `json:"host"`
+	Name string `json:"name"`
+	URL  string `json:"url"`
 }
 
 type savedView struct {
@@ -91,6 +104,20 @@ type noteView struct {
 	Area    string        `json:"area"`
 	Changed time.Time     `json:"changed"`
 	Text    string        `json:"text,omitempty"`
+}
+
+func viewProject(p app.Listed) projectView {
+	places := views(p.Places(), func(p overview.Place) placeView { return placeView(p) })
+	return projectView{p.Name, p.Folders["backlog"] != "", p.About, p.CopyHost(), p.OnlyHere(), short(p.Dir), short(p.NotesDir), places}
+}
+
+// short writes the home directory in path as ~.
+func short(path string) string {
+	home, err := os.UserHomeDir()
+	if rest, ok := strings.CutPrefix(path, home+string(filepath.Separator)); ok && err == nil {
+		return "~/" + filepath.ToSlash(rest)
+	}
+	return path
 }
 
 func viewItem(i overview.Item) itemView {
@@ -129,13 +156,11 @@ func Handler(page Page) http.Handler {
 			problem = all.Problem.Error()
 		}
 		web.Send(w, http.StatusOK, map[string]any{
-			"projects": views(all.Projects, func(p app.Listed) projectView {
-				return projectView{p.Name, p.Folders["backlog"] != "", p.About, p.CopyHost(), p.OnlyHere()}
-			}),
-			"saved":   (*savedView)(all.Saved),
-			"items":   views(all.Items, viewItem),
-			"notes":   views(all.Notes, viewNote),
-			"problem": problem,
+			"projects": views(all.Projects, viewProject),
+			"saved":    (*savedView)(all.Saved),
+			"items":    views(all.Items, viewItem),
+			"notes":    views(all.Notes, viewNote),
+			"problem":  problem,
 		})
 	})
 	mux.HandleFunc("GET /api/search", func(w http.ResponseWriter, r *http.Request) {
@@ -184,7 +209,7 @@ func Handler(page Page) http.Handler {
 	mux.HandleFunc("/p/{project}/", func(w http.ResponseWriter, r *http.Request) {
 		// The path as the browser wrote it, since the board compares it with its own.
 		name, _, _ := strings.Cut(strings.TrimPrefix(r.URL.EscapedPath(), "/p/"), "/")
-		board, err := page.Board(r.PathValue("project"), "/p/"+name+"/")
+		board, err := page.Board(r.PathValue("project"), "/p/"+name+"/", "/?project="+url.QueryEscape(r.PathValue("project")))
 		if err != nil {
 			fail(w, err)
 			return

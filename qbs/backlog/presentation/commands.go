@@ -78,7 +78,7 @@ func (c Commands) serve(dir string, port int, stdout io.Writer) error {
 	service := app.Service{Store: c.Store(items)}
 	assets := os.DirFS(filepath.Join(items, "assets"))
 	specs := os.DirFS(filepath.Join(root, ".specs"))
-	return http.Serve(listener, Handler(filepath.Base(root), "/", service, assets, specs))
+	return http.Serve(listener, Handler(filepath.Base(root), "/", "/", service, assets, specs))
 }
 
 // newItem creates an item stub with the next free number and prints its

@@ -61,7 +61,8 @@ func cut(text string, from, to int) string {
 // link matches a Markdown link or picture, keeping a link's words.
 var link = regexp.MustCompile(`!\[[^\]]*\]\([^)]*\)|\[([^\]]*)\]\([^)]*\)`)
 
-// Excerpt returns the first plain paragraph of Markdown text, shortened.
+// Excerpt returns the first plain paragraph of Markdown text. A long one ends
+// at the last sentence that fits.
 func Excerpt(text string) string {
 	var words []string
 	for _, line := range strings.Split(text, "\n") {
@@ -74,5 +75,11 @@ func Excerpt(text string) string {
 		}
 		words = append(words, line)
 	}
-	return cut(marks.Replace(strings.Join(words, " ")), 0, 200)
+	text = marks.Replace(strings.Join(words, " "))
+	if len(text) > 200 {
+		if end := strings.LastIndex(text[:200], ". "); end > 0 {
+			return text[:end+1]
+		}
+	}
+	return cut(text, 0, 200)
 }

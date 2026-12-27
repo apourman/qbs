@@ -11,11 +11,15 @@ import (
 // each may also start with a dot, as in a repository.
 var Folders = []string{"backlog", "specs", "research", "artifacts"}
 
+// Memory names what Claude remembers about a project, which it keeps outside
+// the project. It is read like one of Folders, but makes nothing a project.
+const Memory = "memory"
+
 // Project is a directory holding at least one of Folders.
 type Project struct {
 	Name string
 	Dir  string
-	// Folders maps each of Folders the project has to where it is.
+	// Folders maps each of Folders the project has, and Memory, to where it is.
 	Folders map[string]string
 }
 

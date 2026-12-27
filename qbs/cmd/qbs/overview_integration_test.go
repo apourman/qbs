@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -107,7 +108,7 @@ func TestOverviewEditsOnlyTheProjectsOwnBoard(t *testing.T) {
 	const item = "---\ntitle: Same\nkind: \narea: \nstatus: open\nsource: \ncreated: 2026-12-01\n---\n\n\n"
 	folder := projects(t, map[string]string{"one/.backlog/items/001-a.md": item, "my app/.backlog/items/001-a.md": item, "notes/.specs/x/spec.md": ""})
 	h := overviewcli.Handler(overviewPage(folder))
-	if page := request(h, "GET", "http://localhost/p/my%20app/items/001-a", ""); !strings.Contains(page.Body.String(), `<base href="/p/my%20app/">`) {
+	if page := request(h, "GET", "http://localhost/p/my%20app/items/001-a", ""); !strings.Contains(page.Body.String(), `<base href="/p/my%20app/">`) || !strings.Contains(page.Body.String(), `href="/?project=my+app"`) {
 		t.Errorf("the board does not know where it is: %d %.300s", page.Code, page.Body)
 	}
 	if rec := request(h, "PUT", "http://localhost/p/my%20app/api/items/001-a", `{"status":"done"}`); rec.Code != http.StatusOK {
@@ -160,15 +161,28 @@ func TestOverviewKeepsNotesPrivate(t *testing.T) {
 }
 
 func TestOverviewSaysWhereTheCodeIsWithoutItsAddress(t *testing.T) {
-	folder := projects(t, map[string]string{
-		"copied/README.md": "# Copied\n\nWhat it [does](x.md).\n", "copied/.specs/x/spec.md": "",
-		"here/.specs/x/spec.md": "", "plain/.specs/x/spec.md": "",
-	})
+	home, err := filepath.EvalSymlinks(projects(t, map[string]string{
+		"repos/copied/README.md": "# Copied\n\nWhat it [does](x.md).\n", "vault/copied/specs/x/spec.md": "",
+		"repos/here/.specs/x/spec.md": "", "repos/plain/.specs/x/spec.md": "",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder := filepath.Join(home, "repos")
+	if err := os.Symlink(filepath.Join(home, "vault", "copied", "specs"), filepath.Join(folder, "copied", ".specs")); err != nil {
+		t.Skip("no symbolic links here: ", err)
+	}
+	memory := filepath.Join(home, ".claude", "projects", regexp.MustCompile(`[/\\:._]`).ReplaceAllString(filepath.Join(folder, "here"), "-"), "memory")
+	if err := os.MkdirAll(memory, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(memory, "likes-blue.md"), []byte("---\nname: likes-blue\ndescription: Likes blue\n---\n\nWhy."), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	for _, name := range []string{"copied", "here"} {
 		runGit(t, filepath.Join(folder, name), "init", "-q")
 	}
 	runGit(t, filepath.Join(folder, "copied"), "remote", "add", "origin", "https://me:hunter2@example.com/x.git")
-	home := t.TempDir()
 	t.Setenv("HOME", home)
 	note := filepath.Join(home, "vault", "Saving status.md")
 	if err := os.MkdirAll(filepath.Dir(note), 0o755); err != nil {
@@ -179,9 +193,10 @@ func TestOverviewSaysWhereTheCodeIsWithoutItsAddress(t *testing.T) {
 	}
 	body := request(overviewcli.Handler(overviewPage(folder)), "GET", "http://localhost/api/overview", "").Body.String()
 	for _, want := range []string{
-		`{"name":"copied","board":false,"about":"What it does.","copyHost":"example.com","onlyHere":false}`,
-		`{"name":"here","board":false,"about":"","copyHost":"","onlyHere":true}`,
-		`{"name":"plain","board":false,"about":"","copyHost":"","onlyHere":false}`,
+		`{"name":"copied","board":false,"about":"What it does.","copyHost":"example.com","onlyHere":false,"dir":"~/repos/copied","notesDir":"~/vault/copied","places":[{"host":"example.com","name":"x","url":"https://example.com/x"}]}`,
+		`{"name":"here","board":false,"about":"","copyHost":"","onlyHere":true,"dir":"~/repos/here","notesDir":"~/repos/here","places":[]}`,
+		`{"name":"plain","board":false,"about":"","copyHost":"","onlyHere":false,"dir":"~/repos/plain","notesDir":"~/repos/plain","places":[]}`,
+		`"path":"memory/likes-blue.md","title":"Likes blue","kind":"memory"`,
 		`"problem":"The disk is full."`,
 	} {
 		if !strings.Contains(body, want) {

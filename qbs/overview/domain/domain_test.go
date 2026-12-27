@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,7 @@ func TestNewNote(t *testing.T) {
 		{"research/a.md", "---\ntitle: \"From fields\"\n---\n\n# Heading\nBody", "From fields", "", "Body", Research},
 		{"artifacts/ui/mock.html", "<html><title>Mock &amp;\n up</title>", "Mock & up", "ui", "", Page},
 		{"artifacts/ui/mock.html", "<html>", "mock.html", "ui", "", Page},
+		{"memory/a-slug.md", "---\nname: a-slug\ndescription: \"What it says\"\n---\n\nBody", "What it says", "", "Body", Remembered},
 	} {
 		n := NewNote("p", c.path, time.Time{}, c.content)
 		if n.Title != c.title || n.Area != c.area || n.Text != c.text || n.Kind != c.kind {
@@ -29,7 +31,7 @@ func TestNewNote(t *testing.T) {
 func TestIsNote(t *testing.T) {
 	for path, want := range map[string]bool{
 		"specs/a/spec.md": true, "artifacts/a/b.html": true, "artifacts/index.md": false,
-		"research/a/page.html": false, "backlog/items/001-a.md": false, "specs/a/pic.png": false,
+		"research/a/page.html": false, "backlog/items/001-a.md": false, "memory/a.md": true, "memory/MEMORY.md": false, "specs/a/pic.png": false,
 	} {
 		if IsNote(path) != want {
 			t.Errorf("IsNote(%q) = %v", path, !want)
@@ -90,6 +92,30 @@ func TestCopyHostIsNeverThisComputer(t *testing.T) {
 	}
 	if (Profile{}).OnlyHere() {
 		t.Error("a project that is no repository has no code to lose")
+	}
+}
+
+func TestExcerptOfALongParagraphEndsAtASentence(t *testing.T) {
+	if got := Excerpt("One. Two. " + strings.Repeat("long ", 50)); got != "One. Two." {
+		t.Errorf("Excerpt = %q", got)
+	}
+}
+
+func TestPlacesLeadToEachRepositoryWithoutItsPassword(t *testing.T) {
+	p := Profile{Forge: "http://localhost:3000/", Remotes: []string{
+		"ssh://git@localhost:2222/me/x.git", "https://me:secret@github.com/me/x.git", "git@github.com:me/x.git",
+		"https://me:secret@example.com/git/x.git", "git@example.com:me/x.git", "/srv/x.git",
+	}}
+	want := []Place{
+		{"Forgejo", "me/x", "http://localhost:3000/me/x"}, {"GitHub", "me/x", "https://github.com/me/x"},
+		{"example.com", "git/x", "https://example.com/git/x"}, {"example.com", "me/x", ""}, {"This computer", "srv/x", ""},
+	}
+	if got := p.Places(); !slices.Equal(got, want) {
+		t.Errorf("Places = %+v\nwant     %+v", got, want)
+	}
+	p.Forge = "javascript:alert(1)"
+	if got := p.Places()[0]; got != (Place{"This computer", "me/x", ""}) {
+		t.Errorf("a Forge that is no web address gave %+v", got)
 	}
 }
 

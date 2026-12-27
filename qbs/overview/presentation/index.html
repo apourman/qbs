@@ -19,8 +19,8 @@
   .side .c { margin-left:auto; font-size:12px; color:var(--faint); font-weight:400; font-variant-numeric:tabular-nums; }
   .search { flex:none; max-width:none; gap:9px; padding:0 8px; margin-bottom:1px; border-radius:6px; background:none; border-color:transparent; }
   .search:focus-within { background:var(--panel); border-color:var(--line-strong); } .search input { width:100%; padding:4px 0; }
-  .dot { width:8px; height:8px; border-radius:50%; background:var(--c); flex:none; margin:0 4px; }
-  .sq { width:22px; height:22px; border-radius:6px; background:var(--c); color:#fff; font-weight:650; font-size:12px; display:grid; place-items:center; flex:none; }
+  .sq { width:22px; height:22px; border-radius:6px; background:var(--c); color:var(--on); font-weight:650; font-size:12px; line-height:1; display:inline-grid; place-items:center; flex:none; }
+  .sq.sm { width:16px; height:16px; border-radius:4px; font-size:10px; }
   .sq.xl { width:44px; height:44px; border-radius:10px; font-size:22px; }
 
   .in { padding:0 44px 44px; max-width:1240px; display:grid; gap:34px; align-content:start; }
@@ -34,18 +34,25 @@
   .p:hover { border-color:var(--line-strong); }
   .p .n { display:flex; gap:9px; align-items:center; font-weight:650; font-size:15px; }
   .p .d { color:var(--muted); font-size:13.5px; line-height:1.45; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
-  .p .f { margin-top:auto; display:flex; gap:10px; font-size:12.5px; color:var(--muted); width:100%; } .p .f b { font-weight:600; color:var(--ink); } .p .f .w { margin-left:auto; color:var(--faint); } .p .f .w.bad { color:var(--bug); }
+  .p .f { margin-top:auto; display:flex; gap:10px; font-size:12.5px; color:var(--muted); width:100%; } .p .f b { font-weight:600; color:var(--ink); } .p .f .w { margin-left:auto; color:var(--faint); } .p .f .w.bad, .bad { color:var(--ink); font-weight:600; }
+  .bad::before { content:""; display:inline-block; width:0; margin-right:6px; border:5px solid transparent; border-top:0; border-bottom:9px solid #e39b00; }
   .strip { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px,1fr)); gap:12px; } .strip .card { align-content:start; }
-  .strip .card .t { font-size:13.5px; } .strip .o { font-size:12px; color:var(--muted); display:flex; align-items:center; gap:6px; } .strip .o .dot { margin:0; } .strip .m { font-size:12px; color:var(--faint); }
+  .strip .card .t { font-size:13.5px; } .strip .o { font-size:12px; color:var(--muted); display:flex; align-items:center; gap:6px; } .strip .o .sq { margin:0; } .strip .m { font-size:12px; color:var(--faint); }
+  .views { display:flex; gap:22px; border-bottom:1px solid var(--line); margin:-14px 0 -12px; } .views > * { border:0; background:none; padding:7px 0; color:var(--muted); cursor:pointer; text-decoration:none; } .views > .on { color:var(--ink); font-weight:600; box-shadow:inset 0 -2px var(--ink); } .views > :hover { color:var(--ink); }
+  .proj { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:36px; align-items:start; } .proj > div:last-child { display:grid; gap:28px; }
+  .cols { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; align-items:start; } .col { background:var(--column); border-radius:10px; padding:9px; display:grid; gap:7px; } .col.doing { background:var(--doing-soft); }
+  .col h2 { font-size:13px; font-weight:600; margin:2px 3px 3px; display:flex; align-items:center; gap:7px; } .col h2 .c { font-weight:400; color:var(--muted); } .col .card .t { font-size:13.5px; } .col .card .m { font-size:12px; color:var(--faint); } .col .none, .col .more { padding:6px 4px; }
+  .kv { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:9px 12px; margin:0; font-size:13px; align-items:baseline; } .kv dt { color:var(--muted); } .kv dd { margin:0; overflow-wrap:anywhere; } .kv .more { padding:0; }
   .two { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:44px; align-items:start; }
 
   .rows { border-top:1px solid var(--line); }
   .r { display:flex; align-items:baseline; gap:10px; padding:9px 0; border-bottom:1px solid var(--line); color:inherit; text-decoration:none; }
-  .r .dot { transform:translateY(-1px); } a.r:hover .t { text-decoration:underline; text-underline-offset:3px; text-decoration-color:var(--line-strong); } .r.sel .t { font-weight:700; }
+  .r .sq { align-self:flex-start; margin-top:3px; } a.r:hover .t { text-decoration:underline; text-underline-offset:3px; text-decoration-color:var(--line-strong); } .r.sel .t { font-weight:700; }
   .r .b { min-width:0; } .r .t { font-weight:500; overflow-wrap:anywhere; } .r .s { color:var(--muted); font-size:13px; margin-left:8px; }
   .r .ex { display:block; font-size:12.5px; color:var(--muted); overflow-wrap:anywhere; }
   .r .w { margin-left:auto; color:var(--faint); font-size:13px; white-space:nowrap; flex:none; } .r .btn { margin:-4px 0; color:var(--ink); }
-  .more { border:0; background:none; color:var(--link); cursor:pointer; font-size:13px; padding:9px 0; }
+  .proj > div:last-child .s { margin-left:0; } .proj > div:last-child .t { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .more { border:0; background:none; color:var(--link); text-decoration:none; cursor:pointer; font-size:13px; padding:9px 0; }
   .none { text-align:left; font-size:13px; }
   .tabs { display:inline-flex; gap:14px; } .tabs button { border:0; background:none; padding:0 0 2px; font-size:13px; font-weight:400; color:var(--muted); cursor:pointer; } .tabs button.on { color:var(--ink); font-weight:600; box-shadow:0 2px var(--ink); }
   mark { background:var(--accent-soft); color:inherit; border-radius:3px; }
@@ -55,11 +62,12 @@
   .rel { margin-top:22px; padding-top:14px; border-top:1px solid var(--line); max-width:72ch; }
   #problem { margin:12px 44px 0; white-space:pre-line; max-height:20vh; overflow:auto; }
 
-  @media (max-width: 1000px) { .two, #results .two { grid-template-columns:minmax(0,1fr); gap:28px; } }
+  @media (max-width: 1100px) { .two, #results .two, .proj { grid-template-columns:minmax(0,1fr); gap:28px; } }
   @media (max-width: 800px) {
     .page { display:flex; flex-direction:column; }
     .side { border-right:0; border-bottom:1px solid var(--line); padding:8px 12px; } .side .h, .side kbd { display:none; } .side .logo { padding-bottom:4px; }
     #nav { display:flex; overflow-x:auto; } #nav button { width:auto; white-space:nowrap; }
+    .cols { grid-template-columns:minmax(0,1fr); }
     .in { padding:0 16px 32px; } #results { padding:14px 16px 20px; } #problem { margin-inline:16px; }
   }
 </style>
@@ -80,11 +88,12 @@
 <script src="markdown.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-const FOLDERS = ['backlog', 'specs', 'research', 'artifacts'];
-const NOTE = { spec:'spec', research:'research', page:'page', ticket:'old ticket' };
+const FOLDERS = ['backlog', 'specs', 'research', 'artifacts', 'memory'];
+const NOTE = { spec:'spec', research:'research', page:'page', ticket:'old ticket', memory:'Claude memory' };
 const PAGE = 6; // rows shown before "Show more"
 // The URL's query holds the view, so links, reload and Back restore it:
-// project, tab (ready, waiting or finished), notes (a kind) and open (project/path).
+// project, page (notes, or none for the overview), tab (ready, waiting or
+// finished), notes (a kind) and open (project/path).
 let view = {}, data = { projects:[], items:[], notes:[], saved:null }, loaded = '', opened = null;
 const more = new Set();
 
@@ -101,9 +110,10 @@ const day = iso => { const d = new Date(iso), now = new Date(); return d.toDateS
 
 const ago = iso => { const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `on ${day(iso)}`; };
 
-// A project's name picks its colour; the next free one goes to a name whose
-// colour is taken, until all are in use.
-const COLOURS = ['#e5484d', '#2f9e63', '#3e63dd', '#ab4aba', '#0797b9', '#d6409f', '#6e56cf', '#5a9216'];
+// Background and letter colours that stay apart for red-green colour blindness.
+// A project's name picks its own; the next free one goes to a name whose colour
+// is taken, until all are in use. The letter and the name always go with it.
+const COLOURS = [['#1f2937', '#fff'], ['#1d6fd8', '#fff'], ['#7b8794', '#fff'], ['#0b3d91', '#fff'], ['#63b3ed', '#0f1720'], ['#b8c2cc', '#0f1720'], ['#ffd166', '#0f1720'], ['#d18a00', '#0f1720']];
 let colours = {};
 function pickColours() {
   const used = new Set();
@@ -114,57 +124,82 @@ function pickColours() {
     used.add(at); colours[name] = COLOURS[at];
   }
 }
-const colour = name => `style="--c:${colours[name] ?? 'var(--faint)'}"`;
-const dot = name => `<span class="dot" ${colour(name)}></span>`;
-const square = (name, size = '') => `<span class="sq ${size}" ${colour(name)} aria-hidden="true">${esc([...name][0].toUpperCase())}</span>`;
+const square = (name, size = 'sm') => { const [c, on] = colours[name] ?? ['var(--faint)', '#fff']; return `<span class="sq ${size}" style="--c:${c};--on:${on}" aria-hidden="true">${esc([...name || '!'][0].toUpperCase())}</span>`; };
 
 const pill = (cls, text) => text ? `<span class="pill ${esc(cls)}">${esc(text)}</span>` : '';
 const waits = i => i.waitsOn ? pill('', `waiting on ${i.waitsOn}`) : '';
 const status = i => `<span class="status st ${esc(i.status)}">${esc(i.status || 'no status')}</span>`;
-const about = d => d.id ? [i => i.waitsOn && `waiting on ${i.waitsOn}`, i => (i.needsYou || i.status === 'dropped') && (i.status || 'no status'), i => i.kind === 'bug' && 'bug'].map(f => f(d)).filter(Boolean).join(', ') : NOTE[d.kind];
+const about = d => d.id ? [i => i.waitsOn && `waiting on ${i.waitsOn}`, i => (i.needsYou || i.status === 'dropped') && (i.status || 'no status'), i => i.kind === 'bug' && 'bug'].map(f => f(d)).filter(Boolean).join(', ') : [d.kind === 'memory' && view.project ? '' : NOTE[d.kind], view.page === 'notes' && d.area].filter(Boolean).join(', ');
 // Projects reuse the same numbers, so a number never stands without its project.
 const where = (d, name = !view.project) => [name ? d.project : '', d.id ? number(d) : day(d.changed)].filter(Boolean).join(d.id ? ' ' : ', ');
-const row = (d, title = esc(d.title), extra = '', end = `<span class="w">${esc(where(d))}</span>`) => `<a class="r ${view.open === key(d) ? 'sel' : ''}" ${link(d)}>${dot(d.project)}<span class="b"><span class="t">${title}</span>${about(d) ? `<span class="s">${esc(about(d))}</span>` : ''}${extra}</span>${end}</a>`;
-const card = i => `<a class="card ${view.open === key(i) ? 'sel' : ''}" ${link(i)}>${view.project ? '' : `<span class="o">${dot(i.project)}${esc(i.project)}</span>`}<span class="t">${esc(i.title)}</span><span class="m">${esc([number(i), i.kind].filter(Boolean).join(' · '))}</span></a>`;
-const rows = (id, list) => `<div class="rows">${(more.has(id) ? list : list.slice(0, PAGE)).map(d => row(d)).join('') || '<div class="none">Nothing here</div>'}</div>${list.length > PAGE ? `<button class="more" data-more="${esc(id)}">${more.has(id) ? 'Show fewer' : `Show ${list.length - PAGE} more`}</button>` : ''}`;
+const row = (d, title = esc(d.title), extra = '', end = `<span class="w">${esc(where(d))}</span>`) => `<a class="r ${view.open === key(d) ? 'sel' : ''}" ${link(d)}>${view.project === d.project ? '' : square(d.project)}<span class="b"><span class="t">${title}</span>${about(d) ? `<span class="s">${esc(about(d))}</span>` : ''}${extra}</span>${end}</a>`;
+const card = i => `<a class="card ${view.open === key(i) ? 'sel' : ''}" ${link(i)}>${view.project ? '' : `<span class="o">${square(i.project)}${esc(i.project)}</span>`}<span class="t">${esc(i.title)}</span><span class="m">${esc([number(i), i.kind, i.waitsOn && `waiting on ${i.waitsOn}`].filter(Boolean).join(' · '))}</span></a>`;
+const rows = (id, list, size = PAGE) => `<div class="rows">${(more.has(id) ? list : list.slice(0, size)).map(d => row(d)).join('') || '<div class="none">Nothing here</div>'}</div>${list.length > size ? `<button class="more" data-more="${esc(id)}">${more.has(id) ? 'Show fewer' : `Show ${list.length - size} more`}</button>` : ''}`;
 const tabs = (name, now, options) => `<span class="tabs" role="group">${options.map(([v, label]) => `<button data-set="${name}" data-value="${v}" aria-pressed="${now === v}" class="${now === v ? 'on' : ''}">${label}</button>`).join('')}</span>`;
 
 const codeAt = p => p.onlyHere ? '<span class="w bad">Only on this computer</span>' : p.copyHost ? `<span class="w">On ${esc(p.copyHost === 'github.com' ? 'GitHub' : p.copyHost)}</span>` : '';
 
+const capital = word => word[0].toUpperCase() + word.slice(1);
+const section = (title, count, body) => `<section><h2 class="sec">${title}${count === '' ? '' : ` <span class="c">${count}</span>`}</h2>${body}</section>`;
+const isMemory = n => n.kind === 'memory';
+
 // waiting lists what only the user can settle.
 function waiting() {
-  const say = (name, title, text) => `<div class="r">${dot(name)}<span class="b"><span class="t">${esc(title)}</span><span class="s">${esc(text)}</span></span></div>`;
-  return [
-    ...(data.saved?.problem ? [say('', 'Saving your notes needs attention', data.saved.problem)] : []),
-    ...here(data.items).filter(i => i.needsYou).map(i => row(i, esc(i.title), '', `<span class="w">${esc(where(i))}</span><span class="btn">Open</span>`)),
-    ...data.projects.filter(p => p.onlyHere && (!view.project || p.name === view.project)).map(p => say(p.name, `The code of ${p.name} is only on this computer`, 'It has no copy anywhere else')),
-  ];
+  const say = (name, title, text) => `<div class="r">${square(name)}<span class="b"><span class="t">${esc(title)}</span><span class="s">${esc(text)}</span></span></div>`;
+  const list = here(data.items).filter(i => i.needsYou).map(i => row(i, esc(i.title), '', `<span class="w">${esc(where(i))}</span><span class="btn">Open</span>`));
+  if (!view.project) {
+    if (data.saved?.problem) list.unshift(say('', 'Saving your notes needs attention', data.saved.problem));
+    list.push(...data.projects.filter(p => p.onlyHere).map(p => say(p.name, `The code of ${p.name} is only on this computer`, 'It has no copy anywhere else')));
+  }
+  return list.length ? section('Waiting for you', list.length, `<div class="rows">${list.join('')}</div>`) : '';
+}
+
+// work splits the items in view by what can happen to them next.
+function work() {
+  const items = here(data.items), next = items.filter(i => !finished(i) && !i.needsYou && i.status !== 'doing');
+  return { doing: items.filter(i => i.status === 'doing'), ready: next.filter(i => !i.waitsOn), waiting: next.filter(i => i.waitsOn), done: items.filter(i => i.status === 'done'), finished: items.filter(finished) };
+}
+const kinds = { '':'All', spec:'Specs', research:'Research', page:'Pages' };
+
+function home(bySize, count) {
+  const w = work(), lists = { ready: w.ready, waiting: w.waiting, finished: w.finished }, tab = lists[view.tab] ? view.tab : 'ready', kind = view.notes ?? '';
+  return `<div class="title"><h1>${new Date().toLocaleDateString(undefined, { weekday:'long', day:'numeric', month:'long' })}</h1></div>
+    ${waiting()}
+    ${section('Projects', '', `<div class="projects">${bySize.map(p => { const doing = count(p.name, 'doing'); return `<button class="p" data-set="project" data-value="${esc(p.name)}"><span class="n">${square(p.name, '')}${esc(p.name)}</span><span class="d">${esc(p.about)}</span><span class="f"><span>${doing ? `<b>${doing} in progress</b>, ` : ''}${count(p.name)} to do</span>${codeAt(p)}</span></button>`; }).join('')}</div>`)}
+    ${section('In progress', w.doing.length, w.doing.length ? `<div class="strip">${w.doing.map(card).join('')}</div>` : '<div class="rows"><div class="none">Nothing in progress</div></div>')}
+    <div class="two">
+      ${section(`Up next ${tabs('tab', tab, Object.entries(lists).map(([k, l]) => [k, `${capital(k)} ${l.length}`]))}`, '', rows(`tab-${tab}`, lists[tab]))}
+      ${section(`Latest notes ${tabs('notes', kind, Object.entries(kinds))}`, '', rows(`notes-${kind}`, data.notes.filter(n => kind ? n.kind === kind : !isMemory(n))))}
+    </div>`;
+}
+
+const COLUMN = 5, SHORT = 4; // cards in each column of a project's overview, and notes beside them
+function project(p) {
+  const w = work(), notes = here(data.notes), written = notes.filter(n => !isMemory(n)), remembered = notes.filter(isMemory), board = `/p/${encodeURIComponent(p.name)}/`;
+  const column = (status, title, list, empty) => `<section class="col ${status}"><h2><span class="status st ${status}"></span>${title} <span class="c">${list.length}</span></h2>${list.slice(0, COLUMN).map(card).join('') || `<div class="none">${empty}</div>`}${list.length > COLUMN ? `<a class="more" href="${board}">${list.length - COLUMN} more on the board</a>` : ''}</section>`;
+  const place = (name, text, action = '') => `<dt>${esc(name)}</dt><dd>${text}</dd><span>${action}</span>`, copy = path => `<button class="more" data-copy="${esc(path)}">Copy</button>`;
+  const short = (list, kind) => list.length ? rows('', list.slice(0, SHORT), SHORT) + (list.length > SHORT ? `<button class="more" data-set="page" data-value="notes" data-kind="${kind}">See all ${list.length}</button>` : '') : '<div class="rows"><div class="none">Nothing yet</div></div>';
+  const kind = view.notes ?? '', shown = notes.filter(n => kind ? n.kind === kind : !isMemory(n));
+  return `<div class="title">${square(p.name, 'xl')}<div><h1>${esc(p.name)}</h1>${p.about ? `<p>${esc(p.about)}</p>` : ''}</div>${p.board ? `<a class="btn primary" href="${board}new">New item</a>` : ''}</div>
+    <div class="views"><button data-set="page" data-value="" class="${view.page ? '' : 'on'}">Overview</button>${p.board ? `<a href="${board}">Board</a>` : ''}<button data-set="page" data-value="notes" class="${view.page ? 'on' : ''}">Notes</button></div>
+    ${view.page === 'notes' ? section(tabs('notes', kind, Object.entries({ ...kinds, memory: 'What Claude remembers' }).map(([k, label]) => [k, `${label} ${k ? notes.filter(n => n.kind === k).length : written.length}`])), '', rows(`all-${kind}`, shown, 40))
+    : `${waiting()}<div class="proj">${!p.board ? section('Latest notes', '', rows('all-', written, 12)) : `<div class="cols">${column('open', 'To do', [...w.ready, ...w.waiting], 'Nothing to do')}${column('doing', 'In progress', w.doing, 'Nothing in progress')}${column('done', 'Done', w.done, 'Nothing done yet')}</div>`}
+      <div>${section('Where everything is', '', `<dl class="kv">${place('Code', esc(p.dir), copy(p.dir))}${p.places.map(at => place(at.host, esc(at.name), at.url ? `<a class="more" href="${esc(at.url)}" target="_blank" rel="noopener">Open</a>` : '')).join('')}${p.onlyHere ? place('Backup', '<span class="bad">None off this computer</span>') : ''}${p.notesDir && p.notesDir !== p.dir ? place('Notes', esc(p.notesDir), copy(p.notesDir)) : place('Notes', 'With the code')}</dl>`)}
+        ${p.board ? section('Latest notes', '', short(written, '')) : ''}
+        ${section('What Claude remembers', '', short(remembered, 'memory'))}</div></div>`}`;
 }
 
 function render() {
-  const doing = data.items.filter(i => i.status === 'doing'), todo = data.items.filter(i => !finished(i) && i.status !== 'doing');
-  const of = (list, name) => list.filter(i => i.project === name).length, needs = waiting(), project = data.projects.find(p => p.name === view.project);
   // Rebuilding a list drops the focus inside it, so put it back on the same control.
   const f = document.activeElement?.dataset ?? {}, focus = ['open', 'more'].filter(k => f[k]).map(k => `[data-${k}="${CSS.escape(f[k])}"]`)[0] ?? (f.set && `[data-set="${f.set}"][data-value="${CSS.escape(f.value)}"]`);
-  const bySize = [...data.projects].sort((a, b) => of(todo, b.name) - of(todo, a.name));
+  const count = (name, status) => data.items.filter(i => i.project === name && (status ? i.status === status : !finished(i) && i.status !== 'doing')).length;
+  const bySize = [...data.projects].sort((a, b) => count(b.name) - count(a.name)), p = data.projects.find(p => p.name === view.project);
 
-  const nav = (name, icon, label) => { const on = (view.project ?? '') === name; return `<button data-set="project" data-value="${esc(name)}" class="${on ? 'on' : ''}" ${on ? 'aria-current="true"' : ''}>${icon}${esc(label)}${name ? `<span class="c" title="to do">${of(todo, name) || ''}</span>` : ''}</button>`; };
-  $('nav').innerHTML = nav('', '<svg class="i" viewBox="0 0 16 16"><path d="M2.5 7 8 2.5 13.5 7v6.5h-11z"/></svg>', 'Home') + '<div class="h">Projects</div>' + bySize.map(p => nav(p.name, dot(p.name), p.name)).join('');
-
-  const next = here(todo).filter(i => !i.needsYou), lists = { ready: next.filter(i => !i.waitsOn), waiting: next.filter(i => i.waitsOn), finished: here(data.items).filter(finished) };
-  const tab = lists[view.tab] ? view.tab : 'ready', notes = here(data.notes).filter(n => !view.notes || n.kind === view.notes), now = here(doing);
-  const board = `/p/${encodeURIComponent(view.project)}/`, progress = n => n ? `<b>${n} in progress</b>, ` : '';
+  const nav = (name, icon, label) => { const on = (view.project ?? '') === name; return `<button data-set="project" data-value="${esc(name)}" class="${on ? 'on' : ''}" ${on ? 'aria-current="true"' : ''}>${icon}${esc(label)}${name ? `<span class="c" title="to do">${count(name) || ''}</span>` : ''}</button>`; };
+  $('nav').innerHTML = nav('', '<svg class="i" viewBox="0 0 16 16"><path d="M2.5 7 8 2.5 13.5 7v6.5h-11z"/></svg>', 'Home') + '<div class="h">Projects</div>' + bySize.map(p => nav(p.name, square(p.name), p.name)).join('');
   $('lists').innerHTML = `
     <div class="top">${view.project ? `<span>Projects</span><span>/</span><b>${esc(view.project)}</b>` : '<b>Home</b>'}<span class="spacer"></span>${data.saved ? `<span>${data.saved.problem ? 'Saving needs attention' : `Notes saved ${ago(data.saved.at)}`}</span>` : ''}</div>
-    <div class="title">${view.project ? `${square(view.project, 'xl')}<div><h1>${esc(view.project)}</h1>${project?.about ? `<p>${esc(project.about)}</p>` : ''}</div>${project?.board ? `<a class="btn" href="${board}">Board</a><a class="btn primary" href="${board}new">New item</a>` : ''}`
-      : `<h1>${new Date().toLocaleDateString(undefined, { weekday:'long', day:'numeric', month:'long' })}</h1>`}</div>
-    ${needs.length ? `<section><h2 class="sec">Waiting for you <span class="c">${needs.length}</span></h2><div class="rows">${needs.join('')}</div></section>` : ''}
-    ${view.project ? '' : `<section><h2 class="sec">Projects</h2><div class="projects">${bySize.map(p => `<button class="p" data-set="project" data-value="${esc(p.name)}"><span class="n">${square(p.name)}${esc(p.name)}</span><span class="d">${esc(p.about)}</span><span class="f"><span>${progress(of(doing, p.name))}${of(todo, p.name)} to do</span>${codeAt(p)}</span></button>`).join('')}</div></section>`}
-    <section><h2 class="sec">In progress <span class="c">${now.length}</span></h2>${now.length ? `<div class="strip">${now.map(card).join('')}</div>` : '<div class="rows"><div class="none">Nothing in progress</div></div>'}</section>
-    <div class="two">
-      <section><h2 class="sec">Up next ${tabs('tab', tab, Object.entries(lists).map(([k, l]) => [k, `${k[0].toUpperCase()}${k.slice(1)} ${l.length}`]))}</h2>${rows(`tab-${tab}`, lists[tab])}</section>
-      <section><h2 class="sec">Latest notes ${tabs('notes', view.notes ?? '', [['', 'All'], ['spec', 'Specs'], ['research', 'Research'], ['page', 'Pages']])}</h2>${rows(`notes-${view.notes ?? ''}`, notes)}</section>
-    </div>`;
+    ${!view.project ? home(bySize, count) : p ? project(p) : loaded ? '<div class="title"><div><h1>No such project</h1><p>It may have been renamed or have no notes yet.</p></div></div>' : ''}`;
   document.title = view.project ? `${view.project} · qbs` : 'qbs';
   $('problem').hidden = !data.problem;
   $('problem').textContent = data.problem ? `Some files could not be read:\n${data.problem}` : '';
@@ -199,7 +234,7 @@ function renderReader() {
   const top = $('drawer').dataset.key === view.open ? $('drawer').firstElementChild?.scrollTop : 0;
   $('drawer').dataset.key = view.open;
   $('drawer').innerHTML = `<div class="scroll"><div class="dhead">
-      <div class="row">${dot(d.project)}<span>${esc(d.project)}</span><span class="num">${esc(item ? number(d) : d.path)}</span><div class="spacer"></div>
+      <div class="row">${square(d.project)}<span>${esc(d.project)}</span><span class="num">${esc(item ? number(d) : d.path)}</span><div class="spacer"></div>
         ${item ? `<a class="btn" href="/p/${encodeURIComponent(d.project)}/items/${encodeURIComponent(d.id)}/edit">Edit</a>` : ''}<button class="btn ghost" id="close">Close ✕</button></div>
       <h2>${esc(d.title)}</h2>
       <div class="props">${item ? status(d) + pill(d.kind, d.kind) + waits(d) : `<span>${NOTE[d.kind] ?? ''}</span>${d.changed ? `<span><span class="k">changed</span>${day(d.changed)}</span>` : ''}`}${d.area ? `<span><span class="k">area</span>${esc(d.area)}</span>` : ''}</div></div>
@@ -274,7 +309,8 @@ document.addEventListener('click', e => {
   }
   if (b?.id === 'close') go({ open: '' });
   else if (b?.dataset.more) { more.has(b.dataset.more) ? more.delete(b.dataset.more) : more.add(b.dataset.more); render(); }
-  else if (b?.dataset.set) { go(b.dataset.set === 'project' ? { project: b.dataset.value, open: '' } : { [b.dataset.set]: b.dataset.value }); if (b.dataset.set === 'project') $('scroll').scrollTop = 0; }
+  else if (b?.dataset.set) { go({ ...{ project: { open: '', page: '', tab: '', notes: '' }, page: { notes: b.dataset.kind ?? '' } }[b.dataset.set], [b.dataset.set]: b.dataset.value }); if (b.dataset.set !== 'tab' && b.dataset.set !== 'notes') $('scroll').scrollTop = 0; }
+  else if (b?.dataset.copy) navigator.clipboard.writeText(b.dataset.copy).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1500); });
   else if (!e.target.closest('#results, .search')) $('results').hidden = true;
 });
 $('q').oninput = search;
