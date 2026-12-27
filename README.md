@@ -58,7 +58,8 @@ qbs init
 
 QBS creates the local structure for research, specifications, and engineering
 guidance. It also configures shared Git excludes so private workspace context
-does not get committed accidentally.
+does not get committed accidentally. A workspace folder that is a link to a
+directory elsewhere, such as a notes vault, is used as it is.
 
 ### 3. Add curated skills
 
@@ -154,6 +155,14 @@ machine has non-standard locations:
 | `QBS_HOME` | Move the canonical catalog from `~/.qbs/`. |
 | `QBS_SKILL_TARGETS` | Provide an OS-specific path list of global skill targets. |
 | `QBS_UPDATE_BRANCH` | Tell the local update hook which branch to watch (default: the branch `origin/HEAD` names, else `master`). |
+
+The New project screen of `qbs app` uses these when they are there:
+
+| Setting | What it turns on |
+| --- | --- |
+| `~/vault/` | The new project's notes live there, linked from its code folder. |
+| Git's global `forgejo.url` and a token in `~/.config/qbs/forgejo-token` | A private Forgejo repository. The token needs `chmod 600` and may read and write repositories and the user. The address must use `https` unless it is on this computer. |
+| `gh`, signed in | A private GitHub copy, which Forgejo keeps up to date. It needs the Forgejo repository. |
 
 ## Modules
 

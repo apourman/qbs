@@ -4,6 +4,15 @@ The QBS command-line program: a calm, local-first foundation for AI-assisted
 workspaces. It is a package inside the repository's Go module (`go.mod` stays
 at the repository root) and needs Go and Git to build.
 
+```mermaid
+flowchart LR
+    Q[qbs] <-->|work and notes| P[Project folders and notes vault]
+    Q -->|pages on this computer only| B[Browser]
+    Q -->|new repository and first commit| F[Forgejo]
+    Q -->|new repository and deploy key| G[GitHub]
+    F -->|keeps a copy| G
+```
+
 Its features sit directly in this directory: `workspace/`, `skills/`,
 `agents/`, `backlog/`, `overview/` (every project on one page, for `qbs app`),
 `projects/` (making a new project), `leftovers/` and `selfupdate/`, beside
