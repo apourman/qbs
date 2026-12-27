@@ -2,6 +2,7 @@ package presentation
 
 import (
 	_ "embed"
+	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
@@ -11,11 +12,15 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	overview "github.com/apourman/qbs/qbs/overview/domain"
 	app "github.com/apourman/qbs/qbs/overview/usecases"
+	projects "github.com/apourman/qbs/qbs/projects/domain"
+	making "github.com/apourman/qbs/qbs/projects/usecases"
 	web "github.com/apourman/qbs/qbs/shared/presentation"
+	workflows "github.com/apourman/qbs/qbs/workflows/usecases"
 )
 
 //go:embed index.html
@@ -41,6 +46,12 @@ type (
 	OpenFile interface {
 		Execute(app.OpenFileInput) (fs.File, error)
 	}
+	// ShowSetup says what a new project can use on this computer.
+	ShowSetup interface{ Execute() making.Setup }
+	// CreateProject makes a project and reports each step.
+	CreateProject interface {
+		Execute(workflows.CreateProjectInput) workflows.CreatedProject
+	}
 )
 
 // Page is what the Overview page is wired to.
@@ -50,6 +61,8 @@ type Page struct {
 	ReadItem         ReadItem
 	ReadNote         ReadNote
 	OpenFile         OpenFile
+	ShowSetup        ShowSetup
+	CreateProject    CreateProject
 	// Board serves the backlog board of project under base, a path ending in a
 	// slash that is already stripped from its requests, and links to home. It is
 	// where items are added and edited.
@@ -106,6 +119,40 @@ type noteView struct {
 	Text    string        `json:"text,omitempty"`
 }
 
+type setupView struct {
+	Folder string `json:"folder"`
+	// Vault is "" when notes stay in the code folder.
+	Vault   string    `json:"vault"`
+	Forgejo readyView `json:"forgejo"`
+	GitHub  readyView `json:"github"`
+}
+
+type readyView struct {
+	Account string `json:"account"`
+	Problem string `json:"problem"`
+}
+
+// newProjectBody is what the New project form sends.
+type newProjectBody struct {
+	Name       string   `json:"name"`
+	About      string   `json:"about"`
+	BuiltWith  string   `json:"builtWith"`
+	First      []string `json:"first"`
+	Forgejo    bool     `json:"forgejo"`
+	GitHub     bool     `json:"github"`
+	SaveOnline bool     `json:"saveOnline"`
+}
+
+// createView is one line of the answer to it: a step as it starts and ends, and
+// last the project or why it was refused. After a failed step comes nothing.
+type createView struct {
+	Step    string          `json:"step,omitempty"`
+	State   workflows.State `json:"state,omitempty"`
+	Text    string          `json:"text,omitempty"`
+	Project string          `json:"project,omitempty"`
+	Refusal string          `json:"refusal,omitempty"`
+}
+
 func viewProject(p app.Listed) projectView {
 	places := views(p.Places(), func(p overview.Place) placeView { return placeView(p) })
 	return projectView{p.Name, p.Folders["backlog"] != "", p.About, p.CopyHost(), p.OnlyHere(), short(p.Dir), short(p.NotesDir), places}
@@ -137,7 +184,7 @@ func views[T, V any](list []T, view func(T) V) []V {
 }
 
 // Handler serves the page, its JSON API and, under /p/<project>/, each
-// project's board. The page itself changes nothing.
+// project's board. All the page itself can change is to add a project.
 func Handler(page Page) http.Handler {
 	mux := http.NewServeMux()
 	web.Assets(mux)
@@ -186,6 +233,37 @@ func Handler(page Page) http.Handler {
 			return
 		}
 		web.Send(w, http.StatusOK, viewNote(note))
+	})
+	mux.HandleFunc("GET /api/setup", func(w http.ResponseWriter, r *http.Request) {
+		setup := page.ShowSetup.Execute()
+		web.Send(w, http.StatusOK, setupView{short(setup.Folder), short(setup.Vault), readyView(setup.Forgejo), readyView(setup.GitHub)})
+	})
+	// One at a time, so a second click finds what the first one made.
+	var creating sync.Mutex
+	mux.HandleFunc("POST /api/projects", func(w http.ResponseWriter, r *http.Request) {
+		var body newProjectBody
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			web.Fail(w, http.StatusBadRequest, "this is not a project")
+			return
+		}
+		creating.Lock()
+		defer creating.Unlock()
+		w.Header().Set("content-type", "application/x-ndjson")
+		// It goes on when the browser stops listening, since a project is better
+		// whole than half made.
+		say := func(line createView) {
+			_ = json.NewEncoder(w).Encode(line)
+			_ = http.NewResponseController(w).Flush()
+		}
+		created := page.CreateProject.Execute(workflows.CreateProjectInput{
+			Project: projects.NewProject(body),
+			Report: func(step workflows.Step) {
+				say(createView{Step: step.Name, State: step.State, Text: short(step.Text)})
+			},
+		})
+		if created != (workflows.CreatedProject{}) { // a step that failed said so
+			say(createView{Project: created.Name, Refusal: created.Refusal})
+		}
 	})
 	mux.HandleFunc("GET /files/{project}/{path...}", func(w http.ResponseWriter, r *http.Request) {
 		file, err := page.OpenFile.Execute(app.OpenFileInput{Project: r.PathValue("project"), Path: r.PathValue("path")})

@@ -1,0 +1,128 @@
+// Package domain holds what makes a new project: what the user says about it,
+// its folder name, what refuses it, and its first work.
+package domain
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+)
+
+// FirstCommit is the subject of the commit a project starts with. The
+// new-project skill starts one with the same.
+const FirstCommit = "chore: start the project"
+
+// NewProject is what the user asks for.
+type NewProject struct {
+	Name string
+	// About says what it is, in a sentence or a few.
+	About string
+	// BuiltWith names its languages, or is "" to let an agent suggest them.
+	BuiltWith string
+	// First are the first things it should do.
+	First []string
+	// Forgejo puts its code on the user's Forgejo, and GitHub keeps a private
+	// copy of that there.
+	Forgejo, GitHub bool
+	// SaveOnline lets the automatic save send its notes to GitHub.
+	SaveOnline bool
+}
+
+// Tidy returns p without stray spaces and empty lines, and without a copy of a
+// repository it does not have.
+func Tidy(p NewProject) NewProject {
+	line := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+	var first []string
+	for _, task := range p.First {
+		if task = line(task); task != "" {
+			first = append(first, task)
+		}
+	}
+	p.Name, p.BuiltWith, p.First = line(p.Name), line(p.BuiltWith), first
+	p.About = strings.TrimSpace(p.About)
+	p.GitHub = p.GitHub && p.Forgejo
+	return p
+}
+
+const longestSlug = 60
+
+var notSlug = regexp.MustCompile(`[^a-z0-9]+`)
+
+// Slug returns the name of p's folder and repositories, such as recipe-box, or
+// "" when its name has no letter or number to make one of.
+func (p NewProject) Slug() string {
+	slug := strings.Trim(notSlug.ReplaceAllString(strings.ToLower(p.Name), "-"), "-")
+	if len(slug) > longestSlug {
+		slug = strings.TrimRight(slug[:longestSlug], "-")
+	}
+	return slug
+}
+
+// Found is what this computer already has under a project's name.
+type Found struct {
+	// Folder is the name of a code folder like it, whose capitals may differ,
+	// or "".
+	Folder string
+	// Commits are the subjects of that folder's latest commits, two at most.
+	Commits []string
+	// Notes says whether its home in the vault holds any note.
+	Notes bool
+}
+
+// started reports whether Folder is from an unfinished run for slug: all it has
+// is the commit a project starts with.
+func (f Found) started(slug string) bool {
+	return f.Folder == slug && len(f.Commits) == 1 && f.Commits[0] == FirstCommit
+}
+
+// Refusal says why p cannot be made on a computer that has found, or "" when it
+// can.
+func (p NewProject) Refusal(found Found) string {
+	switch slug := p.Slug(); {
+	case slug == "":
+		return "Give it a name with at least one letter from a to z, or a number."
+	case p.About == "":
+		return "Say what it is, in a sentence or two."
+	case found.started(slug):
+		return ""
+	case found.Folder != "":
+		return fmt.Sprintf("There is already a project called %s. Choose another name.", found.Folder)
+	case found.Notes:
+		return fmt.Sprintf("Your notes already have a folder called %s. Choose another name.", slug)
+	}
+	return ""
+}
+
+// Work is one thing to do in a new project.
+type Work struct {
+	Title string
+	Kind  string
+	Text  string
+}
+
+// FirstWork returns what to do in p: first setting up its code, which every
+// other task waits for, and then its tasks.
+func (p NewProject) FirstWork() []Work {
+	with := p.BuiltWith
+	if with == "" {
+		with = "not chosen yet. Suggest what fits and why, and ask before building on it"
+	}
+	steps := []string{"Run the `project-structure` skill in New mode. The other items in this backlog are its first features."}
+	if p.Forgejo {
+		steps = append(steps,
+			"Add `.forgejo/workflows/check.yml` as step 4 of the `new-project` skill describes, so the tests run on every push.",
+			"Ship it with `ship-staged`.")
+	} else {
+		steps = append(steps, "Commit it. The project has no repository on Forgejo, so there is nowhere to ship it to yet.")
+	}
+	text := "qbs made this project's folders, its repositories and these items. What is left to set up needs judgement.\n\n" +
+		"**What it is:** " + p.About + "\n\n**Built with:** " + with + ".\n\n"
+	for i, step := range steps {
+		text += fmt.Sprintf("%d. %s\n", i+1, step)
+	}
+	work := []Work{{Title: "Set up the code structure and checks", Kind: "chore", Text: text + "\nDone when the structure check and the tests pass."}}
+	for _, task := range p.First {
+		work = append(work, Work{Title: task, Kind: "feature"})
+	}
+	return work
+}

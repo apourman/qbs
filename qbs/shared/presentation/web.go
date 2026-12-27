@@ -25,7 +25,8 @@ func Assets(mux *http.ServeMux) {
 // LocalOnly refuses what another website could make the user's browser send:
 // a request under a non-loopback Host (DNS rebinding), or a write that is not
 // JSON (browsers send text/plain cross-site without asking the server first).
-// It also caps write bodies at 1 MiB.
+// It also caps write bodies at 1 MiB, and lets no other website show a page inside
+// its own, where it could trick the user into pressing a button.
 func LocalOnly(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := (&url.URL{Host: r.Host}).Hostname()
@@ -33,6 +34,7 @@ func LocalOnly(next http.Handler) http.Handler {
 			Fail(w, http.StatusForbidden, "open this page at localhost")
 			return
 		}
+		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			if t, _, _ := mime.ParseMediaType(r.Header.Get("content-type")); t != "application/json" {
 				Fail(w, http.StatusUnsupportedMediaType, "send JSON")

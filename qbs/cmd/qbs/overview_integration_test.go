@@ -55,7 +55,7 @@ func TestOverviewShowsEveryProject(t *testing.T) {
 	if err := os.Symlink(filepath.Join(folder, "stored", "two", "specs"), filepath.Join(folder, "two", ".specs")); err != nil {
 		t.Skip("no symbolic links here: ", err)
 	}
-	h := overviewcli.Handler(overviewPage(folder))
+	h := overviewcli.Handler(commands().Overview.Open(folder))
 	rec := request(h, "GET", "http://localhost/api/overview", "")
 	var got struct {
 		Projects []struct {
@@ -107,7 +107,7 @@ func TestOverviewShowsEveryProject(t *testing.T) {
 func TestOverviewEditsOnlyTheProjectsOwnBoard(t *testing.T) {
 	const item = "---\ntitle: Same\nkind: \narea: \nstatus: open\nsource: \ncreated: 2026-12-01\n---\n\n\n"
 	folder := projects(t, map[string]string{"one/.backlog/items/001-a.md": item, "my app/.backlog/items/001-a.md": item, "notes/.specs/x/spec.md": ""})
-	h := overviewcli.Handler(overviewPage(folder))
+	h := overviewcli.Handler(commands().Overview.Open(folder))
 	if page := request(h, "GET", "http://localhost/p/my%20app/items/001-a", ""); !strings.Contains(page.Body.String(), `<base href="/p/my%20app/">`) || !strings.Contains(page.Body.String(), `href="/?project=my+app"`) {
 		t.Errorf("the board does not know where it is: %d %.300s", page.Code, page.Body)
 	}
@@ -135,7 +135,7 @@ func TestOverviewKeepsNotesPrivate(t *testing.T) {
 	if err := os.Symlink(filepath.Join(folder, "one", "secret.md"), filepath.Join(folder, "one", ".specs", "x", "link.md")); err != nil {
 		t.Skip("no symbolic links here: ", err)
 	}
-	h := overviewcli.Handler(overviewPage(folder))
+	h := overviewcli.Handler(commands().Overview.Open(folder))
 	page := request(h, "GET", "http://localhost/files/one/artifacts/ui/mock.html", "")
 	if policy := page.Header().Get("Content-Security-Policy"); page.Code != http.StatusOK || !strings.HasPrefix(policy, "sandbox ") || strings.Contains(policy, "allow-same-origin") {
 		t.Errorf("an artifact page is not sandboxed: %d %q", page.Code, policy)
@@ -191,7 +191,7 @@ func TestOverviewSaysWhereTheCodeIsWithoutItsAddress(t *testing.T) {
 	if err := os.WriteFile(note, []byte("# Saving status\n\n**Needs attention.** The disk is full.\n\n- Last\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	body := request(overviewcli.Handler(overviewPage(folder)), "GET", "http://localhost/api/overview", "").Body.String()
+	body := request(overviewcli.Handler(commands().Overview.Open(folder)), "GET", "http://localhost/api/overview", "").Body.String()
 	for _, want := range []string{
 		`{"name":"copied","board":false,"about":"What it does.","copyHost":"example.com","onlyHere":false,"dir":"~/repos/copied","notesDir":"~/vault/copied","places":[{"host":"example.com","name":"x","url":"https://example.com/x"}]}`,
 		`{"name":"here","board":false,"about":"","copyHost":"","onlyHere":true,"dir":"~/repos/here","notesDir":"~/repos/here","places":[]}`,

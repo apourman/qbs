@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"time"
 
 	backlogfiles "github.com/apourman/qbs/qbs/backlog/data"
 	backlogcli "github.com/apourman/qbs/qbs/backlog/presentation"
@@ -16,15 +17,31 @@ import (
 	overviewdomain "github.com/apourman/qbs/qbs/overview/domain"
 	overviewcli "github.com/apourman/qbs/qbs/overview/presentation"
 	overview "github.com/apourman/qbs/qbs/overview/usecases"
+	projectfiles "github.com/apourman/qbs/qbs/projects/data"
+	making "github.com/apourman/qbs/qbs/projects/usecases"
+	workflows "github.com/apourman/qbs/qbs/workflows/usecases"
+	workspace "github.com/apourman/qbs/qbs/workspace/usecases"
 )
 
 // overviewPage wires the Overview page to the projects in folder.
-func overviewPage(folder string) overviewcli.Page {
+func overviewPage(ws workspace.Service, folder string) overviewcli.Page {
 	home, _ := os.UserHomeDir()
+	vault := filepath.Join(home, "vault")
 	store := overviewfiles.Store{Folder: folder, Memories: filepath.Join(home, ".claude", "projects")}
 	// The automatic save keeps this note in the user's notes vault.
-	saving := overviewfiles.SavingNote(filepath.Join(home, "vault", "Saving status.md"))
+	saving := overviewfiles.SavingNote(filepath.Join(vault, "Saving status.md"))
+	disk, checkout := projectfiles.Disk{Folder: folder, Vault: vault}, projectfiles.Checkout{}
+	forgejo, github := projectfiles.Forgejo{TokenFile: filepath.Join(home, ".config", "qbs", "forgejo-token")}, projectfiles.GitHub{}
 	return overviewcli.Page{
+		ShowSetup: making.NewShowSetupUseCase(disk, forgejo, github),
+		CreateProject: workflows.NewCreateProjectUseCase(
+			making.NewMakeHomeUseCase(disk),
+			making.NewMakeCodeUseCase(disk),
+			making.NewHostCodeUseCase(checkout, forgejo),
+			making.NewCopyCodeUseCase(checkout, forgejo, github, func() { time.Sleep(2 * time.Second) }),
+			ws,
+			func(items string) workflows.Backlog { return backlog.Service{Store: backlogfiles.Store{Dir: items}} },
+		),
 		ShowOverview:     overview.NewShowOverviewUseCase(store, work{}, saving),
 		SearchEverything: overview.NewSearchEverythingUseCase(store, work{}),
 		ReadItem:         overview.NewReadItemUseCase(store, work{}),
