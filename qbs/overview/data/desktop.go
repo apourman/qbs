@@ -77,8 +77,8 @@ func (Desktop) Window(url string) bool {
 	return false
 }
 
-// readable is what neither Windows nor the shell of the distribution, which both
-// read the icon's command, takes for more than a name.
+// readable is what no reader of an icon's command takes for more than a name: a
+// Linux desktop, or Windows and then the shell of the distribution.
 var readable = regexp.MustCompile(`^[\pL\pN /._~@+=:,-]+$`)
 
 // addIcon is given everything through the environment, so nothing in it is taken
@@ -96,47 +96,73 @@ $link.Description = "Every project's work and notes"
 $link.Save()
 $path`
 
-// AddIcon adds the icon to the Windows Start menu.
+// AddIcon adds the icon to the Windows Start menu from WSL, and to the menu of the
+// desktop on Linux.
 func (d Desktop) AddIcon(args ...string) (string, error) {
-	distro := inWSL()
-	if distro == "" {
-		return "", errors.New("qbs can add an icon only from WSL, to the Windows Start menu; elsewhere, qbs app --window opens the same window")
-	}
 	program, err := os.Executable()
 	if err != nil {
 		return "", err
 	}
-	// wslg.exe takes quotes around the distribution as part of its name.
-	command := "-d " + distro + ` --cd "~" --shell-type login --`
+	var command []string
 	for _, word := range append([]string{program}, args...) {
 		if !readable.MatchString(word) {
 			return "", fmt.Errorf("an icon cannot open %s: only letters, numbers, spaces and /._~@+=:,- work in its name", word)
 		}
-		command += ` "` + word + `"`
+		command = append(command, `"`+word+`"`)
 	}
+	switch {
+	case inWSL() != "":
+		// wslg.exe takes quotes around the distribution as part of its name.
+		return "the Windows Start menu", d.addToWindows("-d " + inWSL() + ` --cd "~" --shell-type login -- ` + strings.Join(command, " "))
+	case runtime.GOOS == "linux":
+		return "the menu of your desktop", d.addToLinux(strings.Join(command, " "))
+	}
+	return "", errors.New("qbs can add an icon only on Linux and from WSL; elsewhere, qbs app --window opens the same window")
+}
+
+// addToLinux writes the two files every Linux desktop looks for.
+func (d Desktop) addToLinux(command string) error {
+	data := os.Getenv("XDG_DATA_HOME")
+	if !filepath.IsAbs(data) {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return err
+		}
+		data = filepath.Join(home, ".local", "share")
+	}
+	icon := filepath.Join(data, "icons", "hicolor", "256x256", "apps", "qbs.png")
+	entry := "[Desktop Entry]\nType=Application\nName=qbs\nComment=Every project's work and notes\nExec=" + command + "\nIcon=" + icon + "\nTerminal=false\nCategories=Development;\n"
+	return errors.Join(write(icon, d.Icon), write(filepath.Join(data, "applications", "qbs.desktop"), []byte(entry)))
+}
+
+// write puts data in path, making its folder.
+func write(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0o644)
+}
+
+// addToWindows adds a shortcut that runs wslg.exe with arguments.
+func (d Desktop) addToWindows(arguments string) error {
 	local, err := powershell("[Console]::OutputEncoding = [Text.Encoding]::UTF8; [Environment]::GetFolderPath('LocalApplicationData')")
 	if err != nil {
-		return "", err
+		return err
 	}
 	if local, err = said("wslpath", "-u", local); err != nil {
-		return "", err
+		return err
 	}
 	// Written from here, not by PowerShell: under an app from the Microsoft Store,
 	// Windows hides from other programs what PowerShell writes there.
 	icon := filepath.Join(local, "qbs", "qbs.ico")
-	if err := os.MkdirAll(filepath.Dir(icon), 0o755); err != nil {
-		return "", err
-	}
-	if err := os.WriteFile(icon, ico(d.Icon), 0o644); err != nil {
-		return "", err
+	if err := write(icon, ico(d.Icon)); err != nil {
+		return err
 	}
 	if icon, err = said("wslpath", "-w", icon); err != nil {
-		return "", err
+		return err
 	}
-	if _, err := powershell(addIcon, "QBS_ARGUMENTS="+command, "QBS_ICON="+icon); err != nil {
-		return "", err
-	}
-	return "the Windows Start menu", nil
+	_, err = powershell(addIcon, "QBS_ARGUMENTS="+arguments, "QBS_ICON="+icon)
+	return err
 }
 
 // ico wraps one PNG of 256 pixels, which a size of 0 stands for, as a Windows icon.

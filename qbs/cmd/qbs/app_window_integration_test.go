@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -161,12 +162,46 @@ func TestAppIconStartsThisProgramInWSL(t *testing.T) {
 	if err := c.Overview.Run([]string{"--icon", odd}, cwd, io.Discard); err == nil || !strings.Contains(err.Error(), "$") {
 		t.Errorf("a folder with $ in its name: %v", err)
 	}
-	t.Setenv("WSL_DISTRO_NAME", "")
-	if err := c.Overview.Run([]string{"--icon"}, cwd, io.Discard); err == nil || !strings.Contains(err.Error(), "--window") {
-		t.Errorf("outside WSL: %v", err)
-	}
 	if err := c.Overview.Run([]string{"--nonsense"}, cwd, io.Discard); err == nil {
 		t.Error("an unknown option was taken")
+	}
+}
+
+func TestAppIconIsInTheMenuOfALinuxDesktop(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("only Linux desktops read these files")
+	}
+	home := projects(t, map[string]string{"my repos/one/.specs/x/spec.md": "# X"})
+	repos := filepath.Join(home, "my repos")
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", "")
+	t.Setenv("WSL_DISTRO_NAME", "")
+	cwd := func() (string, error) { return home, nil }
+	program, _ := os.Executable()
+	for _, data := range []string{filepath.Join(home, ".local", "share"), filepath.Join(home, "data")} {
+		var out bytes.Buffer
+		if err := commands().Overview.Run([]string{"--icon", repos}, cwd, &out); err != nil {
+			t.Fatal(err)
+		}
+		icon := filepath.Join(data, "icons", "hicolor", "256x256", "apps", "qbs.png")
+		entry, err := os.ReadFile(filepath.Join(data, "applications", "qbs.desktop"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"[Desktop Entry]\n", "\nType=Application\n", "\nName=qbs\n", "\nTerminal=false\n", "\nIcon=" + icon + "\n", `
+Exec="` + program + `" "app" "--window" "` + repos + `"
+`} {
+			if !strings.Contains(string(entry), want) {
+				t.Errorf("no %q in\n%s", want, entry)
+			}
+		}
+		if png, _ := os.ReadFile(icon); !bytes.Equal(png, web.Icon) {
+			t.Error("the icon is not qbs's")
+		}
+		if !strings.Contains(out.String(), "menu") {
+			t.Errorf("said %q", out.String())
+		}
+		t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data")) // for the second time round
 	}
 }
 
