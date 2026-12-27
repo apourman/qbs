@@ -73,16 +73,19 @@ Run rounds. In each one:
 Whatever the user says during the meeting becomes a fixed point, and every seat
 hears it in the next round.
 
-Stop after a round in which no seat changed its position, or after the third.
 Done when each dispute is settled, or is down to named options with the seats
-behind each.
+behind each. Stop there, after a round in which no seat changed its position, or
+after the third round, whichever comes first; what is still in dispute then goes
+to the user as options.
 
 ## 5. Draft and vote
 
 Write the outcome above the brief, in the format below. Every idea in it came
-from a seat. Then continue every seat once more for its **vote**: approve, or
-object and name the one change that would win its vote. Make a change that no
-other seat's position speaks against; record any other as dissent.
+from a seat, and what each seat **Owns in the outcome** has a place in it. Then
+continue every seat once more for its **vote**: approve, or object and name the
+one change that would win its vote. Make a change that no other seat's position
+speaks against; record any other as dissent. Add the votes to the file under
+`## Vote`.
 
 ```markdown
 # <Topic>: <plan, milestone or road map>
@@ -91,9 +94,9 @@ Board meeting, <date>. Attending: <seats>. Draft, waiting on the user.
 
 <What the board proposes and why, in three sentences or fewer.>
 
-## <The work itself>
+## <The work itself, one section per part>
 <Only when the topic asks for something made: the storyline beat by beat, the
-gameplay loop step by step. Write the thing out in full.>
+gameplay loop step by step, the look and sound. Write the thing out in full.>
 
 ## Decisions
 | Decision | Why | Argued by |
