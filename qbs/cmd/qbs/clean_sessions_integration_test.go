@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -180,5 +181,36 @@ func TestCleanDoesNotFollowALinkToSessionFolders(t *testing.T) {
 	t.Setenv("CLAUDE_CODE_TMPDIR", temp)
 	if out := mustClean(t, repo, "--apply"); !strings.HasPrefix(out, "Nothing to clean.") || !present(session) {
 		t.Errorf("out = %s", out)
+	}
+}
+
+// A repository cloned into a session's folder can hold a file that looks like
+// Git's own and names, or links to, one that never ends. The pipe stands in for
+// it: reading it waits forever, where /dev/zero would take all the memory.
+func TestCleanReadsOnlyOrdinaryFilesAsGitPointers(t *testing.T) {
+	t.Parallel()
+	repo := cleanRepo(t)
+	session := addSession(t, repo, sessionA)
+	pipe := filepath.Join(t.TempDir(), "pipe")
+	if out, err := exec.Command("mkfifo", pipe).CombinedOutput(); err != nil {
+		t.Fatalf("mkfifo: %v\n%s", err, out)
+	}
+	writeFiles(t, session, map[string]string{
+		"scratchpad/names/worktrees/a/gitdir": pipe + "\n",
+		"scratchpad/links/worktrees/a/HEAD":   "",
+	})
+	if err := os.Symlink(pipe, filepath.Join(session, "scratchpad/links/worktrees/a/gitdir")); err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan string, 1)
+	go func() { out, err := clean(t, repo); done <- fmt.Sprint(out, err) }()
+	select {
+	case out := <-done:
+		if l := line(t, out, session); !strings.HasSuffix(l, "(changed within 3 days)") {
+			t.Errorf("line = %q", l)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("qbs clean is still reading the pipe")
 	}
 }

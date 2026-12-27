@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -391,9 +392,8 @@ func alive(path string) bool {
 // pointer returns where the .git file at path leads, or "" when it leads
 // nowhere or cannot be read.
 func pointer(path string) string {
-	data, err := os.ReadFile(path)
-	target, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "gitdir: ")
-	if err != nil || !ok {
+	target, ok := strings.CutPrefix(readPath(path), "gitdir: ")
+	if !ok {
 		return ""
 	}
 	if !filepath.IsAbs(target) {
@@ -404,12 +404,31 @@ func pointer(path string) string {
 
 // backlink returns the .git file that a repository's gitdir file at path names.
 func backlink(path string) string {
-	data, _ := os.ReadFile(path)
-	target := strings.TrimSpace(string(data))
+	target := readPath(path)
 	if !filepath.IsAbs(target) {
 		target = filepath.Join(filepath.Dir(path), target)
 	}
 	return target
+}
+
+// readPath returns what the small file at path holds, in which Git keeps a path.
+// A repository someone else wrote can put anything there, or name anything as
+// the next one to read, so only an ordinary file is read, and only its start:
+// some under /proc say they are empty and go on for gigabytes.
+func readPath(path string) string {
+	if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() {
+		return ""
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, 64<<10))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(data))
 }
 
 // exists reports whether path is there, or might be.
