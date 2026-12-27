@@ -1,7 +1,7 @@
 /* Styles shared by qbs's local web pages. */
 /* Red-green colour blindness: no meaning rests on red against green, or on
    colour alone. States differ by shape and words; blue and amber only help. */
-:root { --sans:"Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+:root { color-scheme:light dark; --sans:"Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
         --bg:#fff; --panel:#fff; --side:#f5f6f8; --sunk:#f1f3f5; --ink:#161a1f; --muted:#56606b; --faint:#6b7580;
         --line:#e5e8ec; --line-strong:#cbd1d8; --accent:#1f2730; --accent-soft:#e4e8ec; --on-accent:#fff; --link:#1d5fc4; --code:#f1f3f5;
         --bug:#8a5a00; --bug-soft:#fff4d6;
