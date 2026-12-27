@@ -3,6 +3,7 @@
 package presentation
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -10,18 +11,17 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-)
+	"strings"
+	"time"
 
-// address is where the page is served, unless something already uses it.
-const address = "127.0.0.1:4318"
+	app "github.com/apourman/qbs/qbs/overview/usecases"
+	web "github.com/apourman/qbs/qbs/shared/presentation"
+)
 
 // Workspace is the workspace feature's use case this command calls.
 type Workspace interface {
 	Backlog(dir string) (root, items string, err error)
 }
-
-// OpenPage is the use case that opens the page in the browser.
-type OpenPage interface{ Execute(url string) }
 
 // Commands runs qbs app.
 type Commands struct {
@@ -30,12 +30,26 @@ type Commands struct {
 	// Open wires the page to the projects in folder.
 	Open func(folder string) Page
 	// OpenPage opens the page in the browser, or is nil to only print its address.
-	OpenPage OpenPage
+	OpenPage app.OpenPage
+	// OpenWindow opens it in a window of its own, for --window.
+	OpenWindow app.OpenPage
+	// FindApp finds the app that --window can use again.
+	FindApp app.FindApp
+	// AddIcon adds the icon of --icon.
+	AddIcon app.AddIcon
+	// Address is where the page is served, unless something else uses it.
+	Address string
 }
 
 // Run runs qbs app args. Without a folder it shows the projects beside the one
 // the directory cwd returns is in.
 func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Writer) error {
+	option := ""
+	if len(args) > 0 && strings.HasPrefix(args[0], "--") {
+		if option, args = args[0], args[1:]; option != "--window" && option != "--icon" {
+			return fmt.Errorf("app has no option %s, only --window and --icon", option)
+		}
+	}
 	if len(args) > 1 {
 		return errors.New("app accepts an optional folder of projects")
 	}
@@ -57,7 +71,30 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 		return fmt.Errorf("%s is not a folder", folder)
 	}
 
-	listener, err := net.Listen("tcp", address)
+	if option == "--icon" {
+		where, err := c.AddIcon.Execute(folder)
+		if err == nil {
+			_, err = fmt.Fprintf(stdout, "Added qbs to %s. It opens the projects in %s.\n", where, folder)
+		}
+		return err
+	}
+
+	open := c.OpenPage
+	if option == "--window" {
+		open = c.OpenWindow
+	}
+	var listener net.Listener
+	// Looking again finds one that started at the same moment, as after two clicks.
+	for range 2 {
+		if option == "--window" && c.FindApp.Execute(folder) {
+			_, port, _ := net.SplitHostPort(c.Address)
+			open.Execute("http://localhost:" + port + "/")
+			return nil
+		}
+		if listener, err = net.Listen("tcp", c.Address); err == nil {
+			break
+		}
+	}
 	if err != nil {
 		if listener, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
 			return err
@@ -67,8 +104,36 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 	if _, err := fmt.Fprintf(stdout, "All projects in %s: %s\nPress Ctrl+C to stop.\n", folder, url); err != nil {
 		return err
 	}
-	if c.OpenPage != nil {
-		c.OpenPage.Execute(url)
+	if open != nil {
+		open.Execute(url)
 	}
-	return http.Serve(listener, Handler(c.Open(folder)))
+	return serve(listener, Handler(c.Open(folder)), folder)
+}
+
+// serve answers with page until it is told to stop, which a newer qbs does.
+func serve(listener net.Listener, page http.Handler, folder string) error {
+	started, stop := time.Now(), make(chan struct{}, 1)
+	mux := http.NewServeMux()
+	mux.Handle("/", page)
+	mux.HandleFunc("GET /api/app", func(w http.ResponseWriter, _ *http.Request) {
+		web.Send(w, http.StatusOK, map[string]any{"folder": folder, "started": started})
+	})
+	mux.HandleFunc("POST /api/stop", func(w http.ResponseWriter, _ *http.Request) {
+		web.Send(w, http.StatusOK, map[string]any{})
+		select {
+		case stop <- struct{}{}:
+		default: // it is stopping
+		}
+	})
+	server := http.Server{Handler: web.LocalOnly(mux)}
+	done := make(chan error, 1)
+	go func() {
+		<-stop
+		// It finishes what it was asked before, such as making a project.
+		done <- server.Shutdown(context.Background())
+	}()
+	if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return <-done
 }
