@@ -15,8 +15,12 @@ var ErrConflict = errors.New("this item changed since you opened it; copy your e
 // Service runs the use cases against a Store.
 type Service struct{ Store backlog.Store }
 
-// List returns every item.
-func (s Service) List() ([]backlog.Item, error) { return s.Store.List() }
+// List returns every item, marked with what it waits on.
+func (s Service) List() ([]backlog.Item, error) {
+	items, err := s.Store.List()
+	backlog.MarkWaiting(items)
+	return items, err
+}
 
 // Create adds a new item; it needs a title.
 func (s Service) Create(item backlog.Item) (backlog.Item, error) {

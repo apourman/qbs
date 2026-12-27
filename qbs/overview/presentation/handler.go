@@ -1,0 +1,303 @@
+package presentation
+
+import (
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"io"
+	"io/fs"
+	"net/http"
+	"net/url"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	overview "github.com/apourman/qbs/qbs/overview/domain"
+	app "github.com/apourman/qbs/qbs/overview/usecases"
+	projects "github.com/apourman/qbs/qbs/projects/domain"
+	making "github.com/apourman/qbs/qbs/projects/usecases"
+	web "github.com/apourman/qbs/qbs/shared/presentation"
+	workflows "github.com/apourman/qbs/qbs/workflows/usecases"
+)
+
+//go:embed index.html
+var index []byte
+
+// The use cases the page calls.
+type (
+	// ShowOverview lists all work and notes.
+	ShowOverview interface{ Execute() (app.Overview, error) }
+	// SearchEverything searches all work and notes.
+	SearchEverything interface {
+		Execute(query string) (app.Found, error)
+	}
+	// ReadItem returns one item with its text.
+	ReadItem interface {
+		Execute(app.ReadItemInput) (overview.Item, error)
+	}
+	// ReadNote returns one note with its text.
+	ReadNote interface {
+		Execute(app.ReadNoteInput) (overview.Note, error)
+	}
+	// OpenFile opens one file as it is.
+	OpenFile interface {
+		Execute(app.OpenFileInput) (fs.File, error)
+	}
+	// ShowSetup says what a new project can use on this computer.
+	ShowSetup interface{ Execute() making.Setup }
+	// CreateProject makes a project and reports each step.
+	CreateProject interface {
+		Execute(workflows.CreateProjectInput) workflows.CreatedProject
+	}
+)
+
+// Page is what the Overview page is wired to.
+type Page struct {
+	ShowOverview     ShowOverview
+	SearchEverything SearchEverything
+	ReadItem         ReadItem
+	ReadNote         ReadNote
+	OpenFile         OpenFile
+	ShowSetup        ShowSetup
+	CreateProject    CreateProject
+	// Board serves the backlog board of project under base, a path ending in a
+	// slash that is already stripped from its requests, and links to home. It is
+	// where items are added and edited.
+	Board func(project, base, home string) (http.Handler, error)
+}
+
+type projectView struct {
+	Name string `json:"name"`
+	// Board says whether the project has a backlog board.
+	Board bool   `json:"board"`
+	About string `json:"about"`
+	// CopyHost is where the code is kept besides this computer, or "".
+	CopyHost string `json:"copyHost"`
+	OnlyHere bool   `json:"onlyHere"`
+	// Dir and NotesDir are for people: ~ stands for the home directory.
+	Dir      string      `json:"dir"`
+	NotesDir string      `json:"notesDir"`
+	Places   []placeView `json:"places"`
+}
+
+type placeView struct {
+	Host string `json:"host"`
+	Name string `json:"name"`
+	URL  string `json:"url"`
+}
+
+type savedView struct {
+	At      time.Time `json:"at"`
+	Problem string    `json:"problem"`
+}
+
+type itemView struct {
+	Project string `json:"project"`
+	ID      string `json:"id"`
+	Path    string `json:"path"`
+	Title   string `json:"title"`
+	Kind    string `json:"kind"`
+	Area    string `json:"area"`
+	Status  string `json:"status"`
+	Created string `json:"created"`
+	WaitsOn string `json:"waitsOn,omitempty"`
+	// NeedsYou says that a person has to decide what happens to the item.
+	NeedsYou bool   `json:"needsYou,omitempty"`
+	Text     string `json:"text,omitempty"`
+}
+
+type noteView struct {
+	Project string        `json:"project"`
+	Path    string        `json:"path"`
+	Title   string        `json:"title"`
+	Kind    overview.Kind `json:"kind"`
+	Area    string        `json:"area"`
+	Changed time.Time     `json:"changed"`
+	Text    string        `json:"text,omitempty"`
+}
+
+type setupView struct {
+	Folder string `json:"folder"`
+	// Vault is "" when notes stay in the code folder.
+	Vault   string    `json:"vault"`
+	Forgejo readyView `json:"forgejo"`
+	GitHub  readyView `json:"github"`
+}
+
+type readyView struct {
+	Account string `json:"account"`
+	Problem string `json:"problem"`
+}
+
+// newProjectBody is what the New project form sends.
+type newProjectBody struct {
+	Name       string   `json:"name"`
+	About      string   `json:"about"`
+	BuiltWith  string   `json:"builtWith"`
+	First      []string `json:"first"`
+	Forgejo    bool     `json:"forgejo"`
+	GitHub     bool     `json:"github"`
+	SaveOnline bool     `json:"saveOnline"`
+}
+
+// createView is one line of the answer to it: a step as it starts and ends, and
+// last the project or why it was refused. After a failed step comes nothing.
+type createView struct {
+	Step    string          `json:"step,omitempty"`
+	State   workflows.State `json:"state,omitempty"`
+	Text    string          `json:"text,omitempty"`
+	Project string          `json:"project,omitempty"`
+	Refusal string          `json:"refusal,omitempty"`
+}
+
+func viewProject(p app.Listed) projectView {
+	places := views(p.Places(), func(p overview.Place) placeView { return placeView(p) })
+	return projectView{p.Name, p.Folders["backlog"] != "", p.About, p.CopyHost(), p.OnlyHere(), short(p.Dir), short(p.NotesDir), places}
+}
+
+// short writes the home directory in path as ~.
+func short(path string) string {
+	home, err := os.UserHomeDir()
+	if rest, ok := strings.CutPrefix(path, home+string(filepath.Separator)); ok && err == nil {
+		return "~/" + filepath.ToSlash(rest)
+	}
+	return path
+}
+
+func viewItem(i overview.Item) itemView {
+	return itemView{i.Project, i.ID, "backlog/items/" + i.ID + ".md", i.Title, i.Kind, i.Area, i.Status, i.Created, i.WaitsOn, i.NeedsYou(), i.Text}
+}
+
+func viewNote(n overview.Note) noteView {
+	return noteView{n.Project, n.Path, n.Title, n.Kind, n.Area, n.Changed, n.Text}
+}
+
+func views[T, V any](list []T, view func(T) V) []V {
+	out := make([]V, len(list))
+	for i, one := range list {
+		out[i] = view(one)
+	}
+	return out
+}
+
+// Handler serves the page, its JSON API and, under /p/<project>/, each
+// project's board. All the page itself can change is to add a project.
+func Handler(page Page) http.Handler {
+	mux := http.NewServeMux()
+	web.Assets(mux)
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("content-type", "text/html; charset=utf-8")
+		_, _ = w.Write(index)
+	})
+	mux.HandleFunc("GET /api/overview", func(w http.ResponseWriter, r *http.Request) {
+		all, err := page.ShowOverview.Execute()
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		problem := ""
+		if all.Problem != nil {
+			problem = all.Problem.Error()
+		}
+		web.Send(w, http.StatusOK, map[string]any{
+			"projects": views(all.Projects, viewProject),
+			"saved":    (*savedView)(all.Saved),
+			"items":    views(all.Items, viewItem),
+			"notes":    views(all.Notes, viewNote),
+			"problem":  problem,
+		})
+	})
+	mux.HandleFunc("GET /api/search", func(w http.ResponseWriter, r *http.Request) {
+		found, err := page.SearchEverything.Execute(r.URL.Query().Get("q"))
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		web.Send(w, http.StatusOK, map[string]any{"items": views(found.Items, viewItem), "notes": views(found.Notes, viewNote)})
+	})
+	mux.HandleFunc("GET /api/items/{project}/{id}", func(w http.ResponseWriter, r *http.Request) {
+		item, err := page.ReadItem.Execute(app.ReadItemInput{Project: r.PathValue("project"), ID: r.PathValue("id")})
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		web.Send(w, http.StatusOK, viewItem(item))
+	})
+	mux.HandleFunc("GET /api/notes/{project}/{path...}", func(w http.ResponseWriter, r *http.Request) {
+		note, err := page.ReadNote.Execute(app.ReadNoteInput{Project: r.PathValue("project"), Path: r.PathValue("path")})
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		web.Send(w, http.StatusOK, viewNote(note))
+	})
+	mux.HandleFunc("GET /api/setup", func(w http.ResponseWriter, r *http.Request) {
+		setup := page.ShowSetup.Execute()
+		web.Send(w, http.StatusOK, setupView{short(setup.Folder), short(setup.Vault), readyView(setup.Forgejo), readyView(setup.GitHub)})
+	})
+	// One at a time, so a second click finds what the first one made.
+	var creating sync.Mutex
+	mux.HandleFunc("POST /api/projects", func(w http.ResponseWriter, r *http.Request) {
+		var body newProjectBody
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			web.Fail(w, http.StatusBadRequest, "this is not a project")
+			return
+		}
+		creating.Lock()
+		defer creating.Unlock()
+		w.Header().Set("content-type", "application/x-ndjson")
+		// It goes on when the browser stops listening, since a project is better
+		// whole than half made.
+		say := func(line createView) {
+			_ = json.NewEncoder(w).Encode(line)
+			_ = http.NewResponseController(w).Flush()
+		}
+		created := page.CreateProject.Execute(workflows.CreateProjectInput{
+			Project: projects.NewProject(body),
+			Report: func(step workflows.Step) {
+				say(createView{Step: step.Name, State: step.State, Text: short(step.Text)})
+			},
+		})
+		if created != (workflows.CreatedProject{}) { // a step that failed said so
+			say(createView{Project: created.Name, Refusal: created.Refusal})
+		}
+	})
+	mux.HandleFunc("GET /files/{project}/{path...}", func(w http.ResponseWriter, r *http.Request) {
+		file, err := page.OpenFile.Execute(app.OpenFileInput{Project: r.PathValue("project"), Path: r.PathValue("path")})
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		defer file.Close()
+		content, ok := file.(io.ReadSeeker)
+		info, err := file.Stat()
+		if err != nil || !ok {
+			fail(w, errors.Join(err, errors.New("this file cannot be shown")))
+			return
+		}
+		web.Sandbox(w)
+		http.ServeContent(w, r, path.Base(info.Name()), info.ModTime(), content)
+	})
+	mux.HandleFunc("/p/{project}/", func(w http.ResponseWriter, r *http.Request) {
+		// The path as the browser wrote it, since the board compares it with its own.
+		name, _, _ := strings.Cut(strings.TrimPrefix(r.URL.EscapedPath(), "/p/"), "/")
+		board, err := page.Board(r.PathValue("project"), "/p/"+name+"/", "/?project="+url.QueryEscape(r.PathValue("project")))
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		http.StripPrefix("/p/"+r.PathValue("project"), board).ServeHTTP(w, r)
+	})
+	return web.LocalOnly(mux)
+}
+
+func fail(w http.ResponseWriter, err error) {
+	if errors.Is(err, fs.ErrNotExist) {
+		web.Fail(w, http.StatusNotFound, "not found")
+		return
+	}
+	web.Fail(w, http.StatusInternalServerError, err.Error())
+}

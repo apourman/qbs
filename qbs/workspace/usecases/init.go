@@ -47,14 +47,16 @@ var excludedPaths = []string{
 	".codex/agents/",
 	".opencode/agents/",
 	".opencode/skills/",
-	".artifacts/",
-	".backlog/",
-	".research/",
-	".specs/",
+	// No trailing slash: each may be a link, which Git matches only without one.
+	".artifacts",
+	".backlog",
+	".research",
+	".specs",
 	"docs/agents/",
 }
 
-// contextDirectories hold shared, Git-ignored project knowledge.
+// contextDirectories hold shared, Git-ignored project knowledge. Each may be a
+// link to a directory elsewhere, such as a notes vault.
 var contextDirectories = []string{".artifacts", ".backlog/items", ".research", ".specs"}
 
 var provisionedPathspecs = []string{
@@ -229,8 +231,8 @@ func (s Service) updateExcludeFile(path string) error {
 // before any exclude or file changes are made. Harness-native agent and skill
 // directories are not provisioning targets.
 func (s Service) validateProvisioningTargets(root string) error {
-	for _, name := range contextDirectories {
-		if err := s.validateTarget(filepath.Join(root, name), true); err != nil {
+	for _, name := range append([]string{".backlog"}, contextDirectories...) {
+		if err := s.validateContextDirectory(filepath.Join(root, name)); err != nil {
 			return err
 		}
 	}
@@ -246,6 +248,23 @@ func (s Service) validateProvisioningTargets(root string) error {
 		if err := s.validateTarget(filepath.Join(root, filepath.FromSlash(base)), true); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// validateContextDirectory accepts a link to a directory, and what
+// validateTarget accepts as a directory.
+func (s Service) validateContextDirectory(path string) error {
+	info, err := s.Store.Lstat(path)
+	if err != nil || info.Mode()&fs.ModeSymlink == 0 {
+		return s.validateTarget(path, true)
+	}
+	info, err = s.Store.Stat(path)
+	if err != nil {
+		return fmt.Errorf("follow the link %s: %w", path, err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("%s links to a file, but a directory is required", path)
 	}
 	return nil
 }

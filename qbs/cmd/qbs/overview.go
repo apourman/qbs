@@ -1,0 +1,114 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"time"
+
+	backlogfiles "github.com/apourman/qbs/qbs/backlog/data"
+	backlogcli "github.com/apourman/qbs/qbs/backlog/presentation"
+	backlog "github.com/apourman/qbs/qbs/backlog/usecases"
+	overviewfiles "github.com/apourman/qbs/qbs/overview/data"
+	overviewdomain "github.com/apourman/qbs/qbs/overview/domain"
+	overviewcli "github.com/apourman/qbs/qbs/overview/presentation"
+	overview "github.com/apourman/qbs/qbs/overview/usecases"
+	projectfiles "github.com/apourman/qbs/qbs/projects/data"
+	making "github.com/apourman/qbs/qbs/projects/usecases"
+	workflows "github.com/apourman/qbs/qbs/workflows/usecases"
+	workspace "github.com/apourman/qbs/qbs/workspace/usecases"
+)
+
+// beforeLookingAgain is how long a new project waits before it looks again for its
+// code on GitHub. Tests do not wait.
+var beforeLookingAgain = 3 * time.Second
+
+// overviewPage wires the Overview page to the projects in folder.
+func overviewPage(ws workspace.Service, folder string) overviewcli.Page {
+	home, _ := os.UserHomeDir()
+	vault := filepath.Join(home, "vault")
+	store := overviewfiles.Store{Folder: folder, Memories: filepath.Join(home, ".claude", "projects")}
+	// The automatic save keeps this note in the user's notes vault.
+	saving := overviewfiles.SavingNote(filepath.Join(vault, "Saving status.md"))
+	disk, checkout := projectfiles.Disk{Folder: folder, Vault: vault}, projectfiles.Checkout{}
+	forgejo, github := projectfiles.Forgejo{TokenFile: filepath.Join(home, ".config", "qbs", "forgejo-token")}, projectfiles.GitHub{}
+	return overviewcli.Page{
+		ShowSetup: making.NewShowSetupUseCase(disk, forgejo, github),
+		CreateProject: workflows.NewCreateProjectUseCase(
+			making.NewMakeHomeUseCase(disk),
+			making.NewMakeCodeUseCase(disk),
+			making.NewHostCodeUseCase(checkout, forgejo),
+			making.NewCopyCodeUseCase(checkout, forgejo, github, func() { time.Sleep(beforeLookingAgain) }),
+			ws,
+			func(items string) workflows.Backlog { return backlog.Service{Store: backlogfiles.Store{Dir: items}} },
+		),
+		ShowOverview:     overview.NewShowOverviewUseCase(store, work{}, saving),
+		SearchEverything: overview.NewSearchEverythingUseCase(store, work{}),
+		ReadItem:         overview.NewReadItemUseCase(store, work{}),
+		ReadNote:         overview.NewReadNoteUseCase(store),
+		OpenFile:         overview.NewOpenFileUseCase(store),
+		Board: func(name, base, home string) (http.Handler, error) {
+			projects, err := store.Projects()
+			if err != nil {
+				return nil, err
+			}
+			project, err := overviewdomain.Find(projects, name)
+			if err != nil {
+				return nil, err
+			}
+			if project.Folders["backlog"] == "" {
+				return nil, fmt.Errorf("backlog of %s: %w", name, fs.ErrNotExist)
+			}
+			dir := itemsDir(project)
+			return backlogcli.Handler(name, base, home, backlog.Service{Store: backlogfiles.Store{Dir: dir}},
+				os.DirFS(filepath.Join(dir, "assets")), os.DirFS(project.Folders["specs"])), nil
+		},
+	}
+}
+
+func itemsDir(project overviewdomain.Project) string {
+	return filepath.Join(project.Folders["backlog"], "items")
+}
+
+// work reads the Overview page's items through the backlog feature.
+type work struct{}
+
+func (work) Items(project overviewdomain.Project) ([]overviewdomain.Item, error) {
+	if project.Folders["backlog"] == "" {
+		return nil, nil
+	}
+	list, err := backlog.Service{Store: backlogfiles.Store{Dir: itemsDir(project)}}.List()
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	items := make([]overviewdomain.Item, len(list))
+	for i, item := range list {
+		items[i] = overviewdomain.Item{
+			Project: project.Name, ID: item["id"], Title: unquoted(item["title"]), Kind: item["kind"], Area: item["area"],
+			Status: item["status"], Created: item["created"], WaitsOn: item["waits-on"], Text: item["body"],
+		}
+	}
+	return items, err
+}
+
+// unquoted drops the quotes YAML needs around a title holding a colon. The
+// backlog keeps them, so saving an item leaves its file as it was.
+func unquoted(title string) string {
+	if plain, err := strconv.Unquote(title); err == nil {
+		return plain
+	}
+	return title
+}
+
+// openPage opens pages in the browser when a person is at the terminal. An agent
+// or script running qbs app gets only the address.
+func openPage() overviewcli.OpenPage {
+	if info, err := os.Stdout.Stat(); err != nil || info.Mode()&os.ModeCharDevice == 0 {
+		return nil
+	}
+	return overview.NewOpenPageUseCase(overviewfiles.Browser{})
+}

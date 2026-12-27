@@ -1,0 +1,118 @@
+package domain
+
+import (
+	"html"
+	"regexp"
+	"strings"
+	"time"
+)
+
+// Kind says what a note is.
+type Kind string
+
+const (
+	Spec     Kind = "spec"
+	Research Kind = "research"
+	Page     Kind = "page"
+	// Remembered is a memory Claude keeps about the project.
+	Remembered Kind = "memory"
+	// Ticket is a legacy ticket file kept under a spec. It is only searched.
+	Ticket Kind = "ticket"
+)
+
+// Note is one Markdown or HTML file in a project's specs, research, artifacts
+// or memory.
+type Note struct {
+	Project string
+	// Path is where the note is in its project, without a leading dot:
+	// specs/auth/spec.md.
+	Path string
+	// Area is the directory the note sits in below its folder, or "".
+	Area    string
+	Title   string
+	Kind    Kind
+	Changed time.Time
+	// Text is the Markdown below the title. An HTML note has none.
+	Text string
+}
+
+var (
+	frontmatter = regexp.MustCompile(`(?s)^---\r?\n(.*?)\r?\n---[ \t]*(\r?\n|$)`)
+	titleField  = regexp.MustCompile(`(?m)^title:[ \t]*(.+)$`)
+	description = regexp.MustCompile(`(?m)^description:[ \t]*(.+)$`)
+	htmlTitle   = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
+	marks       = strings.NewReplacer("`", "", "**", "")
+)
+
+// IsNote reports whether the file at path, as in Note.Path, is a note.
+func IsNote(path string) bool {
+	folder, name, _ := strings.Cut(path, "/")
+	switch {
+	case folder == "backlog" || path == "artifacts/index.md" || path == Memory+"/MEMORY.md":
+		return false
+	case strings.HasSuffix(name, ".md"):
+		return true
+	}
+	return folder == "artifacts" && strings.HasSuffix(name, ".html")
+}
+
+// NewNote reads the note at path from its file's content.
+func NewNote(project, path string, changed time.Time, content string) Note {
+	parts := strings.Split(path, "/")
+	file := parts[len(parts)-1]
+	note := Note{Project: project, Path: path, Changed: changed}
+	if len(parts) > 2 {
+		note.Area = parts[1]
+	}
+	switch parts[0] {
+	case "specs":
+		note.Kind = Spec
+		if strings.Contains(path, "/tickets/") {
+			note.Kind = Ticket
+		}
+	case "research":
+		note.Kind = Research
+	case Memory:
+		note.Kind = Remembered
+	default:
+		note.Kind = Page
+	}
+
+	if strings.HasSuffix(file, ".html") {
+		if m := htmlTitle.FindStringSubmatch(content); m != nil {
+			note.Title = strings.Join(strings.Fields(html.UnescapeString(m[1])), " ")
+		}
+	} else {
+		if m := frontmatter.FindStringSubmatch(content); m != nil {
+			content = content[len(m[0]):]
+			field := titleField
+			if note.Kind == Remembered {
+				field = description // A memory's own name is only a slug.
+			}
+			if t := field.FindStringSubmatch(m[1]); t != nil {
+				note.Title = strings.Trim(strings.TrimSpace(t[1]), `"'`)
+			}
+		}
+		note.Text = strings.TrimSpace(content)
+		if heading, rest, ok := heading(note.Text); ok {
+			note.Text = rest
+			if note.Title == "" {
+				note.Title = marks.Replace(heading)
+			}
+		}
+	}
+	if note.Title == "" {
+		note.Title = file
+		if file == "spec.md" && note.Area != "" {
+			note.Title = note.Area + " spec"
+		}
+	}
+	return note
+}
+
+// heading splits off the "# Title" line that text opens with.
+func heading(text string) (title, rest string, ok bool) {
+	line, rest, _ := strings.Cut(text, "\n")
+	title, ok = strings.CutPrefix(line, "# ")
+	return strings.TrimSpace(title), strings.TrimSpace(rest), ok
+}
