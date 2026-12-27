@@ -416,7 +416,7 @@ func backlink(path string) string {
 // the next one to read, so only an ordinary file is read, and only its start:
 // some under /proc say they are empty and go on for gigabytes.
 func readPath(path string) string {
-	if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() {
+	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
 		return ""
 	}
 	file, err := os.Open(path)
@@ -424,10 +424,7 @@ func readPath(path string) string {
 		return ""
 	}
 	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, 64<<10))
-	if err != nil {
-		return ""
-	}
+	data, _ := io.ReadAll(io.LimitReader(file, 64<<10))
 	return strings.TrimSpace(string(data))
 }
 

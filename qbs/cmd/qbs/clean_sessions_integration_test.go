@@ -126,7 +126,19 @@ func TestCleanSessionFolderHoldingWorktrees(t *testing.T) {
 	runGit(t, repo, "clone", "-q", repo, clone)
 	runGit(t, clone, "worktree", "add", "-q", "--detach", outside)
 	writeFiles(t, orphan, map[string]string{"scratchpad/wt/.git": "gitdir: " + filepath.Join(t.TempDir(), "gone") + "\n"})
-	for _, dir := range []string{goes, stays, foreign, busy, backs, orphan} {
+	// So does one whose worktree elsewhere reaches it through a linked .git file.
+	linked := start("linked")
+	clone, outsideLinked := filepath.Join(linked, "scratchpad/clone"), filepath.Join(t.TempDir(), "outside")
+	runGit(t, repo, "clone", "-q", repo, clone)
+	runGit(t, clone, "worktree", "add", "-q", "--detach", outsideLinked)
+	gitFile := filepath.Join(t.TempDir(), "git-file")
+	if err := os.Rename(filepath.Join(outsideLinked, ".git"), gitFile); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(gitFile, filepath.Join(outsideLinked, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{goes, stays, foreign, busy, backs, orphan, linked} {
 		age(t, dir)
 	}
 	writeFiles(t, busy, map[string]string{"tasks/log": "still writing\n"})
@@ -152,6 +164,7 @@ func TestCleanSessionFolderHoldingWorktrees(t *testing.T) {
 		dirty:   "(uncommitted or untracked file: main.rs)",
 		foreign: "(holds a worktree of another repository: " + theirs + ")",
 		backs:   "(holds the repository of a worktree elsewhere: " + outside + ")",
+		linked:  "(holds the repository of a worktree elsewhere: " + outsideLinked + ")",
 		orphan:  "(holds a worktree of another repository: " + filepath.Join(orphan, "scratchpad/wt") + ")",
 		inBusy:  "(its session's temp folder stays: changed within 3 days)",
 	} {
