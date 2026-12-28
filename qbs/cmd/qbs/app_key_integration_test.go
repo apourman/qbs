@@ -54,7 +54,7 @@ func start(t *testing.T, folder, address string) *running {
 			return
 		}
 		stopped = true
-		if err := (overviewfiles.Instance{Address: r.address, Key: appKey}).Stop(); err != nil {
+		if err := (overviewfiles.Instances{Key: appKey}).Stop(port); err != nil {
 			t.Error("stop:", err)
 		}
 		if err := <-done; err != nil {

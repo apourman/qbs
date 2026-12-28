@@ -15,16 +15,28 @@ type Running struct {
 // Outdated reports whether qbs was built after r started, as after an update.
 func (r Running) Outdated(built time.Time) bool { return built.After(r.Started) }
 
-// Instance is the qbs app at the usual address, which another start may have left
-// running.
-type Instance interface {
-	// Find returns it, or false when there is none.
-	Find() (Running, bool)
+// Instances are this user's qbs apps that already run, each known by its port on this
+// computer.
+type Instances interface {
+	// Find returns the one at port, or false when no qbs of this user is there. Its
+	// folder has its links resolved.
+	Find(port string) (Running, bool)
 	// Built returns when this program was built.
 	Built() time.Time
-	// Stop ends it once it is done with what it is doing. It fails when that
-	// takes too long.
-	Stop() error
+	// Stop ends the one at port once it is done with what it is doing. It fails when
+	// that takes too long.
+	Stop(port string) error
+}
+
+// Records keep where the app for each folder listens. A record may be out of date, so
+// only what Instances finds there counts. Folders have their links resolved.
+type Records interface {
+	// Port returns the port recorded for folder, or false when there is none.
+	Port(folder string) (string, bool)
+	// Save records port for folder.
+	Save(folder, port string) error
+	// Hold keeps every other start for folder waiting until release is called.
+	Hold(folder string) (release func())
 }
 
 // Connections tells whose the programs are that connect within this computer.

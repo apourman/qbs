@@ -117,7 +117,7 @@ func TestAppWindowReusesTheAppThatRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := (overviewfiles.Instance{Address: address, Key: appKey}).Stop(); err != nil {
+	if err := (overviewfiles.Instances{Key: appKey}).Stop(port); err != nil {
 		t.Error(err)
 	}
 	ends("the new one", third)
