@@ -109,10 +109,11 @@ skill. The original source directory is not changed.
 | `qbs app [folder]` | Open Home: what waits for you in every project in the folder, with each one's work, notes and repositories, and New project and Setup screens. Without a folder, the projects beside the current one. |
 | `qbs app --window [folder]` | The same in a window of its own, through Chrome, Edge or Chromium. |
 | `qbs app --icon [folder]` | Add its icon to a Linux desktop's menu or, from WSL, the Windows Start menu. |
-| `qbs backlog [port]` | Browse and edit the repository's `.backlog/items/` at http://localhost:4317. |
+| `qbs backlog` | Browse and edit `.backlog/items/` at the address it prints. |
 | `qbs backlog new <title>` | Create a backlog item with the next free number and print its path. |
-| `qbs clean` | List what old agent sessions left of this repository: worktrees, build output and Claude Code's temp folders under `/tmp`, with sizes and why each one goes or stays. Deletes nothing. Linux and WSL only. |
-| `qbs clean --apply` | Remove those that may go. Branches and uncommitted work stay. Anything inside ignored build output goes, files you edited there included, and so does everything in a temp folder unchanged for 3 days, clones of a repository included. |
+| `qbs clean` | List what old sessions left of this repository: worktrees, build output and Claude Code's temp folders under `/tmp`, with sizes and why each stays or goes. Deletes nothing. Linux and WSL only. |
+| `qbs clean --apply` | Remove those that may go. Branches and uncommitted work stay. Everything in ignored build output goes, even files you edited, and everything in temp folders unchanged for 3 days, even clones. |
+| `qbs usage` | Show the [tokens each project used](qbs/README.md#what-qbs-usage-counts) this week. |
 | `qbs sync` | Refresh skills shipped with this release, sync cataloged skills, and install generated agents and shared instructions globally. |
 | `qbs skills import <path>` | Add a skill or collection to the catalog and sync it. |
 | `qbs skills list` | Show the catalog and configured global targets. |
@@ -120,9 +121,8 @@ skill. The original source directory is not changed.
 | `qbs skills remove <name>` | Remove a cataloged skill and its managed copies. |
 | `qbs update` | Update an installed QBS release on supported platforms. |
 
-Use `qbs skills import <path> --force` when you intentionally want to replace
-an existing catalog entry. QBS will not silently replace an unmanaged skill at
-a destination.
+Add `--force` to `qbs skills import` to replace an existing catalog entry. QBS
+never silently replaces a skill it does not manage.
 
 ## What `qbs init` creates
 

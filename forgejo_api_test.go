@@ -192,3 +192,34 @@ func TestForgejoAPISendsTheTokenOnlyToAddressesQbsAccepts(t *testing.T) {
 		}
 	}
 }
+
+// TestForgejoAPIComparesWholeIPv6Hosts gives forgejo-api.sh IPv6 addresses: an
+// origin whose host differs only after the first colon is refused, and the
+// same host is reached however origin spells it.
+func TestForgejoAPIComparesWholeIPv6Hosts(t *testing.T) {
+	var got []string
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Method+" "+r.Host)
+	}))
+	defer proxy.Close()
+
+	for origin, same := range map[string]bool{
+		"https://[fd00::1]:3000/me/demo.git":     true,
+		"ssh://git@[fd00::1]:2222/me/demo.git":   true,
+		"git@[fd00::1]:me/demo.git":              true,
+		"https://[fd00::2]:3000/me/demo.git":     false,
+		"ssh://git@[fd00::1:2]:2222/me/demo.git": false,
+		"git@[fd00::2]:me/demo.git":              false,
+	} {
+		home, repo, git := forgejoAPIDirs(t, "https://[fd00::1]:3000")
+		git("remote", "add", "origin", origin)
+		cmd := forgejoAPI(t, home, repo, "GET", "/api/v1/version")
+		cmd.Env = append(cmd.Env, "https_proxy="+proxy.URL, "no_proxy=", "NO_PROXY=")
+		got = nil
+		// The proxy opens no tunnel, so curl fails even when it may send.
+		out, _ := cmd.CombinedOutput()
+		if sent := len(got) != 0; sent != same {
+			t.Errorf("origin %q: sent %q, output %q, want sent %v", origin, got, out, same)
+		}
+	}
+}
