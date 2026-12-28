@@ -566,7 +566,10 @@ The files outside the layers, in the ADR's `structure` block:
 
 ```text
 package orders-app/ orders-app/orders_app/
+allow orders-app/README.md package README
 allow orders-app/pyproject.toml build file
+allow orders-app/uv.lock lockfile
+allow orders-app/poetry.lock lockfile, with Poetry
 allow orders-app/tests/** the tests and the conventions check
 allow orders-app/orders_app/__main__.py composition root
 allow orders-app/orders_app/__init__.py import package
