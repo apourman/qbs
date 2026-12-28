@@ -368,12 +368,35 @@ func (s Store) copied(file, rel string, info fs.FileInfo, folder string) bool {
 	return err == nil && other.Mode().IsRegular() && other.Size() == info.Size() && sameContent(file, original)
 }
 
-// ponytail: reads both files whole; compare in chunks if large copies matter.
+// sameContent compares the files a chunk at a time and stops at the first
+// difference, so even one that does not end is read no further than the other.
 func sameContent(a, b string) bool {
-	x, errX := os.ReadFile(a)
-	y, errY := os.ReadFile(b)
-	return errX == nil && errY == nil && bytes.Equal(x, y)
+	x, err := os.Open(a)
+	if err != nil {
+		return false
+	}
+	defer x.Close()
+	y, err := os.Open(b)
+	if err != nil {
+		return false
+	}
+	defer y.Close()
+	p, q := make([]byte, 32<<10), make([]byte, 32<<10)
+	for {
+		n, errX := io.ReadFull(x, p)
+		m, errY := io.ReadFull(y, q)
+		if !bytes.Equal(p[:n], q[:m]) {
+			return false
+		}
+		// Only the last chunk comes up short, and then it must for both.
+		if errX != nil || errY != nil {
+			return ended(errX) && ended(errY)
+		}
+	}
 }
+
+// ended reports whether io.ReadFull stopped because the file did.
+func ended(err error) bool { return err == io.EOF || err == io.ErrUnexpectedEOF }
 
 // alive reports whether the .git at path still leads to a repository. A
 // worktree Git no longer lists keeps a .git file that points nowhere.
