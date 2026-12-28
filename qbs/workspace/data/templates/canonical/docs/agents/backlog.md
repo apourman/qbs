@@ -3,7 +3,7 @@
 `.backlog/items/` holds the project's work: bugs, play-test and user
 reports, feature ideas, polish, and the slices of each spec. Like `.specs/`,
 it is shared, Git-ignored context in the primary checkout. Run `qbs backlog`
-to browse and edit it at http://localhost:4317.
+to browse and edit it at the address it prints.
 
 ## Item format
 
