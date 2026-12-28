@@ -9,6 +9,7 @@ import (
 	"html"
 	"io/fs"
 	"net/http"
+	"strings"
 
 	backlog "github.com/apourman/qbs/qbs/backlog/domain"
 	app "github.com/apourman/qbs/qbs/backlog/usecases"
@@ -47,7 +48,9 @@ func (b Board) Handler(project, base, home string) http.Handler {
 		// Where no system says what .md is, it would be guessed, maybe as HTML.
 		web.Sandbox(w)
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		http.ServeFileFS(w, r, opens(func(string) (fs.File, error) { return b.GetSpec.Execute(r.PathValue("area")) }), "spec.md")
+		// The name keeps the area in it: net/http drops a leading slash, as an encoded one leaves.
+		specs := opens(func(name string) (fs.File, error) { return b.GetSpec.Execute(strings.TrimSuffix(name, "/spec.md")) })
+		http.ServeFileFS(w, r, specs, r.PathValue("area")+"/spec.md")
 	})
 	mux.HandleFunc("GET /api/specs", func(w http.ResponseWriter, r *http.Request) {
 		web.Send(w, http.StatusOK, b.ListSpecs.Execute())

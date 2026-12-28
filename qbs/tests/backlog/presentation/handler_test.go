@@ -121,47 +121,6 @@ func TestPageNamesTheProject(t *testing.T) {
 	}
 }
 
-func TestServesEmbeddedImages(t *testing.T) {
-	h, dir := serve(t, t.TempDir())
-	if err := os.MkdirAll(filepath.Join(dir, "assets"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "assets", "012-1.png"), []byte("png"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", "http://localhost/assets/012-1.png", nil))
-	if rec.Code != http.StatusOK || rec.Body.String() != "png" {
-		t.Fatalf("GET asset = %d %q", rec.Code, rec.Body.String())
-	}
-}
-
-func TestListsAndServesAreaSpecs(t *testing.T) {
-	root := t.TempDir()
-	h, _ := serve(t, root)
-	for _, p := range []string{filepath.Join(root, ".specs", "chat"), filepath.Join(root, ".specs", "notes")} {
-		if err := os.MkdirAll(p, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := os.WriteFile(filepath.Join(root, ".specs", "chat", "spec.md"), []byte("# Chat"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", "http://localhost/api/specs", nil))
-	if got := strings.TrimSpace(rec.Body.String()); got != `["chat"]` {
-		t.Errorf("GET /api/specs = %s", got)
-	}
-	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", "http://localhost/specs/chat/spec.md", nil))
-	if rec.Code != http.StatusOK || rec.Body.String() != "# Chat" {
-		t.Errorf("GET spec = %d %q", rec.Code, rec.Body.String())
-	}
-	if got := rec.Header().Get("Content-Type"); got != "text/plain; charset=utf-8" {
-		t.Errorf("a spec is served as %q, want plain text", got)
-	}
-}
-
 func TestEmptyOptionalFieldsAreNotWritten(t *testing.T) {
 	h, dir := serve(t, t.TempDir())
 	code, item := do(t, h, "POST", "/api/items", `{"title":"A","blocked-by":""}`)

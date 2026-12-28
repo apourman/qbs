@@ -88,9 +88,7 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 			making.NewCopyCodeUseCase(checkout, forgejo, github, func() { time.Sleep(beforeLookingAgain) }),
 			initWorkspace,
 			findBacklog,
-			func(items string) workflows.ListItems {
-				return backlog.NewListItemsUseCase(backlogfiles.Store{Dir: items})
-			},
+			func(items string) workflows.ListItems { return listItemsIn(items) },
 			func(items string) workflows.CreateItem {
 				return backlog.NewCreateItemUseCase(backlogfiles.Store{Dir: items})
 			},
@@ -126,6 +124,11 @@ func itemsDir(project overviewdomain.Project) string {
 	return filepath.Join(project.Folders["backlog"], "items")
 }
 
+// listItemsIn lists the items kept in dir.
+func listItemsIn(dir string) backlog.ListItemsUseCase {
+	return backlog.NewListItemsUseCase(backlogfiles.Store{Dir: dir})
+}
+
 // work reads the Overview page's items through the backlog feature.
 type work struct{}
 
@@ -133,7 +136,8 @@ func (work) Items(project overviewdomain.Project) ([]overviewdomain.Item, error)
 	if project.Folders["backlog"] == "" {
 		return nil, nil
 	}
-	list, err := backlog.NewListItemsUseCase(backlogfiles.Store{Dir: itemsDir(project)}).Execute()
+	listItems := listItemsIn(itemsDir(project))
+	list, err := listItems.Execute()
 	if list == nil && errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}

@@ -19,6 +19,7 @@ func TestAnswersStayTheSame(t *testing.T) {
 		".backlog/items/assets/1.txt":     "picture",
 		".backlog/items/assets/in/2.html": "<p>",
 		".specs/chat/spec.md":             "# Chat",
+		".specs/notes/other.md":           "no spec",
 	} {
 		file := filepath.Join(root, filepath.FromSlash(path))
 		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
@@ -57,6 +58,7 @@ func TestAnswersStayTheSame(t *testing.T) {
 		{"GET", "/assets/none.png", "", `404 Not Found | text/plain; charset=utf-8 | sandbox |  | 404 page not found`},
 		{"GET", "/assets/..%2F001-first.md", "", `404 Not Found | text/plain; charset=utf-8 | sandbox |  | 404 page not found`},
 		{"GET", "/specs/chat/spec.md", "", `200 OK | text/plain; charset=utf-8 | sandbox |  | # Chat`},
+		{"GET", "/specs/%2Fchat/spec.md", "", `200 OK | text/plain; charset=utf-8 | sandbox |  | # Chat`},
 		{"GET", "/specs/none/spec.md", "", `404 Not Found | text/plain; charset=utf-8 | sandbox |  | 404 page not found`},
 		{"GET", "/specs/..%2F.specs%2Fchat/spec.md", "", `400 Bad Request | text/plain; charset=utf-8 | sandbox |  | invalid URL path`},
 	} {

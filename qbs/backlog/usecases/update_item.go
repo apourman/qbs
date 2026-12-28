@@ -42,5 +42,8 @@ func (u UpdateItemUseCase) Execute(in UpdateItemInput) (UpdateItemResult, error)
 		return UpdateItemResult{Refusal: refusal}, nil
 	}
 	item, err = u.store.Put(item)
+	if errors.Is(err, fs.ErrNotExist) { // gone since it was read
+		return UpdateItemResult{Refusal: backlog.Unknown}, nil
+	}
 	return UpdateItemResult{Item: item}, err
 }
