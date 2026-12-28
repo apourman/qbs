@@ -32,7 +32,7 @@ func TestErrorsNameALinkWithoutItsControlCharacters(t *testing.T) {
 }
 
 func TestOutputNamesAFolderWithoutItsControlCharacters(t *testing.T) {
-	repo := filepath.Join(t.TempDir(), clears)
+	repo := filepath.Join(t.TempDir(), clears+"\nc")
 	if err := os.Mkdir(repo, 0o700); err != nil {
 		t.Skip("this system has no such folder names:", err)
 	}
@@ -46,7 +46,8 @@ func TestOutputNamesAFolderWithoutItsControlCharacters(t *testing.T) {
 	if err := run([]string{"backlog", "new", "one"}, &out, &errs); err != nil {
 		t.Fatal(err, errs.String())
 	}
-	if said := out.String(); !strings.Contains(said, cleared) || strings.Contains(said, "\x1b") {
+	// The folder's line break stays on the path's line.
+	if said := out.String(); !strings.Contains(said, cleared+"?c") || strings.Contains(said, "\x1b") {
 		t.Errorf("backlog new prints %q", said)
 	}
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -58,6 +59,7 @@ func main() {
 	// Names from other people's files are in what qbs prints, so none of it
 	// may steer the terminal.
 	stdout, stderr := web.Terminal(os.Stdout), web.Terminal(os.Stderr)
+	log.SetOutput(stderr) // the web server's own messages
 	if err := commands().Run(os.Args[1:], os.Stdin, stdout, stderr); err != nil {
 		fmt.Fprintln(stderr, "qbs:", err)
 		os.Exit(1)

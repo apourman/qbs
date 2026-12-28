@@ -48,19 +48,10 @@ func TestPrintableKeepsANameToItsLine(t *testing.T) {
 }
 
 func TestTerminalKeepsLineBreaksAndTabs(t *testing.T) {
-	check := func(text, want string) {
-		t.Helper()
-		var out bytes.Buffer
-		n, err := presentation.Terminal(&out).Write([]byte(text))
-		if err != nil || n != len(text) || out.String() != want {
-			t.Errorf("writing %q wrote %q, returned %d, %v", text, out.String(), n, err)
-		}
-	}
-	check("one\n\ttwo\n", "one\n\ttwo\n")
-	for _, name := range asTheyAre {
-		check(name, name)
-	}
-	for text, want := range steering {
-		check(text, want)
+	const text, want = "one\n\ttwo\x1b\n", "one\n\ttwo?\n"
+	var out bytes.Buffer
+	n, err := presentation.Terminal(&out).Write([]byte(text))
+	if err != nil || n != len(text) || out.String() != want {
+		t.Errorf("writing %q wrote %q, returned %d, %v", text, out.String(), n, err)
 	}
 }

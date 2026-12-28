@@ -168,9 +168,5 @@ func joinNames(names []string) string {
 	if len(names) == 0 {
 		return "none"
 	}
-	shown := make([]string, len(names))
-	for i, name := range names {
-		shown[i] = shared.Printable(name)
-	}
-	return strings.Join(shown, ", ")
+	return shared.Printable(strings.Join(names, ", "))
 }
