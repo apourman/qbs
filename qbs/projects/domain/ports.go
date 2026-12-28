@@ -21,6 +21,7 @@ type Places struct {
 
 // Disk makes a project's folders on this computer.
 type Disk interface {
+	// Places returns them. Folder is there even when it fails.
 	Places() (Places, error)
 	// MakeNotes makes the folder path for notes, unless it is there, and sees to it
 	// that notes can be written in it.
@@ -38,9 +39,11 @@ type Disk interface {
 
 // Git is the program Git and what it knows about the user.
 type Git interface {
-	// Author returns the name and email Git writes on changes, each "" when it has
-	// none. It fails when Git cannot be used.
-	Author() (Author, error)
+	// Author returns the name and email Git writes on changes in a new repository in
+	// folder, or outside any repository when folder is "". Each is "" when it has
+	// none. It fails when Git cannot be used, or folder cannot be written in.
+	Author(folder string) (Author, error)
+	// SetAuthor writes those that are not "" to the user's own settings.
 	SetAuthor(Author) error
 }
 

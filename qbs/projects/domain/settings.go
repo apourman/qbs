@@ -96,3 +96,23 @@ func (a Author) Refusal() string {
 	}
 	return ""
 }
+
+// ToSave returns what of a to write to the user's own Git settings, where here is what a
+// new project gets now, and elsewhere what Git has outside any repository. Where the two
+// differ, a setting made for the code folder answers, which saving would not change: a
+// part that keeps it is left out, and one that does not is refused.
+func (a Author) ToSave(here, elsewhere Author) (save Author, refusal string) {
+	here, elsewhere = here.Tidy(), elsewhere.Tidy()
+	ownName := here.Name != "" && here.Name != elsewhere.Name
+	ownEmail := here.Email != "" && here.Email != elsewhere.Email
+	if ownName && a.Name != here.Name || ownEmail && a.Email != here.Email {
+		return Author{}, "A setting made for your code folder gives new projects their name or email. qbs does not change it, so change it where it is set."
+	}
+	if !ownName {
+		save.Name = a.Name
+	}
+	if !ownEmail {
+		save.Email = a.Email
+	}
+	return save, ""
+}
