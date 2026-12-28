@@ -11,9 +11,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
+	overview "github.com/apourman/qbs/qbs/overview/domain"
 	web "github.com/apourman/qbs/qbs/shared/presentation"
 )
 
@@ -52,6 +54,8 @@ type Commands struct {
 	AddIcon AddIcon
 	// Address is where the page is served, unless something else uses it.
 	Address string
+	// Key returns the key that keeps others on this computer out.
+	Key func() (overview.Key, error)
 }
 
 // Run runs qbs app args. Without a folder it shows the projects beside the one
@@ -92,6 +96,14 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 		return err
 	}
 
+	key, err := c.Key()
+	if err != nil {
+		return fmt.Errorf("keep others on this computer out: %w", err)
+	}
+	// Each address lets one browser in.
+	page := func(port string) string {
+		return "http://" + net.JoinHostPort(host, port) + "/?ticket=" + key.Ticket(port, time.Now())
+	}
 	open := c.OpenPage
 	if option == "--window" {
 		open = c.OpenWindow
@@ -101,7 +113,7 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 	for range 2 {
 		if option == "--window" && c.FindApp.Execute(folder) {
 			_, port, _ := net.SplitHostPort(c.Address)
-			open.Execute("http://localhost:" + port + "/")
+			open.Execute(page(port))
 			return nil
 		}
 		if listener, err = net.Listen("tcp", c.Address); err == nil {
@@ -113,18 +125,19 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 			return err
 		}
 	}
-	url := fmt.Sprintf("http://localhost:%d/", listener.Addr().(*net.TCPAddr).Port)
-	if _, err := fmt.Fprintf(stdout, "All projects in %s: %s\nPress Ctrl+C to stop.\n", folder, url); err != nil {
+	port := strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
+	if _, err := fmt.Fprintf(stdout, "All projects in %s: %s\nThis address works once, within %v. Press Ctrl+C to stop.\n", folder, page(port), overview.TicketLasts); err != nil {
 		return err
 	}
 	if open != nil {
-		go open.Execute(url) // it may take a while, and the page must answer meanwhile
+		go open.Execute(page(port)) // it may take a while, and the page must answer meanwhile
 	}
-	return serve(listener, Handler(c.Open(folder)), folder)
+	return serve(listener, Handler(c.Open(folder)), folder, key, port)
 }
 
-// serve answers with page until it is told to stop, which a newer qbs does.
-func serve(listener net.Listener, page http.Handler, folder string) error {
+// serve answers whom key lets in with page, until it is told to stop, which a newer
+// qbs does.
+func serve(listener net.Listener, page http.Handler, folder string, key overview.Key, port string) error {
 	started, stop := time.Now(), make(chan struct{}, 1)
 	mux := http.NewServeMux()
 	mux.Handle("/", page)
@@ -138,7 +151,7 @@ func serve(listener net.Listener, page http.Handler, folder string) error {
 		default: // it is stopping
 		}
 	})
-	server := http.Server{Handler: web.LocalOnly(mux)}
+	server := http.Server{Handler: web.LocalOnly(newGuard(key, port, mux))}
 	done := make(chan error, 1)
 	go func() {
 		<-stop

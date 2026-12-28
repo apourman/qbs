@@ -36,10 +36,20 @@ func overviewCommands(ws workspace.Service, address string) overviewcli.Commands
 		Open:       func(folder string) overviewcli.Page { return overviewPage(ws, folder) },
 		OpenPage:   openPage(),
 		OpenWindow: overview.NewOpenWindowUseCase(desktop, overviewfiles.Browser{}),
-		FindApp:    overview.NewFindAppUseCase(overviewfiles.Instance{Address: address}),
+		FindApp:    overview.NewFindAppUseCase(overviewfiles.Instance{Address: address, Key: appKey}),
 		AddIcon:    overview.NewAddIconUseCase(desktop),
 		Address:    address,
+		Key:        appKey,
 	}
+}
+
+// appKey is the user's own, so it stays the same when qbs starts again.
+func appKey() (overviewdomain.Key, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, err
+	}
+	return overviewfiles.Key(filepath.Join(home, ".config", "qbs", "app-key"))
 }
 
 // overviewPage wires the Overview page to the projects in folder.

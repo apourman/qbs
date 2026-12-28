@@ -1,0 +1,62 @@
+package domain
+
+import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Key is a secret that only the user's own programs can read. What qbs hands out is
+// signed with it, for one use each, so nothing it says gives the key away.
+type Key []byte
+
+// TicketLasts is how long a ticket can still be used.
+const TicketLasts = 10 * time.Minute
+
+// sign returns what only a holder of k can say about words.
+func (k Key) sign(words ...string) string {
+	mac := hmac.New(sha256.New, k)
+	mac.Write([]byte(strings.Join(words, "\n")))
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
+// Same compares two signatures without telling by its speed how alike they are. An
+// empty one is never the same.
+func Same(a, b string) bool { return a != "" && hmac.Equal([]byte(a), []byte(b)) }
+
+// Ticket lets one browser in to the app at port, once. It may be seen by others on
+// its way there, as in the command that opens a window.
+func (k Key) Ticket(port string, now time.Time) string {
+	expires, once := strconv.FormatInt(now.Add(TicketLasts).Unix(), 10), rand.Text()
+	return expires + "." + once + "." + k.sign("ticket", port, expires, once)
+}
+
+// Admits reports whether ticket is one for port that has not run out, and when it
+// does. Whoever asks has to see to it that it is used once.
+func (k Key) Admits(ticket, port string, now time.Time) (until time.Time, ok bool) {
+	parts := strings.Split(ticket, ".")
+	if len(parts) != 3 || !Same(parts[2], k.sign("ticket", port, parts[0], parts[1])) {
+		return time.Time{}, false
+	}
+	seconds, err := strconv.ParseInt(parts[0], 10, 64)
+	until = time.Unix(seconds, 0)
+	return until, err == nil && now.Before(until)
+}
+
+// Pass is what a browser that was let in to the app at port shows from then on.
+func (k Key) Pass(port string) string { return k.sign("pass", port) }
+
+// Files opens the files of project, and nothing else, to whoever has it.
+func (k Key) Files(project string) string { return k.sign("files", project) }
+
+// Asks signs one qbs's request to another at port. Once is different each time.
+func (k Key) Asks(request, port, once string) string { return k.sign("asks", request, port, once) }
+
+// Answers proves to the one that asked that it reached a qbs with the same key.
+func (k Key) Answers(request, port, once string) string {
+	return k.sign("answers", request, port, once)
+}

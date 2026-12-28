@@ -5,14 +5,16 @@ import (
 	"encoding/binary"
 	"io"
 	"net"
-	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	overviewfiles "github.com/apourman/qbs/qbs/overview/data"
 	overviewcli "github.com/apourman/qbs/qbs/overview/presentation"
 	web "github.com/apourman/qbs/qbs/shared/presentation"
 )
@@ -46,6 +48,7 @@ func eventually(t *testing.T, path string, n int) string {
 
 func TestAppWindowReusesTheAppThatRuns(t *testing.T) {
 	folder, bin := projects(t, map[string]string{"one/.specs/x/spec.md": "# X"}), t.TempDir()
+	t.Setenv("HOME", t.TempDir())
 	opened := program(t, bin, "google-chrome", "", "")
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("WSL_DISTRO_NAME", "")
@@ -75,16 +78,25 @@ func TestAppWindowReusesTheAppThatRuns(t *testing.T) {
 		}
 	}
 	_, port, _ := net.SplitHostPort(address)
-	window := "--app=http://localhost:" + port + "/\n"
+	// Each window gets a ticket of its own.
+	window := regexp.MustCompile(`^(--app=http://qbs\.localhost:` + port + `/\?ticket=[\w.-]+\n)+$`)
+	windows := func(text string) int {
+		if !window.MatchString(text) {
+			t.Errorf("opened %q", text)
+		}
+		lines := strings.Fields(text)
+		slices.Sort(lines)
+		return len(slices.Compact(lines))
+	}
 
 	first := run()
-	if got := eventually(t, opened, 1); got != window {
-		t.Fatalf("opened %q, want %q", got, window)
+	if got := eventually(t, opened, 1); windows(got) != 1 {
+		t.Fatalf("opened %q", got)
 	}
 	ends("a second start", run())
 	// Windows drops what a program started from an icon asks for when that program
 	// ends first, so the window is asked for by now.
-	if got, _ := os.ReadFile(opened); string(got) != window+window {
+	if got, _ := os.ReadFile(opened); windows(string(got)) != 2 {
 		t.Errorf("a second start ended after opening %q", got)
 	}
 
@@ -105,18 +117,9 @@ func TestAppWindowReusesTheAppThatRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	res, err := http.Post("http://"+address+"/api/stop", "text/plain", nil)
-	if err != nil {
-		t.Fatal(err)
+	if err := (overviewfiles.Instance{Address: address, Key: appKey}).Stop(); err != nil {
+		t.Error(err)
 	}
-	res.Body.Close()
-	if res.StatusCode != http.StatusUnsupportedMediaType {
-		t.Errorf("another website could stop qbs: %d", res.StatusCode)
-	}
-	if res, err = http.Post("http://"+address+"/api/stop", "application/json", strings.NewReader("{}")); err != nil {
-		t.Fatal(err)
-	}
-	res.Body.Close()
 	ends("the new one", third)
 }
 
