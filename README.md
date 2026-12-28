@@ -60,8 +60,8 @@ QBS creates the local structure for research, specifications, and engineering
 guidance. It also configures shared Git excludes so private workspace context
 does not get committed accidentally. A workspace folder that is a link to a
 directory elsewhere, such as a notes vault, is used as it is; on Windows it may
-be a junction. `docs` may be a symbolic link to a folder inside the repository,
-and Git then ignores the guides where the link leads. `qbs init` stops before
+be a junction. `docs` may be a submodule, or a symbolic link to a folder inside
+the repository, and Git ignores the guides there. `qbs init` stops before
 changing anything when the link leads elsewhere, or when `docs` is a junction.
 
 ### 3. Add curated skills

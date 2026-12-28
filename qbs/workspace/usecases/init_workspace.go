@@ -6,9 +6,11 @@ package usecases
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -70,6 +72,16 @@ func (u InitWorkspaceUseCase) prepareProvisioning(repo workspace.Repository) err
 	if err != nil {
 		return fmt.Errorf("inspect tracked local AI paths: %w", err)
 	}
+	inner := u.innerRepository(repo, cmp.Or(docs, "docs"))
+	if inner != nil {
+		theirs, err := u.git.Tracked(filepath.Join(repo.Root, filepath.FromSlash(inner.at)), inner.guides...)
+		if err != nil {
+			return fmt.Errorf("inspect tracked local AI paths in %s: %w", inner.at, err)
+		}
+		for _, name := range theirs {
+			tracked = append(tracked, path.Join(inner.at, name))
+		}
+	}
 	if len(tracked) > 0 {
 		return fmt.Errorf("local AI files must be untracked, but Git already tracks: %s", strings.Join(tracked, ", "))
 	}
@@ -78,7 +90,82 @@ func (u InitWorkspaceUseCase) prepareProvisioning(repo workspace.Repository) err
 	}); err != nil {
 		return fmt.Errorf("configure Git excludes: %w", err)
 	}
+	if inner == nil {
+		return nil
+	}
+	if err := u.editExcludes(inner.exclude, func(content string) (string, bool) {
+		return workspace.AddEntries(content, workspace.ExactExcludes(inner.guides))
+	}); err != nil {
+		return fmt.Errorf("configure Git excludes of %s: %w", inner.at, err)
+	}
 	return nil
+}
+
+// innerRepository is a repository inside the one being provisioned that holds
+// the guides, such as a submodule.
+type innerRepository struct {
+	// at is its folder from the outer root, with slashes.
+	at string
+	// guides are from that folder, with slashes.
+	guides []string
+	// exclude is its Git exclude file.
+	exclude string
+}
+
+// innerRepository finds the repository below repo's root that holds docs, the
+// real docs folder from that root. It returns nil when there is none, and when
+// writing its exclude file could write outside repo.
+func (u InitWorkspaceUseCase) innerRepository(repo workspace.Repository, docs string) *innerRepository {
+	// A submodule, or a repository cloned inside this one, has .git in its
+	// folder. Git is asked only there, since it can also take an ordinary folder
+	// for a bare repository.
+	at := docs
+	for ; at != "."; at = path.Dir(at) {
+		if _, err := u.store.Lstat(filepath.Join(repo.Root, filepath.FromSlash(at), ".git")); err == nil {
+			break
+		}
+	}
+	if at == "." {
+		return nil
+	}
+	root := filepath.Join(repo.Root, filepath.FromSlash(at))
+	found, err := u.git.Detect(root)
+	if err != nil {
+		return nil
+	}
+	// A .git that is no repository's leaves Git answering for one further up.
+	if rel, err := filepath.Rel(root, found.Root); err != nil || rel != "." {
+		return nil
+	}
+	gitDir, err := u.store.Resolve(found.CommonDir)
+	if err != nil {
+		return nil
+	}
+	exclude := filepath.Join(gitDir, "info", "exclude")
+	if !u.writesWithin(repo.Root, exclude) && !u.writesWithin(repo.CommonDir, exclude) {
+		return nil
+	}
+	guides := workspace.GuidesIn(strings.TrimPrefix(strings.TrimPrefix(docs, at), "/"))
+	return &innerRepository{at, guides, exclude}
+}
+
+// writesWithin reports whether file is below dir with no link or junction on
+// the way, so that writing it changes nothing outside dir.
+func (u InitWorkspaceUseCase) writesWithin(dir, file string) bool {
+	dir, err := u.store.Resolve(dir)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(dir, file)
+	if err != nil || !filepath.IsLocal(rel) {
+		return false
+	}
+	for part := rel; part != "."; part = filepath.Dir(part) {
+		if u.validateTarget(filepath.Join(dir, part), part != rel) != nil {
+			return false
+		}
+	}
+	return true
 }
 
 func (u InitWorkspaceUseCase) provisionWorkspace(root string, record warn) error {

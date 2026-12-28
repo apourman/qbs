@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	workspace "github.com/apourman/qbs/qbs/workspace/domain"
 	app "github.com/apourman/qbs/qbs/workspace/usecases"
 )
 
@@ -193,6 +194,62 @@ func TestInitWorkspaceRefusesAJunctionWhereItWritesOrChecks(t *testing.T) {
 
 		if err == nil || !strings.Contains(err.Error(), test.junction+" is not a") || len(files.files) != 2 {
 			t.Errorf("%+v: err = %v, files = %v", test, err, files.files)
+		}
+	}
+}
+
+// withSubmodule is git with one more repository, sub, at folder.
+type withSubmodule struct {
+	git
+	folder  string
+	sub     workspace.Repository
+	tracked []string
+}
+
+func (g withSubmodule) Detect(dir string) (workspace.Repository, error) {
+	if dir == g.folder {
+		return g.sub, nil
+	}
+	return g.git.Detect(dir)
+}
+
+func (g withSubmodule) Tracked(root string, paths ...string) ([]string, error) {
+	if root == g.folder {
+		return git{tracked: g.tracked}.Tracked(root, paths...)
+	}
+	return g.git.Tracked(root, paths...)
+}
+
+func TestInitWorkspaceExcludesTheGuidesInASubmoduleOnlyWithinTheRepository(t *testing.T) {
+	for gitDir, inside := range map[string]bool{
+		"/repo/.git/worktrees/linked/modules/docs": true,
+		"/linked/docs/.git":                        true,
+		"/repo/modules/docs":                       false,
+		"/elsewhere":                               false,
+	} {
+		for _, tracked := range [][]string{nil, {"agents/domain.md"}} {
+			files := newDisk(map[string]string{"/linked/docs/.git": "gitdir\n"})
+			for _, dir := range []string{"/linked", "/repo/.git", gitDir} {
+				if err := files.MkdirAll(dir); err != nil {
+					t.Fatal(err)
+				}
+			}
+			sub := workspace.Repository{Root: "/linked/docs", CommonDir: gitDir}
+			initWorkspace := app.NewInitWorkspaceUseCase(withSubmodule{git{repo: linked}, sub.Root, sub, tracked}, templates{}, skillDirs{}, files)
+
+			_, _, err := initWorkspace.Execute("/linked")
+
+			stops := inside && tracked != nil
+			if stops != (err != nil) || stops && !strings.Contains(err.Error(), "Git already tracks: docs/agents/domain.md") {
+				t.Errorf("%s, tracking %v: err = %v", gitDir, tracked, err)
+			}
+			want := "(none)"
+			if inside && !stops {
+				want = "/agents/backlog.md\n/agents/domain.md\n/agents/issue-tracker.md\n/agents/triage.md\n"
+			}
+			if got := files.text(gitDir + "/info/exclude"); got != want {
+				t.Errorf("%s, tracking %v: its excludes = %q", gitDir, tracked, got)
+			}
 		}
 	}
 }
