@@ -6,7 +6,7 @@ at the repository root) and needs Go and Git to build.
 
 ```mermaid
 flowchart LR
-    Q[qbs] <-->|work and notes| P[Project folders and notes vault]
+    Q[qbs] <-->|work and notes| P[Project folders and notes folder]
     Q -->|pages on this computer only| B[Browser]
     Q -->|new repository and first commit| F[Forgejo]
     Q -->|new repository and deploy key| G[GitHub]
