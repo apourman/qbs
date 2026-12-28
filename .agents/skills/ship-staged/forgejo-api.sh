@@ -9,7 +9,8 @@
 set -eu
 
 die() { echo "forgejo-api: $*" >&2; exit 1; }
-host() { printf '%s\n' "$1" | sed -E 's#^[a-z+]+://##; s#[/?\#].*##; s#.*@##; s#:.*##'; }
+# The host of an address without its port; a bracketed IPv6 host stays whole.
+host() { printf '%s\n' "$1" | sed -E 's#^[a-z+]+://##; s#[/?\#].*##; s#.*@##; s#^(\[[^]]*]|[^:[]*):.*#\1#'; }
 
 method=$1 path=$2
 shift 2
