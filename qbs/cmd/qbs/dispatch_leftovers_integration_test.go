@@ -25,15 +25,16 @@ func TestDispatchLeftoversScript(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The stand-in is a shell function, which the script sourced after it finds
+	// before anything on PATH, so an installed qbs never runs. A stand-in
+	// program could be "text file busy" while other tests fork, and sh would
+	// then move on to the installed one.
+	printed := filepath.Join(t.TempDir(), "preview")
+	writeFiles(t, filepath.Dir(printed), map[string]string{"preview": preview})
 	leftovers := func(qbs string) (string, error) {
-		bin := t.TempDir()
-		if err := os.WriteFile(filepath.Join(bin, "qbs"), []byte("#!/bin/sh\n"+qbs), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		writeFiles(t, bin, map[string]string{"preview": preview})
-		cmd := exec.Command("sh", script)
+		cmd := exec.Command("sh", "-c", "qbs() {\n"+qbs+"\n}\n. \"$1\"", "sh", script)
 		cmd.Dir = repo
-		cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"))
+		cmd.Env = append(os.Environ(), "PREVIEW="+printed)
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}
@@ -46,7 +47,7 @@ func TestDispatchLeftoversScript(t *testing.T) {
 		line(t, preview, recent),
 		lines[len(lines)-1],
 	}, "\n") + "\n"
-	if out, err := leftovers(`[ "$*" = clean ] && cat "${0%/*}/preview"`); err != nil || out != want {
+	if out, err := leftovers(`[ "$*" = clean ] && cat "$PREVIEW"`); err != nil || out != want {
 		t.Errorf("leftovers.sh: %v\n%s\nwant:\n%s", err, out, want)
 	}
 
