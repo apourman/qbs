@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.72.0](https://github.com/apourman/qbs/compare/v0.71.0...v0.72.0) (2026-12-28)
+
+
+### Features
+
+* **app:** add a Setup page that shows what qbs can use and where things go ([#277](https://github.com/apourman/qbs/issues/277)) ([d768182](https://github.com/apourman/qbs/commit/d768182056d7a97529b33b330e829017c679ed27))
+* **app:** connect and disconnect Forgejo on the Setup page ([#279](https://github.com/apourman/qbs/issues/279)) ([5e4c35c](https://github.com/apourman/qbs/commit/5e4c35c52d81d9eb20fbfe1e8b193cb0251a68f9))
+* **app:** connect and disconnect GitHub on the Setup page ([#282](https://github.com/apourman/qbs/issues/282)) ([af92231](https://github.com/apourman/qbs/commit/af92231821f67f32a9644a5f730c4ffd8989d8a5))
+* **app:** let in only the browser that qbs opened ([#276](https://github.com/apourman/qbs/issues/276)) ([44f68af](https://github.com/apourman/qbs/commit/44f68afc5f622e780b5f18d49d0b5fffe5dd2ce7))
+* **app:** open qbs in its own window from the Start menu or a Linux desktop ([#274](https://github.com/apourman/qbs/issues/274)) ([9eafdd5](https://github.com/apourman/qbs/commit/9eafdd56937ab3825b4acdc384ad29eebf8def1e))
+* **app:** put new projects straight on GitHub, and ask one question about where code lives ([#285](https://github.com/apourman/qbs/issues/285)) ([e6718bf](https://github.com/apourman/qbs/commit/e6718bf2d881513569093a9865146372975b3a8c))
+* **app:** see every project on one page and create new ones with qbs app ([#273](https://github.com/apourman/qbs/issues/273)) ([0b4263a](https://github.com/apourman/qbs/commit/0b4263aefec4a306c51f8834034a0ed84a12f869))
+
+
+### Bug Fixes
+
+* **app:** keep to the user's own programs and the project's own files ([#286](https://github.com/apourman/qbs/issues/286)) ([601f5b2](https://github.com/apourman/qbs/commit/601f5b2e59a1a169e8bc0b2363d1e14b77674f81))
+* **app:** know a folder around the project by any of its names ([#287](https://github.com/apourman/qbs/issues/287)) ([8ca701e](https://github.com/apourman/qbs/commit/8ca701e05d2f8c56d5297cb1b852b82757bc7b08))
+
 ## [0.71.0](https://github.com/apourman/qbs/compare/v0.70.0...v0.71.0) (2026-12-28)
 
 
