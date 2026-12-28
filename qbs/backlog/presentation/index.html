@@ -52,7 +52,7 @@
 </head>
 <body>
 <header>
-  <div class="brand"><a class="logo" href="/" title="Home">qbs</a><a class="project" href="__HOME__" title="The project's page">__PROJECT__</a><span class="project">Board</span></div>
+  <div class="brand"><a class="logo" href="/" title="Home">qbs</a><a class="project" __HOME__>__PROJECT__</a><span class="project">Board</span></div>
   <label class="search"><input id="fText" type="search" placeholder="Search titles and notes…"><kbd>/</kbd></label>
   <div class="chips" id="fStatus"></div>
   <select id="fKind"><option value="">all kinds</option></select>
@@ -112,7 +112,7 @@ const STATUSES = ['open', 'doing', 'done', 'dropped'];
 // for showing: the form edits the title as its file has it.
 const plain = title => { try { return title.startsWith('"') ? JSON.parse(title) : title; } catch { return title; } };
 const FIELDS = ['title', 'kind', 'area', 'tags', 'status', 'source', 'blocked-by', 'body'];
-// Where this board sits: / for qbs backlog, /p/<project>/ inside qbs app.
+// Where this board sits: /p/<project>/ inside qbs app.
 const BASE = new URL(document.baseURI).pathname;
 const $ = id => document.getElementById(id);
 const form = $('form');
