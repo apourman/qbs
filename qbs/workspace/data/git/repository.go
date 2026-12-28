@@ -8,15 +8,14 @@ import (
 	"path/filepath"
 	"strings"
 
+	shared "github.com/apourman/qbs/qbs/shared/data"
 	workspace "github.com/apourman/qbs/qbs/workspace/domain"
 )
 
 // OriginURL returns the configured origin URL, or an empty string when the
 // repository has no origin. Missing remotes are valid for local repositories.
 func OriginURL(dir string) (string, error) {
-	cmd := exec.Command("git", "config", "--get", "remote.origin.url")
-	cmd.Dir = dir
-	output, err := cmd.Output()
+	output, err := command(dir, "config", "--get", "remote.origin.url").Output()
 	if err == nil {
 		return strings.TrimSpace(string(output)), nil
 	}
@@ -69,10 +68,16 @@ func Detect(dir string) (workspace.Repository, error) {
 	return workspace.Repository{Root: root, CommonDir: common}, nil
 }
 
-func gitPath(dir string, args ...string) (string, error) {
+// command is git, to be run on the repository of dir.
+func command(dir string, args ...string) *exec.Cmd {
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir
-	out, err := cmd.Output()
+	cmd.Env = shared.GitEnviron()
+	return cmd
+}
+
+func gitPath(dir string, args ...string) (string, error) {
+	out, err := command(dir, args...).Output()
 	if err != nil {
 		return "", err
 	}
@@ -83,9 +88,7 @@ func gitPath(dir string, args ...string) (string, error) {
 // repository index. Git excludes cannot make an indexed path untracked.
 func TrackedPaths(dir string, paths ...string) ([]string, error) {
 	args := append([]string{"ls-files", "--cached", "--"}, paths...)
-	cmd := exec.Command("git", args...)
-	cmd.Dir = dir
-	output, err := cmd.Output()
+	output, err := command(dir, args...).Output()
 	if err != nil {
 		return nil, fmt.Errorf("git ls-files: %w", err)
 	}
