@@ -4,3 +4,4 @@
 /.research/
 /.backlog/
 /.artifacts/
+/window/cmd/qbs-window/*.syso
