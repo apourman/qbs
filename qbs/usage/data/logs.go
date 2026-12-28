@@ -7,8 +7,8 @@ import (
 	"bufio"
 	"cmp"
 	"errors"
-	"io"
 	"io/fs"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -99,26 +99,12 @@ func eachLine(path string, visit func(line []byte)) error {
 		return err
 	}
 	defer file.Close()
-	reader := bufio.NewReaderSize(file, 1<<20)
-	var long []byte
-	for {
-		line, err := reader.ReadSlice('\n')
-		if len(long) > 0 || err == bufio.ErrBufferFull {
-			long = append(long, line...)
-			line = long
-		}
-		if err == bufio.ErrBufferFull {
-			continue
-		}
-		visit(line)
-		long = long[:0]
-		if err == io.EOF {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
+	lines := bufio.NewScanner(file)
+	lines.Buffer(make([]byte, 1<<20), math.MaxInt)
+	for lines.Scan() {
+		visit(lines.Bytes())
 	}
+	return lines.Err()
 }
 
 // worktreeMark is where Claude Code keeps a project's worktrees.
@@ -128,23 +114,33 @@ const worktreeMark = "/.claude/worktrees/"
 // worktree counts towards the project it was in, and any other folder is a
 // project of its own.
 func (Logs) Project(folder string) string {
+	outside, _, _ := strings.Cut(folder, worktreeMark)
 	if _, err := os.Stat(folder); err != nil {
-		folder, _, _ = strings.Cut(folder, worktreeMark)
+		folder = outside
 	}
 	// Git would take a relative folder to be in the current one.
 	if !filepath.IsAbs(folder) {
 		return folder
 	}
-	// The folder comes out of a log. rev-parse runs none of the programs that
-	// a repository's configuration can name; other Git commands may.
-	cmd := exec.Command("git", "-C", folder, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	common, err := revParse(folder, "--git-common-dir")
+	// A submodule's Git folder is inside its superproject's.
+	if err == nil && strings.Contains(common, "/.git/modules/") {
+		common, err = revParse(folder, "--show-toplevel")
+	}
+	if err != nil {
+		return outside
+	}
+	// A bare repository is its own folder, whatever its name ends in.
+	return filepath.Clean(strings.TrimSuffix(common, "/.git"))
+}
+
+// revParse asks Git for a path of the repository holding folder. The folder
+// comes out of a log. rev-parse runs none of the programs that a repository's
+// configuration can name; other Git commands may.
+func revParse(folder, what string) (string, error) {
+	cmd := exec.Command("git", "-C", folder, "rev-parse", "--path-format=absolute", what)
 	// Inside a Git hook these would point at one repository.
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(entry string) bool { return strings.HasPrefix(entry, "GIT_") })
 	out, err := cmd.Output()
-	if err != nil {
-		folder, _, _ = strings.Cut(folder, worktreeMark)
-		return folder
-	}
-	// A bare repository, or a submodule's, is not in a folder called .git.
-	return filepath.Clean(strings.TrimSuffix(strings.TrimSpace(string(out)), ".git"))
+	return strings.TrimSpace(string(out)), err
 }

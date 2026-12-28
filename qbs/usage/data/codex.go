@@ -48,7 +48,7 @@ func codexEntries(path string, since time.Time) ([]usage.Entry, error) {
 	var folder, model string
 	var before usage.Tokens // the running total so far
 	var opened time.Time
-	fork, started := false, false
+	fork, known := false, false // known: before holds the total a fork began with
 	err := eachLine(path, func(raw []byte) {
 		if !bytes.Contains(raw, []byte(`"session_meta"`)) && !bytes.Contains(raw, []byte(`"turn_context"`)) && !bytes.Contains(raw, []byte(`"token_count"`)) {
 			return
@@ -72,13 +72,15 @@ func codexEntries(path string, since time.Time) ([]usage.Entry, error) {
 			}
 		case line.Type == "event_msg" && payload.Type == "token_count" && payload.Info != nil:
 			total := payload.Info.Total.tokens()
-			if fork && !started {
-				// A fork goes on from the total of the session it came from.
-				started = line.Timestamp.Sub(opened) >= copying
-				before = total
-				if started {
-					before = total.Since(payload.Info.Last.tokens())
-				}
+			// A fork goes on from the total of the session it came from: that of
+			// the lines it copied or, without them, what its first request
+			// added to.
+			switch {
+			case !fork:
+			case line.Timestamp.Sub(opened) < copying:
+				before, known = total, true
+			case !known:
+				before, known = total.Since(payload.Info.Last.tokens()), true
 			}
 			if !line.Timestamp.Before(since) {
 				entries = append(entries, usage.Entry{Agent: usage.Codex, Model: model, Folder: folder, Tokens: total.Since(before)})

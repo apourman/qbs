@@ -172,6 +172,7 @@ func TestUsageCountsAForkedCodexSessionOnce(t *testing.T) {
 	// This fork holds the parent's lines, stamped with the time of the fork.
 	write(t, filepath.Join(codex, "copied.jsonl"), opened(2, "/gone", "s"), opened(2, "/gone", ""), turn(2, "/gone", "gpt"),
 		counted(2, [4]int{1000, 0, 0, 0}, [4]int{1000, 0, 0, 0}),
+		counted(1, [4]int{1000, 0, 0, 0}, [4]int{1000, 0, 0, 0}), // the parent's total again
 		counted(1, [4]int{1007, 0, 0, 0}, [4]int{7, 0, 0, 0}))
 	// This one only goes on from the parent's total.
 	write(t, filepath.Join(codex, "referenced.jsonl"), opened(2, "/gone", "s"), turn(2, "/gone", "gpt"),
@@ -179,6 +180,23 @@ func TestUsageCountsAForkedCodexSessionOnce(t *testing.T) {
 		counted(1, [4]int{1050, 0, 0, 0}, [4]int{30, 0, 0, 0}))
 	_, rows := report(t)
 	expect(t, rows, header, "/gone Codex gpt 57 0 0 0", "Total 57 0 0 0")
+}
+
+func TestUsageShowsASubmoduleAndABareRepositoryAsTheirFolders(t *testing.T) {
+	dir, claude, _ := home(t)
+	part, shop := filepath.Join(dir, "part"), filepath.Join(dir, "shop")
+	bare, module := filepath.Join(dir, "shop.git"), filepath.Join(shop, "module")
+	commit := []string{"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "start"}
+	git(t, "init", "-q", part)
+	git(t, append([]string{"-C", part}, commit...)...)
+	git(t, "init", "-q", shop)
+	git(t, "-C", shop, "-c", "protocol.file.allow=always", "submodule", "add", "-q", part, "module")
+	git(t, "init", "-q", "--bare", bare)
+	write(t, filepath.Join(claude, "p", "one.jsonl"),
+		said(1, "a", "opus", module, [4]int{2, 0, 0, 0}),
+		said(1, "b", "opus", bare, [4]int{1, 0, 0, 0}))
+	_, rows := report(t)
+	expect(t, rows, header, module+" Claude opus 2 0 0 0", bare+" Claude opus 1 0 0 0", "Total 3 0 0 0")
 }
 
 func TestUsageReadsTheFoldersTheAgentsAreSetTo(t *testing.T) {
