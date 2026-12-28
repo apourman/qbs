@@ -38,7 +38,8 @@ Check with the user that these seams match their expectations.
    need for additional triage. The completion output is the spec itself; do
    not create, derive, or publish implementation tickets during this workflow.
    If tickets are wanted, stop after the spec and ask the user to run
-   `to-tickets` separately.
+   `to-tickets` separately. When `.specs/roadmap.md` has the milestone this
+   spec serves, add the spec's directory name to its `Specs:` line.
 
 4. Compare every original requirement with the finished spec, fix what is
    missing, and report each one as `complete`, `partial`, `missing`,

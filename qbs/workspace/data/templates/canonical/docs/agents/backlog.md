@@ -85,6 +85,7 @@ item, a few at a time, and checks the results. It keeps these beside `items/`:
 
 A spec's area is its `.specs/` directory name. `.specs/<area>/spec.md` is the
 design; the items with `area: <area>` are its to-do list. Specs get no
-separate ticket files. Older `.specs/<area>/tickets/` folders are legacy
-context: leave finished ones in place, and convert open ones to items only
-when asked.
+separate ticket files. When the project has a road map, `.specs/roadmap.md`, its
+milestones, in order, list their specs and loose items. Older
+`.specs/<area>/tickets/` folders are legacy context: leave finished ones in
+place, and convert open ones to items only when asked.
