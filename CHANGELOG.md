@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.74.0](https://github.com/apourman/qbs/compare/v0.73.0...v0.74.0) (2026-12-28)
+
+
+### Features
+
+* **backlog-dispatch:** work a tag, kind, area or spec like a goal ([#350](https://github.com/apourman/qbs/issues/350)) ([a00726a](https://github.com/apourman/qbs/commit/a00726ad07c936c7baedaedc5e45d51f079bb116))
+
+
+### Bug Fixes
+
+* **backlog-dispatch:** keep a meeting's spec local, and leave out items not cleared for work ([#352](https://github.com/apourman/qbs/issues/352)) ([7e2262e](https://github.com/apourman/qbs/commit/7e2262ee5f60a76ff3e78135b6236abbb5bdc442))
+
 ## [0.73.0](https://github.com/apourman/qbs/compare/v0.72.0...v0.73.0) (2026-12-28)
 
 
