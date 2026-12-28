@@ -19,6 +19,7 @@
 
 A failure changes nothing, and the lines printed say why.
 """
+import codecs
 import filecmp
 import os
 import re
@@ -140,7 +141,7 @@ def plan(root, edits, own, numbers):
         if path not in after:
             if not path.exists():
                 raise Refused("no such file")
-            before[path] = after[path] = path.read_bytes().decode().replace("\r\n", "\n")
+            before[path] = after[path] = path.read_bytes().decode("utf-8-sig").replace("\r\n", "\n")
         return after[path]
 
     def create(path, text):
@@ -225,7 +226,7 @@ def claim(items, taken):
 
 def apply(source, *own):
     root = primary()
-    edits = parse(Path(source).read_text(encoding="utf-8"))
+    edits = parse(Path(source).read_text(encoding="utf-8-sig"))
     labels = [name for kind, name, *_ in edits if kind == "log"]
     if len(set(labels)) != len(labels) or not all(re.fullmatch(r"[\w-]+", name) for name in labels):
         raise Refused("each `log` needs a one-word name of its own")
@@ -240,8 +241,9 @@ def apply(source, *own):
             path.parent.mkdir(parents=True, exist_ok=True)
             new = path.with_name(f".closing-{os.getpid()}-{len(ready)}")
             scratch.append(new)
-            crlf = path.exists() and b"\r\n" in path.read_bytes()
-            new.write_bytes((text.replace("\n", "\r\n") if crlf else text).encode())
+            was = path.read_bytes() if path.exists() else b""  # its line ends and byte order mark stay
+            text = text.replace("\n", "\r\n") if b"\r\n" in was else text
+            new.write_bytes(text.encode("utf-8-sig" if was.startswith(codecs.BOM_UTF8) else "utf-8"))
             if path.exists():
                 shutil.copymode(path, new)
             ready.append((new, path))

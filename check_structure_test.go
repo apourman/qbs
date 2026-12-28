@@ -64,6 +64,18 @@ func TestCheckStructureFlagsPackagesInReservedDirs(t *testing.T) {
 	}
 }
 
+// Some Windows editors start a file with a byte order mark and end its lines
+// with CRLF.
+func TestCheckStructureReadsWindowsFiles(t *testing.T) {
+	files := map[string]string{
+		"docs/adr/0001-project-structure.md": "\ufeff```structure\r\npackage app/\r\n```\r\n\r\n`app/` and `docs/`.\r\n",
+		"app/orders/domain/order.ts":         "",
+	}
+	if out, ok := checkRepo(t, files); !ok {
+		t.Errorf("check failed on an ADR saved with a byte order mark and CRLF:\n%s", out)
+	}
+}
+
 // TestCheckStructurePlacement checks that every file sits in a feature's
 // layer, a recorded non-package directory, or an allow line's path.
 func TestCheckStructurePlacement(t *testing.T) {

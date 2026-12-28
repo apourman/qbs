@@ -55,7 +55,10 @@ func Generate(c Catalog, harness Harness) ([]File, error) {
 }
 
 // IsGenerated reports whether data belongs to QBS and may be refreshed safely.
+// A byte order mark and CRLF line endings, which Windows tools add, do not make
+// a generated file the user's.
 func IsGenerated(data []byte) bool {
+	data = bytes.ReplaceAll(bytes.TrimPrefix(data, []byte("\ufeff")), []byte("\r\n"), []byte("\n"))
 	marker := []byte("# " + generatedMarker)
 	return bytes.HasPrefix(data, marker) || bytes.HasPrefix(data, append([]byte("---\n"), marker...))
 }
