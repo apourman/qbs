@@ -87,16 +87,15 @@ After Backlog 001.
     assert "status doing -> done" in out and "003-what-s-next.md: logged" in out, out
     assert not closing.exists() and not list(items.glob(".*"))
 
-    # The same edits again, as after an interrupted run, change nothing.
-    before = files(repo)
-    code, out = apply(repo, edits, "001")
-    assert code == 0 and files(repo) == before, out
-
     # Windows line ends stay.
     (items / "002-second.md").write_bytes(ITEM.format("Second", "open").replace("\n", "\r\n").encode())
     assert apply(repo, "=== append 002\nSee Backlog 001.\n", "001")[0] == 0
     second = (items / "002-second.md").read_bytes()
     assert second.endswith(b"\r\nSee Backlog 001.\r\n") and second.count(b"\n") == second.count(b"\r\n")
+
+    # Lines can be cut, and new lines found elsewhere do not stand in for the old ones.
+    assert apply(repo, "=== replace 001\nFirst text, corrected.\n=== with\n", "001")[0] == 0
+    assert "First text" not in (items / "001-first.md").read_text()
 
     # A number another session is claiming is passed over.
     (items / ".004.claim").touch()
@@ -113,6 +112,9 @@ def test_apply_refuses(repo, items, outside):
     (repo / ".research/note.md").symlink_to(outside / "note.md")
     (outside / "note.md").write_text("theirs\n")
     (repo / ".research/board.md").write_text("# Meeting\nDecided by the board for the user\n")
+    (items / "001-first.md").write_text(ITEM.format("First", "doing") + "Twice.\nTwice.\n")
+    (items / "003-third.md").write_text(ITEM.format("Third", "dropped"))
+    (items / "3d-notes.md").write_text("not an item\n")
     before = files(repo)
     good = "=== append 001\nFits.\n"
     for edit, why in {
@@ -136,13 +138,18 @@ def test_apply_refuses(repo, items, outside):
         "=== status 001 shipped": "takes one of",
         "=== status 009 done": "0 files have that number",
         "=== replace 001\nNot there.\n=== with\nx": "0 times",
+        "=== replace 001\nTwice.\n=== with\nx": "2 times",
+        "=== status 003 done": "is dropped by now",
+        "=== append 001\nBacklog <log:typo>": "no `log` edit is called typo",
+        "=== create .research/n\nx\n=== create .research/n/x.md\nx": "below another file",
+        "=== create .research/board.md\nx": "is there already",
         "=== append 001": "has no text",
         "=== log a\nno frontmatter": "needs frontmatter",
         "=== log a\n---\ntitle: A\nstatus: done\n---": "needs frontmatter",
         "=== with\nx": "belongs right after",
         "=== delete 001": "no edit is called",
     }.items():
-        code, out = apply(repo, good + edit + "\n", "001")
+        code, out = apply(repo, good + edit + "\n", "001", "003")
         assert code == 1 and why in out, (edit, out)
         assert files(repo) == before and not list(items.glob(".*")), edit
     assert (outside / "note.md").read_text() == "theirs\n" and len(list(outside.iterdir())) == 1
@@ -173,7 +180,7 @@ def test_row(repo, items):
             "| 001 | Both (id\\|1) | a \\| b | |\n| 002 (Opus), after 001 | Both (id\\|1) | | shipped, link |\n\n- 001 | not a row\n")
     assert path.read_text() == want, path.read_text()
     for args, why in ((("002", "outcome", "failed"), "already"), (("003", "outcome", "x"), "0 rows"),
-                      (("001", "model", "sonnet"), "no model column")):
+                      (("001", "model", "sonnet"), "no model column"), (("session", "x"), "dispatch.py row")):
         code, out = run(repo, "row", "run", *args)
         assert code == 1 and why in out, out
     assert path.read_text() == want
@@ -211,11 +218,11 @@ def test_remove(repo, items, outside):
     stays(path, sha, "uncommitted or untracked")
     (path / "new").unlink()
     (path / ".env").write_text("mine")
-    stays(path, sha, "no equal of its .env")
+    stays(path, sha, "its .env differs")
     (path / ".env").write_text("same")
     (path / ".backlog").mkdir()
     (path / ".backlog/note.md").write_text("mine")
-    stays(path, sha, "no equal of its .backlog/note.md")
+    stays(path, sha, "lacks its .backlog/note.md")
     if Path("/proc/self/cwd").exists():
         server = subprocess.Popen(["sleep", "60"], cwd=path)
         stays(path, sha, f"process {server.pid} works in it")

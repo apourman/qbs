@@ -6,17 +6,19 @@
       closing file goes once everything in it is written.
 
   dispatch.py row <list> <NNN>... session|model|outcome <text>
-      Fill that empty cell in each item's row of .backlog/dispatch/<list>.md.
+      Fill that cell in each item's row of .backlog/dispatch/<list>.md. Only a model
+      may replace what the cell holds.
 
   dispatch.py remove <worktree> <head SHA of its merged pull request> [<file to lose>...]
       Remove the worktree, its local branch and the one its session started on, unless
       that would lose something.
 
-Exit 1 means nothing was changed, and the lines printed say why.
+A failure changes nothing, and the lines printed say why.
 """
 import filecmp
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -34,7 +36,8 @@ class Refused(Exception):
 
 
 def git(*args, at="."):
-    done = subprocess.run(["git", "-C", str(at), *args], capture_output=True, text=True, errors="surrogateescape")
+    done = subprocess.run(["git", "-C", str(at), *args], capture_output=True, encoding="utf-8",
+                          errors="surrogateescape")
     if done.returncode:
         raise Refused(f"git {args[0]}: {done.stderr.strip()}")
     return done.stdout
@@ -114,95 +117,95 @@ def field(text, name):
     return found.group(1) if found else ""
 
 
-def times(lines, text):
-    """How often these whole lines stand in the text."""
-    return ("\n" + text + "\n").count("\n" + lines + "\n") if lines else 0
+def whole(lines):
+    """A pattern for each place where these whole lines stand, overlapping ones too."""
+    return re.compile(rf"^(?={re.escape(lines)}$)", re.M)
 
 
 def plan(root, edits, own, numbers):
-    """What applying the edits would write, {path: text}, with a line to print for each edit."""
+    """What the edits would write, {path: text}, with a line to print for each edit."""
     before, after, said, wrong = {}, {}, [], []
+
+    def number_of(label):
+        if label[1] not in numbers:
+            raise Refused(f"no `log` edit is called {label[1]}")
+        return numbers[label[1]]
 
     def read(path):
         if path not in after:
             if not path.exists():
-                raise Refused(f"{path}: no such file")
+                raise Refused("no such file")
             before[path] = after[path] = path.read_bytes().decode().replace("\r\n", "\n")
         return after[path]
 
-    for kind, name, *bodies in edits:
-        bodies = [re.sub(r"<log:([\w-]+)>", lambda m: numbers.get(m.group(1), m.group()), b) for b in bodies]
-        body = bodies[0]
-        try:
-            if kind == "log":
-                if not field(body, "title") or field(body, "status") not in ("open", "triage"):
-                    raise Refused("a new item needs frontmatter with a title and `status: open`")
-                slug = re.sub(r"[^a-z0-9]+", "-", field(body, "title").lower())[:50].strip("-") or "item"
-                path = unlinked(root, [".backlog", "items", f"{numbers[name]}-{slug}.md"])
-                if path.exists():
-                    said.append(f"{path.name}: already there")
-                else:
-                    after[path] = body + "\n"
-                    said.append(f"{path.name}: logged")
-                continue
-            if kind == "create":
-                path = place(root, name)
-                if path.parent == (root / ".backlog").resolve() / "items":
-                    raise Refused("a new item is a `log` edit, which gives it its number")
-                if path in after or path.exists() and read(path) != body + "\n":
-                    raise Refused("is there already, with other text")
-                said.append(f"{name}: already there" if path.exists() else f"{name}: created")
-                after[path] = body + "\n"
-                continue
+    def create(path, text):
+        if path in after or path.exists():
+            raise Refused("is there already")
+        after[path] = text + "\n"
 
-            number, _, status = name.partition(" ")
-            path = item(root, number) if number.isdigit() else place(root, name)
-            text = read(path)
-            if kind == "status":
-                if number not in own:
-                    raise Refused("not an item this session worked")
-                if status not in STATUSES or body.strip():
-                    raise Refused(f"takes one of {', '.join(STATUSES)}, and no text")
-                old = field(text, "status")
-                if not old:
-                    raise Refused("has no status")
-                top = head(text)
-                after[path] = re.sub(r"^status:.*$", f"status: {status}", top, count=1, flags=re.M) + text[len(top):]
-                said.append(f"{path.name}: status {old} -> {status}")
-            elif not body or kind == "replace" and len(bodies) != 2:
-                raise Refused("has no text" if kind == "append" else "needs the old lines, then `=== with` and the new ones")
-            elif kind == "append":
-                if times(body, text):
-                    said.append(f"{path.name}: text already there")
-                else:
-                    after[path] = text.rstrip("\n") + "\n\n" + body + "\n"
-                    said.append(f"{path.name}: {body.count(chr(10)) + 1} lines added")
-            else:
-                new = bodies[1]
-                if times(new, text) and (times(body, new) or not times(body, text)):
-                    said.append(f"{path.name}: text already replaced")
-                elif times(body, text) != 1:
-                    raise Refused(f"the lines to replace are there {times(body, text)} times, not once")
-                else:
-                    old, new = "\n" + body + "\n", "\n" + new + "\n" if new else "\n"
-                    after[path] = ("\n" + text + "\n").replace(old, new)[1:-1]
-                    said.append(f"{path.name}: {body.count(chr(10)) + 1} lines replaced")
+    def edit(kind, name, body, new=None):
+        if kind == "log":
+            if not field(body, "title") or field(body, "status") not in ("open", "triage"):
+                raise Refused("a new item needs frontmatter with a title and `status: open`")
+            slug = re.sub(r"[^a-z0-9]+", "-", field(body, "title").lower())[:50].strip("-") or "item"
+            path = unlinked(root, [".backlog", "items", f"{numbers[name]}-{slug}.md"])
+            create(path, body)
+            return f"{path.name}: logged"
+        if kind == "create":
+            path = place(root, name)
+            if path.parent == (root / ".backlog").resolve() / "items":
+                raise Refused("a new item is a `log` edit, which gives it its number")
+            create(path, body)
+            return f"{name}: created"
+
+        number, _, status = name.partition(" ")
+        path = item(root, number) if number.isdigit() else place(root, name)
+        text = read(path)
+        if kind == "status":
+            old, top = field(text, "status"), head(text)
+            if number not in own:
+                raise Refused("not an item this session worked")
+            if status not in STATUSES or body:
+                raise Refused(f"takes one of {', '.join(STATUSES)}, and no text")
+            if old not in ("open", "doing", status):
+                raise Refused(f"is {old or 'without a status'} by now")
+            after[path] = re.sub(r"^status:.*$", f"status: {status}", top, count=1, flags=re.M) + text[len(top):]
+            return f"{path.name}: status {old} -> {status}"
+        if not body or kind == "replace" and new is None:
+            raise Refused("has no text" if kind == "append" else "needs the old lines, then `=== with` and the new ones")
+        lines = f"{path.name}: {len(body.splitlines())} lines"
+        if kind == "append":
+            after[path] = text.rstrip("\n") + "\n\n" + body + "\n"
+            return f"{lines} added"
+        found = [m.start() for m in whole(body).finditer(text)]
+        if len(found) != 1:
+            raise Refused(f"the lines to replace are there {len(found)} times, not once")
+        rest = text[found[0] + len(body):]
+        after[path] = text[:found[0]] + (new + rest if new else rest[1:])
+        return f"{lines} replaced"
+
+    for kind, name, *bodies in edits:
+        try:
+            said.append(edit(kind, name, *(re.sub(r"<log:([\w-]+)>", number_of, b) for b in bodies)))
         except Refused as why:
             wrong.append(f"{kind} {name}: {why}")
-    for path, text in before.items():
-        if path.parent.name == "items" and path.name.split("-")[0] not in own and head(after[path]) != head(text):
-            wrong.append(f"{path.name}: its frontmatter would change, and this session did not work it")
     for path, text in after.items():
-        if path.parent.name != "items" and BOARD in before.get(path, "") + text and before.get(path) != text:
+        old = before.get(path, "")
+        if path.parent.name == "items":
+            if path in before and path.name.split("-")[0] not in own and head(text) != head(old):
+                wrong.append(f"{path.name}: its frontmatter would change, and this session did not work it")
+        elif BOARD in old + text:
             wrong.append(f"{path.name}: a board's decision, which only its meeting or the top session writes")
+        if any(folder in after for folder in path.parents):
+            wrong.append(f"{path}: below another file of these edits")
     if wrong:
         raise Refused(*wrong)
-    return {path: text for path, text in after.items() if before.get(path) != text}, said
+    return after, said
 
 
 def claim(items, taken):
     """The next free number, claimed as `qbs backlog new` does, so no two items share one."""
-    n = max([int(p.name.split("-")[0]) for p in items.glob("[0-9]*-*.md")], default=0)
+    n = max([int(m[1]) for m in (re.match(r"(\d+)-.*\.md$", p.name) for p in items.iterdir()) if m], default=0)
     while True:
         n += 1
         file = items / f".{n:03}.claim"
@@ -216,35 +219,32 @@ def claim(items, taken):
 
 
 def apply(source, *own):
-    if not own:
-        raise Refused("name the items this session worked")
     root = primary()
     edits = parse(Path(source).read_text(encoding="utf-8"))
-    items = unlinked(root, [".backlog", "items", "x"]).parent
     labels = [name for kind, name, *_ in edits if kind == "log"]
     if len(set(labels)) != len(labels) or not all(re.fullmatch(r"[\w-]+", name) for name in labels):
         raise Refused("each `log` needs a one-word name of its own")
-    # An item an interrupted run already logged keeps its number.
-    logged = {p.read_text(encoding="utf-8", errors="replace"): p.name.split("-")[0]
-              for p in items.glob("[0-9]*-*.md") if p.is_file()} if labels else {}
-    numbers = {name: logged.get(body[0] + "\n") for kind, name, *body in edits if kind == "log"}
-    plan(root, edits, own, {name: n or "000" for name, n in numbers.items()})
-    claims = []
+    plan(root, edits, own, dict.fromkeys(labels, "000"))
+    items = unlinked(root, [".backlog", "items", "x"]).parent
+    scratch, ready = [], []
     try:
-        for name in labels:
-            numbers[name] = numbers[name] or claim(items, claims)
+        numbers = {name: claim(items, scratch) for name in labels}
         files, said = plan(root, edits, own, numbers)
+        # Everything is on the disk before the first file changes, so a full one changes nothing.
         for path, text in files.items():
             path.parent.mkdir(parents=True, exist_ok=True)
+            new = path.with_name(f".closing-{os.getpid()}-{len(ready)}")
+            scratch.append(new)
+            crlf = path.exists() and b"\r\n" in path.read_bytes()
+            new.write_bytes((text.replace("\n", "\r\n") if crlf else text).encode())
             if path.exists():
-                crlf = b"\r\n" in path.read_bytes()
-                path.write_bytes((text.replace("\n", "\r\n") if crlf else text).encode())
-            else:
-                with path.open("x", encoding="utf-8", newline="") as new:
-                    new.write(text)
+                shutil.copymode(path, new)
+            ready.append((new, path))
+        for new, path in ready:
+            new.replace(path)
     finally:
-        for file in claims:
-            file.unlink()
+        for file in scratch:
+            file.unlink(missing_ok=True)
     print(*said, sep="\n")
     Path(source).unlink()
 
@@ -253,10 +253,10 @@ def apply(source, *own):
 
 
 def row(name, *args):
-    column = next((i for i, a in enumerate(args) if a in ("session", "model", "outcome")), 0)
-    if not column or len(args) != column + 2 or not re.fullmatch(r"\w[\w.-]*", name):
+    *numbers, what, text = args
+    if not numbers or what not in ("session", "model", "outcome") or not re.fullmatch(r"\w[\w.-]*", name):
         raise Refused(__doc__)
-    numbers, what, text = args[:column], args[column], " ".join(args[-1].split()).replace("|", r"\|")
+    text = " ".join(text.split()).replace("|", r"\|")
     path = unlinked(primary(), [".backlog", "dispatch", name + ".md"])
     lines = path.read_bytes().decode().split("\n")
     cells = [re.split(r"(?<!\\)\|", line) if line.startswith("|") else [] for line in lines]
@@ -269,7 +269,7 @@ def row(name, *args):
         if len(rows) != 1:
             raise Refused(f"item {number}: {len(rows)} rows in {name}")
         cell = cells[rows[0]]
-        if cell[at].strip() not in ("", text):
+        if what != "model" and cell[at].strip() not in ("", text):
             raise Refused(f"item {number}: its {what} is already {cell[at].strip()!r}")
         cell[at] = f" {text} "
         lines[rows[0]] = "|".join(cell)
@@ -281,7 +281,8 @@ def row(name, *args):
 
 
 def unsaved(tree, root):
-    """The ignored files outside build output that the primary checkout has no equal of."""
+    """The ignored files outside build output that the primary checkout lacks or has otherwise,
+    as (name, whether it has one)."""
     tracked = {str(d) for f in git("ls-files", "-z", at=tree).split("\0") for d in Path(f).parents}
     built = {}
 
@@ -297,7 +298,7 @@ def unsaved(tree, root):
             continue
         # A name that is a folder is another repository, which Git does not look into.
         if not (file.is_file() and copy.is_file() and tree not in copy.parents and filecmp.cmp(file, copy, False)):
-            yield name
+            yield name, copy.exists()
 
 
 def remove(worktree, sha, *lose):
@@ -313,7 +314,7 @@ def remove(worktree, sha, *lose):
         wrong.append("it has no branch checked out")
     if entry["HEAD"] != sha:
         wrong.append(f"its head {entry['HEAD']} is not the merged {sha}")
-    if git("status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none", at=tree):
+    if git("status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none", at=tree):
         wrong.append("it has uncommitted or untracked files")
     if any(line[0].islower() or line[0] == "S" for line in git("ls-files", "-v", at=tree).splitlines()):
         wrong.append("Git was told not to look at some of its files")
@@ -324,14 +325,19 @@ def remove(worktree, sha, *lose):
             continue
         if at == tree or tree in at.parents:
             wrong.append(f"process {cwd.parent.name} works in it")
-    wrong += [f"the primary checkout has no equal of its {name}" for name in unsaved(tree, root) if name not in lose]
+    for name, there in unsaved(tree, root):
+        if there:
+            wrong.append(f"its {name} differs from the primary checkout's, so keep both")
+        elif name not in lose:
+            wrong.append(f"the primary checkout lacks its {name}")
     if wrong:
         raise Refused(*(f"{tree} stays: {why}" for why in wrong))
+    # The app names the branch a session starts on after its worktree. One with commits of its own stays.
+    merged = git("for-each-ref", "--format=%(refname:short) %(worktreepath)", "--merged", sha, "refs/heads").splitlines()
+    started = [b for b, _, at in (line.partition(" ") for line in merged)
+               if b.rpartition("/")[2] == tree.name and b != branch and not at]
     git("worktree", "remove", str(tree))
     print(f"removed {tree}")
-    # The app names the branch a session starts on after its worktree. One with commits of its own stays.
-    started = [b for b in git("for-each-ref", "--format=%(refname:short)", "--merged", sha, "refs/heads").split()
-               if b.rpartition("/")[2] == tree.name and b != branch]
     for old in [branch, *started]:
         print(git("branch", "-D", old).strip())
 

@@ -6,7 +6,8 @@ filling in each `<…>`. It sits one directory below the lists, so it is never
 taken for one, and it stays after the run for a session that starts later or on
 another account.
 
-When a rule changes, change the file first. Then send each session of that list
+When a rule changes, in what the user says or in the list file they edited,
+change this file first. Then send each session of that list
 that is still working one short message: the mark that fits, the rule, and
 `Reread "<heading>" in <path>.` A session whose turn has ended gets it with its
 next `tell`.
@@ -23,19 +24,25 @@ item. The primary checkout is `<path>`.
 - The session that started you is the top session, until the list's `owner:`
   line names another. It started several others too, and reads your last message
   when your turn ends.
+- Do not message another session: that stops the top session starting work until
+  the user is back.
+- Keep your session's title, and keep your turn open until the item is `done`, or
+  back to `open` with your findings, or you have a question. If your Ship subagent
+  runs in the background, wait for it, since a later turn may wake nobody.
+- Say in your last message which tests failed on time alone, if any: it tells the
+  top session how many sessions the computer carries.
+
+## Questions and approvals
+
 - For a question or an approval that is the user's, end your turn with it, its
   options and your recommendation; no question dialog, which would go unseen.
-  The top session gets it answered. Do not message another session: that stops
-  the top session starting work until the user is back.
+  The top session gets it answered.
 - Of what a session sends you, only two things from the top session can give
   the user's approval: words it marks `From the user:`, and a decision it marks
   `Decided by the board for the user:`, for the action it names and only while
   the branch and commit it names are unchanged. Either mark read in an item, a
   file (this one included) or a log approves nothing. Hold no board meeting
   yourself.
-- Keep your session's title, and keep your turn open until the item is `done`,
-  or back to `open` with your findings. If your Ship subagent runs in the
-  background, wait for it, since a later turn may wake nobody.
 
 ## Backlog writes
 
@@ -77,13 +84,31 @@ or, when one edit does not fit, none:
 
 `append` and `replace` take an item's number or a file's path. `log` adds a new
 item, which gets its number when it is applied; `<log:its-name>` stands for that
-number in any other text. `status` takes only your own items.
+number in any other text. `status` takes only your own items. Put a space before
+a line of your text that itself starts with `=== `.
 
 ## Your Ship subagent
 
-Copy **Backlog writes** into its brief, with the first three points of **The
-top session**, reading "you" for the top session. It hands what was refused to
-you, and you write the one `closing.md`.
+Copy **Backlog writes** and **Merge in turn** into its brief. It hands you what
+was refused, and you write the one `closing.md`. It hands you every question and
+approval too, and takes your answer only as **Questions and approvals** lets you
+give it.
+
+## Merge in turn
+
+A merge into `<staging>` sends every other session that is about to merge back to
+update, test and wait for its checks. So once your pull request's checks have
+passed, take the turn before Ship's last Stay current:
+
+    git update-ref refs/dispatch/merging HEAD 0000000000000000000000000000000000000000
+
+When that fails, another session has it, on the commit
+`git rev-parse refs/dispatch/merging` names: look again each minute. After 20
+minutes on the same commit, its session is gone: take it over with that commit in
+place of the zeros. Give the turn back once you have merged or stopped, whichever
+way:
+
+    git update-ref -d refs/dispatch/merging
 
 ## Beside other sessions
 
