@@ -55,11 +55,12 @@ func main() {
 
 // commands wires the outbound adapters into the use cases the CLI runs.
 func commands() Commands {
+	skillDirs, skillStore := skillfiles.SkillDirs{}, skillfiles.Store{}
 	ws := workspace.Service{
 		Repository:       git.Detect,
 		Tracked:          git.TrackedPaths,
 		Template:         templates.Read,
-		SkillDirs:        skillfiles.Dirs,
+		SkillDirs:        skillDirs.Dirs,
 		InstructionFiles: workspacefiles.InstructionFiles,
 		Store:            workspacefiles.Store{},
 	}
@@ -67,13 +68,12 @@ func commands() Commands {
 		Version:   version,
 		Workspace: ws,
 		Skills: skillscli.Commands{
-			Catalog: func() (skills.Catalog, error) {
-				root, targets, err := skillfiles.Dirs()
-				return skills.Catalog{Root: root, Targets: targets, Store: skillfiles.Store{}}, err
-			},
-			Builtins:         qbs.BuiltinSkills(),
+			ImportSkills:     skills.NewImportSkillsUseCase(skillDirs, skillStore),
+			ListSkills:       skills.NewListSkillsUseCase(skillDirs, skillStore),
+			SyncSkills:       skills.NewSyncSkillsUseCase(skillDirs, skillStore, qbs.BuiltinSkills()),
+			RemoveSkill:      skills.NewRemoveSkillUseCase(skillDirs, skillStore),
 			InstallAgents:    agents.NewInstallAgentsUseCase(agentfiles.BuiltinCatalog{}, agentfiles.HarnessDirs{}, agentfiles.Store{}),
-			SyncInstructions: ws.SyncInstructions,
+			SyncInstructions: ws,
 		},
 		Backlog: backlogcli.Commands{
 			Workspace: ws,

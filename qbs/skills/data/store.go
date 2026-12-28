@@ -29,9 +29,12 @@ const (
 //go:embed shipped-before-marker.txt
 var shippedBeforeMarker string
 
+// SkillDirs finds the skill directories from the environment.
+type SkillDirs struct{}
+
 // Dirs resolves the per-user catalog and the harness directories it syncs
 // to. QBS_HOME and QBS_SKILL_TARGETS override them.
-func Dirs() (catalog string, targets []string, err error) {
+func (SkillDirs) Dirs() (catalog string, targets []string, err error) {
 	root := os.Getenv("QBS_HOME")
 	if root == "" {
 		home, err := os.UserHomeDir()
