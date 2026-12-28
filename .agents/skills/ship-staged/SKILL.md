@@ -206,13 +206,16 @@ what its live test started and tore down.
    ```bash
    gh pr checks <number> --watch > /dev/null; echo "checks exit $?"
    gh pr view <number> --json body -q .body | gh pr merge <number> --squash --match-head-commit <head> --subject "$(gh pr view <number> --json title -q .title) (#<number>)" --body-file -
-   test "$(gh pr view <number> --json state -q .state)" = MERGED && git push origin --delete <branch>
+   state=$(gh pr view <number> --json state -q .state)
+   if [ "$state" = MERGED ]; then git push --force-with-lease=<branch>:<head> origin --delete <branch>
+   else echo "remote branch kept: pull request state is '$state', not MERGED"; false; fi
    ```
 
-   The last line deletes only the remote branch: `gh`'s `--delete-branch` also
+   The last lines delete only the remote branch: `gh`'s `--delete-branch` also
    switches the checkout to staging, which fails when another worktree holds
-   it. The local branch waits for **Session cleanup**. `remote ref does not
-   exist` means the repository already deleted the remote one.
+   it. The local branch waits for **Session cleanup**. `stale info` means
+   commits were pushed after the merge: keep the remote branch and report them.
+   `remote ref does not exist` means the repository already deleted it.
 
 7. Report the features now waiting on staging:
    `git log --oneline --no-merges origin/<default>..origin/<staging>`.
@@ -227,8 +230,8 @@ what its live test started and tore down.
    asking, run `git worktree remove <path>` and `git branch -D <branch>`.
    Leave the feature branch and its worktree to the main conversation, which
    may be running in it.
-10. Give the final report (below), after the main conversation has run
-    **Session cleanup**.
+10. Give the final report (below). When Ship runs inline, run **Session
+    cleanup** first; a Ship subagent only reports, as **Delegate Ship** says.
 
 ## Session cleanup
 
@@ -273,9 +276,10 @@ the branch keeps the commits.
      archive the session.
    - **It is the primary checkout**: it stays. After a Ship or Hotfix, never a
      hand-back, when it has the feature branch checked out and meets the first
-     two conditions, run `git switch <staging>`, or
-     `git switch --detach origin/<staging>` when another worktree holds
-     staging, then `git branch -D <branch>`.
+     two conditions, switch it to the branch the pull request merged into
+     (staging, or the default branch after a Hotfix): `git switch <base>`, or
+     `git switch --detach origin/<base>` when another worktree holds it. Then
+     run `git branch -D <branch>`.
 
    Keep a worktree that does not qualify, and say why.
 3. Delete what this session and its agents wrote to the scratch directory, and
@@ -448,7 +452,13 @@ Run after a promotion or a release commit lands on the default branch, and
 after a hotfix as Hotfix says. Never merge the default branch into staging:
 staging fast-forwards or is rebased onto it. Use the worktree where staging is
 checked out (`git worktree list`), or add a temporary one, with no local
-changes. Bring it level with the remote, then check `git rev-parse <staging>`
+changes. A temporary one you added goes once the Promote or resync that needed
+it ends, a stop included: do **Session cleanup** step 1 for it, then from the
+primary checkout run `git worktree remove <path>`. Keep the local staging
+branch. When `git -C <worktree> status --porcelain` is not empty, or step 1
+says to keep the worktree, keep it and say why.
+
+Bring it level with the remote, then check `git rev-parse <staging>`
 equals `git rev-parse origin/<staging>`. If the merge fails or they differ,
 local staging holds unpushed work: stop and report.
 
@@ -505,6 +515,7 @@ If it fails, **rebase**. Below, `<old>` is the SHA from
 ## Safety rules
 
 - Ask before every merge into the default branch and every force-push.
+  Ship step 6's leased delete of the merged remote branch is not a force-push.
   Never ask before a merge into staging.
 - Merge into staging only when the checks pass and the head is the head the
   final review covered, or a clean Stay current merge on top of it.
@@ -513,8 +524,8 @@ If it fails, **rebase**. Below, `<old>` is the SHA from
   test suite have not covered.
 - Never merge the default branch into staging; Resync staging says how.
 - Delete only this feature's qualifying worktrees and branches, its merged
-  remote branch, and what **Session cleanup** names, without asking; ask
-  before deleting any other.
+  remote branch, the temporary worktree **Resync staging** added, and what
+  **Session cleanup** names, without asking; ask before deleting any other.
 - When the user asked for a live test, or an item is tagged `live-test`,
   push and open the pull request only after they approve it.
 - Stop for the user on a conflict or failed check that the main
