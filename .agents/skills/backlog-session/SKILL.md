@@ -46,10 +46,10 @@ is tagged `live-test`.
 Otherwise, list one line per `status: open` item with its file name, size in
 bytes, `kind`, `area`, `triage`, `tags` and `blocked-by` from the
 frontmatter, using `grep`, `awk` and `wc` instead of opening each file. Leave
-out items awaiting triage, and items tagged `live-test` unless the user asked
-for a live test, so a session they walk away from never picks one that waits
-on them. Look up blockers' `status:` lines the same way; candidates have
-every blocker `done`. Shortlist the 3–5 that best fit the ask (the easiest
+out items awaiting triage or marked `triage: needs-info` or `triage: wontfix`,
+and items tagged `live-test` unless the user asked for a live test, so a session
+they walk away from never picks one that waits on them. Look up blockers'
+`status:` lines the same way; candidates have every blocker `done`. Shortlist the 3–5 that best fit the ask (the easiest
 unless told otherwise), read only those in full, and rank them by **ease**: a
 clear repro or ask, one `area`, no new spec or design decision needed, a small
 touched surface you can confirm by a quick look at the code. Take the best
