@@ -165,6 +165,11 @@ Then check, in the target engine:
   build, not a cached one;
 - normals, UVs and textures are clean at each detail level, and the change
   between levels does not pop;
+- an outline is even and without a gap at the size the player sees. One made as
+  a larger copy drawn inside out needs a single normal at each corner. Such a
+  copy draws nothing where two pieces meet, so add a line there when the picture
+  has one. It also sinks into a surface close behind it, so bring its depth
+  nearer the camera without moving it on the screen;
 - collision, attachment points and run-time behaviour work;
 - the cost in the budget's scene, measured. Triangle counts alone do not show
   it.
