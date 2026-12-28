@@ -17,8 +17,8 @@ var frontmatter = regexp.MustCompile(`(?s)^---\n(.*?)\n---\n?(.*)$`)
 // fields are written first, in this order; any other frontmatter keys follow.
 var fields = []string{"title", "kind", "area", "status", "source", "created"}
 
-// derived keys describe an item without being saved as frontmatter. backlog.MarkWaiting
-// sets "waits-on"; parse sets the others.
+// derived keys describe an item and are never read from or saved as frontmatter.
+// backlog.MarkWaiting sets "waits-on"; parse sets the others.
 var derived = []string{"id", "body", "version", "waits-on"}
 
 // parse reads the item file text stored under id.
@@ -27,8 +27,9 @@ func parse(id, text string) backlog.Item {
 	if m := frontmatter.FindStringSubmatch(text); m != nil {
 		item["body"] = strings.TrimSpace(m[2])
 		for _, line := range strings.Split(m[1], "\n") {
-			if k, v, ok := strings.Cut(line, ":"); ok && strings.TrimSpace(k) != "" {
-				item[strings.TrimSpace(k)] = strings.TrimSpace(v)
+			k, v, ok := strings.Cut(line, ":")
+			if k = strings.TrimSpace(k); ok && k != "" && !slices.Contains(derived, k) {
+				item[k] = strings.TrimSpace(v)
 			}
 		}
 	}
