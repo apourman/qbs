@@ -5,7 +5,7 @@
         [((816, 577), (-2.5, 0, 0)),                                   # a pixel, and the point of the hut it shows
          ((905, 301), lambda s: (2.5, s["deep"], s["high"])), ...])    # the same, where a size decides the point
     hut.off, hut.misses                          # pixels it is off by: overall, and at each point
-    hut.sizes, hut.unsure                        # the sizes, and how far out one misread pixel could put each
+    hut.sizes, hut.unsure                        # the sizes, and about how far out each may be; a large one is not settled
     hut.at((1043, 871), z=0)                     # the point that pixel shows on the floor
     hut.pixel((1, 2, 0.5))                       # where a point shows in the picture
     Picture.known((2000, 1125), eye, target, 40) # a camera you know already: where it stands, what it looks at, degrees from top to bottom
