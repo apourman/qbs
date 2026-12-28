@@ -11,6 +11,7 @@ import (
 	overviewcli "github.com/apourman/qbs/qbs/overview/presentation"
 	updatecli "github.com/apourman/qbs/qbs/selfupdate/presentation"
 	skillscli "github.com/apourman/qbs/qbs/skills/presentation"
+	usagecli "github.com/apourman/qbs/qbs/usage/presentation"
 	workspacecli "github.com/apourman/qbs/qbs/workspace/presentation"
 	appworkspace "github.com/apourman/qbs/qbs/workspace/usecases"
 )
@@ -24,6 +25,7 @@ Usage:
   qbs backlog
   qbs backlog new <title>
   qbs clean [--apply]
+  qbs usage [--days N]
   qbs skills import <path> [--force]
   qbs skills list
   qbs skills sync
@@ -41,6 +43,8 @@ Commands:
                    the Windows Start menu
   clean            list the worktrees, build output and temp folders old
                    sessions left; --apply removes those that may go
+  usage            show the tokens Claude Code and Codex used in the last 7 days,
+                   by project, agent and model; --days looks further back
   update [version] download and install the latest (or selected) release
 `
 
@@ -59,6 +63,8 @@ type Commands struct {
 	Overview overviewcli.Commands
 	// Leftovers runs the qbs clean command.
 	Leftovers leftoverscli.Commands
+	// Usage runs the qbs usage command.
+	Usage usagecli.Commands
 	// UpdateQbs installs a release over the running executable.
 	UpdateQbs updatecli.UpdateQbs
 }
@@ -93,6 +99,8 @@ func (c Commands) Run(args []string, input io.Reader, stdout, stderr io.Writer) 
 		return c.Backlog.Run(args[1:], currentDirectory, stdout)
 	case "clean":
 		return c.Leftovers.Clean(args[1:], currentDirectory, stdout)
+	case "usage":
+		return c.Usage.Usage(args[1:], stdout, stderr)
 	case "update":
 		return updatecli.Run(c.UpdateQbs, args[1:], stdout)
 	case "skills":

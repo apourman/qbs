@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"reflect"
 	"sync"
 	"testing"
 
@@ -69,19 +70,19 @@ func TestSetupKeepsWhatWasThereWhenItRefuses(t *testing.T) {
 	was := projects.Settings{Code: projects.OnServer, Notes: "/notes"}
 	kept := &settings{now: was}
 	choose, changeNotesFolder := making.NewChooseCodeHomeUseCase(kept), making.NewChangeNotesFolderUseCase(&disk{}, kept)
-	if refusal, err := choose.Execute("elsewhere"); refusal == "" || err != nil || kept.now != was {
+	if refusal, err := choose.Execute("elsewhere"); refusal == "" || err != nil || !reflect.DeepEqual(kept.now, was) {
 		t.Errorf("an unknown place: %q, %v, %+v", refusal, err, kept.now)
 	}
-	if refusal, err := changeNotesFolder.Execute("/repos/"); refusal == "" || err != nil || kept.now != was {
+	if refusal, err := changeNotesFolder.Execute("/repos/"); refusal == "" || err != nil || !reflect.DeepEqual(kept.now, was) {
 		t.Errorf("the code folder: %q, %v, %+v", refusal, err, kept.now)
 	}
-	if refusal, err := changeNotesFolder.Execute("/locked"); refusal == "" || err != nil || kept.now != was {
+	if refusal, err := changeNotesFolder.Execute("/locked"); refusal == "" || err != nil || !reflect.DeepEqual(kept.now, was) {
 		t.Errorf("a folder qbs cannot write in: %q, %v, %+v", refusal, err, kept.now)
 	}
-	if refusal, err := changeNotesFolder.Execute("/new/"); refusal != "" || err != nil || kept.now != (projects.Settings{Code: projects.OnServer, Notes: "/new"}) {
+	if refusal, err := changeNotesFolder.Execute("/new/"); refusal != "" || err != nil || !reflect.DeepEqual(kept.now, projects.Settings{Code: projects.OnServer, Notes: "/new", EarlierNotes: []string{"/notes"}}) {
 		t.Errorf("another folder: %q, %v, %+v", refusal, err, kept.now)
 	}
-	if refusal, err := choose.Execute(projects.OnlyHere); refusal != "" || err != nil || kept.now != (projects.Settings{Code: projects.OnlyHere, Notes: "/new"}) {
+	if refusal, err := choose.Execute(projects.OnlyHere); refusal != "" || err != nil || !reflect.DeepEqual(kept.now, projects.Settings{Code: projects.OnlyHere, Notes: "/new", EarlierNotes: []string{"/notes"}}) {
 		t.Errorf("another place: %q, %v, %+v", refusal, err, kept.now)
 	}
 
@@ -195,7 +196,7 @@ func TestConnectGitHubAsksOnlyWhoIsNotSignedIn(t *testing.T) {
 		})
 		want := off
 		want.NoGitHub = c.off
-		if refusal != c.refusal || err != nil || showed != c.showed || kept.now != want {
+		if refusal != c.refusal || err != nil || showed != c.showed || !reflect.DeepEqual(kept.now, want) {
 			t.Errorf("%s: refusal %q, %v, showed %q, %+v", name, refusal, err, showed, kept.now)
 		}
 	}
@@ -207,7 +208,7 @@ func TestConnectGitHubStopsForWhoGaveUp(t *testing.T) {
 	waiting, giveUp := context.WithCancel(t.Context())
 	giveUp()
 	refusal, err := making.NewConnectGitHubUseCase(&gitHub{}, kept, &sync.Mutex{}).Execute(making.ConnectGitHubInput{Waiting: waiting})
-	if refusal == "" || err != nil || kept.now != was {
+	if refusal == "" || err != nil || !reflect.DeepEqual(kept.now, was) {
 		t.Errorf("it connected all the same: %q, %v, %+v", refusal, err, kept.now)
 	}
 }
@@ -216,11 +217,11 @@ func TestDisconnectGitHubKeepsTheOtherChoices(t *testing.T) {
 	was := projects.Settings{Code: projects.OnServer, Notes: "/notes"}
 	kept := &settings{now: was, broken: errors.New("half a file")}
 	disconnectGitHub := making.NewDisconnectGitHubUseCase(kept)
-	if err := disconnectGitHub.Execute(); err == nil || kept.now != was {
+	if err := disconnectGitHub.Execute(); err == nil || !reflect.DeepEqual(kept.now, was) {
 		t.Error("it wrote over choices it could not read")
 	}
 	kept.broken = nil
-	if err := disconnectGitHub.Execute(); err != nil || kept.now != (projects.Settings{Code: projects.OnServer, Notes: "/notes", NoGitHub: true}) {
+	if err := disconnectGitHub.Execute(); err != nil || !reflect.DeepEqual(kept.now, projects.Settings{Code: projects.OnServer, Notes: "/notes", NoGitHub: true}) {
 		t.Errorf("%v, %+v", err, kept.now)
 	}
 }

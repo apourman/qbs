@@ -1,14 +1,15 @@
 ---
 name: board-meeting
-description: "Hold a board meeting: the roles the user picks, such as CEO, architect or artist, each become an agent, debate a topic with each other, and agree a plan, milestone or road map. Use when the user calls a board meeting, or wants several roles to brainstorm a direction together, such as a product plan, a storyline or a gameplay loop."
+description: "Hold a board meeting: the roles the user picks, such as CEO, architect or artist, each become an agent, debate a topic with each other, and agree a plan, milestone, road map or decision. Use when the user calls a board meeting, wants several roles to brainstorm a direction together, such as a product plan, a storyline or a gameplay loop, or wants an executive decision, such as which option to take or whether to approve an action."
 ---
 
 # board-meeting
 
 You are the **chair**. Each **seat** the user fills is an agent of its own. The
 seats bring the ideas and argue them out; you seat them, carry what they say to
-each other, name what is in dispute, and write up what they agree. The user
-owns the company: the board advises, the user decides.
+each other, name what is in dispute, and write up what they agree: a plan, a
+milestone, a road map or a decision. The user owns the company: the board
+advises, and the user decides unless a decision meeting is called for them.
 
 [ROLES.md](ROLES.md) holds the roster, in groups, and the house rules every seat
 follows. Read it first.
@@ -18,16 +19,18 @@ follows. Read it first.
 Ask **"Who's attending this board meeting?"** with the harness's question tool:
 one question per group in `ROLES.md`, several picks allowed, each seat with its
 **Speaks for** line. Without such a tool, print the roster as a numbered list and
-wait. Skip the question only when the user already named who attends.
+wait. Skip the question only when the user, or a caller, already named who
+attends.
 
 In the same ask, add what the meeting should produce (a plan, a milestone, a
-road map) when the user's words leave it open. When they gave no topic, ask
+road map, a decision) when the user's words leave it open. When they gave no topic, ask
 "What's on the agenda?" once the seats are filled.
 
 A role the user types that is not on the roster sits as a Domain expert in that
 field. A debate needs two seats, so ask again when only one is filled.
 
-Done when two or more seats are filled and the topic and outcome are known.
+Done when two or more seats are filled and the topic and outcome are known. For
+a decision, go on in [DECISION.md](DECISION.md).
 
 ## 2. Write the brief
 
