@@ -107,6 +107,21 @@ func TestAnOldFolderDoesNotSayTheNotesOfTheNewOneAreSaved(t *testing.T) {
 	}
 }
 
+func TestSetupNamesNoFolderWhenItsSettingsCannotBeRead(t *testing.T) {
+	wrong := browser.Play(t, `
+		await until('Setup by itself', () => $('.do'));
+		await until('the report', () => $$('.con').some(r => r.textContent.includes('~/vault')));
+		check('nothing about an unnamed folder', !$('#setup').textContent.includes('on this computer only.'));`, func() http.Handler {
+		c := newComputer(t)
+		c.reported(0, "**No problems.**\n", "vault")
+		c.write("{", ".config", "qbs", "settings.json")
+		return c.page
+	})
+	if wrong != "" {
+		t.Error("wrong:", wrong)
+	}
+}
+
 func TestNewProjectMarksNotesThatNoBackupWasOfferedFor(t *testing.T) {
 	c := newComputer(t)
 	c.create(`{"name":"unasked","about":"A thing.","code":"here","saveOnline":false,"saveOnlineNotOffered":true}`)

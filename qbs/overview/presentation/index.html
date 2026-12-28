@@ -183,16 +183,19 @@ const section = (title, count, body) => `<section><h2 class="sec">${title}${coun
 const isMemory = n => n.kind === 'memory';
 // A save needs attention when it says so, and when it stopped saying anything.
 const failing = s => s.old || !!s.problem;
-// backedUp says whether the notes folder of new projects has a report of a save.
+// currentSave is the report for the notes folder of new projects. Without one, qbs knows
+// of no backup of it.
 const currentSave = () => data.saved.find(s => s.current);
-const backedUp = () => !!currentSave();
+// headline says what is wrong with a save that is failing.
+const headline = s => s.old ? `No backup report for the notes in ${s.folder} since ${day(s.at)}` : `Saving the notes in ${s.folder} needs attention`;
+const lastSaid = s => s.problem && `The last one said: ${s.problem}`;
 
 // waiting lists what only the user can settle.
 function waiting() {
   const say = (name, title, text) => `<div class="r">${square(name)}<span class="b"><span class="t">${esc(title)}</span><span class="s">${esc(text)}</span></span></div>`;
   const list = here(data.items).filter(i => i.needsYou).map(i => row(i, esc(i.title), '', `<span class="w">${esc(where(i))}</span><span class="btn">Open</span>`));
   if (!view.project) {
-    list.unshift(...data.saved.filter(failing).map(s => s.old ? say('', `No backup report for the notes in ${s.folder} since ${day(s.at)}`, s.problem && `The last one said: ${s.problem}`) : say('', `Saving the notes in ${s.folder} needs attention`, s.problem)));
+    list.unshift(...data.saved.filter(failing).map(s => say('', headline(s), s.old ? lastSaid(s) : s.problem)));
     list.push(...data.projects.filter(p => p.onlyHere).map(p => say(p.name, `The code of ${p.name} is only on this computer`, 'It has no copy anywhere else')));
   }
   return list.length ? section('Waiting for you', list.length, `<div class="rows">${list.join('')}</div>`) : '';
@@ -251,7 +254,7 @@ const EMPTY = { name:'', about:'', first:[''], builtWith:'', code:null, saveOnli
 let draft = structuredClone(EMPTY), setup = null, run = null;
 // slug shows the folder name to expect. The server has the rule and the last word.
 const slug = name => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-+|-+$/g, '');
-const wanted = () => { const code = draft.code ?? setup?.code; return { ...draft, first: draft.first.filter(t => t.trim()), code: code === 'alone' ? 'server' : code, copy: code === 'server' && !!setup?.github.account, saveOnline: draft.saveOnline && backedUp(), saveOnlineNotOffered: !backedUp() }; };
+const wanted = () => { const code = draft.code ?? setup?.code, offered = !!currentSave(); return { ...draft, first: draft.first.filter(t => t.trim()), code: code === 'alone' ? 'server' : code, copy: code === 'server' && !!setup?.github.account, saveOnline: draft.saveOnline && offered, saveOnlineNotOffered: !offered }; };
 
 function newProject() {
   const field = (name, label, input) => `<label class="fl"><b>${label}</b>${input}</label>`;
@@ -296,7 +299,7 @@ function showPlan() {
   const want = wanted(), name = slug(draft.name) || '…', now = current(), busy = now?.busy, n = want.first.length;
   const lack = lacking(), { saveOnline, code } = form.elements;
   if (setup) showCode(want, busy); else { code.innerHTML = code.shown = '<option>Checking…</option>'; code.disabled = true; }
-  saveOnline.checked = want.saveOnline; saveOnline.disabled = busy; saveOnline.closest('label').hidden = !backedUp();
+  saveOnline.checked = want.saveOnline; saveOnline.disabled = busy; saveOnline.closest('label').hidden = !currentSave();
   for (const el of form.querySelectorAll('textarea, [name=name], [name=first], [name=builtWith]')) el.disabled = busy;
   const steps = [['home', 'Makes a home for its notes', `${setup?.notes || '…'}/${name}`], ['code', 'Makes its code folder', `${setup?.folder ?? '…'}/${name}`],
     want.code === 'server' && ['forgejo', 'Creates its Forgejo repository', 'Private, with main and next branches'],
@@ -391,15 +394,16 @@ function setupPage() {
     cons('Your notes', [setup.settingsProblem ? con('bad', 'Notes folder', setup.settingsProblem)
       : con('ok', 'Notes folder', setup.notes + (setup.notesNew ? ', a new folder' : ''), button('notes', 'Change'), form('notes', () => field('folder', 'Folder', 'For the notes of new projects. Notes you already have stay where they are.'))),
       ...data.saved.map(s => con(failing(s) ? 'bad' : 'ok', 'Online backup', backup(s))),
-      backedUp() ? '' : con('no', 'Online backup', `${data.saved.length ? `The notes in ${setup.notes}` : 'Your notes'} are on this computer only. A backup built into qbs comes later.`)]),
+      // Without settings qbs does not know which folder that would be about.
+      currentSave() || setup.settingsProblem ? '' : con('no', 'Online backup', `${data.saved.length ? `The notes in ${setup.notes}` : 'Your notes'} are on this computer only. A backup built into qbs comes later.`)]),
   ].join('');
   return `${top}<div class="form"><div class="left">${left}</div>${able(first)}</div>`;
 }
 
 // backup says in words how the save of one folder's notes does.
 function backup(s) {
-  if (s.old) return `No backup report for the notes in ${s.folder} since ${day(s.at)}. ${s.problem ? `The last one said: ${s.problem} ` : ''}Delete Saving status.md there if you no longer back these notes up.`;
-  if (s.problem) return `Saving the notes in ${s.folder} needs attention: ${s.problem} Last report ${ago(s.at)}.`;
+  if (s.old) return `${headline(s)}. ${s.problem ? `${lastSaid(s)} ` : ''}Delete Saving status.md there if you no longer back these notes up.`;
+  if (s.problem) return `${headline(s)}: ${s.problem} Last report ${ago(s.at)}.`;
   return `By your own script, for the notes in ${s.folder}. Saved ${ago(s.at)}.`;
 }
 
@@ -415,7 +419,7 @@ function able(first) {
       github: [on(['github'], 'Put their code on GitHub', github.account)],
       here: [['bad', 'Keep a copy somewhere else', 'Your code is only on this computer']] }[code]];
   const save = currentSave();
-  if (save) list.push([failing(save) ? 'bad' : 'ok', 'Save your notes online', failing(save) ? 'Needs attention. By your own script' : 'By your own script']);
+  if (save) list.push([failing(save) ? 'bad' : 'ok', 'Save your notes online', 'By your own script']);
   const none = code === 'server' && !forgejo.address && !forgejo.broken && !setup.nearby.address, connected = needed().filter(h => setup[h].account);
   const calm = broken() ? ' Your projects and their code are not affected.' : connected.length ? ` Disconnecting changes nothing on ${connected.map(h => HOSTS[h]).join(' or ')}.` : '';
   return `<div class="do"><h2 class="sec">What qbs can do now</h2><ol>${list.map(([state, what, text]) => `<li class="${state === 'no' ? 'no' : ''}">${mark(state)}<span>${what}<small>${esc(text)}</small></span></li>`).join('')}</ol>
@@ -546,7 +550,7 @@ function render() {
     `<button id="new" class="${view.page === 'new' ? 'on' : ''}" ${view.page === 'new' ? 'aria-current="true"' : ''}><svg class="i" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>New project</button><div class="foot"><button data-to="setup" class="${view.page === 'setup' ? 'on' : ''}" ${view.page === 'setup' ? 'aria-current="true"' : ''}><svg class="i" viewBox="0 0 16 16"><path d="M2 4.5h7M13 4.5h1M2 11.5h1M7 11.5h7"/><circle cx="11" cy="4.5" r="1.7"/><circle cx="5" cy="11.5" r="1.7"/></svg>Setup<span class="tri" id="attention" role="img" aria-label="needs attention" ${broken() ? '' : 'hidden'}></span></button></div>`;
   // A form being filled in stays as it is.
   if (!$({ new:'form', setup:'setup' }[view.page])) $('lists').innerHTML = `
-    <div class="top">${view.page === 'new' ? '<span>Projects</span><span>/</span><b>New</b>' : view.page === 'setup' ? '<b>Setup</b>' : view.project ? `<span>Projects</span><span>/</span><b>${esc(view.project)}</b>` : '<b>Home</b>'}<span class="spacer"></span>${data.saved.some(failing) ? '<span>Saving needs attention</span>' : backedUp() ? `<span>Notes saved ${ago(currentSave().at)}</span>` : ''}</div>
+    <div class="top">${view.page === 'new' ? '<span>Projects</span><span>/</span><b>New</b>' : view.page === 'setup' ? '<b>Setup</b>' : view.project ? `<span>Projects</span><span>/</span><b>${esc(view.project)}</b>` : '<b>Home</b>'}<span class="spacer"></span>${data.saved.some(failing) ? '<span>Saving needs attention</span>' : currentSave() ? `<span>Notes saved ${ago(currentSave().at)}</span>` : ''}</div>
     ${view.page === 'new' ? newProject() : view.page === 'setup' ? '<div id="setup"></div>' : !view.project ? home(bySize, count) : p ? project(p) : loaded ? '<div class="title"><div><h1>No such project</h1><p>It may have been renamed or have no notes yet.</p></div></div>' : ''}`;
   showPlan(); showSetup();
   document.title = view.page === 'new' ? 'New project · qbs' : view.page === 'setup' ? 'Setup · qbs' : view.project ? `${view.project} · qbs` : 'qbs';

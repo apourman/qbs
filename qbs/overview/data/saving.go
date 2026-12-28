@@ -20,7 +20,7 @@ func (n SavingNotes) Saved() []overview.Saved {
 	current, others := n()
 	var all []overview.Saved
 	var read []fs.FileInfo
-	for i, folder := range append([]string{current}, others...) {
+	for _, folder := range append([]string{current}, others...) {
 		if !filepath.IsAbs(folder) {
 			continue // or it would be looked for where qbs was started
 		}
@@ -32,7 +32,7 @@ func (n SavingNotes) Saved() []overview.Saved {
 		}
 		read = append(read, info)
 		if saved, ok := report(path); ok {
-			saved.Folder, saved.At, saved.Current = folder, info.ModTime(), i == 0
+			saved.Folder, saved.At, saved.Current = folder, info.ModTime(), folder == current
 			all = append(all, saved)
 		}
 	}

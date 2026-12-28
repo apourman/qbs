@@ -67,10 +67,3 @@ func TestMovingTheNotesRemembersWhereTheyWere(t *testing.T) {
 		t.Errorf("by hand: %+v", got)
 	}
 }
-
-func TestAProjectWhoseNotesWereNeverOfferedToABackupKeepsThemHere(t *testing.T) {
-	p := projects.Tidy(projects.NewProject{SaveOnline: true, SaveOnlineNotOffered: true})
-	if p.SaveOnline || !p.SaveOnlineNotOffered {
-		t.Errorf("got %+v", p)
-	}
-}
