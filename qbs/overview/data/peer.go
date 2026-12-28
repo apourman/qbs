@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	overview "github.com/apourman/qbs/qbs/overview/domain"
 )
 
 // Connections looks connections up in what Linux keeps about them.
@@ -39,12 +41,21 @@ func (Connections) SameUser(conn net.Conn) bool {
 		FromWindows(lines, client.AddrPort(), server.AddrPort(), user) && mirrored()
 }
 
+// Networking asks WSL how it is connected.
+type Networking struct{}
+
+// Mode returns what wslinfo prints, which only WSL has.
+func (Networking) Mode() (overview.NetworkingMode, error) {
+	mode, err := said("wslinfo", "--networking-mode")
+	return overview.NetworkingMode(mode), err
+}
+
 // mirrored reports whether WSL shares the network of Windows instead of passing its
 // connections on.
 // WSL's consomme mode, virtioproxy before WSL 2.9, is not mirrored: a container there
 // can reach us through Windows unlisted.
 func mirrored() bool {
-	mode, err := said("wslinfo", "--networking-mode")
+	mode, err := Networking{}.Mode()
 	return err == nil && mode == "mirrored"
 }
 

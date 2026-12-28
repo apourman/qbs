@@ -40,18 +40,19 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 	home, _ := os.UserHomeDir()
 	instances, records := overviewfiles.Instances{Key: appKey}, overviewfiles.Records{Dir: filepath.Join(home, ".config", "qbs", "apps")}
 	return overviewcli.Commands{
-		FindBacklog:     findBacklog,
-		Open:            func(folder string) overviewcli.Page { return overviewPage(initWorkspace, findBacklog, folder) },
-		OpenPage:        openPage(),
-		OpenWindow:      overview.NewOpenWindowUseCase(desktop, overviewfiles.Browser{}),
-		HoldFolder:      overview.NewHoldFolderUseCase(records),
-		FindApp:         overview.NewFindAppUseCase(instances, records, usual),
-		FindCurrentApp:  overview.NewFindCurrentAppUseCase(instances, records, usual),
-		RecordApp:       overview.NewRecordAppUseCase(instances, records),
-		AddIcon:         overview.NewAddIconUseCase(desktop),
-		Address:         address,
-		ReadKey:         overview.NewReadKeyUseCase(overviewfiles.UserKey{}),
-		CheckConnection: overview.NewCheckConnectionUseCase(overviewfiles.Connections{}),
+		CheckWindowsBrowser: overview.NewCheckWindowsBrowserUseCase(overviewfiles.Networking{}),
+		FindBacklog:         findBacklog,
+		Open:                func(folder string) overviewcli.Page { return overviewPage(initWorkspace, findBacklog, folder) },
+		OpenPage:            openPage(),
+		OpenWindow:          overview.NewOpenWindowUseCase(desktop, overviewfiles.Browser{}),
+		HoldFolder:          overview.NewHoldFolderUseCase(records),
+		FindApp:             overview.NewFindAppUseCase(instances, records, usual),
+		FindCurrentApp:      overview.NewFindCurrentAppUseCase(instances, records, usual),
+		RecordApp:           overview.NewRecordAppUseCase(instances, records),
+		AddIcon:             overview.NewAddIconUseCase(desktop),
+		Address:             address,
+		ReadKey:             overview.NewReadKeyUseCase(overviewfiles.UserKey{}),
+		CheckConnection:     overview.NewCheckConnectionUseCase(overviewfiles.Connections{}),
 	}
 }
 
@@ -63,14 +64,8 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 	home, _ := os.UserHomeDir()
 	store := overviewfiles.Store{Folder: folder, Memories: filepath.Join(home, ".claude", "projects")}
 	settings := projectfiles.Settings{Home: home}
-	// The automatic save keeps this note in the folder it saves.
-	saving := overviewfiles.SavingNote(func() string {
-		chosen, err := settings.Settings()
-		if err != nil {
-			return "" // or the note would be looked for where qbs was started
-		}
-		return filepath.Join(chosen.Notes, "Saving status.md")
-	})
+	// The automatic save keeps its note in the folder it saves.
+	saving := overviewfiles.SavingNotes(settings.NotesFolders)
 	disk, checkout := projectfiles.Disk{Folder: folder, Settings: settings}, projectfiles.Checkout{}
 	forgejo, github := projectfiles.Forgejo{TokenFile: filepath.Join(home, ".config", "qbs", "forgejo-token"), Usual: usualForgejo}, projectfiles.GitHub{Settings: settings}
 	changing := &sync.Mutex{}

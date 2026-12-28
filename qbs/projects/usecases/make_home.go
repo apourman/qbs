@@ -39,7 +39,7 @@ func (u MakeHomeUseCase) Execute(p projects.NewProject) (MadeHome, error) {
 			return MadeHome{Refusal: refusal}, nil
 		}
 	}
-	dir, err := u.disk.MakeHome(projects.Card{Slug: p.Slug(), Name: p.Name, SaveOnline: p.SaveOnline})
+	dir, err := u.disk.MakeHome(projects.Card{Slug: p.Slug(), Name: p.Name, SaveOnline: p.SaveOnline, SaveOnlineNotOffered: p.SaveOnlineNotOffered})
 	return MadeHome{Dir: dir}, err
 }
 

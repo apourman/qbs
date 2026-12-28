@@ -9,6 +9,8 @@ import (
 type Card struct {
 	Slug, Name string
 	SaveOnline bool
+	// SaveOnlineNotOffered says that the user was never asked about SaveOnline.
+	SaveOnlineNotOffered bool
 }
 
 // Places are where new projects go on this computer.
