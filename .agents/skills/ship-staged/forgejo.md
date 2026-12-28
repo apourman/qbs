@@ -53,8 +53,8 @@ Done when `$F GET '' | jq -r .default_branch` prints the default branch.
 `head_commit_id` makes Forgejo refuse a merge whose head moved, on top of
 Ship step 6's check. Always set `delete_branch_after_merge`: left out, it
 falls back to the repository's default, which on a Promote could delete
-staging. On a Ship it removes only the remote branch: the local one waits
-for Session cleanup, then `git fetch --prune`.
+staging. On a Ship it removes only the remote branch, in place of step 6's own
+delete: the local one waits for Session cleanup, then `git fetch --prune`.
 
 ## Checks
 
