@@ -39,7 +39,7 @@ func (u CopyCodeUseCase) Execute(in CopyCodeInput) (projects.Repository, error) 
 	if err != nil {
 		return projects.Repository{}, err
 	}
-	copied, err := claim(u.github, "GitHub", in.Project, holds(u.github, head))
+	copied, err := claim(u.github, "GitHub", in.Project, head)
 	if err != nil {
 		return copied, err
 	}

@@ -123,6 +123,10 @@ func TestNewProjectScreenAfterAFailure(t *testing.T) {
 		check('it says what is left of the first', $('#after').textContent.includes('What was made for recipe-box stays'));
 		type($('[name=name]'), 'Recipe box');
 		check('the first name carries on', $$('#plan .done').length === 3 && $('#plan .failed') && $('#create').textContent === 'Try again');
+		await fetch('/api/setup/code', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"code":"here"}' });
+		f.contentWindow.dispatchEvent(new Event('focus'));
+		await until('the new answer on Setup', () => f.contentWindow.eval('setup.code') === 'here');
+		check('it does not change the project that was begun', $('#code').value === 'server');
 		check('the code stays on the server', $$('#code :disabled').map(o => o.value).join() === 'github,here');
 		pick('alone');
 		check('the copy is no problem any more', !$('#plan .failed') && $$('#plan .done').length === 3);

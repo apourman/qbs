@@ -492,6 +492,7 @@ const HOME = { project:'', page:'', open:'', tab:'', notes:'', made:'', first:''
 async function create() {
   if (run?.busy) return;
   run = { busy:true, slug: slug(draft.name), steps:{} };
+  draft.code ??= setup.code; // another answer on Setup is for the next project
   showPlan();
   let made = '';
   try {

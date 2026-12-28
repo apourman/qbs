@@ -73,39 +73,11 @@ func (c checkout) DeclineCopy(_ string, no bool) error {
 
 var box = making.HostCodeInput{Project: projects.NewProject{Name: "Box"}, Dir: "/box"}
 
-func TestHostCodeUsesOnlyItsOwnRepository(t *testing.T) {
-	theirs := projects.Repository{Name: "me/box", Private: true, Address: "at/box"}
-	public := projects.Repository{Name: "me/box", Empty: true, Address: "at/box"}
-	for name, c := range map[string]struct {
-		has    *projects.Repository
-		origin string
-		ok     bool
-	}{
-		"none yet":             {nil, "", true},
-		"one with other code":  {&theirs, "", false},
-		"one from another run": {&theirs, "at/box", true},
-		"one everyone can see": {&public, "at/box", false},
-		"connected to another": {&theirs, "at/elsewhere", false},
-	} {
-		forge, code := &host{has: c.has}, checkout{}
-		if c.origin != "" {
-			code["origin"] = c.origin
-		}
-		_, err := making.NewHostCodeUseCase(code, forge).Execute(box)
-		if (err == nil) != c.ok || (forge.updated > 0) != c.ok {
-			t.Errorf("%s: %v, %d pushes, want ok=%v", name, err, forge.updated, c.ok)
-		}
-		if c.ok && (code["origin"] != "at/box" || code["declined"] != "yes") {
-			t.Errorf("%s: %v", name, code)
-		}
-	}
-}
-
-func TestHostCodeOnGitHubUsesOnlyItsOwnRepository(t *testing.T) {
+func TestBothHostsUseOnlyTheProjectsOwnRepository(t *testing.T) {
 	private := projects.Repository{Name: "me/box", Private: true, Address: "at/box"}
 	public := projects.Repository{Name: "me/box", Empty: true, Address: "at/box"}
 	for name, c := range map[string]struct {
-		github host
+		host   host
 		pushes int
 		ok     bool
 	}{
@@ -115,13 +87,28 @@ func TestHostCodeOnGitHubUsesOnlyItsOwnRepository(t *testing.T) {
 		"one everyone can see": {host{has: &public}, 0, false},
 		"the code is refused":  {host{refuses: errors.New("no")}, 1, false},
 	} {
-		code := checkout{}
-		_, err := making.NewHostCodeOnGitHubUseCase(code, &c.github).Execute(making.HostCodeOnGitHubInput(box))
-		if (err == nil) != c.ok || c.github.updated != c.pushes {
-			t.Errorf("%s: %v, %d pushes, want ok=%v and %d", name, err, c.github.updated, c.ok, c.pushes)
-		}
-		if named := code["origin"] == "at/box"; named != c.ok {
-			t.Errorf("%s: the project says its code is there: %v", name, named)
+		for on, execute := range map[string]func(checkout, *host) error{
+			"Forgejo": func(code checkout, at *host) error {
+				_, err := making.NewHostCodeUseCase(code, at).Execute(box)
+				return err
+			},
+			"GitHub": func(code checkout, at *host) error {
+				_, err := making.NewHostCodeOnGitHubUseCase(code, at).Execute(making.HostCodeOnGitHubInput(box))
+				return err
+			},
+		} {
+			code, at := checkout{}, c.host
+			err := execute(code, &at)
+			if (err == nil) != c.ok || at.updated != c.pushes {
+				t.Errorf("%s, %s: %v, %d pushes, want ok=%v and %d", on, name, err, at.updated, c.ok, c.pushes)
+			}
+			// The page and a later try take origin for where the code is.
+			if named := code["origin"] == "at/box"; named != c.ok {
+				t.Errorf("%s, %s: the project says its code is there: %v", on, name, named)
+			}
+			if on == "Forgejo" && c.ok && code["declined"] != "yes" {
+				t.Errorf("%s: ship-staged would offer a copy: %v", name, code)
+			}
 		}
 	}
 }

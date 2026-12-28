@@ -251,6 +251,16 @@ func (f Forgejo) Create(slug, about string) (projects.Repository, error) {
 	return made.domain(), err
 }
 
+// Head returns the latest commit of branch.
+func (f Forgejo) Head(of projects.Repository, branch string) (string, error) {
+	var found struct{ Commit struct{ ID string } }
+	err := f.call("GET", "/repos/"+of.Name+"/branches/"+url.PathEscape(branch), nil, &found)
+	if errors.Is(err, fs.ErrNotExist) {
+		err = nil
+	}
+	return found.Commit.ID, err
+}
+
 // Push signs in with the token over the web address, since the user's SSH key
 // may be locked while qbs runs in the background. Git gets the token through its
 // environment, for that address alone, and keeps none of it.

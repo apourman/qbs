@@ -231,6 +231,13 @@ func (c *computer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "GET ":
 		repository(name)
 	case "POST ":
+	case "GET branches/main":
+		bare := filepath.Join(c.forge, "me", name+".git")
+		if head, err := exec.Command("git", "-C", bare, "rev-parse", "-q", "--verify", "main").Output(); err == nil {
+			fmt.Fprintf(w, `{"name":"main","commit":{"id":%q}}`, strings.TrimSpace(string(head)))
+			return
+		}
+		http.Error(w, `{"message":"branch does not exist"}`, http.StatusNotFound)
 	case "GET push_mirrors":
 		if at := c.mirrors[name]; at != "" {
 			fmt.Fprintf(w, "[%s]", mirror(at))
@@ -551,6 +558,26 @@ func TestNewProjectChangesPlaceOnlyBeforeTheCodeIsSomewhere(t *testing.T) {
 	if steps, last := c.create(straightToGitHub); len(steps) > 0 || !strings.Contains(last["refusal"], "already chose another place") {
 		t.Errorf("from the server to GitHub: %v, then %v", steps, last)
 	}
+	onlyHere := strings.Replace(recipeBox, `"code":"server","copy":true`, `"code":"here"`, 1)
+	if steps, last := c.create(onlyHere); len(steps) > 0 || !strings.Contains(last["refusal"], "already chose another place") {
+		t.Errorf("from the server to this computer: %v, then %v", steps, last)
+	}
+
+	// A server that did not take the code has no say.
+	for body, want := range map[string]string{straightToGitHub: "https://github.com/octo/recipe-box.git", onlyHere: ""} {
+		c = newComputer(t)
+		c.fail["GET /me/recipe-box.git"] = http.StatusForbidden
+		if steps, last := c.create(recipeBox); steps[len(steps)-1] != "forgejo failed" {
+			t.Fatalf("got %v, then %v", steps, last)
+		}
+		if steps, last := c.create(body); last["project"] == "" {
+			t.Errorf("after the server refused: %v, then %v", steps, last)
+		}
+		if got := gitSays(t, c.path("repos", "recipe-box"), "config", "--default", "", "--get", "remote.origin.url"); got != want {
+			t.Errorf("after the server refused, origin = %q, want %q", got, want)
+		}
+	}
+
 	c = newComputer(t)
 	c.create(straightToGitHub)
 	if steps, last := c.create(recipeBox); len(steps) > 0 || !strings.Contains(last["refusal"], "already chose another place") || len(c.asked) > 0 {
@@ -607,6 +634,7 @@ func TestNewProjectCanBeTriedAgain(t *testing.T) {
 		"GET /api/v1/repos/me/recipe-box":               "home done, code done, forgejo failed",
 		"POST /api/v1/user/repos":                       "home done, code done, forgejo failed",
 		"POST /me/recipe-box.git":                       "home done, code done, forgejo failed",
+		"GET /api/v1/repos/me/recipe-box/push_mirrors":  "home done, code done, forgejo done, github failed",
 		"POST /api/v1/repos/me/recipe-box/push_mirrors": "home done, code done, forgejo done, github failed",
 	} {
 		t.Run(at, func(t *testing.T) {

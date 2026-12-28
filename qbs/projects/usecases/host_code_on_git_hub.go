@@ -34,7 +34,7 @@ func (u HostCodeOnGitHubUseCase) Execute(in HostCodeOnGitHubInput) (projects.Rep
 	if err != nil {
 		return projects.Repository{}, err
 	}
-	repository, err := claim(u.github, "GitHub", in.Project, holds(u.github, head))
+	repository, err := claim(u.github, "GitHub", in.Project, head)
 	if err != nil {
 		return repository, err
 	}
@@ -45,12 +45,4 @@ func (u HostCodeOnGitHubUseCase) Execute(in HostCodeOnGitHubInput) (projects.Rep
 		return repository, nil
 	}
 	return repository, u.checkout.AddRemote(in.Dir, "origin", repository.Address)
-}
-
-// holds knows a repository that an earlier run filled by its latest commit, head.
-func holds(github projects.GitHub, head string) func(projects.Repository) (bool, error) {
-	return func(found projects.Repository) (bool, error) {
-		main, err := github.Head(found, "main")
-		return main == head, err
-	}
 }

@@ -110,7 +110,7 @@ func (p NewProject) Refusal(found Found) string {
 		return p.Code.Refusal()
 	// A server that got the code first may keep a copy on GitHub, and would overwrite
 	// there what the project does later.
-	case found.started(slug) && found.Code != "" && p.Code != OnlyHere && p.Code != found.Code:
+	case found.started(slug) && found.Code != "" && p.Code != found.Code:
 		return fmt.Sprintf("An earlier try already chose another place for the code of %s. Choose that place again, or another name.", slug)
 	case found.started(slug):
 		return ""

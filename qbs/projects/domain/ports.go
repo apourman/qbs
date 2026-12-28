@@ -118,6 +118,8 @@ type Host interface {
 	Repository(slug string) (Repository, error)
 	// Create makes a private, empty one.
 	Create(slug, about string) (Repository, error)
+	// Head returns the latest commit of branch, or "" when it has none.
+	Head(repository Repository, branch string) (string, error)
 	// Push sends the main branch in dir to repository, as main and as next, for dir to
 	// know as origin. It overwrites nothing there.
 	Push(dir string, repository Repository) error
@@ -168,6 +170,4 @@ type GitHub interface {
 	Host
 	// Allow lets the holder of key write to repository, and to nothing else.
 	Allow(repository Repository, key string) error
-	// Head returns the latest commit of branch, or "" when it has none.
-	Head(repository Repository, branch string) (string, error)
 }
