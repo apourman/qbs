@@ -46,6 +46,7 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 		OpenWindow:      overview.NewOpenWindowUseCase(desktop, overviewfiles.Browser{}),
 		HoldFolder:      overview.NewHoldFolderUseCase(records),
 		FindApp:         overview.NewFindAppUseCase(instances, records, usual),
+		FindCurrentApp:  overview.NewFindCurrentAppUseCase(instances, records, usual),
 		RecordApp:       overview.NewRecordAppUseCase(instances, records),
 		AddIcon:         overview.NewAddIconUseCase(desktop),
 		Address:         address,
@@ -99,11 +100,7 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 		ReadNote:         overview.NewReadNoteUseCase(store),
 		OpenFile:         overview.NewOpenFileUseCase(store),
 		Board: func(name, base, home string) (http.Handler, error) {
-			projects, err := store.Projects()
-			if err != nil {
-				return nil, err
-			}
-			project, err := overviewdomain.Find(projects, name)
+			project, err := store.Project(name)
 			if err != nil {
 				return nil, err
 			}

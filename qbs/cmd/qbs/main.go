@@ -59,6 +59,7 @@ func commands() Commands {
 	repositories, canonical, disk := git.CLI{}, templates.Canonical{}, workspacefiles.Store{}
 	initWorkspace := workspace.NewInitWorkspaceUseCase(repositories, canonical, skillDirs, disk)
 	findBacklog := workspace.NewFindBacklogUseCase(repositories, disk)
+	overview := overviewCommands(initWorkspace, findBacklog, "127.0.0.1:4318")
 	return Commands{
 		Version:       version,
 		InitWorkspace: initWorkspace,
@@ -73,8 +74,9 @@ func commands() Commands {
 		Backlog: backlogcli.Commands{
 			FindBacklog: findBacklog,
 			Store:       func(dir string) backlogdomain.Store { return backlogfiles.Store{Dir: dir} },
+			OpenBoard:   overview.Board,
 		},
-		Overview: overviewCommands(initWorkspace, findBacklog, "127.0.0.1:4318"),
+		Overview: overview,
 		Leftovers: leftoverscli.Commands{
 			CleanLeftovers: func(dir string) (leftoverscli.CleanLeftovers, error) {
 				store, err := leftoverfiles.Open(dir, sessionTemp())

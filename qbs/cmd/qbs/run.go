@@ -20,7 +20,7 @@ Usage:
   qbs init
   qbs sync
   qbs app [--window | --icon] [folder]
-  qbs backlog [port]
+  qbs backlog
   qbs backlog new <title>
   qbs clean [--apply]
   qbs skills import <path> [--force]

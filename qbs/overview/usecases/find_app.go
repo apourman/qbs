@@ -18,11 +18,7 @@ func NewFindAppUseCase(instances overview.Instances, records overview.Records, u
 // Execute returns the port of an app for folder: the recorded one, or one at the usual
 // port. It stops one from before an update, so that the new one can take its place.
 func (u FindAppUseCase) Execute(folder string) (port string, ok bool) {
-	ports := []string{u.usual}
-	if recorded, ok := u.records.Port(folder); ok && recorded != u.usual {
-		ports = []string{recorded, u.usual}
-	}
-	for _, port := range ports {
+	for _, port := range overview.Ports(u.records, folder, u.usual) {
 		running, ok := u.instances.Find(port)
 		if !ok || running.Folder != folder {
 			continue
