@@ -182,7 +182,9 @@ Pass on a stopped meeting's decisions too (**The board**).
 
 First see to its **closing edits**, in `.backlog/closing.md` in the session's
 worktree. When they came as a block in its last message, save that to a scratch
-file with the harness's file tool, never through a shell command.
+file with the harness's file tool, never through a shell command. Do the same
+from its transcript when the worktree is gone, as after a host archived the
+session by itself once its pull request closed.
 
 1. Read them. When they mark an item `done`, check on the forge that the pull
    request they name is merged into `<staging>` and is this item's. Until it is,
