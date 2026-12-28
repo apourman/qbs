@@ -136,13 +136,20 @@ func replacementPrompt(input io.Reader, output io.Writer) skills.ConfirmReplacem
 		if _, err := fmt.Fprintf(output, "Skill %q already exists in %s. Replace it? [y/N] ", name, target); err != nil {
 			return false, err
 		}
-		var answer string
-		if _, err := fmt.Fscanln(input, &answer); err != nil {
-			if err == io.EOF {
-				return false, nil
+		// One byte at a time: the next prompt reads the lines after this one.
+		var line []byte
+		next := make([]byte, 1)
+		for {
+			n, err := input.Read(next)
+			line = append(line, next[:n]...)
+			if err == io.EOF || (n == 1 && next[0] == '\n') {
+				break
 			}
-			return false, err
+			if err != nil {
+				return false, err
+			}
 		}
+		answer := strings.TrimSpace(string(line))
 		return strings.EqualFold(answer, "y") || strings.EqualFold(answer, "yes"), nil
 	}
 }
