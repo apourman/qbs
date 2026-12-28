@@ -1,6 +1,6 @@
 """Bookkeeping for backlog-dispatch. Run it from the project's primary checkout.
 
-  dispatch.py apply <closing file, or - for stdin> <NNN>...
+  dispatch.py apply <closing file> <NNN>...
       Write an item session's closing edits (format: ../BRIEF.md). NNN are the items
       that session worked. Writes all of them or, when one does not fit, none. The
       closing file goes once everything in it is written.
@@ -22,6 +22,7 @@ import sys
 from pathlib import Path
 
 SHARED = (".backlog", ".specs", ".research", ".artifacts")
+BOARD = "Decided by the board for the user"  # what marks a decision that counts as the user's
 STATUSES = ("open", "doing", "done", "dropped")
 KINDS = ("status", "append", "replace", "with", "create", "log")
 # What qbs clean takes for build output, and Python's.
@@ -77,8 +78,10 @@ def place(root, name):
     # No "..", no hidden file such as a .git, and no name Windows reads as another one.
     if not all(re.fullmatch(r"\w([\w .,+@()-]*[\w)])?", part) for part in parts[1:]):
         raise Refused(f"{name}: not a plain path")
-    if parts[0] == ".backlog" and parts[1].casefold() == "dispatch":
+    if parts[0] == ".backlog" and parts[1].casefold() in ("dispatch", "dispatch.md"):
         raise Refused(f"{name}: a list holds the user's rules, so only the top session writes it")
+    if parts[0] == ".backlog" and parts[1].casefold() == "items" != parts[1]:
+        raise Refused(f"{name}: the folder is .backlog/items")  # the same one, on a Windows drive
     return unlinked(root, parts)
 
 
@@ -189,6 +192,9 @@ def plan(root, edits, own, numbers):
     for path, text in before.items():
         if path.parent.name == "items" and path.name.split("-")[0] not in own and head(after[path]) != head(text):
             wrong.append(f"{path.name}: its frontmatter would change, and this session did not work it")
+    for path, text in after.items():
+        if path.parent.name != "items" and BOARD in before.get(path, "") + text and before.get(path) != text:
+            wrong.append(f"{path.name}: a board's decision, which only its meeting or the top session writes")
     if wrong:
         raise Refused(*wrong)
     return {path: text for path, text in after.items() if before.get(path) != text}, said
@@ -213,7 +219,7 @@ def apply(source, *own):
     if not own:
         raise Refused("name the items this session worked")
     root = primary()
-    edits = parse(sys.stdin.read() if source == "-" else Path(source).read_text(encoding="utf-8"))
+    edits = parse(Path(source).read_text(encoding="utf-8"))
     items = unlinked(root, [".backlog", "items", "x"]).parent
     labels = [name for kind, name, *_ in edits if kind == "log"]
     if len(set(labels)) != len(labels) or not all(re.fullmatch(r"[\w-]+", name) for name in labels):
@@ -240,8 +246,7 @@ def apply(source, *own):
         for file in claims:
             file.unlink()
     print(*said, sep="\n")
-    if source != "-":
-        Path(source).unlink()
+    Path(source).unlink()
 
 
 # --- row -------------------------------------------------------------------
@@ -308,7 +313,7 @@ def remove(worktree, sha, *lose):
         wrong.append("it has no branch checked out")
     if entry["HEAD"] != sha:
         wrong.append(f"its head {entry['HEAD']} is not the merged {sha}")
-    if git("status", "--porcelain", at=tree):
+    if git("status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none", at=tree):
         wrong.append("it has uncommitted or untracked files")
     if any(line[0].islower() or line[0] == "S" for line in git("ls-files", "-v", at=tree).splitlines()):
         wrong.append("Git was told not to look at some of its files")

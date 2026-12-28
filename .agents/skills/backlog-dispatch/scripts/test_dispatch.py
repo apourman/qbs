@@ -19,11 +19,19 @@ def git(at, *args):
     return subprocess.run(["git", "-C", at, *args], env=ENV, check=True, capture_output=True, text=True).stdout.strip()
 
 
-def run(repo, *args, stdin=""):
-    done = subprocess.run([sys.executable, "-B", SCRIPT, *map(str, args)], cwd=repo, env=ENV, input=stdin,
+def run(repo, *args):
+    done = subprocess.run([sys.executable, "-B", SCRIPT, *map(str, args)], cwd=repo, env=ENV,
                           capture_output=True, text=True)
     assert "Traceback" not in done.stderr, done.stderr
     return done.returncode, done.stdout + done.stderr
+
+
+def apply(repo, edits, *own):
+    closing = repo.parent / "closing.md"
+    closing.write_text(edits)
+    code, out = run(repo, "apply", closing, *own)
+    assert closing.exists() == bool(code), out  # gone only once it is applied
+    return code, out
 
 
 def make(folder):
@@ -81,18 +89,18 @@ After Backlog 001.
 
     # The same edits again, as after an interrupted run, change nothing.
     before = files(repo)
-    code, out = run(repo, "apply", "-", "001", stdin=edits)
+    code, out = apply(repo, edits, "001")
     assert code == 0 and files(repo) == before, out
 
     # Windows line ends stay.
     (items / "002-second.md").write_bytes(ITEM.format("Second", "open").replace("\n", "\r\n").encode())
-    assert run(repo, "apply", "-", "001", stdin="=== append 002\nSee Backlog 001.\n")[0] == 0
+    assert apply(repo, "=== append 002\nSee Backlog 001.\n", "001")[0] == 0
     second = (items / "002-second.md").read_bytes()
     assert second.endswith(b"\r\nSee Backlog 001.\r\n") and second.count(b"\n") == second.count(b"\r\n")
 
     # A number another session is claiming is passed over.
     (items / ".004.claim").touch()
-    code, out = run(repo, "apply", "-", "001", stdin="=== log a\n---\ntitle: A\nstatus: open\n---\n")
+    code, out = apply(repo, "=== log a\n---\ntitle: A\nstatus: open\n---\n", "001")
     assert code == 0 and (items / "005-a.md").exists(), out
     (items / ".004.claim").unlink()
 
@@ -104,6 +112,7 @@ def test_apply_refuses(repo, items, outside):
     (repo / ".research/out").symlink_to(outside)
     (repo / ".research/note.md").symlink_to(outside / "note.md")
     (outside / "note.md").write_text("theirs\n")
+    (repo / ".research/board.md").write_text("# Meeting\nDecided by the board for the user\n")
     before = files(repo)
     good = "=== append 001\nFits.\n"
     for edit, why in {
@@ -114,6 +123,10 @@ def test_apply_refuses(repo, items, outside):
         "=== create .research/a/.git/config\nx": "not a plain path",
         "=== create .backlog/dispatch/new.md\nx": "only the top session",
         "=== append .backlog/Dispatch/run.md\nx": "only the top session",
+        "=== create .backlog/dispatch.md\nx": "only the top session",
+        "=== replace .backlog/Items/002-second.md\nstatus: open\n=== with\nstatus: done": "the folder is",
+        "=== append .research/board.md\n- Allows: more": "a board's decision",
+        "=== create .research/new.md\nDecided by the board for the user": "a board's decision",
         "=== create .research/out/x.md\nx": "goes through a link",
         "=== append .research/note.md\nx": "goes through a link",
         "=== create .backlog/items/009-x.md\nx": "`log` edit",
@@ -129,11 +142,11 @@ def test_apply_refuses(repo, items, outside):
         "=== with\nx": "belongs right after",
         "=== delete 001": "no edit is called",
     }.items():
-        code, out = run(repo, "apply", "-", "001", stdin=good + edit + "\n")
+        code, out = apply(repo, good + edit + "\n", "001")
         assert code == 1 and why in out, (edit, out)
         assert files(repo) == before and not list(items.glob(".*")), edit
     assert (outside / "note.md").read_text() == "theirs\n" and len(list(outside.iterdir())) == 1
-    assert run(repo, "apply", "-", "001", stdin="hello\n" + good)[0] == 1
+    assert apply(repo, "hello\n" + good, "001")[0] == 1
 
 
 def test_brief_example(repo, items):
@@ -144,7 +157,7 @@ def test_brief_example(repo, items):
     (items / "012-arrow.md").write_text(ITEM.format("Arrow", "doing"))
     (repo / ".specs/chat").mkdir(parents=True)
     (repo / ".specs/chat/spec.md").write_text("the old lines, whole and there exactly once\n")
-    code, out = run(repo, "apply", "-", "012", stdin=example)
+    code, out = apply(repo, example, "012")
     assert code == 0 and "013-the-app-starts-slowly-on-a-cold-cache.md: logged" in out, out
     assert "The rest is Backlog 013." in (items / "012-arrow.md").read_text()
 
@@ -194,6 +207,7 @@ def test_remove(repo, items, outside):
     git(path, "update-index", "--no-assume-unchanged", "work")
     git(path, "checkout", "-q", "work")
     (path / "new").touch()
+    git(repo, "config", "status.showUntrackedFiles", "no")
     stays(path, sha, "uncommitted or untracked")
     (path / "new").unlink()
     (path / ".env").write_text("mine")

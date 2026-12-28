@@ -69,7 +69,7 @@ session.
 whether to resume it or name the new one; a finished one keeps its name and the
 new list takes the next free `-2`, `-3`.
 
-Read only frontmatter here, as `backlog-session`'s **Pick** does. Numbers are
+Choose from the frontmatter alone, as `backlog-session`'s **Pick** does. Numbers are
 taken as given; a count takes that many from Pick's ranking; any other
 criteria (area, kind, tags, status, or a mix) take the items whose frontmatter
 matches, `open` ones unless the user names another status. Leave out, and
@@ -179,8 +179,8 @@ and the item's `status:` line. Each leaves with an outcome or an entry under
 **Next**. Pass on a stopped meeting's decisions too (**The board**).
 
 First apply its **closing edits**: `.backlog/closing.md` in the session's
-worktree, or the fenced block in its last message, given to `dispatch.py apply -`
-on stdin. Read them. When they mark an item `done`, check on the forge that the
+worktree, or the fenced block in its last message, saved to a scratch file with
+the harness's file tool, never through a shell command. Read them. When they mark an item `done`, check on the forge that the
 pull request they name is merged into `<staging>` and is this item's. Then run
 `dispatch.py apply <file> <NNN>...`, with every item that session worked. It
 writes all the edits or none, says what it changed, and removes the file. When
