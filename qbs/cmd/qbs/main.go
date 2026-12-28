@@ -38,6 +38,10 @@ import (
 // supplied.
 var version = "dev"
 
+// usualAddress is where qbs app serves its page unless something else is there. Tests
+// give their build one of their own, so that they leave this one alone.
+var usualAddress = "127.0.0.1:4318"
+
 func init() {
 	if version != "dev" {
 		return
@@ -62,7 +66,7 @@ func commands() Commands {
 	repositories, canonical, disk := git.CLI{}, templates.Canonical{}, workspacefiles.Store{}
 	initWorkspace := workspace.NewInitWorkspaceUseCase(repositories, canonical, skillDirs, disk)
 	findBacklog := workspace.NewFindBacklogUseCase(repositories, disk)
-	overview := overviewCommands(initWorkspace, findBacklog, "127.0.0.1:4318")
+	overview := overviewCommands(initWorkspace, findBacklog, usualAddress)
 	return Commands{
 		Version:       version,
 		InitWorkspace: initWorkspace,

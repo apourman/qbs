@@ -174,7 +174,7 @@ func TestNewProjectWithARealForgejo(t *testing.T) {
 		t.Fatal(err)
 	}
 	// This qbs takes the real one for the address Forgejo gives itself.
-	c.Page = page(t, sync.OnceValues(func() (string, error) { return build(url) }), c.Path("repos"))
+	c.Page = page(t, sync.OnceValues(func() (string, error) { return build(url, taken) }), c.Path("repos"))
 
 	c.change("disconnect-forgejo", "{}")
 	if got := c.setup(); !strings.Contains(got, `"nearby":{"address":"`+url+`","version":"1`) {

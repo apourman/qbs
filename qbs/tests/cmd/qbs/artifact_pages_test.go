@@ -15,8 +15,7 @@ func TestArtifactPagesShowTheirPictures(t *testing.T) {
 		<script>fetch('/api/overview').then(r => r.text(), () => 'refused').then(x => { document.body.dataset.notes = x; })</script>`
 	folder := machine.Projects(t, map[string]string{"one/.artifacts/ui/mock.html": page, "one/.artifacts/ui/pic.png": string(web.Icon)})
 	t.Setenv("HOME", t.TempDir())
-	app := startServing(t, folder)
-	t.Cleanup(func() { app.stop(t) })
+	app := startServing(t, program, folder)
 	got := browser.Dump(t, bin, strings.Replace(app.Opened, "/?", "/files/one/artifacts/ui/mock.html?", 1))
 	if !strings.Contains(got, `data-picture="shown"`) || !strings.Contains(got, `data-notes="refused"`) {
 		t.Errorf("want the picture shown and the notes refused: %.600s", got)

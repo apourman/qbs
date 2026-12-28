@@ -91,7 +91,7 @@ func TestBacklogOpensInTheAppThatRunsAlready(t *testing.T) {
 	machine.Git(t, filepath.Join(folder, "one"), "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "x")
 	worktree := filepath.Join(t.TempDir(), "elsewhere")
 	machine.Git(t, filepath.Join(folder, "one"), "worktree", "add", "-q", worktree)
-	running := startServing(t, folder)
+	running := startServing(t, program, folder)
 	for dir, name := range map[string]string{filepath.Join(folder, "two"): "two", worktree: "one"} {
 		b := openBoard(t, dir)
 		b.ends(t)
@@ -106,7 +106,7 @@ func TestBacklogOpensInTheAppThatRunsAlready(t *testing.T) {
 
 func TestBacklogLeavesAnOlderAppRunning(t *testing.T) {
 	folder := boards(t, "one")
-	running := startServing(t, folder)
+	running := startServing(t, program, folder)
 	// This program was updated since.
 	path, err := program()
 	if err != nil {
