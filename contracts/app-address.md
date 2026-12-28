@@ -60,5 +60,6 @@ started it with. Your program may end, and close its end of the output: qbs goes
 
 A field may be added under the same number, so ignore fields you do not know. The number
 goes up only when a field is removed or means something else, and `contract` and `problem`
-stay in every version. A program that reads a number it does not know shows `problem`, or,
-when that is empty, tells the user to run `qbs app --icon` again.
+stay in every version. A later qbs keeps to number 1. Should it ever stop, `problem` says
+to run `qbs app --icon` again. A program that reads a number it does not know shows
+`problem`, or, when that is empty, tells the user to run `qbs app --icon` again.

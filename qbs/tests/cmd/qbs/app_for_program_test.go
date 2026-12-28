@@ -167,16 +167,10 @@ func TestAppAddressSaysWhyAWindowsWindowStaysEmpty(t *testing.T) {
 	standInWSL(t, "consomme")
 
 	_, line, _ := asking(t, addressCommand(t, folder))
-	// qbs app prints it after the two lines with its address.
-	a, said, err := startQbs(program, folder, 3, "app", folder)
-	if err != nil {
-		t.Fatal(err)
-	}
-	a.T = t
-	t.Cleanup(func() { a.stop(t) })
-	printed := strings.Split(strings.TrimSuffix(said, "\n"), "\n")[2]
-	if !strings.Contains(printed, "consomme") || line.Problem != printed {
-		t.Errorf("problem %q, and qbs app prints %q", line.Problem, printed)
+	// The sentence that qbs app prints.
+	const why = "Browsers in Windows cannot connect under WSL's consomme networking: set networkingMode=mirrored in .wslconfig (Windows 11 22H2 or later), then restart WSL."
+	if line.Problem != why {
+		t.Errorf("problem %q", line.Problem)
 	}
 	if again := askingAgain(t, folder); again.Problem == "" {
 		t.Error("a qbs that runs already comes without the problem")
@@ -198,6 +192,46 @@ func TestAppAddressPrintsNoLineWhenQbsCannotStart(t *testing.T) {
 			t.Errorf("for %s: %v, and it printed %q", where, err, said.String())
 		}
 	}
+}
+
+func TestAppAddressGoesOnWhenItsAskerIsGoneBeforeTheLine(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("needs SIGPIPE")
+	}
+	folder := machine.Projects(t, map[string]string{"one/.specs/x/spec.md": "# X"})
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	standInWSL(t, "nat")
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := addressCommand(t, folder)
+	cmd.Env, cmd.Stdout = environment(), write
+	// Nothing reads what it writes.
+	if err := errors.Join(read.Close(), cmd.Start(), write.Close()); err != nil {
+		t.Fatal(err)
+	}
+	a := &app{T: t, cmd: cmd, home: home}
+	t.Cleanup(func() {
+		if !a.ended {
+			a.kill()
+		}
+	})
+	// It records its port, in a file named by 64 characters, before it writes the line,
+	// and another start waits until then.
+	record := filepath.Join(home, ".config", "qbs", "apps", strings.Repeat("?", 64))
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if found, _ := filepath.Glob(record); len(found) > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("qbs recorded no port")
+		}
+	}
+	at, _ := url.Parse(askingAgain(t, folder).Address)
+	a.Address = net.JoinHostPort("127.0.0.1", at.Port())
+	a.stop(t)
 }
 
 // The Windows window ends once it is closed, and with it what qbs's output leads to.

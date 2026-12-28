@@ -57,9 +57,8 @@ that it has the same key and shows the same folder. Closing a window leaves `qbs
 
 ## A page for another program
 
-`qbs app --address <folder>` is for a program on this computer that shows the page itself.
-It opens nothing and prints one line of JSON, with an address that lets one browser in, as
-[contracts/app-address.md](../contracts/app-address.md) describes.
+A program on this computer that shows the page itself asks for it with
+`qbs app --address <folder>`, as [contracts/app-address.md](../contracts/app-address.md) describes.
 
 ## What `qbs usage` counts
 

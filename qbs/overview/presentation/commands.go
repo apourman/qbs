@@ -111,10 +111,10 @@ const addressContract = 1
 
 // addressLine is that line.
 type addressLine struct {
-	Contract int    `json:"contract"`
-	Address  string `json:"address"`
-	Started  string `json:"started"`
-	Problem  string `json:"problem"`
+	Contract int       `json:"contract"`
+	Address  string    `json:"address"`
+	Started  time.Time `json:"started"`
+	Problem  string    `json:"problem"`
 }
 
 // iconWindow opens the window an icon asks for, and then says in a box why a window in
@@ -191,7 +191,11 @@ func (c Commands) printAddress(stdout io.Writer, folder string) error {
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
 	// The problem is in the line, so show has nothing else to print.
 	return c.show(io.Discard, folder, "/", nil, c.FindApp, func(address string, started time.Time, problem string, _ bool) error {
-		return json.NewEncoder(stdout).Encode(addressLine{addressContract, address, started.UTC().Format(time.RFC3339Nano), problem})
+		err := json.NewEncoder(stdout).Encode(addressLine{addressContract, address, started.UTC(), problem})
+		if errors.Is(err, syscall.EPIPE) {
+			return nil // it left before the line came, and qbs goes on all the same
+		}
+		return err
 	})
 }
 
@@ -215,7 +219,6 @@ func (c Commands) Board(root string, stdout io.Writer) error {
 // "", and whether the app ran already. Then it writes that reason on stdout. OpenPage and
 // findApp may be nil.
 func (c Commands) show(stdout io.Writer, folder, path string, openPage OpenPage, findApp FindApp, say func(address string, started time.Time, problem string, reused bool) error) error {
-	started := time.Now()
 	key, err := c.ReadKey.Execute()
 	if err != nil {
 		return fmt.Errorf("keep others on this computer out: %w", err)
@@ -224,19 +227,16 @@ func (c Commands) show(stdout io.Writer, folder, path string, openPage OpenPage,
 	page := func(port string) string {
 		return "http://" + net.JoinHostPort(host, port) + path + "?ticket=" + key.Ticket(port, time.Now())
 	}
-	port, ran, listeners, err := c.place(folder, findApp)
+	port, started, listeners, err := c.place(folder, findApp)
 	if err != nil {
 		return err
 	}
 	reused := listeners == nil
-	if !reused {
-		ran = started
-	}
 	problem := ""
 	if mode, refused := c.CheckWindowsBrowser.Execute(); refused {
 		problem = windowsRefused(mode)
 	}
-	if err := say(page(port), ran, problem, reused); err != nil {
+	if err := say(page(port), started, problem, reused); err != nil {
 		return err
 	}
 	if problem != "" {
@@ -282,7 +282,7 @@ func (c Commands) place(folder string, findApp FindApp) (port string, started ti
 	port = strconv.Itoa(listeners[0].Addr().(*net.TCPAddr).Port)
 	// Without a record the page works as well; the icon may start another app later.
 	_ = c.RecordApp.Execute(app.RecordAppInput{Folder: folder, Port: port})
-	return port, started, listeners, nil
+	return port, time.Now(), listeners, nil
 }
 
 // listen takes the port of address, one of 127.0.0.1, there and at ::1. A browser takes
