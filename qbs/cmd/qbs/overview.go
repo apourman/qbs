@@ -41,18 +41,19 @@ func overviewCommands(ws workspace.Service, address string) overviewcli.Commands
 	home, _ := os.UserHomeDir()
 	instances, records := overviewfiles.Instances{Key: appKey}, overviewfiles.Records{Dir: filepath.Join(home, ".config", "qbs", "apps")}
 	return overviewcli.Commands{
-		Workspace:       ws,
-		Open:            func(folder string) overviewcli.Page { return overviewPage(ws, folder) },
-		OpenPage:        openPage(),
-		OpenWindow:      overview.NewOpenWindowUseCase(desktop, overviewfiles.Browser{}),
-		HoldFolder:      overview.NewHoldFolderUseCase(records),
-		FindApp:         overview.NewFindAppUseCase(instances, records, usual),
-		FindCurrentApp:  overview.NewFindCurrentAppUseCase(instances, records, usual),
-		RecordApp:       overview.NewRecordAppUseCase(instances, records),
-		AddIcon:         overview.NewAddIconUseCase(desktop),
-		Address:         address,
-		ReadKey:         overview.NewReadKeyUseCase(overviewfiles.UserKey{}),
-		CheckConnection: overview.NewCheckConnectionUseCase(overviewfiles.Connections{}),
+		CheckWindowsBrowser: overview.NewCheckWindowsBrowserUseCase(overviewfiles.Networking{}),
+		Workspace:           ws,
+		Open:                func(folder string) overviewcli.Page { return overviewPage(ws, folder) },
+		OpenPage:            openPage(),
+		OpenWindow:          overview.NewOpenWindowUseCase(desktop, overviewfiles.Browser{}),
+		HoldFolder:          overview.NewHoldFolderUseCase(records),
+		FindApp:             overview.NewFindAppUseCase(instances, records, usual),
+		FindCurrentApp:      overview.NewFindCurrentAppUseCase(instances, records, usual),
+		RecordApp:           overview.NewRecordAppUseCase(instances, records),
+		AddIcon:             overview.NewAddIconUseCase(desktop),
+		Address:             address,
+		ReadKey:             overview.NewReadKeyUseCase(overviewfiles.UserKey{}),
+		CheckConnection:     overview.NewCheckConnectionUseCase(overviewfiles.Connections{}),
 	}
 }
 

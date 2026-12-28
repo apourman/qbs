@@ -33,9 +33,10 @@ read; a cookie does the rest. On Linux and WSL it also hangs up on programs of o
 users. With WSL's `networkingMode=mirrored`, what connects from Windows belongs to no program
 in Linux; `qbs app` lets it try, but not while another Linux user has a connection to its port.
 In WSL's `consomme` mode, called `virtioproxy` before WSL 2.9, `qbs app` hangs up on browsers
-in Windows and its window stays empty. WSL can fall back to that mode by itself: if
-`wslinfo --networking-mode` prints either name, set `networkingMode=mirrored` in `.wslconfig`,
-which needs Windows 11 22H2 or later, and restart WSL.
+in Windows and its window stays empty; it says so in the terminal when it starts. WSL can
+fall back to that mode by itself: if `wslinfo --networking-mode` prints either name, set
+`networkingMode=mirrored` in `.wslconfig`, which needs Windows 11 22H2 or later, and restart
+WSL.
 Addresses under `/open/` open one folder of a project's files, for artifact pages.
 
 `qbs backlog` opens the project's board in the `qbs app` of the folder around it. It uses one
