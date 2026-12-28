@@ -80,7 +80,8 @@ func (Instances) Built() time.Time {
 	return info.ModTime()
 }
 
-// Stop returns once the port is free.
+// Stop returns once the port is free, at ::1 too, where an app listens as well and may
+// let go later than at 127.0.0.1.
 func (i Instances) Stop(port string) error {
 	res, err := i.ask(port, http.MethodPost, "/api/stop")
 	if err != nil {
@@ -88,12 +89,25 @@ func (i Instances) Stop(port string) error {
 	}
 	res.Body.Close()
 	for range 50 {
-		conn, err := net.Dial("tcp", address(port))
-		if err != nil {
+		if !listening(address(port)) && !listening(net.JoinHostPort("::1", port)) {
 			return nil
 		}
-		conn.Close()
 		time.Sleep(100 * time.Millisecond)
 	}
+	// An app that has left 127.0.0.1 this long has left ::1, so another program holds
+	// it now, and the new app takes another port.
+	if !listening(address(port)) {
+		return nil
+	}
 	return errors.New("the qbs that runs already does not stop")
+}
+
+// listening reports whether a program takes connections at address.
+func listening(address string) bool {
+	conn, err := net.Dial("tcp", address)
+	if err != nil {
+		return false
+	}
+	conn.Close()
+	return true
 }
