@@ -5,8 +5,8 @@
 Run it in the project and leave it running; ../RESTART.md says how. Times are minutes.
 It adds one argument to the agent command, `/backlog-dispatch resume <list>...`, and that
 command must run until the agent is done, as `claude -p` does. Without a list it watches
-them all. It stops when every list is finished (exit 0), or when each one left had --tries
-starts in a row without a new outcome (exit 1).
+them all. It stops when every list is finished (exit 0), or when each one left is tracked by
+Git, so left alone, or had --tries starts in a row without a new outcome (exit 1).
 """
 import argparse
 import datetime
@@ -133,14 +133,19 @@ def watch(root, wanted, agent, every, quiet, after_limit, tries):
             trees = [Path(line[9:]).resolve() for line in subprocess.run(
                 ["git", "worktree", "list", "--porcelain"], cwd=root, check=True, capture_output=True, text=True,
             ).stdout.splitlines() if line.startswith("worktree ")]
-        except (OSError, ValueError, subprocess.SubprocessError) as why:
+            # A list's own file or its brief. The old .backlog/dispatch.md is not among the lists.
+            tracked = {path.stem for path in dispatch.tracked(root) if len(path.parts) > 2}
+        except (OSError, ValueError, subprocess.SubprocessError, dispatch.Refused) as why:
             news, free = f"cannot tell who is working, so nothing starts: {why}", []
         else:
             state, spent = {}, []
             for name, text in lists.items():
                 # A top session touches its lists while it waits. A write before this loop's own agent ended is no sign.
                 touched = (folder / f"{name}.md").stat().st_mtime
-                if touched > max(now - quiet, ended.get(name, 0)) or any(works_on(s, name, text, trees) for s in running):
+                if name in tracked:
+                    state[name] = "Git tracks it or its brief, so it is left alone"
+                    spent.append(name)
+                elif touched > max(now - quiet, ended.get(name, 0)) or any(works_on(s, name, text, trees) for s in running):
                     state[name] = "someone is on it"
                 elif resets(text) > now:
                     state[name] = "waits for the limit"

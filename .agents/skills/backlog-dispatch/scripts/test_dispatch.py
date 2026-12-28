@@ -19,8 +19,8 @@ def git(at, *args):
     return subprocess.run(["git", "-C", at, *args], env=ENV, check=True, capture_output=True, text=True).stdout.strip()
 
 
-def run(repo, *args):
-    done = subprocess.run([sys.executable, "-B", SCRIPT, *map(str, args)], cwd=repo, env=ENV,
+def run(repo, *args, given=""):
+    done = subprocess.run([sys.executable, "-B", SCRIPT, *map(str, args)], cwd=repo, env=ENV, input=given,
                           capture_output=True, text=True)
     assert "Traceback" not in done.stderr, done.stderr
     return done.returncode, done.stdout + done.stderr
@@ -112,6 +112,8 @@ def test_apply_refuses(repo, items, outside):
     (repo / ".research/note.md").symlink_to(outside / "note.md")
     (outside / "note.md").write_text("theirs\n")
     (repo / ".research/board.md").write_text("# Meeting\nDecided by the board for the user\n")
+    (repo / ".research/items").mkdir()
+    (repo / ".research/items/board.md").write_text("# Meeting\nDecided by the board for the user\n")
     (items / "001-first.md").write_text(ITEM.format("First", "doing") + "Twice.\nTwice.\n")
     (items / "003-third.md").write_text(ITEM.format("Third", "dropped"))
     (items / "3d-notes.md").write_text("not an item\n")
@@ -128,6 +130,8 @@ def test_apply_refuses(repo, items, outside):
         "=== create .backlog/dispatch.md\nx": "only the top session",
         "=== replace .backlog/Items/002-second.md\nstatus: open\n=== with\nstatus: done": "the folder is",
         "=== append .research/board.md\n- Allows: more": "a board's decision",
+        "=== append .research/items/board.md\n- Allows: more": "a board's decision",
+        "=== create .specs/items/new.md\nDecided by the board for the user": "a board's decision",
         "=== create .research/new.md\nDecided by the board for the user": "a board's decision",
         "=== create .research/out/x.md\nx": "goes through a link",
         "=== append .research/note.md\nx": "goes through a link",
@@ -174,16 +178,58 @@ def test_row(repo, items):
     path.parent.mkdir(exist_ok=True)
     path.write_text("| item | session | needs | outcome |\n| --- | --- | --- | --- |\n"
                     "| 001 | | a \\| b | |\n| 002 (Opus), after 001 | | | |\n\n- 001 | not a row\n")
-    assert run(repo, "row", "run", "001", "002", "session", "Both (id|1)")[0] == 0
-    assert run(repo, "row", "run", "002", "outcome", "shipped, link")[0] == 0
+    assert run(repo, "row", "run", "001", "002", "session", "local_1-a")[0] == 0
+    # Text from elsewhere comes in without the shell reading it.
+    said = "came back: `x` $(y) \"é\" |\n  needs a spec\n"
+    assert run(repo, "row", "run", "002", "outcome", "-", given=said)[0] == 0
     want = ("| item | session | needs | outcome |\n| --- | --- | --- | --- |\n"
-            "| 001 | Both (id\\|1) | a \\| b | |\n| 002 (Opus), after 001 | Both (id\\|1) | | shipped, link |\n\n- 001 | not a row\n")
+            "| 001 | local_1-a | a \\| b | |\n| 002 (Opus), after 001 | local_1-a | | came back: `x` $(y) \"é\" \\| needs a spec |\n\n- 001 | not a row\n")
     assert path.read_text() == want, path.read_text()
     for args, why in ((("002", "outcome", "failed"), "already"), (("003", "outcome", "x"), "0 rows"),
-                      (("001", "model", "sonnet"), "no model column"), (("session", "x"), "dispatch.py row")):
+                      (("001", "session", "Backlog 001: First (local_1-a)"), "id alone"),
+                      (("001", "outcome", "-"), "no text"), (("001", "model", "sonnet"), "no model column"), (("session", "x"), "dispatch.py row")):
         code, out = run(repo, "row", "run", *args)
         assert code == 1 and why in out, out
     assert path.read_text() == want
+
+
+def test_tracked(repo, items, outside):
+    lists = repo / ".backlog/dispatch"
+    (lists / "briefs").mkdir(parents=True)
+    for name in ("mine", "theirs", "briefs/mine", "briefs/theirs"):
+        (lists / f"{name}.md").write_text("- rule\n")
+    (repo / ".backlog/dispatch.md").write_text("- rule\n")
+
+    def tracked():
+        code, out = run(repo, "tracked")
+        assert code == 0, out
+        return out.splitlines()
+
+    assert tracked() == []
+    git(repo, "add", "-f", ".backlog/dispatch/theirs.md", ".backlog/dispatch/briefs/theirs.md", ".backlog/dispatch.md")
+    assert tracked() == [".backlog/dispatch.md", ".backlog/dispatch/theirs.md", ".backlog/dispatch/briefs/theirs.md"]
+    git(repo, "rm", "-q", "--cached", "-r", ".backlog")
+    assert tracked() == []
+
+    # Tracked under another name, through a link to it.
+    (repo / ".backlog").rename(repo / "notes")
+    (repo / ".backlog").symlink_to("notes")
+    git(repo, "add", "notes/dispatch/theirs.md")
+    assert tracked() == [".backlog/dispatch/theirs.md"]
+    git(repo, "rm", "-q", "--cached", "notes/dispatch/theirs.md")
+
+    # In a submodule. The user's own notes, kept in a repository outside the project, are theirs.
+    git(repo / "notes", "init", "-q")
+    git(repo / "notes", "add", ".")
+    git(repo / "notes", "commit", "-qm", "notes")
+    assert tracked() == []
+    git(repo, "add", "notes")
+    assert len(tracked()) == 5
+    git(repo, "update-index", "--force-remove", "notes")
+    (repo / "notes").rename(outside / "notes")
+    (repo / ".backlog").unlink()
+    (repo / ".backlog").symlink_to(outside / "notes")
+    assert tracked() == []
 
 
 def test_remove(repo, items, outside):
@@ -228,6 +274,10 @@ def test_remove(repo, items, outside):
         stays(path, sha, f"process {server.pid} works in it")
         server.kill()
         server.wait()
+    odd = path / ".backlog/a $(touch pwned).md"
+    odd.touch()
+    stays(path, sha, "lacks its '.backlog/a $(touch pwned).md'")  # ready for a command line
+    odd.unlink()
     code, out = run(repo, "remove", path, sha, ".backlog/note.md")
     assert code == 0 and not path.exists(), out
     assert git(repo, "branch", "--format=%(refname:short)") == "claude/other\nnext", out

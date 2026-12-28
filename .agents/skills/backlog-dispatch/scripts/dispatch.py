@@ -5,9 +5,13 @@
       that session worked. Writes all of them or, when one does not fit, none. The
       closing file goes once everything in it is written.
 
+  dispatch.py tracked
+      Name each dispatch list and shared brief that Git tracks in this project, one a line.
+
   dispatch.py row <list> <NNN>... session|model|outcome <text>
       Fill that cell in each item's row of .backlog/dispatch/<list>.md. Only a model
-      may replace what the cell holds.
+      may replace what the cell holds. A session is its id alone. With - for the text,
+      it is read from standard input.
 
   dispatch.py remove <worktree> <head SHA of its merged pull request> [<file to lose>...]
       Remove the worktree, its local branch and the one its session started on, unless
@@ -18,6 +22,7 @@ A failure changes nothing, and the lines printed say why.
 import filecmp
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -191,7 +196,7 @@ def plan(root, edits, own, numbers):
             wrong.append(f"{kind} {name}: {why}")
     for path, text in after.items():
         old = before.get(path, "")
-        if path.parent.name == "items":
+        if path.parent == (root / ".backlog").resolve() / "items":
             if path in before and path.name.split("-")[0] not in own and head(text) != head(old):
                 wrong.append(f"{path.name}: its frontmatter would change, and this session did not work it")
         elif BOARD in old + text:
@@ -249,6 +254,26 @@ def apply(source, *own):
     Path(source).unlink()
 
 
+# --- tracked ---------------------------------------------------------------
+
+
+def tracked(root):
+    """The dispatch files that came with the project: Git tracks them, or a submodule they are in."""
+    root, folder = root.resolve(), root.resolve() / ".backlog/dispatch"
+    names = set(git("ls-files", "-z", at=root).casefold().split("\0"))
+    found = []
+    for path in [root / ".backlog/dispatch.md", *sorted(folder.glob("*.md")), *sorted(folder.glob("briefs/*.md"))]:
+        real = path.resolve()  # the project may link .backlog to a folder it tracks
+        if any(root in p.parents and str(p.relative_to(root)).casefold() in names for p in (path, real, *real.parents)):
+            found.append(path.relative_to(root))
+    return found
+
+
+def show_tracked():
+    for path in tracked(primary()):
+        print(path)
+
+
 # --- row -------------------------------------------------------------------
 
 
@@ -256,7 +281,13 @@ def row(name, *args):
     *numbers, what, text = args
     if not numbers or what not in ("session", "model", "outcome") or not re.fullmatch(r"\w[\w.-]*", name):
         raise Refused(__doc__)
+    if text == "-":
+        text = sys.stdin.buffer.read().decode()
     text = " ".join(text.split()).replace("|", r"\|")
+    if not text:
+        raise Refused("no text to fill in")
+    if what == "session" and not re.fullmatch(r"[\w-]+", text):
+        raise Refused("the session cell takes the session's id alone")
     path = unlinked(primary(), [".backlog", "dispatch", name + ".md"])
     lines = path.read_bytes().decode().split("\n")
     cells = [re.split(r"(?<!\\)\|", line) if line.startswith("|") else [] for line in lines]
@@ -329,7 +360,7 @@ def remove(worktree, sha, *lose):
         if there:
             wrong.append(f"its {name} differs from the primary checkout's, so keep both")
         elif name not in lose:
-            wrong.append(f"the primary checkout lacks its {name}")
+            wrong.append(f"the primary checkout lacks its {shlex.quote(name)}")
     if wrong:
         raise Refused(*(f"{tree} stays: {why}" for why in wrong))
     # The app names the branch a session starts on after its worktree. One with commits of its own stays.
@@ -343,8 +374,8 @@ def remove(worktree, sha, *lose):
 
 
 if __name__ == "__main__":
-    commands = {"apply": apply, "row": row, "remove": remove}
-    if len(sys.argv) < 4 or sys.argv[1] not in commands:
+    commands = {"apply": apply, "row": row, "remove": remove, "tracked": show_tracked}
+    if sys.argv[1:] != ["tracked"] and (len(sys.argv) < 4 or sys.argv[1] not in ("apply", "row", "remove")):
         sys.exit(__doc__)
     try:
         commands[sys.argv[1]](*sys.argv[2:])

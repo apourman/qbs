@@ -19,8 +19,9 @@ last argument, on the lists nobody works on. It works on Linux and in WSL, with 
 agent that can start sessions from a terminal, as Claude Code can.
 
 It runs until every list is finished, or until each one left had a few starts in
-a row without a new outcome, and says which. `--help` has the numbers. Beside a run in
-the desktop app it only watches, and takes over once that run has stopped.
+a row without a new outcome or is one that Git tracks, which it never starts, and
+says which. `--help` has the numbers. Beside a run in the desktop app it only
+watches, and takes over once that run has stopped.
 
 Give the user this to run in a terminal that stays open, from the project's
 primary checkout, with this skill's real path filled in:
