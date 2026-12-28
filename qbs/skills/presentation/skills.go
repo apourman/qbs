@@ -11,15 +11,20 @@ import (
 	appskills "github.com/apourman/qbs/qbs/skills/usecases"
 )
 
+// InstallAgents installs the built-in agents and returns how many files it
+// wrote.
+type InstallAgents interface {
+	Execute() (int, error)
+}
+
 // Commands runs qbs skills against the catalog the composition root wires in.
 type Commands struct {
 	// Catalog returns the skill catalog and the harness targets it syncs to.
 	Catalog func() (appskills.Catalog, error)
 	// Builtins holds the skills this release ships.
 	Builtins fs.FS
-	// InstallAgents installs the built-in agents for qbs sync and returns
-	// how many it installed.
-	InstallAgents func() (int, error)
+	// InstallAgents installs the built-in agents for qbs sync.
+	InstallAgents InstallAgents
 	// SyncInstructions installs the shared QBS instructions for qbs sync and
 	// returns where.
 	SyncInstructions func() ([]string, error)

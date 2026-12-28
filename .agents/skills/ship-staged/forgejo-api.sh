@@ -42,4 +42,8 @@ trap 'rm -f "$headers"' EXIT
 printf 'Authorization: token %s\nContent-Type: application/json\n' "$(cat "$token_file")" > "$headers"
 
 [ "$method" = POST ] && set -- --data-binary @-
+# As qbs does, reach a localhost Forgejo at 127.0.0.1 only, and through no proxy.
+case $url in
+  http://*) set -- "$@" --noproxy localhost,127.0.0.1 --connect-to localhost::127.0.0.1: ;;
+esac
 curl -sS --fail -L -X "$method" -H @"$headers" "$@" "${url%/}$path"

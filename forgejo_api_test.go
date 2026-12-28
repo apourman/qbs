@@ -2,14 +2,37 @@ package qbs
 
 import (
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
+
+// forgejoAPIDirs returns a HOME that holds a token, a repository whose
+// forgejo.url is url, and git to run in that repository.
+func forgejoAPIDirs(t *testing.T, url string) (home, repo string, git func(...string)) {
+	t.Helper()
+	home, repo = t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(home, ".config/qbs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".config/qbs/forgejo-token"), []byte("secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	git = func(args ...string) {
+		if out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	git("init", "-q")
+	git("config", "forgejo.url", url)
+	return home, repo, git
+}
 
 // TestForgejoAPICreatesRepoBeforeOrigin runs ship-staged's forgejo-api.sh the
 // way new-project does: in a fresh repository with no origin, it sends an
@@ -28,21 +51,7 @@ func TestForgejoAPICreatesRepoBeforeOrigin(t *testing.T) {
 	}))
 	defer server.Close()
 
-	home := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(home, ".config/qbs"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(home, ".config/qbs/forgejo-token"), []byte("secret\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	repo := t.TempDir()
-	git := func(args ...string) {
-		if out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-	}
-	git("init", "-q")
-	git("config", "forgejo.url", server.URL)
+	home, repo, git := forgejoAPIDirs(t, server.URL)
 	call := func() (string, error) {
 		cmd := exec.Command("sh", script, "POST", "/api/v1/user/repos")
 		cmd.Dir = repo
@@ -67,5 +76,55 @@ func TestForgejoAPICreatesRepoBeforeOrigin(t *testing.T) {
 	}
 	if len(got) != 1 {
 		t.Errorf("token sent although origin is on another host: %q", got[1:])
+	}
+}
+
+// TestForgejoAPIReachesLocalhostAt127 gives forgejo-api.sh a localhost address
+// while a proxy is set and another server holds the same port on ::1. The call
+// must reach the server at 127.0.0.1, and only that one.
+func TestForgejoAPIReachesLocalhostAt127(t *testing.T) {
+	script, err := filepath.Abs(".agents/skills/ship-staged/forgejo-api.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var got []string
+	record := func(name string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			defer mu.Unlock()
+			got = append(got, name+" "+r.URL.Path+" "+r.Header.Get("Authorization"))
+		}
+	}
+	forgejo := httptest.NewServer(record("forgejo"))
+	defer forgejo.Close()
+	proxy := httptest.NewServer(record("proxy"))
+	defer proxy.Close()
+	_, port, err := net.SplitHostPort(forgejo.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Without ::1 on this computer, only the proxy is left to check.
+	if listener, err := net.Listen("tcp6", "[::1]:"+port); err == nil {
+		other := &http.Server{Handler: record("::1")}
+		go other.Serve(listener)
+		defer other.Close()
+	} else {
+		t.Logf("not listening on ::1: %v", err)
+	}
+
+	home, repo, _ := forgejoAPIDirs(t, "http://localhost:"+port)
+	cmd := exec.Command("sh", script, "GET", "/api/v1/version")
+	cmd.Dir = repo
+	cmd.Env = append(os.Environ(), "HOME="+home, "http_proxy="+proxy.URL, "no_proxy=", "NO_PROXY=")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("call: %v\n%s", err, out)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	want := "forgejo /api/v1/version token secret"
+	if len(got) != 1 || got[0] != want {
+		t.Errorf("requests = %q, want [%q]", got, want)
 	}
 }
