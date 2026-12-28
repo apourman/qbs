@@ -78,3 +78,52 @@ func TestSetupKeepsWhatWasThereWhenItRefuses(t *testing.T) {
 		t.Errorf("a name without email: %q, %v, %+v", refusal, err, names.author)
 	}
 }
+
+func TestShowSetupSaysWhatWouldMendForgejo(t *testing.T) {
+	for name, c := range map[string]struct {
+		away     error
+		nearby   string
+		newToken bool
+	}{
+		"connected":         {nil, "", false},
+		"not connected":     {projects.NotConnected("none"), "here", false},
+		"a token that died": {projects.NeedsToken("refused"), "here", true},
+		"no answer":         {errors.New("no answer"), "here", false},
+	} {
+		got := making.NewShowSetupUseCase(&disk{}, &settings{}, &git{}, &host{away: c.away}, &host{}).Execute()
+		if got.Nearby.Address != c.nearby || got.Forgejo.NewToken != c.newToken {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}
+
+type signIn struct {
+	kept   projects.Login
+	refuse error
+}
+
+func (s *signIn) Try(projects.Login) error { return s.refuse }
+func (s *signIn) Save(login projects.Login) error {
+	s.kept = login
+	return nil
+}
+func (s *signIn) Forget() error {
+	s.kept.Token = ""
+	return nil
+}
+
+func TestConnectForgejoKeepsOnlyWhatWorks(t *testing.T) {
+	was, now := projects.Login{Address: "https://old", Token: "old"}, projects.Login{Address: " https://new/ ", Token: " new\n"}
+	kept := &signIn{kept: was, refuse: errors.New("no such token")}
+	connect := making.NewConnectForgejoUseCase(kept)
+	if refusal, err := connect.Execute(now); refusal != "no such token" || err != nil || kept.kept != was {
+		t.Errorf("a token that does not work: %q, %v, %+v", refusal, err, kept.kept)
+	}
+	kept.refuse = nil
+	if refusal, err := connect.Execute(projects.Login{Address: "http://new", Token: "new"}); refusal == "" || err != nil || kept.kept != was {
+		t.Errorf("an address others can listen to: %q, %v, %+v", refusal, err, kept.kept)
+	}
+	if refusal, err := connect.Execute(now); refusal != "" || err != nil || kept.kept != (projects.Login{Address: "https://new", Token: "new"}) {
+		t.Errorf("one that works: %q, %v, %+v", refusal, err, kept.kept)
+	}
+}

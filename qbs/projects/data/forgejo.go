@@ -2,17 +2,19 @@ package data
 
 import (
 	"bytes"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	projects "github.com/apourman/qbs/qbs/projects/domain"
@@ -20,13 +22,21 @@ import (
 
 // Forgejo is the server at Git's forgejo.url. The token in TokenFile goes only
 // there, and only when that is this computer or uses https.
-type Forgejo struct{ TokenFile string }
+type Forgejo struct {
+	TokenFile string
+	// Usual is where a Forgejo on this computer answers unless it was told otherwise.
+	Usual string
+}
 
 // client follows no redirect: it could carry the token somewhere else.
 var client = &http.Client{
 	Timeout:       30 * time.Second,
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
+
+// together holds the address and the token that belong together: while Save changes them,
+// nobody may read one of each.
+var together sync.RWMutex
 
 // address returns the server's address, without a slash at the end.
 func (Forgejo) address() (string, error) {
@@ -36,16 +46,10 @@ func (Forgejo) address() (string, error) {
 		return "", projects.NotConnected(err.Error())
 	}
 	if address = strings.TrimRight(address, "/"); address == "" {
-		return "", projects.NotConnected("Forgejo is not set up on this computer.")
+		return "", projects.NotConnected("Forgejo is not connected.")
 	}
-	at, err := url.Parse(address)
-	if err != nil || at.User != nil || at.Hostname() == "" {
-		return "", errors.New("Git's forgejo.url is not a web address qbs can use.")
-	}
-	ip := net.ParseIP(at.Hostname())
-	here := at.Hostname() == "localhost" || ip != nil && ip.IsLoopback()
-	if at.Scheme != "https" && !(at.Scheme == "http" && here) {
-		return "", errors.New("Forgejo's address must start with https, unless it is on this computer.")
+	if refusal := projects.AddressRefusal(address); refusal != "" {
+		return "", errors.New(refusal)
 	}
 	return address, nil
 }
@@ -56,49 +60,131 @@ func (f Forgejo) Address() string {
 	return address
 }
 
-// access returns the server's address and the token.
-func (f Forgejo) access() (address, token string, err error) {
-	if address, err = f.address(); err != nil {
-		return "", "", err
-	}
-	info, err := os.Stat(f.TokenFile)
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", "", projects.NotConnected("There is no saved Forgejo token on this computer.")
-	}
+// Nearby asks without the token, since any program may be the one that answers.
+func (f Forgejo) Nearby() projects.Server {
+	quick := *client
+	quick.Timeout = 2 * time.Second
+	res, err := quick.Get(f.Usual + "/api/forgejo/v1/version")
 	if err != nil {
-		return "", "", errors.New("The saved Forgejo token cannot be read.")
+		return projects.Server{}
 	}
-	if info.Mode().Perm()&0o077 != 0 {
-		return "", "", fmt.Errorf("Other users of this computer can read the Forgejo token. Run: chmod 600 %s", f.TokenFile)
+	defer res.Body.Close()
+	var said struct{ Version string }
+	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<10)).Decode(&said); err != nil || said.Version == "" {
+		return projects.Server{}
 	}
-	data, err := os.ReadFile(f.TokenFile)
-	if token = strings.TrimSpace(string(data)); err != nil || token == "" {
-		return "", "", errors.New("The saved Forgejo token cannot be read.")
-	}
-	return address, token, nil
+	version, _, _ := strings.Cut(said.Version, "+") // what follows is about Gitea
+	return projects.Server{Address: f.Usual, Version: version}
 }
 
-// call sends body to the API and reads the answer into reply; either may be nil.
+// login returns the server's address and the token.
+func (f Forgejo) login() (projects.Login, error) {
+	together.RLock()
+	defer together.RUnlock()
+	info, err := os.Stat(f.TokenFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		return projects.Login{}, projects.NotConnected("Forgejo is not connected.")
+	}
+	address, problem := f.address()
+	if problem != nil {
+		return projects.Login{}, problem
+	}
+	// Windows keeps no such permissions; a user's folder is their own there.
+	if err == nil && runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
+		return projects.Login{}, projects.NeedsToken(fmt.Sprintf("Other users of this computer can read the Forgejo token. Make a new one, or run: chmod 600 %s", f.TokenFile))
+	}
+	data, err := os.ReadFile(f.TokenFile)
+	token := strings.TrimSpace(string(data))
+	if err != nil || token == "" {
+		return projects.Login{}, projects.NeedsToken("The saved Forgejo token cannot be read. Make a new one.")
+	}
+	return projects.Login{Address: address, Token: token}, nil
+}
+
+// Save changes nothing but the token when login is for the same server.
+func (f Forgejo) Save(login projects.Login) error {
+	together.Lock()
+	defer together.Unlock()
+	if address, err := f.address(); err != nil || address != login.Address {
+		// The old token goes first: if what follows fails, it must not end up beside
+		// the new address.
+		if err := f.forget(); err != nil {
+			return err
+		}
+		if _, err := git("", nil, "config", "--global", "--replace-all", "forgejo.url", login.Address); err != nil {
+			return err
+		}
+	}
+	return keep(f.TokenFile, login.Token)
+}
+
+// Forget keeps the address, which is no secret and is there again to connect to.
+func (f Forgejo) Forget() error {
+	together.Lock()
+	defer together.Unlock()
+	return f.forget()
+}
+
+func (f Forgejo) forget() error {
+	if err := os.Remove(f.TokenFile); !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// Try asks who the token's user is.
+func (Forgejo) Try(login projects.Login) error {
+	_, err := account(login)
+	var refused projects.NeedsToken
+	if errors.As(err, &refused) {
+		return errors.New("Forgejo does not accept this token. Copy it again, or make a new one with both rights.")
+	}
+	return err
+}
+
+func account(login projects.Login) (string, error) {
+	var user struct{ Login string }
+	err := ask(login, "GET", "/user", nil, &user)
+	if errors.Is(err, fs.ErrNotExist) || err == nil && user.Login == "" {
+		err = notForgejo(login.Address)
+	}
+	return user.Login, err
+}
+
+func notForgejo(address string) error {
+	return fmt.Errorf("What answers at %s is not Forgejo. Is the address right?", address)
+}
+
+// call asks the server that is connected.
 func (f Forgejo) call(method, path string, body, reply any) error {
-	address, token, err := f.access()
+	login, err := f.login()
 	if err != nil {
 		return err
 	}
+	return ask(login, method, path, body, reply)
+}
+
+// ask sends body to the API and reads the answer into reply; either may be nil.
+func ask(login projects.Login, method, path string, body, reply any) error {
 	var data []byte
+	var err error
 	if body != nil {
 		if data, err = json.Marshal(body); err != nil {
 			return err
 		}
 	}
-	req, err := http.NewRequest(method, address+"/api/v1"+path, bytes.NewReader(data))
+	req, err := http.NewRequest(method, login.Address+"/api/v1"+path, bytes.NewReader(data))
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Authorization", "token "+token)
+	req.Header.Set("Authorization", "token "+login.Token)
 	req.Header.Set("Content-Type", "application/json")
 	res, err := client.Do(req)
+	if untrusted := (*tls.CertificateVerificationError)(nil); errors.As(err, &untrusted) {
+		return fmt.Errorf("This computer does not trust the certificate of %s.", login.Address)
+	}
 	if err != nil {
-		return fmt.Errorf("Forgejo does not answer at %s. Is it running?", address)
+		return fmt.Errorf("Forgejo does not answer at %s. Is it running?", login.Address)
 	}
 	defer res.Body.Close()
 	answer, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
@@ -109,25 +195,31 @@ func (f Forgejo) call(method, path string, body, reply any) error {
 	case res.StatusCode == http.StatusNotFound:
 		return fmt.Errorf("Forgejo has no %s: %w", path, fs.ErrNotExist)
 	case res.StatusCode == http.StatusUnauthorized:
-		return errors.New("Forgejo no longer accepts the saved token. Make a new one there.")
+		return projects.NeedsToken("Forgejo no longer accepts the saved token. Make a new one.")
 	case res.StatusCode == http.StatusForbidden:
-		return errors.New("The saved Forgejo token may not do this. It needs to read and write both repositories and the user.")
+		return projects.NeedsToken("The saved Forgejo token may not do this. Make one that can read and write both repositories and the user.")
+	case res.StatusCode/100 == 3:
+		return notForgejo(login.Address)
 	case res.StatusCode/100 != 2:
 		var said struct{ Message string }
 		_ = json.Unmarshal(answer, &said)
 		// Forgejo can repeat what it was sent.
-		return fmt.Errorf("Forgejo answered %d: %s", res.StatusCode, strings.ReplaceAll(said.Message, token, "(token)"))
+		return fmt.Errorf("Forgejo answered %d: %s", res.StatusCode, strings.ReplaceAll(said.Message, login.Token, "(token)"))
 	case reply == nil:
 		return nil
+	case json.Unmarshal(answer, reply) != nil:
+		return notForgejo(login.Address)
 	}
-	return json.Unmarshal(answer, reply)
+	return nil
 }
 
 // Account returns the token's user.
 func (f Forgejo) Account() (string, error) {
-	var user struct{ Login string }
-	err := f.call("GET", "/user", nil, &user)
-	return user.Login, err
+	login, err := f.login()
+	if err != nil {
+		return "", err
+	}
+	return account(login)
 }
 
 type repository struct {
@@ -163,10 +255,11 @@ func (f Forgejo) Create(slug, about string) (projects.Repository, error) {
 // may be locked while qbs runs in the background. Git gets the token through its
 // environment, for that address alone, and keeps none of it.
 func (f Forgejo) Push(dir string, to projects.Repository) error {
-	address, token, err := f.access()
+	login, err := f.login()
 	if err != nil {
 		return err
 	}
+	address, token := login.Address, login.Token
 	owner, _, _ := strings.Cut(to.Name, "/")
 	sign := base64.StdEncoding.EncodeToString([]byte(owner + ":" + token))
 	env := []string{
@@ -174,6 +267,10 @@ func (f Forgejo) Push(dir string, to projects.Repository) error {
 		"GIT_CONFIG_KEY_0=http." + address + "/.extraHeader", "GIT_CONFIG_VALUE_0=Authorization: Basic " + sign,
 		"GIT_CONFIG_KEY_1=http.followRedirects", "GIT_CONFIG_VALUE_1=false",
 		"GIT_CONFIG_KEY_2=credential.helper", "GIT_CONFIG_VALUE_2=",
+	}
+	if !strings.HasPrefix(strings.ToLower(address), "https:") {
+		// A proxy could read the token. Go uses none for this computer, but Git does.
+		env = append(env, "GIT_CONFIG_COUNT=4", "GIT_CONFIG_KEY_3=http."+address+"/.proxy", "GIT_CONFIG_VALUE_3=")
 	}
 	send := func(args ...string) error {
 		_, err := git(dir, env, args...)

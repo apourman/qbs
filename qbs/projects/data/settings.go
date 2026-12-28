@@ -52,23 +52,29 @@ func (s Settings) usualNotes() string {
 	return projects.UsualNotes(own, vault, err == nil, noVault == nil && info.IsDir())
 }
 
-// Save writes the file whole and then gives it its name, so a crash leaves the old one.
+// Save writes the file.
 func (s Settings) Save(settings projects.Settings) error {
 	data, err := json.MarshalIndent(settingsFile(settings), "", "  ")
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(s.path()), 0o700); err != nil {
+	return keep(s.path(), string(data))
+}
+
+// keep writes text to a file only the user can read. It writes the file whole and then
+// gives it its name, so a crash leaves the old one.
+func keep(path, text string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	file, err := os.CreateTemp(filepath.Dir(s.path()), ".settings-")
+	file, err := os.CreateTemp(filepath.Dir(path), ".new-")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(file.Name()) // nothing is there once it is renamed
-	_, err = file.Write(append(data, '\n'))
+	_, err = file.WriteString(text + "\n")
 	if err = errors.Join(err, file.Close()); err != nil {
 		return err
 	}
-	return os.Rename(file.Name(), s.path())
+	return os.Rename(file.Name(), path)
 }

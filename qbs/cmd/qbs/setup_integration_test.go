@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"strings"
@@ -26,6 +27,7 @@ func (c *computer) write(content string, parts ...string) {
 // isNew takes away what someone who starts with qbs does not have yet.
 func (c *computer) isNew() {
 	c.t.Helper()
+	c.version = ""
 	for _, name := range []string{"vault", ".config", ".gitconfig", "bin/gh"} {
 		if err := os.RemoveAll(c.path(name)); err != nil {
 			c.t.Fatal(err)
@@ -51,17 +53,30 @@ func (c *computer) setup() string {
 	return strings.TrimSpace(said)
 }
 
+const nothingWrong = `{"refusal":""}` + "\n"
+
+// change changes the setup and returns the answer, which may never hold a token.
+func (c *computer) change(what, body string) string {
+	c.t.Helper()
+	said := request(c.page, "POST", "http://localhost/api/setup/"+what, body).Body.String()
+	if strings.Contains(said, forgejoToken) {
+		c.t.Errorf("the page was sent the token: %s", said)
+	}
+	return said
+}
+
 func TestSetupShowsWhatThisComputerHas(t *testing.T) {
 	c := newComputer(t)
 	if got, want := c.setup(), `{"folder":"~/repos","notes":"~/vault","notesNew":false,"code":"server","chosen":false,`+
-		`"forgejo":{"account":"me","problem":"","broken":false,"address":"`+c.url+`"},"github":{"account":"octo","problem":"","broken":false,"address":""},`+
+		`"forgejo":{"account":"me","problem":"","broken":false,"newToken":false,"address":"`+c.url+`"},"github":{"account":"octo","problem":"","broken":false,"newToken":false,"address":""},`+
+		`"nearby":{"address":"","version":""},`+
 		`"author":{"name":"me","email":"me@example.com"},"gitProblem":"","settingsProblem":""}`; got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 
 	c.fail["GET /api/v1/user"] = http.StatusUnauthorized
 	c.write("api user", "github", "fail")
-	if got := c.setup(); strings.Count(got, `"broken":true`) != 2 || !strings.Contains(got, "Make a new one there") {
+	if got := c.setup(); strings.Count(got, `"broken":true`) != 2 || strings.Count(got, `"newToken":true`) != 1 {
 		t.Errorf("connections that no longer work: %s", got)
 	}
 
@@ -87,23 +102,18 @@ func TestSetupChanges(t *testing.T) {
 	c := newComputer(t)
 	c.write("[user]\n\tname = one\n\tname = two\n", ".gitconfig")
 	c.write("x", "file")
-	change := func(what, body string) string {
-		t.Helper()
-		return strings.TrimSpace(request(c.page, "POST", "http://localhost/api/setup/"+what, body).Body.String())
-	}
-	const done = `{"refusal":""}`
 	for _, step := range [][3]string{
-		{"code", `{"code":"here"}`, done},
+		{"code", `{"code":"here"}`, nothingWrong},
 		{"code", `{"code":"moon"}`, "Choose GitHub"},
-		{"author", `{"name":" --unset ","email":"sam@example.com"}`, done},
+		{"author", `{"name":" --unset ","email":"sam@example.com"}`, nothingWrong},
 		{"author", `{"name":"Sam","email":"sam"}`, "Write an email"},
-		{"notes", `{"folder":" ~/new/notes/ "}`, done},
+		{"notes", `{"folder":" ~/new/notes/ "}`, nothingWrong},
 		{"notes", `{"folder":"notes"}`, "Write the whole path"},
 		{"notes", `{"folder":"~/repos"}`, "Your code folders"},
 		{"notes", `{"folder":"~/file"}`, "is a file"},
 		{"notes", `[]`, "not a change"},
 	} {
-		if got := change(step[0], step[1]); !strings.Contains(got, step[2]) {
+		if got := c.change(step[0], step[1]); !strings.Contains(got, step[2]) {
 			t.Errorf("%s %s = %s, want %s", step[0], step[1], got, step[2])
 		}
 	}
@@ -134,8 +144,109 @@ func TestSetupChanges(t *testing.T) {
 			t.Errorf("%s: %s", damaged, got)
 		}
 	}
-	if got := change("code", `{"code":"server"}`); !strings.Contains(got, "Correct or delete") || c.read(".config", "qbs", "settings.json") != `{"code":` {
+	if got := c.change("code", `{"code":"server"}`); !strings.Contains(got, "Correct or delete") || c.read(".config", "qbs", "settings.json") != `{"code":` {
 		t.Errorf("it wrote over a damaged file: %s", got)
+	}
+}
+
+func TestSetupConnectsForgejo(t *testing.T) {
+	c := newComputer(t)
+	c.isNew()
+	c.version = "17.0.2+gitea-1.22.0"
+	if got := c.setup(); !strings.Contains(got, `"nearby":{"address":"`+c.url+`","version":"17.0.2"}`) {
+		t.Errorf("it was not found: %s", got)
+	}
+
+	// Others that answer. The first sends whoever asks on to the real one.
+	other := func(answer http.HandlerFunc) string {
+		server := httptest.NewServer(answer)
+		t.Cleanup(server.Close)
+		return server.URL
+	}
+	elsewhere := other(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, c.url+r.URL.Path, http.StatusTemporaryRedirect)
+	})
+	website := other(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("<h1>Hi</h1>")) })
+	gone := httptest.NewServer(nil)
+	gone.Close()
+	connect := func(address, token string) string {
+		t.Helper()
+		return c.change("forgejo", `{"address":"`+address+`","token":"`+token+`"}`)
+	}
+	c.asked = nil
+	for _, wrong := range [][3]string{
+		{"", forgejoToken, "whole address"},
+		{"http://git.example.com", forgejoToken, "must start with https"},
+		{c.url, "", "the whole token"},
+		{gone.URL, forgejoToken, "does not answer"},
+		{elsewhere, forgejoToken, "is not Forgejo"},
+		{website, forgejoToken, "is not Forgejo"},
+	} {
+		if got := connect(wrong[0], wrong[1]); !strings.Contains(got, wrong[2]) {
+			t.Errorf("%s with %q: %s, want %q", wrong[0], wrong[1], got, wrong[2])
+		}
+	}
+	if len(c.asked) > 0 {
+		t.Errorf("the token went on to another server: %v", c.asked)
+	}
+	if got := connect(c.url, "another"); !strings.Contains(got, "does not accept this token") {
+		t.Errorf("a wrong token: %s", got)
+	}
+	c.fail["GET /api/v1/user"] = http.StatusInternalServerError
+	if got := connect(c.url, forgejoToken); !strings.Contains(got, "answered 500: no: token (token)") {
+		t.Errorf("a Forgejo that fails: %s", got)
+	}
+	delete(c.fail, "GET /api/v1/user")
+	for _, name := range []string{".config", ".gitconfig"} {
+		if _, err := os.Stat(c.path(name)); err == nil {
+			t.Errorf("%s was written before it worked", name)
+		}
+	}
+
+	if got := connect(" "+c.url+"/ ", forgejoToken+` \n`); got != nothingWrong {
+		t.Fatal(got)
+	}
+	if got := c.setup(); !strings.Contains(got, `"forgejo":{"account":"me"`) {
+		t.Errorf("not connected: %s", got)
+	}
+	token := c.path(".config", "qbs", "forgejo-token")
+	if info, err := os.Stat(token); err != nil || info.Mode().Perm() != 0o600 || c.read(".config", "qbs", "forgejo-token") != forgejoToken+"\n" {
+		t.Errorf("the token's file: %v, %v", info, err)
+	}
+	if got := gitSays(t, c.home, "config", "--global", "--get-all", "forgejo.url"); got != c.url {
+		t.Errorf("forgejo.url = %q", got)
+	}
+
+	// Git cannot write its settings now.
+	c.write("", ".gitconfig.lock")
+	if got := connect(c.url, forgejoToken); got != nothingWrong {
+		t.Errorf("a new token for the same Forgejo: %s", got)
+	}
+	second := other(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(`{"login":"you"}`)) })
+	if got := connect(second, "the-second"); !strings.Contains(got, "error") {
+		t.Errorf("an address that cannot be kept: %s", got)
+	}
+	if _, err := os.Stat(token); err == nil {
+		t.Errorf("a token is kept beside an address it is not for: %s", c.read(".config", "qbs", "forgejo-token"))
+	}
+	if err := os.Remove(c.path(".gitconfig.lock")); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := connect(c.url, forgejoToken); got != nothingWrong {
+		t.Fatal(got)
+	}
+	c.asked = nil
+	for range 2 {
+		if got := c.change("disconnect-forgejo", "{}"); got != nothingWrong {
+			t.Errorf("disconnect: %s", got)
+		}
+	}
+	if _, err := os.Stat(token); err == nil || len(c.asked) > 0 {
+		t.Errorf("the token is still there, or Forgejo was asked %v", c.asked)
+	}
+	if got := c.setup(); !strings.Contains(got, `"forgejo":{"account":"","problem":"Forgejo is not connected.","broken":false,"newToken":false,"address":"`+c.url+`"}`) {
+		t.Errorf("after disconnecting: %s", got)
 	}
 }
 
@@ -172,8 +283,9 @@ func TestSetupScreenForSomeoneNew(t *testing.T) {
 		check('nothing to connect', !$('#setup').textContent.includes('What to connect'));
 		check('what was typed stays', $('#edit [name=name]').value === 'Sam <b>');
 		$('#code-server').click();
-		await until('both hosts', () => $('#setup').textContent.includes('Forgejo is not set up') && $('#setup').textContent.includes('Optional. Without it'));
+		await until('both hosts', () => $('#setup').textContent.includes('Forgejo is not connected') && $('#setup').textContent.includes('Optional. Without it'));
 		check('nothing is broken', $('#attention').hidden);
+		check('it says how to get a Forgejo', $('.do').textContent.includes('No Forgejo yet?'));
 
 		const save = () => $('#edit .btn.primary').click();
 		save();
@@ -232,14 +344,92 @@ func TestSetupScreenForSomeoneNamedElsewhere(t *testing.T) {
 	}
 }
 
+func TestSetupScreenConnectsForgejo(t *testing.T) {
+	var c *computer
+	wrong := browser.Play(t, `
+		await until('Setup by itself', () => $('#code-server'));
+		$('#code-server').click();
+		const says = text => () => $('#setup').textContent.includes(text), kept = () => f.contentDocument.documentElement.outerHTML.includes('s3cret');
+		await until('the one here', says('Found one on this computer'));
+		check('nobody needs to get one', !$('.do').textContent.includes('No Forgejo yet?'));
+		$('#change-forgejo').click();
+		const address = $('#edit-address').value;
+		check('it is filled in', address.startsWith('http://127.0.0.1:') && $('#found').textContent.includes('Forgejo 17.0.2'));
+		const opened = []; f.contentWindow.open = (...to) => opened.push(to.join(' '));
+		type($('#edit-address'), 'git');
+		check('another address is not the one found', $('#found').hidden);
+		$('#token-page').click();
+		check('it asks where Forgejo is', !opened.length && $('#edit [role=alert]').textContent.includes('first') && f.contentDocument.activeElement === $('#edit-address'));
+		type($('#edit-address'), address);
+		check('the one found again', !$('#found').hidden);
+		$('#token-page').click();
+		check('it opens the page filled in', opened.length === 1 && opened[0].startsWith(address + '/user/settings/applications/tokens/new?name=qbs&') && opened[0].includes('scope=write:repository&scope=write:user'));
+		check('the token comes next', f.contentDocument.activeElement === $('#edit-token'));
+
+		const connect = () => $('#edit .btn.primary').click();
+		type($('#edit-token'), 's3cret');
+		connect();
+		await until('a refusal', () => $('#edit [role=alert]').textContent.includes('does not accept this token'));
+		check('the token can be corrected', $('#edit-token').value === 's3cret' && f.contentDocument.activeElement === $('#edit-token'));
+		f.contentWindow.dispatchEvent(new Event('focus'));
+		await wait(300);
+		check('coming back leaves it', $('#edit-token').value === 's3cret');
+		check('the token is nowhere in the page', !kept());
+		type($('#edit-token'), '`+forgejoToken+`');
+		connect();
+		await until('the connection', says('Connected as me, at ' + address));
+		check('the form is gone', !$('#edit') && !kept());
+		check('new projects can use it', $('.do').textContent.includes('Private, under me'));
+
+		const disconnect = $('#change-disconnect-forgejo');
+		check('the next button has the focus', f.contentDocument.activeElement === disconnect);
+		disconnect.click();
+		check('it asks first', $('#edit').textContent.includes('deletes the saved token') && f.contentDocument.activeElement === $('#cancel'));
+		$('#cancel').click();
+		check('it is still connected', !$('#edit') && says('Connected as me')());
+		$('#change-disconnect-forgejo').click();
+		$('#edit .btn.primary').click();
+		await until('no connection', () => $('#change-forgejo'));
+		check('nothing is broken', $('#attention').hidden && says('Found one on this computer')());`, func() http.Handler {
+		c = newComputer(t)
+		c.isNew()
+		c.version = "17.0.2"
+		c.write("[user]\n\tname = me\n\temail = me@example.com\n", ".gitconfig")
+		return c.page
+	})
+	if wrong != "" {
+		t.Error("wrong:", wrong)
+	}
+}
+
+// Whoever disconnects from a Forgejo elsewhere keeps its address. The row may not offer the
+// one on this computer then, since the form would send its token to the other.
+func TestSetupScreenWithAForgejoElsewhere(t *testing.T) {
+	wrong := browser.Play(t, `
+		await until('Setup by itself', () => $('#change-forgejo'));
+		check('the one here is not offered', !$('#setup').textContent.includes('Found one') && $('#setup').textContent.includes('Forgejo is not connected.') && !$('#change-forgejo').matches('.primary'));
+		$('#change-forgejo').click();
+		check('the form has the other address', $('#edit-address').value === 'https://git.example.com' && $('#found').hidden);`, func() http.Handler {
+		c := newComputer(t)
+		c.isNew()
+		c.version = "17.0.2"
+		c.write("[user]\n\tname = me\n\temail = me@example.com\n[forgejo]\n\turl = https://git.example.com\n", ".gitconfig")
+		return c.page
+	})
+	if wrong != "" {
+		t.Error("wrong:", wrong)
+	}
+}
+
 func TestSetupScreenWithABrokenConnection(t *testing.T) {
 	wrong := browser.Play(t, `
 		await until('the triangle', () => $('#attention') && !$('#attention').hidden);
 		check('someone with projects is not greeted', !$('#setup'));
 		$('[data-to=setup]').click();
 		await until('the row', () => $('#setup').textContent.includes('no longer accepts the saved token'));
+		check('it offers a new token', $('#change-forgejo').textContent === 'Make a new one' && $('#change-disconnect-forgejo'));
 		check('it is an ordinary page', $('h1').textContent === 'Setup' && $('#check'));
-		check('the copy waits for it', $('.do').textContent.includes('Waits for Forgejo'));
+		check('what helps is said once, and the copy waits for it', $('.do').textContent.split('Needs a new token').length === 2 && $('.do').textContent.split('Waits for Forgejo').length === 2);
 		check('notes are backed up', $('.do').textContent.includes('By your own script'));
 		$('#code-here').click();
 		check('what is not needed is no problem', $('#attention').hidden);
