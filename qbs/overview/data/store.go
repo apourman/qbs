@@ -59,7 +59,7 @@ func (s Store) Projects() ([]overview.Project, error) {
 			for _, prefix := range prefixes {
 				path := filepath.Join(dir, prefix+name)
 				// Stat follows a link, so a linked folder counts too.
-				if info, err := os.Stat(path); err == nil && info.IsDir() {
+				if info, err := os.Stat(path); err == nil && info.IsDir() && !around(path, dir) {
 					folders[name] = path
 					break
 				}
@@ -74,6 +74,20 @@ func (s Store) Projects() ([]overview.Project, error) {
 		}
 	}
 	return projects, nil
+}
+
+// around reports whether the folder at path holds dir, as only a link inside dir can.
+// One that came with a project would open everything around the project to its pages.
+func around(path, dir string) bool {
+	path, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return true
+	}
+	if dir, err = filepath.EvalSymlinks(dir); err != nil {
+		return true
+	}
+	inside, err := filepath.Rel(path, dir)
+	return err == nil && filepath.IsLocal(inside)
 }
 
 // Profile reads project's README and Git remotes.

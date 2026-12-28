@@ -60,11 +60,22 @@ func (f Forgejo) Address() string {
 	return address
 }
 
+// direct returns where to connect for address. The name localhost also stands for ::1,
+// where another user can listen while Forgejo has only 127.0.0.1, and be sent the token.
+func direct(address string) string {
+	at, err := url.Parse(address)
+	if err != nil || at.Scheme != "http" || at.Hostname() != "localhost" {
+		return address
+	}
+	at.Host = strings.Replace(at.Host, "localhost", "127.0.0.1", 1)
+	return at.String()
+}
+
 // Nearby asks without the token, since any program may be the one that answers.
 func (f Forgejo) Nearby() projects.Server {
 	quick := *client
 	quick.Timeout = 2 * time.Second
-	res, err := quick.Get(f.Usual + "/api/forgejo/v1/version")
+	res, err := quick.Get(direct(f.Usual) + "/api/forgejo/v1/version")
 	if err != nil {
 		return projects.Server{}
 	}
@@ -173,7 +184,7 @@ func ask(login projects.Login, method, path string, body, reply any) error {
 			return err
 		}
 	}
-	req, err := http.NewRequest(method, login.Address+"/api/v1"+path, bytes.NewReader(data))
+	req, err := http.NewRequest(method, direct(login.Address)+"/api/v1"+path, bytes.NewReader(data))
 	if err != nil {
 		return err
 	}
@@ -269,7 +280,7 @@ func (f Forgejo) Push(dir string, to projects.Repository) error {
 	if err != nil {
 		return err
 	}
-	address, token := login.Address, login.Token
+	address, token := direct(login.Address), login.Token
 	owner, _, _ := strings.Cut(to.Name, "/")
 	sign := base64.StdEncoding.EncodeToString([]byte(owner + ":" + token))
 	env := []string{

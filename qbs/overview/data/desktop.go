@@ -20,34 +20,18 @@ type Desktop struct {
 	Icon []byte
 }
 
-// windowed are the browsers that show a page as an app, with --app=<address>.
-// Firefox has no such thing.
-var (
-	windowedPrograms  = []string{"google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "brave-browser"}
-	windowedOnWindows = []string{"Program Files/Google/Chrome/Application/chrome.exe", "Program Files (x86)/Google/Chrome/Application/chrome.exe",
-		"Users/*/AppData/Local/Google/Chrome/Application/chrome.exe",
-		"Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "Program Files/Microsoft/Edge/Application/msedge.exe"}
-)
+// These browsers show a page as an app, with --app=<address>. Firefox has no such thing.
+const chrome, edge = "Google/Chrome/Application/chrome.exe", "Microsoft/Edge/Application/msedge.exe"
+
+var windowed = []string{"google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "brave-browser"}
 
 // browserStarts is ample time for a browser to start.
 const browserStarts = 5 * time.Second
 
 // Window starts the first of those browsers that is here.
 func (Desktop) Window(url string) bool {
-	var found []string
-	drive := ""
-	if runtime.GOOS == "windows" {
-		drive = `C:\`
-	} else if os.Getenv("WSL_DISTRO_NAME") != "" {
-		drive, _ = said("wslpath", "-u", `C:\`)
-	}
-	if drive != "" {
-		for _, pattern := range windowedOnWindows {
-			at, _ := filepath.Glob(filepath.Join(drive, pattern))
-			found = append(found, at...)
-		}
-	}
-	for _, name := range windowedPrograms {
+	found := windowedOnWindows()
+	for _, name := range windowed {
 		if at, err := exec.LookPath(name); err == nil {
 			found = append(found, at)
 		}
@@ -71,6 +55,55 @@ func (Desktop) Window(url string) bool {
 		}
 	}
 	return false
+}
+
+// windowedOnWindows returns where those browsers are in Windows, when this runs there or
+// in WSL.
+func windowedOnWindows() []string {
+	var found []string
+	drive := `C:\`
+	if runtime.GOOS != "windows" {
+		if os.Getenv("WSL_DISTRO_NAME") == "" {
+			return nil
+		}
+		var err error
+		if drive, err = said("wslpath", "-u", drive); err != nil {
+			return nil
+		}
+	}
+	look := func(folder, program string) {
+		at := filepath.Join(folder, program)
+		if _, err := os.Stat(at); err == nil {
+			found = append(found, at)
+		}
+	}
+	look(filepath.Join(drive, "Program Files"), chrome)
+	look(filepath.Join(drive, "Program Files (x86)"), chrome)
+	if len(found) == 0 {
+		// Chrome can be installed for one user. Only this user's counts: in their own
+		// folder, another could put any program there.
+		if local, err := localAppData(); err == nil {
+			look(local, chrome)
+		}
+	}
+	look(filepath.Join(drive, "Program Files (x86)"), edge)
+	look(filepath.Join(drive, "Program Files"), edge)
+	return found
+}
+
+// localAppData returns the folder where Windows keeps this user's own programs.
+func localAppData() (string, error) {
+	if runtime.GOOS == "windows" {
+		return os.UserCacheDir()
+	}
+	local, err := powershell("[Console]::OutputEncoding = [Text.Encoding]::UTF8; [Environment]::GetFolderPath('LocalApplicationData')")
+	if err != nil {
+		return "", err
+	}
+	if local, err = said("wslpath", "-u", local); err == nil && !filepath.IsAbs(local) {
+		err = errors.New("Windows did not say where it keeps this user's programs")
+	}
+	return local, err
 }
 
 // readable is what no reader of an icon's command takes for more than a name: a
@@ -141,11 +174,8 @@ func write(path string, data []byte) error {
 
 // addToWindows adds a shortcut that runs wslg.exe with arguments.
 func (d Desktop) addToWindows(arguments string) error {
-	local, err := powershell("[Console]::OutputEncoding = [Text.Encoding]::UTF8; [Environment]::GetFolderPath('LocalApplicationData')")
+	local, err := localAppData()
 	if err != nil {
-		return err
-	}
-	if local, err = said("wslpath", "-u", local); err != nil {
 		return err
 	}
 	// Written from here, not by PowerShell: under an app from the Microsoft Store,
