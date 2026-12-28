@@ -125,6 +125,16 @@ $link.Description = "Every project's work and notes"
 $link.Save()
 $path`
 
+// tell takes the message from the environment too. 4144 is a warning sign, above every
+// other window.
+const tell = `$null = (New-Object -ComObject WScript.Shell).Popup($env:QBS_MESSAGE, 0, "qbs", 4144)`
+
+// Tell shows message in a box of Windows.
+func (Desktop) Tell(message string) error {
+	_, err := powershell(tell, "QBS_MESSAGE="+message)
+	return err
+}
+
 // AddIcon adds the icon to the Windows Start menu from WSL, and to the menu of the
 // desktop on Linux.
 func (d Desktop) AddIcon(args ...string) (string, error) {
