@@ -6,11 +6,12 @@ import (
 	"io"
 	"io/fs"
 	"maps"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	shared "github.com/apourman/qbs/qbs/shared/data"
 )
 
 // worktree is one entry of git worktree list.
@@ -31,11 +32,7 @@ func git(dir string, args ...string) (string, error) {
 // gitWith runs git with stdin as its input.
 func gitWith(stdin io.Reader, dir string, args ...string) (string, error) {
 	cmd := exec.Command("git", append([]string{"-C", dir, "--no-optional-locks"}, args...)...)
-	// Inside a Git hook these would point every command at one repository.
-	cmd.Env = slices.DeleteFunc(os.Environ(), func(entry string) bool {
-		name, _, _ := strings.Cut(entry, "=")
-		return slices.Contains([]string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"}, name)
-	})
+	cmd.Env = shared.GitEnviron()
 	cmd.Stdin = stdin
 	out, err := cmd.Output()
 	var exit *exec.ExitError
