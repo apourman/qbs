@@ -65,8 +65,6 @@ exceptions. These files break the use case rule. The conventions check lists
 the same ones, and fails when a new file breaks the rule or a listed one no
 longer does:
 
-- `agents/usecases/implement_spec.go`: free functions nothing in the binary
-  calls. Backlog 085 deletes it.
 - `agents/usecases/sync.go`: `Installer` and a free function. Backlog 109.
 - `backlog/usecases/backlog.go`: three use cases in `Service`. Backlog 107.
 - `selfupdate/usecases/update.go`: a function type and no use case; the rules

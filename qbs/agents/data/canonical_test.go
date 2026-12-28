@@ -12,13 +12,12 @@ func TestCanonicalCatalogParsesAndPreservesAllRoles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := len(catalog.Agents); got != 14 {
-		t.Fatalf("agent count = %d, want 14", got)
+	if got := len(catalog.Agents); got != 12 {
+		t.Fatalf("agent count = %d, want 12", got)
 	}
 	wants := map[string]string{
 		"architecture-explorer": "Walk the codebase organically",
-		"implementer":           "Implement only the assigned ticket",
-		"merger":                "Do not rewrite unrelated history or push",
+		"researcher":            "primary sources only",
 		"review-spec":           "If no specification is available",
 		"task-agent":            "Complete only the tightly scoped task",
 	}
@@ -55,6 +54,8 @@ agents:
 		"write mismatch":    strings.Replace(valid, "tools: [read]", "tools: [read, write]", 1),
 		"empty tools":       strings.Replace(valid, "tools: [read]", "tools: []", 1),
 		"multiple document": valid + "---\nversion: 1\n",
+		"retired live name": valid + "retired: [reader]\n",
+		"retired path":      valid + "retired: [../notes]\n",
 		"duplicate name": valid + `  - name: reader
     description: Also reads
     model: balanced

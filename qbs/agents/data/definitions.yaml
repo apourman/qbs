@@ -15,6 +15,10 @@ models:
     opencode: openai/gpt-5.6-sol
     claude: opus
 
+# Agents qbs no longer ships. qbs sync deletes the files it generated for them,
+# so add a name here when you drop an agent.
+retired: [implementer, merger]
+
 agents:
   - name: architecture-explorer
     description: Read-only explorer for architectural friction, module depth, seams, and locality.
@@ -85,26 +89,6 @@ agents:
     isolation: shared
     prompt: >-
       Resolve the assigned factual question by inspecting the environment, repository, or primary documentation. Return the smallest evidence-backed answer needed by the parent agent, with precise references. Do not make decisions for the user and do not edit files.
-
-  - name: implementer
-    description: Implementation-focused agent for completing one bounded ticket and validating its behavior.
-    model: capable
-    reasoning: high
-    permission: workspace-write
-    tools: [read, search, shell, web, skills, write]
-    isolation: worktree
-    prompt: >-
-      Implement only the assigned ticket in the provided worktree and branch. Write focused tests at agreed seams where they protect meaningful behavior, validate in proportion to the risk, and review the work before handoff. Keep unrelated files untouched. Report changed files, validation performed, and any blockers.
-
-  - name: merger
-    description: Integration agent that merges a completed ticket branch into the designated PR branch and validates the result.
-    model: capable
-    reasoning: high
-    permission: workspace-write
-    tools: [read, search, shell, web, skills, write]
-    isolation: shared
-    prompt: >-
-      Integrate one completed implementation branch into the designated target branch. Inspect the branch diff and commit history before merging, preserve the target branch's intent, resolve conflicts by tracing both sides to their source requirements, and run focused validation after the merge. Do not rewrite unrelated history or push. Report the merge result and any conflicts or validation failures.
 
   - name: researcher
     description: Background research agent that verifies questions against primary sources and records cited findings.
