@@ -73,10 +73,9 @@ func (u InitWorkspaceUseCase) prepareProvisioning(repo workspace.Repository) err
 	if len(tracked) > 0 {
 		return fmt.Errorf("local AI files must be untracked, but Git already tracks: %s", strings.Join(tracked, ", "))
 	}
-	addExcludes := func(content string) (string, bool) {
+	if err := u.editExcludes(filepath.Join(repo.CommonDir, "info", "exclude"), func(content string) (string, bool) {
 		return workspace.AddExcludes(content, workspace.ExactExcludes(guides)...)
-	}
-	if err := u.editExcludes(filepath.Join(repo.CommonDir, "info", "exclude"), addExcludes); err != nil {
+	}); err != nil {
 		return fmt.Errorf("configure Git excludes: %w", err)
 	}
 	return nil
@@ -220,7 +219,7 @@ func (u InitWorkspaceUseCase) followWithin(root, path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if strings.Contains(rel, "\n") {
+	if !workspace.Excludable(rel) {
 		return "", fmt.Errorf("%s leads to a folder with a line break in its name, which Git's exclude file cannot hold", path)
 	}
 	return filepath.ToSlash(rel), nil

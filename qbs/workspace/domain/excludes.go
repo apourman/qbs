@@ -25,8 +25,12 @@ var excluded = []string{
 // pattern escapes what a Git exclude entry would not read as itself.
 var pattern = strings.NewReplacer(`\`, `\\`, `*`, `\*`, `?`, `\?`, `[`, `\[`)
 
+// Excludable reports whether an exclude file can hold an entry for path: each
+// of its lines is one entry.
+func Excludable(path string) bool { return !strings.Contains(path, "\n") }
+
 // ExactExcludes returns the entries that hide the files at paths, from the
-// repository's root, and no others. No path may hold a line break.
+// repository's root, and no others. Each path must be Excludable.
 func ExactExcludes(paths []string) []string {
 	var entries []string
 	for _, path := range paths {
@@ -43,7 +47,7 @@ func AddExcludes(content string, more ...string) (string, bool) {
 		seen[strings.TrimSpace(line)] = true
 	}
 	var missing []string
-	for _, entry := range append(slices.Clone(excluded), more...) {
+	for _, entry := range slices.Concat(excluded, more) {
 		if !seen[entry] {
 			missing = append(missing, entry)
 		}
