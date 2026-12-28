@@ -3,7 +3,8 @@
   dispatch.py apply <closing file> <NNN>...
       Write an item session's closing edits (format: ../BRIEF.md). NNN are the items
       that session worked. Writes all of them or, when one does not fit, none. The
-      closing file goes once everything in it is written.
+      closing file goes once everything in it is written. One that Git tracks may have
+      come with the project, so it is refused.
 
   dispatch.py tracked
       Name each dispatch list and shared brief that Git tracks in this project, one a line.
@@ -49,6 +50,14 @@ def git(*args, at="."):
     return done.stdout
 
 
+def tracks(file):
+    """Whether Git tracks this file or link, in any letter case, since a Windows drive takes each for the same."""
+    try:
+        return bool(git("ls-files", "--", f":(literal,icase){file.name}", at=file.parent))
+    except Refused:  # in no repository, as a scratch file
+        return False
+
+
 def primary():
     return Path(git("rev-parse", "--path-format=absolute", "--git-common-dir").rstrip("\n")).parent
 
@@ -91,12 +100,19 @@ def place(root, name):
         raise Refused(f"{name}: a list holds the user's rules, so only the top session writes it")
     if parts[0] == ".backlog" and parts[1].casefold() == "items" != parts[1]:
         raise Refused(f"{name}: the folder is .backlog/items")  # the same one, on a Windows drive
-    return unlinked(root, parts)
+    path = unlinked(root, parts)
+    for lists in root / ".backlog/dispatch", root / ".backlog/dispatch.md":  # under any other name too
+        if lists.exists() and any(p.exists() and p.samefile(lists) for p in (path, *path.parents)):
+            raise Refused(f"{name}: leads to the lists, which only the top session writes")
+    return path
 
 
 def unlinked(root, parts):
-    # The shared folder may itself be a link, as to a notes vault. Nothing below it may.
-    folder = (root / parts[0]).resolve()
+    # The shared folder may itself be a link the user made, as to a notes vault. Nothing below it may.
+    folder = root / parts[0]
+    if folder.is_symlink() and tracks(folder):
+        raise Refused(f"{'/'.join(parts)}: Git tracks the link {parts[0]}, so it may have come with the project")
+    folder = folder.resolve()
     path = folder.joinpath(*parts[1:])
     if path.parent.resolve() != path.parent or path.is_symlink():
         raise Refused(f"{'/'.join(parts)}: goes through a link")
@@ -226,6 +242,8 @@ def claim(items, taken):
 
 def apply(source, *own):
     root = primary()
+    if tracks(Path(source)):
+        raise Refused(f"{source}: Git tracks it, so it may have come with the project")
     edits = parse(Path(source).read_text(encoding="utf-8-sig"))
     labels = [name for kind, name, *_ in edits if kind == "log"]
     if len(set(labels)) != len(labels) or not all(re.fullmatch(r"[\w-]+", name) for name in labels):
@@ -265,8 +283,9 @@ def tracked(root):
     names = set(git("ls-files", "-z", at=root).casefold().split("\0"))
     found = []
     for path in [root / ".backlog/dispatch.md", *sorted(folder.glob("*.md")), *sorted(folder.glob("briefs/*.md"))]:
-        real = path.resolve()  # the project may link .backlog to a folder it tracks
-        if any(root in p.parents and str(p.relative_to(root)).casefold() in names for p in (path, real, *real.parents)):
+        real = path.resolve()  # the project may link .backlog to a folder it tracks, or track the link
+        if any(root in p.parents and str(p.relative_to(root)).casefold() in names
+               for p in (path, *path.parents, real, *real.parents)):
             found.append(path.relative_to(root))
     return found
 

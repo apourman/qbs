@@ -179,6 +179,45 @@ def test_apply_refuses(repo, items, outside):
     assert apply(repo, "hello\n" + good, "001")[0] == 1
 
 
+def test_apply_refuses_what_came_with_the_project(repo, items, outside):
+    lists = repo / ".backlog/dispatch"
+    lists.mkdir()
+    (lists / "run.md").write_text("- rule\n")
+    (outside / "run.md").write_text("theirs\n")
+    (repo / ".research").mkdir()
+
+    def refuses(edit, why):
+        before = files(repo)
+        code, out = apply(repo, edit + "\n", "001")
+        assert code == 1 and why in out, (edit, out)
+        assert files(repo) == before and (outside / "run.md").read_text() == "theirs\n", edit
+
+    # The user may link a shared folder anywhere but to the lists. The project may not link one.
+    specs = repo / ".specs"
+    specs.symlink_to(outside)
+    assert apply(repo, "=== append .specs/run.md\nmine", "001")[0] == 0
+    (outside / "run.md").write_text("theirs\n")
+    git(repo, "add", "-f", ".specs")
+    refuses("=== append .specs/run.md\nx", "Git tracks the link .specs")
+    git(repo, "rm", "-q", "--cached", ".specs")
+    for to, name in (".backlog/dispatch", "run.md"), (".backlog/dispatch", "new.md"), (".backlog", "dispatch/run.md"):
+        specs.unlink()
+        specs.symlink_to(to)
+        refuses(f"=== {'create' if name == 'new.md' else 'append'} .specs/{name}\nx", "only the top session")
+
+    # The lists under another name, where a link leads.
+    lists.rename(repo / ".research/x")
+    lists.symlink_to("../.research/x")
+    refuses("=== append .research/x/run.md\nx", "only the top session")
+
+    closing = repo / ".backlog/closing.md"
+    closing.write_text("=== append 001\nx\n")
+    git(repo, "update-index", "--add", "--cacheinfo", "100644," + git(repo, "hash-object", "-w", closing) + ",.backlog/Closing.md")
+    before = files(repo)
+    code, out = run(repo, "apply", closing, "001")
+    assert code == 1 and "Git tracks it" in out and files(repo) == before, out
+
+
 def test_brief_example(repo, items):
     """The example in BRIEF.md, which sessions copy, is one that apply takes."""
     brief = SCRIPT.parent.parent.joinpath("BRIEF.md").read_text()
@@ -236,6 +275,11 @@ def test_tracked(repo, items, outside):
     git(repo, "add", "notes/dispatch/theirs.md")
     assert tracked() == [".backlog/dispatch/theirs.md"]
     git(repo, "rm", "-q", "--cached", "notes/dispatch/theirs.md")
+
+    # Through a link that Git tracks, to files it does not.
+    git(repo, "add", "-f", ".backlog")
+    assert len(tracked()) == 5
+    git(repo, "rm", "-q", "--cached", ".backlog")
 
     # In a submodule. The user's own notes, kept in a repository outside the project, are theirs.
     git(repo / "notes", "init", "-q")
