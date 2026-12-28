@@ -32,18 +32,21 @@ Two files beside this one hold what its steps point to:
 [`BRIEF.md`](BRIEF.md), the brief every item session shares and the format of its
 closing edits, and [`PACE.md`](PACE.md), how many run at once, on which model, how
 a list grows, limits, keeping the computer awake and refused starts. Read both
-before writing or resuming a list. `dispatch.py` below is
-`python3 -B <this skill's directory>/scripts/dispatch.py`, run from the primary
-checkout.
+before writing or resuming a list. A third, [`RESTART.md`](RESTART.md), is for a
+run that must start again by itself after a limit, a crash or a restart, and for
+a session in a terminal or one the harness started on a schedule. `dispatch.py`
+below is `python3 -B <this skill's directory>/scripts/dispatch.py`, run from the
+primary checkout.
 
 ## 1. Check sessions can be started
 
 Load the harness's session tools and read their descriptions. This skill needs
 to start sessions the user can open, each in a worktree of its own, and to
-message them. Without that, say that this harness cannot start sessions, give
-the user the `/backlog-session <NNN>` commands to run by hand in order, and
-stop. A subagent is no substitute for a run, since the user cannot
-open, steer or answer it; it only fills in as `PACE.md` says when a start is
+message them. In a terminal, Claude Code's own command does that, as
+**In a terminal** in `RESTART.md` says. Without either, say that this harness
+cannot start sessions, give the user the `/backlog-session <NNN>` commands to run
+by hand in order, and stop. A subagent is no substitute for a run, since the user
+cannot open, steer or answer it; it only fills in as `PACE.md` says when a start is
 refused midway. Where the descriptions differ from **Messages only go down** on
 when a start is refused or what wakes this session, follow them.
 
@@ -339,7 +342,9 @@ working item's `status:` line changes, a working session's worktree gets a
 pass (two right after any of the others, as that session is about to stop; less
 where the harness cuts commands off sooner). A session stopped on a question
 changes none of these, so after each return read from the harness's session list
-which have stopped; with none, run the command again silently.
+which have stopped; with none, run the command again silently. At each look it
+also runs `touch` on this session's unfinished lists, the sign of life that keeps
+`RESTART.md`'s loop from starting a second top session.
 
 End the turn instead after **Stop**, or where the harness cannot wait like this.
 Say before it ends which items wait for a word from the user, since a turn that
@@ -367,9 +372,10 @@ Leave out a line with nothing to say.
 
 ## 4. Stop
 
-A stopped run does not restart by itself; the list files are the saved place.
-Tell the user what is left on each list, each open question, when the limit
-resets, and that `/backlog-dispatch resume` carries on, here or in a new
+The list files are the saved place, and only what `RESTART.md` sets up starts a
+stopped run again. When a limit stopped it, add `- resets: <YYYY-MM-DD HH:MM>`, in
+local time, under each list's `owner:`, so the loop waits until then. Tell the
+user what is left on each list, each open question, when the limit resets, and that `/backlog-dispatch resume` carries on, here or in a new
 session on any account.
 
 ## 5. Resume
@@ -388,9 +394,9 @@ this session. That stops the old top session: it sees the change before it
 starts anything more. Then, in each list:
 
 1. Bring it to the format in **Fix the lists**: add a missing `needs` or `model`
-   column, **Next** section or shared brief, and drop a `dispatcher:` line and
-   any `start` or `wait` entry, which an older version wrote. First keep any
-   answer a `start` brief carries as that item's `tell`. An `ask` that **The
+   column, **Next** section or shared brief, and drop a `resets:` line, and a
+   `dispatcher:` line and any `start` or `wait` entry, which an older version
+   wrote. First keep any answer a `start` brief carries as that item's `tell`. An `ask` that **The
    board** can take becomes a `board` entry.
 2. Bring the outcomes up to date from each item's `status:`. Clear a skipped
    one whose blockers are now `done`, and a failed one. A returned item stays

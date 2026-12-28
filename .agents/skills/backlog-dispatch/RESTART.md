@@ -8,15 +8,15 @@ when the user wants a run that restarts by itself.
 | What ended the run | What brings it back |
 | --- | --- |
 | A usage limit, in the desktop app or an open terminal | Claude Code itself, where **Auto-continue when limits reset** is on |
-| A usage limit elsewhere, a crash, a turn that ended early | **The loop**, or **The app's scheduler** |
+| Another usage limit, a crash, a turn that ended early | **The loop**, or **The app's scheduler** |
 | A restart of the computer | The same two, the loop only with **At boot** |
 
 ## The loop
 
 `scripts/restart.py` looks at the unfinished lists every 10 minutes. It starts the
 user's own agent command, with `/backlog-dispatch resume <list>...` added as its
-last argument, on the lists nobody works on. It works on Linux and in WSL, and
-needs an agent that can start sessions from a terminal (below), so today Claude Code.
+last argument, on the lists nobody works on. It works on Linux and in WSL, with an
+agent that can start sessions from a terminal, as Claude Code can.
 
 It runs until every list is finished, or until each one left had 3 starts in a row
 without a new outcome, and says which. `--help` has the numbers. Beside a run in
@@ -46,14 +46,17 @@ says. For another one, they set `permissions.defaultMode` in
 
 The command must run until the agent's turn ends, as `claude -p` does and
 `claude --bg` does not. Its output shows once it has ended. Ctrl+C stops the loop
-and the agent it started; item sessions go on.
+and the agent it started; item sessions go on. A user who wants the run itself to
+stop stops the loop first.
 
 **At boot.** Only when the user asks for a run that survives a restart, show them
-this line and, on their yes, add it with `crontab -e`:
+this line and, on their yes, add it to their crontab:
 
 ```
-@reboot cd <primary checkout> && python3 -B <script> -- <full path of claude> -p >> <a log file outside the project> 2>&1
+@reboot cd <primary checkout> && PATH="<folder of claude>:<folders of the project's other tools>:$PATH" python3 -B <script> -- claude -p >> <a log file outside the project> 2>&1
 ```
+
+Cron's own `PATH` is short, and without `claude` on it the loop cannot see who works.
 
 It ends at once when every list is finished; remove the line after the run. In WSL
 it runs when WSL next starts, which Windows does only once something opens it, and
@@ -76,13 +79,10 @@ user to pause it at the finish.
 Have them press **Run now** once first. An app may refuse session starts in a run
 the user did not begin; when it does, the loop is the way.
 
-## In a session the loop started
+## In a terminal
 
-There is no user in it: every question goes to **The board**, and what a board
-cannot supply goes in the **Report**.
-
-In a terminal, Claude Code's own command does what the desktop app's session
-tools do. Its `owner` id is `$CLAUDE_CODE_SESSION_ID`.
+Claude Code's own command does here what the session tools do in the desktop app.
+This session's id, for `owner:`, is `$CLAUDE_CODE_SESSION_ID`.
 
 - **Start** one from the primary checkout. Write the brief to a file first, so that
   no text from an item or a list is read by the shell:
@@ -95,4 +95,6 @@ tools do. Its `owner` id is `$CLAUDE_CODE_SESSION_ID`.
   harness's tool for messages between sessions.
 - **Archive** one with `claude stop <id>`.
 
-Keep the turn open as **Wait** says: `claude -p` ends with its turn.
+A session that the loop or a scheduler started has no user in it. Keep its turn open
+as **Wait** says, since `claude -p` ends with its turn, and put what you would tell
+the user in the list, where they and the next session read it.
