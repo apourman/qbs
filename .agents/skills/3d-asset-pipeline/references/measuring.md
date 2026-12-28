@@ -1,19 +1,17 @@
 # Measuring the picture
 
-Sizes judged by eye can be far out. Read them through the picture's camera
-instead. Every way below ends in the same **list of sizes**, in
-the notes file beside the concept: the part, its size, and how you got it:
+Read sizes through the picture's camera. Every way below ends in the same
+**list of sizes**, in the notes file beside the concept: the part, its size, and how you got it:
 `measured`, `given` by the user, or `estimated`.
 
 ## Pick the way
 
-| The picture | How to measure | |
-| --- | --- | --- |
-| Painted over a rough shape of our own | Use the rough shape's camera | tried |
-| Perspective, camera unknown | Solve the camera | tried |
-| Isometric | One known length per direction | **untried** |
-| Side-on, or a flat front, side or top view | One known length per direction | **untried** |
-| None of these works | Ask for known sizes | |
+| The picture | How to measure |
+| --- | --- |
+| Painted over a rough shape of our own, seen in perspective | Use the rough shape's camera |
+| Perspective, camera unknown | Solve the camera |
+| Isometric, side-on, or a flat front, side or top view | One known length per direction (**untried**) |
+| None of these works | Ask for known sizes |
 
 When you use an untried way, say so in the report, with what stalled.
 
@@ -22,7 +20,8 @@ When you use an untried way, say so in the report, with what stalled.
 1. Check that the painting kept the framing: compare about ten corners with where
    the rough shape's camera puts them. When any has moved by more than about 1% of
    the picture's width, solve the camera instead, with the rough sizes as guesses.
-2. Give that camera to `Picture.known` in
+2. Give that camera, which must stand upright with no lens shift, and its
+   top-to-bottom angle to `Picture.known` in
    [`scripts/picture.py`](../scripts/picture.py) and go on with **Lay each side
    flat**.
 

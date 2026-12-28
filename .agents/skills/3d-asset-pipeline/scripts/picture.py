@@ -1,14 +1,15 @@
 """Reads sizes off a perspective picture: finds the camera it was drawn from, then where its pixels lie on the thing.
 
     from picture import Picture
-    hut = Picture((2000, 1125), {"deep": 4, "high": 3},                # sizes nobody knows yet, each a guess
-        [((816, 577), (-2.5, 0, 0)),                                   # a pixel, and the point of the hut it shows
-         ((905, 301), lambda s: (2.5, s["deep"], s["high"])), ...])    # the same, where a size decides the point
+    hut = Picture((1600, 900), {"deep": 5, "high": 2},                  # sizes nobody knows yet, each a guess
+        [((640, 455), (-2, 0, 0)),                                     # a pixel, and the point of the hut it shows
+         ((742, 231), lambda s: (2, s["deep"], s["high"])), ...])      # the same, where a size decides the point
     hut.off, hut.misses                          # pixels it is off by: overall, and at each point
     hut.sizes, hut.unsure                        # the sizes, and about how far out each may be; a large one is not settled
-    hut.at((1043, 871), z=0)                     # the point that pixel shows on the floor
+    hut.at((810, 640), z=0)                      # the point that pixel shows on the floor
     hut.pixel((1, 2, 0.5))                       # where a point shows in the picture
-    Picture.known((2000, 1125), eye, target, 40) # a camera you know already: where it stands, what it looks at, degrees from top to bottom
+    hut.flat(image, lambda u, v: (u, 0, v), (-2, 2), (0, 3), 100, 0.5)  # a side as if seen straight on, ruled
+    Picture.known((1600, 900), eye, target, 32) # a camera you know already: where it stands, what it looks at, degrees from top to bottom
 
 Axes: x to the right, y to the back, z up, in any unit. Pixels count from the top left. The camera has to stand upright
 and look through the middle of the picture, so give it the whole picture, not a cut-out.
@@ -93,11 +94,11 @@ class Picture:
         The image is an array of rows, from the top. `where` turns the distances across and up into points shaped (..., 3):
         lambda u, v: (u, -0.3, v) is an upright front. Across runs from left to right and up from bottom to top, each (from, to).
         A pixel that something else covers shows that instead, and what stands proud of the surface is drawn shifted."""
-        u = np.linspace(*across, round(abs(across[1] - across[0]) * fine))
-        v = np.linspace(*up[::-1], round(abs(up[1] - up[0]) * fine))
+        u = np.linspace(*across, round(abs(across[1] - across[0]) * fine) + 1)
+        v = np.linspace(*up[::-1], round(abs(up[1] - up[0]) * fine) + 1)
         points = np.stack(np.broadcast_arrays(*where(*np.meshgrid(u, v))), -1)
         x, y = np.moveaxis(self.pixel(points).round().astype(int), -1, 0)
-        out = image[y.clip(0, image.shape[0] - 1), x.clip(0, image.shape[1] - 1)].copy()
+        out = image[y.clip(0, image.shape[0] - 1), x.clip(0, image.shape[1] - 1), :3]  # no alpha, or the dark lines vanish
         for lines, along in ((out.swapaxes(0, 1), u), (out, v)):  # white beside black shows on any colour
             for k in range(math.ceil(along.min() / step - 1e-6), math.floor(along.max() / step + 1e-6) + 1):
                 i, thick = int(abs(along - k * step).argmin()), 1 if k % 5 else 3
@@ -145,14 +146,14 @@ def _solve(misses, v, rounds):
 
 
 def _check():
-    size, near = (2000, 1125), lambda a, b, by: np.allclose(a, b, atol=by)
-    corners = [(x, y, z) for x in (-6, 6) for y in (-8, 1, 9) for z in (0, 4)]
-    for eye in ((-7, -33, 34), (20, 30, 5)):  # in front and above; behind and low
-        real = Picture.known(size, eye, (0, 0, 2), 38)
-        found = Picture(size, {"deep": 6, "high": 6}, [(real.pixel(c), lambda s, c=c: (c[0], c[1] / 9 * s["deep"], c[2] / 4 * s["high"])) for c in corners])
-        assert found.off < 0.01 and near(list(found.sizes.values()), (9, 4), 0.01), (eye, found.off, found.sizes)
-        assert near(found.camera[:3], eye, 0.05) and abs(found.tall - 38) < 0.05, (eye, found.camera, found.tall)
-        assert near(found.at(found.pixel((3, -5, 0.4)), z=0.4), (3, -5, 0.4), 1e-6)
+    size, near = (1600, 900), lambda a, b, by: np.allclose(a, b, atol=by)
+    corners = [(x, y, z) for x in (-5, 5) for y in (-6, 0.5, 7) for z in (0, 3)]
+    for eye in ((-9, -24, 19), (15, 22, 4)):  # in front and above; behind and low
+        real = Picture.known(size, eye, (0, 0, 1.5), 32)
+        found = Picture(size, {"deep": 4, "high": 5}, [(real.pixel(c), lambda s, c=c: (c[0], c[1] / 7 * s["deep"], c[2] / 3 * s["high"])) for c in corners])
+        assert found.off < 0.01 and near(list(found.sizes.values()), (7, 3), 0.01), (eye, found.off, found.sizes)
+        assert near(found.camera[:3], eye, 0.05) and abs(found.tall - 32) < 0.05, (eye, found.camera, found.tall)
+        assert near(found.at(found.pixel((2, -4, 0.3)), z=0.3), (2, -4, 0.3), 1e-6)
         assert max(found.unsure.values()) < 0.1, found.unsure
 
     # One pixel read wrongly stands out, and without one known length nothing says how large the thing is.
@@ -169,11 +170,11 @@ def _check():
 
     # A mark on the front, painted through the camera, comes out where it is when the front is laid flat.
     front = Picture.known((400, 400), (2, -6, 3), (0, 0, 1), 40)
-    image = np.full((400, 400, 3), 90, np.uint8)
+    image = np.full((400, 400, 4), 90, np.uint8)
     x, y = front.pixel((0.5, -1, 1.25)).round().astype(int)
-    image[y - 1 : y + 2, x - 1 : x + 2] = (0, 0, 200)
+    image[y - 1 : y + 2, x - 1 : x + 2, :3] = (0, 0, 200)
     out = front.flat(image, lambda u, v: (u, -1, v), (-1, 1), (0, 2), 100, 0.4)
-    assert out.shape == (200, 200, 3)
+    assert out.shape == (201, 201, 3)
     down, along = np.argwhere((out == (0, 0, 200)).all(-1)).mean(0)
     assert near((-1 + along / 100, 2 - down / 100), (0.5, 1.25), 0.02), (along, down)
     assert (out[0, 100] == 255).all() and (out[:, 20] == 255).any(), "no ruler"
