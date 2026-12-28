@@ -7,6 +7,7 @@ import (
 	"io"
 	"strings"
 
+	shared "github.com/apourman/qbs/qbs/shared/presentation"
 	skills "github.com/apourman/qbs/qbs/skills/domain"
 	app "github.com/apourman/qbs/qbs/skills/usecases"
 )
@@ -100,14 +101,14 @@ func (c Commands) listSkills(stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(stdout, "Catalog: %s\n", list.Catalog); err != nil {
+	if _, err := fmt.Fprintf(stdout, "Catalog: %s\n", shared.Printable(list.Catalog)); err != nil {
 		return err
 	}
 	if _, err := fmt.Fprintln(stdout, "Global targets:"); err != nil {
 		return err
 	}
 	for _, target := range list.Targets {
-		if _, err := fmt.Fprintf(stdout, "  %s\n", target); err != nil {
+		if _, err := fmt.Fprintf(stdout, "  %s\n", shared.Printable(target)); err != nil {
 			return err
 		}
 	}
@@ -115,7 +116,7 @@ func (c Commands) listSkills(stdout io.Writer) error {
 		return err
 	}
 	for _, name := range list.Names {
-		if _, err := fmt.Fprintf(stdout, "  %s\n", name); err != nil {
+		if _, err := fmt.Fprintf(stdout, "  %s\n", shared.Printable(name)); err != nil {
 			return err
 		}
 	}
@@ -133,7 +134,7 @@ func (c Commands) syncSkills(input io.Reader, stdout io.Writer) error {
 
 func replacementPrompt(input io.Reader, output io.Writer) skills.ConfirmReplacement {
 	return func(name, target string) (bool, error) {
-		if _, err := fmt.Fprintf(output, "Skill %q already exists in %s. Replace it? [y/N] ", name, target); err != nil {
+		if _, err := fmt.Fprintf(output, "Skill %q already exists in %s. Replace it? [y/N] ", name, shared.Printable(target)); err != nil {
 			return false, err
 		}
 		// One byte at a time: the next prompt reads the lines after this one.
@@ -158,13 +159,18 @@ func (c Commands) removeSkill(name string, stdout io.Writer) error {
 	if err := c.RemoveSkill.Execute(name); err != nil {
 		return err
 	}
-	_, err := fmt.Fprintf(stdout, "Removed skill %s from the catalog and managed targets\n", name)
+	_, err := fmt.Fprintf(stdout, "Removed skill %s from the catalog and managed targets\n", shared.Printable(name))
 	return err
 }
 
+// joinNames lists names on one line.
 func joinNames(names []string) string {
 	if len(names) == 0 {
 		return "none"
 	}
-	return strings.Join(names, ", ")
+	shown := make([]string, len(names))
+	for i, name := range names {
+		shown[i] = shared.Printable(name)
+	}
+	return strings.Join(shown, ", ")
 }

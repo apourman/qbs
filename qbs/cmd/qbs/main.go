@@ -20,6 +20,7 @@ import (
 	leftovers "github.com/apourman/qbs/qbs/leftovers/usecases"
 	releasefiles "github.com/apourman/qbs/qbs/selfupdate/data"
 	selfupdate "github.com/apourman/qbs/qbs/selfupdate/usecases"
+	web "github.com/apourman/qbs/qbs/shared/presentation"
 	skillfiles "github.com/apourman/qbs/qbs/skills/data"
 	skillscli "github.com/apourman/qbs/qbs/skills/presentation"
 	skills "github.com/apourman/qbs/qbs/skills/usecases"
@@ -54,8 +55,11 @@ func init() {
 }
 
 func main() {
-	if err := commands().Run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr); err != nil {
-		fmt.Fprintln(os.Stderr, "qbs:", err)
+	// Names from other people's files are in what qbs prints, so none of it
+	// may steer the terminal.
+	stdout, stderr := web.Terminal(os.Stdout), web.Terminal(os.Stderr)
+	if err := commands().Run(os.Args[1:], os.Stdin, stdout, stderr); err != nil {
+		fmt.Fprintln(stderr, "qbs:", err)
 		os.Exit(1)
 	}
 }

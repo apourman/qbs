@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	shared "github.com/apourman/qbs/qbs/shared/presentation"
 )
 
 // Sync runs qbs sync: it copies the catalog's skills, the built-in ones
@@ -25,6 +27,6 @@ func (c Commands) Sync(input io.Reader, stdout io.Writer) error {
 	if _, err := fmt.Fprintf(stdout, "Synchronized %d skill copy/copies (%d skipped) and %d agent(s) globally\n", synced.Copied, synced.Skipped, agentCount); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "Synchronized shared instructions: %s\n", strings.Join(instructions, ", "))
+	_, err = fmt.Fprintf(stdout, "Synchronized shared instructions: %s\n", shared.Printable(strings.Join(instructions, ", ")))
 	return err
 }

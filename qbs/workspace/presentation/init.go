@@ -4,6 +4,8 @@ package presentation
 import (
 	"fmt"
 	"io"
+
+	shared "github.com/apourman/qbs/qbs/shared/presentation"
 )
 
 // InitWorkspace is the use case behind qbs init.
@@ -16,11 +18,11 @@ type InitWorkspace interface {
 func Init(initWorkspace InitWorkspace, dir string, stdout, stderr io.Writer) error {
 	root, warnings, err := initWorkspace.Execute(dir)
 	for _, warning := range warnings {
-		_, _ = fmt.Fprintf(stderr, "warning: %s\n", warning)
+		_, _ = fmt.Fprintf(stderr, "warning: %s\n", shared.Printable(warning))
 	}
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "Initialized Git worktree: %s\n", root)
+	_, err = fmt.Fprintf(stdout, "Initialized Git worktree: %s\n", shared.Printable(root))
 	return err
 }
