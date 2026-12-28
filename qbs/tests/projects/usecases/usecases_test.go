@@ -20,6 +20,7 @@ type host struct {
 	problem         string
 	away            error // why it has no account
 	address         string
+	refuses         error // the code
 }
 
 func (h *host) Account() (string, error) {
@@ -42,7 +43,7 @@ func (h *host) Create(slug, _ string) (projects.Repository, error) {
 }
 func (h *host) Push(string, projects.Repository) error {
 	h.updated++
-	return nil
+	return h.refuses
 }
 func (h *host) Copy(projects.Repository, string) (projects.Copy, error) {
 	return projects.Copy{Key: "key", Problem: h.problem}, nil
@@ -72,30 +73,42 @@ func (c checkout) DeclineCopy(_ string, no bool) error {
 
 var box = making.HostCodeInput{Project: projects.NewProject{Name: "Box"}, Dir: "/box"}
 
-func TestHostCodeUsesOnlyItsOwnRepository(t *testing.T) {
-	theirs := projects.Repository{Name: "me/box", Private: true, Address: "at/box"}
+func TestBothHostsUseOnlyTheProjectsOwnRepository(t *testing.T) {
+	private := projects.Repository{Name: "me/box", Private: true, Address: "at/box"}
 	public := projects.Repository{Name: "me/box", Empty: true, Address: "at/box"}
 	for name, c := range map[string]struct {
-		has    *projects.Repository
-		origin string
+		host   host
+		pushes int
 		ok     bool
 	}{
-		"none yet":             {nil, "", true},
-		"one with other code":  {&theirs, "", false},
-		"one from another run": {&theirs, "at/box", true},
-		"one everyone can see": {&public, "at/box", false},
-		"connected to another": {&theirs, "at/elsewhere", false},
+		"none yet":             {host{}, 1, true},
+		"one with other code":  {host{has: &private, heads: map[string]string{"main": "other"}}, 0, false},
+		"one from another run": {host{has: &private, heads: map[string]string{"main": "abc"}}, 1, true},
+		"one everyone can see": {host{has: &public}, 0, false},
+		"the code is refused":  {host{refuses: errors.New("no")}, 1, false},
 	} {
-		forge, code := &host{has: c.has}, checkout{}
-		if c.origin != "" {
-			code["origin"] = c.origin
-		}
-		_, err := making.NewHostCodeUseCase(code, forge).Execute(box)
-		if (err == nil) != c.ok || (forge.updated > 0) != c.ok {
-			t.Errorf("%s: %v, %d pushes, want ok=%v", name, err, forge.updated, c.ok)
-		}
-		if c.ok && (code["origin"] != "at/box" || code["declined"] != "yes") {
-			t.Errorf("%s: %v", name, code)
+		for on, execute := range map[string]func(checkout, *host) error{
+			"Forgejo": func(code checkout, at *host) error {
+				_, err := making.NewHostCodeUseCase(code, at).Execute(box)
+				return err
+			},
+			"GitHub": func(code checkout, at *host) error {
+				_, err := making.NewHostCodeOnGitHubUseCase(code, at).Execute(making.HostCodeOnGitHubInput(box))
+				return err
+			},
+		} {
+			code, at := checkout{}, c.host
+			err := execute(code, &at)
+			if (err == nil) != c.ok || at.updated != c.pushes {
+				t.Errorf("%s, %s: %v, %d pushes, want ok=%v and %d", on, name, err, at.updated, c.ok, c.pushes)
+			}
+			// The page and a later try take origin for where the code is.
+			if named := code["origin"] == "at/box"; named != c.ok {
+				t.Errorf("%s, %s: the project says its code is there: %v", on, name, named)
+			}
+			if on == "Forgejo" && c.ok && code["declined"] != "yes" {
+				t.Errorf("%s: ship-staged would offer a copy: %v", name, code)
+			}
 		}
 	}
 }
@@ -146,14 +159,25 @@ func (d *disk) MakeHome(projects.Card) (string, error) {
 func (disk) MakeCode(string, string, string) (string, error) { return "", errors.New("not asked") }
 
 func TestMakeHomeMakesNothingForARefusedProject(t *testing.T) {
-	p := projects.NewProject{Name: "Box", About: "A box."}
+	here := projects.NewProject{Name: "Box", About: "A box.", Code: projects.OnlyHere}
+	onGitHub, onServer := here, here
+	onGitHub.Code, onServer.Code = projects.OnGitHub, projects.OnServer
+	copied := onServer
+	copied.Copy = true
+	nothing, started := projects.Found{}, projects.Found{Folder: "box", Commits: []string{projects.FirstCommit}}
+	free, full := host{}, host{has: &projects.Repository{Name: "me/box", Private: true}}
 	for _, c := range []struct {
-		p     projects.NewProject
-		found projects.Found
-		made  int
-	}{{p, projects.Found{}, 1}, {p, projects.Found{Folder: "box"}, 0}, {projects.NewProject{}, projects.Found{}, 0}} {
+		p               projects.NewProject
+		found           projects.Found
+		forgejo, github host
+		made            int
+	}{
+		{here, nothing, full, full, 1}, {here, projects.Found{Folder: "box"}, free, free, 0}, {projects.NewProject{}, nothing, free, free, 0},
+		{onGitHub, nothing, full, free, 1}, {onGitHub, nothing, free, full, 0}, {onGitHub, started, free, full, 1},
+		{onServer, nothing, free, full, 1}, {onServer, nothing, full, free, 0}, {copied, nothing, free, full, 0},
+	} {
 		d := &disk{found: c.found}
-		home, err := making.NewMakeHomeUseCase(d).Execute(c.p)
+		home, err := making.NewMakeHomeUseCase(d, &c.forgejo, &c.github).Execute(c.p)
 		if err != nil || d.made != c.made || (home.Refusal == "") != (c.made == 1) {
 			t.Errorf("%+v: made %d, %+v, %v", c, d.made, home, err)
 		}

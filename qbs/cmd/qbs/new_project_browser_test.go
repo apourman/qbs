@@ -12,8 +12,9 @@ import (
 // fillIn opens the form and fills it in, as each of these tests begins.
 const fillIn = `
 	(await until('the New project button', () => $('#new'))).click();
-	await until('the switches', () => !$('[name=forgejo]').disabled);
-	const create = $('#create'), steps = () => $$('#plan li').length;
+	await until('the question', () => !$('#code').disabled);
+	const create = $('#create'), steps = () => $$('#plan li').length, note = () => $('#code-note').textContent;
+	const pick = code => { $('#code').value = code; $('#code').dispatchEvent(new f.contentWindow.Event('input', { bubbles: true })); };
 	type($('[name=name]'), 'Recipe box');
 	type($('[name=about]'), 'Keeps our recipes.');
 `
@@ -37,12 +38,19 @@ func TestNewProjectScreenFromFormToFirstItem(t *testing.T) {
 		type($('[name=name]'), 'Recipe box');
 		check('the refusal goes with the name', !$('#refusal').textContent);
 
-		check('five steps with everything on', steps() === 5);
-		$('[name=forgejo]').click();
-		check('three without Forgejo', steps() === 3);
-		check('no GitHub copy without Forgejo', $('[name=github]').disabled && !$('[name=github]').checked);
-		$('[name=forgejo]').click();
-		check('the GitHub copy comes back', steps() === 5 && $('[name=github]').checked);
+		check('it starts with the answer on Setup', $('#code').selectedOptions[0].textContent === 'On my own server, with a GitHub copy' && steps() === 5);
+		pick('alone');
+		check('one step less without the copy', steps() === 4 && note().includes('only copy'));
+		pick('github');
+		check('GitHub needs no server', steps() === 4 && $('#plan').textContent.includes('Creates its GitHub repository') && !$('#plan').textContent.includes('Forgejo'));
+		pick('here');
+		check('three on this computer', steps() === 3 && note().includes('If this computer breaks'));
+		pick('server');
+		check('the copy comes back', steps() === 5);
+		f.contentWindow.eval('setup = null; showPlan()');
+		check('it waits while Setup is unknown', $('#create').disabled && $('#code').disabled);
+		f.contentWindow.dispatchEvent(new Event('focus'));
+		await until('Setup again', () => !$('#create').disabled && $('#code').value === 'server');
 
 		type($$('[name=first]').at(-1), 'Add a recipe: paste a link');
 		type($$('[name=first]').at(-1), 'List <b>"all"</b> recipes');
@@ -59,7 +67,7 @@ func TestNewProjectScreenFromFormToFirstItem(t *testing.T) {
 		$('#new').click();
 		check('looking elsewhere keeps the form', $('[name=name]').value === 'Recipe box' && $$('[name=first]').length === 3);
 
-		await until('the switches again', () => !$('#create').disabled);
+		await until('the question again', () => !$('#create').disabled);
 		$('#create').click();
 		check('the form waits', $('#create').disabled && $('[name=name]').disabled);
 		await until('the project', () => $('.made'));
@@ -110,8 +118,18 @@ func TestNewProjectScreenAfterAFailure(t *testing.T) {
 		check('it says which step and why', failed.textContent.includes('GitHub copy') && failed.textContent.includes('Forgejo answered 500'));
 		check('what is done stays ticked off', $$('#plan .done').length === 3);
 		check('it offers another try', $('#create').textContent === 'Try again' && !$('#create').disabled);
-		check('the name is settled', $('[name=name]').disabled);
-		$('[name=github]').click();
+		type($('[name=name]'), 'Another');
+		check('another name starts a different project', !$('[name=name]').disabled && !$('#plan .done, #plan .failed') && $('#create').textContent === 'Create project' && !$('#code :disabled'));
+		check('it says what is left of the first', $('#after').textContent.includes('What was made for recipe-box stays'));
+		type($('[name=name]'), 'Recipe box');
+		check('the first name carries on', $$('#plan .done').length === 3 && $('#plan .failed') && $('#create').textContent === 'Try again');
+		await fetch('/api/setup/code', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"code":"here"}' });
+		f.contentWindow.dispatchEvent(new Event('focus'));
+		await until('the new answer on Setup', () => f.contentWindow.eval('setup.code') === 'here');
+		check('it does not change the project that was begun', $('#code').value === 'server');
+		check('the code stays on the server', $$('#code :disabled').map(o => o.value).join() === 'github,here');
+		pick('alone');
+		check('the copy is no problem any more', !$('#plan .failed') && $$('#plan .done').length === 3);
 		$('#create').click();
 		await until('the project', () => $('.made'));
 		check('it claims no copy', !$('.made').textContent.includes('GitHub'));
@@ -123,5 +141,80 @@ func TestNewProjectScreenAfterAFailure(t *testing.T) {
 	})
 	if wrong != "" {
 		t.Error("wrong:", wrong)
+	}
+}
+
+func TestNewProjectScreenWithANameGitHubHas(t *testing.T) {
+	var c *computer
+	wrong := browser.Play(t, fillIn+`
+		pick('github');
+		create.click();
+		await until('a refusal', () => $('#refusal').textContent.includes('GitHub already has a repository called octo/recipe-box'));
+		check('nothing was made, and the name can be changed', !$('#plan .done') && f.contentDocument.activeElement === $('[name=name]'));
+		type($('[name=name]'), 'Recipe box two');
+		create.click();
+		await until('the project', () => $('.made'));
+		check('it is on GitHub', $('.made a').href === 'https://github.com/octo/recipe-box-two');`, func() http.Handler {
+		c = newComputer(t)
+		c.gitHubHas("recipe-box")
+		return c.page
+	})
+	if wrong != "" {
+		t.Error("wrong:", wrong)
+	}
+	if made, _ := os.ReadDir(c.path("repos")); len(made) != 1 {
+		t.Errorf("made %v", made)
+	}
+}
+
+func TestNewProjectScreenWithOnlyGitHub(t *testing.T) {
+	var c *computer
+	wrong := browser.Play(t, `
+		await until('Setup by itself', () => $('#change-github'));
+		check('Setup says what it needs', $('.do').textContent.includes('Put their code on GitHubNeeds GitHub'));`+fillIn+`
+		check('it starts with GitHub and says what is missing', $('#code').value === 'github' && $('#code-note .bad').textContent === 'GitHub is not connected.' && create.disabled);
+		pick('server');
+		check('so does a server', $('#code-note .bad').textContent === 'Forgejo is not connected.' && create.disabled);
+		pick('here');
+		check('this computer needs nothing', !$('#code-note .bad') && !create.disabled);
+		pick('github');
+		$('#code-note [data-to=setup]').click();
+		(await until('Setup', () => $('#change-github'))).click();
+		await until('the code', () => $('.code'));
+		await fetch('/answer?at=answer');
+		await until('the connection', () => $('.do').textContent.includes('Put their code on GitHubPrivate, under octo'));
+
+		$('#new').click();
+		await until('the account', () => $('#code').selectedOptions[0].textContent === 'On GitHub, under octo');
+		check('what was typed is still there', $('[name=name]').value === 'Recipe box' && !$('#code-note .bad'));
+		await fetch('/answer?at=fail&text=repo+create');
+		$('#create').click();
+		const failed = await until('a failed step', () => $('#plan .failed'));
+		check('it says which step and why', failed.textContent.includes('GitHub repository') && failed.textContent.includes('octo/recipe-box was not made on GitHub'));
+		check('it offers another try', $('#create').textContent === 'Try again');
+		await fetch('/answer?at=fail&text=nothing');
+		$('#create').click();
+		await until('the project', () => $('.made'));
+		const link = $('.made a');
+		check('it leads to the repository', $$('.made a').length === 1 && link.textContent === 'Open repository' && link.href === 'https://github.com/octo/recipe-box');
+		$('#nav button').click();
+		await until('Home', () => $('.projects'));
+		check('Home says where it is', $('.p').textContent.includes('On GitHub') && !$('#lists').textContent.includes('only on this computer'));`, func() http.Handler {
+		c = newComputer(t)
+		for _, name := range []string{".config", "vault"} {
+			if err := os.RemoveAll(c.path(name)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		c.version = ""
+		runGit(t, c.home, "config", "--global", "--remove-section", "forgejo")
+		c.write("", "github", "signed-out")
+		return c.answers()
+	})
+	if wrong != "" {
+		t.Error("wrong:", wrong)
+	}
+	if len(c.asked) > 0 && strings.Contains(strings.Join(c.asked, " "), "/api/v1/") {
+		t.Errorf("Forgejo was asked %v", c.asked)
 	}
 }

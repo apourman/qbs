@@ -68,13 +68,16 @@ type Repository struct {
 // Refusal says why the project may not use r, which was there before, or "".
 // Mine says that what is in it came from an earlier run for the project.
 func (r Repository) Refusal(host string, mine bool) string {
+	problem := ""
 	switch {
 	case !r.Private:
-		return fmt.Sprintf("%s already has a repository called %s, and everyone can see it. Nothing was changed there.", host, r.Name)
+		problem = ", and everyone can see it"
 	case !r.Empty && !mine:
-		return fmt.Sprintf("%s already has a repository called %s with something in it. Nothing was changed there.", host, r.Name)
+		problem = " with something in it"
+	default:
+		return ""
 	}
-	return ""
+	return fmt.Sprintf("%s already has a repository called %s%s. Nothing was changed there. Choose another name, or change where this code should live.", host, r.Name, problem)
 }
 
 // Copy is a repository on GitHub that Forgejo keeps up to date.
@@ -115,6 +118,11 @@ type Host interface {
 	Repository(slug string) (Repository, error)
 	// Create makes a private, empty one.
 	Create(slug, about string) (Repository, error)
+	// Head returns the latest commit of branch, or "" when it has none.
+	Head(repository Repository, branch string) (string, error)
+	// Push sends the main branch in dir to repository, as main and as next, for dir to
+	// know as origin. It overwrites nothing there.
+	Push(dir string, repository Repository) error
 }
 
 // Server is a Forgejo that answers at Address.
@@ -138,9 +146,6 @@ type Forgejo interface {
 	Address() string
 	// Nearby returns a Forgejo found on this computer, or nothing.
 	Nearby() Server
-	// Push sends the main branch in dir to repository, as main and as next.
-	// Origin must be its address.
-	Push(dir string, repository Repository) error
 	// Copy returns the copy of repository kept at address, making it when there
 	// is none.
 	Copy(repository Repository, address string) (Copy, error)
@@ -160,11 +165,9 @@ type GitHubSignIn interface {
 	SignIn(ctx context.Context, show func(code string)) error
 }
 
-// GitHub is where the copies are.
+// GitHub holds a project's code, or a copy of it.
 type GitHub interface {
 	Host
 	// Allow lets the holder of key write to repository, and to nothing else.
 	Allow(repository Repository, key string) error
-	// Head returns the latest commit of branch, or "" when it has none.
-	Head(repository Repository, branch string) (string, error)
 }

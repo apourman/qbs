@@ -61,6 +61,24 @@ func git(dir string, env []string, args ...string) (string, error) {
 	return run(dir, append([]string{"GIT_TERMINAL_PROMPT=0"}, env...), "git", args...)
 }
 
+// publish sends main in dir to address, first as main, which a new repository then shows,
+// and then as next. It works as if origin were a remote at known, and settings are what
+// else Git needs to know for it.
+func publish(dir string, env []string, known, address string, settings ...string) error {
+	var args []string
+	for _, setting := range append(settings,
+		"remote.origin.url="+known, "remote.origin.pushurl="+address, "remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*",
+	) {
+		args = append(args, "-c", setting)
+	}
+	args = append(args, "push", "-q")
+	if _, err := git(dir, env, append(args, "-u", "origin", "main")...); err != nil {
+		return err
+	}
+	_, err := git(dir, env, append(args, "origin", "main:next")...)
+	return err
+}
+
 // Git is the program on this computer.
 type Git struct{}
 

@@ -142,7 +142,7 @@ func TestSetupChanges(t *testing.T) {
 		t.Errorf("trying the folder left %v", left)
 	}
 
-	c.create(`{"name":"box","about":"A box."}`)
+	c.create(`{"name":"box","about":"A box.","code":"here"}`)
 	if to, _ := os.Readlink(c.path("repos", "box", ".specs")); to != c.path("new", "notes", "box", "specs") {
 		t.Errorf("a new project's notes are in %q", to)
 	}
@@ -387,7 +387,7 @@ func TestSetupConnectsGitHub(t *testing.T) {
 	if got := c.setup(); !strings.Contains(got, none) {
 		t.Errorf("after disconnecting: %s", got)
 	}
-	if steps, _ := c.create(`{"name":"box","about":"A box.","forgejo":true,"github":true}`); steps[len(steps)-1] != "github failed" {
+	if steps, _ := c.create(`{"name":"box","about":"A box.","code":"server","copy":true}`); steps[len(steps)-1] != "github failed" {
 		t.Errorf("a new project used GitHub all the same: %v", steps)
 	}
 	if out, err := exec.Command("gh", "api", "user").Output(); err != nil || string(out) != "octo\n" {
@@ -437,7 +437,7 @@ func TestNewProjectWritesOnlyInItsNotes(t *testing.T) {
 	if err := os.Symlink(c.path("precious"), c.path("vault", "box", "project.md")); err != nil {
 		t.Fatal(err)
 	}
-	if steps, _ := c.create(`{"name":"box","about":"A box."}`); len(steps) != 1 || steps[0] != "home failed" {
+	if steps, _ := c.create(`{"name":"box","about":"A box.","code":"here"}`); len(steps) != 1 || steps[0] != "home failed" {
 		t.Errorf("got %v", steps)
 	}
 	if got := c.read("precious"); got != "mine" {
@@ -657,6 +657,48 @@ func TestSetupScreenConnectsGitHub(t *testing.T) {
 	}
 }
 
+func TestSetupScreenKeepsTheLastAnswer(t *testing.T) {
+	wrong := browser.Play(t, `
+		await until('Setup by itself', () => $('#code-github'));
+		// The second answer is still on its way when the first one has been kept.
+		const real = f.contentWindow.fetch;
+		let send, seen = 0, kept = 0;
+		const held = new Promise(r => { send = r; });
+		f.contentWindow.fetch = async (to, how) => {
+			if (how?.body === '{"code":"server"}') await held;
+			if (how?.body === '{"code":"github"}') for (let i = 0; i < 5; i++) await fetch('/tick');
+			const res = await real.call(f.contentWindow, to, how);
+			if (to === '/api/setup') seen++;
+			if (to === '/api/setup/code') kept++;
+			return res;
+		};
+		$('#code-here').click();
+		$('#code-server').click();
+		await until('the first to be kept', () => kept);
+		f.contentWindow.dispatchEvent(new Event('focus'));
+		await until('a look at what is kept now', () => seen);
+		for (let i = 0; i < 5; i++) await fetch('/tick');
+		check('the first answer does not come back', $('#code-server').checked);
+		const before = seen;
+		send();
+		await until('the second to be kept, and looked at', () => kept > 1 && seen > before);
+		check('the second one stays', $('#code-server').checked);
+
+		// An answer that is slow to leave does not arrive after the next one.
+		$('#code-github').click();
+		$('#code-here').click();
+		await until('both to be kept', () => kept === 4);
+		for (let i = 0; i < 10; i++) await fetch('/tick');
+		check('the last one is what was kept', $('#code-here').checked);`, func() http.Handler {
+		c := newComputer(t)
+		c.isNew()
+		return c.page
+	})
+	if wrong != "" {
+		t.Error("wrong:", wrong)
+	}
+}
+
 func TestSetupScreenWithABrokenGitHub(t *testing.T) {
 	wrong := browser.Play(t, `
 		await until('the list', () => $('#attention'));
@@ -739,9 +781,11 @@ func TestSetupScreenWithABrokenConnection(t *testing.T) {
 		$('#code-here').click();
 		check('what is not needed is no problem', $('#attention').hidden);
 		$('#new').click();
-		await until('the switches', () => !$('#create').disabled);
-		check('New project follows the answer', !$('[name=forgejo]').checked && !$('[name=github]').checked);
-		check('it says why Forgejo cannot be used', $('[data-hint=forgejo]').textContent.includes('no longer accepts'));`, func() http.Handler {
+		await until('the question', () => !$('#create').disabled);
+		check('New project follows the answer', $('#code').value === 'here');
+		$('#code').value = 'server';
+		$('#code').dispatchEvent(new f.contentWindow.Event('input', { bubbles: true }));
+		check('it says why Forgejo cannot be used', $('#code-note .bad').textContent.includes('no longer accepts') && $('#create').disabled);`, func() http.Handler {
 		c := newComputer(t)
 		c.savesNotes()
 		c.fail["GET /api/v1/user"] = http.StatusUnauthorized
