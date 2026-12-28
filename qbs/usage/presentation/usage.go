@@ -2,15 +2,16 @@
 package presentation
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
+	shared "github.com/apourman/qbs/qbs/shared/presentation"
 	domain "github.com/apourman/qbs/qbs/usage/domain"
 	usage "github.com/apourman/qbs/qbs/usage/usecases"
 )
@@ -57,7 +58,7 @@ func (c Commands) Usage(args []string, stdout, stderr io.Writer) error {
 	table := [][]string{{"PROJECT", "AGENT", "MODEL", "INPUT", "OUTPUT", "CACHE READ", "CACHE WRITE"}}
 	var total domain.Tokens
 	for _, row := range rows {
-		table = append(table, append([]string{printable(row.Project), string(row.Agent), printable(row.Model)}, counts(row.Tokens)...))
+		table = append(table, append([]string{named(row.Project), string(row.Agent), named(row.Model)}, counts(row.Tokens)...))
 		total = total.Plus(row.Tokens)
 	}
 	table = append(table, append([]string{"Total", "", ""}, counts(total)...))
@@ -100,15 +101,5 @@ func thousands(n int64) string {
 	return digits
 }
 
-// printable keeps what a log says from steering the terminal.
-func printable(name string) string {
-	if name == "" {
-		return "unknown"
-	}
-	return strings.Map(func(r rune) rune {
-		if !unicode.IsPrint(r) {
-			return '?'
-		}
-		return r
-	}, name)
-}
+// named is what a log calls a project or model, or "unknown".
+func named(name string) string { return cmp.Or(shared.Printable(name), "unknown") }

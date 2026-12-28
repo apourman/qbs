@@ -158,6 +158,28 @@ def test_starts_nothing_when_it_cannot_tell(p):
     p.waits("cannot tell who is working", do=FINISH)
 
 
+def test_leaves_a_list_git_tracks(p):
+    p.list()
+    p.list("theirs")
+    p.list("half")
+    (p.dispatch / "briefs").mkdir()
+    (p.dispatch / "briefs/half.md").touch()
+    subprocess.run(["git", "-C", p.root, "add", ".backlog/dispatch/theirs.md", ".backlog/dispatch/briefs/half.md"],
+                   env=p.env, check=True)
+    code, out = p.run(do='echo "- finished: 2026-01-01" >> .backlog/dispatch/crash.md')
+    assert code == 1 and "theirs: Git tracks it" in out and "half: Git tracks it" in out, out
+    assert p.started() == ["3|--mode mine /backlog-dispatch resume crash"], p.started()
+    code, out = p.run("theirs", do=FINISH)  # named, too
+    assert code == 1 and "theirs: Git tracks it" in out and len(p.started()) == 1, out
+
+
+def test_a_list_with_ids_alone(p):
+    path = p.list()
+    path.write_text(path.read_text().replace("Backlog 015: Two (s-15)", "s-15"))
+    p.working(id="s-15")
+    p.waits("crash: someone is on it")
+
+
 def test_stops_after_starts_without_a_new_outcome(p):
     p.list()
     code, out = p.run(do="echo tried; touch .backlog/dispatch/crash.md")

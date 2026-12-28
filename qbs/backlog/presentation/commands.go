@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	backlog "github.com/apourman/qbs/qbs/backlog/domain"
+	web "github.com/apourman/qbs/qbs/shared/presentation"
 )
 
 // FindBacklog is the workspace feature's use case this command calls, wired by
@@ -77,6 +78,6 @@ func (c Commands) newItem(dir, title string, stdout io.Writer) error {
 	if created.Refusal != "" {
 		return errors.New(string(created.Refusal))
 	}
-	_, err = fmt.Fprintln(stdout, filepath.Join(items, created.Item["id"]+".md"))
+	_, err = fmt.Fprintln(stdout, web.Printable(filepath.Join(items, created.Item["id"]+".md")))
 	return err
 }

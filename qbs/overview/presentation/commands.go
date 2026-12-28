@@ -146,7 +146,7 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 	if option == "--icon" {
 		where, err := c.AddIcon.Execute(folder)
 		if err == nil {
-			_, err = fmt.Fprintf(stdout, "Added qbs to %s. It opens the projects in %s.\n", where, folder)
+			_, err = fmt.Fprintf(stdout, "Added qbs to %s. It opens the projects in %s.\n", where, web.Printable(folder))
 		}
 		return err
 	}
@@ -162,7 +162,7 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 		if reused {
 			return nil // the window says enough
 		}
-		_, err := fmt.Fprintf(stdout, "All projects in %s: %s\nThis address works once, within %v. Press Ctrl+C to stop.\n", folder, address, overview.TicketLasts)
+		_, err := fmt.Fprintf(stdout, "All projects in %s: %s\nThis address works once, within %v. Press Ctrl+C to stop.\n", web.Printable(folder), address, overview.TicketLasts)
 		return err
 	})
 }
@@ -176,7 +176,7 @@ func (c Commands) Board(root string, stdout io.Writer) error {
 		if reused {
 			ends = "It stops when the qbs that is already running stops."
 		}
-		_, err := fmt.Fprintf(stdout, "Board of %s: %s\nThis address works once, within %d minutes. %s\n", name, address, int(overview.TicketLasts/time.Minute), ends)
+		_, err := fmt.Fprintf(stdout, "Board of %s: %s\nThis address works once, within %d minutes. %s\n", web.Printable(name), address, int(overview.TicketLasts/time.Minute), ends)
 		return err
 	})
 }

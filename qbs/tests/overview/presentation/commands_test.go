@@ -134,3 +134,60 @@ func TestOnlyTheIconSaysWhyTheWindowStaysEmpty(t *testing.T) {
 		}
 	}
 }
+
+type icon struct{}
+
+func (icon) Execute(string) (string, error) { return "the menu", nil }
+
+// once keeps what is written first and then fails, so that qbs app says where
+// it serves and serves nothing.
+type once struct{ said strings.Builder }
+
+func (o *once) Write(p []byte) (int, error) {
+	o.said.Write(p)
+	return 0, io.ErrClosedPipe
+}
+
+type noRecord struct{}
+
+func (noRecord) Execute(app.RecordAppInput) error { return nil }
+
+func TestAppKeepsAFolderNameToItsLine(t *testing.T) {
+	folder := filepath.Join(t.TempDir(), "a\x1b[2J\nb")
+	if err := os.Mkdir(folder, 0o700); err != nil {
+		t.Skip("this system has no such folder names:", err)
+	}
+	commands := presentation.Commands{
+		FindBacklog:    noProject{},
+		AddIcon:        icon{},
+		HoldFolder:     noHold{},
+		FindCurrentApp: running{},
+		RecordApp:      noRecord{},
+		ReadKey:        anyKey{},
+		Address:        "127.0.0.1:0",
+		// No Windows, so nothing refuses its browser.
+		CheckWindowsBrowser: app.NewCheckWindowsBrowserUseCase(mode("")),
+	}
+	cwd := func() (string, error) { return folder, nil }
+	var added, board bytes.Buffer
+	if err := commands.Run([]string{"--icon"}, cwd, &added); err != nil {
+		t.Fatal(err)
+	}
+	if err := commands.Board(folder, &board); err != nil {
+		t.Fatal(err)
+	}
+	var all once
+	if err := commands.Run(nil, cwd, &all); err != io.ErrClosedPipe {
+		t.Fatal(err)
+	}
+	for start, said := range map[string]string{"Added qbs to the menu. It opens the projects in ": added.String(), "Board of a?[2J?b: http://": board.String(), "All projects in ": all.said.String()} {
+		line, _, _ := strings.Cut(said, "\n")
+		if !strings.HasPrefix(line, start) || !strings.Contains(line, "a?[2J?b") || strings.Contains(said, "\x1b") {
+			t.Errorf("app says %q, want a line starting %q that holds the folder's name", said, start)
+		}
+	}
+	// The address still prints as it is.
+	if !strings.Contains(board.String(), "/p/a%1B%5B2J%0Ab/?ticket=") {
+		t.Errorf("the board's address is not in %q", board.String())
+	}
+}
