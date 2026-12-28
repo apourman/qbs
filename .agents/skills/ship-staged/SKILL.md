@@ -261,7 +261,9 @@ the branch keeps the commits.
    any file it lacks that the user would miss, such as a `.backlog/` note
    written to the wrong place, and name each in the report. When such a file
    differs from the primary checkout's copy, such as an edited `.env`,
-   overwrite neither: keep the worktree and say why.
+   overwrite neither: keep the worktree and say why. Leave a
+   `.backlog/closing.md` where it is, for the `backlog-dispatch` session that
+   applies it.
 2. Who made a worktree decides who removes it. Go through the feature branch's
    and, when it is another one, the one this session started in:
    - **This session added or entered it**, having started somewhere else: go
@@ -274,7 +276,8 @@ the branch keeps the commits.
      which is the ignored directories a build or package manager fills, such
      as `target/`, `node_modules/` or `dist/`; `-X` spares tracked files:
      `git -C <worktree> clean -fdX -- <directory>...`. Then tell the user to
-     archive the session.
+     archive the session, unless a `backlog-dispatch` session started it: that one
+     archives it, and removes the worktree and branch where the host keeps them.
    - **It is the primary checkout**: it stays. After a Ship or Hotfix, never a
      hand-back, when it has the feature branch checked out and meets the first
      two conditions, switch it to the branch the pull request merged into

@@ -69,7 +69,7 @@ func TestSyncInstallsSharedInstructionsGlobally(t *testing.T) {
 	t.Setenv("QBS_SKILL_TARGETS", filepath.Join(root, "skills"))
 	codexHome := filepath.Join(root, "codex-home")
 	t.Setenv("CODEX_HOME", codexHome)
-	instructions, err := templates.Read("instructions.md")
+	instructions, err := templates.Canonical{}.Read("instructions.md")
 	if err != nil {
 		t.Fatal(err)
 	}

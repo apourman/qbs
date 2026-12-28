@@ -18,7 +18,7 @@ func (c Commands) Sync(input io.Reader, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	instructions, err := c.SyncInstructions.SyncInstructions()
+	instructions, err := c.SyncInstructions.Execute()
 	if err != nil {
 		return err
 	}

@@ -17,7 +17,7 @@ func TestDetectFindsRootAndCommonDirectory(t *testing.T) {
 	if err := os.Mkdir(subdir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	repo, err := git.Detect(subdir)
+	repo, err := git.CLI{}.Detect(subdir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func TestDetectFindsRootAndCommonDirectory(t *testing.T) {
 }
 
 func TestDetectExplainsOutsideRepository(t *testing.T) {
-	_, err := git.Detect(t.TempDir())
+	_, err := git.CLI{}.Detect(t.TempDir())
 	if err == nil || err.Error() != "not inside a Git repository; run this command from a Git working tree" {
 		t.Fatalf("error = %v", err)
 	}
@@ -41,7 +41,7 @@ func TestDetectExplainsOutsideRepository(t *testing.T) {
 
 func TestDetectExplainsMissingGit(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
-	_, err := git.Detect(t.TempDir())
+	_, err := git.CLI{}.Detect(t.TempDir())
 	if err == nil || !strings.Contains(err.Error(), "Git is required") || !strings.Contains(err.Error(), "install Git") {
 		t.Fatalf("error = %v", err)
 	}

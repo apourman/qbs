@@ -2,6 +2,7 @@ package presentation_test
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -16,7 +17,7 @@ import (
 
 type noProject struct{}
 
-func (noProject) Backlog(string) (string, string, error) { return "", "", os.ErrNotExist }
+func (noProject) Execute(string) (string, string, error) { return "", "", os.ErrNotExist }
 
 type noHold struct{}
 
@@ -40,7 +41,7 @@ func TestStartSaysWhenTheWindowsBrowserIsRefused(t *testing.T) {
 		t.Skip("wslinfo is stood in for by a shell script")
 	}
 	commands := presentation.Commands{
-		Workspace:           noProject{},
+		FindBacklog:         noProject{},
 		OpenWindow:          noWindow{},
 		HoldFolder:          noHold{},
 		FindApp:             running{},
@@ -79,6 +80,57 @@ func TestStartSaysWhenTheWindowsBrowserIsRefused(t *testing.T) {
 			if want := map[bool]int{true: 1}[refused]; said != want {
 				t.Errorf("%s under %q said it %d times, want %d:\n%s", command, mode, said, want, out.String())
 			}
+		}
+	}
+}
+
+// shown keeps what would be on the screen, in order.
+type shown []string
+
+func (s *shown) Execute(url string) { *s = append(*s, "window") }
+
+type box struct{ shown *shown }
+
+func (b box) Execute(message string) error {
+	*b.shown = append(*b.shown, message)
+	return nil
+}
+
+type mode overview.NetworkingMode
+
+func (m mode) Mode() (overview.NetworkingMode, error) { return overview.NetworkingMode(m), nil }
+
+func TestOnlyTheIconSaysWhyTheWindowStaysEmpty(t *testing.T) {
+	folder := t.TempDir()
+	for _, c := range []struct {
+		option string
+		mode   mode
+		boxes  int
+	}{
+		{"--from-icon", "consomme", 1},
+		{"--from-icon", "virtioproxy", 1},
+		{"--from-icon", "mirrored", 0},
+		// An agent or script, and an icon of an older qbs.
+		{"--window", "consomme", 0},
+	} {
+		var screen shown
+		commands := presentation.Commands{
+			FindBacklog:         noProject{},
+			OpenWindow:          &screen,
+			HoldFolder:          noHold{},
+			FindApp:             running{},
+			ReadKey:             anyKey{},
+			CheckWindowsBrowser: app.NewCheckWindowsBrowserUseCase(c.mode),
+			ShowMessage:         box{&screen},
+		}
+		if err := commands.Run([]string{c.option, folder}, func() (string, error) { return folder, nil }, io.Discard); err != nil {
+			t.Fatal(c.option, err)
+		}
+		// The window comes first, so that the box is not behind it.
+		if len(screen) != 1+c.boxes || screen[0] != "window" {
+			t.Errorf("%s under %s showed %q", c.option, c.mode, screen)
+		} else if c.boxes == 1 && !strings.Contains(screen[1], "networkingMode=mirrored") {
+			t.Errorf("%s under %s said %q", c.option, c.mode, screen[1])
 		}
 	}
 }
