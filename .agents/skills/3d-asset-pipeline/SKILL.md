@@ -175,9 +175,16 @@ gather where no picture guided you, so look at those shots as closely as at
 the rest.
 
 Compare the first with the approved pictures in matched **crops**: the same
-region of each, at the same size, side by side. Go object by object down the
-step 2 fixed list, checking shape, colour, surface and light on each, and
-list **every** difference.
+region of each, at the same size, side by side.
+[`scripts/compare.py`](scripts/compare.py) makes them all with one command from
+a list of regions, kept beside the notes, that covers each thing on the step 2
+fixed list; its opening lines show how. Open every sheet.
+
+Match **tone** before detail: bring the darkest and brightest numbers together,
+not only the middle one and the average, then the colour, then shapes and
+surface. The numbered boxes show where to look first. Go object by object down
+the fixed list, checking shape, colour, surface and light on each, and list
+**every** difference under its sheet's letter or box number.
 
 The goal is as close to the picture as the engine allows, so fix every
 difference you can, and follow Look on light:
