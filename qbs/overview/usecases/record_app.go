@@ -22,7 +22,7 @@ func (u RecordAppUseCase) Execute(in RecordAppInput) error {
 	folder, port := in.Folder, in.Port
 	if recorded, ok := u.records.Port(folder); ok && recorded != port {
 		running, ok := u.instances.Find(recorded)
-		if ok && running.Folder == folder && !running.Outdated(u.instances.Built()) {
+		if ok && running.Current(folder, u.instances.Built()) {
 			return nil
 		}
 	}
