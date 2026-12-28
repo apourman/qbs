@@ -209,6 +209,9 @@ runtime contract, or a project rule, or when nobody can see it from the nearest
 distance in View, and write that reason beside it. A forced difference that
 visibly changes the approved design goes under **Stop and ask**.
 
+With two or more assets, also check them together with
+[`references/set-check.md`](references/set-check.md).
+
 Done when every item on the fixed list has been compared in matched crops,
 every other corner and state has been looked at, and each difference left has
 its reason.
