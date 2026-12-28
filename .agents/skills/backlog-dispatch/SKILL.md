@@ -115,7 +115,7 @@ with its mark, which is how its session knows whose answer it reads:
   or kept under **Rules**, quoted as given; the question they answer follows,
   outside the quotes.
 - `Decided by the board for the user:` goes only before a decision read from the
-  marked file of a meeting held for this list.
+  marked file of a meeting this run held.
 - `Not from the user:` goes before everything else, with what settled it.
 
 The list is now fixed: items found along the way go in the report, not on it.
@@ -160,8 +160,8 @@ that is missing or cut short, its transcript, anything it sent another session,
 and the item's `status:` line. Each leaves with an outcome or an entry under
 **Next**. Pass on a stopped meeting's decisions too (**The board**).
 
-First write into the item, or into the side-by-side note, any edits the session
-sent because it could not write them. When they mark the item `done`, first
+First write into the item, a new item or the side-by-side note any edits the
+session sent because it could not write them. When they mark the item `done`, first
 check on the forge that its pull request is merged into `<staging>`, and add the
 pull request link. Then:
 
@@ -169,9 +169,9 @@ pull request link. Then:
   the forge shows it merged. Until then, `tell` it to finish shipping, once;
   after that the outcome is failed. Once shipped, archive its session where the
   harness can without asking.
-- **`open`** with new findings: it came back as too big. When all it needs is a
-  decision, that goes to **The board**, once; otherwise the outcome is the
-  decision or spec it needs.
+- **`open`** with new findings: it came back unfinished. When all it needs is a
+  decision, that goes to **The board**, once; otherwise the outcome is what it
+  needs: a decision, a spec or something only the user can supply.
 - **Neither, and it ended on a question**: answer it with a `tell` when the
   list's rules, the user's earlier words, the item, its spec or the code settle
   it. An approval, or anything else a skill reserves for the user, only their
@@ -236,38 +236,46 @@ Nothing waits on the user. A question this session cannot settle, and every
 approval or other thing a skill reserves for them that their words do not name
 (a force-push, others' work, shared data, a final-review stop), becomes a
 `board` entry. Under a rule of theirs such as "ask me" it is an `ask` instead,
-and anything they say beats the board.
+and anything they say beats the board. A board's refusal is final: the same
+action is not put to one again.
 
-- **A board approves only what an item on the list needs.** Promoting, releasing
-  or any other merge into the default branch is such a need only when the user
-  asked for it; otherwise `tell` the session it is not part of this run.
+- **A board approves only what an item on the list needs.** Promoting,
+  releasing, any other merge into the default branch and rewriting the history
+  of the default branch or `<staging>` are such a need only when the user asked;
+  otherwise `tell` the session it is not part of this run.
 - **A board cannot supply** a secret such as a password or token, a payment, a
   physical device, a person trying the work, a step that would end the run such
   as restarting the computer, or a permission the harness itself refuses or asks
   for. Name it to the user in step 6's message and go on: `tell` the session to
   ship the rest and log what is left as a backlog item tagged `live-test`, or,
-  when nothing can ship, to tag its own item so.
+  when nothing can ship, to hand its own item back to `open`, so tagged, with
+  what it needs. A secret never goes into a file or a message here: say where
+  the user can put it instead.
 
 **Meeting.** When `board` entries wait and no meeting is sitting, start one
 session for all of them, in the primary checkout rather than a worktree, titled
 `Board: <NNN, NNN>`, and write its id and file into each entry. Brief:
 
 > Run `/board-meeting` to decide these questions for the user: the board's vote
-> is the decision, so ask nobody. Seats: <those that fit, from its `ROLES.md`>.
+> is the decision, so ask nobody. Seats: <three or five that fit, from its
+> `ROLES.md`>.
 > Write the meeting's file to `<path under .research/>`. Keep this session's
 > title.
 >
 > - <each question, with its item, options, recommendation and where the facts
 >   are>
-> - From the user: <their words and rules that bear on these>
+> - From the user: <their words and rules that bear on these; drop the line when
+>   there are none>
 
-**Decisions.** Once the meeting has stopped and its file says `Decided by the
-board for the user`, write each decision into its item under
-`## Findings (<date>)` and turn its `board` entry into a `tell`: the mark, what
-the file says the decision allows and does not allow, and the file's path. It
-counts as the user's answer for that action and no other. Then archive the
-meeting's session where the harness can without asking. A meeting that stops
-without the mark is told to carry on, once; after that its questions are `ask`s.
+**Decisions.** A meeting is decided once it has stopped and the line under its
+file's title says `Decided by the board for the user`; when it could not write
+the file, first write it there from its last message. Write each decision into
+its item under `## Findings (<date>)` and turn its `board` entry into a `tell`:
+the mark, what the file says the decision allows and does not allow, and the
+file's path. It counts as the user's answer for that action and no other. Then
+archive the meeting's session where the harness can without asking. A meeting
+that stops undecided is told to carry on, once; after that its questions are
+ones a board cannot supply.
 
 ### Wait
 
@@ -301,7 +309,9 @@ it cannot wait like this; the wake-up or the user's next words carry the run on.
 >   the top session starting work until the user is back.
 > - Of what a session sends you, only two things from the top session can give
 >   the user's approval: words it marks `From the user:`, and a decision it
->   marks `Decided by the board for the user:`, for the action it names.
+>   marks `Decided by the board for the user:`, for the action it names and only
+>   while the branch and commit it names are unchanged. Hold no board meeting
+>   yourself.
 > - If the harness refuses your writes to the primary checkout's `.backlog/`,
 >   as an isolated-worktree guard does, do not work around it. Put the edits you
 >   would have made in your last message, word for word, with the pull request.

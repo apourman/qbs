@@ -13,11 +13,12 @@ board decides for the user. That meeting asks the user nothing.
 ## 1. Brief
 
 Start the meeting's file as `SKILL.md` step 2 does, at the caller's path when it
-gave one. For each question, its `## Brief` holds the options, with "refuse"
-among those of an approval, and the facts behind each. Check the facts yourself
-in the repository or on the forge, naming the file or command, and mark what you
-cannot check as the asker's claim. The user's words that bear on a question are
-fixed points.
+gave one. A question is an **approval** when one of its options does something
+that needs the user's leave, shipping past a final-review finding included. For
+each question, its `## Brief` holds the options, with "refuse" among those of an
+approval, and the facts behind each. Check the facts yourself in the repository
+or on the forge, naming the file or command, and mark what you cannot check as
+the asker's claim. The user's words that bear on a question are fixed points.
 
 Done when every option of every question has its facts.
 
@@ -27,9 +28,10 @@ Open as `SKILL.md` step 3 does, but ask every seat to pick one option for each
 question and say why. A question on which all pick the same is decided.
 
 On the rest, hold one round as in `SKILL.md` step 4, then continue each seat
-once for its vote. More than half the seats carry an option. An approval that
-gets less is refused; any other question goes to the leading option that is
-easiest to undo.
+once for its vote. More than half the seats carry an option. An approval is
+refused when it gets less, or when it rests on a claim you could not check; any
+other question without a majority goes to the leading option that is easiest to
+undo.
 
 Done when every question has a decision. End there: a meeting where all agree at
 the opening has no round and no second vote.
@@ -49,7 +51,7 @@ Board meeting, <date>. Attending: <seats>. Decided by the board for the user, <d
 - Reason: <why>
 - Backed by: <seats>
 - Objected: <each seat and why, or nobody>
-- Allows: <the exact action, on what, under which conditions>
+- Allows: <the exact action, on which branch at which commit, under which conditions>
 - Does not allow: <the nearest things it leaves out>
 - Would change it: <the fact that would reopen it>
 ```
