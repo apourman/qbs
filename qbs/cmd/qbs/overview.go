@@ -41,6 +41,7 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 	instances, records := overviewfiles.Instances{Key: appKey}, overviewfiles.Records{Dir: filepath.Join(home, ".config", "qbs", "apps")}
 	return overviewcli.Commands{
 		CheckWindowsBrowser: overview.NewCheckWindowsBrowserUseCase(overviewfiles.Networking{}),
+		ShowMessage:         overview.NewShowMessageUseCase(desktop),
 		FindBacklog:         findBacklog,
 		Open:                func(folder string) overviewcli.Page { return overviewPage(initWorkspace, findBacklog, folder) },
 		OpenPage:            openPage(),
