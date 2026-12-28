@@ -38,6 +38,19 @@ func (Store) Read(path string) ([]byte, error)       { return os.ReadFile(path) 
 func (Store) MkdirAll(path string) error             { return os.MkdirAll(path, 0o755) }
 func (Store) Remove(path string) error               { return os.Remove(path) }
 
+// SameFile asks the system what a and b open.
+func (Store) SameFile(a, b string) (bool, error) {
+	first, err := os.Stat(a)
+	if err != nil {
+		return false, err
+	}
+	second, err := os.Stat(b)
+	if err != nil {
+		return false, err
+	}
+	return os.SameFile(first, second), nil
+}
+
 // Write replaces the file at path with data, creating its directory.
 func (Store) Write(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

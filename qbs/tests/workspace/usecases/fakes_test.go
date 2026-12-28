@@ -11,15 +11,17 @@ import (
 
 // disk keeps files in memory, under their absolute paths without the leading
 // slash. A symbolic link is a path in links, and a Windows junction one in
-// junctions, with what it leads to.
+// junctions, with what it leads to. A path in opens opens that folder, whatever
+// Resolve says of it.
 type disk struct {
 	files     fstest.MapFS
 	links     map[string]string
 	junctions map[string]string
+	opens     map[string]string
 }
 
 func newDisk(contents map[string]string) disk {
-	d := disk{fstest.MapFS{}, map[string]string{}, map[string]string{}}
+	d := disk{fstest.MapFS{}, map[string]string{}, map[string]string{}, map[string]string{}}
 	for path, data := range contents {
 		_ = d.Write(path, []byte(data))
 	}
@@ -71,6 +73,21 @@ func (d disk) Resolve(path string) (string, error) {
 	}
 	_, err := d.files.Stat(key(path))
 	return path, err
+}
+
+func (d disk) SameFile(a, b string) (bool, error) {
+	var opened []string
+	for _, path := range []string{a, b} {
+		to, elsewhere := d.opens[path]
+		if !elsewhere {
+			var err error
+			if to, err = d.Resolve(path); err != nil {
+				return false, err
+			}
+		}
+		opened = append(opened, to)
+	}
+	return opened[0] == opened[1], nil
 }
 
 func (d disk) Write(path string, data []byte) error {

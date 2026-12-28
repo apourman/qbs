@@ -130,6 +130,30 @@ func TestInitWorkspaceFollowsADocsLinkOnlyWithinTheRepository(t *testing.T) {
 	}
 }
 
+func TestInitWorkspaceRefusesADocsLinkThatOpensAnotherFolder(t *testing.T) {
+	// The folder Resolve names may be a junction, which init refuses by name.
+	for _, junction := range []bool{false, true} {
+		files := newDisk(nil)
+		for _, dir := range []string{"/linked/documentation", "/elsewhere"} {
+			if err := files.MkdirAll(dir); err != nil {
+				t.Fatal(err)
+			}
+		}
+		files.links["/linked/docs"] = "/linked/documentation"
+		files.opens["/linked/docs"] = "/elsewhere"
+		if junction {
+			files.junctions["/linked/documentation"] = "/elsewhere"
+		}
+		initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked}, templates{}, skillDirs{}, files)
+
+		_, _, err := initWorkspace.Execute("/linked")
+
+		if err == nil || !strings.Contains(err.Error(), "/linked/docs leads out of the repository; make docs a folder") || len(files.files) != 2 {
+			t.Errorf("junction = %v: err = %v, files = %v", junction, err, files.files)
+		}
+	}
+}
+
 func TestInitWorkspaceRefusesADocsLinkToAFolderItCannotExclude(t *testing.T) {
 	files := newDisk(nil)
 	if err := files.MkdirAll("/linked/two\nlines"); err != nil {
