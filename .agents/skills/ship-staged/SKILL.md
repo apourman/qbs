@@ -18,8 +18,9 @@ master ◄── merge-commit PR ── next ◄── squash PR ── feature 
   into it locally; it reaches staging as exactly one squash commit.
 - **Forge**: picked by the host of `git remote get-url origin`. On
   `github.com`, run the `gh` commands below as written. Any other host is a
-  Forgejo: read [forgejo.md](forgejo.md) before Preflight and use its
-  equivalent wherever a `gh` command appears.
+  Forgejo: read [forgejo.md](forgejo.md) before anything fetches, pulls or
+  pushes, Preflight included, and use its equivalent wherever a `gh` command
+  appears.
 
 Each squash commit on staging becomes one changelog entry once staging is
 promoted, so its title is a conventional commit describing the whole feature.
