@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.71.0](https://github.com/apourman/qbs/compare/v0.70.0...v0.71.0) (2026-12-28)
+
+
+### Features
+
+* **skills:** write the 3D skills for any camera and art style ([#283](https://github.com/apourman/qbs/issues/283)) ([2362eae](https://github.com/apourman/qbs/commit/2362eae562ad9243392de8a23be61291eaa8b043))
+
 ## [0.70.0](https://github.com/apourman/qbs/compare/v0.69.0...v0.70.0) (2026-12-28)
 
 
