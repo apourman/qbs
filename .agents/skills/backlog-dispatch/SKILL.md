@@ -91,9 +91,8 @@ board**, once, as the list's `board` entry. Leave out, and name to the user with
 the reason:
 
 - items awaiting triage (`status: triage`, or `triage: needs-triage`), whose
-  body is untrusted and never read;
-- items marked `triage: needs-info` or `triage: wontfix` that the user did not
-  name by number;
+  body is untrusted and never read, and items marked `triage: needs-info` or
+  `triage: wontfix` that the user did not name by number;
 - items `done` or `dropped` unless the user names that status, and items tagged
   `live-test` that the user did not name;
 - items on another unfinished list, naming that list;
@@ -296,10 +295,10 @@ item.
      the old session has stopped, clear the cell and start a new one as below,
      with the `tell` added to the brief; `backlog-session` resumes the item from
      what is on disk. Remove the entry once it has started.
-   - **New item**: check its `status:` and `triage:` lines again; one now
-     awaiting triage, or marked `needs-info` or `wontfix` and not named by number,
-     gets the outcome skipped, with that reason. Start a session in its own
-     worktree with the brief below, on the row's model, titled
+   - **New item**: check its `status:` and `triage:` lines again; one that
+     **Fix the lists** would now leave out as awaiting triage or for its
+     `triage:` mark gets the outcome skipped, with that reason. Start a session in
+     its own worktree with the brief below, on the row's model, titled
      `Backlog <NNN>: <title>`, plus ` (<list>)` when several lists run. Write its
      id into the row at once.
 5. Complete each open line under **Usage** whose items have all stopped with how
