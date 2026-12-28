@@ -1,6 +1,7 @@
 package data_test
 
 import (
+	"fmt"
 	"net"
 	"net/netip"
 	"runtime"
@@ -29,6 +30,37 @@ func TestOwnerIsTheUserAtTheOtherEnd(t *testing.T) {
 		}
 		if got := overviewfiles.Owner(connections, at, server); got != want {
 			t.Errorf("%s belongs to %d, want %d", client, got, want)
+		}
+	}
+}
+
+// A line of /proc/net/tcp between two ports of 127.0.0.1.
+func tcpLine(from, to int, state string, user int) string {
+	return fmt.Sprintf("   0: 0100007F:%04X 0100007F:%04X %s 00000000:00000000 00:00000000 00000000 %5d        0 2 1 0\n", from, to, state, user)
+}
+
+func TestFromWindowsIsOneThatNoProgramHereCanHaveMade(t *testing.T) {
+	const page, browser, us, other = 4318, 40000, 1000, 1001
+	ours := tcpLine(page, browser, "01", us)
+	for name, c := range map[string]struct {
+		lines string
+		want  bool
+	}{
+		"mirrored: the browser's end is in Windows":                    {ours, true},
+		"mirrored: beside connections of ours, root's and closed ones": {ours + tcpLine(40001, page, "01", us) + tcpLine(40002, page, "01", 0) + tcpLine(40003, page, "06", 0), true},
+		"mirrored: beside another user's connection elsewhere":         {ours + tcpLine(40001, 5432, "01", other), true},
+		"nat: root passes it on":                                       {ours + tcpLine(browser, page, "01", 0), false},
+		"another user's":                                               {ours + tcpLine(browser, page, "01", other), false},
+		"another user closed theirs early":                             {ours + tcpLine(browser, page, "05", 0), false},
+		"another user's, listed under another port":                    {ours + tcpLine(40001, page, "01", other), false},
+		"another user's under another port, half closed":               {ours + tcpLine(40001, page, "05", other), false},
+		"one let go of, under another port, listed as root's":          {ours + tcpLine(40001, page, "05", 0), false},
+		"closed already: ours knows that the other left":               {tcpLine(page, browser, "08", us), false},
+		"nothing to read":                                              {"", false},
+	} {
+		client, server := netip.MustParseAddrPort("127.0.0.1:40000"), netip.MustParseAddrPort("127.0.0.1:4318")
+		if got := overviewfiles.FromWindows(c.lines, client, server, us); got != c.want {
+			t.Errorf("%s: %t, want %t", name, got, c.want)
 		}
 	}
 }
