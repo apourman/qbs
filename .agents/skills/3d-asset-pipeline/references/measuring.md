@@ -8,7 +8,7 @@ Read sizes through the picture's camera. Every way below ends in the same
 
 | The picture | How to measure |
 | --- | --- |
-| Painted over a rough shape of our own | Use the rough shape's camera |
+| Painted over a rough shape of our own, in perspective or isometric (isometric **untried**) | Use the rough shape's camera |
 | Perspective, camera unknown | Solve the camera |
 | Any other isometric, side-on, or flat front, side or top view | One known length per direction (**untried**) |
 | None of these works | Ask for known sizes |
@@ -18,16 +18,19 @@ When you use an untried way, say so in the report, with what stalled.
 ## Our own rough shape
 
 1. Check that the painting kept the framing: compare about ten corners with where
-   the rough shape's camera puts them. A style with outlines may draw no line at a
-   corner inside a part, so take corners on the outer edge there. When any has moved
-   by more than about 1% of the picture's width, solve the camera instead, with the
-   rough sizes as guesses.
+   the rough shape's camera puts them. A style with outlines draws no line at some
+   corners, so compare its lines with the rough shape's lines, not with the edges of
+   a grey photograph, and read a corner without a line by eye. When any has moved by
+   more than about 1% of the picture's width, do not use that camera: solve the
+   camera instead, with the rough sizes as guesses, or for an isometric picture go
+   to **One known length per direction**.
 2. Give that camera, which must stand upright with no lens shift, and its
    top-to-bottom angle to `Picture.known` in
    [`scripts/picture.py`](../scripts/picture.py) and go on with **Lay each side
-   flat**. An isometric or flat view has no such angle: move the eye back along its
+   flat**. An isometric view has no such angle: move the eye back along its
    direction to about 10,000 times the height the picture shows, and give the angle
-   under which that height is seen from there. Check it on the plain box first.
+   under which that height is seen from there. Check that camera on the plain box
+   first.
 
 ## Solve the camera
 
