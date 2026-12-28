@@ -96,10 +96,15 @@ func ID(n int, title string) string {
 	return fmt.Sprintf("%03d-%s", n, slug(title))
 }
 
-// Number reads the item number that starts name, or 0 when it has none.
+// Number reads the item number that starts name, or 0 when it has none, or one
+// too large to count on from.
 func Number(name string) int {
-	n, _ := strconv.Atoi(strings.SplitN(name, "-", 2)[0])
-	return n
+	digits, _, _ := strings.Cut(name, "-")
+	n, err := strconv.ParseInt(digits, 10, 31)
+	if err != nil {
+		return 0
+	}
+	return int(n)
 }
 
 func slug(title string) string {

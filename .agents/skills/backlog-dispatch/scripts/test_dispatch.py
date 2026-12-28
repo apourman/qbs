@@ -179,6 +179,12 @@ def test_apply_refuses(repo, items, outside):
     assert apply(repo, "hello\n" + good, "001")[0] == 1
 
 
+def test_apply_passes_over_a_huge_number(repo, items):
+    (items / "99999999999999999999-huge.md").write_text(ITEM.format("Huge", "open"))
+    code, out = apply(repo, "=== log a\n---\ntitle: New\nstatus: open\n---\n", "001")
+    assert code == 0 and "003-new.md: logged" in out, out
+
+
 def test_brief_example(repo, items):
     """The example in BRIEF.md, which sessions copy, is one that apply takes."""
     brief = SCRIPT.parent.parent.joinpath("BRIEF.md").read_text()
