@@ -16,9 +16,11 @@ Start the meeting's file as `SKILL.md` step 2 does, at the caller's path when it
 gave one. A question is an **approval** when one of its options does something
 that needs the user's leave, shipping past a final-review finding included. For
 each question, its `## Brief` holds the options, with "refuse" among those of an
-approval, and the facts behind each. Check the facts yourself in the repository
-or on the forge, naming the file or command, and mark what you cannot check as
-the asker's claim. The user's words that bear on a question are fixed points.
+approval, and the facts behind each. Where the asker gives no option that would
+get the work done, say so: each seat then brings its own in its opening. Check
+the facts yourself in the repository or on the forge, naming the file or
+command, and mark what you cannot check as the asker's claim. The user's words
+that bear on a question are fixed points.
 
 Done when every option of every question has its facts.
 
@@ -37,7 +39,21 @@ could not check is refused.
 Done when every question has a decision; the meeting ends as soon as nobody
 disagrees.
 
-## 3. The file
+## 3. Write a missing spec or tickets
+
+Only when `backlog-dispatch` says the meeting writes them. Once the design
+questions are decided, run `to-spec` when there is no spec yet, then
+`to-tickets`, in the primary checkout, with the tickets as backlog items, only
+for what is not built yet. The board stands in for the user in both: continue
+every seat once with the draft breakdown, and make each change that more than
+half of them want. A proposal that `to-tickets` finds from anyone but a
+maintainer is left out, and named in the file. Add the tickets' numbers to the
+`blocked-by` of the item they came from.
+
+Done when the spec is in `.specs/<area>/spec.md` and everything it asks for is built
+or in an open item with that `area`.
+
+## 4. The file
 
 Write the outcome above the brief, with each seat's picks and any later turns
 kept below it:
@@ -54,6 +70,7 @@ Board meeting, <date>. Attending: <seats>. Decided by the board for the user, <d
 - Objected: <each seat and why, or nobody>
 - Allows: <the exact action, on which branch at which commit, under which conditions>
 - Does not allow: <the nearest things it leaves out>
+- Wrote: <the spec and the tickets' numbers, when it wrote any>
 - Would change it: <the fact that would reopen it>
 ```
 

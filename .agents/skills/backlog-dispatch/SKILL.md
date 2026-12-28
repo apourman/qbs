@@ -1,6 +1,6 @@
 ---
 name: backlog-dispatch
-description: Run one or more named lists of `.backlog/` items from one top session, which opens a `backlog-session` for each item, a few at a time, and sees them to the end. Use when the user wants several backlog items, a count of them, an area, or items matching tags or kind worked through, or wants stopped lists resumed.
+description: Work `.backlog/` items to completion from one top session, which opens a `backlog-session` for each item, a few at a time, and takes what would need the user to a board meeting first. Use when the user wants everything in a tag, kind, area or spec worked through like a goal, wants several backlog items or a count of them done, or wants stopped lists resumed.
 ---
 
 # backlog-dispatch
@@ -13,13 +13,15 @@ Two layers, for one list or several:
 2. An **item session** per item runs `backlog-session`, which builds, reviews
    and merges.
 
-The user's words after the skill name fix each list: item numbers
-(`/backlog-dispatch 012 015 018`), a count (`3 easy`), an area, or any mix of
-frontmatter criteria in plain words (`open client items tagged crash`). `as
-<name>` names a list. One request can hold several lists, and another can join a
-run at any time. They can also set a list's batch size ("three at a time"),
-which [`PACE.md`](PACE.md) picks otherwise. `resume`, with or without names,
-carries on stopped lists: go to **Resume**.
+The user's words after the skill name set each list. Item numbers
+(`/backlog-dispatch 012 015 018`) or a count (`3 easy`) fix it. A tag, a kind,
+an area, a spec, or any mix of frontmatter criteria in plain words (`the chat
+spec`, `client bugs tagged crash`) makes it a **goal**: the run goes on until no
+item that matches is left to work, those logged on the way included. `as <name>`
+names a list. One request can hold several lists, and another can join a run at
+any time. They can also set a list's batch size ("three at a time"), which
+[`PACE.md`](PACE.md) picks otherwise. `resume`, with or without names, carries
+on stopped lists: go to **Resume**.
 
 **Messages only go down.** Expect the harness to wake this session once every
 session it started has stopped, counting only turns this session began there.
@@ -81,17 +83,21 @@ whether to resume it or name the new one; a finished one keeps its name and the
 new list takes the next free `-2`, `-3`.
 
 Choose from the frontmatter alone, as `backlog-session`'s **Pick** does. Numbers
-are taken as given; a count takes that many from Pick's ranking; any other
-criteria (area, kind, tags, status, or a mix) take the items whose frontmatter
-matches, `open` ones unless the user names another status. Leave out, and name
-to the user with the reason:
+are taken as given; a count takes that many from Pick's ranking; a goal takes
+every item whose frontmatter matches, `open` and `doing` ones unless the user
+names another status. A spec's items are those whose `area` is its `.specs/`
+directory's name. A spec that never had any gets them first: put that to **The
+board**, once, as the list's `board` entry. Leave out, and name to the user with
+the reason:
 
 - items awaiting triage (`status: triage`, or `triage: needs-triage`), whose
   body is untrusted and never read;
 - items `done` or `dropped` unless the user names that status, and items tagged
   `live-test` that the user did not name;
 - items on another unfinished list, naming that list;
-- items with a blocker that is neither `done` nor on the list.
+- `doing` items that a session outside this run still works on, naming it;
+- items with a blocker that is neither `done` nor on the list. A goal first adds
+  such a blocker, and its own blockers, unless a line above leaves it out.
 
 Order the rest so blockers come first, and write the file:
 
@@ -102,7 +108,8 @@ Kept by `backlog-dispatch`. Carry on with
 `/backlog-dispatch resume tagged-crash`.
 
 - owner: <this session's id>
-- asked: "3 easy"
+- asked: "everything tagged crash"
+- goal: tags crash; status open, doing
 - batch size: 4 (picked)
 - brief: `.backlog/dispatch/briefs/tagged-crash.md`
 
@@ -124,6 +131,9 @@ Kept by `backlog-dispatch`. Carry on with
 
 - Round 1 (012): 5-hour 22% to 41%, weekly 30% to 33%
 ```
+
+**`goal:`** holds the criteria as you read them from the user's words, so that every
+round reads the same ones; a list of numbers or a count has no such line.
 
 **`needs`** names the files or feature the item changes, from its text and a look
 at the code, and anything from **Take turns** it uses. An item holds them from
@@ -158,7 +168,8 @@ in a few words while it lasts. When the user refuses a rename, or has titled the
 session themselves, keep their title.
 
 Tell the user each list, its path, and that the file is theirs to edit:
-reorder, drop or add rows, change the batch size, or add rules. Say that
+reorder, drop or add rows, change the batch size, or add rules. A row dropped from
+a goal comes back unless a rule such as `leave out 014` keeps it off. Say that
 questions and approvals go to a board meeting unless a rule such as "ask me"
 keeps them theirs, that everything can be steered from here and beats the board,
 and that words typed into an item session may not wake this one. Go on without
@@ -189,7 +200,8 @@ harness's list shows it working, or the helper's transcript ends in the middle
 of a command. Read its last message, from the harness's note or, where that is
 missing or cut short, its transcript, anything it sent another session, and the
 item's `status:` line. Each leaves with an outcome or an entry under **Next**.
-Pass on a stopped meeting's decisions too (**The board**).
+Pass on a stopped meeting's decisions too, and see to an item whose tickets from
+one are all `done` (**The board**).
 
 First see to its **closing edits**, in `.backlog/closing.md` in the session's
 worktree. When they came as a block in its last message, save that to a scratch
@@ -212,9 +224,9 @@ Edits in words, from a session without this format, you write yourself. Then:
   after that the outcome is failed. Once every item its session worked has
   shipped, archive the session where the harness can without asking, then see to
   its **Worktree** below.
-- **`open`** with new findings: it came back unfinished. When all it needs is a
-  decision, that goes to **The board**, once; otherwise the outcome is what it
-  needs: a decision, a spec or something only the user can supply.
+- **`open`** with new findings: it came back unfinished. What it needs, a decision,
+  a spec or something only the user can supply, goes to **The board**. When it comes
+  back for the same thing again, the outcome is returned, with what it needs.
 - **Neither, and it ended on a question**: answer it with a `tell` when the
   list's rules, the user's earlier words, the item, its spec or the code settle
   it, an approval only as **The board** says. What is left goes to **The board**.
@@ -222,7 +234,8 @@ Edits in words, from a session without this format, you write yourself. Then:
   time a usage limit cut it off. If it otherwise stops again without finishing,
   it is about to fail.
 
-Before an outcome is failed, give the item its step up (`PACE.md`). Fill
+Before an outcome is failed, give the item its step up (`PACE.md`), then ask **The
+board** once for a way on: do it differently, do a smaller part, or give up. Fill
 outcomes with `dispatch.py row <list> <NNN>... outcome <text>`, and sessions at
 **Start** with `session <id>`. Only your own words go on that command line, since
 the shell acts on some characters. For any other text, such as an item's title or
@@ -245,7 +258,9 @@ would miss there, and give one nobody would, such as a cache, after the SHA,
 quoted as it was printed. A worktree that still does not qualify stays; note the
 reason for the report.
 
-**Finish** each list whose items all have an outcome.
+**Goals.** Read each goal's criteria again as **Fix the lists** does, and add a row
+for every item that has come to match. Then **Finish** each list whose items all
+have an outcome and that waits on no meeting.
 
 ### Start
 
@@ -263,11 +278,11 @@ reason for the report.
    it there.
 4. Fill the slots, never letting a list's working item sessions pass a batch
    size the user gave it, one item per list in turn unless the user ranked the
-   lists. Within a list, send every `tell` before starting anything new, then
-   take items in list order that have no outcome, no session and no `ask` or
-   `board` entry, and whose blockers are all `done`. Pass over an item while
-   another holds one of its `needs`. Hold a meeting when one is due (**The
-   board**); it takes no slot.
+   lists. Within a list, send every `tell` whose item has all its blockers
+   `done` before starting anything new, then take items in list order that have
+   no outcome, no session and no `ask` or `board` entry, and whose blockers are
+   all `done`. Pass over an item while another holds one of its `needs`. Hold a
+   meeting when one is due (**The board**); it takes no slot.
    - **`tell`**: send it, mark and all, to that item's session, and remove the
      entry. A row whose session is `(earlier)` or empty gets no message: once
      the old session has stopped, clear the cell and start a new one as below,
@@ -308,11 +323,13 @@ board. A board's refusal is final: the same action is not put to one again.
 - **A board cannot supply** a secret such as a password or token, a payment, a
   physical device, a person trying the work, a step that would end the run such
   as restarting the computer, or a permission the harness itself refuses or asks
-  for. Name it to the user in step 6's message and go on: `tell` the session to
-  ship the rest and log what is left as a backlog item tagged `live-test`, or,
-  when nothing can ship, to hand its own item back to `open`, so tagged, with
-  what it needs. A secret never goes into a file or a message here: say where
-  the user can put it instead.
+  for. Ask it once how to finish without that thing, such as with an emulator in
+  place of a device; but nobody works around a permission, or a live test the
+  user asked for. What is still needed then, name to the user in step 6's
+  message and go on: `tell` the session to ship the rest and log what is left as
+  a backlog item tagged `live-test`, or, when nothing can ship, to hand its own
+  item back to `open`, so tagged, with what it needs. A secret never goes into a
+  file or a message here: say where the user can put it instead.
 
 **Meeting.** When `board` entries wait and no meeting is sitting, start one
 session for all of them, in the primary checkout rather than a worktree, titled
@@ -325,7 +342,7 @@ session for all of them, in the primary checkout rather than a worktree, titled
 > title.
 >
 > - <each question, with its item, options, recommendation and where the facts
->   are>
+>   are; for a missing spec or missing tickets, that the meeting writes them>
 > - From the user: <their words and rules that bear on these; drop the line when
 >   there are none>
 
@@ -334,11 +351,18 @@ file's title says `Decided by the board for the user`; when it could not write
 the file, first write it there from its last message. Write each decision into
 its item under `## Findings (<date>)` and turn its `board` entry into a `tell`:
 the mark, what the file says the decision allows and does not allow, and the
-file's path. It counts as the user's answer for that action and no other. Drop
+file's path. The decision counts as the user's answer for that action and no
+other. An entry about the list has no item to pass it to, so only remove it. Drop
 a decision on a question they have since answered or kept for themselves. Then
 archive the meeting's session where the harness can without asking. A meeting
 that stops undecided is told to carry on, once; after that its questions are
 ones a board cannot supply.
+
+**Tickets a meeting wrote** join the list ahead of the item they came from. They
+block it, so its `tell` waits, and it lets go of its `needs` meanwhile. Once they
+are all `done`, compare the item with what they shipped. With nothing left, drop the
+`tell`, set the item `done` and make its outcome shipped, with their pull requests;
+otherwise add what is left to the `tell`, which can now go out.
 
 ### Wait
 
@@ -407,15 +431,17 @@ and set its `owner` to this session. That stops the old top session: it sees the
 change before it starts anything more. Then, in each list:
 
 1. Bring it to the format in **Fix the lists**: add a missing `needs` or `model`
-   column, **Next** section or shared brief, add to an older brief what
-   `BRIEF.md`'s template has and it lacks, cut a `session` cell that also holds a
-   title down to the last id in it and any `(earlier)`, and drop a `resets:` line,
-   and a `dispatcher:` line and any `start` or `wait` entry, which an older
-   version wrote. First keep any answer a `start` brief carries as that item's `tell`. An
-   `ask` that **The board** can take becomes a `board` entry.
+   column, **Next** section, shared brief or, where `asked:` names criteria,
+   `goal:` line, add to an older brief what `BRIEF.md`'s template has and it
+   lacks, cut a `session` cell that also holds a title down to the last id in it
+   and any `(earlier)`, and drop a `resets:` line, and a `dispatcher:` line and
+   any `start` or `wait` entry, which an older version wrote. First keep any
+   answer a `start` brief carries as that item's `tell`. An `ask` that **The
+   board** can take becomes a `board` entry.
 2. Bring the outcomes up to date from each item's `status:`. Clear a skipped
-   one whose blockers are now `done`, and a failed one. A returned item stays
-   returned unless the user names it.
+   one whose blockers are now `done`, and a failed one. A returned item whose need
+   no board has seen becomes a `board` entry; any other stays returned unless the
+   user names it.
 3. When the list came from another session, add `(earlier)` after the id in
    every `session` cell of a row with no outcome.
 
@@ -428,15 +454,15 @@ and **Run the rounds**.
 
 ## 6. Finish
 
-When every item on a list has an outcome, write a `## Report` section into its
-file: what shipped, with pull request links; what came back as too big, with the
-decision or spec each needs; what failed or was skipped, and why; what no person
-has judged yet, from the findings of the shipped items; every board decision,
-with its reason and the meeting's file, so that the user can change one; what
-only the user can supply; new backlog items logged by the sessions or the
-side-by-side check; closing edits that could not be placed; which of this list's
-worktrees stay, and why; and the **leftovers**. Then add `- finished: <date>`, and
-say so.
+When **Check** finishes a list, write a `## Report` section into its file: for a
+goal, whether it is reached, and each item that still matches with why it is
+left; what shipped, with pull request links; what came back, with what each
+needs; what failed or was skipped, and why; what no person has judged yet, from
+the findings of the shipped items; every board decision, with its reason and the
+meeting's file, so that the user can change one; what only the user can supply;
+new backlog items logged by the sessions or the side-by-side check; closing
+edits that could not be placed; which of this list's worktrees stay, and why;
+and the **leftovers**. Then add `- finished: <date>`, and say so.
 
 When every list is finished, give the user one report across them, from their
 **Report** and **Usage** sections, leaving out nothing a **Report** names. Of

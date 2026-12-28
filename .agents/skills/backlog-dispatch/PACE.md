@@ -46,11 +46,13 @@ something only the user can supply is not a failure of the model.
 ## A list that grows
 
 - **The user widens it**, as in "all open ones": add rows as **Fix the lists**
-  picks them, and add their words to `asked:`.
-- **An item logged by a session on the list, or by the side-by-side check,
-  joins** when it finishes or repairs an item on the list. Put it before what it
-  blocks, and name it in the round's message. Every other new item goes in the
-  report.
+  picks them, and add their words to `asked:` and `goal:`.
+- **A goal takes in every item that comes to match**, whoever logged it (**Goals**
+  in `SKILL.md`).
+- **An item logged by a session on the list, a meeting or the side-by-side check
+  joins** any list when it finishes or repairs an item on it. Put it before what it
+  blocks. Every other new item goes in the report.
+- Name each item that joined in the round's message.
 - What **Fix the lists** leaves out stays off, and so does anything only the user
   can do, tagged `live-test` or not.
 
