@@ -41,9 +41,8 @@ func (Connections) SameUser(conn net.Conn) bool {
 
 // mirrored reports whether WSL shares the network of Windows instead of passing its
 // connections on.
-// WSL's consomme mode, virtioproxy before WSL 2.9, does not count although no program
-// here passes its connections on either: a container can reach us through Windows there
-// without being listed, so one that is not listed need not come from Windows.
+// WSL's consomme mode, virtioproxy before WSL 2.9, is not mirrored: a container there
+// can reach us through Windows unlisted.
 func mirrored() bool {
 	mode, err := said("wslinfo", "--networking-mode")
 	return err == nil && mode == "mirrored"
