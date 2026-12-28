@@ -10,7 +10,6 @@ import (
 	leftoverscli "github.com/apourman/qbs/qbs/leftovers/presentation"
 	overviewcli "github.com/apourman/qbs/qbs/overview/presentation"
 	updatecli "github.com/apourman/qbs/qbs/selfupdate/presentation"
-	appupdate "github.com/apourman/qbs/qbs/selfupdate/usecases"
 	skillscli "github.com/apourman/qbs/qbs/skills/presentation"
 	workspacecli "github.com/apourman/qbs/qbs/workspace/presentation"
 	appworkspace "github.com/apourman/qbs/qbs/workspace/usecases"
@@ -60,8 +59,8 @@ type Commands struct {
 	Overview overviewcli.Commands
 	// Leftovers runs the qbs clean command.
 	Leftovers leftoverscli.Commands
-	// Update installs a release over the running executable.
-	Update appupdate.Updater
+	// UpdateQbs installs a release over the running executable.
+	UpdateQbs updatecli.UpdateQbs
 }
 
 // Run dispatches a qbs invocation, reading input for interactive prompts. It
@@ -95,7 +94,7 @@ func (c Commands) Run(args []string, input io.Reader, stdout, stderr io.Writer) 
 	case "clean":
 		return c.Leftovers.Clean(args[1:], currentDirectory, stdout)
 	case "update":
-		return updatecli.Run(c.Update, args[1:], stdout)
+		return updatecli.Run(c.UpdateQbs, args[1:], stdout)
 	case "skills":
 		return c.Skills.Run(args[1:], input, stdout)
 	default:
