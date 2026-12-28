@@ -59,7 +59,7 @@ func (s Store) Projects() ([]overview.Project, error) {
 			for _, prefix := range prefixes {
 				path := filepath.Join(dir, prefix+name)
 				// Stat follows a link, so a linked folder counts too.
-				if info, err := os.Stat(path); err == nil && info.IsDir() && !around(path, dir) {
+				if info, err := os.Stat(path); err == nil && info.IsDir() && !around(info, dir) {
 					folders[name] = path
 					break
 				}
@@ -76,18 +76,26 @@ func (s Store) Projects() ([]overview.Project, error) {
 	return projects, nil
 }
 
-// around reports whether the folder at path holds dir, as only a link inside dir can.
-// One that came with a project would open everything around the project to its pages.
-func around(path, dir string) bool {
-	path, err := filepath.EvalSymlinks(path)
+// secondName is where WSL shows its whole disk again.
+const secondName = "/mnt/wslg/distro"
+
+// around reports whether folder holds the project at dir, as only a link inside dir can.
+// One that came with a project would open everything around it to its pages. The folders
+// are compared, not their names, since one can have several.
+func around(folder os.FileInfo, dir string) bool {
+	dir, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		return true
 	}
-	if dir, err = filepath.EvalSymlinks(dir); err != nil {
-		return true
+	for _, at := range []string{dir, secondName + dir} {
+		for last := ""; at != last; at = filepath.Dir(at) {
+			if info, err := os.Stat(at); err == nil && os.SameFile(info, folder) {
+				return true
+			}
+			last = at
+		}
 	}
-	inside, err := filepath.Rel(path, dir)
-	return err == nil && filepath.IsLocal(inside)
+	return false
 }
 
 // Profile reads project's README and Git remotes.
