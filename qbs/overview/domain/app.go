@@ -68,3 +68,18 @@ type Desktop interface {
 	// user starts programs, and says where that is. It replaces an earlier one.
 	AddIcon(args ...string) (where string, err error)
 }
+
+// NetworkingMode is how WSL connects Linux to the network, such as nat, or "" outside
+// WSL.
+type NetworkingMode string
+
+// RefusesWindows reports whether qbs app hangs up on every browser in Windows in this
+// mode. WSL's consomme, virtioproxy before WSL 2.9, lets a container reach us through
+// Windows looking just like such a browser.
+func (m NetworkingMode) RefusesWindows() bool { return m == "consomme" || m == "virtioproxy" }
+
+// Networking is how this computer is connected.
+type Networking interface {
+	// Mode returns WSL's networking mode. It fails where nothing says it, as outside WSL.
+	Mode() (NetworkingMode, error)
+}

@@ -32,9 +32,9 @@ func (u ChangeNotesFolderUseCase) Execute(path string) (refusal string, err erro
 	if err != nil {
 		return "", err
 	}
-	settings.Notes = filepath.Clean(path)
-	if err := u.disk.MakeNotes(settings.Notes); err != nil {
+	path = filepath.Clean(path)
+	if err := u.disk.MakeNotes(path); err != nil {
 		return err.Error(), nil // the user can choose another folder
 	}
-	return "", u.settings.Save(settings)
+	return "", u.settings.Save(settings.WithNotes(path))
 }
