@@ -612,6 +612,211 @@ func TestInitStopsWhenGitTracksAGuideWhereADocsLinkPutsIt(t *testing.T) {
 	}
 }
 
+// commitAll commits everything in the repository at dir.
+func commitAll(t *testing.T, dir string) {
+	t.Helper()
+	machine.Git(t, dir, "add", "-A")
+	machine.Git(t, dir, "-c", "user.name=QBS Tests", "-c", "user.email=qbs-tests@example.invalid", "commit", "-qm", "files")
+}
+
+// submoduleRepository is a new repository with a submodule at path that holds
+// files, by name.
+func submoduleRepository(t *testing.T, repo, path string, files ...string) {
+	t.Helper()
+	source := filepath.Join(t.TempDir(), "source")
+	for _, dir := range []string{source, repo} {
+		machine.Git(t, filepath.Dir(dir), "init", "-q", dir)
+	}
+	for _, name := range files {
+		file := filepath.Join(source, name)
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte("theirs\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	commitAll(t, source)
+	// Only this command may take a submodule from a folder.
+	machine.Git(t, repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", source, path)
+	commitAll(t, repo)
+}
+
+// excludesOf is the content of the exclude file Git reads for the repository at
+// dir.
+func excludesOf(t *testing.T, dir string) string {
+	t.Helper()
+	path := strings.TrimSpace(machine.Git(t, dir, "rev-parse", "--git-path", "info/exclude"))
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(dir, path)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+// initTwice runs qbs init in repo, twice, and expects Git to show nothing
+// afterwards in repo or in inner, and the second run to change no exclude file.
+func initTwice(t *testing.T, repo, inner string) {
+	t.Helper()
+	var excludes []string
+	for range 2 {
+		if err := runQbs(repo, []string{"init"}, nil, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+			t.Fatal(err)
+		}
+		excludes = append(excludes, excludesOf(t, repo)+excludesOf(t, inner))
+	}
+	if _, err := os.Stat(filepath.Join(repo, "docs", "agents", "backlog.md")); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{repo, inner} {
+		if status := machine.Git(t, dir, "status", "--porcelain", "--untracked-files=all"); status != "" {
+			t.Errorf("Git sees %q in %s", status, dir)
+		}
+	}
+	if excludes[0] != excludes[1] {
+		t.Errorf("a second init changed an exclude file: %q then %q", excludes[0], excludes[1])
+	}
+}
+
+func TestInitHidesTheGuidesInTheSubmoduleThatHoldsThem(t *testing.T) {
+	for _, test := range []struct {
+		// docs is what docs links to, or "" when it is the submodule itself.
+		name, submodule, docs string
+	}{
+		{"docs is a submodule", "docs", ""},
+		{"docs links to a submodule", "lib", "lib"},
+		{"docs links into a submodule", "lib", filepath.Join("lib", "documentation")},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			repo := filepath.Join(t.TempDir(), "repo")
+			submoduleRepository(t, repo, test.submodule, filepath.Join("documentation", "notes.md"))
+			if test.docs != "" {
+				if err := os.Symlink(test.docs, filepath.Join(repo, "docs")); err != nil {
+					t.Fatal(err)
+				}
+				commitAll(t, repo)
+			}
+
+			initTwice(t, repo, filepath.Join(repo, test.submodule))
+		})
+	}
+}
+
+func TestInitHidesTheGuidesInASubmoduleOfALinkedWorktree(t *testing.T) {
+	parent := t.TempDir()
+	repo, worktree := filepath.Join(parent, "repo"), filepath.Join(parent, "worktree")
+	submoduleRepository(t, repo, "docs", "notes.md")
+	machine.Git(t, repo, "worktree", "add", "-q", "-b", "linked", worktree)
+	machine.Git(t, worktree, "-c", "protocol.file.allow=always", "submodule", "update", "-q", "--init")
+	before := excludesOf(t, filepath.Join(repo, "docs"))
+
+	initTwice(t, worktree, filepath.Join(worktree, "docs"))
+
+	if after := excludesOf(t, filepath.Join(repo, "docs")); after != before {
+		t.Errorf("init in the worktree changed the primary checkout's submodule: %q", after)
+	}
+}
+
+func TestInitStopsWhenASubmoduleTracksAGuide(t *testing.T) {
+	repo := filepath.Join(t.TempDir(), "repo")
+	submoduleRepository(t, repo, "docs", filepath.Join("agents", "domain.md"))
+	before := excludesOf(t, repo) + excludesOf(t, filepath.Join(repo, "docs"))
+
+	err := runQbs(repo, []string{"init"}, nil, &bytes.Buffer{}, &bytes.Buffer{})
+
+	if err == nil || !strings.Contains(err.Error(), "Git already tracks: docs/agents/domain.md") {
+		t.Errorf("init = %v, want it to name the tracked guide", err)
+	}
+	if after := excludesOf(t, repo) + excludesOf(t, filepath.Join(repo, "docs")); after != before {
+		t.Errorf("init changed an exclude file: %q", after)
+	}
+	for _, name := range []string{".artifacts", ".backlog", ".research", ".specs", filepath.Join("docs", "agents", "backlog.md")} {
+		if _, err := os.Lstat(filepath.Join(repo, name)); !os.IsNotExist(err) {
+			t.Errorf("init created %s: %v", name, err)
+		}
+	}
+}
+
+func TestInitWritesNoExcludeOutsideTheRepository(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		// outside moves part of the Git directory of the repository at docs to
+		// elsewhere, and returns the exclude file that is then outside.
+		outside func(t *testing.T, docs, elsewhere string) string
+	}{
+		{"the Git directory", func(t *testing.T, docs, elsewhere string) string {
+			machine.Git(t, docs, "init", "-q", "--separate-git-dir", filepath.Join(elsewhere, "git"))
+			return filepath.Join(elsewhere, "git", "info", "exclude")
+		}},
+		{"a link to the exclude file", func(t *testing.T, docs, elsewhere string) string {
+			machine.Git(t, docs, "init", "-q")
+			exclude, target := filepath.Join(docs, ".git", "info", "exclude"), filepath.Join(elsewhere, "exclude")
+			if err := os.Rename(exclude, target); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(target, exclude); err != nil {
+				t.Fatal(err)
+			}
+			return target
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			parent := t.TempDir()
+			repo, elsewhere := filepath.Join(parent, "repo"), filepath.Join(parent, "elsewhere")
+			docs := filepath.Join(repo, "docs")
+			for _, dir := range []string{docs, elsewhere} {
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			machine.Git(t, repo, "init", "-q")
+			exclude := test.outside(t, docs, elsewhere)
+			before, err := os.ReadFile(exclude)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if err := runQbs(repo, []string{"init"}, nil, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+				t.Fatal(err)
+			}
+
+			if after, err := os.ReadFile(exclude); err != nil || !bytes.Equal(before, after) {
+				t.Errorf("init changed an exclude file outside the repository: %q, %v", after, err)
+			}
+		})
+	}
+}
+
+func TestInitTakesNoFolderWithoutDotGitForARepository(t *testing.T) {
+	repo := filepath.Join(t.TempDir(), "repo")
+	machine.Git(t, filepath.Dir(repo), "init", "-q", repo)
+	docs := filepath.Join(repo, "docs")
+	for _, dir := range []string{"objects", "refs"} {
+		if err := os.MkdirAll(filepath.Join(docs, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, content := range map[string]string{
+		"HEAD":   "ref: refs/heads/main\n",
+		"config": "[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = .\n",
+	} {
+		if err := os.WriteFile(filepath.Join(docs, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := runQbs(repo, []string{"init"}, nil, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(filepath.Join(docs, "info")); !os.IsNotExist(err) {
+		t.Errorf("init wrote excludes into docs: %v", err)
+	}
+}
+
 func TestInitThroughALinkIntoTheRepositoryWritesItsOwnExcludes(t *testing.T) {
 	parent := t.TempDir()
 	repo := filepath.Join(parent, "repo")

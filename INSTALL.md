@@ -122,6 +122,9 @@ request and use the authoritative local record as its input. Existing local
 files are preserved, and `docs/agents/` is excluded through the
 repository-local Git common exclude file. When `docs` is a symbolic link to a
 folder inside the repository, each guide is also excluded where the link leads.
+When `docs` is, or leads into, a submodule or another repository inside this one,
+and that repository's Git directory lies inside this one, the guides are excluded
+in its exclude file too, and `qbs init` stops if it tracks one of them.
 
 ## Global curated skills
 
