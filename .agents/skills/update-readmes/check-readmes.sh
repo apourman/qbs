@@ -26,6 +26,7 @@ for readme in $(git -c core.quotePath=false ls-files -co --exclude-standard | gr
       if (!(file in loaded)) {
         loaded[file] = 1
         while ((getline line < file) > 0) {
+          sub(/^\357\273\277/, "", line) # a byte order mark
           if (line ~ /^```/) fence = !fence
           if (!fence && line ~ /^#+ /) { h = line; sub(/^#+ +/, "", h); anchors[file SUBSEP slug(h)] = 1 }
         }

@@ -83,6 +83,8 @@ func NewNote(project, path string, changed time.Time, content string) Note {
 			note.Title = strings.Join(strings.Fields(html.UnescapeString(m[1])), " ")
 		}
 	} else {
+		// Some Windows editors start a file with a byte order mark.
+		content = strings.TrimPrefix(content, "\ufeff")
 		if m := frontmatter.FindStringSubmatch(content); m != nil {
 			content = content[len(m[0]):]
 			field := titleField

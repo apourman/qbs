@@ -104,6 +104,24 @@ After Backlog 001.
     (items / ".004.claim").unlink()
 
 
+def test_apply_byte_order_mark(repo, items):
+    """Some Windows editors start a file with one, and end its lines with CRLF."""
+    second = items / "002-second.md"
+    was = b"\xef\xbb\xbf" + ITEM.format("Second", "open").replace("\n", "\r\n").encode()
+    second.write_bytes(was)
+    # Not worked by this session, so no edit changes its header.
+    for edit in ("=== replace 002\nstatus: open\n=== with\nstatus: done\n",
+                 "=== replace 002\n---\ntitle: Second\n=== with\n---\ntitle: Other\n"):
+        code, out = apply(repo, edit, "001")
+        assert code == 1 and "frontmatter would change" in out and second.read_bytes() == was, out
+    # The closing file may start with one too.
+    code, out = apply(repo, "\ufeff=== append 002\nSee Backlog 001.\n", "001")
+    assert code == 0 and second.read_bytes() == was + b"\r\nSee Backlog 001.\r\n", out
+    code, out = apply(repo, "=== status 002 doing\n", "002")
+    was = was.replace(b"status: open", b"status: doing")
+    assert code == 0 and second.read_bytes() == was + b"\r\nSee Backlog 001.\r\n", out
+
+
 def test_apply_refuses(repo, items, outside):
     (repo / ".backlog/dispatch").mkdir()
     (repo / ".backlog/dispatch/run.md").write_text("- rule\n")

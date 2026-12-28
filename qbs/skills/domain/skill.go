@@ -33,24 +33,34 @@ func ValidateName(name string) error {
 }
 
 // Normalize returns SKILL.md without a disable-model-invocation frontmatter
-// line, so every synchronized skill can be invoked by the model.
+// line, so every synchronized skill can be invoked by the model. A leading byte
+// order mark and CRLF line endings, which some Windows editors write, are read
+// past and kept, so nothing but that line changes.
 func Normalize(skillMD []byte) []byte {
-	text := string(skillMD)
-	if !strings.HasPrefix(text, "---\n") {
+	lines := strings.SplitAfter(string(skillMD), "\n")
+	if !fence(strings.TrimPrefix(lines[0], "\ufeff")) {
 		return skillMD
 	}
-	end := strings.Index(text[4:], "\n---\n")
-	if end < 0 {
-		return skillMD
-	}
-	end += 4
-	lines := strings.SplitAfter(text[:end], "\n")
-	filtered := lines[:0]
-	for _, line := range lines {
-		if strings.HasPrefix(strings.TrimSuffix(line, "\n"), "disable-model-invocation:") {
+	for end := 1; end < len(lines); end++ {
+		if !fence(lines[end]) {
 			continue
 		}
-		filtered = append(filtered, line)
+		for i := 1; i < end; i++ {
+			if !strings.HasPrefix(lines[i], "disable-model-invocation:") {
+				continue
+			}
+			// The last header line leaves its line end behind: the
+			// fingerprints in shipped-before-marker.txt are of that text.
+			kept := ""
+			if i == end-1 {
+				kept = lines[i][len(strings.TrimRight(lines[i], "\r\n")):]
+			}
+			lines[i] = kept
+		}
+		return []byte(strings.Join(lines, ""))
 	}
-	return []byte(strings.Join(filtered, "") + text[end:])
+	return skillMD
 }
+
+// fence reports whether line opens or closes frontmatter.
+func fence(line string) bool { return line == "---\n" || line == "---\r\n" }

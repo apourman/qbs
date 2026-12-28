@@ -17,6 +17,9 @@ func TestNewNote(t *testing.T) {
 		{"specs/auth/spec.md", "# Sign `in`\n\nBody", "Sign in", "auth", "Body", overview.Spec},
 		{"specs/auth/spec.md", "## Problem\n\nBody", "auth spec", "auth", "## Problem\n\nBody", overview.Spec},
 		{"specs/auth/tickets/01-x.md", "", "01-x.md", "auth", "", overview.Ticket},
+		// Some Windows editors start a file with a byte order mark.
+		{"specs/auth/spec.md", "\ufeff# Sign in\r\n\r\nBody", "Sign in", "auth", "Body", overview.Spec},
+		{"research/a.md", "\ufeff---\r\ntitle: From fields\r\n---\r\n\r\nBody", "From fields", "", "Body", overview.Research},
 		{"research/a.md", "---\ntitle: \"From fields\"\n---\n\n# Heading\nBody", "From fields", "", "Body", overview.Research},
 		{"artifacts/ui/mock.html", "<html><title>Mock &amp;\n up</title>", "Mock & up", "ui", "", overview.Page},
 		{"artifacts/ui/mock.html", "<html>", "mock.html", "ui", "", overview.Page},
@@ -65,6 +68,7 @@ func TestExcerptIsTheFirstPlainParagraph(t *testing.T) {
 		"## What\n\n> quote\n\nThe **first**\nparagraph.\n\nNext":  "The first paragraph.",
 		"## What\nRight below [the spec](../a.md).\n![pic](b.png)": "Right below the spec.",
 		"- only\n- a list": "",
+		"\ufeff# QBS\r\n\r\nPrepares\r\na repository.":                                  "Prepares a repository.",
 		"<div align=\"center\">\n\n# QBS\n\n### Calm\n\nPrepares\na repository.\n\n<p>": "Prepares a repository.",
 	} {
 		if got := overview.Excerpt(text); got != want {
