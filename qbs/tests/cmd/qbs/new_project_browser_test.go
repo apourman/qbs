@@ -1,4 +1,4 @@
-package main
+package qbs_test
 
 import (
 	"net/http"
@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/apourman/qbs/qbs/tests/browser"
+	"github.com/apourman/qbs/qbs/tests/machine"
 )
 
 // fillIn opens the form and fills it in, as each of these tests begins.
@@ -95,16 +96,16 @@ func TestNewProjectScreenFromFormToFirstItem(t *testing.T) {
 		c.savesNotes()
 		// Enough others to want the new one's colour, whatever its name gives.
 		for _, dir := range []string{"Lantern", "a/.specs", "b/.specs", "c/.specs", "d/.specs", "e/.specs", "s/.specs", "t/.specs", "z/.specs"} {
-			if err := os.MkdirAll(c.path("repos", dir), 0o755); err != nil {
+			if err := os.MkdirAll(c.Path("repos", dir), 0o755); err != nil {
 				t.Fatal(err)
 			}
 			if strings.HasSuffix(dir, ".specs") {
-				if err := os.WriteFile(c.path("repos", dir, "spec.md"), nil, 0o644); err != nil {
+				if err := os.WriteFile(c.Path("repos", dir, "spec.md"), nil, 0o644); err != nil {
 					t.Fatal(err)
 				}
 			}
 		}
-		return c.page
+		return c.Page
 	})
 	if wrong != "" {
 		t.Error("wrong:", wrong)
@@ -136,8 +137,8 @@ func TestNewProjectScreenAfterAFailure(t *testing.T) {
 		$('#nav button').click();
 		await until('the warning on Home', () => $('#lists').textContent.includes('The code of recipe-box is only on this computer'));`, func() http.Handler {
 		c := newComputer(t)
-		c.fail["POST /api/v1/repos/me/recipe-box/push_mirrors"] = http.StatusInternalServerError
-		return c.page
+		c.Fail["POST /api/v1/repos/me/recipe-box/push_mirrors"] = http.StatusInternalServerError
+		return c.Page
 	})
 	if wrong != "" {
 		t.Error("wrong:", wrong)
@@ -157,12 +158,12 @@ func TestNewProjectScreenWithANameGitHubHas(t *testing.T) {
 		check('it is on GitHub', $('.made a').href === 'https://github.com/octo/recipe-box-two');`, func() http.Handler {
 		c = newComputer(t)
 		c.gitHubHas("recipe-box")
-		return c.page
+		return c.Page
 	})
 	if wrong != "" {
 		t.Error("wrong:", wrong)
 	}
-	if made, _ := os.ReadDir(c.path("repos")); len(made) != 1 {
+	if made, _ := os.ReadDir(c.Path("repos")); len(made) != 1 {
 		t.Errorf("made %v", made)
 	}
 }
@@ -202,19 +203,19 @@ func TestNewProjectScreenWithOnlyGitHub(t *testing.T) {
 		check('Home says where it is', $('.p').textContent.includes('On GitHub') && !$('#lists').textContent.includes('only on this computer'));`, func() http.Handler {
 		c = newComputer(t)
 		for _, name := range []string{".config", "vault"} {
-			if err := os.RemoveAll(c.path(name)); err != nil {
+			if err := os.RemoveAll(c.Path(name)); err != nil {
 				t.Fatal(err)
 			}
 		}
-		c.version = ""
-		runGit(t, c.home, "config", "--global", "--remove-section", "forgejo")
+		c.Version = ""
+		machine.Git(t, c.Home, "config", "--global", "--remove-section", "forgejo")
 		c.write("", "github", "signed-out")
 		return c.answers()
 	})
 	if wrong != "" {
 		t.Error("wrong:", wrong)
 	}
-	if len(c.asked) > 0 && strings.Contains(strings.Join(c.asked, " "), "/api/v1/") {
-		t.Errorf("Forgejo was asked %v", c.asked)
+	if len(c.Asked) > 0 && strings.Contains(strings.Join(c.Asked, " "), "/api/v1/") {
+		t.Errorf("Forgejo was asked %v", c.Asked)
 	}
 }

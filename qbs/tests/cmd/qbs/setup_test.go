@@ -1,12 +1,14 @@
-package main
+package qbs_test
 
 import (
 	"bufio"
 	"context"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -14,46 +16,47 @@ import (
 	"time"
 
 	"github.com/apourman/qbs/qbs/tests/browser"
+	"github.com/apourman/qbs/qbs/tests/machine"
 )
 
 // savesNotes gives c the note that an automatic save of its notes leaves.
 func (c *computer) savesNotes() {
-	c.t.Helper()
+	c.T.Helper()
 	c.write("**No problems.**\n", "vault", "Saving status.md")
 }
 
 func (c *computer) write(content string, parts ...string) {
-	c.t.Helper()
-	if err := os.WriteFile(c.path(parts...), []byte(content), 0o600); err != nil {
-		c.t.Fatal(err)
+	c.T.Helper()
+	if err := os.WriteFile(c.Path(parts...), []byte(content), 0o600); err != nil {
+		c.T.Fatal(err)
 	}
 }
 
 // isNew takes away what someone who starts with qbs does not have yet.
 func (c *computer) isNew() {
-	c.t.Helper()
-	c.version = ""
+	c.T.Helper()
+	c.Version = ""
 	for _, name := range []string{"vault", ".config", ".gitconfig", "bin/gh"} {
-		if err := os.RemoveAll(c.path(name)); err != nil {
-			c.t.Fatal(err)
+		if err := os.RemoveAll(c.Path(name)); err != nil {
+			c.T.Fatal(err)
 		}
 	}
 	// Git must still be found, and the gh of whoever runs the test must not.
 	git, err := exec.LookPath("git")
 	if err == nil {
-		err = os.Symlink(git, c.path("bin", "git"))
+		err = os.Symlink(git, c.Path("bin", "git"))
 	}
 	if err != nil {
-		c.t.Fatal(err)
+		c.T.Fatal(err)
 	}
-	c.t.Setenv("PATH", c.path("bin"))
+	c.T.Setenv("PATH", c.Path("bin"))
 }
 
 func (c *computer) setup() string {
-	c.t.Helper()
-	said := request(c.page, "GET", "http://localhost/api/setup", "").Body.String()
+	c.T.Helper()
+	said := machine.Request(c.Page, "GET", "http://localhost/api/setup", "").Body.String()
 	if strings.Contains(said, forgejoToken) {
-		c.t.Errorf("the page was sent the token: %s", said)
+		c.T.Errorf("the page was sent the token: %s", said)
 	}
 	return strings.TrimSpace(said)
 }
@@ -62,10 +65,10 @@ const nothingWrong = `{"refusal":""}` + "\n"
 
 // change changes the setup and returns the answer, which may never hold a token.
 func (c *computer) change(what, body string) string {
-	c.t.Helper()
-	said := request(c.page, "POST", "http://localhost/api/setup/"+what, body).Body.String()
+	c.T.Helper()
+	said := machine.Request(c.Page, "POST", "http://localhost/api/setup/"+what, body).Body.String()
 	if strings.Contains(said, forgejoToken) {
-		c.t.Errorf("the page was sent the token: %s", said)
+		c.T.Errorf("the page was sent the token: %s", said)
 	}
 	return said
 }
@@ -73,13 +76,13 @@ func (c *computer) change(what, body string) string {
 func TestSetupShowsWhatThisComputerHas(t *testing.T) {
 	c := newComputer(t)
 	if got, want := c.setup(), `{"folder":"~/repos","notes":"~/vault","notesNew":false,"code":"server","chosen":false,`+
-		`"forgejo":{"account":"me","problem":"","broken":false,"newToken":false,"address":"`+c.url+`","missing":false,"install":""},"github":{"account":"octo","problem":"","broken":false,"newToken":false,"address":"","missing":false,"install":""},`+
+		`"forgejo":{"account":"me","problem":"","broken":false,"newToken":false,"address":"`+c.URL+`","missing":false,"install":""},"github":{"account":"octo","problem":"","broken":false,"newToken":false,"address":"","missing":false,"install":""},`+
 		`"nearby":{"address":"","version":""},`+
 		`"author":{"name":"me","email":"me@example.com"},"gitProblem":"","settingsProblem":""}`; got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 
-	c.fail["GET /api/v1/user"] = http.StatusUnauthorized
+	c.Fail["GET /api/v1/user"] = http.StatusUnauthorized
 	c.write("api user", "github", "fail")
 	if got := c.setup(); strings.Count(got, `"broken":true`) != 2 || strings.Count(got, `"newToken":true`) != 1 || !strings.Contains(got, "Check again later. gh: no (HTTP 403)") {
 		t.Errorf("connections that no longer work: %s", got)
@@ -96,13 +99,13 @@ func TestSetupShowsWhatThisComputerHas(t *testing.T) {
 		t.Errorf("what was never connected counts as broken: %s", got)
 	}
 	c.write("", "bin", "apt")
-	if err := os.Chmod(c.path("bin", "apt"), 0o700); err != nil {
+	if err := os.Chmod(c.Path("bin", "apt"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if got := c.setup(); !strings.Contains(got, `"install":"sudo apt update \u0026\u0026 sudo apt install gh"`) {
 		t.Errorf("it does not say how to install gh: %s", got)
 	}
-	t.Setenv("PATH", c.home)
+	t.Setenv("PATH", c.Home)
 	if got := c.setup(); !strings.Contains(got, `"gitProblem":"the program git is not installed on this computer"`) {
 		t.Errorf("without Git: %s", got)
 	} else if strings.Contains(got, `"broken":true`) {
@@ -135,18 +138,18 @@ func TestSetupChanges(t *testing.T) {
 			t.Errorf("no %s in %s", want, got)
 		}
 	}
-	if info, err := os.Stat(c.path(".config", "qbs", "settings.json")); err != nil || info.Mode().Perm() != 0o600 {
+	if info, err := os.Stat(c.Path(".config", "qbs", "settings.json")); err != nil || info.Mode().Perm() != 0o600 {
 		t.Errorf("others can read the settings: %v, %v", info, err)
 	}
-	if left, _ := os.ReadDir(c.path("new", "notes")); len(left) > 0 {
+	if left, _ := os.ReadDir(c.Path("new", "notes")); len(left) > 0 {
 		t.Errorf("trying the folder left %v", left)
 	}
 
-	c.create(`{"name":"box","about":"A box.","code":"here"}`)
-	if to, _ := os.Readlink(c.path("repos", "box", ".specs")); to != c.path("new", "notes", "box", "specs") {
+	c.Create(`{"name":"box","about":"A box.","code":"here"}`)
+	if to, _ := os.Readlink(c.Path("repos", "box", ".specs")); to != c.Path("new", "notes", "box", "specs") {
 		t.Errorf("a new project's notes are in %q", to)
 	}
-	if got := gitSays(t, c.path("repos", "box"), "log", "--format=%an %ae"); got != "--unset sam@example.com" {
+	if got := gitSays(t, c.Path("repos", "box"), "log", "--format=%an %ae"); got != "--unset sam@example.com" {
 		t.Errorf("its first commit is by %s", got)
 	}
 
@@ -156,7 +159,7 @@ func TestSetupChanges(t *testing.T) {
 			t.Errorf("%s: %s", damaged, got)
 		}
 	}
-	if got := c.change("code", `{"code":"server"}`); !strings.Contains(got, "Correct or delete") || c.read(".config", "qbs", "settings.json") != `{"code":` {
+	if got := c.change("code", `{"code":"server"}`); !strings.Contains(got, "Correct or delete") || c.Read(".config", "qbs", "settings.json") != `{"code":` {
 		t.Errorf("it wrote over a damaged file: %s", got)
 	}
 }
@@ -164,8 +167,8 @@ func TestSetupChanges(t *testing.T) {
 func TestSetupConnectsForgejo(t *testing.T) {
 	c := newComputer(t)
 	c.isNew()
-	c.version = "17.0.2+gitea-1.22.0"
-	if got := c.setup(); !strings.Contains(got, `"nearby":{"address":"`+c.url+`","version":"17.0.2"}`) {
+	c.Version = "17.0.2+gitea-1.22.0"
+	if got := c.setup(); !strings.Contains(got, `"nearby":{"address":"`+c.URL+`","version":"17.0.2"}`) {
 		t.Errorf("it was not found: %s", got)
 	}
 
@@ -176,7 +179,7 @@ func TestSetupConnectsForgejo(t *testing.T) {
 		return server.URL
 	}
 	elsewhere := other(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, c.url+r.URL.Path, http.StatusTemporaryRedirect)
+		http.Redirect(w, r, c.URL+r.URL.Path, http.StatusTemporaryRedirect)
 	})
 	website := other(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("<h1>Hi</h1>")) })
 	gone := httptest.NewServer(nil)
@@ -185,11 +188,11 @@ func TestSetupConnectsForgejo(t *testing.T) {
 		t.Helper()
 		return c.change("forgejo", `{"address":"`+address+`","token":"`+token+`"}`)
 	}
-	c.asked = nil
+	c.Asked = nil
 	for _, wrong := range [][3]string{
 		{"", forgejoToken, "whole address"},
 		{"http://git.example.com", forgejoToken, "must start with https"},
-		{c.url, "", "the whole token"},
+		{c.URL, "", "the whole token"},
 		{gone.URL, forgejoToken, "does not answer"},
 		{elsewhere, forgejoToken, "is not Forgejo"},
 		{website, forgejoToken, "is not Forgejo"},
@@ -198,40 +201,47 @@ func TestSetupConnectsForgejo(t *testing.T) {
 			t.Errorf("%s with %q: %s, want %q", wrong[0], wrong[1], got, wrong[2])
 		}
 	}
-	if len(c.asked) > 0 {
-		t.Errorf("the token went on to another server: %v", c.asked)
+	if len(c.Asked) > 0 {
+		t.Errorf("the token went on to another server: %v", c.Asked)
 	}
-	if got := connect(c.url, "another"); !strings.Contains(got, "does not accept this token") {
+	if got := connect(c.URL, "another"); !strings.Contains(got, "does not accept this token") {
 		t.Errorf("a wrong token: %s", got)
 	}
-	c.fail["GET /api/v1/user"] = http.StatusInternalServerError
-	if got := connect(c.url, forgejoToken); !strings.Contains(got, "answered 500: no: token (token)") {
+	c.Fail["GET /api/v1/user"] = http.StatusInternalServerError
+	if got := connect(c.URL, forgejoToken); !strings.Contains(got, "answered 500: no: token (token)") {
 		t.Errorf("a Forgejo that fails: %s", got)
 	}
-	delete(c.fail, "GET /api/v1/user")
-	for _, name := range []string{".config", ".gitconfig"} {
-		if _, err := os.Stat(c.path(name)); err == nil {
-			t.Errorf("%s was written before it worked", name)
+	delete(c.Fail, "GET /api/v1/user")
+	if _, err := os.Stat(c.Path(".gitconfig")); err == nil {
+		t.Error(".gitconfig was written before it worked")
+	}
+	// qbs app keeps its own key and the record of where it listens there.
+	if err := filepath.WalkDir(c.Path(".config"), func(path string, entry fs.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() && path != c.Path(".config", "qbs", "app-key") && filepath.Dir(path) != c.Path(".config", "qbs", "apps") {
+			t.Errorf("%s was written before it worked", path)
 		}
+		return err
+	}); err != nil {
+		t.Error(err)
 	}
 
-	if got := connect(" "+c.url+"/ ", forgejoToken+` \n`); got != nothingWrong {
+	if got := connect(" "+c.URL+"/ ", forgejoToken+` \n`); got != nothingWrong {
 		t.Fatal(got)
 	}
 	if got := c.setup(); !strings.Contains(got, `"forgejo":{"account":"me"`) {
 		t.Errorf("not connected: %s", got)
 	}
-	token := c.path(".config", "qbs", "forgejo-token")
-	if info, err := os.Stat(token); err != nil || info.Mode().Perm() != 0o600 || c.read(".config", "qbs", "forgejo-token") != forgejoToken+"\n" {
+	token := c.Path(".config", "qbs", "forgejo-token")
+	if info, err := os.Stat(token); err != nil || info.Mode().Perm() != 0o600 || c.Read(".config", "qbs", "forgejo-token") != forgejoToken+"\n" {
 		t.Errorf("the token's file: %v, %v", info, err)
 	}
-	if got := gitSays(t, c.home, "config", "--global", "--get-all", "forgejo.url"); got != c.url {
+	if got := gitSays(t, c.Home, "config", "--global", "--get-all", "forgejo.url"); got != c.URL {
 		t.Errorf("forgejo.url = %q", got)
 	}
 
 	// Git cannot write its settings now.
 	c.write("", ".gitconfig.lock")
-	if got := connect(c.url, forgejoToken); got != nothingWrong {
+	if got := connect(c.URL, forgejoToken); got != nothingWrong {
 		t.Errorf("a new token for the same Forgejo: %s", got)
 	}
 	second := other(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(`{"login":"you"}`)) })
@@ -239,25 +249,25 @@ func TestSetupConnectsForgejo(t *testing.T) {
 		t.Errorf("an address that cannot be kept: %s", got)
 	}
 	if _, err := os.Stat(token); err == nil {
-		t.Errorf("a token is kept beside an address it is not for: %s", c.read(".config", "qbs", "forgejo-token"))
+		t.Errorf("a token is kept beside an address it is not for: %s", c.Read(".config", "qbs", "forgejo-token"))
 	}
-	if err := os.Remove(c.path(".gitconfig.lock")); err != nil {
+	if err := os.Remove(c.Path(".gitconfig.lock")); err != nil {
 		t.Fatal(err)
 	}
 
-	if got := connect(c.url, forgejoToken); got != nothingWrong {
+	if got := connect(c.URL, forgejoToken); got != nothingWrong {
 		t.Fatal(got)
 	}
-	c.asked = nil
+	c.Asked = nil
 	for range 2 {
 		if got := c.change("disconnect-forgejo", "{}"); got != nothingWrong {
 			t.Errorf("disconnect: %s", got)
 		}
 	}
-	if _, err := os.Stat(token); err == nil || len(c.asked) > 0 {
-		t.Errorf("the token is still there, or Forgejo was asked %v", c.asked)
+	if _, err := os.Stat(token); err == nil || len(c.Asked) > 0 {
+		t.Errorf("the token is still there, or Forgejo was asked %v", c.Asked)
 	}
-	if got := c.setup(); !strings.Contains(got, `"forgejo":{"account":"","problem":"Forgejo is not connected.","broken":false,"newToken":false,"address":"`+c.url+`",`) {
+	if got := c.setup(); !strings.Contains(got, `"forgejo":{"account":"","problem":"Forgejo is not connected.","broken":false,"newToken":false,"address":"`+c.URL+`",`) {
 		t.Errorf("after disconnecting: %s", got)
 	}
 }
@@ -265,26 +275,26 @@ func TestSetupConnectsForgejo(t *testing.T) {
 // signIn asks a server for a code to type on GitHub, and returns what it says, line by
 // line, and how to stop listening.
 func (c *computer) signIn(url string) (*bufio.Scanner, func()) {
-	c.t.Helper()
+	c.T.Helper()
 	ctx, stop := context.WithCancel(context.Background())
-	c.t.Cleanup(stop)
+	c.T.Cleanup(stop)
 	req, err := http.NewRequestWithContext(ctx, "POST", url+"/api/setup/github", strings.NewReader("{}"))
 	if err != nil {
-		c.t.Fatal(err)
+		c.T.Fatal(err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
-		c.t.Fatal(err)
+		c.T.Fatal(err)
 	}
-	c.t.Cleanup(func() { res.Body.Close() })
+	c.T.Cleanup(func() { res.Body.Close() })
 	return bufio.NewScanner(res.Body), stop
 }
 
 func (c *computer) hears(said *bufio.Scanner, want string) {
-	c.t.Helper()
+	c.T.Helper()
 	if said.Scan(); !strings.Contains(said.Text(), want) {
-		c.t.Errorf("it said %q, want %q", said.Text(), want)
+		c.T.Errorf("it said %q, want %q", said.Text(), want)
 	}
 }
 
@@ -293,7 +303,7 @@ func (c *computer) waiting(want int) int {
 	left := 0
 	for range 100 {
 		left = 0
-		ids, _ := os.ReadFile(c.path("github", "waiting"))
+		ids, _ := os.ReadFile(c.Path("github", "waiting"))
 		for _, id := range strings.Fields(string(ids)) {
 			pid, _ := strconv.Atoi(id)
 			if syscall.Kill(pid, 0) == nil {
@@ -315,14 +325,17 @@ func TestSetupConnectsGitHub(t *testing.T) {
 	if got := c.setup(); !strings.Contains(got, none) {
 		t.Errorf("not signed in: %s", got)
 	}
-	server := httptest.NewServer(c.page)
+	server := httptest.NewServer(c.Page)
 	defer server.Close()
 
 	// ask connects without waiting for an answer, and returns how to give up.
-	ask := func(url string) func() {
+	ask := func(url string, pass ...*http.Cookie) func() {
 		ctx, giveUp := context.WithCancel(t.Context())
 		req, _ := http.NewRequestWithContext(ctx, "POST", url+"/api/setup/github", strings.NewReader("{}"))
 		req.Header.Set("Content-Type", "application/json")
+		for _, cookie := range pass {
+			req.AddCookie(cookie)
+		}
 		go func() { _, _ = http.DefaultClient.Do(req) }()
 		return giveUp
 	}
@@ -336,7 +349,7 @@ func TestSetupConnectsGitHub(t *testing.T) {
 	if left := c.waiting(0); left != 0 {
 		t.Errorf("%d gh ask for a code nobody waits for", left)
 	}
-	if err := os.Remove(c.path("github", "slow-code")); err != nil {
+	if err := os.Remove(c.Path("github", "slow-code")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -387,7 +400,7 @@ func TestSetupConnectsGitHub(t *testing.T) {
 	if got := c.setup(); !strings.Contains(got, none) {
 		t.Errorf("after disconnecting: %s", got)
 	}
-	if steps, _ := c.create(`{"name":"box","about":"A box.","code":"server","copy":true}`); steps[len(steps)-1] != "github failed" {
+	if steps, _ := c.Create(`{"name":"box","about":"A box.","code":"server","copy":true}`); steps[len(steps)-1] != "github failed" {
 		t.Errorf("a new project used GitHub all the same: %v", steps)
 	}
 	if out, err := exec.Command("gh", "api", "user").Output(); err != nil || string(out) != "octo\n" {
@@ -396,22 +409,27 @@ func TestSetupConnectsGitHub(t *testing.T) {
 	c.write("api user", "github", "fail")
 	busy, _ := c.signIn(server.URL)
 	c.hears(busy, "Check again later.")
-	if err := os.Remove(c.path("github", "fail")); err != nil {
+	if err := os.Remove(c.Path("github", "fail")); err != nil {
 		t.Fatal(err)
 	}
-	// The user gives up while GitHub is asked who they are.
+	// The user gives up while GitHub is asked who they are. An app of its own is asked,
+	// so that stopping it shows when it has finished with that.
 	c.write("", "github", "slow")
-	other := httptest.NewServer(c.page)
-	giveUp = ask(other.URL)
+	other := startServing(t, c.Path("repos"))
+	pass, err := other.pass()
+	if err != nil {
+		t.Fatal(err)
+	}
+	giveUp = ask("http://"+other.Address, pass)
 	if left := c.waiting(1); left != 1 {
 		t.Errorf("%d gh ask who the user is", left)
 	}
 	giveUp()
 	time.Sleep(100 * time.Millisecond) // for the server to notice
-	if err := os.Remove(c.path("github", "slow")); err != nil {
+	if err := os.Remove(c.Path("github", "slow")); err != nil {
 		t.Fatal(err)
 	}
-	other.Close() // it waits for the answer nobody hears
+	other.stop(t) // it ends only after the answer nobody hears
 	if got := c.setup(); !strings.Contains(got, none) {
 		t.Errorf("it connected after the user gave up: %s", got)
 	}
@@ -431,16 +449,16 @@ func TestSetupConnectsGitHub(t *testing.T) {
 func TestNewProjectWritesOnlyInItsNotes(t *testing.T) {
 	c := newComputer(t)
 	c.write("mine", "precious")
-	if err := os.Mkdir(c.path("vault", "box"), 0o755); err != nil {
+	if err := os.Mkdir(c.Path("vault", "box"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(c.path("precious"), c.path("vault", "box", "project.md")); err != nil {
+	if err := os.Symlink(c.Path("precious"), c.Path("vault", "box", "project.md")); err != nil {
 		t.Fatal(err)
 	}
-	if steps, _ := c.create(`{"name":"box","about":"A box.","code":"here"}`); len(steps) != 1 || steps[0] != "home failed" {
+	if steps, _ := c.Create(`{"name":"box","about":"A box.","code":"here"}`); len(steps) != 1 || steps[0] != "home failed" {
 		t.Errorf("got %v", steps)
 	}
-	if got := c.read("precious"); got != "mine" {
+	if got := c.Read("precious"); got != "mine" {
 		t.Errorf("a link in the notes led it to write %q", got)
 	}
 }
@@ -491,12 +509,12 @@ func TestSetupScreenForSomeoneNew(t *testing.T) {
 		check('it opens by itself only once', !$('#setup'));`, func() http.Handler {
 		c = newComputer(t)
 		c.isNew()
-		return c.page
+		return c.Page
 	})
 	if wrong != "" {
 		t.Error("wrong:", wrong)
 	}
-	if settings := c.read(".config", "qbs", "settings.json"); !strings.Contains(settings, `"code": "server"`) || !strings.Contains(settings, c.path("notes")) {
+	if settings := c.Read(".config", "qbs", "settings.json"); !strings.Contains(settings, `"code": "server"`) || !strings.Contains(settings, c.Path("notes")) {
 		t.Errorf("settings = %s", settings)
 	}
 }
@@ -511,10 +529,10 @@ func TestSetupScreenForSomeoneNamedElsewhere(t *testing.T) {
 		await until('the form to go', () => !$('#edit') && $('#setup').textContent.includes('Sam, sam@example.com'));`, func() http.Handler {
 		c := newComputer(t)
 		c.isNew()
-		if err := os.MkdirAll(c.path("repos", "one", ".backlog", "items"), 0o755); err != nil {
+		if err := os.MkdirAll(c.Path("repos", "one", ".backlog", "items"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		return c.page
+		return c.Page
 	})
 	if wrong != "" {
 		t.Error("wrong:", wrong)
@@ -570,9 +588,9 @@ func TestSetupScreenConnectsForgejo(t *testing.T) {
 		check('nothing is broken', $('#attention').hidden && says('Found one on this computer')());`, func() http.Handler {
 		c = newComputer(t)
 		c.isNew()
-		c.version = "17.0.2"
+		c.Version = "17.0.2"
 		c.write("[user]\n\tname = me\n\temail = me@example.com\n", ".gitconfig")
-		return c.page
+		return c.Page
 	})
 	if wrong != "" {
 		t.Error("wrong:", wrong)
@@ -587,7 +605,7 @@ func (c *computer) answers() http.Handler {
 			c.write(r.FormValue("text"), "github", r.FormValue("at"))
 			return
 		}
-		c.page.ServeHTTP(w, r)
+		c.Page.ServeHTTP(w, r)
 	})
 }
 
@@ -640,11 +658,11 @@ func TestSetupScreenConnectsGitHub(t *testing.T) {
 		await until('it back, without a code', says('Connected as octo'));`, func() http.Handler {
 		c = newComputer(t)
 		for _, name := range []string{".config", "vault"} {
-			if err := os.RemoveAll(c.path(name)); err != nil {
+			if err := os.RemoveAll(c.Path(name)); err != nil {
 				t.Fatal(err)
 			}
 		}
-		c.version = ""
+		c.Version = ""
 		c.write("[user]\n\tname = me\n\temail = me@example.com\n", ".gitconfig")
 		c.write("", "github", "signed-out")
 		return c.answers()
@@ -692,7 +710,7 @@ func TestSetupScreenKeepsTheLastAnswer(t *testing.T) {
 		check('the last one is what was kept', $('#code-here').checked);`, func() http.Handler {
 		c := newComputer(t)
 		c.isNew()
-		return c.page
+		return c.Page
 	})
 	if wrong != "" {
 		t.Error("wrong:", wrong)
@@ -721,7 +739,7 @@ func TestSetupScreenWithABrokenGitHub(t *testing.T) {
 		await until('no answer', () => $('#setup').textContent.includes('GitHub does not answer'));
 		check('a sign-in would not help', !$('#change-github') && $('#change-disconnect-github'));`, func() http.Handler {
 		c := newComputer(t)
-		if err := os.MkdirAll(c.path("repos", "one", ".backlog", "items"), 0o755); err != nil {
+		if err := os.MkdirAll(c.Path("repos", "one", ".backlog", "items"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		return c.answers()
@@ -739,10 +757,10 @@ func TestSetupScreenWithoutGitHubsProgram(t *testing.T) {
 		c := newComputer(t)
 		c.isNew()
 		c.write("", "bin", "pacman")
-		if err := os.Chmod(c.path("bin", "pacman"), 0o700); err != nil {
+		if err := os.Chmod(c.Path("bin", "pacman"), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		return c.page
+		return c.Page
 	})
 	if wrong != "" {
 		t.Error("wrong:", wrong)
@@ -759,9 +777,9 @@ func TestSetupScreenWithAForgejoElsewhere(t *testing.T) {
 		check('the form has the other address', $('#edit-address').value === 'https://git.example.com' && $('#found').hidden);`, func() http.Handler {
 		c := newComputer(t)
 		c.isNew()
-		c.version = "17.0.2"
+		c.Version = "17.0.2"
 		c.write("[user]\n\tname = me\n\temail = me@example.com\n[forgejo]\n\turl = https://git.example.com\n", ".gitconfig")
-		return c.page
+		return c.Page
 	})
 	if wrong != "" {
 		t.Error("wrong:", wrong)
@@ -788,12 +806,12 @@ func TestSetupScreenWithABrokenConnection(t *testing.T) {
 		check('it says why Forgejo cannot be used', $('#code-note .bad').textContent.includes('no longer accepts') && $('#create').disabled);`, func() http.Handler {
 		c := newComputer(t)
 		c.savesNotes()
-		c.fail["GET /api/v1/user"] = http.StatusUnauthorized
-		if err := os.MkdirAll(c.path("repos", "one", ".backlog", "items"), 0o755); err != nil {
+		c.Fail["GET /api/v1/user"] = http.StatusUnauthorized
+		if err := os.MkdirAll(c.Path("repos", "one", ".backlog", "items"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		c.write("---\ntitle: One\nstatus: open\n---\n", "repos", "one", ".backlog", "items", "001-one.md")
-		return c.page
+		return c.Page
 	})
 	if wrong != "" {
 		t.Error("wrong:", wrong)

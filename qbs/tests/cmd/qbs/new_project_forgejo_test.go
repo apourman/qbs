@@ -1,4 +1,4 @@
-package main
+package qbs_test
 
 import (
 	"bytes"
@@ -12,10 +12,11 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
-	overviewcli "github.com/apourman/qbs/qbs/overview/presentation"
+	"github.com/apourman/qbs/qbs/tests/machine"
 )
 
 const forgejoImage = "data.forgejo.org/forgejo/forgejo"
@@ -159,22 +160,21 @@ func TestNewProjectWithARealForgejo(t *testing.T) {
 	url, token := realForgejo(t)
 	mine, theirs := token("me", "write:repository,write:user"), token("octo", "write:repository,write:user")
 	c := newComputer(t)
-	beforeLookingAgain = 500 * time.Millisecond // newComputer puts it back
 	gh := httptest.NewServer(ghFor(t, url, theirs))
 	defer gh.Close()
-	usualForgejo = url // and this too
 	use := func(token string) string {
-		said := request(c.page, "POST", "http://localhost/api/setup/forgejo", `{"address":"`+url+`/","token":"`+token+`"}`).Body.String()
+		said := machine.Request(c.Page, "POST", "http://localhost/api/setup/forgejo", `{"address":"`+url+`/","token":"`+token+`"}`).Body.String()
 		if strings.Contains(said, token) {
 			t.Errorf("the page was sent the token: %s", said)
 		}
 		return said
 	}
 	script := "#!/bin/sh\nout=$(printf '%s\\n' \"$@\" | curl -s -w '\\n%{http_code}' --data-binary @- " + gh.URL + ")\ncode=${out##*\n}; out=${out%\n*}\n[ \"$code\" -lt 400 ] || { echo \"$out\" >&2; exit 1; }\nprintf '%s\\n' \"$out\"\n"
-	if err := os.WriteFile(c.path("bin", "gh"), []byte(script), 0o700); err != nil {
+	if err := os.WriteFile(c.Path("bin", "gh"), []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	c.page = overviewcli.Handler(commands().Overview.Open(c.path("repos")))
+	// This qbs takes the real one for the address Forgejo gives itself.
+	c.Page = page(t, sync.OnceValues(func() (string, error) { return build(url) }), c.Path("repos"))
 
 	c.change("disconnect-forgejo", "{}")
 	if got := c.setup(); !strings.Contains(got, `"nearby":{"address":"`+url+`","version":"1`) {
@@ -187,19 +187,19 @@ func TestNewProjectWithARealForgejo(t *testing.T) {
 	}
 	// A token that may not make repositories is explained, and nothing is lost.
 	use(token("me", "read:user,read:repository"))
-	if steps, last := c.create(recipeBox); steps[len(steps)-1] != "forgejo failed" || !strings.Contains(last["text"], "The saved Forgejo token may not do this") {
+	if steps, last := c.Create(recipeBox); steps[len(steps)-1] != "forgejo failed" || !strings.Contains(last["text"], "The saved Forgejo token may not do this") {
 		t.Errorf("with a weak token: %v, then %v", steps, last)
 	}
 	if said := use(mine); said != nothingWrong {
 		t.Fatal(said)
 	}
 	for _, run := range []string{"after a failure", "with nothing left to do"} {
-		if steps, last := c.create(recipeBox); strings.Join(steps, ", ") != allDone || strings.Contains(fmt.Sprint(last), mine) {
+		if steps, last := c.Create(recipeBox); strings.Join(steps, ", ") != allDone || strings.Contains(fmt.Sprint(last), mine) {
 			t.Fatalf("%s: %v, then %v", run, steps, last)
 		}
 	}
 
-	code := c.path("repos", "recipe-box")
+	code := c.Path("repos", "recipe-box")
 	heads := func(owner, token string) string {
 		var said []string
 		for _, branch := range []string{"main", "next"} {
@@ -236,22 +236,22 @@ func TestNewProjectWithARealForgejo(t *testing.T) {
 	}
 
 	// Later work reaches the copy by itself.
-	runGit(t, code, "commit", "-q", "--allow-empty", "-m", "feat: later work")
+	machine.Git(t, code, "commit", "-q", "--allow-empty", "-m", "feat: later work")
 	sign := "http.extraHeader=Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte("me:"+mine))
-	runGit(t, code, "-c", sign, "push", "-q", url+"/me/recipe-box.git", "main")
+	machine.Git(t, code, "-c", sign, "push", "-q", url+"/me/recipe-box.git", "main")
 	await("the copy", "octo", theirs, gitSays(t, code, "rev-parse", "HEAD")+" "+head)
 
 	// A renamed repository leaves its old name free.
 	if _, status := api(t, url, mine, "PATCH", "/repos/me/recipe-box", map[string]any{"name": "recipes"}); status != http.StatusOK {
 		t.Fatalf("rename: %d", status)
 	}
-	for _, dir := range []string{code, c.path("vault", "recipe-box")} {
+	for _, dir := range []string{code, c.Path("vault", "recipe-box")} {
 		if err := os.RemoveAll(dir); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// Without the copy: the repository on GitHub still has the old name.
-	steps, last := c.create(strings.Replace(recipeBox, `"copy":true`, `"copy":false`, 1))
+	steps, last := c.Create(strings.Replace(recipeBox, `"copy":true`, `"copy":false`, 1))
 	if got := strings.Join(steps, ", "); got != "home done, code done, forgejo done, work done" {
 		t.Fatalf("with the old name: %v, then %v", steps, last)
 	}

@@ -1,7 +1,8 @@
-package main
+package qbs_test
 
 import (
 	"bytes"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -10,6 +11,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	leftoverfiles "github.com/apourman/qbs/qbs/leftovers/data"
+	"github.com/apourman/qbs/qbs/tests/machine"
 )
 
 // cleanRepo returns a repository whose build output is ignored, with build
@@ -23,9 +27,9 @@ func cleanRepo(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runGit(t, repo, "init", "-q", "-b", "main")
-	runGit(t, repo, "config", "user.name", "Test")
-	runGit(t, repo, "config", "user.email", "test@example.com")
+	machine.Git(t, repo, "init", "-q", "-b", "main")
+	machine.Git(t, repo, "config", "user.name", "Test")
+	machine.Git(t, repo, "config", "user.email", "test@example.com")
 	writeFiles(t, repo, map[string]string{
 		".gitignore":          "target/\nnode_modules/\nbin/\n.env\n.shared\n.claude/\n",
 		"main.rs":             "fn main() {}\n",
@@ -34,9 +38,9 @@ func cleanRepo(t *testing.T) string {
 		"target/CACHEDIR.TAG": "",
 		"target/primary":      "built\n",
 	})
-	runGit(t, repo, "add", ".")
-	runGit(t, repo, "add", "-f", "tools/bin/run.sh")
-	runGit(t, repo, "commit", "-qm", "first")
+	machine.Git(t, repo, "add", ".")
+	machine.Git(t, repo, "add", "-f", "tools/bin/run.sh")
+	machine.Git(t, repo, "commit", "-qm", "first")
 	return repo
 }
 
@@ -57,7 +61,7 @@ func writeFiles(t *testing.T, dir string, files map[string]string) {
 func addWorktree(t *testing.T, repo, name string) string {
 	t.Helper()
 	path := filepath.Join(repo, ".claude", "worktrees", name)
-	runGit(t, repo, "worktree", "add", "-q", "-b", "work/"+name, path)
+	machine.Git(t, repo, "worktree", "add", "-q", "-b", "work/"+name, path)
 	writeFiles(t, path, map[string]string{"target/CACHEDIR.TAG": "", "target/out": "built\n"})
 	return path
 }
@@ -86,7 +90,7 @@ func age(t *testing.T, dir string) {
 func clean(t *testing.T, dir string, args ...string) (string, error) {
 	t.Helper()
 	var out bytes.Buffer
-	err := commands().Leftovers.Clean(args, func() (string, error) { return dir, nil }, &out)
+	err := runQbs(dir, append([]string{"clean"}, args...), nil, &out, io.Discard)
 	return out.String(), err
 }
 
@@ -146,19 +150,16 @@ func TestCleanListsThenRemovesAnIdleWorktree(t *testing.T) {
 		t.Fatal("qbs clean without --apply deleted something")
 	}
 
-	var applied bytes.Buffer
-	c := commands()
-	c.Leftovers.WSL = true
-	if err := c.Leftovers.Clean([]string{"--apply"}, func() (string, error) { return repo, nil }, &applied); err != nil {
-		t.Fatalf("%v\n%s", err, applied.String())
-	}
-	if !strings.HasSuffix(applied.String(), "only after the WSL disk is compacted.\n") {
-		t.Errorf("--apply does not end with the WSL note:\n%s", applied.String())
+	// Only inside WSL does the disk need compacting. tests/leftovers/presentation
+	// checks the note both ways, whatever this computer is.
+	applied := mustClean(t, repo, "--apply")
+	if strings.HasSuffix(applied, "only after the WSL disk is compacted.\n") != leftoverfiles.WSL() {
+		t.Errorf("--apply ends with the WSL note where WSL is %v:\n%s", leftoverfiles.WSL(), applied)
 	}
 	if present(old) {
 		t.Error("the idle worktree is still there")
 	}
-	if runGit(t, repo, "branch", "--list", "work/old") == "" {
+	if machine.Git(t, repo, "branch", "--list", "work/old") == "" {
 		t.Error("its branch is gone")
 	}
 	for _, name := range []string{"target/primary", ".env", "main.rs"} {
@@ -203,39 +204,39 @@ func TestCleanKeepsWorktreeAndSaysWhy(t *testing.T) {
 		},
 		"uncommitted but hidden from git status": {
 			beforeAge: func(t *testing.T, _, path string) {
-				runGit(t, path, "update-index", "--skip-worktree", "main.rs")
+				machine.Git(t, path, "update-index", "--skip-worktree", "main.rs")
 				writeFiles(t, path, map[string]string{"main.rs": "changed\n"})
 			},
 			want: "uncommitted or untracked file: main.rs",
 		},
 		"untracked": {
 			beforeAge: func(t *testing.T, _, path string) {
-				runGit(t, path, "config", "status.showUntrackedFiles", "no")
+				machine.Git(t, path, "config", "status.showUntrackedFiles", "no")
 				writeFiles(t, path, map[string]string{"notes/idea.md": "mine\n"})
 			},
 			want: "uncommitted or untracked file: notes/idea.md",
 		},
 		"commit on no branch": {
 			beforeAge: func(t *testing.T, _, path string) {
-				runGit(t, path, "switch", "-q", "--detach")
-				runGit(t, path, "commit", "-q", "--allow-empty", "-m", "loose")
+				machine.Git(t, path, "switch", "-q", "--detach")
+				machine.Git(t, path, "commit", "-q", "--allow-empty", "-m", "loose")
 			},
 			want: "its commit is on no branch",
 		},
 		"rebase under way": {
 			beforeAge: func(t *testing.T, _, path string) {
-				runGit(t, path, "commit", "-q", "--allow-empty", "-m", "second")
-				runGit(t, path, "-c", "sequence.editor=sed -i 1s/pick/edit/", "rebase", "-q", "-i", "HEAD~1")
+				machine.Git(t, path, "commit", "-q", "--allow-empty", "-m", "second")
+				machine.Git(t, path, "-c", "sequence.editor=sed -i 1s/pick/edit/", "rebase", "-q", "-i", "HEAD~1")
 			},
 			want: "a rebase is under way",
 		},
 		"merge under way": {
 			beforeAge: func(t *testing.T, _, path string) {
-				runGit(t, path, "switch", "-q", "-c", "side")
-				runGit(t, path, "commit", "-q", "--allow-empty", "-m", "side")
-				runGit(t, path, "switch", "-q", "work/kept")
-				runGit(t, path, "commit", "-q", "--allow-empty", "-m", "second")
-				runGit(t, path, "merge", "-q", "--no-ff", "--no-commit", "side")
+				machine.Git(t, path, "switch", "-q", "-c", "side")
+				machine.Git(t, path, "commit", "-q", "--allow-empty", "-m", "side")
+				machine.Git(t, path, "switch", "-q", "work/kept")
+				machine.Git(t, path, "commit", "-q", "--allow-empty", "-m", "second")
+				machine.Git(t, path, "merge", "-q", "--no-ff", "--no-commit", "side")
 			},
 			want: "a merge is under way",
 		},
@@ -265,7 +266,7 @@ func TestCleanKeepsWorktreeAndSaysWhy(t *testing.T) {
 			want: "ignored file unlike the primary checkout's: .env",
 		},
 		"locked": {
-			beforeAge: func(t *testing.T, repo, path string) { runGit(t, repo, "worktree", "lock", path) },
+			beforeAge: func(t *testing.T, repo, path string) { machine.Git(t, repo, "worktree", "lock", path) },
 			want:      "locked",
 		},
 		"app-made name": {
@@ -306,7 +307,7 @@ func TestCleanKeepsWorktreeOutsideTheRepository(t *testing.T) {
 	t.Parallel()
 	repo := cleanRepo(t)
 	outside := filepath.Join(filepath.Dir(repo), "codex")
-	runGit(t, repo, "worktree", "add", "-q", "-b", "codex", outside)
+	machine.Git(t, repo, "worktree", "add", "-q", "-b", "codex", outside)
 	writeFiles(t, outside, map[string]string{"target/CACHEDIR.TAG": ""})
 	age(t, outside)
 	if l := line(t, mustClean(t, repo, "--apply"), outside); !strings.HasSuffix(l, "(outside the repository's folder)") {
@@ -324,10 +325,10 @@ func TestCleanNeverLooksForBuildOutputInAnotherRepository(t *testing.T) {
 	repo := cleanRepo(t)
 	outer := addWorktree(t, repo, "outer")
 	inner := filepath.Join(outer, ".claude", "worktrees", "inner")
-	runGit(t, outer, "worktree", "add", "-q", "--detach", inner)
+	machine.Git(t, outer, "worktree", "add", "-q", "--detach", inner)
 	writeFiles(t, inner, map[string]string{"tools/bin/run.sh": "changed\n"})
 	clone := filepath.Join(repo, ".claude", "worktrees", "clone")
-	runGit(t, repo, "clone", "-q", repo, clone)
+	machine.Git(t, repo, "clone", "-q", repo, clone)
 	age(t, outer)
 	age(t, clone)
 
@@ -420,7 +421,7 @@ func TestCleanFromALinkedWorktree(t *testing.T) {
 	age(t, repo)
 
 	var stdout bytes.Buffer
-	if err := runInDirectory(filepath.Join(here, "tools"), []string{"clean", "--apply"}, &stdout, &bytes.Buffer{}); err != nil {
+	if err := runQbs(filepath.Join(here, "tools"), []string{"clean", "--apply"}, nil, &stdout, &bytes.Buffer{}); err != nil {
 		t.Fatalf("%v\n%s", err, stdout.String())
 	}
 	out := stdout.String()
@@ -499,10 +500,10 @@ func TestCleanKeepsWhatItCannotAccountFor(t *testing.T) {
 	repo := cleanRepo(t)
 	nested := addWorktree(t, repo, "nested")
 	writeFiles(t, nested, map[string]string{"web/node_modules/pages/a": ""})
-	runGit(t, filepath.Join(nested, "web/node_modules/pages"), "init", "-q")
+	machine.Git(t, filepath.Join(nested, "web/node_modules/pages"), "init", "-q")
 	partial := addWorktree(t, repo, "partial")
 	writeFiles(t, partial, map[string]string{".gitignore": "target/\nbin/*\n!bin/deploy.sh\n"})
-	runGit(t, partial, "commit", "-qam", "partial ignore")
+	machine.Git(t, partial, "commit", "-qam", "partial ignore")
 	writeFiles(t, partial, map[string]string{"bin/deploy.sh": "mine\n"})
 	lost := addWorktree(t, repo, "lost")
 	writeFiles(t, lost, map[string]string{"tools/bin/run.sh": "changed\n"})
@@ -566,8 +567,8 @@ func TestCleanLeavesAFolderThePrimaryCheckoutTracks(t *testing.T) {
 	repo := cleanRepo(t)
 	tool := filepath.Join(repo, ".claude/worktrees/kept/bin/tool")
 	writeFiles(t, repo, map[string]string{".claude/worktrees/kept/bin/tool": "tracked\n"})
-	runGit(t, repo, "add", "-f", ".claude")
-	runGit(t, repo, "commit", "-qm", "track")
+	machine.Git(t, repo, "add", "-f", ".claude")
+	machine.Git(t, repo, "commit", "-qm", "track")
 	writeFiles(t, repo, map[string]string{".claude/worktrees/kept/bin/tool": "edited\n"})
 	age(t, filepath.Join(repo, ".claude"))
 	if out := mustClean(t, repo, "--apply"); !present(tool) {

@@ -1,0 +1,415 @@
+// Package qbs_test checks qbs/cmd/qbs by running the real program: built once for the
+// run, started in a home of its own, and judged by what it prints, serves and writes.
+package qbs_test
+
+import (
+	"bufio"
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	overviewfiles "github.com/apourman/qbs/qbs/overview/data"
+	overview "github.com/apourman/qbs/qbs/overview/domain"
+	"github.com/apourman/qbs/qbs/tests/machine"
+)
+
+// version is the release the program built here says it is.
+const version = "1.2.3"
+
+const pkg = "github.com/apourman/qbs/qbs/cmd/qbs"
+
+// What the run has before any test changes the environment.
+var (
+	temp, ownHome, userHome, source string
+	buildEnv                        []string
+	goTool                          string
+	usual                           forgejoAddress
+)
+
+func TestMain(m *testing.M) {
+	if marker := os.Getenv("QBS_TEST_GH_HELPER_MARKER"); marker != "" {
+		_ = os.WriteFile(marker, []byte("invoked\n"), 0o644)
+		os.Exit(99)
+	}
+	os.Exit(runTests(m))
+}
+
+// runTests gives this run a session temp root of its own, so that no qbs clean
+// in it reaches the real one, and a home for the tests that set none.
+func runTests(m *testing.M) int {
+	var err error
+	if temp, err = os.MkdirTemp("", "qbs-tests-"); err == nil {
+		temp, err = filepath.EvalSymlinks(temp)
+	}
+	if err != nil {
+		panic(err)
+	}
+	defer func() { _ = os.RemoveAll(temp) }()
+	ownHome = filepath.Join(temp, "home")
+	userHome, buildEnv = os.Getenv("HOME"), os.Environ()
+	if err := errors.Join(os.Mkdir(ownHome, 0o755), os.Setenv("CLAUDE_CODE_TMPDIR", temp)); err != nil {
+		panic(err)
+	}
+	if source, err = os.Getwd(); err == nil {
+		goTool, err = exec.LookPath("go")
+	}
+	if err != nil {
+		panic(err)
+	}
+	usual.listen()
+	return m.Run()
+}
+
+// forgejoAddress is what this run's qbs takes for the address Forgejo gives itself, so
+// that no test reaches a Forgejo on this computer. It answers as the Forgejo of the
+// test that runs, and otherwise as no Forgejo at all.
+type forgejoAddress struct {
+	url     string
+	answers atomic.Pointer[http.Handler]
+}
+
+func (f *forgejoAddress) listen() {
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		panic(err)
+	}
+	f.url = "http://" + listener.Addr().String()
+	go func() {
+		_ = http.Serve(listener, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if h := f.answers.Load(); h != nil {
+				(*h).ServeHTTP(w, r)
+				return
+			}
+			http.NotFound(w, r)
+		}))
+	}()
+}
+
+// serve answers with h until t ends.
+func (f *forgejoAddress) serve(t *testing.T, h http.Handler) string {
+	f.answers.Store(&h)
+	t.Cleanup(func() { f.answers.Store(nil) })
+	return f.url
+}
+
+// program returns the real qbs, built once for this run.
+var program = sync.OnceValues(func() (string, error) { return build(usual.url) })
+
+// build builds qbs as a release is built, with forgejo as the address Forgejo gives
+// itself.
+func build(forgejo string) (string, error) {
+	if err := readSources(); err != nil {
+		return "", err
+	}
+	dir, err := os.MkdirTemp(temp, "bin-")
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, "qbs")
+	_, err = goSays("build", "-ldflags", "-X main.version="+version+" -X main.usualForgejo="+forgejo, "-o", path, pkg)
+	return path, err
+}
+
+func goSays(args ...string) (string, error) {
+	cmd := exec.Command(goTool, args...)
+	cmd.Dir, cmd.Env = source, buildEnv
+	var out, said bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &said
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("go %s: %w\n%s", args[0], err, said.String())
+	}
+	return out.String(), nil
+}
+
+// readSources opens what qbs is built from. go test keeps a pass until a file the test
+// opened changes, and nothing else here reads package main.
+func readSources() error {
+	list, err := goSays("list", "-deps", "-f", `{{if .Module}}{{if .Module.Main}}{{$dir := .Dir}}{{$dir}}{{"\n"}}{{range .GoFiles}}{{$dir}}/{{.}}{{"\n"}}{{end}}{{range .EmbedFiles}}{{$dir}}/{{.}}{{"\n"}}{{end}}{{end}}{{end}}`, pkg)
+	if err != nil {
+		return err
+	}
+	for _, path := range strings.Split(strings.TrimSpace(list), "\n") {
+		file, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		file.Close()
+	}
+	return nil
+}
+
+// environment is the one a test has now, with a home of this run for qbs unless the test
+// set one.
+func environment() []string {
+	env := os.Environ()
+	if os.Getenv("HOME") == userHome {
+		env = append(env, "HOME="+ownHome)
+	}
+	return env
+}
+
+// runQbs runs qbs args in dir, or here when dir is "". The error holds what qbs said
+// when it failed, and stderr the rest of what it wrote there.
+func runQbs(dir string, args []string, input io.Reader, stdout, stderr io.Writer) error {
+	path, err := program()
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(path, args...)
+	cmd.Dir, cmd.Env, cmd.Stdin, cmd.Stdout = dir, environment(), input, stdout
+	var said bytes.Buffer
+	cmd.Stderr = &said
+	err = cmd.Run()
+	rest, why := said.String(), ""
+	if at := strings.LastIndex("\n"+rest, "\nqbs: "); at >= 0 && err != nil {
+		rest, why = rest[:at], strings.TrimSuffix(rest[at+len("qbs: "):], "\n")
+		err = errors.New(why)
+	}
+	if _, problem := io.WriteString(stderr, rest); problem != nil {
+		return problem
+	}
+	return err
+}
+
+// app is a qbs that a test started, and that serves qbs's page or has opened it in one
+// that runs already.
+type app struct {
+	machine.Visit
+	cmd  *exec.Cmd
+	home string
+}
+
+// startQbs runs qbs args in dir, built by bin, and returns it once it has printed the
+// given number of lines, with what they say. They name the address of the page.
+func startQbs(bin func() (string, error), dir string, lines int, args ...string) (*app, string, error) {
+	path, err := bin()
+	if err != nil {
+		return nil, "", err
+	}
+	// qbs takes 4318, its usual port, when that is free. Holding it while qbs starts
+	// gives this app a port of its own, and leaves the usual one to the user's qbs.
+	if held, err := net.Listen("tcp4", "127.0.0.1:4318"); err == nil {
+		defer held.Close()
+		go func() { // hang up, so that a qbs that asks what is there does not wait
+			for {
+				conn, err := held.Accept()
+				if err != nil {
+					return
+				}
+				conn.Close()
+			}
+		}()
+	}
+	cmd := exec.Command(path, args...)
+	cmd.Dir, cmd.Env = dir, environment()
+	var warned bytes.Buffer
+	cmd.Stderr, cmd.WaitDelay = &warned, time.Second
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, "", err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, "", err
+	}
+	a := &app{cmd: cmd}
+	for _, entry := range cmd.Env {
+		if home, ok := strings.CutPrefix(entry, "HOME="); ok {
+			a.home = home
+		}
+	}
+	read := bufio.NewReader(out)
+	said := ""
+	for range lines {
+		line, err := read.ReadString('\n')
+		said += line
+		if err != nil {
+			a.kill()
+			return nil, "", fmt.Errorf("qbs %s said %q and %q", args[0], said, warned.String())
+		}
+	}
+	go func() { _, _ = io.Copy(io.Discard, read) }()
+	a.Opened = regexp.MustCompile(`http://\S+`).FindString(said)
+	at, err := url.Parse(a.Opened)
+	if err != nil || at.Port() == "" {
+		a.kill()
+		return nil, "", fmt.Errorf("no address in %q and %q", said, warned.String())
+	}
+	a.Address = net.JoinHostPort("127.0.0.1", at.Port())
+	return a, said, nil
+}
+
+// startServing runs qbs app for folder until the test ends.
+func startServing(t *testing.T, folder string) *app {
+	t.Helper()
+	a, _, err := startQbs(program, folder, 1, "app", folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.T = t
+	t.Cleanup(a.kill)
+	return a
+}
+
+func (a *app) port() string {
+	_, port, _ := net.SplitHostPort(a.Address)
+	return port
+}
+
+// key is the one the app keeps in its home.
+func (a *app) key() (overview.Key, error) {
+	return overviewfiles.Key(filepath.Join(a.home, ".config", "qbs", "app-key"))
+}
+
+func (a *app) kill() {
+	_ = a.cmd.Process.Kill()
+	_ = a.cmd.Wait()
+}
+
+// stop asks the app to end, as a newer qbs does, and wants it to end well.
+func (a *app) stop(t *testing.T) {
+	t.Helper()
+	if err := (overviewfiles.Instances{Key: a.key}).Stop(a.port()); err != nil {
+		t.Error("stop:", err)
+		a.kill()
+		return
+	}
+	a.ends(t)
+}
+
+// ends waits for qbs to end, and wants it to end well.
+func (a *app) ends(t *testing.T) {
+	t.Helper()
+	ended := make(chan error, 1)
+	go func() { ended <- a.cmd.Wait() }()
+	select {
+	case err := <-ended:
+		if err != nil {
+			t.Error(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Error("qbs is still running")
+		_ = a.cmd.Process.Kill()
+		<-ended
+	}
+}
+
+// pass opens the address the app printed, as a browser does, and returns what lets that
+// browser in from then on.
+func (a *app) pass() (*http.Cookie, error) {
+	client := &http.Client{
+		Timeout:       10 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		Transport:     &http.Transport{DisableKeepAlives: true},
+	}
+	req, err := http.NewRequest("GET", strings.Replace(a.Opened, "//qbs.localhost:", "//127.0.0.1:", 1), nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Host = "qbs.localhost:" + a.port()
+	req.Header.Set("Accept", "text/html")
+	res, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	res.Body.Close()
+	if len(res.Cookies()) != 1 {
+		return nil, fmt.Errorf("opening %s = %d with no pass", a.Opened, res.StatusCode)
+	}
+	return res.Cookies()[0], nil
+}
+
+// artifactPages goes where the app sends a browser for an artifact's page, which has
+// an origin of its own there, as a browser does.
+type artifactPages struct{}
+
+func (artifactPages) RoundTrip(r *http.Request) (*http.Response, error) {
+	res, err := http.DefaultTransport.RoundTrip(r)
+	if err != nil || r.Method != http.MethodGet || !strings.HasPrefix(res.Header.Get("Location"), "/open/") {
+		return res, err
+	}
+	res.Body.Close()
+	to, err := res.Location()
+	if err != nil {
+		return nil, err
+	}
+	again := r.Clone(r.Context())
+	again.URL = to
+	return http.DefaultTransport.RoundTrip(again)
+}
+
+// page is the page qbs app serves for folder, as a browser it let in gets it. The app
+// starts with the first request, and again when the environment has changed since, as a
+// program reads that when it starts.
+func page(t *testing.T, bin func() (string, error), folder string) http.Handler {
+	var (
+		mu      sync.Mutex
+		running *app
+		env     []string
+		way     http.Handler
+	)
+	stop := func() {
+		if running != nil {
+			running.kill()
+			running = nil
+		}
+	}
+	t.Cleanup(func() {
+		mu.Lock()
+		defer mu.Unlock()
+		stop()
+	})
+	start := func() error {
+		mu.Lock()
+		defer mu.Unlock()
+		if running != nil && slices.Equal(env, environment()) {
+			return nil
+		}
+		stop()
+		a, _, err := startQbs(bin, folder, 1, "app", folder)
+		if err != nil {
+			return err
+		}
+		running, env = a, environment()
+		pass, err := a.pass()
+		if err != nil {
+			return err
+		}
+		way = &httputil.ReverseProxy{
+			Transport: artifactPages{},
+			Rewrite: func(r *httputil.ProxyRequest) {
+				r.Out.URL.Scheme, r.Out.URL.Host, r.Out.Host = "http", a.Address, r.In.Host
+				r.Out.AddCookie(pass)
+			},
+			FlushInterval: -1,
+			ErrorLog:      log.New(io.Discard, "", 0), // a test that gives up on an answer
+		}
+		return nil
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := start(); err != nil {
+			t.Error(err)
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		mu.Lock()
+		h := way
+		mu.Unlock()
+		h.ServeHTTP(w, r)
+	})
+}

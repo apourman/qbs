@@ -27,11 +27,10 @@ whose `go.mod` is at the root.
   because `go:embed` reaches only its own directory and below. The catalog
   in `.agents/skills` is therefore embedded from the root, and the root
   package imports no other module package.
-- **The layer guard is a Go test**, `structure_test.go`, not `go-arch-lint`
-  or depguard. It needs only the standard library and runs in
-  `go test ./...`, so `make test` needs no new tool. It sits at the root until
-  Backlog 094 moves it to `qbs/tests/`, beside the conventions check,
-  `qbs/tests/conventions_test.go`.
+- **The layer guard is a Go test**, `qbs/tests/structure_test.go`, not
+  `go-arch-lint` or depguard. It needs only the standard library and runs in
+  `go test ./...`, so `make test` needs no new tool. It sits beside the
+  conventions check, `qbs/tests/conventions_test.go`.
 - **The integration layer, `qbs/workflows/`, holds one sequence:** making a
   project. `CreateProjectUseCase` runs `projects/`'s steps, `workspace/`'s init
   and `backlog/`'s create in the order each needs the one before, and holds no
@@ -42,14 +41,27 @@ whose `go.mod` is at the root.
   step starts and ends, because the page ticks the steps off while they run. A
   failed step reaches the caller only that way. `ConnectGitHubUseCase` takes a
   `ShowCode` callback, because the user needs the code while it waits for them.
-- **Tests still sit beside the code.** The standard keeps them in one test
-  directory, `qbs/tests/`, at the path of the code they test. Many of these
-  sit in the package they test, so they can use its unexported names and
-  need reworking. Backlog 094 moves them, and decides whether
-  `qbs/cmd/qbs/`'s move too, since `package main` cannot be imported. New
-  tests go in `qbs/tests/` now. Tests of the repository rather than the
-  package (the scripts in `tools/`, the skills, the untracked context) stay at
-  the root.
+- **A few tests of the composition root sit beside it.** The tests of
+  `qbs/cmd/qbs/` are in `qbs/tests/cmd/qbs/`, where they build the real
+  program and run it. These stay in `package main`, which no other package can
+  import, because each needs something only it has:
+  - In `app_address_test.go`, an address of the test's choosing for `qbs app`
+    to serve at. The real program serves at its usual port, which a test
+    cannot own: `TestAppLetsInOnlyTheBrowserItOpened` (starts again at the
+    same address), `TestAppHoldsBothAddressesOfItsPort` (takes a port whose
+    other address another program holds),
+    `TestIconUsesOneAppWhenAnotherProgramHasTheUsualAddress`,
+    `TestIconIgnoresARecordOfNoAppForItsFolder`,
+    `TestBacklogLeavesAnOlderAppAtTheUsualAddressRunning` and
+    `TestAppWindowReusesTheAppThatRuns` (a newer qbs takes over the address).
+  - In `copy_wait_test.go`, no pause before a new project looks again for its
+    code on GitHub. The real program waits long enough to add a minute to
+    every run: `TestNewProjectDropsACopySwitchedOffAfterAFailure` and
+    `TestNewProjectWaitsForGitHubToTakeTheKey`.
+
+  `qbs/tests/machine/` holds what both sets of tests share. Tests of the
+  repository rather than the package (the scripts in `tools/`, the skills, the
+  untracked context) stay at the root.
 - **Tests may cross layers.** A test may import packages from any layer to
   check them working together, such as a `presentation/` test saving
   through a real `data/` store. A domain test may import more than the
@@ -73,7 +85,7 @@ package qbs/
 integration qbs/workflows/ making a project runs projects, workspace and backlog in order
 allow qbs/cmd/** the composition root
 allow qbs/README.md the package README
-allow qbs/tests/** the tests and the conventions check
+allow qbs/tests/** the tests
 allow *.md repository docs: README, CHANGELOG, CONTRIBUTING, INSTALL, THIRD_PARTY_NOTICES
 allow LICENSE qbs's MIT licence
 allow Makefile the build, test and release commands
@@ -82,7 +94,7 @@ allow release-please-config.json release-please configuration
 allow go.mod the Go module root stays at the repository root (see Deviations)
 allow go.sum module checksums, beside go.mod
 allow builtin_skills.go the root package embeds .agents/skills (see Deviations)
-allow structure_test.go move: Backlog 094, the layer guard to qbs/tests/; the repo-wide tests stay
+allow structure_test.go repo-wide test: shared context is untracked
 allow check_structure_test.go repo-wide test: the root check
 allow check_readmes_test.go repo-wide test: the README check
 allow forgejo_api_test.go repo-wide test: the ship-staged Forgejo helper

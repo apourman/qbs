@@ -1,4 +1,4 @@
-package main
+package qbs_test
 
 import (
 	"encoding/json"
@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/apourman/qbs/qbs/tests/browser"
+	"github.com/apourman/qbs/qbs/tests/machine"
 )
 
 type savedFolder struct {
@@ -19,29 +20,29 @@ type savedFolder struct {
 
 // saved returns the reports the page is sent.
 func (c *computer) saved() []savedFolder {
-	c.t.Helper()
+	c.T.Helper()
 	var all struct{ Saved []savedFolder }
-	body := request(c.page, "GET", "http://localhost/api/overview", "").Body.Bytes()
+	body := machine.Request(c.Page, "GET", "http://localhost/api/overview", "").Body.Bytes()
 	if err := json.Unmarshal(body, &all); err != nil {
-		c.t.Fatalf("%v: %s", err, body)
+		c.T.Fatalf("%v: %s", err, body)
 	}
 	return all.Saved
 }
 
 // reported gives the folder under the home its report, of age days.
 func (c *computer) reported(days int, content string, parts ...string) {
-	c.t.Helper()
-	dir := c.path(parts...)
+	c.T.Helper()
+	dir := c.Path(parts...)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		c.t.Fatal(err)
+		c.T.Fatal(err)
 	}
 	path := filepath.Join(dir, "Saving status.md")
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		c.t.Fatal(err)
+		c.T.Fatal(err)
 	}
 	at := time.Now().Add(-time.Duration(days) * 24 * time.Hour)
 	if err := os.Chtimes(path, at, at); err != nil {
-		c.t.Fatal(err)
+		c.T.Fatal(err)
 	}
 }
 
@@ -72,17 +73,17 @@ func TestOlderNotesBackupsAreStillSeenAfterAChangeOfFolder(t *testing.T) {
 	if got := c.saved(); len(got) != 2 || got[1] != (savedFolder{Folder: "~/notes", Old: true}) {
 		t.Errorf("the folder left last: %+v", got)
 	}
-	if settings := c.read(".config", "qbs", "settings.json"); !strings.Contains(settings, `"earlierNotes": [`) {
+	if settings := c.Read(".config", "qbs", "settings.json"); !strings.Contains(settings, `"earlierNotes": [`) {
 		t.Errorf("settings = %s", settings)
 	}
 
 	// A cloned repository can carry a link. It never adds a folder to read.
 	c.reported(0, "**Needs attention.** Someone else's.\n", "elsewhere")
-	if err := os.MkdirAll(c.path("repos", "cloned"), 0o755); err != nil {
+	if err := os.MkdirAll(c.Path("repos", "cloned"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{".backlog", ".specs"} {
-		if err := os.Symlink(c.path("elsewhere"), c.path("repos", "cloned", name)); err != nil {
+		if err := os.Symlink(c.Path("elsewhere"), c.Path("repos", "cloned", name)); err != nil {
 			t.Skip("no symbolic links here: ", err)
 		}
 	}
@@ -100,7 +101,7 @@ func TestAnOldFolderDoesNotSayTheNotesOfTheNewOneAreSaved(t *testing.T) {
 		c := newComputer(t)
 		c.reported(0, "**No problems.**\n", "vault")
 		c.change("notes", `{"folder":"~/notes"}`)
-		return c.page
+		return c.Page
 	})
 	if wrong != "" {
 		t.Error("wrong:", wrong)
@@ -115,7 +116,7 @@ func TestSetupNamesNoFolderWhenItsSettingsCannotBeRead(t *testing.T) {
 		c := newComputer(t)
 		c.reported(0, "**No problems.**\n", "vault")
 		c.write("{", ".config", "qbs", "settings.json")
-		return c.page
+		return c.Page
 	})
 	if wrong != "" {
 		t.Error("wrong:", wrong)
@@ -124,13 +125,13 @@ func TestSetupNamesNoFolderWhenItsSettingsCannotBeRead(t *testing.T) {
 
 func TestNewProjectMarksNotesThatNoBackupWasOfferedFor(t *testing.T) {
 	c := newComputer(t)
-	c.create(`{"name":"unasked","about":"A thing.","code":"here","saveOnline":false,"saveOnlineNotOffered":true}`)
+	c.Create(`{"name":"unasked","about":"A thing.","code":"here","saveOnline":false,"saveOnlineNotOffered":true}`)
 	want := "save-online: false\nsave-online-asked: false\n---\n\nqbs made this card. No backup was set up when qbs made this project, so its notes stay on this computer. To let a backup save them, change `save-online` to true.\n"
-	if card := c.read("vault", "unasked", "project.md"); !strings.HasSuffix(card, want) {
+	if card := c.Read("vault", "unasked", "project.md"); !strings.HasSuffix(card, want) {
 		t.Errorf("the card:\n%s", card)
 	}
-	c.create(`{"name":"refused","about":"A thing.","code":"here","saveOnline":false}`)
-	if card := c.read("vault", "refused", "project.md"); !strings.Contains(card, "save-online: false\n") || strings.Contains(card, "save-online-asked") {
+	c.Create(`{"name":"refused","about":"A thing.","code":"here","saveOnline":false}`)
+	if card := c.Read("vault", "refused", "project.md"); !strings.Contains(card, "save-online: false\n") || strings.Contains(card, "save-online-asked") {
 		t.Errorf("a switch turned off is a choice:\n%s", card)
 	}
 }
@@ -177,12 +178,12 @@ func TestSavingScreensSayInWordsWhatFailsAndWhere(t *testing.T) {
 		if got := c.change("notes", `{"folder":"~/notes"}`); got != nothingWrong {
 			t.Fatal(got)
 		}
-		return c.page
+		return c.Page
 	})
 	if wrong != "" {
 		t.Error("wrong:", wrong)
 	}
-	if card := c.read("third", "recipe-box", "project.md"); !strings.Contains(card, "save-online: false\nsave-online-asked: false\n") {
+	if card := c.Read("third", "recipe-box", "project.md"); !strings.Contains(card, "save-online: false\nsave-online-asked: false\n") {
 		t.Errorf("the card:\n%s", card)
 	}
 }
