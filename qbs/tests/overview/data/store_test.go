@@ -1,6 +1,8 @@
 package data_test
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -58,5 +60,33 @@ func TestAProjectsRemotesAreItsOwnWithGitDirSet(t *testing.T) {
 	got := (data.Store{}).Profile(overview.Project{Dir: mine}).Remotes
 	if len(got) != 1 || got[0] != "https://example.com/mine.git" {
 		t.Errorf("remotes: %v", got)
+	}
+}
+
+func TestAHiddenProjectIsFoundOnlyByItsExactName(t *testing.T) {
+	home := t.TempDir()
+	repos := filepath.Join(home, "repos")
+	for _, dir := range []string{"repos/.dots/.backlog", "repos/one/.backlog", "repos/.empty", "repos/.around", ".backlog", "outside/.backlog"} {
+		if err := os.MkdirAll(filepath.Join(home, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink("..", filepath.Join(repos, ".around", ".backlog")); err != nil {
+		t.Skip("no symbolic links here: ", err)
+	}
+	store := data.Store{Folder: repos}
+	for _, name := range []string{".dots", "one"} {
+		if project, err := store.Project(name); err != nil || project.Folders["backlog"] != filepath.Join(repos, name, ".backlog") {
+			t.Errorf("Project(%q) = %v, %v", name, project, err)
+		}
+	}
+	for _, name := range []string{"", ".", "..", "../outside", "./one", "one/", "one/../.dots", ".empty", ".around", ".DOTS", "nothing"} {
+		if project, err := store.Project(name); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("Project(%q) = %v, %v, want none", name, project, err)
+		}
+	}
+	projects, err := store.Projects()
+	if err != nil || len(projects) != 1 || projects[0].Name != "one" {
+		t.Errorf("Projects() = %v, %v, want only one", projects, err)
 	}
 }

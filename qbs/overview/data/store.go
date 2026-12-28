@@ -37,9 +37,7 @@ type Store struct {
 // directory after the project's path.
 var special = regexp.MustCompile(`[^a-zA-Z0-9]`)
 
-// Projects returns each directory holding a note folder. A repository's start
-// with a dot, and only those count there, since it may keep code in a directory
-// called specs.
+// Projects returns each directory holding a note folder, without the hidden ones.
 func (s Store) Projects() ([]overview.Project, error) {
 	entries, err := os.ReadDir(s.Folder)
 	if err != nil {
@@ -47,34 +45,58 @@ func (s Store) Projects() ([]overview.Project, error) {
 	}
 	var projects []overview.Project
 	for _, entry := range entries {
-		dir := filepath.Join(s.Folder, entry.Name())
-		if strings.HasPrefix(entry.Name(), ".") {
+		if overview.Hidden(entry.Name()) {
 			continue
 		}
-		prefixes := []string{"."}
-		if _, err := os.Lstat(filepath.Join(dir, ".git")); err != nil {
-			prefixes = append(prefixes, "")
-		}
-		folders := map[string]string{}
-		for _, name := range overview.Folders {
-			for _, prefix := range prefixes {
-				path := filepath.Join(dir, prefix+name)
-				// Stat follows a link, so a linked folder counts too.
-				if info, err := os.Stat(path); err == nil && info.IsDir() && !around(info, dir) {
-					folders[name] = path
-					break
-				}
-			}
-		}
-		if len(folders) > 0 {
-			memory := filepath.Join(s.Memories, special.ReplaceAllString(dir, "-"), "memory")
-			if info, err := os.Stat(memory); s.Memories != "" && err == nil && info.IsDir() {
-				folders[overview.Memory] = memory
-			}
-			projects = append(projects, overview.Project{Name: entry.Name(), Dir: dir, Folders: folders})
+		if project := s.project(entry.Name()); len(project.Folders) > 0 {
+			projects = append(projects, project)
 		}
 	}
 	return projects, nil
+}
+
+// Project returns the project called name, a hidden one too, or an error matching
+// fs.ErrNotExist. Only a name that the folder lists counts, so none leads out of it.
+func (s Store) Project(name string) (overview.Project, error) {
+	entries, err := os.ReadDir(s.Folder)
+	if err != nil {
+		return overview.Project{}, err
+	}
+	if slices.ContainsFunc(entries, func(entry fs.DirEntry) bool { return entry.Name() == name }) {
+		if project := s.project(name); len(project.Folders) > 0 {
+			return project, nil
+		}
+	}
+	return overview.Project{}, fmt.Errorf("project %q: %w", name, fs.ErrNotExist)
+}
+
+// project reads which note folders the directory called name holds. A repository's start
+// with a dot, and only those count there, since it may keep code in a directory
+// called specs.
+func (s Store) project(name string) overview.Project {
+	dir := filepath.Join(s.Folder, name)
+	prefixes := []string{"."}
+	if _, err := os.Lstat(filepath.Join(dir, ".git")); err != nil {
+		prefixes = append(prefixes, "")
+	}
+	folders := map[string]string{}
+	for _, name := range overview.Folders {
+		for _, prefix := range prefixes {
+			path := filepath.Join(dir, prefix+name)
+			// Stat follows a link, so a linked folder counts too.
+			if info, err := os.Stat(path); err == nil && info.IsDir() && !around(info, dir) {
+				folders[name] = path
+				break
+			}
+		}
+	}
+	if len(folders) > 0 {
+		memory := filepath.Join(s.Memories, special.ReplaceAllString(dir, "-"), "memory")
+		if info, err := os.Stat(memory); s.Memories != "" && err == nil && info.IsDir() {
+			folders[overview.Memory] = memory
+		}
+	}
+	return overview.Project{Name: name, Dir: dir, Folders: folders}
 }
 
 // secondName is where WSL shows its whole disk again.
