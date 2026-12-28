@@ -18,6 +18,27 @@ request cannot merge, or the repository disallows that merge style; read
 `$F GET /pulls/<n> | jq '{mergeable, sha: .head.sha}'` and
 `$F GET '' | jq '{allow_squash_merge, allow_merge_commits}'` to tell which.
 
+## A remote at `http://localhost`
+
+`localhost` also stands for `::1`, where another user of this computer can
+listen and be sent the password, and Git tries it first. So when
+`git remote -v` shows an `http://` URL whose host is `localhost`, run this for
+its port (80 when it names none) before anything fetches, pulls or pushes,
+Preflight's `git fetch` included:
+
+```bash
+git config --replace-all http.curloptResolve localhost:<port>:127.0.0.1 '^localhost:<port>:'
+git config http.http://localhost:<port>/.proxy ''   # a proxy would look the name up itself
+```
+
+Git older than 2.37 (`git version`) ignores the first setting without a word.
+There, ask the user before any fetch whether to use SSH or 127.0.0.1 (Git then
+asks for the password again). For 127.0.0.1, put it in place of `localhost` in
+the remote URL (`git remote set-url`, plus `set-url --push` for a separate push
+URL) and run the proxy line with 127.0.0.1 too. When the remote is `origin`,
+put 127.0.0.1 in `git config forgejo.url <url>` as well, since the script wants
+the same host in both.
+
 ## Setup
 
 `forgejo-api.sh` reads two things and says which one is missing or unsafe:
