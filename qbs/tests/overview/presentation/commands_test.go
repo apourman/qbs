@@ -17,7 +17,7 @@ import (
 
 type noProject struct{}
 
-func (noProject) Backlog(string) (string, string, error) { return "", "", os.ErrNotExist }
+func (noProject) Execute(string) (string, string, error) { return "", "", os.ErrNotExist }
 
 type noHold struct{}
 
@@ -41,7 +41,7 @@ func TestStartSaysWhenTheWindowsBrowserIsRefused(t *testing.T) {
 		t.Skip("wslinfo is stood in for by a shell script")
 	}
 	commands := presentation.Commands{
-		Workspace:           noProject{},
+		FindBacklog:         noProject{},
 		OpenWindow:          noWindow{},
 		HoldFolder:          noHold{},
 		FindApp:             running{},
@@ -115,7 +115,7 @@ func TestOnlyTheIconSaysWhyTheWindowStaysEmpty(t *testing.T) {
 	} {
 		var screen shown
 		commands := presentation.Commands{
-			Workspace:           noProject{},
+			FindBacklog:         noProject{},
 			OpenWindow:          &screen,
 			HoldFolder:          noHold{},
 			FindApp:             running{},

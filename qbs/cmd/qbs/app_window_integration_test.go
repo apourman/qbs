@@ -59,7 +59,7 @@ func TestAppWindowReusesTheAppThatRuns(t *testing.T) {
 	address := free.Addr().String()
 	free.Close()
 	c := commands()
-	c.Overview = overviewCommands(c.Workspace, address)
+	c.Overview = overviewCommands(c.InitWorkspace, c.Backlog.FindBacklog, address)
 	cwd := func() (string, error) { return folder, nil }
 	run := func() chan error {
 		done := make(chan error, 1)
