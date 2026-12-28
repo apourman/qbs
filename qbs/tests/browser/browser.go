@@ -15,9 +15,9 @@ import (
 	"time"
 )
 
-// find returns chrome-headless-shell, or skips the test: $QBS_TEST_CHROME, then
+// Find returns chrome-headless-shell, or skips the test: $QBS_TEST_CHROME, then
 // PATH, then a Playwright download.
-func find(t *testing.T) string {
+func Find(t *testing.T) string {
 	t.Helper()
 	if path := os.Getenv("QBS_TEST_CHROME"); path != "" {
 		return path
@@ -60,7 +60,7 @@ var result = regexp.MustCompile(`data-result="([^"]*)"`)
 // where a downloaded browser is.
 func Play(t *testing.T, script string, serve func() http.Handler) string {
 	t.Helper()
-	bin := find(t)
+	bin := Find(t)
 	h := serve()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -73,18 +73,26 @@ func Play(t *testing.T, script string, serve func() http.Handler) string {
 		}
 	}))
 	defer srv.Close()
+	out := Dump(t, bin, srv.URL+"/drive")
+	said := result.FindStringSubmatch(out)
+	if said == nil {
+		t.Fatalf("the script did not finish: %s", out)
+	}
+	return html.UnescapeString(said[1])
+}
+
+// Dump opens url in the browser bin, which Find returned, and returns the page as it
+// is once nothing happens on it any more.
+func Dump(t *testing.T, bin, url string) string {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	// Under a virtual clock wait costs no real time. The clock stands still while
 	// an answer is due, so until, which asks for one, waits in real time.
 	out, err := exec.CommandContext(ctx, bin, "--disable-gpu", "--no-sandbox", "--user-data-dir="+t.TempDir(),
-		"--dump-dom", "--virtual-time-budget=60000", srv.URL+"/drive").Output()
+		"--dump-dom", "--virtual-time-budget=60000", url).Output()
 	if err != nil {
 		t.Fatalf("running %s: %v", bin, err)
 	}
-	said := result.FindSubmatch(out)
-	if said == nil {
-		t.Fatalf("the script did not finish: %s", out)
-	}
-	return html.UnescapeString(string(said[1]))
+	return string(out)
 }

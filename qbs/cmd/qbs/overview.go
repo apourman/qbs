@@ -32,15 +32,20 @@ var beforeLookingAgain = 3 * time.Second
 func overviewCommands(ws workspace.Service, address string) overviewcli.Commands {
 	desktop := overviewfiles.Desktop{Icon: web.Icon}
 	return overviewcli.Commands{
-		Workspace:  ws,
-		Open:       func(folder string) overviewcli.Page { return overviewPage(ws, folder) },
-		OpenPage:   openPage(),
-		OpenWindow: overview.NewOpenWindowUseCase(desktop, overviewfiles.Browser{}),
-		FindApp:    overview.NewFindAppUseCase(overviewfiles.Instance{Address: address}),
-		AddIcon:    overview.NewAddIconUseCase(desktop),
-		Address:    address,
+		Workspace:       ws,
+		Open:            func(folder string) overviewcli.Page { return overviewPage(ws, folder) },
+		OpenPage:        openPage(),
+		OpenWindow:      overview.NewOpenWindowUseCase(desktop, overviewfiles.Browser{}),
+		FindApp:         overview.NewFindAppUseCase(overviewfiles.Instance{Address: address, Key: appKey}),
+		AddIcon:         overview.NewAddIconUseCase(desktop),
+		Address:         address,
+		ReadKey:         overview.NewReadKeyUseCase(overviewfiles.UserKey{}),
+		CheckConnection: overview.NewCheckConnectionUseCase(overviewfiles.Connections{}),
 	}
 }
+
+// appKey is the user's own, so it stays the same when qbs starts again.
+var appKey = overviewfiles.UserKey{}.Key
 
 // overviewPage wires the Overview page to the projects in folder.
 func overviewPage(ws workspace.Service, folder string) overviewcli.Page {
