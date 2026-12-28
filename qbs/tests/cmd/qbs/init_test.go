@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -516,6 +517,98 @@ func TestInitFollowsADocsLinkThatStaysInsideTheRepository(t *testing.T) {
 	}
 	if err := runQbs(repo, []string{"init"}, nil, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestInitHidesTheGuidesWhereADocsLinkPutsThem(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		// docs is what docs links to, and sibling a folder beside it that the
+		// name would also match if Git read it as a pattern.
+		docs, sibling string
+	}{
+		{"a folder", "documentation", "other"},
+		{"a name Git could read as a pattern", `d[o]c*s?\z`, "docsXz"},
+		{"the root", ".", "other"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			repo := filepath.Join(t.TempDir(), "repo")
+			docsRepository(t, repo, test.docs)
+			mine := []string{
+				filepath.Join(test.docs, "notes.md"),
+				filepath.Join(test.docs, "agents", "mine.md"),
+				filepath.Join(test.sibling, "agents", "backlog.md"),
+			}
+			tracked := filepath.Join(test.sibling, "agents", "domain.md")
+			for _, name := range append(mine, tracked) {
+				path := filepath.Join(repo, name)
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte("mine\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			machine.Git(t, repo, "--literal-pathspecs", "add", tracked)
+			machine.Git(t, repo, "-c", "user.name=QBS Tests", "-c", "user.email=qbs-tests@example.invalid", "commit", "-qm", "mine")
+			writeSkill(t, filepath.Join(repo, ".agents", "skills"), "triage")
+			exclude := filepath.Join(repo, ".git", "info", "exclude")
+
+			var excludes []string
+			for range 2 {
+				if err := runQbs(repo, []string{"init"}, nil, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+					t.Fatal(err)
+				}
+				data, err := os.ReadFile(exclude)
+				if err != nil {
+					t.Fatal(err)
+				}
+				excludes = append(excludes, string(data))
+			}
+
+			if _, err := os.Stat(filepath.Join(repo, test.docs, "agents", "triage.md")); err != nil {
+				t.Fatal(err)
+			}
+			var want string
+			slices.Sort(mine)
+			for _, name := range mine {
+				want += "?? " + filepath.ToSlash(name) + "\x00"
+			}
+			if status := machine.Git(t, repo, "status", "--porcelain", "-z", "--untracked-files=all"); status != want {
+				t.Errorf("Git sees %q, want only the files of the user %q", status, want)
+			}
+			if excludes[0] != excludes[1] {
+				t.Errorf("a second init changed the exclude file: %q then %q", excludes[0], excludes[1])
+			}
+		})
+	}
+}
+
+func TestInitStopsWhenGitTracksAGuideWhereADocsLinkPutsIt(t *testing.T) {
+	repo := filepath.Join(t.TempDir(), "repo")
+	docsRepository(t, repo, "documentation")
+	guide := filepath.Join(repo, "documentation", "agents", "domain.md")
+	if err := os.MkdirAll(filepath.Dir(guide), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(guide, []byte("tracked\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	machine.Git(t, repo, "add", "documentation")
+	machine.Git(t, repo, "-c", "user.name=QBS Tests", "-c", "user.email=qbs-tests@example.invalid", "commit", "-qm", "track a guide")
+	exclude := filepath.Join(repo, ".git", "info", "exclude")
+	before, err := os.ReadFile(exclude)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = runQbs(repo, []string{"init"}, nil, &bytes.Buffer{}, &bytes.Buffer{})
+
+	if err == nil || !strings.Contains(err.Error(), "Git already tracks: documentation/agents/domain.md") {
+		t.Errorf("init = %v, want it to name the tracked guide", err)
+	}
+	if after, err := os.ReadFile(exclude); err != nil || !bytes.Equal(before, after) {
+		t.Errorf("init changed Git's exclude file: %q, %v", after, err)
 	}
 }
 

@@ -1,6 +1,9 @@
 package domain
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // excluded is what Git ignores in a repository qbs provisions.
 var excluded = []string{
@@ -19,15 +22,32 @@ var excluded = []string{
 	"docs/agents/",
 }
 
+// pattern escapes what a Git exclude entry would not read as itself.
+var pattern = strings.NewReplacer(`\`, `\\`, `*`, `\*`, `?`, `\?`, `[`, `\[`)
+
+// Excludable reports whether an exclude file can hold an entry for path: each
+// of its lines is one entry.
+func Excludable(path string) bool { return !strings.Contains(path, "\n") }
+
+// ExactExcludes returns the entries that hide the files at paths, from the
+// repository's root, and no others. Each path must be Excludable.
+func ExactExcludes(paths []string) []string {
+	var entries []string
+	for _, path := range paths {
+		entries = append(entries, "/"+pattern.Replace(path))
+	}
+	return entries
+}
+
 // AddExcludes returns a Git exclude file's content with every missing entry
-// of a provisioned repository added, and whether any was missing.
-func AddExcludes(content string) (string, bool) {
+// of a provisioned repository, and of more, added, and whether any was missing.
+func AddExcludes(content string, more ...string) (string, bool) {
 	seen := make(map[string]bool)
 	for _, line := range strings.Split(content, "\n") {
 		seen[strings.TrimSpace(line)] = true
 	}
 	var missing []string
-	for _, entry := range excluded {
+	for _, entry := range slices.Concat(excluded, more) {
 		if !seen[entry] {
 			missing = append(missing, entry)
 		}
