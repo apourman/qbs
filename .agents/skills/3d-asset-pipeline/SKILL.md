@@ -29,12 +29,12 @@ and let the user correct them:
 
 - **View:** how the player sees things. It decides which sides you build, how
   fine, and which shots step 6 takes.
-- **Look:** edges, outlines, shading, and where the light lives. It decides
-  what the surface needs and what the engine adds.
+- **Look:** edges, outlines, shading, pixel or cube size, palette, and where
+  the light lives. It decides what the surface needs and what the engine adds.
 
 Then compare them with [`references/tried.md`](references/tried.md). When this
-camera, style or kind of asset is listed as untried, tell the user so in one
-line, go on, and note what stalls for step 8.
+camera, style, kind of asset or tool is not listed as tried, tell the user so
+in one line, go on, and note what stalls for step 8.
 
 **The project's first asset:** when nothing has gone from the modelling tool to
 the screen yet, read [`references/first-asset.md`](references/first-asset.md)
@@ -89,11 +89,11 @@ Then read the chapter for the asset's kind:
   and anything else that moves on a skeleton or as rigid pieces, with what
   they carry.
 
-Props and vehicles need only this file. A lid, door or wheel needs no chapter
-either: make it a named part whose pivot sits on its axis. A hinge outside the
+Props and vehicles have no chapter. A lid, door or wheel needs none either:
+make it a named part whose pivot sits on its axis. A hinge outside the
 body opens a gap behind the lid; show the user the open state.
 
-When Look says that light is painted on the asset, also read
+When Look says that any light is painted on the asset, also read
 [`references/painted.md`](references/painted.md).
 
 ## 4. Settle the contract
@@ -111,12 +111,12 @@ Before modelling, write down:
 - runtime integration: what loads the asset and what it expects;
 - the budget, and the scene it is measured in.
 
-Take each value from the profile or the sibling. When no budget covers this
+Take each value from the profile or the sibling; where neither has one, propose
+it and mark it provisional. When no budget covers this
 kind of asset, measure a comparable asset and scene, propose one, and mark it
 provisional in the profile until the user approves it. With nothing to compare,
 propose one from the asset's size on screen at the nearest distance, and report
-its cost as unmeasured. A prop a metre wide has come to 4,000 to 10,000
-triangles.
+its cost as unmeasured.
 
 Done when each line has a value or a reason it does not apply, and the user
 has answered every question that would change the hierarchy or the look.
@@ -182,6 +182,7 @@ difference you can, and follow Look on light:
   brightness and shine until the crops match, and build the lamps, glow and
   contact shadow the picture shows.
 - **Light painted on:** add none in the engine, or the asset is lit twice.
+- **Both:** add in the engine only the light the paint does not already carry.
 
 Where a picture shows something that cannot be built, such as two things in one
 place, match it from the picture's own camera, hide the cheat where no picture
@@ -208,8 +209,8 @@ that is concept work: stop here and return to it.
 Source files changed, the build command and its result, outputs, runtime
 integration changes, measured counts, sizes and cost, differences from the
 concept left with their reasons, licences added, and anything unmeasured or
-untried, named as such. For an untried camera, style or kind, say what stalled
-and what the user judged. Update the asset profile with every fact, contract or
+untried, named as such. For anything untried, say what stalled and
+what the user judged. Update the asset profile with every fact, contract or
 budget this asset settled.
 
 ## Stop and ask

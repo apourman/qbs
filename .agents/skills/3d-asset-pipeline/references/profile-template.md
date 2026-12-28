@@ -68,6 +68,7 @@ Taken from the approved pictures.
 - Shading and shine:
 - Light: painted on the model, coming from the game, or both:
 - Pixel or cube size:
+- Palette:
 - What the engine adds (shaders, outlines, filtering):
 
 ## Materials

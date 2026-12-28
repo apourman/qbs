@@ -22,7 +22,8 @@ colour from the place where that camera sees it:
   outside. Judge a pixel with its neighbours, or single ones slip through as
   specks.
 
-Without a known camera, paint or generate the texture and match it in crops.
+When the profile forbids it or no camera is known, paint or generate the
+texture and match it in crops.
 
 ## Fill what no picture shows
 
@@ -43,7 +44,6 @@ can ever see.
 
 - Paint what lies behind a part that moves away, such as the wood behind a lock
   on the lid.
-- A shadow painted on one part belongs to the pose in the picture and stays
-  behind when the part that casts it moves. Leave a soft one. One that keeps
-  the outline of the part looks like a mistake: soften its edge. Show the user
-  the state in which it can be seen.
+- A shadow painted on one part stays behind when the part that casts it moves.
+  Keep it soft, without the part's outline, and show the user the state in
+  which it can be seen.

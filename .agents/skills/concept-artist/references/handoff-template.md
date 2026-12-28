@@ -9,7 +9,7 @@
 - **Approval:** [who approved / explicit approval reference, if available]
 - **Date:** [date]
 - **Concept source:** [image filenames or stable references]
-- **Made with:** [image tool, and what its terms say about using the pictures in a product; `unknown` if not checked]
+- **Made with:** [image tool; `unknown` if not known]
 
 ## Purpose
 

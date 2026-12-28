@@ -94,9 +94,9 @@ Add a detail view for an assembly too small to read, and a view from gameplay di
 
 **Write the prompt** so that it says what each attached picture is for ("only for shape and position", "only for style"), the real size, the parts with their number, where the light comes from and whether it is painted on, the colours, and last what must not appear.
 
-**Make one view first.** Lay it over the rough shape and compare the corners; make it again when they have moved by more than about 1% of the picture's width. It then becomes the truth for the design and the style reference for the rest. Paint each other view over the same rough shape from its own camera, with that first picture attached, so that the sides agree.
+**Make one view first.** With a rough shape, lay the view over it and compare the corners; make it again when they have moved by more than about 1% of the picture's width. Then show it to the user. Once they approve it, it becomes the truth for the design and the style reference for the rest. Paint each other view over the same rough shape from its own camera, with that first picture attached, so that the sides agree.
 
-**Edit a picture that is nearly right,** one change at a time. When its basic idea is wrong, start again from the rough shape, since an edit holds on to the first drawing.
+**Edit a picture that is nearly right.** When its basic idea is wrong, start again from the rough shape, since an edit holds on to the first drawing.
 
 Generate one view per image, without labels. Pictures made without a rough shape are not reliable for sizes; say so.
 
@@ -144,7 +144,7 @@ Use the template in [`references/handoff-template.md`](references/handoff-templa
 - A short asset identity and purpose.
 - Approval state and version.
 - Project profile/reference sources used.
-- Key silhouette, proportions, components, materials, lighting, and visual features, and the surface condition (wear, dirt, shine) as the images show it.
+- Key silhouette, proportions, components, materials, lighting, and visual features, and the surface condition as the images show it.
 - Camera/view information, with the rough shape's pictures and cameras when there are any.
 - The written rule for each side or state no picture shows.
 - Explicit constraints and exclusions.
