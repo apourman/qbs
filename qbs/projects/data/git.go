@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -18,21 +19,26 @@ const patience = 2 * time.Minute
 // run runs a program without a terminal to ask on, and returns what it printed.
 // Its error holds the program's own words, and its exit code.
 func run(dir string, env []string, name string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), patience)
+	ctx, cancel := context.WithTimeoutCause(context.Background(), patience, fmt.Errorf("%s did not finish within %v", name, patience))
 	defer cancel()
+	return runUntil(ctx, io.Discard, dir, env, name, args...)
+}
+
+// runUntil is run for as long as ctx lasts. Remarks gets what the program says on the way.
+func runUntil(ctx context.Context, remarks io.Writer, dir string, env []string, name string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), env...)
 	// A child that outlives the program could hold its output open.
 	cmd.WaitDelay = time.Second
 	var out, problem strings.Builder
-	cmd.Stdout, cmd.Stderr = &out, &problem
+	cmd.Stdout, cmd.Stderr = &out, io.MultiWriter(&problem, remarks)
 	err := cmd.Run()
 	switch {
 	case errors.Is(err, exec.ErrNotFound):
 		return "", fmt.Errorf("the program %s is not installed on this computer", name)
 	case ctx.Err() != nil:
-		return "", fmt.Errorf("%s did not finish within %v", name, patience)
+		return "", context.Cause(ctx)
 	case err != nil:
 		if words := strings.TrimSpace(problem.String()); words != "" {
 			return "", said{name + ": " + words, err}

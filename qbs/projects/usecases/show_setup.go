@@ -36,6 +36,10 @@ type Ready struct {
 	NewToken bool
 	// Address is where the user's own server is, or "".
 	Address string
+	// Missing says that the program it is reached with is not installed, and Install is
+	// the command that installs it, or "".
+	Missing bool
+	Install string
 }
 
 // ShowSetupUseCase says what a new project can use here.
@@ -82,9 +86,11 @@ func (u ShowSetupUseCase) Execute() Setup {
 func ready(host projects.Host) Ready {
 	account, err := host.Account()
 	if err != nil {
-		var missing projects.NotConnected
+		var absent projects.NotConnected
 		var expired projects.NeedsToken
-		return Ready{Problem: err.Error(), Broken: !errors.As(err, &missing), NewToken: errors.As(err, &expired)}
+		var program projects.NotInstalled
+		missing := errors.As(err, &program)
+		return Ready{Problem: err.Error(), Broken: !missing && !errors.As(err, &absent), NewToken: errors.As(err, &expired), Missing: missing, Install: string(program)}
 	}
 	return Ready{Account: account}
 }

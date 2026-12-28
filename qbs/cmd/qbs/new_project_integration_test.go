@@ -18,14 +18,30 @@ import (
 const (
 	forgejoToken = "s3cret-token"
 	// ghStandIn answers like gh. Each repository is a bare one in $FAKE_GITHUB,
-	// with a file called public in it when it is not private.
+	// with a file called public in it when it is not private. Whoever signs in waits for
+	// the file answer: empty for a yes, or why not.
 	ghStandIn = `#!/bin/sh
 at=$FAKE_GITHUB
 if [ -f "$at/fail" ]; then
   case "$*" in *"$(cat "$at/fail")"*) echo "gh: no (HTTP 403)" >&2; exit 1 ;; esac
 fi
 case "$1 $2" in
-"api user") echo octo ;;
+"api user")
+  echo $$ >>"$at/waiting"
+  while [ -f "$at/slow" ]; do sleep 0.02; done
+  [ ! -f "$at/signed-out" ] || { echo "To get started with GitHub CLI, please run:  gh auth login" >&2; exit 4; }
+  [ ! -f "$at/expired" ] || { echo "gh: Bad credentials (HTTP 401)" >&2; exit 1; }
+  [ ! -f "$at/offline" ] || { echo "error connecting to api.github.com" >&2; exit 1; }
+  echo octo ;;
+"auth login")
+  [ "$*" = "auth login --hostname github.com --web --scopes workflow" ] || { echo "unexpected: gh $*" >&2; exit 1; }
+  rm -f "$at/answer"
+  echo $$ >>"$at/waiting"
+  while [ -f "$at/slow-code" ]; do sleep 0.02; done
+  printf '\n! First copy your one-time code: 4F7C-21AB\nOpen this URL to continue in your web browser: https://github.com/login/device\n' >&2
+  until [ -f "$at/answer" ]; do sleep 0.02; done
+  [ ! -s "$at/answer" ] || { cat "$at/answer" >&2; exit 1; }
+  rm -f "$at/signed-out" "$at/expired" ;;
 "repo view")
   [ -d "$at/$3" ] || { echo "GraphQL: Could not resolve to a Repository with the name '$3'. (repository)" >&2; exit 1; }
   private=true empty=true

@@ -17,6 +17,8 @@ type Settings struct{ Home string }
 type settingsFile struct {
 	Code  projects.CodeHome `json:"code"`
 	Notes string            `json:"notes"`
+	// NoGitHub is left out of the file until the user disconnects GitHub.
+	NoGitHub bool `json:"noGitHub,omitempty"`
 }
 
 func (s Settings) path() string { return filepath.Join(s.Home, ".config", "qbs", "settings.json") }
