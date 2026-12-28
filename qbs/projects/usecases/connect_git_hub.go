@@ -12,11 +12,14 @@ import (
 type ConnectGitHubUseCase struct {
 	github   projects.GitHubSignIn
 	settings projects.SettingsStore
+	// changing is held while the settings change, and not while the user is waited for.
+	changing sync.Locker
 }
 
-// NewConnectGitHubUseCase returns the use case over github and settings.
-func NewConnectGitHubUseCase(github projects.GitHubSignIn, settings projects.SettingsStore) ConnectGitHubUseCase {
-	return ConnectGitHubUseCase{github, settings}
+// NewConnectGitHubUseCase returns the use case over github and settings, which only the
+// holder of changing changes.
+func NewConnectGitHubUseCase(github projects.GitHubSignIn, settings projects.SettingsStore, changing sync.Locker) ConnectGitHubUseCase {
+	return ConnectGitHubUseCase{github, settings, changing}
 }
 
 // ConnectGitHubInput is how to reach the user meanwhile.
@@ -25,8 +28,6 @@ type ConnectGitHubInput struct {
 	Waiting context.Context
 	// ShowCode shows the code to type on GitHub.
 	ShowCode func(code string)
-	// Changing is held while the settings change, and not while the user is waited for.
-	Changing sync.Locker
 }
 
 // Execute shows no code to a user who is signed in already. It takes as long as the user
@@ -37,8 +38,8 @@ func (u ConnectGitHubUseCase) Execute(in ConnectGitHubInput) (refusal string, er
 			return err.Error(), nil // the user can try again
 		}
 	}
-	in.Changing.Lock()
-	defer in.Changing.Unlock()
+	u.changing.Lock()
+	defer u.changing.Unlock()
 	settings, err := u.settings.Settings()
 	if err != nil {
 		return "", err

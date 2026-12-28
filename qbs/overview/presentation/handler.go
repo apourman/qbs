@@ -95,6 +95,10 @@ type Page struct {
 	ConnectGitHub     ConnectGitHub
 	DisconnectGitHub  DisconnectGitHub
 	CreateProject     CreateProject
+	// Changing lets one change to the setup or one new project happen at a time, so a
+	// second click finds what the first one made, and the notes folder stays the same
+	// while a project is made. ConnectGitHub holds it too.
+	Changing sync.Locker
 	// Board serves the backlog board of project under base, a path ending in a
 	// slash that is already stripped from its requests, and links to home. It is
 	// where items are added and edited.
@@ -316,22 +320,19 @@ func Handler(page Page) http.Handler {
 			Author: authorView(setup.Author), GitProblem: setup.GitProblem, SettingsProblem: setup.SettingsProblem,
 		})
 	})
-	// One at a time, so a second click finds what the first one made, and the notes
-	// folder stays the same while a project is made.
-	var changing sync.Mutex
-	mux.HandleFunc("POST /api/setup/code", change(&changing, func(body struct{ Code projects.CodeHome }) (string, error) {
+	mux.HandleFunc("POST /api/setup/code", change(page.Changing, func(body struct{ Code projects.CodeHome }) (string, error) {
 		return page.ChooseCodeHome.Execute(body.Code)
 	}))
-	mux.HandleFunc("POST /api/setup/notes", change(&changing, func(body struct{ Folder string }) (string, error) {
+	mux.HandleFunc("POST /api/setup/notes", change(page.Changing, func(body struct{ Folder string }) (string, error) {
 		return page.ChangeNotesFolder.Execute(long(body.Folder))
 	}))
-	mux.HandleFunc("POST /api/setup/author", change(&changing, func(body authorView) (string, error) {
+	mux.HandleFunc("POST /api/setup/author", change(page.Changing, func(body authorView) (string, error) {
 		return page.NameAuthor.Execute(projects.Author(body))
 	}))
-	mux.HandleFunc("POST /api/setup/forgejo", change(&changing, func(body struct{ Address, Token string }) (string, error) {
+	mux.HandleFunc("POST /api/setup/forgejo", change(page.Changing, func(body struct{ Address, Token string }) (string, error) {
 		return page.ConnectForgejo.Execute(projects.Login(body))
 	}))
-	mux.HandleFunc("POST /api/setup/disconnect-forgejo", change(&changing, func(struct{}) (string, error) {
+	mux.HandleFunc("POST /api/setup/disconnect-forgejo", change(page.Changing, func(struct{}) (string, error) {
 		return "", page.DisconnectForgejo.Execute()
 	}))
 	mux.HandleFunc("POST /api/setup/github", func(w http.ResponseWriter, r *http.Request) {
@@ -339,14 +340,14 @@ func Handler(page Page) http.Handler {
 		// Read to its end, or a page that goes away would not be noticed.
 		_, _ = io.Copy(io.Discard, r.Body)
 		refusal, err := page.ConnectGitHub.Execute(making.ConnectGitHubInput{
-			Waiting: r.Context(), ShowCode: func(code string) { say(signInView{Code: code}) }, Changing: &changing,
+			Waiting: r.Context(), ShowCode: func(code string) { say(signInView{Code: code}) },
 		})
 		if err != nil {
 			refusal = err.Error()
 		}
 		say(signInView{Refusal: &refusal})
 	})
-	mux.HandleFunc("POST /api/setup/disconnect-github", change(&changing, func(struct{}) (string, error) {
+	mux.HandleFunc("POST /api/setup/disconnect-github", change(page.Changing, func(struct{}) (string, error) {
 		return "", page.DisconnectGitHub.Execute()
 	}))
 	mux.HandleFunc("POST /api/projects", func(w http.ResponseWriter, r *http.Request) {
@@ -355,8 +356,8 @@ func Handler(page Page) http.Handler {
 			web.Fail(w, http.StatusBadRequest, "this is not a project")
 			return
 		}
-		changing.Lock()
-		defer changing.Unlock()
+		page.Changing.Lock()
+		defer page.Changing.Unlock()
 		// It goes on when the browser stops listening, since a project is better
 		// whole than half made.
 		say := lines(w)
@@ -409,7 +410,7 @@ func lines(w http.ResponseWriter) func(line any) {
 }
 
 // change answers a change to the setup with why it was refused, or "".
-func change[T any](changing *sync.Mutex, execute func(T) (refusal string, err error)) http.HandlerFunc {
+func change[T any](changing sync.Locker, execute func(T) (refusal string, err error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var body T
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {

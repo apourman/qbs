@@ -158,8 +158,8 @@ func TestConnectGitHubAsksOnlyWhoIsNotSignedIn(t *testing.T) {
 		"who says no":   {gitHub{refuses: errors.New("no")}, "no", "CODE", true},
 	} {
 		kept, showed := &settings{now: off}, ""
-		refusal, err := making.NewConnectGitHubUseCase(&c.github, kept).Execute(making.ConnectGitHubInput{
-			Waiting: t.Context(), ShowCode: func(code string) { showed = code }, Changing: &sync.Mutex{},
+		refusal, err := making.NewConnectGitHubUseCase(&c.github, kept, &sync.Mutex{}).Execute(making.ConnectGitHubInput{
+			Waiting: t.Context(), ShowCode: func(code string) { showed = code },
 		})
 		want := off
 		want.NoGitHub = c.off
