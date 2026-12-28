@@ -26,6 +26,9 @@ func write(t *testing.T, path string, size int64, tail string) {
 // repository returns a primary checkout that ignores *.dat, and a worktree of it.
 func repository(t *testing.T) (primary, tree string) {
 	t.Helper()
+	if runtime.GOOS != "linux" {
+		t.Skip("qbs clean needs /proc")
+	}
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

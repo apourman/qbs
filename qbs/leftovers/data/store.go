@@ -369,7 +369,8 @@ func (s Store) copied(file, rel string, info fs.FileInfo, folder string) bool {
 }
 
 // sameContent compares the files a chunk at a time and stops at the first
-// difference, so even one that does not end is read no further than the other.
+// difference, so even one that does not end is read at most a chunk past the
+// other's end.
 func sameContent(a, b string) bool {
 	x, err := os.Open(a)
 	if err != nil {
