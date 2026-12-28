@@ -109,7 +109,7 @@ skill. The original source directory is not changed.
 | `qbs app [folder]` | Open Home: what waits for you in every project in the folder, with each one's work, notes and repositories, and New project and Setup screens. Without a folder, the projects beside the current one. |
 | `qbs app --window [folder]` | The same in a window of its own, through Chrome, Edge or Chromium. |
 | `qbs app --icon [folder]` | Add its icon to a Linux desktop's menu or, from WSL, the Windows Start menu. |
-| `qbs backlog` | Browse and edit the repository's `.backlog/items/` in `qbs app`, at the address it prints. |
+| `qbs backlog` | Browse and edit `.backlog/items/` at the address it prints. |
 | `qbs backlog new <title>` | Create a backlog item with the next free number and print its path. |
 | `qbs clean` | List what old agent sessions left of this repository: worktrees, build output and Claude Code's temp folders under `/tmp`, with sizes and why each one goes or stays. Deletes nothing. Linux and WSL only. |
 | `qbs clean --apply` | Remove those that may go. Branches and uncommitted work stay. Anything inside ignored build output goes, files you edited there included, and so does everything in a temp folder unchanged for 3 days, clones of a repository included. |
