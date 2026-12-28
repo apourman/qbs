@@ -82,6 +82,22 @@ func TestCheckReadmesAllowsUnlinkedRuntimeFiles(t *testing.T) {
 	}
 }
 
+// Some Windows editors start a file with a byte order mark and end its lines
+// with CRLF.
+func TestCheckReadmesReadsWindowsFiles(t *testing.T) {
+	files := map[string]string{
+		"README.md": "\ufeff# Guide\r\n\r\n[Top](#guide), [more](OTHER.md#more).\r\n\r\n" + strings.Repeat("word\r\n\r\n", 200),
+		"OTHER.md":  "\ufeff# More\r\n",
+	}
+	if out, ok := checkReadmes(t, files); !ok {
+		t.Errorf("a README within the standard failed:\n%s", out)
+	}
+	fenced := map[string]string{"README.md": "\ufeff```sh\r\nx\r\n```\r\n\r\n[x](missing.md)\r\n"}
+	if out, ok := checkReadmes(t, fenced); ok || !strings.Contains(out, "missing missing.md") {
+		t.Errorf("want the link after a code block on line 1 checked, got ok=%v:\n%s", ok, out)
+	}
+}
+
 func TestCheckReadmesCopiesMatch(t *testing.T) {
 	skill, err := os.ReadFile(readmeCheck)
 	if err != nil {

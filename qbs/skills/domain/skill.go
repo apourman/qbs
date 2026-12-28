@@ -5,6 +5,7 @@ package domain
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -41,25 +42,20 @@ func Normalize(skillMD []byte) []byte {
 	if !fence(strings.TrimPrefix(lines[0], "\ufeff")) {
 		return skillMD
 	}
-	for end := 1; end < len(lines); end++ {
-		if !fence(lines[end]) {
+	end := slices.IndexFunc(lines[1:], fence) + 1 // 0 when the header never closes
+	for i := 1; i < end; i++ {
+		if !strings.HasPrefix(lines[i], "disable-model-invocation:") {
 			continue
 		}
-		for i := 1; i < end; i++ {
-			if !strings.HasPrefix(lines[i], "disable-model-invocation:") {
-				continue
-			}
-			// The last header line leaves its line end behind: the
-			// fingerprints in shipped-before-marker.txt are of that text.
-			kept := ""
-			if i == end-1 {
-				kept = lines[i][len(strings.TrimRight(lines[i], "\r\n")):]
-			}
-			lines[i] = kept
+		// The last header line leaves its line end behind: the
+		// fingerprints in shipped-before-marker.txt are of that text.
+		kept := ""
+		if i == end-1 {
+			kept = lines[i][len(strings.TrimRight(lines[i], "\r\n")):]
 		}
-		return []byte(strings.Join(lines, ""))
+		lines[i] = kept
 	}
-	return skillMD
+	return []byte(strings.Join(lines, ""))
 }
 
 // fence reports whether line opens or closes frontmatter.

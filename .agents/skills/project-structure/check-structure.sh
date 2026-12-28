@@ -22,7 +22,7 @@ adr=$1
   exit 1
 }
 
-block=$(tr -d '\r' <"$adr" | awk '/^```structure[ \t]*$/ { on = 1; found = 1; next } on && /^```/ { exit } on { print } END { exit !found }') || {
+block=$(tr -d '\r' <"$adr" | awk 'NR == 1 { sub(/^\357\273\277/, "") } /^```structure[ \t]*$/ { on = 1; found = 1; next } on && /^```/ { exit } on { print } END { exit !found }') || {
   echo "check-structure: no \`\`\`structure block in $adr; run the project-structure skill" >&2
   exit 1
 }
