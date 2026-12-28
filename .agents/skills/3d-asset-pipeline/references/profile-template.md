@@ -51,6 +51,25 @@ One block for each kind the project has:
 - Detail levels and distances:
 - Budget (triangles, textures, materials) by distance:
 
+## View
+
+How the player will see things: from which sides, how close, and in
+perspective, isometric or side-on?
+
+- Projection, and whether the camera turns:
+- Sides and states the player can see:
+- Usual and nearest distance, and the lens:
+
+## Look
+
+Taken from the approved pictures.
+
+- Edges and outlines:
+- Shading and shine:
+- Light: painted on the model, coming from the game, or both:
+- Pixel or cube size:
+- What the engine adds (shaders, outlines, filtering):
+
 ## Materials
 
 - Shared and tileable materials, trim sheets, decals:
@@ -64,7 +83,7 @@ One block for each kind the project has:
 
 ## Art direction
 
-- Setting, palette, materials, lighting:
+- Setting, palette, materials:
 - What each colour or shape means:
 - Never:
 - Accessibility:
@@ -73,4 +92,5 @@ One block for each kind the project has:
 ## Licences
 
 - Allowed:
+- Textures taken from the approved pictures:
 - Where sources, authors and licences are recorded:

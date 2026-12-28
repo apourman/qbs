@@ -31,6 +31,20 @@
 
 Only include views that actually exist. Do not imply missing views were generated.
 
+## Cameras
+
+[Only for pictures painted over a rough shape; leave the section out otherwise.]
+
+| Image | Rough shape's picture | Position and direction | Lens | Known corners |
+|---|---|---|---|---|
+| [image] | [reference] | [units and axes named] | [vertical angle] | [file or list: point in the shape, pixel in the picture] |
+
+## Sides and states no picture shows
+
+| Side or state | Rule the user approved |
+|---|---|
+| [inside, when the lid is open] | [plain, empty wood] |
+
 ## Design specification
 
 - **Silhouette / massing:** [description]
@@ -40,8 +54,8 @@ Only include views that actually exist. Do not imply missing views were generate
 - **Distinctive features:** [recognition cues]
 - **Materials:** [visual material intent]
 - **Colour palette:** [palette]
-- **Lighting / emissive elements:** [intent]
-- **Surface condition:** [wear, dirt, shine, damage, cleanliness]
+- **Lighting / emissive elements:** [intent; painted on the object, coming from the game, or both]
+- **Surface condition:** [as the images show it: flat colour, brush strokes, outlines, shine, wear, cleanliness]
 - **Camera / perspective:** [view and intended use]
 
 ## Fixed decisions
@@ -71,7 +85,7 @@ The downstream stage must not silently guess on decisions that materially change
 
 ## Cross-view consistency notes
 
-[Call out any mismatches between generated views, perspective limitations, or uncertain details.]
+[Call out any mismatches between generated views, which view wins, and what the tool added or chose by itself.]
 
 ## Change log
 

@@ -46,7 +46,8 @@ Establish enough context to create the concept. Read available project instructi
 - Subject and role of the asset.
 - Art direction and existing visual language.
 - Reference images or comparable assets.
-- Intended viewing distance, camera angle, and screen prominence.
+- **View:** how the player will see this: from which sides, how close, and in perspective, isometric or side-on. It decides how many pictures step 3 makes.
+- **States:** anything that opens, breaks or lights up, and so shows parts a single picture hides.
 - Required recognizable features and prohibited features.
 - Whether the user wants exploration, a single direction, or refinement of an existing design.
 
@@ -73,27 +74,42 @@ Done when every line of the design intent has an answer or is marked open.
 
 ### 3. Generate concept images
 
-Use the available image-generation capability when the user requests new concept imagery. When the session has none, say so and offer what it can do instead, such as a written image prompt the user can run elsewhere.
+**Run the image tool yourself.** Use the session's own image generation. When it has none, use an image tool in the user's browser, if you can drive it and they agree. Only when neither works, give the user the reference pictures and one prompt to paste. Say what a picture costs before making one that is not free.
 
-Choose views that serve the implementation purpose:
-- A primary hero view that clearly communicates the overall design.
-- Orthographic or near-orthographic front/side/rear views when shape translation matters.
-- Detail views for distinctive assemblies, entrances, machinery, trim, or material treatment.
-- A gameplay/camera-distance view when scale and silhouette readability matter.
+**Paint over a rough shape** when the design has a real size or a place in a game; a loose exploration needs none.
 
-Do not overload one image with many tiny panels or illegible labels. Generate separate views when necessary. Avoid text labels embedded in generated images unless specifically requested; provide labels in the accompanying handoff instead.
+1. Build it from plain blocks at real size, in any 3D tool, with every part that sticks out.
+2. Picture it from where the player's camera stands, with a narrower lens if needed, so that it fills the frame with a margin all round. Use a square format, which every tool makes, and a plain background that no part of the shape comes close to in tone.
+3. Keep the camera (position, direction, lens) and where about ten corners fall in the picture. They show later whether a painted picture kept the shape, and let the next stage measure it.
 
-Be honest about image limitations:
-- Perspective views are not dimensionally reliable.
-- Different generated views may contain continuity errors.
-- Hidden sides and internal construction may be invented or unresolved.
-- Small details may be decorative rather than mechanically plausible.
+**Let the view decide the pictures:**
 
-If multiple views are needed, use the approved primary design as the visual anchor and explicitly preserve its identity across views. Inspect generated outputs for contradictions before presenting them as a set.
+| The player sees | Pictures |
+|---|---|
+| One side, always from the same angle | One |
+| Every side | Two from opposite corners, which show all four sides and the top |
+| A side or a state those leave out | One more when it has a design of its own; a short written rule when it is plain or mirrored ("the inside is plain, empty wood"), for the user to approve |
+
+Add a detail view for an assembly too small to read, and a view from gameplay distance when recognition matters.
+
+**Write the prompt** so that it says what each attached picture is for ("only for shape and position", "only for style"), the real size, the parts with their number, where the light comes from and whether it is painted on, the colours, and last what must not appear.
+
+**Make one view first.** Lay it over the rough shape and compare the corners; make it again when they have moved by more than about 1% of the picture's width. It then becomes the truth for the design and the style reference for the rest. Paint each other view over the same rough shape from its own camera, with that first picture attached: sides made without the shape drift apart.
+
+**Edit a picture that is nearly right,** one change at a time. When its basic idea is wrong, start again from the rough shape, since an edit holds on to the first drawing.
+
+Generate one view per image, without labels. Pictures made without a rough shape are not reliable for sizes; say so.
+
+Done when every side and state the player can see has a picture or a written rule.
 
 ### 4. Review and iterate
 
-Present the image(s) and identify the major design decisions briefly. Ask for feedback in ordinary conversation.
+Before showing a picture, hold it against the brief and against the other views, and list:
+- what the tool added although the brief ruled it out, such as wear;
+- what it chose where the brief was open;
+- where two views cannot both be true: a part that one shows must also show in the other wherever that camera could see it. The first approved view wins; correct the other picture before approval.
+
+Show the pictures together with that list. For several views, ask one question: is this the same object? Ask for feedback in ordinary conversation.
 
 When the user requests a change:
 - Change the named feature.
@@ -129,10 +145,11 @@ Use the template in [`references/handoff-template.md`](references/handoff-templa
 - Approval state and version.
 - Project profile/reference sources used.
 - Key silhouette, proportions, components, materials, lighting, and visual features, and the surface condition (wear, dirt, shine) as the images show it.
-- Camera/view information.
+- Camera/view information, with the rough shape's pictures and cameras when there are any.
+- The written rule for each side or state no picture shows.
 - Explicit constraints and exclusions.
 - Known unknowns and areas where the downstream stage must ask rather than guess.
-- Notes about cross-view inconsistencies or image limitations.
+- What the tool added or chose by itself, and cross-view inconsistencies the user accepted.
 
 The image is the primary visual source. The text clarifies intent; it must not override what the user approved in the image without calling out the discrepancy.
 
@@ -146,7 +163,7 @@ Before presenting a concept:
 - Are the main functional features visually legible?
 - Are materials and lighting consistent with the project?
 - Does the image communicate one coherent design?
-- Have accidental text, malformed geometry, contradictory details, or obvious generation artifacts been checked?
+- Is it free of accidental text, malformed geometry and obvious generation artifacts?
 - Are speculative details identified?
 
 Before handoff:
