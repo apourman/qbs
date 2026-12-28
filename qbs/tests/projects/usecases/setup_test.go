@@ -1,0 +1,80 @@
+package usecases_test
+
+import (
+	"errors"
+	"testing"
+
+	projects "github.com/apourman/qbs/qbs/projects/domain"
+	making "github.com/apourman/qbs/qbs/projects/usecases"
+)
+
+type settings struct {
+	now    projects.Settings
+	broken error
+}
+
+func (s *settings) Settings() (projects.Settings, error) { return s.now, s.broken }
+func (s *settings) Save(now projects.Settings) error {
+	s.now = now
+	return nil
+}
+
+type git struct{ author projects.Author }
+
+func (g *git) Author() (projects.Author, error) { return g.author, nil }
+func (g *git) SetAuthor(a projects.Author) error {
+	g.author = a
+	return nil
+}
+
+func TestShowSetupGuessesWhereTheCodeLives(t *testing.T) {
+	missing, broken := projects.NotConnected("none"), errors.New("no answer")
+	for name, c := range map[string]struct {
+		chosen projects.CodeHome
+		forge  host
+		want   projects.CodeHome
+		broken bool
+	}{
+		"nothing connected":       {"", host{away: missing}, projects.OnGitHub, false},
+		"a server":                {"", host{address: "https://forge"}, projects.OnServer, false},
+		"a server without token":  {"", host{away: missing, address: "https://forge"}, projects.OnServer, false},
+		"a server that went away": {"", host{away: broken}, projects.OnServer, true},
+		"what the user chose":     {projects.OnlyHere, host{address: "https://forge"}, projects.OnlyHere, false},
+	} {
+		got := making.NewShowSetupUseCase(&disk{}, &settings{now: projects.Settings{Code: c.chosen}}, &git{}, &c.forge, &host{}).Execute()
+		if got.Code != c.want || got.Chosen != (c.chosen != "") || got.Forgejo.Broken != c.broken {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}
+
+func TestSetupKeepsWhatWasThereWhenItRefuses(t *testing.T) {
+	was := projects.Settings{Code: projects.OnServer, Notes: "/notes"}
+	kept := &settings{now: was}
+	choose, move := making.NewChooseCodeHomeUseCase(kept), making.NewChangeNotesFolderUseCase(&disk{}, kept)
+	if refusal, err := choose.Execute("elsewhere"); refusal == "" || err != nil || kept.now != was {
+		t.Errorf("an unknown place: %q, %v, %+v", refusal, err, kept.now)
+	}
+	if refusal, err := move.Execute("/repos/"); refusal == "" || err != nil || kept.now != was {
+		t.Errorf("the code folder: %q, %v, %+v", refusal, err, kept.now)
+	}
+	if _, err := move.Execute("/locked"); err == nil || kept.now != was {
+		t.Errorf("a folder qbs cannot write in: %v, %+v", err, kept.now)
+	}
+	if refusal, err := move.Execute("/new/"); refusal != "" || err != nil || kept.now != (projects.Settings{Code: projects.OnServer, Notes: "/new"}) {
+		t.Errorf("another folder: %q, %v, %+v", refusal, err, kept.now)
+	}
+	if refusal, err := choose.Execute(projects.OnlyHere); refusal != "" || err != nil || kept.now != (projects.Settings{Code: projects.OnlyHere, Notes: "/new"}) {
+		t.Errorf("another place: %q, %v, %+v", refusal, err, kept.now)
+	}
+
+	kept.broken = errors.New("half a file")
+	if _, err := choose.Execute(projects.OnServer); err == nil || kept.now.Code != projects.OnlyHere {
+		t.Error("it wrote over choices it could not read")
+	}
+
+	names := &git{author: projects.Author{Name: "Sam", Email: "a@b"}}
+	if refusal, err := making.NewNameAuthorUseCase(names).Execute(projects.Author{Name: "Kim"}); refusal == "" || err != nil || names.author.Name != "Sam" {
+		t.Errorf("a name without email: %q, %v, %+v", refusal, err, names.author)
+	}
+}

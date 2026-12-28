@@ -243,9 +243,6 @@ const (
 
 func TestNewProjectSetsUpEverything(t *testing.T) {
 	c := newComputer(t)
-	if setup := request(c.page, "GET", "http://localhost/api/setup", "").Body.String(); setup != `{"folder":"~/repos","vault":"~/vault","forgejo":{"account":"me","problem":""},"github":{"account":"octo","problem":""}}`+"\n" {
-		t.Errorf("setup = %s", setup)
-	}
 	steps, last := c.create(recipeBox)
 	if got := strings.Join(steps, ", "); got != allDone || last["project"] != "recipe-box" {
 		t.Fatalf("got %s, then %v", got, last)
@@ -335,11 +332,8 @@ func TestNewProjectDoesOnlyWhatIsSwitchedOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.create(`{"name":"no vault","about":"A thing."}`)
-	if info, err := os.Lstat(c.path("repos", "no-vault", ".backlog")); err != nil || !info.IsDir() {
-		t.Errorf("without a vault the notes are not in the code folder: %v", err)
-	}
-	if _, err := os.Stat(c.path("vault")); err == nil {
-		t.Error("a vault was made")
+	if to, err := os.Readlink(c.path("repos", "no-vault", ".backlog")); to != c.path("qbs-notes", "no-vault", "backlog") {
+		t.Errorf("without a vault the notes are in %q: %v", to, err)
 	}
 }
 
