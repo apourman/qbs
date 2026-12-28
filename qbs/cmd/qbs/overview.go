@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"time"
 
 	backlogfiles "github.com/apourman/qbs/qbs/backlog/data"
@@ -65,14 +66,18 @@ func overviewPage(ws workspace.Service, folder string) overviewcli.Page {
 		return filepath.Join(chosen.Notes, "Saving status.md")
 	})
 	disk, checkout := projectfiles.Disk{Folder: folder, Settings: settings}, projectfiles.Checkout{}
-	forgejo, github := projectfiles.Forgejo{TokenFile: filepath.Join(home, ".config", "qbs", "forgejo-token"), Usual: usualForgejo}, projectfiles.GitHub{}
+	forgejo, github := projectfiles.Forgejo{TokenFile: filepath.Join(home, ".config", "qbs", "forgejo-token"), Usual: usualForgejo}, projectfiles.GitHub{Settings: settings}
+	changing := &sync.Mutex{}
 	return overviewcli.Page{
+		Changing:          changing,
 		ShowSetup:         making.NewShowSetupUseCase(disk, settings, projectfiles.Git{}, forgejo, github),
 		ChooseCodeHome:    making.NewChooseCodeHomeUseCase(settings),
 		ChangeNotesFolder: making.NewChangeNotesFolderUseCase(disk, settings),
 		NameAuthor:        making.NewNameAuthorUseCase(projectfiles.Git{}),
 		ConnectForgejo:    making.NewConnectForgejoUseCase(forgejo),
 		DisconnectForgejo: making.NewDisconnectForgejoUseCase(forgejo),
+		ConnectGitHub:     making.NewConnectGitHubUseCase(github, settings, changing),
+		DisconnectGitHub:  making.NewDisconnectGitHubUseCase(settings),
 		CreateProject: workflows.NewCreateProjectUseCase(
 			making.NewMakeHomeUseCase(disk),
 			making.NewMakeCodeUseCase(disk),

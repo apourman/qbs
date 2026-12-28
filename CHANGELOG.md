@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.70.0](https://github.com/apourman/qbs/compare/v0.69.0...v0.70.0) (2026-12-28)
+
+
+### Features
+
+* **skills:** add board-meeting and an optional road map file per project ([#280](https://github.com/apourman/qbs/issues/280)) ([1f3f4c4](https://github.com/apourman/qbs/commit/1f3f4c4a54c80e4d76e00c08e86481cfb9230cae))
+
 ## [0.69.0](https://github.com/apourman/qbs/compare/v0.68.0...v0.69.0) (2026-12-27)
 
 

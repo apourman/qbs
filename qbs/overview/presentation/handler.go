@@ -66,6 +66,13 @@ type (
 	}
 	// DisconnectForgejo forgets the token of the user's Forgejo.
 	DisconnectForgejo interface{ Execute() error }
+	// ConnectGitHub lets qbs use the user's GitHub account. Signing them in takes as long
+	// as they do.
+	ConnectGitHub interface {
+		Execute(making.ConnectGitHubInput) (refusal string, err error)
+	}
+	// DisconnectGitHub makes qbs stop using it.
+	DisconnectGitHub interface{ Execute() error }
 	// CreateProject makes a project and reports each step.
 	CreateProject interface {
 		Execute(workflows.CreateProjectInput) workflows.CreatedProject
@@ -85,7 +92,13 @@ type Page struct {
 	NameAuthor        NameAuthor
 	ConnectForgejo    ConnectForgejo
 	DisconnectForgejo DisconnectForgejo
+	ConnectGitHub     ConnectGitHub
+	DisconnectGitHub  DisconnectGitHub
 	CreateProject     CreateProject
+	// Changing lets one change to the setup or one new project happen at a time, so a
+	// second click finds what the first one made, and the notes folder stays the same
+	// while a project is made. ConnectGitHub holds it too.
+	Changing sync.Locker
 	// Board serves the backlog board of project under base, a path ending in a
 	// slash that is already stripped from its requests, and links to home. It is
 	// where items are added and edited.
@@ -164,6 +177,8 @@ type readyView struct {
 	Broken   bool   `json:"broken"`
 	NewToken bool   `json:"newToken"`
 	Address  string `json:"address"`
+	Missing  bool   `json:"missing"`
+	Install  string `json:"install"`
 }
 
 type serverView struct {
@@ -186,6 +201,13 @@ type newProjectBody struct {
 	Forgejo    bool     `json:"forgejo"`
 	GitHub     bool     `json:"github"`
 	SaveOnline bool     `json:"saveOnline"`
+}
+
+// signInView is one line of the answer to signing in to GitHub: the code to type there,
+// if one is needed, and last why it did not work, or "".
+type signInView struct {
+	Code    string  `json:"code,omitempty"`
+	Refusal *string `json:"refusal,omitempty"`
 }
 
 // createView is one line of the answer to it: a step as it starts and ends, and
@@ -298,23 +320,35 @@ func Handler(page Page) http.Handler {
 			Author: authorView(setup.Author), GitProblem: setup.GitProblem, SettingsProblem: setup.SettingsProblem,
 		})
 	})
-	// One at a time, so a second click finds what the first one made, and the notes
-	// folder stays the same while a project is made.
-	var changing sync.Mutex
-	mux.HandleFunc("POST /api/setup/code", change(&changing, func(body struct{ Code projects.CodeHome }) (string, error) {
+	mux.HandleFunc("POST /api/setup/code", change(page.Changing, func(body struct{ Code projects.CodeHome }) (string, error) {
 		return page.ChooseCodeHome.Execute(body.Code)
 	}))
-	mux.HandleFunc("POST /api/setup/notes", change(&changing, func(body struct{ Folder string }) (string, error) {
+	mux.HandleFunc("POST /api/setup/notes", change(page.Changing, func(body struct{ Folder string }) (string, error) {
 		return page.ChangeNotesFolder.Execute(long(body.Folder))
 	}))
-	mux.HandleFunc("POST /api/setup/author", change(&changing, func(body authorView) (string, error) {
+	mux.HandleFunc("POST /api/setup/author", change(page.Changing, func(body authorView) (string, error) {
 		return page.NameAuthor.Execute(projects.Author(body))
 	}))
-	mux.HandleFunc("POST /api/setup/forgejo", change(&changing, func(body struct{ Address, Token string }) (string, error) {
+	mux.HandleFunc("POST /api/setup/forgejo", change(page.Changing, func(body struct{ Address, Token string }) (string, error) {
 		return page.ConnectForgejo.Execute(projects.Login(body))
 	}))
-	mux.HandleFunc("POST /api/setup/disconnect-forgejo", change(&changing, func(struct{}) (string, error) {
+	mux.HandleFunc("POST /api/setup/disconnect-forgejo", change(page.Changing, func(struct{}) (string, error) {
 		return "", page.DisconnectForgejo.Execute()
+	}))
+	mux.HandleFunc("POST /api/setup/github", func(w http.ResponseWriter, r *http.Request) {
+		say := lines(w)
+		// Read to its end, or a page that goes away would not be noticed.
+		_, _ = io.Copy(io.Discard, r.Body)
+		refusal, err := page.ConnectGitHub.Execute(making.ConnectGitHubInput{
+			Waiting: r.Context(), ShowCode: func(code string) { say(signInView{Code: code}) },
+		})
+		if err != nil {
+			refusal = err.Error()
+		}
+		say(signInView{Refusal: &refusal})
+	})
+	mux.HandleFunc("POST /api/setup/disconnect-github", change(page.Changing, func(struct{}) (string, error) {
+		return "", page.DisconnectGitHub.Execute()
 	}))
 	mux.HandleFunc("POST /api/projects", func(w http.ResponseWriter, r *http.Request) {
 		var body newProjectBody
@@ -322,15 +356,11 @@ func Handler(page Page) http.Handler {
 			web.Fail(w, http.StatusBadRequest, "this is not a project")
 			return
 		}
-		changing.Lock()
-		defer changing.Unlock()
-		w.Header().Set("content-type", "application/x-ndjson")
+		page.Changing.Lock()
+		defer page.Changing.Unlock()
 		// It goes on when the browser stops listening, since a project is better
 		// whole than half made.
-		say := func(line createView) {
-			_ = json.NewEncoder(w).Encode(line)
-			_ = http.NewResponseController(w).Flush()
-		}
+		say := lines(w)
 		created := page.CreateProject.Execute(workflows.CreateProjectInput{
 			Project: projects.NewProject(body),
 			Report: func(step workflows.Step) {
@@ -370,8 +400,17 @@ func Handler(page Page) http.Handler {
 	return web.LocalOnly(mux)
 }
 
+// lines answers with JSON, one line for each call.
+func lines(w http.ResponseWriter) func(line any) {
+	w.Header().Set("content-type", "application/x-ndjson")
+	return func(line any) {
+		_ = json.NewEncoder(w).Encode(line)
+		_ = http.NewResponseController(w).Flush()
+	}
+}
+
 // change answers a change to the setup with why it was refused, or "".
-func change[T any](changing *sync.Mutex, execute func(T) (refusal string, err error)) http.HandlerFunc {
+func change[T any](changing sync.Locker, execute func(T) (refusal string, err error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var body T
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {

@@ -1,7 +1,9 @@
 package usecases_test
 
 import (
+	"context"
 	"errors"
+	"sync"
 	"testing"
 
 	projects "github.com/apourman/qbs/qbs/projects/domain"
@@ -125,5 +127,67 @@ func TestConnectForgejoKeepsOnlyWhatWorks(t *testing.T) {
 	}
 	if refusal, err := connect.Execute(now); refusal != "" || err != nil || kept.kept != (projects.Login{Address: "https://new", Token: "new"}) {
 		t.Errorf("one that works: %q, %v, %+v", refusal, err, kept.kept)
+	}
+}
+
+type gitHub struct {
+	away    error // why nobody is signed in
+	refuses error
+}
+
+func (g *gitHub) SignedIn() (string, error) { return "me", g.away }
+func (g *gitHub) SignIn(_ context.Context, show func(string)) error {
+	show("CODE")
+	return g.refuses
+}
+
+func TestConnectGitHubAsksOnlyWhoIsNotSignedIn(t *testing.T) {
+	off := projects.Settings{Code: projects.OnServer, Notes: "/notes", NoGitHub: true}
+	nobody, ended, busy := projects.NotConnected("nobody"), projects.NeedsToken("ended"), errors.New("busy")
+	for name, c := range map[string]struct {
+		github          gitHub
+		refusal, showed string
+		off             bool
+	}{
+		"signed in":            {gitHub{}, "", "", false},
+		"not signed in":        {gitHub{away: nobody}, "", "CODE", false},
+		"no longer accepted":   {gitHub{away: ended}, "", "CODE", false},
+		"who says no":          {gitHub{away: nobody, refuses: errors.New("no")}, "no", "CODE", true},
+		"when GitHub is busy":  {gitHub{away: busy}, "busy", "", true},
+		"without its own tool": {gitHub{away: projects.NotInstalled("")}, projects.NotInstalled("").Error(), "", true},
+	} {
+		kept, showed := &settings{now: off}, ""
+		refusal, err := making.NewConnectGitHubUseCase(&c.github, kept, &sync.Mutex{}).Execute(making.ConnectGitHubInput{
+			Waiting: t.Context(), ShowCode: func(code string) { showed = code },
+		})
+		want := off
+		want.NoGitHub = c.off
+		if refusal != c.refusal || err != nil || showed != c.showed || kept.now != want {
+			t.Errorf("%s: refusal %q, %v, showed %q, %+v", name, refusal, err, showed, kept.now)
+		}
+	}
+}
+
+func TestConnectGitHubStopsForWhoGaveUp(t *testing.T) {
+	was := projects.Settings{NoGitHub: true}
+	kept := &settings{now: was}
+	waiting, giveUp := context.WithCancel(t.Context())
+	giveUp()
+	refusal, err := making.NewConnectGitHubUseCase(&gitHub{}, kept, &sync.Mutex{}).Execute(making.ConnectGitHubInput{Waiting: waiting})
+	if refusal == "" || err != nil || kept.now != was {
+		t.Errorf("it connected all the same: %q, %v, %+v", refusal, err, kept.now)
+	}
+}
+
+func TestDisconnectGitHubKeepsTheOtherChoices(t *testing.T) {
+	was := projects.Settings{Code: projects.OnServer, Notes: "/notes"}
+	kept := &settings{now: was, broken: errors.New("half a file")}
+	disconnectGitHub := making.NewDisconnectGitHubUseCase(kept)
+	if err := disconnectGitHub.Execute(); err == nil || kept.now != was {
+		t.Error("it wrote over choices it could not read")
+	}
+	kept.broken = nil
+	if err := disconnectGitHub.Execute(); err != nil || kept.now != (projects.Settings{Code: projects.OnServer, Notes: "/notes", NoGitHub: true}) {
+		t.Errorf("%v, %+v", err, kept.now)
 	}
 }

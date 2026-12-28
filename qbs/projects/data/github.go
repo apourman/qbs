@@ -1,38 +1,143 @@
 package data
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os/exec"
+	"regexp"
 	"strings"
+	"sync"
 
 	projects "github.com/apourman/qbs/qbs/projects/domain"
 )
 
-// GitHub is reached through the gh program, as the account it is signed in to.
-type GitHub struct{}
+// GitHub is reached through the gh program, as the account it is signed in to. Settings
+// say whether the user lets qbs use it.
+type GitHub struct{ Settings Settings }
 
-func gh(args ...string) (string, error) {
-	return run("", []string{"GH_PROMPT_DISABLED=1", "NO_COLOR=1"}, "gh", args...)
+// ghEnv keeps gh from asking, and from taking another host for GitHub.
+var ghEnv = []string{"GH_PROMPT_DISABLED=1", "NO_COLOR=1", "GH_HOST="}
+
+func gh(args ...string) (string, error) { return run("", ghEnv, "gh", args...) }
+
+// installers are the programs that add software to a Linux, and how each adds gh. Apt
+// knows no software at all until its first update.
+var installers = [][2]string{
+	{"apt", "sudo apt update && sudo apt install gh"},
+	{"dnf", "sudo dnf install gh"},
+	{"pacman", "sudo pacman -S github-cli"},
+	{"zypper", "sudo zypper install gh"},
 }
 
-// Account returns the account gh uses.
-func (GitHub) Account() (string, error) {
-	if _, err := exec.LookPath("gh"); err != nil {
-		return "", projects.NotConnected("GitHub's own program, gh, is not installed on this computer.")
+const (
+	notConnected = projects.NotConnected("GitHub is not connected.")
+	noAnswer     = "GitHub does not answer. Is this computer online?"
+)
+
+// Account returns the account gh uses, if qbs may use it.
+func (g GitHub) Account() (string, error) {
+	settings, err := g.Settings.Settings()
+	if err != nil {
+		return "", projects.NotConnected(err.Error())
 	}
-	account, err := gh("api", "user", "--jq", ".login")
+	// Connecting again needs gh too, so its absence comes first.
+	if err := installed(); err != nil {
+		return "", err
+	}
+	if settings.NoGitHub {
+		return "", notConnected
+	}
+	return g.SignedIn()
+}
+
+// installed returns a NotInstalled when there is no gh.
+func installed() error {
+	if _, err := exec.LookPath("gh"); err == nil {
+		return nil
+	}
+	for _, installer := range installers {
+		if _, err := exec.LookPath(installer[0]); err == nil {
+			return projects.NotInstalled(installer[1])
+		}
+	}
+	return projects.NotInstalled("")
+}
+
+// SignedIn returns the account gh uses.
+func (GitHub) SignedIn() (string, error) {
+	if err := installed(); err != nil {
+		return "", err
+	}
+	account, err := gh("api", "user", "--hostname", "github.com", "--jq", ".login")
 	switch exit := (*exec.ExitError)(nil); {
-	case errors.As(err, &exit) && exit.ExitCode() == 4: // gh's own code for this
-		return "", projects.NotConnected("Not signed in to GitHub. Run gh auth login in a terminal.")
-	case err != nil && strings.Contains(err.Error(), "HTTP 401"):
-		return "", errors.New("GitHub no longer accepts the sign-in. Run gh auth login in a terminal.")
-	case err != nil && strings.Contains(err.Error(), "error connecting"):
-		return "", errors.New("GitHub does not answer. Is this computer online?")
+	case err == nil:
+	case errors.As(err, &exit) && exit.ExitCode() == 4, // gh's own code for this
+		strings.Contains(err.Error(), "Requires authentication"): // it knows only another host
+		return "", notConnected
+	case strings.Contains(err.Error(), "HTTP 401"):
+		return "", projects.NeedsToken("GitHub no longer accepts the sign-in. Sign in again.")
+	case strings.Contains(err.Error(), "error connecting"):
+		return "", errors.New(noAnswer)
+	default:
+		// Gh starts with its own name, as run does.
+		return "", errors.New("GitHub did not say who you are. Check again later. " + strings.TrimPrefix(err.Error(), "gh: "))
 	}
-	return account, err
+	return account, nil
+}
+
+// oneTimeCode is what the user types on GitHub.
+var oneTimeCode = regexp.MustCompile(`\b[0-9A-Z]{4}-[0-9A-Z]{4}\b`)
+
+// showsCode calls itself with the code in what gh says. Gh writes that line in one piece.
+type showsCode func(code string)
+
+func (show showsCode) Write(said []byte) (int, error) {
+	if code := oneTimeCode.Find(said); code != nil {
+		show(string(code))
+	}
+	return len(said), nil
+}
+
+// signingIn ends the sign-in that waits for the user, if any.
+var signingIn struct {
+	sync.Mutex
+	stop context.CancelCauseFunc
+}
+
+// SignIn has gh ask GitHub for a code and wait for the user. Gh keeps the sign-in. No gh
+// waits once ctx ends or another sign-in starts.
+func (GitHub) SignIn(ctx context.Context, show func(code string)) error {
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	signingIn.Lock()
+	if signingIn.stop != nil {
+		signingIn.stop(errors.New("Another code was asked for since. This one no longer counts."))
+	}
+	signingIn.stop = stop
+	signingIn.Unlock()
+
+	// Without the right "workflow", which gh does not ask for by itself, GitHub refuses
+	// code that has workflow files.
+	_, err := runUntil(ctx, showsCode(show), "", ghEnv, "gh", "auth", "login", "--hostname", "github.com", "--web", "--scopes", "workflow")
+	if err == nil || ctx.Err() != nil {
+		return err
+	}
+	said := err.Error()
+	last := said[strings.LastIndex(said, "\n")+1:] // the code comes before it
+	switch {
+	case strings.Contains(said, "environment variable"):
+		return errors.New("qbs was started with GH_TOKEN or GITHUB_TOKEN set, and gh uses nothing else then. Remove it and start qbs again.")
+	case strings.Contains(last, `Post "`): // how Go names a request that got no answer
+		return errors.New(noAnswer)
+	case strings.Contains(last, "deadline exceeded"), strings.Contains(last, "expired_token"):
+		return errors.New("The code ran out before it was used.")
+	case strings.Contains(last, "access_denied"):
+		return errors.New("GitHub says that you did not allow it.")
+	}
+	return errors.New("This did not work. gh says: " + last)
 }
 
 // Repository returns the account's repository called slug.

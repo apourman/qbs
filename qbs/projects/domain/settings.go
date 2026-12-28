@@ -51,6 +51,8 @@ type Settings struct {
 	Code CodeHome
 	// Notes is the folder that gets a folder of notes for each new project.
 	Notes string
+	// NoGitHub says that qbs may not use GitHub, though other programs may be signed in.
+	NoGitHub bool
 }
 
 // SettingsStore keeps the settings.
