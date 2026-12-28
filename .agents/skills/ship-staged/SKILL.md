@@ -213,9 +213,8 @@ what its live test started and tore down.
 
    The last lines delete only the remote branch: `gh`'s `--delete-branch` also
    switches the checkout to staging, which fails when another worktree holds
-   it. The local branch waits for **Session cleanup**. The lease only narrows
-   the delete, so it is no force-push to ask about. `stale info` means commits
-   were pushed after the merge: keep the remote branch and report them.
+   it. The local branch waits for **Session cleanup**. `stale info` means
+   commits were pushed after the merge: keep the remote branch and report them.
    `remote ref does not exist` means the repository already deleted it.
 
 7. Report the features now waiting on staging:
@@ -516,6 +515,7 @@ If it fails, **rebase**. Below, `<old>` is the SHA from
 ## Safety rules
 
 - Ask before every merge into the default branch and every force-push.
+  Ship step 6's leased delete of the merged remote branch is not a force-push.
   Never ask before a merge into staging.
 - Merge into staging only when the checks pass and the head is the head the
   final review covered, or a clean Stay current merge on top of it.
