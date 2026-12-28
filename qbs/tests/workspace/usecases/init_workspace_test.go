@@ -1,0 +1,98 @@
+package usecases_test
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	app "github.com/apourman/qbs/qbs/workspace/usecases"
+)
+
+func TestInitWorkspaceExcludesAndProvisionsKeepingWhatIsThere(t *testing.T) {
+	files := newDisk(map[string]string{
+		"/repo/.git/info/exclude":       "mine\n.backlog",
+		"/linked/docs/agents/domain.md": "edited\n",
+	})
+	initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked}, templates{}, skillDirs{}, files)
+
+	root, warnings, err := initWorkspace.Execute("/linked")
+
+	if err != nil || root != "/linked" {
+		t.Fatalf("got %q, %v", root, err)
+	}
+	if want := []string{"preserving existing local file /linked/docs/agents/domain.md"}; !slices.Equal(warnings, want) {
+		t.Errorf("warnings = %q, want %q", warnings, want)
+	}
+	exclude := files.text("/repo/.git/info/exclude")
+	if !strings.HasPrefix(exclude, "mine\n.backlog\ncontext.md\n") || strings.Count(exclude, ".backlog") != 1 {
+		t.Errorf("excludes = %q", exclude)
+	}
+	for path, want := range map[string]string{
+		"/linked/docs/agents/domain.md":        "edited\n",
+		"/linked/docs/agents/issue-tracker.md": "template docs/agents/issue-tracker-local.md\n",
+		"/linked/docs/agents/triage.md":        "(none)",
+	} {
+		if got := files.text(path); got != want {
+			t.Errorf("%s = %q, want %q", path, got, want)
+		}
+	}
+	for _, dir := range []string{"/linked/.artifacts", "/linked/.backlog/items", "/linked/.research", "/linked/.specs"} {
+		if info, err := files.Stat(dir); err != nil || !info.IsDir() {
+			t.Errorf("%s: %v", dir, err)
+		}
+	}
+}
+
+func TestInitWorkspaceDescribesTriageWhereItsSkillIsInstalled(t *testing.T) {
+	files := newDisk(map[string]string{"/home/claude/triage/SKILL.md": "skill"})
+	initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked}, templates{}, skillDirs{}, files)
+
+	if _, _, err := initWorkspace.Execute("/linked"); err != nil {
+		t.Fatal(err)
+	}
+	if got := files.text("/linked/docs/agents/triage.md"); got != "template docs/agents/triage.md\n" {
+		t.Errorf("triage.md = %q", got)
+	}
+}
+
+func TestInitWorkspaceRemovesOnlyExactCopiesOfOldInstructions(t *testing.T) {
+	edited := "<!-- qbs-managed-instruction: x -->\nmine\n"
+	files := newDisk(map[string]string{
+		"/repo/.git/info/exclude": "AGENTS.md\nCLAUDE.md\n",
+		"/linked/AGENTS.md":       "template legacy/qbs-agents-v2.md\n",
+		"/linked/CLAUDE.md":       edited,
+	})
+	initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked}, templates{}, skillDirs{}, files)
+
+	_, warnings, err := initWorkspace.Execute("/linked")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(warnings) != 1 || !strings.HasPrefix(warnings[0], "preserving edited QBS file /linked/CLAUDE.md;") {
+		t.Errorf("warnings = %q", warnings)
+	}
+	if got := files.text("/linked/AGENTS.md"); got != "(none)" {
+		t.Errorf("AGENTS.md stays: %q", got)
+	}
+	if got := files.text("/linked/CLAUDE.md"); got != edited {
+		t.Errorf("CLAUDE.md = %q", got)
+	}
+	if exclude := files.text("/repo/.git/info/exclude"); strings.Contains(exclude, "AGENTS.md") || !strings.Contains(exclude, "CLAUDE.md\n") {
+		t.Errorf("excludes = %q", exclude)
+	}
+}
+
+func TestInitWorkspaceChangesNothingWhenGitTracksALocalPath(t *testing.T) {
+	files := newDisk(nil)
+	initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked, tracked: []string{".backlog"}}, templates{}, skillDirs{}, files)
+
+	_, _, err := initWorkspace.Execute("/linked")
+
+	if err == nil || !strings.Contains(err.Error(), "Git already tracks: .backlog") {
+		t.Errorf("err = %v", err)
+	}
+	if len(files.files) != 0 {
+		t.Errorf("wrote %v", files.files)
+	}
+}
