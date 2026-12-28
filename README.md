@@ -61,8 +61,11 @@ guidance. It also configures shared Git excludes so private workspace context
 does not get committed accidentally. A workspace folder that is a link to a
 directory elsewhere, such as a notes vault, is used as it is; on Windows it may
 be a junction. `docs` may be a symbolic link to a folder inside the repository,
-and Git then ignores the guides where the link leads. `qbs init` stops before
-changing anything when the link leads elsewhere, or when `docs` is a junction.
+and Git then ignores the guides where the link leads. When `docs` is, or leads
+into, a submodule or another repository inside this one, the guides are excluded
+there too, if that repository's Git directory is inside this one. `qbs init`
+stops before changing anything when the link leads elsewhere, or when `docs` is a
+junction.
 
 ### 3. Add curated skills
 

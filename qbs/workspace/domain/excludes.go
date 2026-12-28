@@ -42,12 +42,18 @@ func ExactExcludes(paths []string) []string {
 // AddExcludes returns a Git exclude file's content with every missing entry
 // of a provisioned repository, and of more, added, and whether any was missing.
 func AddExcludes(content string, more ...string) (string, bool) {
+	return AddEntries(content, slices.Concat(excluded, more))
+}
+
+// AddEntries returns a Git exclude file's content with every missing one of
+// entries added, and whether any was missing.
+func AddEntries(content string, entries []string) (string, bool) {
 	seen := make(map[string]bool)
 	for _, line := range strings.Split(content, "\n") {
 		seen[strings.TrimSpace(line)] = true
 	}
 	var missing []string
-	for _, entry := range slices.Concat(excluded, more) {
+	for _, entry := range entries {
 		if !seen[entry] {
 			missing = append(missing, entry)
 		}
