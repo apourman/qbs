@@ -39,6 +39,8 @@ What was seen or asked for, with links and screenshots.
   ships, such as how something looks or feels. `/backlog-session` leaves it
   out of auto-picks unless the user asked for a live test, and a session
   working it hands the branch to the user to try before pushing.
+  `/backlog-dispatch` also tags with it what waits on something only the user
+  can supply, such as a secret or a device.
 - `blocked-by` is optional: the numbers of items that must be `done` before
   this one starts. Leave it out when nothing blocks the item.
 - Store images and captured output in `.backlog/items/assets/` as
@@ -67,10 +69,9 @@ What was seen or asked for, with links and screenshots.
 
 `/backlog-dispatch` works one or more lists of items from one top session, the
 only one you type in. It opens a session running `/backlog-session` for each
-item, a few at a time, and checks the results. A question or approval that
-would wait on you goes to a board meeting (`/board-meeting`) instead, unless a
-rule on the list such as "ask me" keeps it yours. It keeps these beside
-`items/`:
+item, a few at a time, and checks the results. Questions and approvals go to a
+board meeting (`/board-meeting`) unless a rule on the list such as "ask me"
+keeps them yours. The skill keeps these beside `items/`:
 
 - `.backlog/dispatch/<name>.md`: one named list, with the session working
   each item, each outcome, what waits on an item under **Next**, and any

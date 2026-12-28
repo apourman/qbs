@@ -6,9 +6,9 @@ hold; the rest is here, in place of steps 2 and 4 to 6.
 
 ## Who decides
 
-The user, as in any meeting. The board's vote is the decision only when a
-caller, such as `backlog-dispatch`, gives the seats and questions and says the
-board decides for the user. That meeting asks the user nothing.
+The board's vote is the decision only when `backlog-dispatch` calls the meeting,
+giving the seats and questions and saying the board decides for the user. That
+meeting asks the user nothing. In any other, the user decides.
 
 ## 1. Brief
 
@@ -27,14 +27,15 @@ Done when every option of every question has its facts.
 Open as `SKILL.md` step 3 does, but ask every seat to pick one option for each
 question and say why. A question on which all pick the same is decided.
 
-On the rest, hold one round as in `SKILL.md` step 4, then continue each seat
-once for its vote. More than half the seats carry an option. An approval is
-refused when it gets less, or when it rests on a claim you could not check; any
-other question without a majority goes to the leading option that is easiest to
-undo.
+On the rest, hold one round as in `SKILL.md` step 4; a question the seats then
+agree on is decided, and on what is left continue each seat once for its vote.
+More than half the seats carry an option. An approval that gets less is refused;
+any other question without a majority goes to the leading option that is easiest
+to undo. However the seats agree or vote, an approval that rests on a claim you
+could not check is refused.
 
-Done when every question has a decision. End there: a meeting where all agree at
-the opening has no round and no second vote.
+Done when every question has a decision; the meeting ends as soon as nobody
+disagrees.
 
 ## 3. The file
 
@@ -56,11 +57,14 @@ Board meeting, <date>. Attending: <seats>. Decided by the board for the user, <d
 - Would change it: <the fact that would reopen it>
 ```
 
-**Called for the user:** write that header last, once every question is filled
-in, since the caller takes it as the sign the meeting is over. End with the
-file's path and, per question, the decision and what it allows. When the harness
-refuses the write, put the whole file in that last message.
+**Called by `backlog-dispatch`:** write that header last, once every question is
+filled in, since the caller takes it as the sign the meeting is over. End with
+the file's path and, per question, the decision and what it allows. When the
+harness refuses the write, put the whole file in that last message.
 
-**Called by the user:** the header says `Draft, waiting on the user` instead.
-Ask them to take or change each decision, write their answers in, and mark it
-`Decided by the user, <date>`.
+**Otherwise:** the header says `Draft, waiting on the user` instead. Ask them to
+take or change each decision, write their answers in, and mark it `Decided by
+the user, <date>`.
+
+Done when the file, or the last message where the write was refused, holds every
+question's decision under a header that says who decided.
