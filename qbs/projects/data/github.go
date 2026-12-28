@@ -82,7 +82,8 @@ func (GitHub) SignedIn() (string, error) {
 	case strings.Contains(err.Error(), "error connecting"):
 		return "", errors.New(noAnswer)
 	default:
-		return "", fmt.Errorf("GitHub did not say who you are. Check again later. %w", err)
+		// Gh starts with its own name, as run does.
+		return "", errors.New("GitHub did not say who you are. Check again later. " + strings.TrimPrefix(err.Error(), "gh: "))
 	}
 	return account, nil
 }
