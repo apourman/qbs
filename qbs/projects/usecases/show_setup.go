@@ -77,7 +77,7 @@ func (u ShowSetupUseCase) Execute() Setup {
 		setup.Code = projects.UsualCodeHome(setup.Forgejo.Broken || setup.Forgejo.Address != "")
 	}
 
-	if setup.Author, err = u.git.Author(); err != nil {
+	if setup.Author, err = u.git.Author(setup.Folder); err != nil {
 		setup.GitProblem = err.Error()
 	}
 	return setup
