@@ -135,3 +135,13 @@ func TestAForgejoElsewhereIsCalledForgejo(t *testing.T) {
 		t.Errorf("Places = %+v, want %+v", got, want)
 	}
 }
+
+func TestSavedIsOldAfterAWeek(t *testing.T) {
+	now := time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC)
+	week := 7 * 24 * time.Hour
+	for age, old := range map[time.Duration]bool{0: false, week: false, week + time.Second: true, 8 * 24 * time.Hour: true} {
+		if got := (overview.Saved{At: now.Add(-age)}).OldAt(now); got != old {
+			t.Errorf("a report %v old: %v", age, got)
+		}
+	}
+}

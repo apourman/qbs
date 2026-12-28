@@ -27,10 +27,13 @@ type NewProject struct {
 	Copy bool
 	// SaveOnline lets the automatic save send its notes to GitHub.
 	SaveOnline bool
+	// SaveOnlineNotOffered says that there was no backup to send them, so the user was
+	// never asked.
+	SaveOnlineNotOffered bool
 }
 
-// Tidy returns p without stray spaces and empty lines, and without a copy of code that
-// does not live on a server.
+// Tidy returns p without stray spaces and empty lines, without a copy of code that does
+// not live on a server, and without sending online notes the user was not asked about.
 func Tidy(p NewProject) NewProject {
 	line := func(s string) string { return strings.Join(strings.Fields(s), " ") }
 	var first []string
@@ -42,6 +45,7 @@ func Tidy(p NewProject) NewProject {
 	p.Name, p.BuiltWith, p.First = line(p.Name), line(p.BuiltWith), first
 	p.About = strings.TrimSpace(p.About)
 	p.Copy = p.Copy && p.Code == OnServer
+	p.SaveOnline = p.SaveOnline && !p.SaveOnlineNotOffered
 	return p
 }
 

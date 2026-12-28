@@ -126,8 +126,11 @@ type placeView struct {
 }
 
 type savedView struct {
+	Folder  string    `json:"folder"`
 	At      time.Time `json:"at"`
 	Problem string    `json:"problem"`
+	Current bool      `json:"current"`
+	Old     bool      `json:"old"`
 }
 
 type itemView struct {
@@ -201,6 +204,8 @@ type newProjectBody struct {
 	Code       projects.CodeHome `json:"code"`
 	Copy       bool              `json:"copy"`
 	SaveOnline bool              `json:"saveOnline"`
+	// SaveOnlineNotOffered says that the form showed no switch for it.
+	SaveOnlineNotOffered bool `json:"saveOnlineNotOffered"`
 }
 
 // signInView is one line of the answer to signing in to GitHub: the code to type there,
@@ -245,6 +250,10 @@ func short(path string) string {
 	return path
 }
 
+func viewSaved(s overview.Saved) savedView {
+	return savedView{short(s.Folder), s.At, s.Problem, s.Current, s.Old}
+}
+
 func viewItem(i overview.Item) itemView {
 	return itemView{i.Project, i.ID, "backlog/items/" + i.ID + ".md", i.Title, i.Kind, i.Area, i.Status, i.Created, i.WaitsOn, i.NeedsYou(), i.Text}
 }
@@ -282,7 +291,7 @@ func Handler(page Page) http.Handler {
 		}
 		web.Send(w, http.StatusOK, map[string]any{
 			"projects": views(all.Projects, viewProject),
-			"saved":    (*savedView)(all.Saved),
+			"saved":    views(all.Saved, viewSaved),
 			"items":    views(all.Items, viewItem),
 			"notes":    views(all.Notes, viewNote),
 			"problem":  problem,
