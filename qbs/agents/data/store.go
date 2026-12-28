@@ -36,6 +36,9 @@ func (Store) Read(path string) ([]byte, error) {
 	return os.ReadFile(path)
 }
 
+// Remove deletes the file at path.
+func (Store) Remove(path string) error { return os.Remove(path) }
+
 // Write replaces path with data through a temporary file beside it, so a
 // failed write leaves the old file.
 func (Store) Write(path string, data []byte) error {

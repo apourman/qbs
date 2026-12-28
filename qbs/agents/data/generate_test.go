@@ -32,7 +32,7 @@ func TestGenerateIsDeterministicAndSorted(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(first) != 14 || len(second) != 14 {
+			if len(first) != 12 || len(second) != 12 {
 				t.Fatalf("generated counts = %d, %d", len(first), len(second))
 			}
 			for i := range first {
@@ -113,13 +113,13 @@ func TestRepresentativeNativeOutputs(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	codex := generatedFile(t, catalog, agents.Codex, path.Join(".codex", "agents", "implementer.toml"))
+	codex := generatedFile(t, catalog, agents.Codex, path.Join(".codex", "agents", "researcher.toml"))
 	for _, want := range []string{
-		`name = "implementer"`,
-		`model = "gpt-5.6-sol"`,
-		`model_reasoning_effort = "high"`,
+		`name = "researcher"`,
+		`model = "gpt-5.6-luna"`,
+		`model_reasoning_effort = "medium"`,
 		`sandbox_mode = "workspace-write"`,
-		`developer_instructions = "Implement only the assigned ticket`,
+		`developer_instructions = "Investigate the assigned question`,
 	} {
 		if !strings.Contains(codex, want) {
 			t.Errorf("Codex output is missing %q:\n%s", want, codex)
@@ -144,14 +144,13 @@ func TestRepresentativeNativeOutputs(t *testing.T) {
 		t.Errorf("read-only OpenCode agent allows edits:\n%s", openCode)
 	}
 
-	claude := generatedFile(t, catalog, agents.Claude, path.Join(".claude", "agents", "implementer.md"))
+	claude := generatedFile(t, catalog, agents.Claude, path.Join(".claude", "agents", "researcher.md"))
 	for _, want := range []string{
-		`name: "implementer"`,
-		`tools: Read, Grep, Glob, Bash, WebFetch, WebSearch, Skill, Edit, Write`,
-		`model: "opus"`,
+		`name: "researcher"`,
+		`tools: Read, Grep, Glob, WebFetch, WebSearch, Skill, Edit, Write`,
+		`model: "sonnet"`,
 		`permissionMode: acceptEdits`,
-		`effort: "high"`,
-		`isolation: worktree`,
+		`effort: "medium"`,
 	} {
 		if !strings.Contains(claude, want) {
 			t.Errorf("Claude output is missing %q:\n%s", want, claude)
@@ -166,6 +165,7 @@ func TestGenerateTranslatesSkillsForNativeFormats(t *testing.T) {
 	}
 	catalog.Agents = []agents.Agent{catalog.Agents[0]}
 	catalog.Agents[0].Skills = []string{"codebase-design"}
+	catalog.Agents[0].Permission, catalog.Agents[0].Isolation = "workspace-write", "worktree"
 
 	codex := generatedFile(t, catalog, agents.Codex, path.Join(".codex", "agents", "architecture-explorer.toml"))
 	if !strings.Contains(codex, "Load and follow these skills before starting: codebase-design.") {
@@ -178,6 +178,9 @@ func TestGenerateTranslatesSkillsForNativeFormats(t *testing.T) {
 	claude := generatedFile(t, catalog, agents.Claude, path.Join(".claude", "agents", "architecture-explorer.md"))
 	if !strings.Contains(claude, "skills:\n  - \"codebase-design\"") {
 		t.Fatalf("Claude skill mapping:\n%s", claude)
+	}
+	if !strings.Contains(claude, "isolation: worktree\n") {
+		t.Fatalf("Claude isolation mapping:\n%s", claude)
 	}
 }
 
