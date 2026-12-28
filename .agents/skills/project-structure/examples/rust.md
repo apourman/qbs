@@ -542,7 +542,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         Box::new(GetOrderUseCase::new(orders)),
     );
 
-    // Only the front proxy reaches this port: it sets the limits tiny_http lacks.
+    // Loopback only. Let nothing but the front proxy, which sets the limits
+    // tiny_http lacks, use this port.
     let server = Server::http("127.0.0.1:8080").map_err(|error| error.to_string())?;
     for request in server.incoming_requests() {
         // One request's failure, such as a client that hangs up, ends only that request.
