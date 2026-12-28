@@ -40,11 +40,15 @@ that it has the same key and shows the same folder. Closing a window leaves `qbs
 
 ## What `qbs usage` counts
 
-It reads the logs changed within the period below `~/.claude/projects/` and
-`~/.codex/sessions/`, or below `CLAUDE_CONFIG_DIR` and `CODEX_HOME`, and shows only
-folders, models and token counts. A worktree counts towards its project. Codex sessions
-you archived are not counted, and Claude Code deletes old logs by itself, so a long
-period may show less than was used.
+It shows the tokens Claude Code and Codex used in the last 7 days, or `--days N`, by
+project, agent and model, the most first. A worktree counts towards its project. It
+reads the logs both keep on this computer, below `~/.claude/projects/` and
+`~/.codex/sessions/`, or below `CLAUDE_CONFIG_DIR` and `CODEX_HOME`, and takes only
+folders, models and token counts out of them.
+
+Chats, sessions run on the Windows side and Codex sessions you archived are not
+counted. Claude Code deletes old logs by itself, so a long period may show less than
+was used.
 
 ## What a new project uses
 
