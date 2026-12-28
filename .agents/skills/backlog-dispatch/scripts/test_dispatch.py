@@ -1,0 +1,230 @@
+"""Self-check on throwaway repositories: python3 test_dispatch.py"""
+import sys
+sys.dont_write_bytecode = True  # keep __pycache__ out of the skill folder, which ships embedded
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+
+SCRIPT = Path(__file__).with_name("dispatch.py")
+# No GIT_DIR from a hook, and nobody's own settings or signing.
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")} | {
+    "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull,
+    "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
+    "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"}
+ITEM = "---\ntitle: {0}\nkind: bug\nstatus: {1}\ncreated: 2026-01-01\n---\n\n{0} text.\n"
+
+
+def git(at, *args):
+    return subprocess.run(["git", "-C", at, *args], env=ENV, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def run(repo, *args, stdin=""):
+    done = subprocess.run([sys.executable, "-B", SCRIPT, *map(str, args)], cwd=repo, env=ENV, input=stdin,
+                          capture_output=True, text=True)
+    assert "Traceback" not in done.stderr, done.stderr
+    return done.returncode, done.stdout + done.stderr
+
+
+def make(folder):
+    repo = Path(folder).resolve() / "repo"
+    items = repo / ".backlog/items"
+    items.mkdir(parents=True)
+    git(repo, "init", "-q", "-b", "next")
+    (repo / ".gitignore").write_text("/.backlog/\n/.research/\n.env\nnode_modules/\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "start")
+    (items / "001-first.md").write_text(ITEM.format("First", "doing"))
+    (items / "002-second.md").write_text(ITEM.format("Second", "open"))
+    return repo, items
+
+
+def files(repo):
+    return {p: p.read_bytes() for p in repo.rglob("*") if p.is_file() and ".git" not in p.parts}
+
+
+def test_apply(repo, items):
+    closing = repo / ".backlog/closing.md"
+    edits = """\
+=== status 001 done
+=== append 001
+## Findings (2026-01-02)
+
+```
+=======
+```
+Logged Backlog <log:next>.
+=== replace 001
+First text.
+=== with
+First text, corrected.
+=== create .research/first/notes.md
+# Notes
+=== log next
+---
+title: "What's next?"
+status: open
+---
+
+After Backlog 001.
+"""
+    closing.write_text(edits)
+    code, out = run(repo, "apply", closing, "001")
+    assert code == 0, out
+    first = (items / "001-first.md").read_text()
+    assert first == ("---\ntitle: First\nkind: bug\nstatus: done\ncreated: 2026-01-01\n---\n\nFirst text, corrected.\n\n"
+                     "## Findings (2026-01-02)\n\n```\n=======\n```\nLogged Backlog 003.\n"), first
+    assert (repo / ".research/first/notes.md").read_text() == "# Notes\n"
+    assert (items / "003-what-s-next.md").read_text().endswith("After Backlog 001.\n")
+    assert "status doing -> done" in out and "003-what-s-next.md: logged" in out, out
+    assert not closing.exists() and not list(items.glob(".*"))
+
+    # The same edits again, as after an interrupted run, change nothing.
+    before = files(repo)
+    code, out = run(repo, "apply", "-", "001", stdin=edits)
+    assert code == 0 and files(repo) == before, out
+
+    # Windows line ends stay.
+    (items / "002-second.md").write_bytes(ITEM.format("Second", "open").replace("\n", "\r\n").encode())
+    assert run(repo, "apply", "-", "001", stdin="=== append 002\nSee Backlog 001.\n")[0] == 0
+    second = (items / "002-second.md").read_bytes()
+    assert second.endswith(b"\r\nSee Backlog 001.\r\n") and second.count(b"\n") == second.count(b"\r\n")
+
+    # A number another session is claiming is passed over.
+    (items / ".004.claim").touch()
+    code, out = run(repo, "apply", "-", "001", stdin="=== log a\n---\ntitle: A\nstatus: open\n---\n")
+    assert code == 0 and (items / "005-a.md").exists(), out
+    (items / ".004.claim").unlink()
+
+
+def test_apply_refuses(repo, items, outside):
+    (repo / ".backlog/dispatch").mkdir()
+    (repo / ".backlog/dispatch/run.md").write_text("- rule\n")
+    (repo / ".research").mkdir()
+    (repo / ".research/out").symlink_to(outside)
+    (repo / ".research/note.md").symlink_to(outside / "note.md")
+    (outside / "note.md").write_text("theirs\n")
+    before = files(repo)
+    good = "=== append 001\nFits.\n"
+    for edit, why in {
+        "=== create ../x.md\nx": "not below",
+        "=== create README.md\nx": "not below",
+        "=== create /etc/x\nx": "not below",
+        "=== create .backlog/../x.md\nx": "not a plain path",
+        "=== create .research/a/.git/config\nx": "not a plain path",
+        "=== create .backlog/dispatch/new.md\nx": "only the top session",
+        "=== append .backlog/Dispatch/run.md\nx": "only the top session",
+        "=== create .research/out/x.md\nx": "goes through a link",
+        "=== append .research/note.md\nx": "goes through a link",
+        "=== create .backlog/items/009-x.md\nx": "`log` edit",
+        "=== create .backlog/items\nx": "not a file",
+        "=== status 002 done": "not an item this session worked",
+        "=== replace 002\nstatus: open\n=== with\nstatus: done": "frontmatter would change",
+        "=== status 001 shipped": "takes one of",
+        "=== status 009 done": "0 files have that number",
+        "=== replace 001\nNot there.\n=== with\nx": "0 times",
+        "=== append 001": "has no text",
+        "=== log a\nno frontmatter": "needs frontmatter",
+        "=== log a\n---\ntitle: A\nstatus: done\n---": "needs frontmatter",
+        "=== with\nx": "belongs right after",
+        "=== delete 001": "no edit is called",
+    }.items():
+        code, out = run(repo, "apply", "-", "001", stdin=good + edit + "\n")
+        assert code == 1 and why in out, (edit, out)
+        assert files(repo) == before and not list(items.glob(".*")), edit
+    assert (outside / "note.md").read_text() == "theirs\n" and len(list(outside.iterdir())) == 1
+    assert run(repo, "apply", "-", "001", stdin="hello\n" + good)[0] == 1
+
+
+def test_brief_example(repo, items):
+    """The example in BRIEF.md, which sessions copy, is one that apply takes."""
+    brief = SCRIPT.parent.parent.joinpath("BRIEF.md").read_text()
+    example = "".join(line[4:] or "\n" for line in brief[brief.index("    === status"):].splitlines(True)
+                      if line.startswith("    ") or line == "\n")
+    (items / "012-arrow.md").write_text(ITEM.format("Arrow", "doing"))
+    (repo / ".specs/chat").mkdir(parents=True)
+    (repo / ".specs/chat/spec.md").write_text("the old lines, whole and there exactly once\n")
+    code, out = run(repo, "apply", "-", "012", stdin=example)
+    assert code == 0 and "013-the-app-starts-slowly-on-a-cold-cache.md: logged" in out, out
+    assert "The rest is Backlog 013." in (items / "012-arrow.md").read_text()
+
+
+def test_row(repo, items):
+    path = repo / ".backlog/dispatch/run.md"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text("| item | session | needs | outcome |\n| --- | --- | --- | --- |\n"
+                    "| 001 | | a \\| b | |\n| 002 (Opus), after 001 | | | |\n\n- 001 | not a row\n")
+    assert run(repo, "row", "run", "001", "002", "session", "Both (id|1)")[0] == 0
+    assert run(repo, "row", "run", "002", "outcome", "shipped, link")[0] == 0
+    want = ("| item | session | needs | outcome |\n| --- | --- | --- | --- |\n"
+            "| 001 | Both (id\\|1) | a \\| b | |\n| 002 (Opus), after 001 | Both (id\\|1) | | shipped, link |\n\n- 001 | not a row\n")
+    assert path.read_text() == want, path.read_text()
+    for args, why in ((("002", "outcome", "failed"), "already"), (("003", "outcome", "x"), "0 rows"),
+                      (("001", "model", "sonnet"), "no model column")):
+        code, out = run(repo, "row", "run", *args)
+        assert code == 1 and why in out, out
+    assert path.read_text() == want
+
+
+def test_remove(repo, items, outside):
+    def tree(name):
+        path = repo / ".claude/worktrees" / name
+        git(repo, "worktree", "add", "-qb", f"feat/{name}", path)
+        (path / "work").write_text(name)
+        git(path, "add", ".")
+        git(path, "commit", "-qm", name)
+        return path, git(path, "rev-parse", "HEAD")
+
+    def stays(path, sha, why):
+        code, out = run(repo, "remove", path, sha)
+        assert code == 1 and why in out and path.exists(), out
+
+    path, sha = tree("done")
+    git(repo, "branch", "claude/done")  # where its session started
+    git(repo, "branch", "claude/other")
+    (path / "node_modules/x").mkdir(parents=True)
+    (path / "node_modules/x/y.js").write_text("built")
+    (repo / ".env").write_text("same")
+    (path / ".env").write_text("same")
+    stays(path, git(repo, "rev-parse", "HEAD"), "is not the merged")
+    (path / "work").write_text("more")
+    stays(path, sha, "uncommitted")
+    git(path, "update-index", "--assume-unchanged", "work")
+    stays(path, sha, "told not to look")
+    git(path, "update-index", "--no-assume-unchanged", "work")
+    git(path, "checkout", "-q", "work")
+    (path / "new").touch()
+    stays(path, sha, "uncommitted or untracked")
+    (path / "new").unlink()
+    (path / ".env").write_text("mine")
+    stays(path, sha, "no equal of its .env")
+    (path / ".env").write_text("same")
+    (path / ".backlog").mkdir()
+    (path / ".backlog/note.md").write_text("mine")
+    stays(path, sha, "no equal of its .backlog/note.md")
+    if Path("/proc/self/cwd").exists():
+        server = subprocess.Popen(["sleep", "60"], cwd=path)
+        stays(path, sha, f"process {server.pid} works in it")
+        server.kill()
+        server.wait()
+    code, out = run(repo, "remove", path, sha, ".backlog/note.md")
+    assert code == 0 and not path.exists(), out
+    assert git(repo, "branch", "--format=%(refname:short)") == "claude/other\nnext", out
+
+    path, sha = tree("detached")
+    git(path, "checkout", "-q", "--detach")
+    stays(path, sha, "no branch")
+    path, sha = tree("locked")
+    git(repo, "worktree", "lock", path)
+    stays(path, sha, "locked")
+    assert git(repo, "branch", "--list", "feat/locked")
+    stays(repo, git(repo, "rev-parse", "HEAD"), "not a linked worktree")
+    stays(outside, sha, "not a linked worktree")
+
+
+for name, test in list(globals().items()):
+    if name.startswith("test_"):
+        with tempfile.TemporaryDirectory() as repo_dir, tempfile.TemporaryDirectory() as outside:
+            args = [*make(repo_dir), Path(outside).resolve()]
+            test(*args[:test.__code__.co_argcount])
+print("dispatch.py: ok")

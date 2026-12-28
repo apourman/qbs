@@ -33,7 +33,9 @@ at once, both green.
 
 ## Limit
 
-- At most 2 sessions at once, across every dispatch list.
+- At most 6 sessions at once, across every dispatch list. <Only where the user
+  or something with few copies sets one; otherwise leave **Limit** out, and
+  `PACE.md` picks the number.>
 ```
 
 A suite that fails only when run twice is itself under **Take turns**, which

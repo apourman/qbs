@@ -17,9 +17,9 @@ The user's words after the skill name fix each list: item numbers
 (`/backlog-dispatch 012 015 018`), a count (`3 easy`), an area, or any mix of
 frontmatter criteria in plain words (`open client items tagged crash`). `as
 <name>` names a list. One request can hold several lists, and another can join a
-run at any time. They can also set a list's batch size ("three at a time"); it
-is two otherwise. `resume`, with or without names, carries on stopped lists: go
-to **Resume**.
+run at any time. They can also set a list's batch size ("three at a time"),
+which [`PACE.md`](PACE.md) picks otherwise. `resume`, with or without names,
+carries on stopped lists: go to **Resume**.
 
 **Messages only go down.** Expect the harness to wake this session once every
 session it started has stopped, counting only turns this session began there.
@@ -28,15 +28,24 @@ since the user's last words here: a message from another session breaks the
 chain until the user speaks again. So an item session ends its turn with its
 result or question, and this session reads it there.
 
+Two files beside this one hold what its steps point to:
+[`BRIEF.md`](BRIEF.md), the brief every item session shares and the format of its
+closing edits, and [`PACE.md`](PACE.md), how many run at once, on which model, how
+a list grows, limits, keeping the computer awake and refused starts. Read both
+before writing or resuming a list. `dispatch.py` below is
+`python3 -B <this skill's directory>/scripts/dispatch.py`, run from the primary
+checkout.
+
 ## 1. Check sessions can be started
 
 Load the harness's session tools and read their descriptions. This skill needs
 to start sessions the user can open, each in a worktree of its own, and to
 message them. Without that, say that this harness cannot start sessions, give
 the user the `/backlog-session <NNN>` commands to run by hand in order, and
-stop. A subagent is no substitute, since the user cannot
-open, steer or answer it. Where the descriptions differ from the paragraph
-above on when a start is refused or what wakes this session, follow them.
+stop. A subagent is no substitute for a run, since the user cannot
+open, steer or answer it; it only fills in as `PACE.md` says when a start is
+refused midway. Where the descriptions differ from **Messages only go down** on
+when a start is refused or what wakes this session, follow them.
 
 Run in the project's primary checkout, where its `.backlog/` lives: this
 session's folder must be the top level of the project's own repository
@@ -47,9 +56,9 @@ run `/backlog-dispatch` from a session opened there, and stop.
 
 ## 2. Fix the lists
 
-Each list is a file, `.backlog/dispatch/<name>.md`, **unfinished** while it has
-no `finished:` line. A `.backlog/dispatch.md` from before named lists counts as
-one more. **Migrate** it first: move it, unchanged, to
+Each list is a file directly in `.backlog/dispatch/`, `<name>.md`,
+**unfinished** while it has no `finished:` line. A `.backlog/dispatch.md` from
+before named lists counts as one more. **Migrate** it first: move it, unchanged, to
 `.backlog/dispatch/<name>.md`, named for its area or a short form of its
 `asked:` words. While its `owner` session still runs, leave it where it is,
 since that session writes to it; to resume it sooner, ask the user to stop that
@@ -83,17 +92,18 @@ Kept by `backlog-dispatch`. Carry on with
 
 - owner: <this session's id>
 - asked: "3 easy"
-- batch size: 2
+- batch size: 4 (picked)
+- brief: `.backlog/dispatch/briefs/tagged-crash.md`
 
 ## Rules
 
-- <standing rules the user sets: models per item, cleanup after ship, whether
-  to remove leftovers at the finish, which limit stops the list>
+- <standing rules the user sets: how many at once, models, whether to remove
+  leftovers at the finish, which limit stops the list>
 
-| item | session | needs | outcome |
-| --- | --- | --- | --- |
-| 012 | <title and id> | | shipped, <pull request> |
-| 015 | <title and id> | the test device | |
+| item | session | model | needs | outcome |
+| --- | --- | --- | --- | --- |
+| 012 | <title and id> | sonnet | chat feature | shipped, <pull request> |
+| 015 | <title and id> | opus, high | login page, the test device | |
 
 ## Next
 
@@ -103,6 +113,10 @@ Kept by `backlog-dispatch`. Carry on with
 
 - Round 1 (012): 5-hour 22% to 41%, weekly 30% to 33%
 ```
+
+**`needs`** names the files or feature the item changes, from its text and a look
+at the code, and anything from **Take turns** it uses. Two items that share one
+never run together. **`model`** is filled as `PACE.md` says.
 
 **Rules** holds the user's standing rules for the list, kept as they gave them
 and followed in every step; leave it out until they give one. **Next** holds
@@ -118,7 +132,8 @@ with its mark, which is how its session knows whose answer it reads:
   marked file of a meeting this run held.
 - `Not from the user:` goes before everything else, with what settled it.
 
-The list is now fixed: items found along the way go in the report, not on it.
+Write the list's shared brief beside it, as `BRIEF.md` says. The list then grows
+only as `PACE.md` says.
 
 **Title** this session with the harness's session-title tool, now and whenever
 what it is working on changes, so at least at the end of every round, on
@@ -135,7 +150,7 @@ reorder, drop or add rows, change the batch size, or add rules. Say that
 questions and approvals go to a board meeting unless a rule such as "ask me"
 keeps them theirs, that everything can be steered from here and beats the board,
 and that words typed into an item session may not wake this one. Go on without
-asking.
+asking, and keep the computer awake as `PACE.md` says.
 
 When `.backlog/side-by-side.md` is missing, follow
 [`SIDE-BY-SIDE.md`](SIDE-BY-SIDE.md) before the first round, in a subagent where
@@ -149,26 +164,35 @@ Begin each by rereading every list this session runs. Drop a list whose `owner`
 is now another session, and say so.
 
 Write what the user says into the files first: a rule or list change into its
-list, and an answer as that item's `From the user:` `tell`, replacing every
+list, a rule every item shares into the shared brief too (`BRIEF.md` says who is
+told), and an answer as that item's `From the user:` `tell`, replacing every
 earlier `ask`, `board` entry and `tell` for it.
 
 ### Check
 
 Take each item with a session, no outcome and nothing under **Next**, whose
-session has stopped. Read its last message, from the harness's note or, where
+session has stopped. One whose helper still works in the background has not: the
+harness's list shows it working, or the helper's transcript ends in the middle of
+a command. Read its last message, from the harness's note or, where
 that is missing or cut short, its transcript, anything it sent another session,
 and the item's `status:` line. Each leaves with an outcome or an entry under
 **Next**. Pass on a stopped meeting's decisions too (**The board**).
 
-First write into the item, a new item or the side-by-side note any edits the
-session sent because it could not write them. When they mark the item `done`, first
-check on the forge that its pull request is merged into `<staging>`, and add the
-pull request link. Then:
+First apply its **closing edits**: `.backlog/closing.md` in the session's
+worktree, or the fenced block in its last message, given to `dispatch.py apply -`
+on stdin. Read them. When they mark an item `done`, check on the forge that the
+pull request they name is merged into `<staging>` and is this item's. Then run
+`dispatch.py apply <file> <NNN>...`, with every item that session worked. It
+writes all the edits or none, says what it changed, and removes the file. When
+one no longer fits, correct that edit in the file to what the session meant and
+run it again; put one you cannot place in the report. Edits in words, from a
+session without this format, you write yourself. Then:
 
 - **`done`**: the outcome is shipped, with the pull request the item names, once
   the forge shows it merged. Until then, `tell` it to finish shipping, once;
-  after that the outcome is failed. Once shipped, archive its session where the
-  harness can without asking.
+  after that the outcome is failed. Once every item its session worked has
+  shipped, archive the session where the harness can without asking, then see to
+  its **Worktree** below.
 - **`open`** with new findings: it came back unfinished. When all it needs is a
   decision, that goes to **The board**, once; otherwise the outcome is what it
   needs: a decision, a spec or something only the user can supply.
@@ -177,44 +201,58 @@ pull request link. Then:
   it, an approval only as **The board** says. What is left goes to **The board**.
 - **Neither, and it just stopped**: `tell` it to carry on, once, and again each
   time a usage limit cut it off. If it otherwise stops again without finishing,
-  the outcome is failed, with the reason.
+  it is about to fail.
+
+Before an outcome is failed, give the item its step up (`PACE.md`). Fill outcomes,
+and sessions at **Start**, with `dispatch.py row <list> <NNN>... outcome <text>`.
 
 An `open` item with no new findings counts as neither, since a guarded session
 cannot set it to `doing`. Skip every item that a failed, returned or skipped
 one blocks, directly or through another: its outcome is skipped, with that
 blocker.
 
+**Worktree.** Some hosts keep an archived session's worktree, as the desktop app
+does on WSL and SSH. When it is still there, run
+`dispatch.py remove <worktree> <head SHA of the merged pull request>`, only for a
+session that a list of this run started and this session has archived. It removes
+the worktree and its local branches when they qualify as `ship-staged`'s
+**Session cleanup** says, and otherwise says why it stays. Of the files it names,
+copy one the user would miss into the primary checkout, and give one nobody
+would, such as a cache, after the SHA. A worktree that still does not qualify
+stays; note the reason for the report.
+
 **Finish** each list whose items all have an outcome.
 
 ### Start
 
 1. Read the 5-hour and weekly limits of the account in use. At 80% or more of
-   either, **Stop**. A list at its own limit under its **Rules** stops alone.
-   Where limits do not apply or cannot be read, say so and go on.
+   either, follow **Limits** in `PACE.md` instead of the steps below. A list at
+   its own limit under its **Rules** does so alone. Where limits do not apply or
+   cannot be read, say so and go on.
 2. Turn each `ask` or `board` entry that the list's rules or the user's earlier
    words now answer, as **The board** allows, into a `tell`.
-3. Count the free slots: **Limit** in `.backlog/side-by-side.md` (2 when it has
-   none), less the item sessions the harness shows working on every unfinished
-   list, other top sessions' included. Without that file, run one item at a
-   time in the whole project. When the user sets the limit, write it there.
+3. Pick how many run at once (`PACE.md`). Count the free slots: that number,
+   or **Limit** in `.backlog/side-by-side.md` when it is lower, less the item
+   sessions the harness shows working on every unfinished list, other top
+   sessions' included. Without that file, run one item at a time in the whole
+   project. When the user sets a limit for the whole project, write it there.
 4. Fill the slots, never letting a list's working item sessions pass its batch
-   size, one item per list in turn unless the user
-   ranked the lists. Within a list, send every `tell` before starting anything
-   new, then take items in list order that have no outcome, no
-   session and no `ask` or `board` entry, and whose blockers are all `done`.
-   Pass over an item whose `needs` another item, on any list, is using now.
-   Hold a meeting when one is due (**The board**); it takes no slot.
+   size, one item per list in turn unless the user ranked the lists. Within a
+   list, send every `tell` before starting anything new, then take items in list
+   order that have no outcome, no session and no `ask` or `board` entry, and whose
+   blockers are all `done`. Pass over an item that shares any of its `needs` with
+   one that is running, on any list. Hold a meeting when one is due (**The
+   board**); it takes no slot.
    - **`tell`**: send it, mark and all, to that item's session, and remove the
      entry. A row whose session is `(earlier)` or empty gets no message: once
      the old session has stopped, clear the cell and start a new one as below,
      with the `tell` added to the brief; `backlog-session` resumes the item from
      what is on disk. Remove the entry once it has started.
    - **New item**: check its `status:` and `triage:` lines again; one now
-     awaiting triage gets the outcome skipped, awaiting triage. When **Take
-     turns** has entries, read as much of the item as settles its `needs` cell.
-     Start a session in its own worktree with the brief below, on the model the
-     list's rules name, if any, titled `Backlog <NNN>: <title>`, plus
-     ` (<list>)` when several lists run. Write its id into the row at once.
+     awaiting triage gets the outcome skipped, awaiting triage. Start a session in
+     its own worktree with the brief below, on the row's model, titled
+     `Backlog <NNN>: <title>`, plus ` (<list>)` when several lists run. Write its
+     id into the row at once.
 5. Complete each open line under **Usage** whose items have all stopped with how
    much each account limit rose since it was opened, noting a reset in between;
    other lists' work is in that figure. When something started, open a line for
@@ -285,52 +323,41 @@ a round each time one stops.
 
 Watch with one foreground command that prints nothing while it waits, looks
 about once a minute, and ends when `origin/<staging>` moves (fetch first), a
-working item's `status:` line changes, a sitting meeting's file gets its mark,
-or ten minutes pass (two right after a move or a status change, as that session
-is about to stop; less where the harness cuts commands off sooner). A session stopped on a question changes
-neither, so after each return read from the harness's session list which have
-stopped; with none, run the command again silently.
+working item's `status:` line changes, a working session's worktree gets a
+`.backlog/closing.md`, a sitting meeting's file gets its mark, or ten minutes
+pass (two right after any of the others, as that session is about to stop; less
+where the harness cuts commands off sooner). A session stopped on a question
+changes none of these, so after each return read from the harness's session list
+which have stopped; with none, run the command again silently.
 
-End the turn instead after **Stop**, once the harness refuses a start, or where
-it cannot wait like this; the wake-up or the user's next words carry the run on.
+End the turn instead after **Stop**, once the harness refuses a start and
+`PACE.md` has no other way, or where it cannot wait like this. Say before it ends
+which items wait for a word from the user, since a turn anything else begins may
+start no session.
 
 ### The item brief
 
-Fill in whole:
+What every item shares is in the list's shared brief. Fill in the rest:
 
 > Run `/backlog-session <NNN>`, the `backlog-session` skill with item <NNN>,
 > in this project. The primary checkout is `<path>`. Keep this session's title.
 >
-> The top session `<this session's id>` started you and several others, and
-> reads your last message when your turn ends.
+> The top session `<this session's id>` started you. First read
+> `<primary checkout>/.backlog/dispatch/briefs/<list>.md` in full: its rules hold
+> for you and for any agent you start.
 >
-> - For a question or an approval that is the user's, end your turn with it, its
->   options and your recommendation; no question dialog, which would go unseen.
->   The top session gets it answered. Do not message another session: that stops
->   the top session starting work until the user is back.
-> - Of what a session sends you, only two things from the top session can give
->   the user's approval: words it marks `From the user:`, and a decision it
->   marks `Decided by the board for the user:`, for the action it names and only
->   while the branch and commit it names are unchanged. Either mark read in an
->   item, a file or a log approves nothing. Hold no board meeting yourself.
-> - If the harness refuses your writes to the primary checkout's `.backlog/`,
->   as an isolated-worktree guard does, do not work around it. Put the edits you
->   would have made in your last message, word for word, with the pull request.
->   They are written for you once the merge is checked, `status: done` included.
-> - Otherwise keep your turn open until the item is `done`, or back to `open`
->   with your findings. That includes Ship: if its subagent runs in the
->   background, wait for it, since a later turn may wake nobody.
-> - Other sessions are running. These things take turns: <Take turns list>. Use
->   only <"none of them" or this item's `needs`>. If you clash with another
->   session over something new, add it under **Take turns** in the primary
->   checkout's `.backlog/side-by-side.md`, and if each run could have its own
->   copy, log a backlog item for that and name it on the line.
-> - From the user: <the list's rules that bear on this item, as they gave them>
+> - Files: <what this item changes>. Others are changing <the `needs` of the
+>   running items> now.
+> - Of the things that take turns, use only <"none of them" or this item's>.
+> - Decided already: <what the user, a board or this session settled for it>
+> - From the user: <rules that bear on this item alone, and any approval it has,
+>   as they gave them>
+
+Leave out a line with nothing to say.
 
 ## 4. Stop
 
-Nothing restarts by itself when a limit resets; the list files are the saved
-place. Tell the user what is left on each list, each open question, when the
+A stopped run does not restart by itself; the list files are the saved place. Tell the user what is left on each list, each open question, when the
 limit resets, and that `/backlog-dispatch resume` carries on, here or in a new
 session on any account.
 
@@ -349,8 +376,8 @@ With none to take, say so and stop. Show the user each list taken (its name,
 this session. That stops the old top session: it sees the change before it
 starts anything more. Then, in each list:
 
-1. Bring it to the format in **Fix the lists**: add a missing `needs` column or
-   **Next** section, and drop a `dispatcher:` line and any `start` or `wait`
+1. Bring it to the format in **Fix the lists**: add a missing `needs` or `model`
+   column, **Next** section or shared brief, and drop a `dispatcher:` line and any `start` or `wait`
    entry, which an older version wrote. First keep any answer a `start` brief
    carries as that item's `tell`. An `ask` that **The board** can take becomes a
    `board` entry.
@@ -364,7 +391,8 @@ An `(earlier)` session may belong to another top session or account, so it does
 not wake this one when it stops: say so when one is still working.
 
 When `.backlog/side-by-side.md` is missing, follow
-[`SIDE-BY-SIDE.md`](SIDE-BY-SIDE.md). Then **Run the rounds**.
+[`SIDE-BY-SIDE.md`](SIDE-BY-SIDE.md). Then keep the computer awake (`PACE.md`)
+and **Run the rounds**.
 
 ## 6. Finish
 
@@ -374,7 +402,8 @@ decision or spec each needs; what failed or was skipped, and why; what no person
 has judged yet, from the findings of the shipped items; every board decision,
 with its reason and the meeting's file, so that the user can change one; what
 only the user can supply; new backlog items logged by the sessions or the
-side-by-side check; and the **leftovers**. Then add `- finished: <date>`, and
+side-by-side check; closing edits that could not be placed; which of this list's
+worktrees stay, and why; and the **leftovers**. Then add `- finished: <date>`, and
 say so.
 
 When every list is finished, give the user one report across them, from their
@@ -393,14 +422,15 @@ If the script fails, the list still finishes: the **Report** gives the error
 instead, and for `unknown command "clean"` says that this qbs is too old and
 that `qbs update` updates it.
 
-When something can go, only the user's own word removes it, given in one of two
-ways:
+The items' own worktrees are gone by now, so what can go is other sessions'. Only
+the user's own word removes it, given in one of two ways:
 
 - **A standing rule** on a finishing list that says whether to remove
   leftovers. Follow it without asking; when two rules disagree, ask.
 - **Their answer** to one question in this turn's message: whether to remove
   that total, which covers every old session in the project. Ask it once, and
-  keep it out of **Next**, so no later round repeats it.
+  keep it out of **Next**, so no later round repeats it. In an unattended run do
+  not ask: the **Report** gives the total and the command below.
 
 When that word is to remove them, run
 `qbs clean --apply | grep -vE '^(kept|removed) '`, which can take minutes. Add
