@@ -143,7 +143,7 @@ func replacementPrompt(input io.Reader, output io.Writer) skills.ConfirmReplacem
 			}
 			return false, err
 		}
-		return strings.EqualFold(strings.TrimSpace(answer), "y") || strings.EqualFold(strings.TrimSpace(answer), "yes"), nil
+		return strings.EqualFold(answer, "y") || strings.EqualFold(answer, "yes"), nil
 	}
 }
 
@@ -159,9 +159,5 @@ func joinNames(names []string) string {
 	if len(names) == 0 {
 		return "none"
 	}
-	result := names[0]
-	for _, name := range names[1:] {
-		result += ", " + name
-	}
-	return result
+	return strings.Join(names, ", ")
 }

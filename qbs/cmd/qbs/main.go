@@ -55,15 +55,15 @@ func main() {
 
 // commands wires the outbound adapters into the use cases the CLI runs.
 func commands() Commands {
+	skillDirs, skillStore := skillfiles.SkillDirs{}, skillfiles.Store{}
 	ws := workspace.Service{
 		Repository:       git.Detect,
 		Tracked:          git.TrackedPaths,
 		Template:         templates.Read,
-		SkillDirs:        skillfiles.SkillDirs{}.Dirs,
+		SkillDirs:        skillDirs.Dirs,
 		InstructionFiles: workspacefiles.InstructionFiles,
 		Store:            workspacefiles.Store{},
 	}
-	skillDirs, skillStore := skillfiles.SkillDirs{}, skillfiles.Store{}
 	return Commands{
 		Version:   version,
 		Workspace: ws,

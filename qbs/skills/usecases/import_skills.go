@@ -3,9 +3,7 @@
 package usecases
 
 import (
-	"errors"
 	"fmt"
-	"io/fs"
 
 	skills "github.com/apourman/qbs/qbs/skills/domain"
 )
@@ -44,22 +42,15 @@ func (u ImportSkillsUseCase) Execute(in ImportSkillsInput) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, name := range names {
-		if err := skills.ValidateName(name); err != nil {
-			return nil, err
-		}
-		if _, err := u.store.Stat(catalog.Root, name); err == nil && !in.Force {
-			return nil, fmt.Errorf("skill %q already exists in the catalog; use --force to replace it", name)
-		} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return nil, fmt.Errorf("inspect catalog skill %q: %w", name, err)
-		}
+	if err := catalog.CheckImport(names, in.Force); err != nil {
+		return nil, err
 	}
 	if err := catalog.CheckTargets(names, in.Force, in.Confirm); err != nil {
 		return nil, err
 	}
 	for _, name := range names {
 		if err := u.store.Copy(dir, catalog.Root, name, skills.User); err != nil {
-			return nil, fmt.Errorf("import skill %q: %w", name, err)
+			return names, fmt.Errorf("import skill %q: %w", name, err)
 		}
 	}
 	return names, catalog.CopyToTargets(names, in.Force, in.Confirm)
