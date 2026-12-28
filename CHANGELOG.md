@@ -1,5 +1,69 @@
 # Changelog
 
+## [0.73.0](https://github.com/apourman/qbs/compare/v0.72.0...v0.73.0) (2026-12-28)
+
+
+### Features
+
+* **3d-asset-pipeline:** check a set of assets together, not only one ([#327](https://github.com/apourman/qbs/issues/327)) ([b75ceb6](https://github.com/apourman/qbs/commit/b75ceb6d229c124f84ca11ec1cd67218e2b656c2))
+* **3d-asset-pipeline:** make matched crops of picture and game with one command ([#308](https://github.com/apourman/qbs/issues/308)) ([b1a7a8b](https://github.com/apourman/qbs/commit/b1a7a8b8bfd20123b2e34b14b8238ad343ef100f))
+* **3d-asset-pipeline:** measure isometric pictures over a rough shape, and check outlines ([#325](https://github.com/apourman/qbs/issues/325)) ([85d4d90](https://github.com/apourman/qbs/commit/85d4d904b80a58e3d457c86c628815a6b917db7c))
+* **3d-asset-pipeline:** measure sizes from the picture instead of guessing them ([#293](https://github.com/apourman/qbs/issues/293)) ([221305f](https://github.com/apourman/qbs/commit/221305f4f6d49f17e63ad3764856598df4bc3220))
+* **agents:** retire the implementer and merger agents ([#292](https://github.com/apourman/qbs/issues/292)) ([75da821](https://github.com/apourman/qbs/commit/75da821679d5bcde1559ffc91bc0d441cba2df47))
+* **app:** say at start that the Windows browser is refused under consomme networking ([#323](https://github.com/apourman/qbs/issues/323)) ([3543a77](https://github.com/apourman/qbs/commit/3543a7754fbc7e79e05f16c2a263dc5f6fb52803))
+* **app:** tell whoever starts qbs from its icon why the window stays empty ([#328](https://github.com/apourman/qbs/issues/328)) ([3fde634](https://github.com/apourman/qbs/commit/3fde634da9a5d8ffaf85ee6ca4a07a667ce66dbb))
+* **backlog-dispatch:** restart an unfinished dispatch after a limit, a crash or a reboot ([#331](https://github.com/apourman/qbs/issues/331)) ([67175bc](https://github.com/apourman/qbs/commit/67175bccd5e4cb692172256c5e965e38ae6a62ed))
+* **backlog-dispatch:** run a list unattended, with one shared brief, a script for closing edits and worktrees, and its own pace ([#330](https://github.com/apourman/qbs/issues/330)) ([b4590c9](https://github.com/apourman/qbs/commit/b4590c9a7fb399a8f6fe929b2868ed607ab4bcb4))
+* **backlog-dispatch:** send questions and approvals to a board meeting instead of the user ([#320](https://github.com/apourman/qbs/issues/320)) ([087356a](https://github.com/apourman/qbs/commit/087356a0ecaa3d5a3e3494dc85f21f081d300a88))
+* **backlog:** open the board in qbs app ([#304](https://github.com/apourman/qbs/issues/304)) ([e67a056](https://github.com/apourman/qbs/commit/e67a05610a4963f8456156406ac69e1bde6d81fd))
+* license qbs under MIT and ship third-party notices ([#299](https://github.com/apourman/qbs/issues/299)) ([e823a0a](https://github.com/apourman/qbs/commit/e823a0a8a63360af33bc152b9b283bfca54967c7))
+* **usage:** show the tokens each project used, with qbs usage ([#318](https://github.com/apourman/qbs/issues/318)) ([4681c74](https://github.com/apourman/qbs/commit/4681c7420420da34b2b31fca45146f0ed0feb059))
+
+
+### Bug Fixes
+
+* **app:** count files that are too large towards what a project may use ([#336](https://github.com/apourman/qbs/issues/336)) ([d9a2c94](https://github.com/apourman/qbs/commit/d9a2c9400beba9f896f67222b47f099f59b237d5))
+* **app:** count the Git name and email set for the code folder ([#306](https://github.com/apourman/qbs/issues/306)) ([1c0dc42](https://github.com/apourman/qbs/commit/1c0dc42bd6d92b995a8cfc688b2f4d49bc8e26cf))
+* **app:** keep the board to a project's own files, and limit what is read ([#326](https://github.com/apourman/qbs/issues/326)) ([6dbb80c](https://github.com/apourman/qbs/commit/6dbb80c8cf840df9677eeaefb0d48f80a512e915))
+* **app:** let a new project use the old name of a renamed Forgejo repository ([#303](https://github.com/apourman/qbs/issues/303)) ([f9f0140](https://github.com/apourman/qbs/commit/f9f01402e3740c5f5a15751568df70c5c0393581))
+* **app:** let the Windows browser in under WSL's mirrored networking ([#309](https://github.com/apourman/qbs/issues/309)) ([8575566](https://github.com/apourman/qbs/commit/857556604260c007d91d347876bba5a075fc7da1))
+* **app:** open the qbs that already runs for a folder ([#300](https://github.com/apourman/qbs/issues/300)) ([6293221](https://github.com/apourman/qbs/commit/6293221354640138b6521a9a7f5dfb1bc1eb3790))
+* **app:** see a failing or stopped backup of older notes ([#324](https://github.com/apourman/qbs/issues/324)) ([38af649](https://github.com/apourman/qbs/commit/38af64954a3bc0b2ab98c6c8b179106dd047cdd3))
+* **app:** wait for ::1 too before taking a stopped app's port ([#329](https://github.com/apourman/qbs/issues/329)) ([f05a73e](https://github.com/apourman/qbs/commit/f05a73eb6ab1a6aa13b3573c730979897f9992f0))
+* **backlog-dispatch:** keep lists and board decisions out of item sessions' reach ([#338](https://github.com/apourman/qbs/issues/338)) ([8ae843c](https://github.com/apourman/qbs/commit/8ae843c6bc2a70a7d6f52f60be7fa31c5ee9ef1f))
+* **backlog-dispatch:** keep the lists as written when folders are linked ([#344](https://github.com/apourman/qbs/issues/344)) ([42de6f1](https://github.com/apourman/qbs/commit/42de6f10ecc1c0686b46e705a2e262c01e1a61cb))
+* **backlog-dispatch:** mark the user's answers and refill slots in unattended runs ([#305](https://github.com/apourman/qbs/issues/305)) ([5a871a0](https://github.com/apourman/qbs/commit/5a871a0ebb1e1225de58efe79f408de3c5462fc2))
+* **backlog:** add an item also beside one with an enormous number ([#343](https://github.com/apourman/qbs/issues/343)) ([dc2c142](https://github.com/apourman/qbs/commit/dc2c142800667869a35ef204080f776815aff5eb))
+* **backlog:** keep an item's text when its header has a body line ([#335](https://github.com/apourman/qbs/issues/335)) ([a082ce6](https://github.com/apourman/qbs/commit/a082ce63ee387076914a0913fad1245dba514f75))
+* **backlog:** read items with CRLF line endings or a byte order mark ([#340](https://github.com/apourman/qbs/issues/340)) ([14463f3](https://github.com/apourman/qbs/commit/14463f308a37fa05e1573ace49b8825a7ea8f666))
+* **clean:** compare ignored copies in chunks ([#291](https://github.com/apourman/qbs/issues/291)) ([9ed8e6a](https://github.com/apourman/qbs/commit/9ed8e6a4fd6f9c6bd1e603e262d87027ea1b3cab))
+* **init:** add no entries for a docs worktree to the shared excludes ([#347](https://github.com/apourman/qbs/issues/347)) ([c259dac](https://github.com/apourman/qbs/commit/c259dacea1c17ec806351c618ce6fb8fc7a397f4))
+* **init:** hide the guides when docs is in a submodule ([#345](https://github.com/apourman/qbs/issues/345)) ([a39c5dc](https://github.com/apourman/qbs/commit/a39c5dc939f2a5f0c2651661e6b2bced783f8e6b))
+* **init:** hide the guides where docs leads, and take Windows junctions as context folders ([#341](https://github.com/apourman/qbs/issues/341)) ([f52c5f7](https://github.com/apourman/qbs/commit/f52c5f7fe31943ddb5f8c83757d2e8498e062e96))
+* **init:** stop when a docs link opens another folder than the one checked ([#346](https://github.com/apourman/qbs/issues/346)) ([7cfb860](https://github.com/apourman/qbs/commit/7cfb8608b2a590aeba0430b79dceaac066553757))
+* **init:** stop when docs leads out of the repository ([#337](https://github.com/apourman/qbs/issues/337)) ([90abfbe](https://github.com/apourman/qbs/commit/90abfbea770d1f8972d4ec5c7dae52982c365275))
+* print names from files without control characters ([#339](https://github.com/apourman/qbs/issues/339)) ([7235156](https://github.com/apourman/qbs/commit/7235156d2e0cf065f3d3f6054f94d3d4bc7939f8))
+* **project-structure:** allow each example package's README and lockfile ([#301](https://github.com/apourman/qbs/issues/301)) ([b1cf778](https://github.com/apourman/qbs/commit/b1cf7783f7d7d35efb242aa68cf2891d0a29a1f9))
+* **project-structure:** keep the Rust example's server running when one request fails ([#295](https://github.com/apourman/qbs/issues/295)) ([851c798](https://github.com/apourman/qbs/commit/851c798ce4e544cb38cca4d02493de22f0393182))
+* **project-structure:** put the Rust example's server behind a proxy that limits requests ([#314](https://github.com/apourman/qbs/issues/314)) ([6aad3ad](https://github.com/apourman/qbs/commit/6aad3adc8b4f4620e5eff59d1619810c437db4c1))
+* read Markdown files saved with a byte order mark or CRLF ([#342](https://github.com/apourman/qbs/issues/342)) ([87c662f](https://github.com/apourman/qbs/commit/87c662f8312ad80e30aa3a4f9b0461d929d7e86f))
+* run Git on the folder it is meant for when qbs starts inside a hook or alias ([#321](https://github.com/apourman/qbs/issues/321)) ([e3c37ae](https://github.com/apourman/qbs/commit/e3c37aed72953a9bd20fa1b9feaa796f1ce09809))
+* **ship-staged:** accept only https, or http for localhost, in forgejo-api.sh ([#307](https://github.com/apourman/qbs/issues/307)) ([1f08400](https://github.com/apourman/qbs/commit/1f08400378c01531266440e032c3617a37a370f2))
+* **ship-staged:** compare whole IPv6 hosts in forgejo-api.sh's origin check ([#316](https://github.com/apourman/qbs/issues/316)) ([319652b](https://github.com/apourman/qbs/commit/319652bbf732e870898fd775e49e6cd302b1bc3b))
+* **ship-staged:** delete only the remote branch when merging into staging ([#290](https://github.com/apourman/qbs/issues/290)) ([07d6471](https://github.com/apourman/qbs/commit/07d6471beb54cb8381640f382da1d6feaf5ad671))
+* **ship-staged:** keep git's push and pull to a localhost remote on 127.0.0.1 ([#313](https://github.com/apourman/qbs/issues/313)) ([2f078e5](https://github.com/apourman/qbs/commit/2f078e515497ffe5cb3535a4b278529034637cd4))
+* **ship-staged:** keep submodule and Git LFS requests to a localhost remote on 127.0.0.1 ([#322](https://github.com/apourman/qbs/issues/322)) ([339eb7b](https://github.com/apourman/qbs/commit/339eb7b555f38cc9780317d70396dfa34ab3f86f))
+* **ship-staged:** reach a localhost Forgejo at 127.0.0.1 ([#297](https://github.com/apourman/qbs/issues/297)) ([9da3eff](https://github.com/apourman/qbs/commit/9da3effcb37250058293481d72bc3c3611890040))
+* **ship-staged:** remove the temporary staging worktree and tighten the branch delete ([#296](https://github.com/apourman/qbs/issues/296)) ([c01c77f](https://github.com/apourman/qbs/commit/c01c77fa25c8d17ba0ed04b86a9668d96c49b3d9))
+* **skills:** take Enter as no at the replace-skill prompt ([#317](https://github.com/apourman/qbs/issues/317)) ([3181768](https://github.com/apourman/qbs/commit/31817685a799cb86a69752d3056dcd6454774bb4))
+* **test:** keep test runs off the usual port of qbs app ([#334](https://github.com/apourman/qbs/issues/334)) ([ee0dec3](https://github.com/apourman/qbs/commit/ee0dec396c6cc547fb518293e7fe757b818add65))
+* **to-tickets:** take requirements only from the maintainer ([#294](https://github.com/apourman/qbs/issues/294)) ([0514f52](https://github.com/apourman/qbs/commit/0514f52fdc8a23424875b9aeba193e2bef8410a8))
+
+
+### Documentation
+
+* **app:** say why the Windows browser is refused under WSL's consomme networking ([#315](https://github.com/apourman/qbs/issues/315)) ([efc981e](https://github.com/apourman/qbs/commit/efc981e1616cbea42777c7764dd3f8c750751072))
+
 ## [0.72.0](https://github.com/apourman/qbs/compare/v0.71.0...v0.72.0) (2026-12-28)
 
 
