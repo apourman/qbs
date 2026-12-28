@@ -81,7 +81,8 @@ keeps them yours. The skill keeps these beside `items/`:
   every round.
   `/backlog-dispatch resume` carries on every unfinished list, and
   `resume <name>` just that one, from any account. No item sits on two
-  unfinished lists.
+  unfinished lists. Ask the skill for a run that restarts by itself when a
+  usage limit, a crash or a restart of the computer may end it.
 - `.backlog/dispatch/briefs/<name>.md`: what every session of that list must
   know, written once and kept after the run.
 - `.backlog/side-by-side.md`: what is safe to run at the same time in this

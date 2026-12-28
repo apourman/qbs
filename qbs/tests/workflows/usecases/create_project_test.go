@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	backlog "github.com/apourman/qbs/qbs/backlog/domain"
+	tracking "github.com/apourman/qbs/qbs/backlog/usecases"
 	projects "github.com/apourman/qbs/qbs/projects/domain"
 	making "github.com/apourman/qbs/qbs/projects/usecases"
 	workflows "github.com/apourman/qbs/qbs/workflows/usecases"
@@ -28,13 +29,6 @@ func (f *features) do(step string) error {
 	return nil
 }
 
-func (f *features) List() ([]backlog.Item, error) { return f.items, nil }
-func (f *features) Create(i backlog.Item) (backlog.Item, error) {
-	i["id"] = backlog.ID(len(f.items)+1, i["title"])
-	f.items = append(f.items, i)
-	return i, f.do("item")
-}
-
 type (
 	home   struct{ *features }
 	code   struct{ *features }
@@ -43,10 +37,19 @@ type (
 	copied struct{ *features }
 	inits  struct{ *features }
 	finds  struct{ *features }
+	lists  struct{ *features }
+	adds   struct{ *features }
 )
 
 func (i inits) Execute(string) (string, []string, error) { return "", nil, i.do("init") }
 func (finds) Execute(string) (string, string, error)     { return "", "items", nil }
+
+func (l lists) Execute() ([]backlog.Item, error) { return l.items, nil }
+func (a adds) Execute(i backlog.Item) (tracking.CreateItemResult, error) {
+	i["id"] = backlog.ID(len(a.items)+1, i["title"])
+	a.items = append(a.items, i)
+	return tracking.CreateItemResult{Item: i}, a.do("item")
+}
 
 func (h home) Execute(projects.NewProject) (making.MadeHome, error) {
 	return making.MadeHome{Refusal: h.refuse}, h.do("home")
@@ -85,7 +88,7 @@ func TestCreateProjectRunsEachStepInOrder(t *testing.T) {
 		"init fails the code":  {full, features{fails: "init"}, "home code init", workflows.Step{Name: "code", State: workflows.Failed, Text: "init is broken"}, ""},
 	} {
 		f, last := &c.f, workflows.Step{}
-		create := workflows.NewCreateProjectUseCase(home{f}, code{f}, hosted{f}, github{f}, copied{f}, inits{f}, finds{f}, func(string) workflows.Backlog { return f })
+		create := workflows.NewCreateProjectUseCase(home{f}, code{f}, hosted{f}, github{f}, copied{f}, inits{f}, finds{f}, func(string) workflows.ListItems { return lists{f} }, func(string) workflows.CreateItem { return adds{f} })
 		made := create.Execute(workflows.CreateProjectInput{Project: c.p, Report: func(s workflows.Step) { last = s }})
 		if did := strings.Join(f.did, " "); did != c.did || last != c.last || made.Name != c.named || made.Refusal != c.f.refuse {
 			t.Errorf("%s: did %s, last %+v, made %+v", name, did, last, made)

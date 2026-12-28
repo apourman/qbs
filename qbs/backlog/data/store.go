@@ -44,7 +44,7 @@ func (s Store) List() ([]backlog.Item, error) {
 			}
 			continue
 		}
-		items = append(items, backlog.Parse(strings.TrimSuffix(name, ".md"), string(data)))
+		items = append(items, parse(strings.TrimSuffix(name, ".md"), string(data)))
 	}
 	return items, errors.Join(problems...)
 }
@@ -59,7 +59,7 @@ func (s Store) Get(id string) (backlog.Item, error) {
 	if err != nil {
 		return nil, err
 	}
-	return backlog.Parse(id, string(data)), nil
+	return parse(id, string(data)), nil
 }
 
 func read(path string, allowance *shared.Allowance) ([]byte, error) {
@@ -77,11 +77,11 @@ func (s Store) Put(item backlog.Item) (backlog.Item, error) {
 	if err != nil {
 		return nil, err
 	}
-	data := backlog.Serialize(item)
+	data := serialize(item)
 	if err := os.WriteFile(file, data, 0o644); err != nil {
 		return nil, err
 	}
-	item["version"] = backlog.Version(data)
+	item["version"] = version(data)
 	return item, nil
 }
 

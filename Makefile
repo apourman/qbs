@@ -14,6 +14,7 @@ test:
 	go test ./...
 	python3 .agents/skills/reddit-research/scripts/test_reddit.py
 	python3 .agents/skills/backlog-dispatch/scripts/test_dispatch.py
+	python3 .agents/skills/backlog-dispatch/scripts/test_restart.py
 	if python3 -c 'import numpy' 2>/dev/null; then python3 $(PICTURE); else uv run --no-project --with numpy $(PICTURE); fi
 	if python3 -c 'import numpy, OpenImageIO' 2>/dev/null; then python3 $(COMPARE); else uv run --no-project --with numpy --with openimageio $(COMPARE); fi
 

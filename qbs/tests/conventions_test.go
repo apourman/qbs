@@ -12,19 +12,11 @@ import (
 	"testing"
 )
 
-// reshape lists the files that predate the use case rule, each with the
-// backlog item that reshapes it. docs/adr/0001-project-structure.md lists them
-// too. Add none: a new use case follows the rule.
-var reshape = map[string]string{
-	"backlog/usecases/backlog.go": "Backlog 107",
-}
-
 // breaks lists the conventions the Go file at path, relative to qbs/, breaks.
 func breaks(path string, file *ast.File) []string {
 	return append(dotImports(file), shapeBreaks(path, file)...)
 }
 
-// dotImports is the rule no file is excused from, those in reshape included.
 func dotImports(file *ast.File) []string {
 	var errs []string
 	for _, spec := range file.Imports {
@@ -35,7 +27,7 @@ func dotImports(file *ast.File) []string {
 	return errs
 }
 
-// shapeBreaks is the use case rule, the one the files in reshape break.
+// shapeBreaks is the use case rule.
 func shapeBreaks(path string, file *ast.File) []string {
 	if !strings.Contains(path, "/usecases/") || strings.HasSuffix(path, "_test.go") {
 		return nil
@@ -83,7 +75,6 @@ func shapeBreaks(path string, file *ast.File) []string {
 }
 
 func TestConventions(t *testing.T) {
-	seen := map[string]bool{}
 	// Go runs a test in its own directory, qbs/tests.
 	err := filepath.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
@@ -94,26 +85,13 @@ func TestConventions(t *testing.T) {
 			return err
 		}
 		path = strings.TrimPrefix(filepath.ToSlash(path), "../")
-		errs := breaks(path, file)
-		if item := reshape[path]; item != "" {
-			seen[path] = true
-			if len(shapeBreaks(path, file)) == 0 {
-				t.Errorf("%s follows the conventions now: remove it from reshape and the ADR (%s)", path, item)
-			}
-			errs = dotImports(file)
-		}
-		for _, e := range errs {
+		for _, e := range breaks(path, file) {
 			t.Errorf("%s %s", path, e)
 		}
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
-	}
-	for path, item := range reshape {
-		if !seen[path] {
-			t.Errorf("%s is gone: remove it from reshape and the ADR (%s)", path, item)
-		}
 	}
 }
 

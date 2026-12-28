@@ -13,8 +13,8 @@ import (
 	agentfiles "github.com/apourman/qbs/qbs/agents/data"
 	agents "github.com/apourman/qbs/qbs/agents/usecases"
 	backlogfiles "github.com/apourman/qbs/qbs/backlog/data"
-	backlogdomain "github.com/apourman/qbs/qbs/backlog/domain"
 	backlogcli "github.com/apourman/qbs/qbs/backlog/presentation"
+	backlog "github.com/apourman/qbs/qbs/backlog/usecases"
 	leftoverfiles "github.com/apourman/qbs/qbs/leftovers/data"
 	leftoverscli "github.com/apourman/qbs/qbs/leftovers/presentation"
 	leftovers "github.com/apourman/qbs/qbs/leftovers/usecases"
@@ -76,8 +76,10 @@ func commands() Commands {
 		},
 		Backlog: backlogcli.Commands{
 			FindBacklog: findBacklog,
-			Store:       func(dir string) backlogdomain.Store { return backlogfiles.Store{Dir: dir} },
-			OpenBoard:   overview.Board,
+			CreateItem: func(dir string) backlogcli.CreateItem {
+				return backlog.NewCreateItemUseCase(backlogfiles.Store{Dir: dir})
+			},
+			OpenBoard: overview.Board,
 		},
 		Overview: overview,
 		Leftovers: leftoverscli.Commands{
