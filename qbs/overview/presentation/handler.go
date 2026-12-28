@@ -60,6 +60,12 @@ type (
 	NameAuthor interface {
 		Execute(projects.Author) (refusal string, err error)
 	}
+	// ConnectForgejo keeps how to sign in to the user's Forgejo, once it works.
+	ConnectForgejo interface {
+		Execute(projects.Login) (refusal string, err error)
+	}
+	// DisconnectForgejo forgets the token of the user's Forgejo.
+	DisconnectForgejo interface{ Execute() error }
 	// CreateProject makes a project and reports each step.
 	CreateProject interface {
 		Execute(workflows.CreateProjectInput) workflows.CreatedProject
@@ -77,6 +83,8 @@ type Page struct {
 	ChooseCodeHome    ChooseCodeHome
 	ChangeNotesFolder ChangeNotesFolder
 	NameAuthor        NameAuthor
+	ConnectForgejo    ConnectForgejo
+	DisconnectForgejo DisconnectForgejo
 	CreateProject     CreateProject
 	// Board serves the backlog board of project under base, a path ending in a
 	// slash that is already stripped from its requests, and links to home. It is
@@ -144,16 +152,23 @@ type setupView struct {
 	Chosen          bool              `json:"chosen"`
 	Forgejo         readyView         `json:"forgejo"`
 	GitHub          readyView         `json:"github"`
+	Nearby          serverView        `json:"nearby"`
 	Author          authorView        `json:"author"`
 	GitProblem      string            `json:"gitProblem"`
 	SettingsProblem string            `json:"settingsProblem"`
 }
 
 type readyView struct {
-	Account string `json:"account"`
-	Problem string `json:"problem"`
-	Broken  bool   `json:"broken"`
+	Account  string `json:"account"`
+	Problem  string `json:"problem"`
+	Broken   bool   `json:"broken"`
+	NewToken bool   `json:"newToken"`
+	Address  string `json:"address"`
+}
+
+type serverView struct {
 	Address string `json:"address"`
+	Version string `json:"version"`
 }
 
 // authorView is also what the page sends to change it.
@@ -279,7 +294,7 @@ func Handler(page Page) http.Handler {
 		setup := page.ShowSetup.Execute()
 		web.Send(w, http.StatusOK, setupView{
 			Folder: short(setup.Folder), Notes: short(setup.Notes), NotesNew: setup.NotesNew,
-			Code: setup.Code, Chosen: setup.Chosen, Forgejo: readyView(setup.Forgejo), GitHub: readyView(setup.GitHub),
+			Code: setup.Code, Chosen: setup.Chosen, Forgejo: readyView(setup.Forgejo), GitHub: readyView(setup.GitHub), Nearby: serverView(setup.Nearby),
 			Author: authorView(setup.Author), GitProblem: setup.GitProblem, SettingsProblem: setup.SettingsProblem,
 		})
 	})
@@ -294,6 +309,12 @@ func Handler(page Page) http.Handler {
 	}))
 	mux.HandleFunc("POST /api/setup/author", change(&changing, func(body authorView) (string, error) {
 		return page.NameAuthor.Execute(projects.Author(body))
+	}))
+	mux.HandleFunc("POST /api/setup/forgejo", change(&changing, func(body struct{ Address, Token string }) (string, error) {
+		return page.ConnectForgejo.Execute(projects.Login(body))
+	}))
+	mux.HandleFunc("POST /api/setup/disconnect-forgejo", change(&changing, func(struct{}) (string, error) {
+		return "", page.DisconnectForgejo.Execute()
 	}))
 	mux.HandleFunc("POST /api/projects", func(w http.ResponseWriter, r *http.Request) {
 		var body newProjectBody

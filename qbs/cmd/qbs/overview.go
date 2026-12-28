@@ -28,6 +28,10 @@ import (
 // code on GitHub. Tests do not wait.
 var beforeLookingAgain = 3 * time.Second
 
+// usualForgejo is the address Forgejo gives itself unless it is told otherwise. Tests
+// have none of their own there.
+var usualForgejo = "http://localhost:3000"
+
 // overviewCommands wires qbs app, which serves its page at address.
 func overviewCommands(ws workspace.Service, address string) overviewcli.Commands {
 	desktop := overviewfiles.Desktop{Icon: web.Icon}
@@ -61,12 +65,14 @@ func overviewPage(ws workspace.Service, folder string) overviewcli.Page {
 		return filepath.Join(chosen.Notes, "Saving status.md")
 	})
 	disk, checkout := projectfiles.Disk{Folder: folder, Settings: settings}, projectfiles.Checkout{}
-	forgejo, github := projectfiles.Forgejo{TokenFile: filepath.Join(home, ".config", "qbs", "forgejo-token")}, projectfiles.GitHub{}
+	forgejo, github := projectfiles.Forgejo{TokenFile: filepath.Join(home, ".config", "qbs", "forgejo-token"), Usual: usualForgejo}, projectfiles.GitHub{}
 	return overviewcli.Page{
 		ShowSetup:         making.NewShowSetupUseCase(disk, settings, projectfiles.Git{}, forgejo, github),
 		ChooseCodeHome:    making.NewChooseCodeHomeUseCase(settings),
 		ChangeNotesFolder: making.NewChangeNotesFolderUseCase(disk, settings),
 		NameAuthor:        making.NewNameAuthorUseCase(projectfiles.Git{}),
+		ConnectForgejo:    making.NewConnectForgejoUseCase(forgejo),
+		DisconnectForgejo: making.NewDisconnectForgejoUseCase(forgejo),
 		CreateProject: workflows.NewCreateProjectUseCase(
 			making.NewMakeHomeUseCase(disk),
 			making.NewMakeCodeUseCase(disk),

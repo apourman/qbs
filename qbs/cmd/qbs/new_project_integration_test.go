@@ -59,6 +59,7 @@ type computer struct {
 	fail                map[string]int    // "METHOD /path" prefix to the status it gets
 	mirrors             map[string]string // repository to the address it is copied to
 	refused             int               // how often GitHub still refuses a copy
+	version             string            // what the Forgejo says it is, or "" to hide it
 	asked               []string
 }
 
@@ -68,7 +69,7 @@ func newComputer(t *testing.T) *computer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := &computer{t: t, home: home, forge: filepath.Join(home, "forge"), github: filepath.Join(home, "github"), fail: map[string]int{}, mirrors: map[string]string{}}
+	c := &computer{t: t, home: home, forge: filepath.Join(home, "forge"), github: filepath.Join(home, "github"), fail: map[string]int{}, mirrors: map[string]string{}, version: "17.0.2+gitea-1.22.0"}
 	for _, dir := range []string{"repos", "vault", "forge", "github", "bin", ".config/qbs"} {
 		if err := os.MkdirAll(filepath.Join(home, dir), 0o755); err != nil {
 			t.Fatal(err)
@@ -87,9 +88,9 @@ func newComputer(t *testing.T) *computer {
 		}
 	}
 	t.Setenv("HOME", home)
-	was := beforeLookingAgain
-	beforeLookingAgain = 0
-	t.Cleanup(func() { beforeLookingAgain = was })
+	wait, usual := beforeLookingAgain, usualForgejo
+	beforeLookingAgain, usualForgejo = 0, server.URL
+	t.Cleanup(func() { beforeLookingAgain, usualForgejo = wait, usual })
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(home, ".gitconfig"))
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
@@ -111,6 +112,13 @@ func (c *computer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, `{"message":"no: `+r.Header.Get("Authorization")+`"}`, status)
 			return
 		}
+	}
+	if r.URL.Path == "/api/forgejo/v1/version" && c.version != "" {
+		if r.Header.Get("Authorization") != "" {
+			c.t.Error("the token was sent to whatever answers there")
+		}
+		fmt.Fprintf(w, `{"version":%q}`, c.version)
+		return
 	}
 	name, git := strings.CutPrefix(r.URL.Path, "/api/v1/repos/me/")
 	if !git && !strings.HasPrefix(r.URL.Path, "/api/") {

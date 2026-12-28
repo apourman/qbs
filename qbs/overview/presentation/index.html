@@ -84,7 +84,9 @@
   .choice input { appearance:none; width:16px; height:16px; margin:2px 0 0; padding:0; border:2px solid var(--faint); border-radius:50%; background:none; cursor:inherit; } .choice :checked { border:5px solid var(--accent); } .choice:has(:checked) { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
   .con { border-bottom:1px solid var(--line); } .cons { border-top:1px solid var(--line); } .con > div { display:flex; align-items:center; gap:12px; padding:12px 0; line-height:1.4; } .con b { font-weight:600; } .con small { display:block; color:var(--muted); font-size:13px; overflow-wrap:anywhere; } .con > div > span:nth-child(2) { flex:1; min-width:0; }
   .mark { width:16px; flex:none; display:grid; place-items:center; } .mark .i { color:var(--ink); stroke-width:2; } .ring { width:11px; height:11px; border:2px solid var(--faint); border-radius:50%; } .tri { width:0; height:0; border:7px solid transparent; border-top:0; border-bottom:12px solid #e39b00; } .side .tri { margin-left:auto; }
-  .edit { margin:0 0 18px 28px; background:var(--sunk); border-radius:10px; padding:18px 20px 20px; display:grid; gap:18px; } .edit .fl { margin:0; } .edit .fl small { margin:6px 0 0; } .edit .end { display:flex; gap:10px; align-items:center; }
+  .edit { margin:0 0 18px 28px; background:var(--sunk); border-radius:10px; padding:18px 20px 20px; display:grid; gap:18px; } .edit .fl { margin:0; } .edit .fl small { margin:6px 0 0; } .edit .end { display:flex; gap:10px; align-items:center; flex-wrap:wrap; } .edit small { color:var(--muted); font-size:13px; } .edit p { margin:0; }
+  .edit ol { margin:0 0 12px; padding-left:20px; color:var(--muted); font-size:13.5px; line-height:1.9; } .edit ol b { color:var(--ink); font-weight:600; } .found { display:flex; gap:7px; align-items:center; color:var(--ink); margin-bottom:4px; } .found .i { color:inherit; stroke-width:2; }
+  #edit-token { -webkit-text-security:disc; }
   .do li > .mark { place-items:start; margin-top:3px; } .do .mark .i { margin-top:-2px; } .do .no, .do .no small { color:var(--faint); } .do p .more { padding:0; }
 
   @media (max-width: 1100px) { .two, #results .two, .proj, .form { grid-template-columns:minmax(0,1fr); gap:28px; } .do { border-left:0; padding-left:0; } }
@@ -308,7 +310,8 @@ async function loadSetup() {
   showPlan(); showSetup();
 }
 
-// The Setup page. edit is the row being changed, author or notes, with what was typed.
+// The Setup page. edit is the row being changed, author, notes, forgejo or
+// disconnect-forgejo, with what was typed.
 let edit = null, refused = '', checking = false;
 const CODE = { github:['On GitHub', 'Private repositories in your GitHub account. The simplest choice.'],
   server:['On my own server', 'Your Forgejo holds the code. It can keep a private copy on GitHub up to date.'],
@@ -319,6 +322,9 @@ const broken = () => needed().some(host => setup[host].broken);
 const named = () => !!setup.author.name && !!setup.author.email;
 // lacking names what no project can be made without, or is ''.
 const lacking = () => !setup ? '' : setup.gitProblem ? 'Git' : !named() ? 'your name' : setup.settingsProblem ? 'a notes folder' : '';
+// tokenPage is where Forgejo makes a token, filled in with what qbs needs, or ''.
+const tokenPage = address => /^https?:\/\/[^/]/i.test(address.trim()) ? `${address.trim().replace(/\/+$/, '')}/user/settings/applications/tokens/new?name=qbs&resource=all&scope=write:repository&scope=write:user` : '';
+const isNear = address => !!address && address === setup.nearby.address;
 const mark = state => `<span class="mark" role="img" aria-label="${{ ok:'Ready', no:'Not set up', bad:'Needs attention' }[state]}">${{ ok:CHECK, no:'<span class="ring"></span>', bad:'<span class="tri"></span>' }[state]}</span>`;
 
 function setupPage() {
@@ -326,14 +332,22 @@ function setupPage() {
   const top = `<div class="title"><div><h1>${title[0]}</h1><p>${title[1]}</p></div></div>`;
   if (!setup) return `${top}<p class="none">${checked ? 'qbs could not check this computer. Start it again.' : 'Checking this computer…'}</p>`;
   const con = (state, name, text, end = '', open = '') => `<div class="con"><div>${mark(state)}<span><b>${name}</b><small>${esc(text)}</small></span>${end}</div>${open}</div>`, cons = (title, list) => section(title, '', `<div class="cons">${list.join('')}</div>`);
-  const button = (what, text) => edit?.what === what ? '' : `<button class="btn" id="change-${what}" data-edit="${what}">${text}</button>`;
+  const button = (what, text, look = '') => edit?.what === what ? '' : `<button class="btn ${look}" id="change-${what}" data-edit="${what}">${text}</button>`;
   const field = (name, label, note) => `<label class="fl"><b>${label}</b><input id="edit-${name}" name="${name}" required maxlength="400" autocomplete="off" spellcheck="false" value="${esc(edit.values[name])}">${note ? `<small>${note}</small>` : ''}</label>`;
-  const form = (what, fields) => edit?.what !== what ? '' : `<form class="edit" id="edit">${fields()}<div role="alert" ${edit.refusal ? '' : 'hidden'}><span class="bad">${esc(edit.refusal)}</span></div><div class="end"><button class="btn primary" ${edit.busy ? 'disabled' : ''}>${edit.busy ? 'Saving…' : 'Save'}</button>${edit.must ? '' : '<button type="button" class="btn ghost" id="cancel">Cancel</button>'}</div></form>`;
+  const form = (what, fields, does = 'Save', doing = 'Saving…', end = '') => edit?.what !== what ? '' : `<form class="edit" id="edit" autocomplete="off">${fields()}<div role="alert" ${edit.refusal ? '' : 'hidden'}><span class="bad">${esc(edit.refusal)}</span></div><div class="end"><button class="btn primary" ${edit.busy ? 'disabled' : ''}>${edit.busy ? doing : does}</button>${edit.must ? '' : `<button type="button" class="btn ghost" id="cancel" ${edit.busy ? 'disabled' : ''}>Cancel</button>`}${end}</div></form>`;
 
+  // A password box would have the browser offer to keep the token too. What is typed in
+  // this one stays out of the page's text; showSetup puts it back.
+  const connect = () => `${field('address', '1. Where is it?', `<span class="found" id="found" ${isNear(edit.values.address) ? '' : 'hidden'}>${CHECK}Found on this computer: Forgejo ${esc(setup.nearby.version)}</span>On another computer? Type its address. It must start with https.`)}
+    <div class="fl"><b>2. Let qbs make repositories there</b><ol><li><button type="button" class="btn" id="token-page">Open the token page</button> on your Forgejo. Sign in if it asks.</li><li>It is filled in for you: <b>All</b> repositories, with <b>repository</b> and <b>user</b> set to <b>Read and write</b>. If the name qbs is taken, type another.</li><li>Press <b>Generate token</b>, copy the token, and paste it here.</li></ol><input id="edit-token" name="token" aria-label="Token" required maxlength="400" autocomplete="off" spellcheck="false"></div>`;
+  const disconnect = () => `<p><b>Disconnect Forgejo?</b><br><small>This deletes the saved token from this computer. New projects, and agents that send your work to Forgejo, cannot use it until you connect again. Nothing on Forgejo changes: the token stays in its list until you delete it there.</small></p>`;
   const host = name => {
-    const { account, problem, broken, address } = setup[name];
-    if (account) return con('ok', HOSTS[name], `Connected as ${account}${address ? `, at ${address}` : ''}`);
-    return con(broken ? 'bad' : 'no', HOSTS[name], !broken && name === 'github' && setup.code === 'server' ? `Optional. Without it, your server has the only copy. ${problem}` : problem);
+    const { account, problem, broken, newToken, address } = setup[name], near = setup.nearby.address, state = account ? 'ok' : broken ? 'bad' : 'no';
+    const text = account ? `Connected as ${account}${address ? `, at ${address}` : ''}` : broken ? problem : name === 'forgejo' ? near ? `Found one on this computer, at ${near}` : problem
+      : setup.code === 'server' ? `Optional. Without it, your server has the only copy. ${problem}` : problem;
+    if (name === 'github') return con(state, HOSTS[name], text);
+    return con(state, HOSTS[name], text, (account ? '' : button('forgejo', newToken ? 'Make a new one' : broken ? 'Change' : 'Connect', newToken || !broken && near ? 'primary' : '')) + (account || broken ? button('disconnect-forgejo', 'Disconnect') : ''),
+      form('forgejo', connect, 'Connect', 'Connecting…', '<small>Kept in a file only you can read. Sent only to that address, and never shown again.</small>') + form('disconnect-forgejo', disconnect, 'Disconnect', 'Disconnecting…'));
   };
   const { name, email } = setup.author, saved = data.saved;
   const left = [
@@ -361,8 +375,9 @@ function able(first) {
       github: [['no', 'Put their code on GitHub', 'Not built yet. For now their code stays on this computer.']],
       here: [['bad', 'Keep a copy somewhere else', 'Your code is only on this computer']] }[code]];
   if (data.saved) list.push([data.saved.problem ? 'bad' : 'ok', 'Save your notes online', 'By your own script']);
+  const none = code === 'server' && !forgejo.address && !forgejo.broken && !setup.nearby.address;
   return `<div class="do"><h2 class="sec">What qbs can do now</h2><ol>${list.map(([state, what, text]) => `<li class="${state === 'no' ? 'no' : ''}">${mark(state)}<span>${what}<small>${esc(text)}</small></span></li>`).join('')}</ol>
-    ${first ? '<button class="btn" id="done">Done</button><p>qbs works without any account. Connect one when you want it.</p>' : `<button class="btn" id="check" ${checking ? 'disabled' : ''}>${checking ? 'Checking…' : 'Check again'}</button><p>Checked ${ago(checked)}.</p>`}</div>`;
+    ${first ? '<button class="btn" id="done">Done</button><p>qbs works without any account. Connect one when you want it.</p>' : `<button class="btn" id="check" ${checking ? 'disabled' : ''}>${checking ? 'Checking…' : 'Check again'}</button><p>Checked ${ago(checked)}.</p>`}${none ? '<p>No Forgejo yet? <a class="more" href="https://forgejo.org/docs/latest/admin/installation/" target="_blank" rel="noopener">How to get one</a></p>' : ''}</div>`;
 }
 
 // showSetup brings the page in line, and keeps the user's place in it.
@@ -376,6 +391,7 @@ function showSetup() {
   const html = setupPage(), at = document.activeElement, id = box.contains(at) && at.id, caret = at?.selectionStart;
   if (box.shown === html) return;
   box.innerHTML = box.shown = html;
+  if ($('edit-token')) $('edit-token').value = edit.values.token;
   if (!id) return;
   $(id)?.focus({ preventScroll:true });
   if (caret != null && $(id)?.type === 'text') $(id).setSelectionRange(caret, caret);
@@ -395,10 +411,12 @@ async function choose(code) {
   await loadSetup();
 }
 function startEdit(what) {
-  edit = { what, values: what === 'author' ? { ...setup.author } : { folder: setup.notes } };
+  edit = { what, values: { author:{ ...setup.author }, notes:{ folder: setup.notes }, forgejo:{ address: setup.forgejo.address || setup.nearby.address, token:'' } }[what] ?? {} };
   showSetup();
-  $('edit').querySelector('input').focus();
+  ($('edit').querySelector('input') ?? $('cancel')).focus();
 }
+// opener is the button that opens what, or the one that took its place in the row.
+const opener = what => $(`change-${what}`) ?? document.querySelector(`[data-edit$=${what.split('-').pop()}]`);
 async function saveEdit() {
   const now = edit;
   if (now.busy) return;
@@ -409,7 +427,7 @@ async function saveEdit() {
   now.busy = false;
   if (!now.refusal && edit === now) edit = null;
   showSetup();
-  (now.refusal ? $('edit')?.querySelector('input') : $(`change-${now.what}`))?.focus();
+  (!now.refusal ? opener(now.what) : now.refusal.includes('token') && $('edit-token') || $('edit')?.querySelector('input'))?.focus();
 }
 const HOME = { project:'', page:'', open:'', tab:'', notes:'', made:'', first:'' };
 
@@ -577,7 +595,13 @@ document.addEventListener('click', e => {
   else if (b?.id === 'new') { go({ ...HOME, page: 'new' }).then(() => $('form').elements.name.focus()); $('scroll').scrollTop = 0; }
   else if (b?.dataset.to) { edit = null; refused = ''; go({ ...HOME, page: b.dataset.to }); $('scroll').scrollTop = 0; }
   else if (b?.dataset.edit) startEdit(b.dataset.edit);
-  else if (b?.id === 'cancel') { const { what } = edit; edit = null; showSetup(); $(`change-${what}`)?.focus(); }
+  else if (b?.id === 'cancel') { const { what } = edit; edit = null; showSetup(); opener(what)?.focus(); }
+  else if (b?.id === 'token-page') {
+    const page = tokenPage(edit.values.address);
+    if (page) window.open(page, '_blank', 'noopener');
+    edit.refusal = page ? '' : 'Write where your Forgejo is first.'; showSetup();
+    $(page ? 'edit-token' : 'edit-address').focus();
+  }
   else if (b?.id === 'check') { checking = true; showSetup(); loadSetup().then(() => { checking = false; showSetup(); $('check')?.focus(); }); }
   else if (b?.id === 'done') choose(setup.code).then(() => { if (!refused) go(HOME); });
   else if (b?.dataset.more) { more.has(b.dataset.more) ? more.delete(b.dataset.more) : more.add(b.dataset.more); render(); }
@@ -590,7 +614,7 @@ document.addEventListener('click', e => {
 });
 $('lists').oninput = e => {
   const { name, value, checked, type } = e.target, tasks = [...document.querySelectorAll('[name=first]')];
-  if (view.page === 'setup') { if (name === 'code') choose(value); else edit.values[name] = value; return; }
+  if (view.page === 'setup') { if (name === 'code') choose(value); else edit.values[name] = value; if (name === 'address') $('found').hidden = !isNear(value); return; }
   if (name === 'first') {
     draft.first = tasks.map(t => t.value);
     // There is always an empty line to add one more.

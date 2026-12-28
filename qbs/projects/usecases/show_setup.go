@@ -17,7 +17,9 @@ type Setup struct {
 	Code            projects.CodeHome
 	Chosen          bool
 	Forgejo, GitHub Ready
-	Author          projects.Author
+	// Nearby is a Forgejo on this computer the user could connect, or nothing.
+	Nearby projects.Server
+	Author projects.Author
 	// GitProblem says why Git cannot be used, and SettingsProblem why the user's
 	// choices cannot be read, or "".
 	GitProblem, SettingsProblem string
@@ -30,6 +32,8 @@ type Ready struct {
 	Account, Problem string
 	// Broken says that the user connected it and it no longer works.
 	Broken bool
+	// NewToken says that a new token would make it work again.
+	NewToken bool
 	// Address is where the user's own server is, or "".
 	Address string
 }
@@ -52,6 +56,9 @@ func NewShowSetupUseCase(disk projects.Disk, settings projects.SettingsStore, gi
 func (u ShowSetupUseCase) Execute() Setup {
 	setup := Setup{Forgejo: ready(u.forgejo), GitHub: ready(u.github)}
 	setup.Forgejo.Address = u.forgejo.Address()
+	if setup.Forgejo.Account == "" {
+		setup.Nearby = u.forgejo.Nearby()
+	}
 
 	var settings projects.Settings
 	var err error
@@ -76,7 +83,8 @@ func ready(host projects.Host) Ready {
 	account, err := host.Account()
 	if err != nil {
 		var missing projects.NotConnected
-		return Ready{Problem: err.Error(), Broken: !errors.As(err, &missing)}
+		var expired projects.NeedsToken
+		return Ready{Problem: err.Error(), Broken: !errors.As(err, &missing), NewToken: errors.As(err, &expired)}
 	}
 	return Ready{Account: account}
 }

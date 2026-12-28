@@ -35,6 +35,7 @@ func runTests(m *testing.M) int {
 	if err := os.Setenv("CLAUDE_CODE_TMPDIR", temp); err != nil {
 		panic(err)
 	}
+	usualForgejo = "" // so that no test reaches the one on this computer
 	return m.Run()
 }
 

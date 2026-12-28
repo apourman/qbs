@@ -162,11 +162,13 @@ func TestNewProjectWithARealForgejo(t *testing.T) {
 	beforeLookingAgain = 500 * time.Millisecond // newComputer puts it back
 	gh := httptest.NewServer(ghFor(t, url, theirs))
 	defer gh.Close()
-	runGit(t, c.home, "config", "--global", "forgejo.url", url)
-	use := func(token string) {
-		if err := os.WriteFile(c.path(".config", "qbs", "forgejo-token"), []byte(token), 0o600); err != nil {
-			t.Fatal(err)
+	usualForgejo = url // and this too
+	use := func(token string) string {
+		said := request(c.page, "POST", "http://localhost/api/setup/forgejo", `{"address":"`+url+`/","token":"`+token+`"}`).Body.String()
+		if strings.Contains(said, token) {
+			t.Errorf("the page was sent the token: %s", said)
 		}
+		return said
 	}
 	script := "#!/bin/sh\nout=$(printf '%s\\n' \"$@\" | curl -s -w '\\n%{http_code}' --data-binary @- " + gh.URL + ")\ncode=${out##*\n}; out=${out%\n*}\n[ \"$code\" -lt 400 ] || { echo \"$out\" >&2; exit 1; }\nprintf '%s\\n' \"$out\"\n"
 	if err := os.WriteFile(c.path("bin", "gh"), []byte(script), 0o700); err != nil {
@@ -174,12 +176,23 @@ func TestNewProjectWithARealForgejo(t *testing.T) {
 	}
 	c.page = overviewcli.Handler(commands().Overview.Open(c.path("repos")))
 
+	c.change("disconnect-forgejo", "{}")
+	if got := c.setup(); !strings.Contains(got, `"nearby":{"address":"`+url+`","version":"1`) {
+		t.Errorf("it was not found: %s", got)
+	}
+	for _, wrong := range []string{"0123456789012345678901234567890123456789", token("me", "write:repository")} {
+		if said := use(wrong); !strings.Contains(said, "does not accept this token") {
+			t.Errorf("a token that does not work: %s", said)
+		}
+	}
 	// A token that may not make repositories is explained, and nothing is lost.
 	use(token("me", "read:user,read:repository"))
 	if steps, last := c.create(recipeBox); steps[len(steps)-1] != "forgejo failed" || !strings.Contains(last["text"], "The saved Forgejo token may not do this") {
 		t.Errorf("with a weak token: %v, then %v", steps, last)
 	}
-	use(mine)
+	if said := use(mine); said != nothingWrong {
+		t.Fatal(said)
+	}
 	for _, run := range []string{"after a failure", "with nothing left to do"} {
 		if steps, last := c.create(recipeBox); strings.Join(steps, ", ") != allDone || strings.Contains(fmt.Sprint(last), mine) {
 			t.Fatalf("%s: %v, then %v", run, steps, last)
