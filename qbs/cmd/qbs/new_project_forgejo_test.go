@@ -210,6 +210,15 @@ func TestNewProjectWithARealForgejo(t *testing.T) {
 		}
 		return strings.Join(said, " ")
 	}
+	// Forgejo does part of its work on a push after it has answered.
+	await := func(what, owner, token, want string) {
+		t.Helper()
+		for deadline := time.Now().Add(20 * time.Second); heads(owner, token) != want; time.Sleep(200 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("%s has %s, want %s", what, heads(owner, token), want)
+			}
+		}
+	}
 	head := gitSays(t, code, "rev-parse", "HEAD")
 	for owner, token := range map[string]string{"me": mine, "octo": theirs} {
 		repository, _ := api(t, url, token, "GET", "/repos/"+owner+"/recipe-box", nil)
@@ -230,12 +239,7 @@ func TestNewProjectWithARealForgejo(t *testing.T) {
 	runGit(t, code, "commit", "-q", "--allow-empty", "-m", "feat: later work")
 	sign := "http.extraHeader=Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte("me:"+mine))
 	runGit(t, code, "-c", sign, "push", "-q", url+"/me/recipe-box.git", "main")
-	later := gitSays(t, code, "rev-parse", "HEAD") + " " + head
-	for deadline := time.Now().Add(20 * time.Second); heads("octo", theirs) != later; time.Sleep(200 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatalf("the copy has %s, want %s", heads("octo", theirs), later)
-		}
-	}
+	await("the copy", "octo", theirs, gitSays(t, code, "rev-parse", "HEAD")+" "+head)
 
 	// A renamed repository leaves its old name free.
 	if _, status := api(t, url, mine, "PATCH", "/repos/me/recipe-box", map[string]any{"name": "recipes"}); status != http.StatusOK {
@@ -256,10 +260,5 @@ func TestNewProjectWithARealForgejo(t *testing.T) {
 		t.Errorf("under the old name is %v", made["full_name"])
 	}
 	head = gitSays(t, code, "rev-parse", "HEAD")
-	// Forgejo can list a branch a moment after it has taken the push.
-	for deadline := time.Now().Add(20 * time.Second); heads("me", mine) != head+" "+head; time.Sleep(200 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatalf("the new repository has %s, want %s twice", heads("me", mine), head)
-		}
-	}
+	await("the new repository", "me", mine, head+" "+head)
 }
