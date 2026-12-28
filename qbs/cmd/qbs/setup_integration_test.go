@@ -137,6 +137,24 @@ func TestSetupChanges(t *testing.T) {
 	}
 }
 
+// Others may be able to write in the folder the user chose for notes.
+func TestNewProjectWritesOnlyInItsNotes(t *testing.T) {
+	c := newComputer(t)
+	c.write("mine", "precious")
+	if err := os.Mkdir(c.path("vault", "box"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(c.path("precious"), c.path("vault", "box", "project.md")); err != nil {
+		t.Fatal(err)
+	}
+	if steps, _ := c.create(`{"name":"box","about":"A box."}`); len(steps) != 1 || steps[0] != "home failed" {
+		t.Errorf("got %v", steps)
+	}
+	if got := c.read("precious"); got != "mine" {
+		t.Errorf("a link in the notes led it to write %q", got)
+	}
+}
+
 func TestSetupScreenForSomeoneNew(t *testing.T) {
 	var c *computer
 	wrong := browser.Play(t, `

@@ -126,7 +126,13 @@ func (d Disk) MakeHome(about projects.Card) (string, error) {
 		}
 	}
 	text := fmt.Sprintf("---\nname: %q\ncode: %q\nsave-online: %v\n---\n\nqbs made this card. While `save-online` is false, the automatic save keeps these notes on this computer.\n", about.Name, code, about.SaveOnline)
-	return home, os.WriteFile(filepath.Join(home, card), []byte(text), 0o644)
+	// Someone else may have put a link there, when the folder is one they can write in.
+	root, err := os.OpenRoot(home)
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+	return home, root.WriteFile(card, []byte(text), 0o644)
 }
 
 // MakeCode builds the folder under a hidden name and renames it once it has its
