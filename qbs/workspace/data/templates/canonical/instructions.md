@@ -182,6 +182,13 @@ name:
 - Research notes go in `.research/<domain-or-feature>/<research-slug>.md`.
 - Specs go in `.specs/<domain-or-feature>/spec.md`, with exactly one spec per directory.
 - A spec's tickets are backlog items whose `area` is the spec's directory name.
+- A project with several big ideas to put in order may have one road map,
+  `.specs/roadmap.md`; most need none. Each milestone is a `## <n>. <name>` heading
+  with a few lines on what it holds, then `Done when:` (a check a person can make),
+  `Specs:` (directory names) and `Items:` (backlog numbers outside those specs),
+  leaving out a line with nothing to name yet. Only the next milestone gets a spec
+  and tickets. Items carry no milestone field. Add `Reached: <date>` only once the
+  user says the check is met.
 - Backlog items (bugs, reports, ideas, and spec tickets) go in
   `.backlog/items/<NNN>-<slug>.md`; create them with `qbs backlog new "<title>"`
   and see `docs/agents/backlog.md`.
