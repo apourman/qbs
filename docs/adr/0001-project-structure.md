@@ -11,7 +11,7 @@ whose `go.mod` is at the root.
 
 | Directory | Kind or role |
 | --- | --- |
-| `qbs/` | The package. Its features sit directly in it. They are `workspace/`, `skills/`, `agents/`, `backlog/`, `overview/` (Home, with every project's work and notes, for `qbs app`), `projects/` (making a new project: its folders, its Forgejo and GitHub repositories, and what the user sets up for them), `leftovers/` (what old sessions left, for `qbs clean`) and `selfupdate/`, beside `workflows/`, the integration layer (see below). `workspace/data/templates/canonical/instructions.md` is the QBS standard that `qbs sync` installs. Each feature holds `domain/`, `usecases/`, `data/` and `presentation/`, leaving out a layer with no code. Repository interfaces sit in each feature's `domain/`, implemented by `data/`, except where Exceptions says otherwise. `qbs/cmd/qbs/` is the composition root. `main.go` wires the data layer into the features' use cases and commands, and holds the release version stamped with `-X main.version`. `run.go` routes each command to its feature's `presentation/`. Features never import each other outside `presentation/` and `workflows/`. `presentation/` reaches another feature's use case through an interface it declares (`backlog/presentation`'s `Workspace`; `skills/presentation` is an exception). `overview/` reads backlog items through a port in its own `domain/`, and shows a project's board through a function its `presentation/` declares; `cmd/qbs/overview.go` wires both to `backlog/`. `shared/presentation/` holds the styles, Markdown renderer and local-only guard the two web pages share. `projects/` has no `presentation/`: its screens, New project and Setup, are in `overview/`'s page. `agents/`, `leftovers/`, `overview/`, `projects/` and `workflows/` have the standard use case shape: one `...UseCase` per file, held by `presentation/` through an interface. The other features predate it (see Exceptions). `qbs/tests/` is the test directory. |
+| `qbs/` | The package. Its features sit directly in it. They are `workspace/`, `skills/`, `agents/`, `backlog/`, `overview/` (Home, with every project's work and notes, for `qbs app`), `projects/` (making a new project: its folders, its Forgejo and GitHub repositories, and what the user sets up for them), `leftovers/` (what old sessions left, for `qbs clean`) and `selfupdate/`, beside `workflows/`, the integration layer (see below). `workspace/data/templates/canonical/instructions.md` is the QBS standard that `qbs sync` installs. Each feature holds `domain/`, `usecases/`, `data/` and `presentation/`, leaving out a layer with no code. Repository interfaces sit in each feature's `domain/`, implemented by `data/`, except where Exceptions says otherwise. `qbs/cmd/qbs/` is the composition root. `main.go` wires the data layer into the features' use cases and commands, and holds the release version stamped with `-X main.version`. `run.go` routes each command to its feature's `presentation/`. Features never import each other outside `presentation/` and `workflows/`. `presentation/` reaches another feature's use case through an interface it declares (`backlog/presentation`'s `Workspace`; `skills/presentation` is an exception). `overview/` reads backlog items through a port in its own `domain/`, and shows a project's board through a function its `presentation/` declares; `cmd/qbs/overview.go` wires both to `backlog/`. `shared/presentation/` holds the styles, Markdown renderer and local-only guard the two web pages share. `projects/` has no `presentation/`: its screens, New project and Setup, are in `overview/`'s page. `agents/`, `leftovers/`, `overview/`, `projects/`, `selfupdate/` and `workflows/` have the standard use case shape: one `...UseCase` per file, held by `presentation/` through an interface. The other features predate it (see Exceptions). `qbs/tests/` is the test directory. |
 | `docs/` | Reserved: repo-wide docs and these ADRs |
 | `tools/` | Reserved: `tools/check-structure.sh`, `tools/check-readmes.sh`, plus the release and local-update scripts |
 | `.agents/` | The skill catalog, embedded into the binary by the root `builtin_skills.go` |
@@ -45,7 +45,7 @@ whose `go.mod` is at the root.
   failed step reaches the caller only that way. `ConnectGitHubUseCase` takes a
   `ShowCode` callback, because the user needs the code while it waits for them.
 - **Tests still sit beside the code.** The standard keeps them in one test
-  directory, `qbs/tests/`, at the path of the code they test. 11 of the 27
+  directory, `qbs/tests/`, at the path of the code they test. Many of these
   sit in the package they test, so they can use its unexported names and
   need reworking. Backlog 094 moves them, and decides whether
   `qbs/cmd/qbs/`'s move too, since `package main` cannot be imported. New
@@ -66,15 +66,12 @@ the same ones, and fails when a new file breaks the rule or a listed one no
 longer does:
 
 - `backlog/usecases/backlog.go`: three use cases in `Service`. Backlog 107.
-- `selfupdate/usecases/update.go`: a function type and no use case; the rules
-  and steps are in `selfupdate/data/`. Backlog 108.
 - `skills/usecases/catalog.go`: five use cases in `Catalog`. Backlog 106.
 - `workspace/usecases/init.go` and `workspace/usecases/instructions.go`: three
   use cases in `Service`. Backlog 105.
 
 No check sees these:
 
-- `selfupdate/` has no `domain/`. Backlog 108.
 - `workspace/` reaches most of its sources through function fields, not
   interfaces in `domain/`. Backlog 105.
 - `skills/presentation/` takes another feature's use case as a function field
