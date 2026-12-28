@@ -422,6 +422,132 @@ func TestInitAcceptsLinkedContextDirectories(t *testing.T) {
 	}
 }
 
+// docsRepository is a new repository, in a folder of its own, that commits docs
+// as a link to target.
+func docsRepository(t *testing.T, repo, target string) {
+	t.Helper()
+	machine.Git(t, filepath.Dir(repo), "init", "-q", repo)
+	if err := os.Symlink(target, filepath.Join(repo, "docs")); err != nil {
+		t.Fatal(err)
+	}
+	machine.Git(t, repo, "add", "docs")
+	machine.Git(t, repo, "-c", "user.name=QBS Tests", "-c", "user.email=qbs-tests@example.invalid", "commit", "-qm", "link docs")
+}
+
+func TestInitStopsBeforeChangingAnythingWhenDocsLeadsOutOfTheRepository(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		// target is what docs links to, from a repository beside elsewhere.
+		target func(parent string) string
+	}{
+		{"absolute", func(parent string) string { return filepath.Join(parent, "elsewhere") }},
+		{"missing", func(string) string { return filepath.Join("..", "elsewhere", "missing") }},
+		{"beside with the same prefix", func(string) string { return filepath.Join("..", "repo-docs") }},
+		{"through a link inside", func(string) string { return "hop" }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			parent := t.TempDir()
+			repo := filepath.Join(parent, "repo")
+			outside := []string{filepath.Join(parent, "elsewhere"), filepath.Join(parent, "repo-docs")}
+			for _, dir := range outside {
+				if err := os.Mkdir(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			docsRepository(t, repo, test.target(parent))
+			if err := os.Symlink(outside[0], filepath.Join(repo, "hop")); err != nil {
+				t.Fatal(err)
+			}
+			exclude := filepath.Join(repo, ".git", "info", "exclude")
+			before, err := os.ReadFile(exclude)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			err = runQbs(repo, []string{"init"}, nil, &bytes.Buffer{}, &bytes.Buffer{})
+
+			if err == nil || !strings.Contains(err.Error(), filepath.Join(repo, "docs")) || !strings.Contains(err.Error(), "make docs a folder") {
+				t.Errorf("init = %v, want it to name docs and say what to do", err)
+			}
+			for _, dir := range outside {
+				if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+					t.Errorf("init wrote into %s: %v, %v", dir, entries, err)
+				}
+			}
+			if after, err := os.ReadFile(exclude); err != nil || !bytes.Equal(before, after) {
+				t.Errorf("init changed Git's exclude file: %q, %v", after, err)
+			}
+			for _, name := range []string{".artifacts", ".backlog", ".research", ".specs"} {
+				if _, err := os.Lstat(filepath.Join(repo, name)); !os.IsNotExist(err) {
+					t.Errorf("init created %s: %v", name, err)
+				}
+			}
+		})
+	}
+}
+
+func TestInitFollowsADocsLinkThatStaysInsideTheRepository(t *testing.T) {
+	parent := t.TempDir()
+	repo := filepath.Join(parent, "repo")
+	docsRepository(t, repo, "documentation")
+	worktree := filepath.Join(parent, "worktree")
+	machine.Git(t, repo, "worktree", "add", "-q", "-b", "linked", worktree)
+	shortcut := filepath.Join(parent, "shortcut")
+	if err := os.Symlink(repo, shortcut); err != nil {
+		t.Fatal(err)
+	}
+	for _, root := range []string{repo, worktree} {
+		if err := os.Mkdir(filepath.Join(root, "documentation"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := runQbs(root, []string{"init"}, nil, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(root, "documentation", "agents", "backlog.md")); err != nil {
+			t.Error(err)
+		}
+	}
+	// An absolute link may name the repository by another path to it.
+	if err := os.Remove(filepath.Join(repo, "docs")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(shortcut, "documentation"), filepath.Join(repo, "docs")); err != nil {
+		t.Fatal(err)
+	}
+	if err := runQbs(repo, []string{"init"}, nil, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestInitThroughALinkIntoTheRepositoryWritesItsOwnExcludes(t *testing.T) {
+	parent := t.TempDir()
+	repo := filepath.Join(parent, "repo")
+	machine.Git(t, parent, "init", "-q", repo)
+	deep := filepath.Join(repo, "one", "two")
+	if err := os.MkdirAll(deep, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	shortcut := filepath.Join(parent, "shortcut")
+	if err := os.Symlink(deep, shortcut); err != nil {
+		t.Fatal(err)
+	}
+	// As a shell does, this leaves PWD naming the link.
+	t.Chdir(shortcut)
+
+	if err := run([]string{"init"}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+
+	data, err := os.ReadFile(filepath.Join(repo, ".git", "info", "exclude"))
+	if err != nil || !strings.Contains(string(data), "docs/agents/") {
+		t.Errorf("the repository's excludes = %q, %v", data, err)
+	}
+	// Where ../../.git leads from the link rather than from what it links to.
+	if _, err := os.Stat(filepath.Join(filepath.Dir(parent), ".git")); !os.IsNotExist(err) {
+		t.Errorf("init wrote a .git outside the repository: %v", err)
+	}
+}
+
 func TestInitProvisionsLocalTriageStatusesWhenLocalTriageSkillExists(t *testing.T) {
 	repo := t.TempDir()
 	machine.Git(t, repo, "init", "-q")

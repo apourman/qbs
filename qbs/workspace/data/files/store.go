@@ -33,6 +33,7 @@ type Store struct{}
 
 func (Store) Stat(path string) (fs.FileInfo, error)  { return os.Stat(path) }
 func (Store) Lstat(path string) (fs.FileInfo, error) { return os.Lstat(path) }
+func (Store) Resolve(path string) (string, error)    { return filepath.EvalSymlinks(path) }
 func (Store) Read(path string) ([]byte, error)       { return os.ReadFile(path) }
 func (Store) MkdirAll(path string) error             { return os.MkdirAll(path, 0o755) }
 func (Store) Remove(path string) error               { return os.Remove(path) }

@@ -10,11 +10,14 @@ import (
 )
 
 // disk keeps files in memory, under their absolute paths without the leading
-// slash. It has no links.
-type disk struct{ files fstest.MapFS }
+// slash. A link is a path in links, with what it leads to.
+type disk struct {
+	files fstest.MapFS
+	links map[string]string
+}
 
 func newDisk(contents map[string]string) disk {
-	d := disk{fstest.MapFS{}}
+	d := disk{fstest.MapFS{}, map[string]string{}}
 	for path, data := range contents {
 		_ = d.Write(path, []byte(data))
 	}
@@ -32,9 +35,30 @@ func (d disk) text(path string) string {
 	return string(data)
 }
 
-func (d disk) Stat(path string) (fs.FileInfo, error)  { return d.files.Stat(key(path)) }
-func (d disk) Lstat(path string) (fs.FileInfo, error) { return d.files.Stat(key(path)) }
-func (d disk) Read(path string) ([]byte, error)       { return d.files.ReadFile(key(path)) }
+func (d disk) Read(path string) ([]byte, error) { return d.files.ReadFile(key(path)) }
+
+func (d disk) Stat(path string) (fs.FileInfo, error) {
+	target, err := d.Resolve(path)
+	if err != nil {
+		return nil, err
+	}
+	return d.files.Stat(key(target))
+}
+
+func (d disk) Lstat(path string) (fs.FileInfo, error) {
+	if _, link := d.links[path]; link {
+		return fstest.MapFS{"link": {Mode: fs.ModeSymlink}}.Lstat("link")
+	}
+	return d.files.Stat(key(path))
+}
+
+func (d disk) Resolve(path string) (string, error) {
+	if target, link := d.links[path]; link {
+		path = target
+	}
+	_, err := d.files.Stat(key(path))
+	return path, err
+}
 
 func (d disk) Write(path string, data []byte) error {
 	d.files[key(path)] = &fstest.MapFile{Data: data, Mode: 0o644}

@@ -24,7 +24,9 @@ func (CLI) Detect(dir string) (workspace.Repository, error) {
 	if err != nil {
 		return workspace.Repository{}, errors.New("not inside a Git repository; run this command from a Git working tree")
 	}
-	common, err := gitPath(dir, "rev-parse", "--git-common-dir")
+	// Asked from the root: from a subdirectory reached through a link, Git
+	// answers relative to where the link leads, which dir does not name.
+	common, err := gitPath(root, "rev-parse", "--git-common-dir")
 	if err != nil {
 		return workspace.Repository{}, fmt.Errorf("could not determine the Git directory: %w", err)
 	}
@@ -33,14 +35,7 @@ func (CLI) Detect(dir string) (workspace.Repository, error) {
 		return workspace.Repository{}, fmt.Errorf("could not resolve repository root: %w", err)
 	}
 	if !filepath.IsAbs(common) {
-		// --git-common-dir is relative to the directory where Git was
-		// invoked, which may differ from the repository root in a linked
-		// worktree.
-		common = filepath.Join(dir, common)
-	}
-	common, err = filepath.Abs(common)
-	if err != nil {
-		return workspace.Repository{}, fmt.Errorf("could not resolve Git directory: %w", err)
+		common = filepath.Join(root, common)
 	}
 	return workspace.Repository{Root: root, CommonDir: common}, nil
 }
