@@ -377,6 +377,8 @@ case's input, and an `Order` is never the response.
 
 ```rust
 // src/orders/presentation/orders_routes.rs
+use std::io::Read;
+
 use serde_json::{Value, json};
 use tiny_http::{Header, Method, Request, Response};
 
@@ -388,6 +390,9 @@ pub struct Reply {
     pub status: u16,
     pub body: Value,
 }
+
+/// One loop serves every request, so no body may be longer than this.
+const BODY_LIMIT: usize = 1 << 20;
 
 // The API's shapes stay here.
 fn view(order: &Order) -> Value {
@@ -484,12 +489,33 @@ impl OrdersRoutes {
 
     /// The HTTP way in: answers one request through place or get.
     pub fn handle(&self, mut request: Request) -> std::io::Result<()> {
-        let mut body = String::new();
-        request.as_reader().read_to_string(&mut body)?;
+        // tiny_http reads what is left of a body into one buffer of the declared
+        // length, and a huge one aborts the process. It does that when the client
+        // hangs up and when the request is dropped, so a request declaring too
+        // much is never read or dropped: it gets no reply and leaks its
+        // connection.
+        if request
+            .body_length()
+            .is_some_and(|length| length > BODY_LIMIT)
+        {
+            std::mem::forget(request);
+            return Err(std::io::Error::other("the declared body is too long"));
+        }
+        // A chunked body declares no length: one byte over the limit shows it.
+        let mut bytes = Vec::new();
+        let mut reader = request.as_reader().take(BODY_LIMIT as u64 + 1);
+        reader.read_to_end(&mut bytes)?;
+        let body = String::from_utf8(bytes)
+            .ok()
+            .filter(|body| body.len() <= BODY_LIMIT);
         let url = request.url().to_string();
-        let reply = match (request.method(), url.strip_prefix("/orders")) {
-            (Method::Post, Some("")) => self.place(&body),
-            (Method::Get, Some(id)) if id.len() > 1 && id.starts_with('/') => self.get(&id[1..]),
+        let reply = match (body, request.method(), url.strip_prefix("/orders")) {
+            (None, ..) => Reply {
+                status: 400,
+                body: json!({ "error": "the request could not be read" }),
+            },
+            (Some(body), Method::Post, Some("")) => self.place(&body),
+            (_, Method::Get, Some(id)) if id.len() > 1 && id.starts_with('/') => self.get(&id[1..]),
             _ => Reply {
                 status: 404,
                 body: json!({ "error": "no such route" }),
@@ -539,7 +565,10 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let server = Server::http("0.0.0.0:8080").map_err(|error| error.to_string())?;
     for request in server.incoming_requests() {
-        routes.handle(request)?;
+        // One request's failure, such as a client that hangs up, ends only that request.
+        if let Err(error) = routes.handle(request) {
+            eprintln!("request failed: {error}");
+        }
     }
     Ok(())
 }
