@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	overview "github.com/apourman/qbs/qbs/overview/domain"
+	shared "github.com/apourman/qbs/qbs/shared/data"
 )
 
 // head is how much is read of a file whose start is enough: an HTML file for
@@ -140,7 +141,12 @@ func (s Store) Profile(project overview.Project) overview.Profile {
 	if _, err := os.Lstat(filepath.Join(project.Dir, ".git")); err != nil {
 		return profile
 	}
-	out, err := exec.Command("git", "-C", project.Dir, "config", "--local", "--get-regexp", `^remote\..*\.url$`).Output()
+	git := func(args ...string) ([]byte, error) {
+		cmd := exec.Command("git", append([]string{"-C", project.Dir, "config"}, args...)...)
+		cmd.Env = shared.GitEnviron()
+		return cmd.Output()
+	}
+	out, err := git("--local", "--get-regexp", `^remote\..*\.url$`)
 	// Git exits with 1 when there is no remote, and with more when it could not look.
 	var exit *exec.ExitError
 	profile.Git = err == nil || errors.As(err, &exit) && exit.ExitCode() == 1
@@ -149,7 +155,7 @@ func (s Store) Profile(project overview.Project) overview.Profile {
 			profile.Remotes = append(profile.Remotes, remote)
 		}
 	}
-	forge, _ := exec.Command("git", "-C", project.Dir, "config", "--get", "forgejo.url").Output()
+	forge, _ := git("--get", "forgejo.url")
 	profile.Forge = strings.TrimSpace(string(forge))
 	return profile
 }
