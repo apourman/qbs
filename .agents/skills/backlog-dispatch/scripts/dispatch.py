@@ -211,7 +211,8 @@ def plan(root, edits, own, numbers):
 
 def claim(items, taken):
     """The next free number, claimed as `qbs backlog new` does, so no two items share one."""
-    n = max([int(m[1]) for m in (re.match(r"(\d+)-.*\.md$", p.name) for p in items.iterdir()) if m], default=0)
+    n = max([int(m[1]) for m in (re.match(r"(\d+)-.*\.md$", p.name) for p in items.iterdir()) if m and int(m[1]) < 2**30],
+            default=0)
     while True:
         n += 1
         file = items / f".{n:03}.claim"
