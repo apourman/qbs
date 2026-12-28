@@ -12,16 +12,16 @@ import (
 	app "github.com/apourman/qbs/qbs/backlog/usecases"
 )
 
-// Workspace is the workspace feature's use case this command calls, wired by
+// FindBacklog is the workspace feature's use case this command calls, wired by
 // the composition root, so the backlog feature never imports it.
-type Workspace interface {
-	Backlog(dir string) (root, items string, err error)
+type FindBacklog interface {
+	Execute(dir string) (root, items string, err error)
 }
 
 // Commands runs qbs backlog against the backlog a worktree's checkouts share.
 type Commands struct {
-	// Workspace finds the primary checkout's backlog from a worktree.
-	Workspace Workspace
+	// FindBacklog finds the primary checkout's backlog from a worktree.
+	FindBacklog FindBacklog
 	// Store opens the backlog items kept in dir.
 	Store func(dir string) backlog.Store
 	// OpenBoard shows the board of the project at root, which qbs app does.
@@ -57,7 +57,7 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 	if err != nil {
 		return err
 	}
-	root, _, err := c.Workspace.Backlog(dir)
+	root, _, err := c.FindBacklog.Execute(dir)
 	if err != nil {
 		return err
 	}
@@ -67,7 +67,7 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 // newItem creates an item stub with the next free number and prints its
 // path, so agents claim numbers without racing each other.
 func (c Commands) newItem(dir, title string, stdout io.Writer) error {
-	_, items, err := c.Workspace.Backlog(dir)
+	_, items, err := c.FindBacklog.Execute(dir)
 	if err != nil {
 		return err
 	}

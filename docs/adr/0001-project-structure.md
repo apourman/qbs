@@ -11,7 +11,7 @@ whose `go.mod` is at the root.
 
 | Directory | Kind or role |
 | --- | --- |
-| `qbs/` | The package. Its features sit directly in it. They are `workspace/`, `skills/`, `agents/`, `backlog/`, `overview/` (Home, with every project's work and notes, for `qbs app`), `projects/` (making a new project: its folders, its Forgejo and GitHub repositories, and what the user sets up for them), `leftovers/` (what old sessions left, for `qbs clean`), `usage/` (the tokens Claude Code and Codex used, from their logs, for `qbs usage`) and `selfupdate/`, beside `workflows/`, the integration layer (see below). `workspace/data/templates/canonical/instructions.md` is the QBS standard that `qbs sync` installs. Each feature holds `domain/`, `usecases/`, `data/` and `presentation/`, leaving out a layer with no code. Repository interfaces sit in each feature's `domain/`, implemented by `data/`, except where Exceptions says otherwise. `qbs/cmd/qbs/` is the composition root. `main.go` wires the data layer into the features' use cases and commands, and holds the release version stamped with `-X main.version`. `run.go` routes each command to its feature's `presentation/`. Features never import each other outside `presentation/` and `workflows/`. `presentation/` reaches another feature's use case through an interface it declares (`backlog/presentation`'s `Workspace`, `skills/presentation`'s `InstallAgents` and `SyncInstructions`). `overview/` reads backlog items through a port in its own `domain/`, and shows a project's board through a function its `presentation/` declares; `cmd/qbs/overview.go` wires both to `backlog/`. `shared/presentation/` holds the styles, Markdown renderer and local-only guard the two web pages share, and `shared/data/` the environment features start Git in and the limit on how much of a project's items and notes is read. `projects/` has no `presentation/`: its screens, New project and Setup, are in `overview/`'s page. `agents/`, `leftovers/`, `overview/`, `projects/`, `selfupdate/`, `skills/`, `usage/` and `workflows/` have the standard use case shape: one `...UseCase` per file, held by `presentation/` through an interface. The other features predate it (see Exceptions). `qbs/tests/` is the test directory. |
+| `qbs/` | The package. Its features sit directly in it. They are `workspace/`, `skills/`, `agents/`, `backlog/`, `overview/` (Home, with every project's work and notes, for `qbs app`), `projects/` (making a new project: its folders, its Forgejo and GitHub repositories, and what the user sets up for them), `leftovers/` (what old sessions left, for `qbs clean`), `usage/` (the tokens Claude Code and Codex used, from their logs, for `qbs usage`) and `selfupdate/`, beside `workflows/`, the integration layer (see below). `workspace/data/templates/canonical/instructions.md` is the QBS standard that `qbs sync` installs. Each feature holds `domain/`, `usecases/`, `data/` and `presentation/`, leaving out a layer with no code. Repository interfaces sit in each feature's `domain/`, implemented by `data/`, except where Exceptions says otherwise. `qbs/cmd/qbs/` is the composition root. `main.go` wires the data layer into the features' use cases and commands, and holds the release version stamped with `-X main.version`. `run.go` routes each command to its feature's `presentation/`. Features never import each other outside `presentation/` and `workflows/`. `presentation/` reaches another feature's use case through an interface it declares (`backlog/presentation`'s `FindBacklog`, `skills/presentation`'s `InstallAgents` and `SyncInstructions`). `overview/` reads backlog items through a port in its own `domain/`, and shows a project's board through a function its `presentation/` declares; `cmd/qbs/overview.go` wires both to `backlog/`. `shared/presentation/` holds the styles, Markdown renderer and local-only guard the two web pages share, and `shared/data/` the environment features start Git in and the limit on how much of a project's items and notes is read. `projects/` has no `presentation/`: its screens, New project and Setup, are in `overview/`'s page. `agents/`, `leftovers/`, `overview/`, `projects/`, `selfupdate/`, `skills/`, `usage/`, `workflows/` and `workspace/` have the standard use case shape: one `...UseCase` per file, held by `presentation/` through an interface. `backlog/` predates it (see Exceptions). `qbs/tests/` is the test directory. |
 | `docs/` | Reserved: repo-wide docs and these ADRs |
 | `tools/` | Reserved: `tools/check-structure.sh`, `tools/check-readmes.sh`, plus the release and local-update scripts |
 | `.agents/` | The skill catalog, embedded into the binary by the root `builtin_skills.go` |
@@ -35,8 +35,8 @@ whose `go.mod` is at the root.
 - **The integration layer, `qbs/workflows/`, holds one sequence:** making a
   project. `CreateProjectUseCase` runs `projects/`'s steps, `workspace/`'s init
   and `backlog/`'s create in the order each needs the one before, and holds no
-  rules. It takes `workspace/` and `backlog/` by the shape they have today, not
-  one `Execute` each, until Backlog 105 and 107 reshape them. `qbs sync` stays
+  rules. It takes `backlog/` by the shape it has today, not one `Execute` per
+  use case, until Backlog 107 reshapes it. `qbs sync` stays
   out of it: it installs the skills, the agents and the shared instructions in
   turn, from `skills/presentation`, but no install needs another one's result,
   and stopping between two leaves each feature valid.
@@ -66,13 +66,9 @@ the same ones, and fails when a new file breaks the rule or a listed one no
 longer does:
 
 - `backlog/usecases/backlog.go`: three use cases in `Service`. Backlog 107.
-- `workspace/usecases/init.go` and `workspace/usecases/instructions.go`: three
-  use cases in `Service`. Backlog 105.
 
 No check sees these:
 
-- `workspace/` reaches most of its sources through function fields, not
-  interfaces in `domain/`. Backlog 105.
 - `backlog/presentation/` reads specs and item images from disk itself, and
   uses the domain's `Item` as its request and response body. Backlog 107.
 - `backlog/domain/item.go` holds the item file format, which belongs in

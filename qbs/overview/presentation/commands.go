@@ -21,9 +21,9 @@ import (
 	web "github.com/apourman/qbs/qbs/shared/presentation"
 )
 
-// Workspace is the workspace feature's use case this command calls.
-type Workspace interface {
-	Backlog(dir string) (root, items string, err error)
+// FindBacklog is the workspace feature's use case this command calls.
+type FindBacklog interface {
+	Execute(dir string) (root, items string, err error)
 }
 
 // The use cases this command calls.
@@ -61,8 +61,8 @@ type (
 
 // Commands runs qbs app.
 type Commands struct {
-	// Workspace finds the primary checkout of the project a directory is in.
-	Workspace Workspace
+	// FindBacklog finds the primary checkout of the project a directory is in.
+	FindBacklog FindBacklog
 	// Open wires the page to the projects in folder.
 	Open func(folder string) Page
 	// OpenPage opens the page in the browser, or is nil to only print its address.
@@ -110,7 +110,7 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 		if folder = args[0]; !filepath.IsAbs(folder) {
 			folder = filepath.Join(dir, folder)
 		}
-	} else if root, _, err := c.Workspace.Backlog(dir); err == nil {
+	} else if root, _, err := c.FindBacklog.Execute(dir); err == nil {
 		folder = filepath.Dir(root)
 	}
 	if info, err := os.Stat(folder); err != nil {

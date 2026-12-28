@@ -12,7 +12,7 @@ import (
 // workspace has its primary checkout at root.
 type workspace struct{ root string }
 
-func (w workspace) Backlog(string) (root, items string, err error) {
+func (w workspace) Execute(string) (root, items string, err error) {
 	return w.root, w.root + "/.backlog/items", nil
 }
 
@@ -22,7 +22,7 @@ func TestBacklogOpensTheBoardOfThePrimaryCheckout(t *testing.T) {
 		"4317": "Ports are no longer used; opening the board.\nopened /repos/one",
 	} {
 		var out strings.Builder
-		commands := presentation.Commands{Workspace: workspace{"/repos/one"}, OpenBoard: func(root string, stdout io.Writer) error {
+		commands := presentation.Commands{FindBacklog: workspace{"/repos/one"}, OpenBoard: func(root string, stdout io.Writer) error {
 			_, err := fmt.Fprint(stdout, "opened "+root)
 			return err
 		}}

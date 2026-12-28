@@ -33,10 +33,13 @@ type (
 	CopyCode interface {
 		Execute(making.CopyCodeInput) (projects.Repository, error)
 	}
-	// Workspace prepares a repository for qbs and finds its backlog.
-	Workspace interface {
-		Init(dir string) (root string, warnings []string, err error)
-		Backlog(dir string) (root, items string, err error)
+	// InitWorkspace prepares a repository for qbs.
+	InitWorkspace interface {
+		Execute(dir string) (root string, warnings []string, err error)
+	}
+	// FindBacklog finds a repository's backlog.
+	FindBacklog interface {
+		Execute(dir string) (root, items string, err error)
 	}
 	// Backlog holds a project's items.
 	Backlog interface {
@@ -85,14 +88,15 @@ type CreateProjectUseCase struct {
 	hostCode         HostCode
 	hostCodeOnGitHub HostCodeOnGitHub
 	copyCode         CopyCode
-	workspace        Workspace
+	initWorkspace    InitWorkspace
+	findBacklog      FindBacklog
 	backlog          func(items string) Backlog
 }
 
 // NewCreateProjectUseCase returns the use case over the use cases it runs.
 // openBacklog returns the backlog kept in the directory items.
-func NewCreateProjectUseCase(makeHome MakeHome, makeCode MakeCode, hostCode HostCode, hostCodeOnGitHub HostCodeOnGitHub, copyCode CopyCode, workspace Workspace, openBacklog func(items string) Backlog) CreateProjectUseCase {
-	return CreateProjectUseCase{makeHome, makeCode, hostCode, hostCodeOnGitHub, copyCode, workspace, openBacklog}
+func NewCreateProjectUseCase(makeHome MakeHome, makeCode MakeCode, hostCode HostCode, hostCodeOnGitHub HostCodeOnGitHub, copyCode CopyCode, initWorkspace InitWorkspace, findBacklog FindBacklog, openBacklog func(items string) Backlog) CreateProjectUseCase {
+	return CreateProjectUseCase{makeHome, makeCode, hostCode, hostCodeOnGitHub, copyCode, initWorkspace, findBacklog, openBacklog}
 }
 
 // Execute stops at the first step that fails, which it reports.
@@ -126,7 +130,7 @@ func (u CreateProjectUseCase) Execute(in CreateProjectInput) CreatedProject {
 		{"code", true, func() (string, error) {
 			var err error
 			if dir, err = u.makeCode.Execute(p); err == nil {
-				_, _, err = u.workspace.Init(dir)
+				_, _, err = u.initWorkspace.Execute(dir)
 			}
 			return dir, err
 		}},
@@ -156,7 +160,7 @@ func (u CreateProjectUseCase) Execute(in CreateProjectInput) CreatedProject {
 // addWork adds each of list that the backlog lacks, and has those that wait
 // name the first.
 func (u CreateProjectUseCase) addWork(dir string, list []projects.Work) (string, error) {
-	_, items, err := u.workspace.Backlog(dir)
+	_, items, err := u.findBacklog.Execute(dir)
 	if err != nil {
 		return "", err
 	}

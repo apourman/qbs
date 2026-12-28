@@ -59,30 +59,25 @@ func main() {
 // commands wires the outbound adapters into the use cases the CLI runs.
 func commands() Commands {
 	skillDirs, skillStore := skillfiles.SkillDirs{}, skillfiles.Store{}
-	ws := workspace.Service{
-		Repository:       git.Detect,
-		Tracked:          git.TrackedPaths,
-		Template:         templates.Read,
-		SkillDirs:        skillDirs.Dirs,
-		InstructionFiles: workspacefiles.InstructionFiles,
-		Store:            workspacefiles.Store{},
-	}
-	overview := overviewCommands(ws, "127.0.0.1:4318")
+	repositories, canonical, disk := git.CLI{}, templates.Canonical{}, workspacefiles.Store{}
+	initWorkspace := workspace.NewInitWorkspaceUseCase(repositories, canonical, skillDirs, disk)
+	findBacklog := workspace.NewFindBacklogUseCase(repositories, disk)
+	overview := overviewCommands(initWorkspace, findBacklog, "127.0.0.1:4318")
 	return Commands{
-		Version:   version,
-		Workspace: ws,
+		Version:       version,
+		InitWorkspace: initWorkspace,
 		Skills: skillscli.Commands{
 			ImportSkills:     skills.NewImportSkillsUseCase(skillDirs, skillStore),
 			ListSkills:       skills.NewListSkillsUseCase(skillDirs, skillStore),
 			SyncSkills:       skills.NewSyncSkillsUseCase(skillDirs, skillStore, qbs.BuiltinSkills()),
 			RemoveSkill:      skills.NewRemoveSkillUseCase(skillDirs, skillStore),
 			InstallAgents:    agents.NewInstallAgentsUseCase(agentfiles.BuiltinCatalog{}, agentfiles.HarnessDirs{}, agentfiles.Store{}),
-			SyncInstructions: ws,
+			SyncInstructions: workspace.NewSyncInstructionsUseCase(canonical, workspacefiles.Harnesses{}, disk),
 		},
 		Backlog: backlogcli.Commands{
-			Workspace: ws,
-			Store:     func(dir string) backlogdomain.Store { return backlogfiles.Store{Dir: dir} },
-			OpenBoard: overview.Board,
+			FindBacklog: findBacklog,
+			Store:       func(dir string) backlogdomain.Store { return backlogfiles.Store{Dir: dir} },
+			OpenBoard:   overview.Board,
 		},
 		Overview: overview,
 		Leftovers: leftoverscli.Commands{
