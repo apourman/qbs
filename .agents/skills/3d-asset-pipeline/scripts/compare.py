@@ -77,12 +77,11 @@ def _spots(a, b):
 
 def compare(a, b, letter, name):
     """The sheet for one region, and its numbers: the picture's, the game's, and the spots."""
-    numbers = _tones(a), _tones(b), _spots(a, b)
+    numbers = picture, game, spots = _tones(a), _tones(b), _spots(a, b)
     grow = max(1, 400 // max(a.shape[:2]))  # a small region is shown larger, each pixel as a block
     panels = [crop.repeat(grow, 0).repeat(grow, 1) for crop in (a, b)]
     high, wide = panels[0].shape[:2]
     row = lambda title, values, sign="": title.ljust(8) + "".join(format(v, f"{sign}{w}") for v, w in zip(values, (5, 4, 7, 6, 4, 4)))
-    picture, game, spots = numbers
     lines = [
         f"{letter} {name}",
         " " * 9 + "DARK MID BRIGHT     R   G   B",
@@ -180,6 +179,9 @@ def _check():
         clear = slice(LINE + 120, LINE + 180)  # no square is drawn on these rows between these columns
         assert (sheet[clear, 100:190] == 40).all() and (sheet[clear, 512:602] == 70).all(), "the picture is not left of the game"
         assert (sheet[:LINE] == 0).any() and (sheet[LINE + 300 :] == 0).any(), "no letters"
+        for left in (x, 412 + x):  # the worst difference is boxed and numbered on both sides
+            assert (sheet[LINE + y + side // 2, left + 2 : left + 4] == 0).all(), "no box"
+            assert (sheet[y : LINE + y, left : left + 24] == 0).any(), "no number on the box"
         assert _read(os.path.join(folder, "out", "C.png")).shape[1] >= 800, "a small region is not enlarged"
 
         for wrong in ({"picture.png": {"game": "game.png", "crops": {"off the edge": [0, 0, 401, 300]}}},

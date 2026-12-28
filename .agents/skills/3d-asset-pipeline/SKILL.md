@@ -178,7 +178,7 @@ Compare the first with the approved pictures in matched **crops**: the same
 region of each, at the same size, side by side.
 [`scripts/compare.py`](scripts/compare.py) makes them all with one command from
 a list of regions, kept beside the notes, that covers each thing on the step 2
-fixed list; its opening lines show how. Open every sheet.
+fixed list; its opening lines show how. Open every sheet it names.
 
 Match **tone** before detail: bring the darkest and brightest numbers together,
 not only the middle one and the average, then the colour, then shapes and
