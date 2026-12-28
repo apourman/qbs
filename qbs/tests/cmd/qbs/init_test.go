@@ -731,15 +731,14 @@ func TestInitHidesNoRootFileWhenDocsIsAWorktreeOfTheRepository(t *testing.T) {
 	}
 
 	// The worktree shares the repository's exclude file.
-	mine := filepath.Join(repo, "agents", "domain.md")
-	if err := os.MkdirAll(filepath.Dir(mine), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(mine, []byte("mine\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeFiles(t, repo, map[string]string{"agents/domain.md": "mine\n"})
 	if status := machine.Git(t, repo, "status", "--porcelain", "--untracked-files=all"); !strings.Contains(status, "?? agents/domain.md\n") {
 		t.Errorf("Git sees %q, want the user's agents/domain.md", status)
+	}
+	// The guides are in the worktree, where Git sees them.
+	docs := filepath.Join(repo, "docs")
+	if status := machine.Git(t, docs, "status", "--porcelain", "--untracked-files=all"); !strings.Contains(status, "?? agents/domain.md\n") {
+		t.Errorf("Git sees %q in docs, want the guide agents/domain.md", status)
 	}
 }
 
