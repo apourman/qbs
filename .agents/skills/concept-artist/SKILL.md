@@ -94,7 +94,7 @@ Add a detail view for an assembly too small to read, and a view from gameplay di
 
 **Write the prompt** so that it says what each attached picture is for ("only for shape and position", "only for style"), the real size, the parts with their number, where the light comes from and whether it is painted on, the colours, and last what must not appear.
 
-**Make one view first.** Lay it over the rough shape and compare the corners; make it again when they have moved by more than about 1% of the picture's width. It then becomes the truth for the design and the style reference for the rest. Paint each other view over the same rough shape from its own camera, with that first picture attached: sides made without the shape drift apart.
+**Make one view first.** Lay it over the rough shape and compare the corners; make it again when they have moved by more than about 1% of the picture's width. It then becomes the truth for the design and the style reference for the rest. Paint each other view over the same rough shape from its own camera, with that first picture attached, so that the sides agree.
 
 **Edit a picture that is nearly right,** one change at a time. When its basic idea is wrong, start again from the rough shape, since an edit holds on to the first drawing.
 

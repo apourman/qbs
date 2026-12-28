@@ -61,8 +61,11 @@ as much as shine, wear or lamplight; put on the list only what is there.
 
 Then write what is left to you, and what no picture shows: sides, and states
 such as open or broken. One that changes the design is a question for the user,
-not a guess. So is a place where two pictures cannot both be true: ask which
-one wins before you build.
+not a guess. So is a place where two pictures clearly cannot both be true: ask
+which one wins before you build. Settle a few pixels between them yourself.
+
+Keep these lists, and step 4's contract, in one notes file beside the concept,
+so that the user can check them.
 
 Done when those three lists are written, everything the crops show of the
 asset and its objects is on the fixed list, and each such question is
@@ -71,11 +74,10 @@ answered.
 ## 3. Trace a sibling asset
 
 Follow the closest existing asset, or the plain box when there is no other,
-from its source to the screen: source,
-shared helpers, build script, exporter, output path, import settings, runtime
-code that loads it, materials and shaders, tests. Extend that route. A new
-route beside it needs a reason you can name, such as a runtime contract the
-old one cannot meet.
+from its source to the screen: source, shared helpers, build script, exporter,
+output path, import settings, runtime code that loads it, materials and
+shaders, tests. Extend that route. A new route beside it needs a reason you can
+name, such as a runtime contract the old one cannot meet.
 
 Done when you can name each file the new asset adds or changes along that route.
 
@@ -88,7 +90,8 @@ Then read the chapter for the asset's kind:
   they carry.
 
 Props and vehicles need only this file. A lid, door or wheel needs no chapter
-either: make it a named part whose pivot sits on its axis.
+either: make it a named part whose pivot sits on its axis. A hinge outside the
+body opens a gap behind the lid; show the user the open state.
 
 When Look says that light is painted on the asset, also read
 [`references/painted.md`](references/painted.md).
@@ -98,9 +101,10 @@ When Look says that light is painted on the asset, also read
 Before modelling, write down:
 
 - units, axes, facing, origin, bounds;
-- named parts, their hierarchy, pivots and attachment points;
+- named parts, their hierarchy, pivots and attachment points, and which part
+  carries what lies across two, such as a lock over a lid's edge;
 - materials, and which are shared, recoloured or switched at run time;
-- textures and UVs;
+- textures and UVs, laid out about as dense on the asset as the picture is;
 - detail levels and the distances they change at;
 - collision;
 - export format, import settings and output path;
@@ -110,7 +114,9 @@ Before modelling, write down:
 Take each value from the profile or the sibling. When no budget covers this
 kind of asset, measure a comparable asset and scene, propose one, and mark it
 provisional in the profile until the user approves it. With nothing to compare,
-propose one from the asset's size on screen, and report its cost as unmeasured.
+propose one from the asset's size on screen at the nearest distance, and report
+its cost as unmeasured. A prop a metre wide has come to 4,000 to 10,000
+triangles.
 
 Done when each line has a value or a reason it does not apply, and the user
 has answered every question that would change the hierarchy or the look.
@@ -169,19 +175,26 @@ region of each, at the same size, side by side. Go object by object down the
 step 2 fixed list, checking shape, colour, surface and light on each, and
 list **every** difference.
 
-The goal is as close to the picture as the engine allows. Fix every
-difference you can. Follow Look on light. Where it comes from the game, the
-scene's light is not the picture's: tune colour, brightness and shine until the
-crops match, and build the lamps, glow and contact shadow the picture shows.
-Where it is painted on, add none in the engine, or the asset is lit twice.
-Keep a difference only when something real
-forces it, such as the budget, a runtime contract, or a project rule, and
-write that reason beside it. A forced difference that visibly changes the
-approved design goes under **Stop and ask**.
+The goal is as close to the picture as the engine allows, so fix every
+difference you can, and follow Look on light:
+
+- **Light from the game:** the scene's light is not the picture's. Tune colour,
+  brightness and shine until the crops match, and build the lamps, glow and
+  contact shadow the picture shows.
+- **Light painted on:** add none in the engine, or the asset is lit twice.
+
+Where a picture shows something that cannot be built, such as two things in one
+place, match it from the picture's own camera, hide the cheat where no picture
+looks, and report it.
+
+Keep a difference only when something real forces it, such as the budget, a
+runtime contract, or a project rule, or when nobody can see it from the nearest
+distance in View, and write that reason beside it. A forced difference that
+visibly changes the approved design goes under **Stop and ask**.
 
 Done when every item on the fixed list has been compared in matched crops,
-every other corner and state has been looked at, and each difference left names
-what forces it.
+every other corner and state has been looked at, and each difference left has
+its reason.
 
 ## 7. Get the look approved
 
@@ -196,8 +209,8 @@ Source files changed, the build command and its result, outputs, runtime
 integration changes, measured counts, sizes and cost, differences from the
 concept left with their reasons, licences added, and anything unmeasured or
 untried, named as such. For an untried camera, style or kind, say what stalled
-and what the user judged. Update the asset profile
-with every fact, contract or budget this asset settled.
+and what the user judged. Update the asset profile with every fact, contract or
+budget this asset settled.
 
 ## Stop and ask
 
