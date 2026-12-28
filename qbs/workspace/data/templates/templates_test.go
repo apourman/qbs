@@ -7,7 +7,7 @@ import (
 )
 
 func TestReadReturnsEmbeddedCanonicalTemplate(t *testing.T) {
-	data, err := templates.Read("instructions.md")
+	data, err := templates.Canonical{}.Read("instructions.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -17,14 +17,14 @@ func TestReadReturnsEmbeddedCanonicalTemplate(t *testing.T) {
 }
 
 func TestReadReportsMissingTemplate(t *testing.T) {
-	_, err := templates.Read("missing.md")
+	_, err := templates.Canonical{}.Read("missing.md")
 	if err == nil {
 		t.Fatal("Read(missing.md) succeeded")
 	}
 }
 
 func TestEmbeddedQBSSkillHasDiscoverableFrontmatter(t *testing.T) {
-	data, err := templates.Read("skills/qbs/SKILL.md")
+	data, err := templates.Canonical{}.Read("skills/qbs/SKILL.md")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -51,7 +51,7 @@ func newIcon(t *testing.T) *icon {
 // click runs what the icon runs.
 func (i *icon) click(folder string) {
 	c := commands()
-	c.Overview = overviewCommands(c.Workspace, i.address)
+	c.Overview = overviewCommands(c.InitWorkspace, c.Backlog.FindBacklog, i.address)
 	i.running++
 	go func() {
 		i.ended <- c.Overview.Run([]string{"--window", folder}, func() (string, error) { return folder, nil }, io.Discard)

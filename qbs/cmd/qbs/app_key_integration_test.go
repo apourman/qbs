@@ -33,7 +33,7 @@ type running struct {
 func start(t *testing.T, folder, address string) *running {
 	t.Helper()
 	c := commands()
-	c.Overview = overviewCommands(c.Workspace, address)
+	c.Overview = overviewCommands(c.InitWorkspace, c.Backlog.FindBacklog, address)
 	read, write := io.Pipe()
 	done := make(chan error, 1)
 	go func() {

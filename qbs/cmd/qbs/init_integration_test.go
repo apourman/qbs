@@ -540,7 +540,7 @@ func TestInitRemovesUnchangedLegacyInstructionsAndTheirExcludes(t *testing.T) {
 			t.Fatal(err)
 		}
 		for name, template := range legacy {
-			data, err := templates.Read(template)
+			data, err := templates.Canonical{}.Read(template)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -571,7 +571,7 @@ func TestInitPreservesEditedAndTrackedInstructions(t *testing.T) {
 	runGit(t, repo, "init", "-q")
 	runGit(t, repo, "config", "user.email", "qbs-tests@example.invalid")
 	runGit(t, repo, "config", "user.name", "QBS Tests")
-	tracked, err := templates.Read("legacy/qbs-agents-v2.md")
+	tracked, err := templates.Canonical{}.Read("legacy/qbs-agents-v2.md")
 	if err != nil {
 		t.Fatal(err)
 	}
