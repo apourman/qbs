@@ -69,11 +69,11 @@ type Commands struct {
 	Open func(folder string) Page
 	// OpenPage opens the page in the browser, or is nil to only print its address.
 	OpenPage OpenPage
-	// OpenWindow opens it in a window of its own, for --window.
+	// OpenWindow opens it in a window of its own, for --window and an icon.
 	OpenWindow OpenWindow
 	// HoldFolder makes two starts for one folder take turns.
 	HoldFolder HoldFolder
-	// FindApp finds the app that --window can use again.
+	// FindApp finds the app that a window can use again.
 	FindApp FindApp
 	// FindCurrentApp finds the one that a board can open in, and stops none.
 	FindCurrentApp FindApp
@@ -102,14 +102,14 @@ func windowsRefused(mode overview.NetworkingMode) string {
 	return fmt.Sprintf("Browsers in Windows cannot connect under WSL's %s networking: set networkingMode=mirrored in .wslconfig (Windows 11 22H2 or later), then restart WSL.", mode)
 }
 
-// iconWindow opens the window an icon asks for, and then says in a box why it stays
-// empty, if it will.
+// iconWindow opens the window an icon asks for, and then says in a box why a window in
+// Windows stays empty, if it does.
 type iconWindow struct{ c Commands }
 
 func (w iconWindow) Execute(url string) {
 	w.c.OpenWindow.Execute(url)
 	if mode, refused := w.c.CheckWindowsBrowser.Execute(); refused {
-		_ = w.c.ShowMessage.Execute("This window stays empty. " + windowsRefused(mode)) // there is nowhere else to say it
+		_ = w.c.ShowMessage.Execute("If the window is empty, this is why. " + windowsRefused(mode)) // there is nowhere else to say it
 	}
 }
 
