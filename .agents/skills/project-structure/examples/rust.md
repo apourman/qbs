@@ -377,8 +377,6 @@ case's input, and an `Order` is never the response.
 
 ```rust
 // src/orders/presentation/orders_routes.rs
-use std::io::Read;
-
 use serde_json::{Value, json};
 use tiny_http::{Header, Method, Request, Response};
 
@@ -390,9 +388,6 @@ pub struct Reply {
     pub status: u16,
     pub body: Value,
 }
-
-/// One loop serves every request, so no body may be longer than this.
-const BODY_LIMIT: usize = 1 << 20;
 
 // The API's shapes stay here.
 fn view(order: &Order) -> Value {
@@ -489,47 +484,16 @@ impl OrdersRoutes {
 
     /// The HTTP way in: answers one request through place or get.
     pub fn handle(&self, mut request: Request) -> std::io::Result<()> {
-        // tiny_http reads what is left of a body into one buffer of the declared
-        // length, and a huge one aborts the process. It does that when the client
-        // hangs up and when the request is dropped, so a request declaring too
-        // much is never read or dropped: it gets no reply.
-        // ponytail: each request forgotten here or below leaks its connection, so
-        // enough of them use up the server's file descriptors; the upgrade is a
-        // server library that can close one.
-        if request
-            .body_length()
-            .is_some_and(|length| length > BODY_LIMIT)
-        {
-            std::mem::forget(request);
-            return Err(std::io::Error::other("the declared body is too long"));
-        }
-        // A chunked body declares no length: one byte over the limit shows it.
-        let mut bytes = Vec::new();
-        let read = request
-            .as_reader()
-            .take(BODY_LIMIT as u64 + 1)
-            .read_to_end(&mut bytes)
-            // The rest is read and thrown away, or tiny_http would take it for
-            // the connection's next request.
-            .and_then(|_| std::io::copy(request.as_reader(), &mut std::io::sink()));
-        if let Err(error) = read {
-            // A broken chunked body hides where the next request starts, so its
-            // connection is never used again.
-            if request.body_length().is_none() {
-                std::mem::forget(request);
-            }
-            return Err(error);
-        }
-        let body = String::from_utf8(bytes)
-            .ok()
-            .filter(|body| body.len() <= BODY_LIMIT);
+        // No size cap or timeout here: the front proxy sets both.
+        let mut body = String::new();
+        let read = request.as_reader().read_to_string(&mut body);
         let url = request.url().to_string();
-        let reply = match (body, request.method(), url.strip_prefix("/orders")) {
-            (None, ..) => Reply {
+        let reply = match (read, request.method(), url.strip_prefix("/orders")) {
+            (Err(_), ..) => Reply {
                 status: 400,
                 body: json!({ "error": "the request could not be read" }),
             },
-            (Some(body), Method::Post, Some("")) => self.place(&body),
+            (_, Method::Post, Some("")) => self.place(&body),
             (_, Method::Get, Some(id)) if id.len() > 1 && id.starts_with('/') => self.get(&id[1..]),
             _ => Reply {
                 status: 404,
@@ -578,7 +542,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         Box::new(GetOrderUseCase::new(orders)),
     );
 
-    let server = Server::http("0.0.0.0:8080").map_err(|error| error.to_string())?;
+    // Loopback only. Let nothing but the front proxy, which sets the limits
+    // tiny_http lacks, use this port.
+    let server = Server::http("127.0.0.1:8080").map_err(|error| error.to_string())?;
     for request in server.incoming_requests() {
         // One request's failure, such as a client that hangs up, ends only that request.
         if let Err(error) = routes.handle(request) {
@@ -586,6 +552,36 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     }
     Ok(())
+}
+```
+
+## The front proxy
+
+`tiny_http` puts no limit on how large a request is or how long it takes to
+arrive, and one loop serves every request. So the app listens on `127.0.0.1`
+only, and nothing but a proxy that sets those limits may reach its port. The
+proxy must:
+
+- refuse a body over 1 MiB, whether its length is declared or it comes in chunks,
+- limit the size of the headers,
+- drop a client that stops sending,
+- read the whole request before passing it on, with its `Content-Length`.
+
+nginx does all four. This goes in its configuration, not in the package:
+
+```nginx
+server {
+    listen 80;
+
+    client_max_body_size 1m;          # a longer body gets a 413
+    large_client_header_buffers 4 8k; # longer headers are refused
+    client_header_timeout 10s;        # for all the headers
+    client_body_timeout 10s;          # for a pause within the body
+
+    location / {
+        proxy_request_buffering on;   # the app gets a request only once it is whole
+        proxy_pass http://127.0.0.1:8080;
+    }
 }
 ```
 
