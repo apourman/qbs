@@ -52,6 +52,16 @@ func TestItemsAreReadUntilTheyComeToTooMuch(t *testing.T) {
 	}
 }
 
+func TestAddPassesOverANumberTooLargeToCountOnFrom(t *testing.T) {
+	s := data.Store{Dir: t.TempDir()}
+	for _, name := range []string{"007-a.md", "9223372036854775807-b.md", "99999999999999999999-c.md", "-d.md"} {
+		write(t, filepath.Join(s.Dir, name), "---\ntitle: X\nstatus: open\n---\n")
+	}
+	if item, err := s.Add(backlog.Item{"title": "New"}); err != nil || item["id"] != "008-new" {
+		t.Errorf("Add() = %q, %v, want 008-new", item["id"], err)
+	}
+}
+
 func TestConcurrentAddsGetDistinctNumbers(t *testing.T) {
 	s := data.Store{Dir: t.TempDir()}
 	const n = 20
