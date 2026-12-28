@@ -76,18 +76,27 @@ func (s Store) Projects() ([]overview.Project, error) {
 	return projects, nil
 }
 
-// around reports whether the folder at path holds dir, as only a link inside dir can.
-// One that came with a project would open everything around the project to its pages.
-func around(path, dir string) bool {
-	path, err := filepath.EvalSymlinks(path)
+// around reports whether folder holds dir, as only a link inside dir can. One that came
+// with a project would open everything around the project to its pages. The folders are
+// compared, not their names, since one can have several.
+func around(folder, dir string) bool {
+	target, err := os.Stat(folder)
 	if err != nil {
 		return true
 	}
 	if dir, err = filepath.EvalSymlinks(dir); err != nil {
 		return true
 	}
-	inside, err := filepath.Rel(path, dir)
-	return err == nil && filepath.IsLocal(inside)
+	for {
+		if info, err := os.Stat(dir); err != nil || os.SameFile(info, target) {
+			return true
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return false
+		}
+		dir = parent
+	}
 }
 
 // Profile reads project's README and Git remotes.
