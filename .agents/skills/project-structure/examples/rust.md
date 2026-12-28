@@ -492,8 +492,10 @@ impl OrdersRoutes {
         // tiny_http reads what is left of a body into one buffer of the declared
         // length, and a huge one aborts the process. It does that when the client
         // hangs up and when the request is dropped, so a request declaring too
-        // much is never read or dropped: it gets no reply and leaks its
-        // connection.
+        // much is never read or dropped: it gets no reply.
+        // ponytail: each request forgotten here or below leaks its connection, so
+        // enough of them use up the server's file descriptors; the upgrade is a
+        // server library that can close one.
         if request
             .body_length()
             .is_some_and(|length| length > BODY_LIMIT)
@@ -503,8 +505,21 @@ impl OrdersRoutes {
         }
         // A chunked body declares no length: one byte over the limit shows it.
         let mut bytes = Vec::new();
-        let mut reader = request.as_reader().take(BODY_LIMIT as u64 + 1);
-        reader.read_to_end(&mut bytes)?;
+        let read = request
+            .as_reader()
+            .take(BODY_LIMIT as u64 + 1)
+            .read_to_end(&mut bytes)
+            // The rest is read and thrown away, or tiny_http would take it for
+            // the connection's next request.
+            .and_then(|_| std::io::copy(request.as_reader(), &mut std::io::sink()));
+        if let Err(error) = read {
+            // A broken chunked body hides where the next request starts, so its
+            // connection is never used again.
+            if request.body_length().is_none() {
+                std::mem::forget(request);
+            }
+            return Err(error);
+        }
         let body = String::from_utf8(bytes)
             .ok()
             .filter(|body| body.len() <= BODY_LIMIT);
