@@ -32,11 +32,12 @@ git config http.http://localhost:<port>/.proxy ''   # a proxy would look the nam
 ```
 
 Git older than 2.37 (`git version`) ignores the first setting without a word.
-There, ask the user before any fetch whether to use SSH or 127.0.0.1. For
-127.0.0.1, put it in place of `localhost` in the remote URL
-(`git remote set-url`) and in `git config forgejo.url <url>`, since the script
-wants the same host in both, and run the proxy line with 127.0.0.1 too. Git
-then asks for the password again.
+There, ask the user before any fetch whether to use SSH or 127.0.0.1 (Git then
+asks for the password again). For 127.0.0.1, put it in place of `localhost` in
+the remote URL (`git remote set-url`, plus `set-url --push` for a separate push
+URL) and run the proxy line with 127.0.0.1 too. When the remote is `origin`,
+put 127.0.0.1 in `git config forgejo.url <url>` as well, since the script wants
+the same host in both.
 
 ## Setup
 
