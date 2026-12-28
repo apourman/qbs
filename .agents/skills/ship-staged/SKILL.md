@@ -266,15 +266,16 @@ the branch keeps the commits.
      with `cd`. If the worktree qualifies, run `git worktree remove <path>`,
      then `git branch -D <branch>` when the branch is merged, without asking.
    - **This session started in it**: the host made it, and removes it once the
-     session is archived, so it stays. Delete its build output,
+     session is archived, so it and its branch stay. Delete its build output,
      which is the ignored directories a build or package manager fills, such
      as `target/`, `node_modules/` or `dist/`; `-X` spares tracked files:
      `git -C <worktree> clean -fdX -- <directory>...`. Then tell the user to
      archive the session.
-   - **It is the primary checkout**: it stays. When it has the feature branch
-     checked out and clean, the pull request shows `MERGED`, and the branch
-     tip equals its `headRefOid`, run `git switch <staging>`, then
-     `git branch -D <branch>`.
+   - **It is the primary checkout**: it stays. After a Ship or Hotfix, never a
+     hand-back, when it has the feature branch checked out and meets the first
+     two conditions, run `git switch <staging>`, or
+     `git switch --detach origin/<staging>` when another worktree holds
+     staging, then `git branch -D <branch>`.
 
    Keep a worktree that does not qualify, and say why.
 3. Delete what this session and its agents wrote to the scratch directory, and
