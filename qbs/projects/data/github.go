@@ -43,6 +43,7 @@ func (g GitHub) Account() (string, error) {
 	if err != nil {
 		return "", projects.NotConnected(err.Error())
 	}
+	// Connecting again needs gh too, so its absence comes first.
 	if err := installed(); err != nil {
 		return "", err
 	}
@@ -80,8 +81,10 @@ func (GitHub) SignedIn() (string, error) {
 		return "", projects.NeedsToken("GitHub no longer accepts the sign-in. Sign in again.")
 	case strings.Contains(err.Error(), "error connecting"):
 		return "", errors.New(noAnswer)
+	default:
+		return "", fmt.Errorf("GitHub did not say who you are. Check again later. %w", err)
 	}
-	return account, err
+	return account, nil
 }
 
 // oneTimeCode is what the user types on GitHub.

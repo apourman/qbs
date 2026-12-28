@@ -397,8 +397,8 @@ function showSetup() {
   $('attention').hidden = !broken();
   // The form nobody asked for goes once Git has a name from elsewhere.
   if (edit?.must && !edit.busy && named()) edit = null;
-  // So does the code of someone who signed in another way.
-  if (edit?.what === 'github' && setup?.github.account) stopEdit();
+  // So does the code of someone who signed in another way, or no longer needs GitHub.
+  if (edit?.what === 'github' && setup && (setup.github.account || !needed().includes('github'))) stopEdit();
   const box = $('setup');
   if (!box) return;
   if (setup && !edit && !setup.gitProblem && !named()) edit = { what:'author', values:{ ...setup.author }, must:true };

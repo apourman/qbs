@@ -3,6 +3,7 @@ package usecases_test
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 
 	projects "github.com/apourman/qbs/qbs/projects/domain"
@@ -145,35 +146,38 @@ func (g *gitHub) SignIn(_ context.Context, show func(string)) error {
 	return g.refuses
 }
 
-func TestSignInToGitHubAsksOnlyWhoIsNotSignedIn(t *testing.T) {
+func TestConnectGitHubAsksOnlyWhoIsNotSignedIn(t *testing.T) {
+	off := projects.Settings{Code: projects.OnServer, Notes: "/notes", NoGitHub: true}
 	for name, c := range map[string]struct {
 		github          gitHub
 		refusal, showed string
+		off             bool
 	}{
-		"signed in":     {gitHub{account: "me"}, "", ""},
-		"not signed in": {gitHub{}, "", "CODE"},
-		"who says no":   {gitHub{refuses: errors.New("no")}, "no", "CODE"},
+		"signed in":     {gitHub{account: "me"}, "", "", false},
+		"not signed in": {gitHub{}, "", "CODE", false},
+		"who says no":   {gitHub{refuses: errors.New("no")}, "no", "CODE", true},
 	} {
-		showed := ""
-		refusal := making.NewSignInToGitHubUseCase(&c.github).Execute(making.SignInToGitHubInput{Waiting: t.Context(), ShowCode: func(code string) { showed = code }})
-		if refusal != c.refusal || showed != c.showed {
-			t.Errorf("%s: refusal %q, showed %q", name, refusal, showed)
+		kept, showed := &settings{now: off}, ""
+		refusal, err := making.NewConnectGitHubUseCase(&c.github, kept).Execute(making.ConnectGitHubInput{
+			Waiting: t.Context(), ShowCode: func(code string) { showed = code }, Changing: &sync.Mutex{},
+		})
+		want := off
+		want.NoGitHub = c.off
+		if refusal != c.refusal || err != nil || showed != c.showed || kept.now != want {
+			t.Errorf("%s: refusal %q, %v, showed %q, %+v", name, refusal, err, showed, kept.now)
 		}
 	}
 }
 
-func TestUseGitHubKeepsTheOtherChoices(t *testing.T) {
+func TestDisconnectGitHubKeepsTheOtherChoices(t *testing.T) {
 	was := projects.Settings{Code: projects.OnServer, Notes: "/notes"}
-	kept := &settings{now: was}
-	use := making.NewUseGitHubUseCase(kept)
-	if err := use.Execute(false); err != nil || kept.now != (projects.Settings{Code: projects.OnServer, Notes: "/notes", NoGitHub: true}) {
-		t.Errorf("disconnected: %v, %+v", err, kept.now)
-	}
-	if err := use.Execute(true); err != nil || kept.now != was {
-		t.Errorf("connected: %v, %+v", err, kept.now)
-	}
-	kept.broken = errors.New("half a file")
-	if err := use.Execute(false); err == nil || kept.now != was {
+	kept := &settings{now: was, broken: errors.New("half a file")}
+	disconnectGitHub := making.NewDisconnectGitHubUseCase(kept)
+	if err := disconnectGitHub.Execute(); err == nil || kept.now != was {
 		t.Error("it wrote over choices it could not read")
+	}
+	kept.broken = nil
+	if err := disconnectGitHub.Execute(); err != nil || kept.now != (projects.Settings{Code: projects.OnServer, Notes: "/notes", NoGitHub: true}) {
+		t.Errorf("%v, %+v", err, kept.now)
 	}
 }

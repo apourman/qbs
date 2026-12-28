@@ -66,12 +66,13 @@ type (
 	}
 	// DisconnectForgejo forgets the token of the user's Forgejo.
 	DisconnectForgejo interface{ Execute() error }
-	// SignInToGitHub signs the user in to GitHub, and takes as long as they do.
-	SignInToGitHub interface {
-		Execute(making.SignInToGitHubInput) (refusal string)
+	// ConnectGitHub lets qbs use the user's GitHub account. Signing them in takes as long
+	// as they do.
+	ConnectGitHub interface {
+		Execute(making.ConnectGitHubInput) (refusal string, err error)
 	}
-	// UseGitHub keeps whether qbs uses the user's GitHub account.
-	UseGitHub interface{ Execute(use bool) error }
+	// DisconnectGitHub makes qbs stop using it.
+	DisconnectGitHub interface{ Execute() error }
 	// CreateProject makes a project and reports each step.
 	CreateProject interface {
 		Execute(workflows.CreateProjectInput) workflows.CreatedProject
@@ -91,8 +92,8 @@ type Page struct {
 	NameAuthor        NameAuthor
 	ConnectForgejo    ConnectForgejo
 	DisconnectForgejo DisconnectForgejo
-	SignInToGitHub    SignInToGitHub
-	UseGitHub         UseGitHub
+	ConnectGitHub     ConnectGitHub
+	DisconnectGitHub  DisconnectGitHub
 	CreateProject     CreateProject
 	// Board serves the backlog board of project under base, a path ending in a
 	// slash that is already stripped from its requests, and links to home. It is
@@ -337,20 +338,16 @@ func Handler(page Page) http.Handler {
 		say := lines(w)
 		// Read to its end, or a page that goes away would not be noticed.
 		_, _ = io.Copy(io.Discard, r.Body)
-		refusal := page.SignInToGitHub.Execute(making.SignInToGitHubInput{
-			Waiting: r.Context(), ShowCode: func(code string) { say(signInView{Code: code}) },
+		refusal, err := page.ConnectGitHub.Execute(making.ConnectGitHubInput{
+			Waiting: r.Context(), ShowCode: func(code string) { say(signInView{Code: code}) }, Changing: &changing,
 		})
-		if refusal == "" {
-			changing.Lock()
-			defer changing.Unlock()
-			if err := page.UseGitHub.Execute(true); err != nil {
-				refusal = err.Error()
-			}
+		if err != nil {
+			refusal = err.Error()
 		}
 		say(signInView{Refusal: &refusal})
 	})
 	mux.HandleFunc("POST /api/setup/disconnect-github", change(&changing, func(struct{}) (string, error) {
-		return "", page.UseGitHub.Execute(false)
+		return "", page.DisconnectGitHub.Execute()
 	}))
 	mux.HandleFunc("POST /api/projects", func(w http.ResponseWriter, r *http.Request) {
 		var body newProjectBody

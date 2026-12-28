@@ -81,7 +81,7 @@ func TestSetupShowsWhatThisComputerHas(t *testing.T) {
 
 	c.fail["GET /api/v1/user"] = http.StatusUnauthorized
 	c.write("api user", "github", "fail")
-	if got := c.setup(); strings.Count(got, `"broken":true`) != 2 || strings.Count(got, `"newToken":true`) != 1 {
+	if got := c.setup(); strings.Count(got, `"broken":true`) != 2 || strings.Count(got, `"newToken":true`) != 1 || !strings.Contains(got, "Check again later. gh: no (HTTP 403)") {
 		t.Errorf("connections that no longer work: %s", got)
 	}
 
@@ -584,6 +584,12 @@ func TestSetupScreenConnectsGitHub(t *testing.T) {
 		check('the code stays', $('.code'));
 		$('#cancel').click();
 		check('cancel closes it', !$('#edit') && has('#change-github')());
+		$('#change-github').click();
+		await code();
+		$('#code-here').click();
+		await until('no code for who needs no GitHub', () => !$('#edit'));
+		$('#code-server').click();
+		await until('the button again', () => $('#change-github') && !$('.code'));
 
 		$('#change-github').click();
 		await code();
