@@ -58,6 +58,9 @@ func Handler(project, base, home string, items app.Service, assets, specs fs.FS)
 		files, _ := fs.Glob(specs, "*/spec.md")
 		areas := []string{}
 		for _, f := range files {
+			if _, err := fs.Stat(specs, f); err != nil {
+				continue // a link out of specs, which would not open
+			}
 			area, _, _ := strings.Cut(f, "/")
 			areas = append(areas, area)
 		}
@@ -65,7 +68,11 @@ func Handler(project, base, home string, items app.Service, assets, specs fs.FS)
 	})
 	mux.HandleFunc("GET /api/items", func(w http.ResponseWriter, r *http.Request) {
 		list, err := items.List()
-		reply(w, http.StatusOK, list, err)
+		problem := ""
+		if list != nil && err != nil {
+			problem, err = err.Error(), nil
+		}
+		reply(w, http.StatusOK, map[string]any{"items": list, "problem": problem}, err)
 	})
 	mux.HandleFunc("POST /api/items", func(w http.ResponseWriter, r *http.Request) {
 		var item backlog.Item

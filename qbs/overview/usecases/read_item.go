@@ -32,13 +32,13 @@ func (u ReadItemUseCase) Execute(input ReadItemInput) (overview.Item, error) {
 		return overview.Item{}, err
 	}
 	items, err := u.work.Items(project)
-	if err != nil {
-		return overview.Item{}, err
-	}
 	for _, item := range items {
 		if item.ID == input.ID {
 			return item, nil
 		}
+	}
+	if err != nil { // which may be about this one
+		return overview.Item{}, err
 	}
 	return overview.Item{}, fmt.Errorf("item %q: %w", input.ID, fs.ErrNotExist)
 }

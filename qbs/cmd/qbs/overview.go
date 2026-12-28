@@ -107,9 +107,12 @@ func overviewPage(ws workspace.Service, folder string) overviewcli.Page {
 			if project.Folders["backlog"] == "" {
 				return nil, fmt.Errorf("backlog of %s: %w", name, fs.ErrNotExist)
 			}
-			dir := itemsDir(project)
-			return backlogcli.Handler(name, base, home, backlog.Service{Store: backlogfiles.Store{Dir: dir}},
-				os.DirFS(filepath.Join(dir, "assets")), os.DirFS(project.Folders["specs"])), nil
+			assets, err := fs.Sub(backlogfiles.Files{Dir: project.Folders["backlog"]}, "items/assets")
+			if err != nil {
+				return nil, err
+			}
+			return backlogcli.Handler(name, base, home, backlog.Service{Store: backlogfiles.Store{Dir: itemsDir(project)}},
+				assets, backlogfiles.Files{Dir: project.Folders["specs"]}), nil
 		},
 	}
 }
@@ -126,7 +129,7 @@ func (work) Items(project overviewdomain.Project) ([]overviewdomain.Item, error)
 		return nil, nil
 	}
 	list, err := backlog.Service{Store: backlogfiles.Store{Dir: itemsDir(project)}}.List()
-	if errors.Is(err, fs.ErrNotExist) {
+	if list == nil && errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	items := make([]overviewdomain.Item, len(list))
