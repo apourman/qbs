@@ -40,6 +40,7 @@ func overviewCommands(ws workspace.Service, address string) overviewcli.Commands
 		AddIcon:    overview.NewAddIconUseCase(desktop),
 		Address:    address,
 		Key:        appKey,
+		SameUser:   overviewfiles.SameUser,
 	}
 }
 

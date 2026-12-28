@@ -15,6 +15,7 @@ import (
 	"time"
 
 	overviewfiles "github.com/apourman/qbs/qbs/overview/data"
+	overviewdomain "github.com/apourman/qbs/qbs/overview/domain"
 	web "github.com/apourman/qbs/qbs/shared/presentation"
 	"github.com/apourman/qbs/qbs/tests/browser"
 )
@@ -94,11 +95,23 @@ func (r *running) get(b *http.Client, path string) (int, string, string) {
 	return res.StatusCode, string(body), res.Request.URL.String()
 }
 
+// ticketFor signs a ticket as a second start would.
+func ticketFor(t *testing.T, address string) string {
+	t.Helper()
+	key, err := appKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, port, _ := net.SplitHostPort(address)
+	return key.Ticket(port, time.Now())
+}
+
 func TestAppLetsInOnlyTheBrowserItOpened(t *testing.T) {
 	folder := projects(t, map[string]string{
 		"one/.backlog/items/001-a.md":        "---\ntitle: Secret plan\nstatus: open\n---\n",
 		"one/.artifacts/ui/mock.html":        "<title>Mock</title><img src=pic.png>",
 		"one/.artifacts/ui/pic.png":          "a picture",
+		"one/.specs/x/spec.md":               "# Spec",
 		"two/.artifacts/ui/mock.html":        "<title>Other</title>",
 		"one/.artifacts/ui/with space/x.txt": "text",
 	})
@@ -157,11 +170,22 @@ func TestAppLetsInOnlyTheBrowserItOpened(t *testing.T) {
 	base := strings.TrimSuffix(at, "one/artifacts/ui/mock.html")
 	for path, want := range map[string]int{
 		base + "one/artifacts/ui/pic.png": 200, base + "one/artifacts/ui/with%20space/x.txt": 200, base + "two/artifacts/ui/mock.html": 403,
-		base + "one/../two/artifacts/ui/mock.html": 403, base + "one/..%2Ftwo/artifacts/ui/mock.html": 404, strings.Replace(base, "/open/", "/open/x", 1) + "one/artifacts/ui/pic.png": 403,
+		base + "one/../two/artifacts/ui/mock.html": 403, base + "one/..%2Ftwo/artifacts/ui/mock.html": 403, strings.Replace(base, "/open/", "/open/x", 1) + "one/artifacts/ui/pic.png": 403,
 	} {
 		if status, body, _ := app.get(stranger, path); status != want || strings.Contains(body, "Other") {
 			t.Errorf("a picture without the pass: %s = %d, want %d", path, status, want)
 		}
+	}
+
+	// What Claude remembers is not a page's to show, and a link from an artifact to
+	// another folder needs the pass.
+	for path, want := range map[string]int{base + "one/memory/x.md": 403, base + "one/specs/x/spec.md": 403} {
+		if status, _, _ := app.get(stranger, path); status != want {
+			t.Errorf("%s without the pass = %d, want %d", path, status, want)
+		}
+	}
+	if status, body, _ := app.get(mine, base+"one/specs/x/spec.md"); status != http.StatusOK || !strings.Contains(body, "Spec") {
+		t.Errorf("a link from an artifact to a spec = %d %s", status, body)
 	}
 
 	// The key is only the user's to read, and is never shown.
@@ -175,12 +199,20 @@ func TestAppLetsInOnlyTheBrowserItOpened(t *testing.T) {
 		t.Errorf("the key file is %v with %d bytes", info.Mode(), len(key))
 	}
 
-	// The browser stays let in when qbs starts again.
+	// What was handed out is no use once qbs starts again: while it was away,
+	// another program could have taken its port and been sent it.
 	address := app.address
+	unused := "/?ticket=" + ticketFor(t, address)
 	app.stop()
+	time.Sleep(1100 * time.Millisecond) // tickets count in whole seconds
 	again := start(t, folder, address)
-	if status, _, _ := again.get(mine, "/api/overview"); status != http.StatusOK {
-		t.Errorf("after a restart = %d", status)
+	for what, path := range map[string]string{"the pass": "/api/overview", "an unused ticket": unused, "an artifact's address": base + "one/artifacts/ui/pic.png"} {
+		if status, _, _ := again.get(mine, path); status != http.StatusForbidden {
+			t.Errorf("%s from before a restart = %d", what, status)
+		}
+	}
+	if status, _, _ := again.get(mine, again.opened); status != http.StatusOK {
+		t.Errorf("opening it again = %d", status)
 	}
 	again.stop()
 
@@ -189,8 +221,10 @@ func TestAppLetsInOnlyTheBrowserItOpened(t *testing.T) {
 		t.Fatal(err)
 	}
 	third := start(t, folder, address)
-	if status, _, _ := third.get(mine, "/api/overview"); status != http.StatusForbidden {
-		t.Errorf("with a key others could read = %d", status)
+	_, port, _ = net.SplitHostPort(address)
+	stolen := overviewdomain.Key(strings.TrimSpace(string(key))).Ticket(port, time.Now())
+	if status, _, _ := third.get(third.browser(), "/?ticket="+stolen); status != http.StatusForbidden {
+		t.Errorf("a ticket signed with a key others could read = %d", status)
 	}
 	if now, _ := os.ReadFile(path); string(now) == string(key) {
 		t.Error("the key others could read is still in use")

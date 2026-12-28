@@ -10,8 +10,9 @@ import (
 	"time"
 )
 
-// Key is a secret that only the user's own programs can read. What qbs hands out is
-// signed with it, for one use each, so nothing it says gives the key away.
+// Key is a secret. One that only the user's own programs can read, and that stays,
+// signs what they say to each other and tickets. Another, new each time qbs starts,
+// signs what a browser keeps. Nothing signed gives the key away.
 type Key []byte
 
 // TicketLasts is how long a ticket can still be used.
@@ -35,23 +36,25 @@ func (k Key) Ticket(port string, now time.Time) string {
 	return expires + "." + once + "." + k.sign("ticket", port, expires, once)
 }
 
-// Admits reports whether ticket is one for port that has not run out, and when it
-// does. Whoever asks has to see to it that it is used once.
-func (k Key) Admits(ticket, port string, now time.Time) (until time.Time, ok bool) {
+// Admits reports whether ticket is one for port that has not run out and was signed
+// since qbs started, and when it runs out. Whoever asks has to see to it that it is
+// used once, which is why an older one is no good.
+func (k Key) Admits(ticket, port string, started, now time.Time) (until time.Time, ok bool) {
 	parts := strings.Split(ticket, ".")
 	if len(parts) != 3 || !Same(parts[2], k.sign("ticket", port, parts[0], parts[1])) {
 		return time.Time{}, false
 	}
 	seconds, err := strconv.ParseInt(parts[0], 10, 64)
 	until = time.Unix(seconds, 0)
-	return until, err == nil && now.Before(until)
+	signed := until.Add(-TicketLasts)
+	return until, err == nil && now.Before(until) && !signed.Before(started.Truncate(time.Second))
 }
 
-// Pass is what a browser that was let in to the app at port shows from then on.
-func (k Key) Pass(port string) string { return k.sign("pass", port) }
+// Pass is what a browser that was let in shows from then on.
+func (k Key) Pass() string { return k.sign("pass") }
 
-// Files opens the files of project, and nothing else, to whoever has it.
-func (k Key) Files(project string) string { return k.sign("files", project) }
+// Files opens one folder of project, and nothing else, to whoever has it.
+func (k Key) Files(project, folder string) string { return k.sign("files", project, folder) }
 
 // Asks signs one qbs's request to another at port. Once is different each time.
 func (k Key) Asks(request, port, once string) string { return k.sign("asks", request, port, once) }

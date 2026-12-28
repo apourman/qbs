@@ -1,9 +1,11 @@
 package presentation
 
 import (
+	"crypto/rand"
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -20,17 +22,22 @@ const host = "qbs.localhost"
 // guard lets in only browsers that qbs opened, with a ticket that works once and a
 // cookie from then on. Without it, any program or user on this computer could use the
 // page, which can read every note and create repositories.
+//
+// A browser's pass is good only until qbs stops. Whoever takes the port after that is
+// sent it by a page left open, and must not be able to use it later.
 type guard struct {
-	key  overview.Key
-	port string
-	next http.Handler
+	key     overview.Key // the user's, which signs tickets
+	run     overview.Key // for what this run hands out
+	port    string
+	started time.Time
+	next    http.Handler
 
 	mutex sync.Mutex
 	used  map[string]time.Time // each used ticket, until it would have run out
 }
 
-func newGuard(key overview.Key, port string, next http.Handler) *guard {
-	return &guard{key: key, port: port, next: next, used: map[string]time.Time{}}
+func newGuard(key overview.Key, port string, started time.Time, next http.Handler) *guard {
+	return &guard{key: key, run: overview.Key(rand.Text() + rand.Text()), port: port, started: started, next: next, used: map[string]time.Time{}}
 }
 
 func (g *guard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -39,12 +46,14 @@ func (g *guard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.another(w, r)
 		return
 	}
-	if rest, ok := strings.CutPrefix(path, "/open/"); ok {
-		g.files(w, r, rest)
+	if file, ok := g.file(path); ok {
+		inner := r.Clone(r.Context())
+		inner.URL = file
+		g.next.ServeHTTP(w, inner)
 		return
 	}
 	cookie, err := r.Cookie("qbs-" + g.port)
-	in := err == nil && overview.Same(cookie.Value, g.key.Pass(g.port))
+	in := err == nil && overview.Same(cookie.Value, g.run.Pass())
 	isPage := r.Method == http.MethodGet && strings.Contains(r.Header.Get("Accept"), "text/html")
 	name, _, err := net.SplitHostPort(r.Host)
 	if !in && isPage && err == nil && name != host {
@@ -55,7 +64,7 @@ func (g *guard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if query := r.URL.Query(); isPage && query.Has("ticket") {
 		if g.take(query.Get("ticket")) {
 			in = true
-			http.SetCookie(w, &http.Cookie{Name: "qbs-" + g.port, Value: g.key.Pass(g.port), Path: "/", MaxAge: 30 * 24 * 60 * 60, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+			http.SetCookie(w, &http.Cookie{Name: "qbs-" + g.port, Value: g.run.Pass(), Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode})
 		}
 		if in {
 			query.Del("ticket")
@@ -69,16 +78,48 @@ func (g *guard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		refuse(w, isPage)
 		return
 	}
+	if rest, ok := strings.CutPrefix(path, "/open/"); ok {
+		// A link from an artifact page to a file outside its folder.
+		_, rest, _ = strings.Cut(rest, "/")
+		http.Redirect(w, r, "/files/"+rest, http.StatusSeeOther)
+		return
+	}
 	// An artifact page has an origin of its own, so its pictures and styles are asked
 	// for without the pass. Under this address they need none.
 	if rest, ok := strings.CutPrefix(path, "/files/"); ok && strings.HasSuffix(strings.ToLower(path), ".html") {
-		project, _, _ := strings.Cut(rest, "/")
-		if name, err := url.PathUnescape(project); err == nil {
-			http.Redirect(w, r, "/open/"+g.key.Files(name)+"/"+rest, http.StatusSeeOther)
+		if project, folder, ok := folderOf(rest); ok {
+			http.Redirect(w, r, "/open/"+g.run.Files(project, folder)+"/"+rest, http.StatusSeeOther)
 			return
 		}
 	}
 	g.next.ServeHTTP(w, r)
+}
+
+// folderOf returns the project and the folder that path, below /files/, is in. What
+// Claude remembers is no folder a page may open.
+func folderOf(path string) (project, folder string, ok bool) {
+	parts := strings.SplitN(path, "/", 3)
+	if len(parts) < 3 {
+		return "", "", false
+	}
+	project, err := url.PathUnescape(parts[0])
+	return project, parts[1], err == nil && slices.Contains(overview.Folders, parts[1])
+}
+
+// file returns where the app has the file at path, an address below /open/ whose
+// signature opens the file's folder.
+func (g *guard) file(path string) (*url.URL, bool) {
+	rest, ok := strings.CutPrefix(path, "/open/")
+	if !ok {
+		return nil, false
+	}
+	sign, rest, _ := strings.Cut(rest, "/")
+	project, folder, ok := folderOf(rest)
+	if !ok || !overview.Same(sign, g.run.Files(project, folder)) {
+		return nil, false
+	}
+	to, err := url.Parse("/files/" + rest)
+	return to, err == nil
 }
 
 // another answers a qbs that shares the key, and proves that this one does.
@@ -93,25 +134,10 @@ func (g *guard) another(w http.ResponseWriter, r *http.Request) {
 	g.next.ServeHTTP(w, r)
 }
 
-// files serves rest, a signature and then a path in the files of its project.
-func (g *guard) files(w http.ResponseWriter, r *http.Request, rest string) {
-	sign, rest, _ := strings.Cut(rest, "/")
-	project, _, _ := strings.Cut(rest, "/")
-	name, err := url.PathUnescape(project)
-	to, parseErr := url.Parse("/files/" + rest)
-	if err != nil || parseErr != nil || !overview.Same(sign, g.key.Files(name)) {
-		refuse(w, false)
-		return
-	}
-	inner := r.Clone(r.Context())
-	inner.URL = to
-	g.next.ServeHTTP(w, inner)
-}
-
 // take uses ticket up. It returns false for one that is no good or was used before.
 func (g *guard) take(ticket string) bool {
 	now := time.Now()
-	until, ok := g.key.Admits(ticket, g.port, now)
+	until, ok := g.key.Admits(ticket, g.port, g.started, now)
 	if !ok {
 		return false
 	}

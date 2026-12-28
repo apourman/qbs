@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	overview "github.com/apourman/qbs/qbs/overview/domain"
@@ -57,6 +56,8 @@ type Commands struct {
 	Address string
 	// Key returns the key that keeps others on this computer out.
 	Key func() (overview.Key, error)
+	// SameUser reports whether a connection comes from a program of this user.
+	SameUser func(net.Conn) bool
 }
 
 // Run runs qbs app args. Without a folder it shows the projects beside the one
@@ -97,6 +98,7 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 		return err
 	}
 
+	started := time.Now()
 	key, err := c.Key()
 	if err != nil {
 		return fmt.Errorf("keep others on this computer out: %w", err)
@@ -133,7 +135,12 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 	if open != nil {
 		go open.Execute(page(port)) // it may take a while, and the page must answer meanwhile
 	}
-	return serve(listeners, Handler(c.Open(folder)), folder, key, port)
+	for i, listener := range listeners {
+		listeners[i] = ownListener{listener, c.SameUser}
+	}
+	return serve(listeners, Handler(c.Open(folder)), folder, started, func(next http.Handler) http.Handler {
+		return newGuard(key, port, started, next)
+	})
 }
 
 // listen takes the port of address, one of 127.0.0.1, there and at ::1. A browser takes
@@ -148,17 +155,44 @@ func listen(address string) ([]net.Listener, error) {
 	switch {
 	case err == nil:
 		return []net.Listener{first, second}, nil
-	case errors.Is(err, syscall.EADDRINUSE):
+	case hasLoopback6():
 		first.Close()
-		return nil, err
+		return nil, err // another program holds it
 	}
-	return []net.Listener{first}, nil // this computer has no ::1
+	return []net.Listener{first}, nil
 }
 
-// serve answers whom key lets in with page, until it is told to stop, which a newer
-// qbs does.
-func serve(listeners []net.Listener, page http.Handler, folder string, key overview.Key, port string) error {
-	started, stop := time.Now(), make(chan struct{}, 1)
+// hasLoopback6 reports whether this computer has ::1 at all.
+func hasLoopback6() bool {
+	any, err := net.Listen("tcp6", "[::1]:0")
+	if err != nil {
+		return false
+	}
+	any.Close()
+	return true
+}
+
+// ownListener hangs up on every program of another user. Such a one may have seen the
+// ticket in the command that opens a window, and be the first to use it.
+type ownListener struct {
+	net.Listener
+	sameUser func(net.Conn) bool
+}
+
+func (l ownListener) Accept() (net.Conn, error) {
+	for {
+		conn, err := l.Listener.Accept()
+		if err != nil || l.sameUser(conn) {
+			return conn, err
+		}
+		conn.Close()
+	}
+}
+
+// serve answers with page, behind guard, until it is told to stop, which a newer qbs
+// does.
+func serve(listeners []net.Listener, page http.Handler, folder string, started time.Time, guard func(http.Handler) http.Handler) error {
+	stop := make(chan struct{}, 1)
 	mux := http.NewServeMux()
 	mux.Handle("/", page)
 	mux.HandleFunc("GET /api/app", func(w http.ResponseWriter, _ *http.Request) {
@@ -171,7 +205,7 @@ func serve(listeners []net.Listener, page http.Handler, folder string, key overv
 		default: // it is stopping
 		}
 	})
-	server := http.Server{Handler: web.LocalOnly(newGuard(key, port, mux))}
+	server := http.Server{Handler: web.LocalOnly(guard(mux))}
 	done := make(chan error, 1)
 	go func() {
 		<-stop
