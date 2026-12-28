@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,6 +26,7 @@ import (
 
 	overviewfiles "github.com/apourman/qbs/qbs/overview/data"
 	overview "github.com/apourman/qbs/qbs/overview/domain"
+	"github.com/apourman/qbs/qbs/tests/machine"
 )
 
 // version is the release the program built here says it is.
@@ -185,34 +187,36 @@ func runQbs(dir string, args []string, input io.Reader, stdout, stderr io.Writer
 	return err
 }
 
-// app is a qbs app that a test started.
+// app is a qbs that a test started, and that serves qbs's page or has opened it in one
+// that runs already.
 type app struct {
-	cmd          *exec.Cmd
-	home, opened string // opened is the address it printed
-	port         string
+	machine.Visit
+	cmd  *exec.Cmd
+	home string
 }
 
-// startApp runs qbs app for folder, built by bin.
-func startApp(bin func() (string, error), folder string) (*app, error) {
+// startQbs runs qbs args in dir, built by bin, and returns it once it has printed the
+// given number of lines, with what they say. They name the address of the page.
+func startQbs(bin func() (string, error), dir string, lines int, args ...string) (*app, string, error) {
 	path, err := bin()
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	// qbs takes 4318, its usual port, when that is free. Holding it while qbs starts
 	// gives this app a port of its own, and leaves the usual one to the user's qbs.
 	if held, err := net.Listen("tcp4", "127.0.0.1:4318"); err == nil {
 		defer held.Close()
 	}
-	cmd := exec.Command(path, "app", folder)
-	cmd.Env = environment()
-	var said bytes.Buffer
-	cmd.Stderr, cmd.WaitDelay = &said, time.Second
+	cmd := exec.Command(path, args...)
+	cmd.Dir, cmd.Env = dir, environment()
+	var warned bytes.Buffer
+	cmd.Stderr, cmd.WaitDelay = &warned, time.Second
 	out, err := cmd.StdoutPipe()
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if err := cmd.Start(); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	a := &app{cmd: cmd}
 	for _, entry := range cmd.Env {
@@ -220,16 +224,47 @@ func startApp(bin func() (string, error), folder string) (*app, error) {
 			a.home = home
 		}
 	}
-	lines := bufio.NewReader(out)
-	line, err := lines.ReadString('\n')
-	a.opened = regexp.MustCompile(`http://\S+`).FindString(line)
-	if err != nil || a.opened == "" {
-		a.kill()
-		return nil, fmt.Errorf("qbs app said %q and %q", line, said.String())
+	read := bufio.NewReader(out)
+	said := ""
+	for range lines {
+		line, err := read.ReadString('\n')
+		said += line
+		if err != nil {
+			a.kill()
+			return nil, "", fmt.Errorf("qbs %s said %q and %q", args[0], said, warned.String())
+		}
 	}
-	go func() { _, _ = io.Copy(io.Discard, lines) }()
-	_, a.port, _ = net.SplitHostPort(strings.TrimPrefix(strings.SplitN(a.opened, "/?", 2)[0], "http://"))
-	return a, nil
+	go func() { _, _ = io.Copy(io.Discard, read) }()
+	a.Opened = regexp.MustCompile(`http://\S+`).FindString(said)
+	at, err := url.Parse(a.Opened)
+	if err != nil || at.Port() == "" {
+		a.kill()
+		return nil, "", fmt.Errorf("no address in %q and %q", said, warned.String())
+	}
+	a.Address = net.JoinHostPort("127.0.0.1", at.Port())
+	return a, said, nil
+}
+
+// startServing runs qbs app for folder until the test ends.
+func startServing(t *testing.T, folder string) *app {
+	t.Helper()
+	a, _, err := startQbs(program, folder, 1, "app", folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.T = t
+	t.Cleanup(a.kill)
+	return a
+}
+
+func (a *app) port() string {
+	_, port, _ := net.SplitHostPort(a.Address)
+	return port
+}
+
+// key is the one the app keeps in its home.
+func (a *app) key() (overview.Key, error) {
+	return overviewfiles.Key(filepath.Join(a.home, ".config", "qbs", "app-key"))
 }
 
 func (a *app) kill() {
@@ -240,14 +275,28 @@ func (a *app) kill() {
 // stop asks the app to end, as a newer qbs does, and wants it to end well.
 func (a *app) stop(t *testing.T) {
 	t.Helper()
-	key := func() (overview.Key, error) {
-		return overviewfiles.Key(filepath.Join(a.home, ".config", "qbs", "app-key"))
-	}
-	if err := (overviewfiles.Instances{Key: key}).Stop(a.port); err != nil {
+	if err := (overviewfiles.Instances{Key: a.key}).Stop(a.port()); err != nil {
 		t.Error("stop:", err)
 		a.kill()
-	} else if err := a.cmd.Wait(); err != nil {
-		t.Error(err)
+		return
+	}
+	a.ends(t)
+}
+
+// ends waits for qbs to end, and wants it to end well.
+func (a *app) ends(t *testing.T) {
+	t.Helper()
+	ended := make(chan error, 1)
+	go func() { ended <- a.cmd.Wait() }()
+	select {
+	case err := <-ended:
+		if err != nil {
+			t.Error(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Error("qbs is still running")
+		_ = a.cmd.Process.Kill()
+		<-ended
 	}
 }
 
@@ -259,11 +308,11 @@ func (a *app) pass() (*http.Cookie, error) {
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		Transport:     &http.Transport{DisableKeepAlives: true},
 	}
-	req, err := http.NewRequest("GET", strings.Replace(a.opened, "//qbs.localhost:", "//127.0.0.1:", 1), nil)
+	req, err := http.NewRequest("GET", strings.Replace(a.Opened, "//qbs.localhost:", "//127.0.0.1:", 1), nil)
 	if err != nil {
 		return nil, err
 	}
-	req.Host = "qbs.localhost:" + a.port
+	req.Host = "qbs.localhost:" + a.port()
 	req.Header.Set("Accept", "text/html")
 	res, err := client.Do(req)
 	if err != nil {
@@ -271,7 +320,7 @@ func (a *app) pass() (*http.Cookie, error) {
 	}
 	res.Body.Close()
 	if len(res.Cookies()) != 1 {
-		return nil, fmt.Errorf("opening %s = %d with no pass", a.opened, res.StatusCode)
+		return nil, fmt.Errorf("opening %s = %d with no pass", a.Opened, res.StatusCode)
 	}
 	return res.Cookies()[0], nil
 }
@@ -323,7 +372,7 @@ func page(t *testing.T, bin func() (string, error), folder string) http.Handler 
 			return nil
 		}
 		stop()
-		a, err := startApp(bin, folder)
+		a, _, err := startQbs(bin, folder, 1, "app", folder)
 		if err != nil {
 			return err
 		}
@@ -335,7 +384,7 @@ func page(t *testing.T, bin func() (string, error), folder string) http.Handler 
 		way = &httputil.ReverseProxy{
 			Transport: artifactPages{},
 			Rewrite: func(r *httputil.ProxyRequest) {
-				r.Out.URL.Scheme, r.Out.URL.Host, r.Out.Host = "http", net.JoinHostPort("127.0.0.1", a.port), r.In.Host
+				r.Out.URL.Scheme, r.Out.URL.Host, r.Out.Host = "http", a.Address, r.In.Host
 				r.Out.AddCookie(pass)
 			},
 			FlushInterval: -1,
