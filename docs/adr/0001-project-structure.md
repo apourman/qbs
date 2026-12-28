@@ -97,7 +97,8 @@ integration qbs/workflows/ making a project runs projects, workspace and backlog
 allow qbs/cmd/** the composition root
 allow qbs/README.md the package README
 allow qbs/tests/** the tests and the conventions check
-allow *.md repository docs: README, CHANGELOG, CONTRIBUTING, INSTALL
+allow *.md repository docs: README, CHANGELOG, CONTRIBUTING, INSTALL, THIRD_PARTY_NOTICES
+allow LICENSE qbs's MIT licence
 allow Makefile the build, test and release commands
 allow VERSION the release version, stamped into the binary
 allow release-please-config.json release-please configuration
@@ -108,4 +109,5 @@ allow structure_test.go move: Backlog 094, the layer guard to qbs/tests/; the re
 allow check_structure_test.go repo-wide test: the root check
 allow check_readmes_test.go repo-wide test: the README check
 allow forgejo_api_test.go repo-wide test: the ship-staged Forgejo helper
+allow licence_test.go repo-wide test: borrowed skills carry their authors' licence
 ```
