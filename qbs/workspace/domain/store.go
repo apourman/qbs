@@ -8,12 +8,13 @@ import "io/fs"
 // Store reads and writes local files. Errors for a missing path match
 // fs.ErrNotExist.
 type Store interface {
-	// Stat describes path, following symbolic links.
+	// Stat describes path, following symbolic links and Windows junctions.
 	Stat(path string) (fs.FileInfo, error)
-	// Lstat describes path itself, without following a symbolic link.
+	// Lstat describes path itself, without following a link. A junction is
+	// irregular, not a symbolic link.
 	Lstat(path string) (fs.FileInfo, error)
 	// Resolve returns the real path of path, with every symbolic link in it
-	// followed.
+	// followed. On Windows it does not follow a junction.
 	Resolve(path string) (string, error)
 	Read(path string) ([]byte, error)
 	// Write replaces the file at path with data, creating its directory.

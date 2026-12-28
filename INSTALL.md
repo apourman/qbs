@@ -120,7 +120,8 @@ Hosted projection is a separate future interface, not part of initialization
 or local triage. If projection support is added, it must require an explicit
 request and use the authoritative local record as its input. Existing local
 files are preserved, and `docs/agents/` is excluded through the
-repository-local Git common exclude file.
+repository-local Git common exclude file. When `docs` is a symbolic link to a
+folder inside the repository, each guide is also excluded where the link leads.
 
 ## Global curated skills
 

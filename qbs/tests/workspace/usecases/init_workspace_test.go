@@ -24,7 +24,8 @@ func TestInitWorkspaceExcludesAndProvisionsKeepingWhatIsThere(t *testing.T) {
 		t.Errorf("warnings = %q, want %q", warnings, want)
 	}
 	exclude := files.text("/repo/.git/info/exclude")
-	if !strings.HasPrefix(exclude, "mine\n.backlog\ncontext.md\n") || strings.Count(exclude, ".backlog") != 1 {
+	if exclude != "mine\n.backlog\ncontext.md\n.agents/skills/\n.claude/agents/\n.claude/skills/\n.codex/agents/\n"+
+		".opencode/agents/\n.opencode/skills/\n.artifacts\n.research\n.specs\ndocs/agents/\n" {
 		t.Errorf("excludes = %q", exclude)
 	}
 	for path, want := range map[string]string{
@@ -117,8 +118,81 @@ func TestInitWorkspaceFollowsADocsLinkOnlyWithinTheRepository(t *testing.T) {
 		if inside && err != nil {
 			t.Errorf("docs -> %s: %v", target, err)
 		}
+		if exclude := files.text("/repo/.git/info/exclude"); inside && !strings.HasSuffix(exclude, "\ndocs/agents/\n"+
+			"/documentation/agents/backlog.md\n/documentation/agents/domain.md\n"+
+			"/documentation/agents/issue-tracker.md\n/documentation/agents/triage.md\n") {
+			t.Errorf("docs -> %s: excludes = %q", target, exclude)
+		}
 		if !inside && (err == nil || !strings.Contains(err.Error(), "/linked/docs leads out of the repository, to "+target) || len(files.files) != 2) {
 			t.Errorf("docs -> %s: err = %v, files = %v", target, err, files.files)
+		}
+	}
+}
+
+func TestInitWorkspaceRefusesADocsLinkToAFolderItCannotExclude(t *testing.T) {
+	files := newDisk(nil)
+	if err := files.MkdirAll("/linked/two\nlines"); err != nil {
+		t.Fatal(err)
+	}
+	files.links["/linked/docs"] = "/linked/two\nlines"
+	initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked}, templates{}, skillDirs{}, files)
+
+	_, _, err := initWorkspace.Execute("/linked")
+
+	if err == nil || !strings.Contains(err.Error(), "line break") || len(files.files) != 1 {
+		t.Errorf("err = %v, files = %v", err, files.files)
+	}
+}
+
+func TestInitWorkspaceTakesAJunctionAsAContextFolderThatLeadsToOne(t *testing.T) {
+	for _, dir := range []string{".artifacts", ".backlog", ".backlog/items", ".research", ".specs"} {
+		for target, isFolder := range map[string]bool{"/vault": true, "/vault/note": false} {
+			files := newDisk(map[string]string{"/vault/note": "note"})
+			files.junctions["/linked/"+dir] = target
+			initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked}, templates{}, skillDirs{}, files)
+
+			_, _, err := initWorkspace.Execute("/linked")
+
+			if isFolder && err != nil {
+				t.Errorf("%s -> %s: %v", dir, target, err)
+			}
+			if !isFolder && (err == nil || !strings.Contains(err.Error(), "/linked/"+dir+" links to a file") || len(files.files) != 1) {
+				t.Errorf("%s -> %s: err = %v, files = %v", dir, target, err, files.files)
+			}
+		}
+	}
+}
+
+func TestInitWorkspaceRefusesAJunctionWhereItWritesOrChecks(t *testing.T) {
+	for _, test := range []struct {
+		// junction leads to target. docs is a symbolic link to link, if set.
+		junction, target, link string
+	}{
+		{junction: "/linked/docs", target: "/linked/inside"},
+		{junction: "/linked/docs", target: "/outside"},
+		{junction: "/linked/shared", target: "/outside", link: "/linked/shared"},
+		{junction: "/linked/docs/agents", target: "/linked/inside"},
+		{junction: "/linked/docs/agents/domain.md", target: "/linked/inside"},
+		{junction: "/linked/.claude/agents", target: "/linked/inside"},
+		{junction: "/linked/.codex/agents", target: "/linked/inside"},
+		{junction: "/linked/.opencode/agents", target: "/linked/inside"},
+	} {
+		files := newDisk(nil)
+		for _, dir := range []string{"/linked", test.target} {
+			if err := files.MkdirAll(dir); err != nil {
+				t.Fatal(err)
+			}
+		}
+		files.junctions[test.junction] = test.target
+		if test.link != "" {
+			files.links["/linked/docs"] = test.link
+		}
+		initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked}, templates{}, skillDirs{}, files)
+
+		_, _, err := initWorkspace.Execute("/linked")
+
+		if err == nil || !strings.Contains(err.Error(), test.junction+" is not a") || len(files.files) != 2 {
+			t.Errorf("%+v: err = %v, files = %v", test, err, files.files)
 		}
 	}
 }

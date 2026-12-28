@@ -10,14 +10,16 @@ import (
 )
 
 // disk keeps files in memory, under their absolute paths without the leading
-// slash. A link is a path in links, with what it leads to.
+// slash. A symbolic link is a path in links, and a Windows junction one in
+// junctions, with what it leads to.
 type disk struct {
-	files fstest.MapFS
-	links map[string]string
+	files     fstest.MapFS
+	links     map[string]string
+	junctions map[string]string
 }
 
 func newDisk(contents map[string]string) disk {
-	d := disk{fstest.MapFS{}, map[string]string{}}
+	d := disk{fstest.MapFS{}, map[string]string{}, map[string]string{}}
 	for path, data := range contents {
 		_ = d.Write(path, []byte(data))
 	}
@@ -42,6 +44,9 @@ func (d disk) Stat(path string) (fs.FileInfo, error) {
 	if err != nil {
 		return nil, err
 	}
+	if to, junction := d.junctions[target]; junction {
+		target = to
+	}
 	return d.files.Stat(key(target))
 }
 
@@ -49,12 +54,20 @@ func (d disk) Lstat(path string) (fs.FileInfo, error) {
 	if _, link := d.links[path]; link {
 		return fstest.MapFS{"link": {Mode: fs.ModeSymlink}}.Lstat("link")
 	}
+	// As Go does on Windows, a junction is irregular, not a link.
+	if _, junction := d.junctions[path]; junction {
+		return fstest.MapFS{"junction": {Mode: fs.ModeIrregular}}.Lstat("junction")
+	}
 	return d.files.Stat(key(path))
 }
 
 func (d disk) Resolve(path string) (string, error) {
 	if target, link := d.links[path]; link {
 		path = target
+	}
+	// As on Windows, a junction at the end of a path is not followed.
+	if _, junction := d.junctions[path]; junction {
+		return path, nil
 	}
 	_, err := d.files.Stat(key(path))
 	return path, err

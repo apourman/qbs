@@ -57,9 +57,10 @@ func gitPath(dir string, args ...string) (string, error) {
 }
 
 // Tracked returns which of paths are already in the index of the repository at
-// dir. Git excludes cannot make an indexed path untracked.
+// dir, each read as the name of a file or folder, never as a pattern. Git
+// excludes cannot make an indexed path untracked.
 func (CLI) Tracked(dir string, paths ...string) ([]string, error) {
-	args := append([]string{"ls-files", "--cached", "--"}, paths...)
+	args := append([]string{"--literal-pathspecs", "ls-files", "--cached", "--"}, paths...)
 	output, err := command(dir, args...).Output()
 	if err != nil {
 		return nil, fmt.Errorf("git ls-files: %w", err)
