@@ -40,7 +40,7 @@ The Setup page of `qbs app` shows which of these are there, and changes them.
 | The notes folder, in the same file: `~/qbs-notes/` until you choose, or `~/vault/` if you have one | The project's notes, linked from its code folder. |
 | Git's `user.name` and `user.email` | Any project: Git writes them on its first commit. |
 | Git's global `forgejo.url` and a token in `~/.config/qbs/forgejo-token` | A private Forgejo repository. The token needs `chmod 600` and may read and write repositories and the user. The address must use `https` unless it is on this computer. Setup finds a Forgejo at `http://localhost:3000` by itself, opens its token page filled in (Forgejo 15 or newer), and saves nothing until Forgejo says who the user is. Disconnecting deletes the token and keeps the address. |
-| `gh`, signed in | A private GitHub copy, which Forgejo keeps up to date. It needs the Forgejo repository. Setup starts `gh auth login` for whoever is not signed in and shows its code. That sign-in also asks for the `workflow` right, which pushing GitHub Actions files needs. Without `gh` it shows the command that installs it. Disconnecting leaves `gh` signed in and sets `noGitHub` in `~/.config/qbs/settings.json`. |
+| `gh`, signed in | A private GitHub copy, which Forgejo keeps up to date. It needs the Forgejo repository. Setup starts `gh auth login` for whoever is not signed in and shows its code. That sign-in also asks for the `workflow` right, which pushing GitHub Actions files needs. Without `gh` it shows the command that installs it, or a link to GitHub's instructions. Disconnecting leaves `gh` signed in and sets `noGitHub` in `~/.config/qbs/settings.json`. |
 
 ## Install
 
