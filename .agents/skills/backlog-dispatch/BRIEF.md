@@ -47,7 +47,10 @@ item. The primary checkout is `<path>`.
 ## Backlog writes
 
 Write to the primary checkout's `.backlog/`, `.specs/`, `.research/` and
-`.artifacts/` as your skills say. If the harness refuses one, as an
+`.artifacts/` as your skills say, with two exceptions that hold however you write:
+only the top session writes `.backlog/dispatch/`, where the user's rules are, and
+only a board meeting or the top session writes a meeting's file. What should
+change in either goes into your last message. If the harness refuses one, as an
 isolated-worktree guard does, leave it refused: another tool or the shell would
 be a way round it. Put every edit it refused into `.backlog/closing.md` at the
 top of your own worktree, which Git ignores, just before your turn ends, and end
