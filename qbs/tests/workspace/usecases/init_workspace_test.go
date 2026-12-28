@@ -96,3 +96,29 @@ func TestInitWorkspaceChangesNothingWhenGitTracksALocalPath(t *testing.T) {
 		t.Errorf("wrote %v", files.files)
 	}
 }
+
+func TestInitWorkspaceFollowsADocsLinkOnlyWithinTheRepository(t *testing.T) {
+	for target, inside := range map[string]bool{
+		"/linked/documentation": true,
+		"/linked-docs":          false,
+		"/repo/docs":            false,
+	} {
+		files := newDisk(nil)
+		for _, dir := range []string{"/linked", target} {
+			if err := files.MkdirAll(dir); err != nil {
+				t.Fatal(err)
+			}
+		}
+		files.links["/linked/docs"] = target
+		initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked}, templates{}, skillDirs{}, files)
+
+		_, _, err := initWorkspace.Execute("/linked")
+
+		if inside && err != nil {
+			t.Errorf("docs -> %s: %v", target, err)
+		}
+		if !inside && (err == nil || !strings.Contains(err.Error(), "/linked/docs leads out of the repository, to "+target) || len(files.files) != 2) {
+			t.Errorf("docs -> %s: err = %v, files = %v", target, err, files.files)
+		}
+	}
+}

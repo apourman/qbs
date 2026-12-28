@@ -1,6 +1,9 @@
 package domain
 
-import "strings"
+import (
+	"path/filepath"
+	"strings"
+)
 
 // ProjectSkillDirectories are where a repository keeps skills of its own.
 var ProjectSkillDirectories = []string{
@@ -25,3 +28,10 @@ var ProvisionedPathspecs = func() []string {
 	}
 	return paths
 }()
+
+// Within says whether path is root or under it. Both are real paths, with no
+// link left to follow.
+func Within(root, path string) bool {
+	rel, err := filepath.Rel(root, path)
+	return err == nil && filepath.IsLocal(rel)
+}

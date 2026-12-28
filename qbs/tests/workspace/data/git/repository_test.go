@@ -27,7 +27,7 @@ func TestTheRepositoryIsTheFoldersWithGitDirSet(t *testing.T) {
 	t.Setenv("GIT_DIR", filepath.Join(other, ".git"))
 
 	repo, err := git.CLI{}.Detect(mine)
-	if want, _ := filepath.EvalSymlinks(mine); err != nil || repo.CommonDir != filepath.Join(mine, ".git") || repo.Root != want {
+	if want, _ := filepath.EvalSymlinks(mine); err != nil || repo.CommonDir != filepath.Join(want, ".git") || repo.Root != want {
 		t.Errorf("detected %+v, %v", repo, err)
 	}
 	if tracked, err := (git.CLI{}).Tracked(mine, "context.md"); err != nil || len(tracked) != 1 {

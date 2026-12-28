@@ -144,9 +144,12 @@ func (u InitWorkspaceUseCase) hasTriageSkill(root string) (bool, error) {
 // directories are not provisioning targets.
 func (u InitWorkspaceUseCase) validateProvisioningTargets(root string) error {
 	for _, name := range append([]string{".backlog"}, workspace.ContextDirectories...) {
-		if err := u.validateContextDirectory(filepath.Join(root, name)); err != nil {
+		if err := u.validateLinkableDirectory(filepath.Join(root, name)); err != nil {
 			return err
 		}
+	}
+	if err := u.validateDocs(root); err != nil {
+		return err
 	}
 	if err := u.validateTarget(filepath.Join(root, "docs", "agents"), true); err != nil {
 		return err
@@ -164,9 +167,45 @@ func (u InitWorkspaceUseCase) validateProvisioningTargets(root string) error {
 	return nil
 }
 
-// validateContextDirectory accepts a link to a directory, and what
+// validateDocs accepts what validateTarget accepts as a directory, and a link
+// to a directory inside the repository, since provisioning writes below docs.
+func (u InitWorkspaceUseCase) validateDocs(root string) error {
+	docs := filepath.Join(root, "docs")
+	info, err := u.store.Lstat(docs)
+	if err == nil && info.Mode()&fs.ModeSymlink != 0 {
+		err = u.validateLinkWithin(root, docs)
+	} else {
+		err = u.validateTarget(docs, true)
+	}
+	if err != nil {
+		return fmt.Errorf("%w; make docs a folder in the repository, or a link to one inside it, then run qbs init again", err)
+	}
+	return nil
+}
+
+// validateLinkWithin accepts a link at path to a directory under root, with
+// every link on the way to either followed.
+func (u InitWorkspaceUseCase) validateLinkWithin(root, path string) error {
+	if err := u.validateLinkableDirectory(path); err != nil {
+		return err
+	}
+	target, err := u.store.Resolve(path)
+	if err != nil {
+		return fmt.Errorf("follow the link %s: %w", path, err)
+	}
+	root, err = u.store.Resolve(root)
+	if err != nil {
+		return fmt.Errorf("resolve the repository root: %w", err)
+	}
+	if !workspace.Within(root, target) {
+		return fmt.Errorf("%s leads out of the repository, to %s", path, target)
+	}
+	return nil
+}
+
+// validateLinkableDirectory accepts a link to a directory, and what
 // validateTarget accepts as a directory.
-func (u InitWorkspaceUseCase) validateContextDirectory(path string) error {
+func (u InitWorkspaceUseCase) validateLinkableDirectory(path string) error {
 	info, err := u.store.Lstat(path)
 	if err != nil || info.Mode()&fs.ModeSymlink == 0 {
 		return u.validateTarget(path, true)

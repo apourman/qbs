@@ -12,6 +12,9 @@ type Store interface {
 	Stat(path string) (fs.FileInfo, error)
 	// Lstat describes path itself, without following a symbolic link.
 	Lstat(path string) (fs.FileInfo, error)
+	// Resolve returns the real path of path, with every symbolic link in it
+	// followed.
+	Resolve(path string) (string, error)
 	Read(path string) ([]byte, error)
 	// Write replaces the file at path with data, creating its directory.
 	Write(path string, data []byte) error
