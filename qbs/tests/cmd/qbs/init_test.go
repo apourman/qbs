@@ -720,6 +720,28 @@ func TestInitHidesTheGuidesInASubmoduleOfALinkedWorktree(t *testing.T) {
 	}
 }
 
+func TestInitHidesNoRootFileWhenDocsIsAWorktreeOfTheRepository(t *testing.T) {
+	repo := filepath.Join(t.TempDir(), "repo")
+	machine.Git(t, filepath.Dir(repo), "init", "-q", repo)
+	machine.Git(t, repo, "-c", "user.name=QBS Tests", "-c", "user.email=qbs-tests@example.invalid", "commit", "-qm", "first", "--allow-empty")
+	machine.Git(t, repo, "worktree", "add", "-q", "docs", "-b", "pages")
+
+	if err := runQbs(repo, []string{"init"}, nil, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+
+	// The worktree shares the repository's exclude file.
+	writeFiles(t, repo, map[string]string{"agents/domain.md": "mine\n"})
+	if status := machine.Git(t, repo, "status", "--porcelain", "--untracked-files=all"); !strings.Contains(status, "?? agents/domain.md\n") {
+		t.Errorf("Git sees %q, want the user's agents/domain.md", status)
+	}
+	// The guides are in the worktree, where Git sees them.
+	docs := filepath.Join(repo, "docs")
+	if status := machine.Git(t, docs, "status", "--porcelain", "--untracked-files=all"); !strings.Contains(status, "?? agents/domain.md\n") {
+		t.Errorf("Git sees %q in docs, want the guide agents/domain.md", status)
+	}
+}
+
 func TestInitStopsWhenASubmoduleTracksAGuide(t *testing.T) {
 	repo := filepath.Join(t.TempDir(), "repo")
 	submoduleRepository(t, repo, "docs", filepath.Join("agents", "domain.md"))
