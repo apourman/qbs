@@ -16,6 +16,7 @@ import (
 	"time"
 
 	overview "github.com/apourman/qbs/qbs/overview/domain"
+	app "github.com/apourman/qbs/qbs/overview/usecases"
 	web "github.com/apourman/qbs/qbs/shared/presentation"
 )
 
@@ -40,7 +41,7 @@ type (
 	}
 	// RecordApp records where an app listens, for FindApp.
 	RecordApp interface {
-		Execute(folder, port string) error
+		Execute(in app.RecordAppInput) error
 	}
 	// AddIcon adds an icon that starts the app.
 	AddIcon interface {
@@ -171,7 +172,7 @@ func (c Commands) place(folder string, reuse bool) (port string, listeners []net
 	}
 	port = strconv.Itoa(listeners[0].Addr().(*net.TCPAddr).Port)
 	// Without a record the page works as well; the icon may start another app later.
-	_ = c.RecordApp.Execute(folder, port)
+	_ = c.RecordApp.Execute(app.RecordAppInput{Folder: folder, Port: port})
 	return port, listeners, nil
 }
 

@@ -13,9 +13,13 @@ func NewRecordAppUseCase(instances overview.Instances, records overview.Records)
 	return RecordAppUseCase{instances, records}
 }
 
-// Execute records that this app serves folder at port. When the recorded one still runs
+// RecordAppInput is the folder an app serves, with its links resolved, and its port.
+type RecordAppInput struct{ Folder, Port string }
+
+// Execute records that this app serves the folder at the port. When the recorded one still runs
 // and is not from before an update, that one stays recorded.
-func (u RecordAppUseCase) Execute(folder, port string) error {
+func (u RecordAppUseCase) Execute(in RecordAppInput) error {
+	folder, port := in.Folder, in.Port
 	if recorded, ok := u.records.Port(folder); ok && recorded != port {
 		running, ok := u.instances.Find(recorded)
 		if ok && running.Folder == folder && !running.Outdated(u.instances.Built()) {
