@@ -141,6 +141,15 @@ func (u InitWorkspaceUseCase) innerRepository(repo workspace.Repository, docs st
 	if err != nil {
 		return nil
 	}
+	// A worktree of repo itself shares its exclude file, where entries from that
+	// folder would also hide files at the root of repo's other worktrees.
+	common, err := u.store.Resolve(repo.CommonDir)
+	if err != nil {
+		return nil
+	}
+	if rel, err := filepath.Rel(common, gitDir); err != nil || rel == "." {
+		return nil
+	}
 	exclude := filepath.Join(gitDir, "info", "exclude")
 	if !u.writesWithin(repo.Root, exclude) && !u.writesWithin(repo.CommonDir, exclude) {
 		return nil
