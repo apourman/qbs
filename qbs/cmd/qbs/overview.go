@@ -80,7 +80,7 @@ func overviewPage(ws workspace.Service, folder string) overviewcli.Page {
 		ShowSetup:         making.NewShowSetupUseCase(disk, settings, projectfiles.Git{}, forgejo, github),
 		ChooseCodeHome:    making.NewChooseCodeHomeUseCase(settings),
 		ChangeNotesFolder: making.NewChangeNotesFolderUseCase(disk, settings),
-		NameAuthor:        making.NewNameAuthorUseCase(projectfiles.Git{}),
+		NameAuthor:        making.NewNameAuthorUseCase(disk, projectfiles.Git{}),
 		ConnectForgejo:    making.NewConnectForgejoUseCase(forgejo),
 		DisconnectForgejo: making.NewDisconnectForgejoUseCase(forgejo),
 		ConnectGitHub:     making.NewConnectGitHubUseCase(github, settings, changing),
