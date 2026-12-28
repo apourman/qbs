@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	overview "github.com/apourman/qbs/qbs/overview/domain"
@@ -108,7 +109,7 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 	if option == "--window" {
 		open = c.OpenWindow
 	}
-	var listener net.Listener
+	var listeners []net.Listener
 	// Looking again finds one that started at the same moment, as after two clicks.
 	for range 2 {
 		if option == "--window" && c.FindApp.Execute(folder) {
@@ -116,28 +117,47 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 			open.Execute(page(port))
 			return nil
 		}
-		if listener, err = net.Listen("tcp", c.Address); err == nil {
+		if listeners, err = listen(c.Address); err == nil {
 			break
 		}
 	}
-	if err != nil {
-		if listener, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
+	for try := 0; err != nil; try++ {
+		if listeners, err = listen("127.0.0.1:0"); err != nil && try == 9 {
 			return err
 		}
 	}
-	port := strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
+	port := strconv.Itoa(listeners[0].Addr().(*net.TCPAddr).Port)
 	if _, err := fmt.Fprintf(stdout, "All projects in %s: %s\nThis address works once, within %v. Press Ctrl+C to stop.\n", folder, page(port), overview.TicketLasts); err != nil {
 		return err
 	}
 	if open != nil {
 		go open.Execute(page(port)) // it may take a while, and the page must answer meanwhile
 	}
-	return serve(listener, Handler(c.Open(folder)), folder, key, port)
+	return serve(listeners, Handler(c.Open(folder)), folder, key, port)
+}
+
+// listen takes the port of address, one of 127.0.0.1, there and at ::1. A browser takes
+// a name under localhost for either, so another program at the second would be sent what
+// lets a browser in.
+func listen(address string) ([]net.Listener, error) {
+	first, err := net.Listen("tcp4", address)
+	if err != nil {
+		return nil, err
+	}
+	second, err := net.Listen("tcp6", net.JoinHostPort("::1", strconv.Itoa(first.Addr().(*net.TCPAddr).Port)))
+	switch {
+	case err == nil:
+		return []net.Listener{first, second}, nil
+	case errors.Is(err, syscall.EADDRINUSE):
+		first.Close()
+		return nil, err
+	}
+	return []net.Listener{first}, nil // this computer has no ::1
 }
 
 // serve answers whom key lets in with page, until it is told to stop, which a newer
 // qbs does.
-func serve(listener net.Listener, page http.Handler, folder string, key overview.Key, port string) error {
+func serve(listeners []net.Listener, page http.Handler, folder string, key overview.Key, port string) error {
 	started, stop := time.Now(), make(chan struct{}, 1)
 	mux := http.NewServeMux()
 	mux.Handle("/", page)
@@ -158,7 +178,11 @@ func serve(listener net.Listener, page http.Handler, folder string, key overview
 		// It finishes what it was asked before, such as making a project.
 		done <- server.Shutdown(context.Background())
 	}()
-	if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
+	failed := make(chan error, len(listeners))
+	for _, listener := range listeners {
+		go func() { failed <- server.Serve(listener) }()
+	}
+	if err := <-failed; !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return <-done

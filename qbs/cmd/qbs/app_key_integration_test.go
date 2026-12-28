@@ -210,6 +210,53 @@ func TestArtifactPagesShowTheirPictures(t *testing.T) {
 	}
 }
 
+// A browser takes a name under localhost for ::1 as well as 127.0.0.1, so another
+// user's program at the one qbs does not hold would be sent the ticket.
+func TestAppHoldsBothAddressesOfItsPort(t *testing.T) {
+	folder := projects(t, map[string]string{"one/.specs/x/spec.md": "# X"})
+	t.Setenv("HOME", t.TempDir())
+	port := ""
+	for range 20 { // until one is free at both
+		first, err := net.Listen("tcp4", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, at, _ := net.SplitHostPort(first.Addr().String())
+		second, err := net.Listen("tcp6", "[::1]:"+at)
+		first.Close()
+		if err == nil {
+			second.Close()
+			port = at
+			break
+		}
+	}
+	if port == "" {
+		t.Skip("no ::1 here")
+	}
+	app := start(t, folder, "127.0.0.1:"+port)
+	if app.address != "127.0.0.1:"+port {
+		t.Fatalf("it took %s, want port %s", app.address, port)
+	}
+	res, err := http.Get("http://[::1]:" + port + "/api/overview")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusForbidden {
+		t.Errorf("::1 = %d", res.StatusCode)
+	}
+	app.stop()
+
+	taken, err := net.Listen("tcp6", "[::1]:"+port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer taken.Close()
+	if elsewhere := start(t, folder, "127.0.0.1:"+port); elsewhere.address == "127.0.0.1:"+port {
+		t.Error("it uses a port whose other address belongs to another program")
+	}
+}
+
 func TestAppTrustsOnlyAnotherQbs(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	var got []string
