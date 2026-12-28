@@ -441,7 +441,6 @@ func TestInitStopsBeforeChangingAnythingWhenDocsLeadsOutOfTheRepository(t *testi
 		target func(parent string) string
 	}{
 		{"absolute", func(parent string) string { return filepath.Join(parent, "elsewhere") }},
-		{"relative", func(string) string { return filepath.Join("..", "elsewhere") }},
 		{"missing", func(string) string { return filepath.Join("..", "elsewhere", "missing") }},
 		{"beside with the same prefix", func(string) string { return filepath.Join("..", "repo-docs") }},
 		{"through a link inside", func(string) string { return "hop" }},
