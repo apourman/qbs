@@ -53,9 +53,10 @@ func (u ShowSetupUseCase) Execute() Setup {
 	setup := Setup{Forgejo: ready(u.forgejo), GitHub: ready(u.github)}
 	setup.Forgejo.Address = u.forgejo.Address()
 
-	settings, err := u.settings.Settings()
-	if err == nil {
-		setup.Places, err = u.disk.Places()
+	var settings projects.Settings
+	var err error
+	if setup.Places, err = u.disk.Places(); err == nil {
+		settings, err = u.settings.Settings()
 	}
 	if err != nil {
 		setup.SettingsProblem = err.Error()

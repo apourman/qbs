@@ -128,7 +128,7 @@ func TestSetupChanges(t *testing.T) {
 
 	for _, damaged := range []string{`{"code":"moon"}`, `{"notes":"~/notes"}`, `{"code":`} {
 		c.write(damaged, ".config", "qbs", "settings.json")
-		if got := c.setup(); !strings.Contains(got, "Correct or delete") || !strings.Contains(got, `"code":"server"`) {
+		if got := c.setup(); !strings.Contains(got, "Correct or delete") || !strings.Contains(got, `{"folder":"~/repos","notes":"","notesNew":false,"code":"github"`) {
 			t.Errorf("%s: %s", damaged, got)
 		}
 	}
