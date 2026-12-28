@@ -4,6 +4,7 @@ import (
 	"errors"
 	uc "github.com/apourman/qbs/qbs/overview/usecases"
 	"io/fs"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -32,14 +33,9 @@ func (fakeStore) Profile(p overview.Project) overview.Profile {
 	return overview.Profile{About: "about " + p.Name}
 }
 
-type fakeSaving struct{ saved *overview.Saved }
+type fakeSaving []overview.Saved
 
-func (f fakeSaving) Saved() (overview.Saved, bool) {
-	if f.saved == nil {
-		return overview.Saved{}, false
-	}
-	return *f.saved, true
-}
+func (f fakeSaving) Saved() []overview.Saved { return slices.Clone(f) }
 
 type fakeWork map[string][]overview.Item
 
@@ -84,7 +80,7 @@ func TestShowOverviewListsAllProjectsNewestFirst(t *testing.T) {
 		"a": {{Project: "a", ID: "1", Created: "2026-12-01", Text: "Long"}, {Project: "a", ID: "2", Created: "2026-12-03", Status: "doing", Text: "Long"}},
 		"b": {{Project: "b", ID: "1", Created: "2026-12-02"}},
 	}
-	all, err := uc.NewShowOverviewUseCase(store, work, fakeSaving{&overview.Saved{Problem: "full"}}).Execute()
+	all, err := uc.NewShowOverviewUseCase(store, work, fakeSaving{{Folder: "/notes", At: time.Now().Add(-6 * 24 * time.Hour), Problem: "full"}, {Folder: "/older", At: time.Now().Add(-8 * 24 * time.Hour)}}).Execute()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,10 +94,10 @@ func TestShowOverviewListsAllProjectsNewestFirst(t *testing.T) {
 	if len(all.Projects) != 2 || all.Projects[1].About != "about b" {
 		t.Errorf("projects = %+v, want a and b with their profiles", all.Projects)
 	}
-	if all.Saved == nil || all.Saved.Problem != "full" {
+	if len(all.Saved) != 2 || all.Saved[0].Problem != "full" || all.Saved[0].Old || !all.Saved[1].Old {
 		t.Errorf("Saved = %v", all.Saved)
 	}
-	if all, _ := uc.NewShowOverviewUseCase(store, work, fakeSaving{}).Execute(); all.Saved != nil {
+	if all, _ := uc.NewShowOverviewUseCase(store, work, fakeSaving{}).Execute(); len(all.Saved) != 0 {
 		t.Errorf("Saved without an automatic save = %v", all.Saved)
 	}
 	if all.Problem == nil || all.Problem.Error() != "b: b/x.md: denied\nb: b/y.md: denied" {

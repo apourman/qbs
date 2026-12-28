@@ -26,6 +26,13 @@ func TestTidy(t *testing.T) {
 	}
 }
 
+func TestAProjectWhoseNotesWereNeverOfferedToABackupKeepsThemHere(t *testing.T) {
+	p := projects.Tidy(projects.NewProject{SaveOnline: true, SaveOnlineNotOffered: true})
+	if p.SaveOnline || !p.SaveOnlineNotOffered {
+		t.Errorf("got %+v", p)
+	}
+}
+
 func TestRefusal(t *testing.T) {
 	p := projects.NewProject{Name: "Recipe box", About: "Recipes.", Code: projects.OnGitHub}
 	started := []string{projects.FirstCommit}

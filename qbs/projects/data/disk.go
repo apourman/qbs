@@ -128,7 +128,12 @@ func (d Disk) MakeHome(about projects.Card) (string, error) {
 			code = "~/" + filepath.ToSlash(rest)
 		}
 	}
-	text := fmt.Sprintf("---\nname: %q\ncode: %q\nsave-online: %v\n---\n\nqbs made this card. While `save-online` is false, the automatic save keeps these notes on this computer.\n", about.Name, code, about.SaveOnline)
+	asked, means := "", "While `save-online` is false, the automatic save keeps these notes on this computer."
+	if about.SaveOnlineNotOffered {
+		// The mark tells a later backup that it may ask. Without it, false is a choice.
+		asked, means = "save-online-asked: false\n", "No backup was set up when qbs made this project, so its notes stay on this computer. To let a backup save them, change `save-online` to true."
+	}
+	text := fmt.Sprintf("---\nname: %q\ncode: %q\nsave-online: %v\n%s---\n\nqbs made this card. %s\n", about.Name, code, about.SaveOnline, asked, means)
 	// Someone else may have put a link there, when the folder is one they can write in.
 	root, err := os.OpenRoot(home)
 	if err != nil {
