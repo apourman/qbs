@@ -2,6 +2,7 @@ package usecases
 
 import (
 	"context"
+	"errors"
 	"sync"
 
 	projects "github.com/apourman/qbs/qbs/projects/domain"
@@ -30,16 +31,23 @@ type ConnectGitHubInput struct {
 	ShowCode func(code string)
 }
 
-// Execute shows no code to a user who is signed in already. It takes as long as the user
-// does, and returns why they are not signed in, or "".
+// Execute shows a code only when that helps, so not to a user who is signed in already. It
+// takes as long as the user does, and returns why it did not connect, or "".
 func (u ConnectGitHubUseCase) Execute(in ConnectGitHubInput) (refusal string, err error) {
-	if _, err := u.github.SignedIn(); err != nil {
-		if err := u.github.SignIn(in.Waiting, in.ShowCode); err != nil {
-			return err.Error(), nil // the user can try again
-		}
+	_, err = u.github.SignedIn()
+	var nobody projects.NotConnected
+	var ended projects.NeedsToken
+	if errors.As(err, &nobody) || errors.As(err, &ended) {
+		err = u.github.SignIn(in.Waiting, in.ShowCode)
+	}
+	if err != nil {
+		return err.Error(), nil // the user can try again
 	}
 	u.changing.Lock()
 	defer u.changing.Unlock()
+	if err := in.Waiting.Err(); err != nil { // the user gave up meanwhile
+		return err.Error(), nil
+	}
 	settings, err := u.settings.Settings()
 	if err != nil {
 		return "", err

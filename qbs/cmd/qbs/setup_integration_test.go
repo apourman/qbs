@@ -318,12 +318,17 @@ func TestSetupConnectsGitHub(t *testing.T) {
 	server := httptest.NewServer(c.page)
 	defer server.Close()
 
+	// ask connects without waiting for an answer, and returns how to give up.
+	ask := func(url string) func() {
+		ctx, giveUp := context.WithCancel(t.Context())
+		req, _ := http.NewRequestWithContext(ctx, "POST", url+"/api/setup/github", strings.NewReader("{}"))
+		req.Header.Set("Content-Type", "application/json")
+		go func() { _, _ = http.DefaultClient.Do(req) }()
+		return giveUp
+	}
 	// GitHub has not even sent a code yet.
-	c.write("", "github", "slow")
-	ctx, giveUp := context.WithCancel(t.Context())
-	req, _ := http.NewRequestWithContext(ctx, "POST", server.URL+"/api/setup/github", strings.NewReader("{}"))
-	req.Header.Set("Content-Type", "application/json")
-	go func() { _, _ = http.DefaultClient.Do(req) }()
+	c.write("", "github", "slow-code")
+	giveUp := ask(server.URL)
 	if left := c.waiting(1); left != 1 {
 		t.Errorf("%d gh ask for a code", left)
 	}
@@ -331,7 +336,7 @@ func TestSetupConnectsGitHub(t *testing.T) {
 	if left := c.waiting(0); left != 0 {
 		t.Errorf("%d gh ask for a code nobody waits for", left)
 	}
-	if err := os.Remove(c.path("github", "slow")); err != nil {
+	if err := os.Remove(c.path("github", "slow-code")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -387,6 +392,28 @@ func TestSetupConnectsGitHub(t *testing.T) {
 	}
 	if out, err := exec.Command("gh", "api", "user").Output(); err != nil || string(out) != "octo\n" {
 		t.Errorf("other programs lost their sign-in: %s, %v", out, err)
+	}
+	c.write("api user", "github", "fail")
+	busy, _ := c.signIn(server.URL)
+	c.hears(busy, "Check again later.")
+	if err := os.Remove(c.path("github", "fail")); err != nil {
+		t.Fatal(err)
+	}
+	// The user gives up while GitHub is asked who they are.
+	c.write("", "github", "slow")
+	other := httptest.NewServer(c.page)
+	giveUp = ask(other.URL)
+	if left := c.waiting(1); left != 1 {
+		t.Errorf("%d gh ask who the user is", left)
+	}
+	giveUp()
+	time.Sleep(100 * time.Millisecond) // for the server to notice
+	if err := os.Remove(c.path("github", "slow")); err != nil {
+		t.Fatal(err)
+	}
+	other.Close() // it waits for the answer nobody hears
+	if got := c.setup(); !strings.Contains(got, none) {
+		t.Errorf("it connected after the user gave up: %s", got)
 	}
 	again, _ := c.signIn(server.URL)
 	c.hears(again, `{"refusal":""}`)
