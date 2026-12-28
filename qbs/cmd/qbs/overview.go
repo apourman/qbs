@@ -23,7 +23,6 @@ import (
 	making "github.com/apourman/qbs/qbs/projects/usecases"
 	web "github.com/apourman/qbs/qbs/shared/presentation"
 	workflows "github.com/apourman/qbs/qbs/workflows/usecases"
-	workspace "github.com/apourman/qbs/qbs/workspace/usecases"
 )
 
 // beforeLookingAgain is how long a new project waits before it looks again for its
@@ -35,15 +34,16 @@ var beforeLookingAgain = 3 * time.Second
 var usualForgejo = "http://localhost:3000"
 
 // overviewCommands wires qbs app, which serves its page at address.
-func overviewCommands(ws workspace.Service, address string) overviewcli.Commands {
+func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overviewcli.FindBacklog, address string) overviewcli.Commands {
 	desktop := overviewfiles.Desktop{Icon: web.Icon}
 	_, usual, _ := net.SplitHostPort(address)
 	home, _ := os.UserHomeDir()
 	instances, records := overviewfiles.Instances{Key: appKey}, overviewfiles.Records{Dir: filepath.Join(home, ".config", "qbs", "apps")}
 	return overviewcli.Commands{
 		CheckWindowsBrowser: overview.NewCheckWindowsBrowserUseCase(overviewfiles.Networking{}),
-		Workspace:           ws,
-		Open:                func(folder string) overviewcli.Page { return overviewPage(ws, folder) },
+		ShowMessage:         overview.NewShowMessageUseCase(desktop),
+		FindBacklog:         findBacklog,
+		Open:                func(folder string) overviewcli.Page { return overviewPage(initWorkspace, findBacklog, folder) },
 		OpenPage:            openPage(),
 		OpenWindow:          overview.NewOpenWindowUseCase(desktop, overviewfiles.Browser{}),
 		HoldFolder:          overview.NewHoldFolderUseCase(records),
@@ -61,7 +61,7 @@ func overviewCommands(ws workspace.Service, address string) overviewcli.Commands
 var appKey = overviewfiles.UserKey{}.Key
 
 // overviewPage wires the Overview page to the projects in folder.
-func overviewPage(ws workspace.Service, folder string) overviewcli.Page {
+func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.FindBacklog, folder string) overviewcli.Page {
 	home, _ := os.UserHomeDir()
 	store := overviewfiles.Store{Folder: folder, Memories: filepath.Join(home, ".claude", "projects")}
 	settings := projectfiles.Settings{Home: home}
@@ -86,7 +86,8 @@ func overviewPage(ws workspace.Service, folder string) overviewcli.Page {
 			making.NewHostCodeUseCase(checkout, forgejo),
 			making.NewHostCodeOnGitHubUseCase(checkout, github),
 			making.NewCopyCodeUseCase(checkout, forgejo, github, func() { time.Sleep(beforeLookingAgain) }),
-			ws,
+			initWorkspace,
+			findBacklog,
 			func(items string) workflows.Backlog { return backlog.Service{Store: backlogfiles.Store{Dir: items}} },
 		),
 		ShowOverview:     overview.NewShowOverviewUseCase(store, work{}, saving),

@@ -21,9 +21,9 @@ import (
 	web "github.com/apourman/qbs/qbs/shared/presentation"
 )
 
-// Workspace is the workspace feature's use case this command calls.
-type Workspace interface {
-	Backlog(dir string) (root, items string, err error)
+// FindBacklog is the workspace feature's use case this command calls.
+type FindBacklog interface {
+	Execute(dir string) (root, items string, err error)
 }
 
 // The use cases this command calls.
@@ -57,21 +57,23 @@ type (
 	CheckWindowsBrowser interface {
 		Execute() (mode overview.NetworkingMode, refused bool)
 	}
+	// ShowMessage puts a message on the screen of someone who has no terminal.
+	ShowMessage interface{ Execute(message string) error }
 )
 
 // Commands runs qbs app.
 type Commands struct {
-	// Workspace finds the primary checkout of the project a directory is in.
-	Workspace Workspace
+	// FindBacklog finds the primary checkout of the project a directory is in.
+	FindBacklog FindBacklog
 	// Open wires the page to the projects in folder.
 	Open func(folder string) Page
 	// OpenPage opens the page in the browser, or is nil to only print its address.
 	OpenPage OpenPage
-	// OpenWindow opens it in a window of its own, for --window.
+	// OpenWindow opens it in a window of its own, for --window and an icon.
 	OpenWindow OpenWindow
 	// HoldFolder makes two starts for one folder take turns.
 	HoldFolder HoldFolder
-	// FindApp finds the app that --window can use again.
+	// FindApp finds the app that a window can use again.
 	FindApp FindApp
 	// FindCurrentApp finds the one that a board can open in, and stops none.
 	FindCurrentApp FindApp
@@ -87,6 +89,28 @@ type Commands struct {
 	CheckConnection CheckConnection
 	// CheckWindowsBrowser finds out why a window in Windows would stay empty.
 	CheckWindowsBrowser CheckWindowsBrowser
+	// ShowMessage tells that to whoever started the app from its icon.
+	ShowMessage ShowMessage
+}
+
+// fromIcon is --window as an icon starts it, so with nobody at a terminal. Icons that
+// older versions of qbs made still say --window.
+const fromIcon = "--from-icon"
+
+// windowsRefused says why no browser in Windows gets in under mode, and what to set.
+func windowsRefused(mode overview.NetworkingMode) string {
+	return fmt.Sprintf("Browsers in Windows cannot connect under WSL's %s networking: set networkingMode=mirrored in .wslconfig (Windows 11 22H2 or later), then restart WSL.", mode)
+}
+
+// iconWindow opens the window an icon asks for, and then says in a box why a window in
+// Windows stays empty, if it does.
+type iconWindow struct{ c Commands }
+
+func (w iconWindow) Execute(url string) {
+	w.c.OpenWindow.Execute(url)
+	if mode, refused := w.c.CheckWindowsBrowser.Execute(); refused {
+		_ = w.c.ShowMessage.Execute("If the window is empty, this is why. " + windowsRefused(mode)) // there is nowhere else to say it
+	}
 }
 
 // Run runs qbs app args. Without a folder it shows the projects beside the one
@@ -94,7 +118,7 @@ type Commands struct {
 func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Writer) error {
 	option := ""
 	if len(args) > 0 && strings.HasPrefix(args[0], "--") {
-		if option, args = args[0], args[1:]; option != "--window" && option != "--icon" {
+		if option, args = args[0], args[1:]; option != "--window" && option != "--icon" && option != fromIcon {
 			return fmt.Errorf("app has no option %s, only --window and --icon", option)
 		}
 	}
@@ -110,7 +134,7 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 		if folder = args[0]; !filepath.IsAbs(folder) {
 			folder = filepath.Join(dir, folder)
 		}
-	} else if root, _, err := c.Workspace.Backlog(dir); err == nil {
+	} else if root, _, err := c.FindBacklog.Execute(dir); err == nil {
 		folder = filepath.Dir(root)
 	}
 	if info, err := os.Stat(folder); err != nil {
@@ -128,8 +152,11 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 	}
 
 	openPage, findApp := c.OpenPage, FindApp(nil)
-	if option == "--window" {
+	switch option {
+	case "--window":
 		openPage, findApp = c.OpenWindow, c.FindApp
+	case fromIcon:
+		openPage, findApp = iconWindow{c}, c.FindApp
 	}
 	return c.show(stdout, folder, "/", openPage, findApp, func(address string, reused bool) error {
 		if reused {
@@ -176,7 +203,7 @@ func (c Commands) show(stdout io.Writer, folder, path string, openPage OpenPage,
 		return err
 	}
 	if mode, refused := c.CheckWindowsBrowser.Execute(); refused {
-		if _, err := fmt.Fprintf(stdout, "Browsers in Windows cannot connect under WSL's %s networking: set networkingMode=mirrored in .wslconfig (Windows 11 22H2 or later), then restart WSL.\n", mode); err != nil {
+		if _, err := fmt.Fprintln(stdout, windowsRefused(mode)); err != nil {
 			return err
 		}
 	}
