@@ -48,7 +48,7 @@ func TestMatch(t *testing.T) {
 		inTitle, ok               bool
 	}{
 		{"horse idle", "The horse's IDLE", "", "", "", true, true},
-		{"horse ispar", "The horse", "Ispar", "a horse", "a horse", false, true},
+		{"horse lantern", "The horse", "Lantern", "a horse", "a horse", false, true},
 		{"horse cow", "The horse", "", "", "", false, false},
 		{"  ", "The horse", "", "", "", false, false},
 		{"horse", "x", "", long, "…" + strings.Repeat("é", 38) + " the Horse jumps " + strings.Repeat("é", 37) + "…", false, true},

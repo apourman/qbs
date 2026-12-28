@@ -629,7 +629,7 @@ func TestForgejoTokenGoesToOneLocalhost(t *testing.T) {
 
 func TestNewProjectRefusesANameInUse(t *testing.T) {
 	c := newComputer(t)
-	for _, dir := range []string{"repos/Socorro", "repos/other/.git", "vault/only-notes/specs/x", "vault/loose"} {
+	for _, dir := range []string{"repos/Lantern", "repos/other/.git", "vault/only-notes/specs/x", "vault/loose"} {
 		if err := os.MkdirAll(c.path(dir), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -642,7 +642,7 @@ func TestNewProjectRefusesANameInUse(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, name := range []string{"socorro", "Other", "Only notes", "Loose", "capitals", "", " ?! ", "レシピ"} {
+	for _, name := range []string{"lantern", "Other", "Only notes", "Loose", "capitals", "", " ?! ", "レシピ"} {
 		body, _ := json.Marshal(map[string]any{"name": name, "about": "A thing.", "code": "server"})
 		if steps, last := c.create(string(body)); len(steps) > 0 || last["refusal"] == "" {
 			t.Errorf("%q: %v %v", name, steps, last)
