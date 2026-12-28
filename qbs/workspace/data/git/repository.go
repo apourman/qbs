@@ -38,9 +38,12 @@ func IsGitHubURL(remote string) bool {
 	return err == nil && strings.EqualFold(parsed.Hostname(), "github.com")
 }
 
+// CLI asks the git command about repositories.
+type CLI struct{}
+
 // Detect finds the repository root and common Git directory from dir. It
 // works from both a normal worktree and a linked worktree.
-func Detect(dir string) (workspace.Repository, error) {
+func (CLI) Detect(dir string) (workspace.Repository, error) {
 	if _, err := exec.LookPath("git"); err != nil {
 		return workspace.Repository{}, errors.New("Git is required; install Git and ensure it is on PATH")
 	}
@@ -79,9 +82,9 @@ func gitPath(dir string, args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-// TrackedPaths returns provisioned local-AI paths that are already in the
-// repository index. Git excludes cannot make an indexed path untracked.
-func TrackedPaths(dir string, paths ...string) ([]string, error) {
+// Tracked returns which of paths are already in the index of the repository at
+// dir. Git excludes cannot make an indexed path untracked.
+func (CLI) Tracked(dir string, paths ...string) ([]string, error) {
 	args := append([]string{"ls-files", "--cached", "--"}, paths...)
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir

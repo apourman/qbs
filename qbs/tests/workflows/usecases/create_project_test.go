@@ -28,9 +28,7 @@ func (f *features) do(step string) error {
 	return nil
 }
 
-func (f *features) Init(string) (string, []string, error)  { return "", nil, f.do("init") }
-func (f *features) Backlog(string) (string, string, error) { return "", "items", nil }
-func (f *features) List() ([]backlog.Item, error)          { return f.items, nil }
+func (f *features) List() ([]backlog.Item, error) { return f.items, nil }
 func (f *features) Create(i backlog.Item) (backlog.Item, error) {
 	i["id"] = backlog.ID(len(f.items)+1, i["title"])
 	f.items = append(f.items, i)
@@ -43,7 +41,12 @@ type (
 	hosted struct{ *features }
 	github struct{ *features }
 	copied struct{ *features }
+	inits  struct{ *features }
+	finds  struct{ *features }
 )
+
+func (i inits) Execute(string) (string, []string, error) { return "", nil, i.do("init") }
+func (finds) Execute(string) (string, string, error)     { return "", "items", nil }
 
 func (h home) Execute(projects.NewProject) (making.MadeHome, error) {
 	return making.MadeHome{Refusal: h.refuse}, h.do("home")
@@ -82,7 +85,7 @@ func TestCreateProjectRunsEachStepInOrder(t *testing.T) {
 		"init fails the code":  {full, features{fails: "init"}, "home code init", workflows.Step{Name: "code", State: workflows.Failed, Text: "init is broken"}, ""},
 	} {
 		f, last := &c.f, workflows.Step{}
-		create := workflows.NewCreateProjectUseCase(home{f}, code{f}, hosted{f}, github{f}, copied{f}, f, func(string) workflows.Backlog { return f })
+		create := workflows.NewCreateProjectUseCase(home{f}, code{f}, hosted{f}, github{f}, copied{f}, inits{f}, finds{f}, func(string) workflows.Backlog { return f })
 		made := create.Execute(workflows.CreateProjectInput{Project: c.p, Report: func(s workflows.Step) { last = s }})
 		if did := strings.Join(f.did, " "); did != c.did || last != c.last || made.Name != c.named || made.Refusal != c.f.refuse {
 			t.Errorf("%s: did %s, last %+v, made %+v", name, did, last, made)

@@ -39,7 +39,7 @@ type InstallAgents interface {
 
 // SyncInstructions installs the shared QBS instructions and returns where.
 type SyncInstructions interface {
-	SyncInstructions() ([]string, error)
+	Execute() ([]string, error)
 }
 
 // Commands runs qbs skills and qbs sync with the use cases the composition

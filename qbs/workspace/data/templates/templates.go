@@ -12,6 +12,12 @@ import (
 //go:embed canonical
 var Files embed.FS
 
+// Canonical reads the embedded templates.
+type Canonical struct{}
+
+// Read returns a canonical template by its path beneath canonical/.
+func (Canonical) Read(name string) ([]byte, error) { return Read(name) }
+
 // Read returns a canonical template by its path beneath canonical/.
 func Read(name string) ([]byte, error) {
 	b, err := fs.ReadFile(Files, "canonical/"+name)

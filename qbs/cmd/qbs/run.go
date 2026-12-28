@@ -12,7 +12,6 @@ import (
 	updatecli "github.com/apourman/qbs/qbs/selfupdate/presentation"
 	skillscli "github.com/apourman/qbs/qbs/skills/presentation"
 	workspacecli "github.com/apourman/qbs/qbs/workspace/presentation"
-	appworkspace "github.com/apourman/qbs/qbs/workspace/usecases"
 )
 
 const usage = `qbs — AI workspace and curated skill manager
@@ -48,9 +47,8 @@ Commands:
 type Commands struct {
 	// Version is the release this binary reports for --version.
 	Version string
-	// Workspace provisions repositories, finds their backlog and installs
-	// the shared instructions.
-	Workspace appworkspace.Service
+	// InitWorkspace provisions a repository's local AI workspace for qbs init.
+	InitWorkspace workspacecli.InitWorkspace
 	// Skills runs the qbs skills commands.
 	Skills skillscli.Commands
 	// Backlog runs the qbs backlog commands.
@@ -85,7 +83,7 @@ func (c Commands) Run(args []string, input io.Reader, stdout, stderr io.Writer) 
 			return errors.New("init does not accept arguments")
 		}
 		return fromCurrentDirectory(func(dir string) error {
-			return workspacecli.Init(c.Workspace, dir, stdout, stderr)
+			return workspacecli.Init(c.InitWorkspace, dir, stdout, stderr)
 		})
 	case "app":
 		return c.Overview.Run(args[1:], currentDirectory, stdout)
