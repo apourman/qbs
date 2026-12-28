@@ -126,9 +126,11 @@ func TestSetupChanges(t *testing.T) {
 		t.Errorf("its first commit is by %s", got)
 	}
 
-	c.write(`{"code":`, ".config", "qbs", "settings.json")
-	if got := c.setup(); !strings.Contains(got, "Correct or delete") {
-		t.Errorf("a damaged file: %s", got)
+	for _, damaged := range []string{`{"code":"moon"}`, `{"notes":"~/notes"}`, `{"code":`} {
+		c.write(damaged, ".config", "qbs", "settings.json")
+		if got := c.setup(); !strings.Contains(got, "Correct or delete") || !strings.Contains(got, `"code":"server"`) {
+			t.Errorf("%s: %s", damaged, got)
+		}
 	}
 	if got := change("code", `{"code":"server"}`); !strings.Contains(got, "Correct or delete") || c.read(".config", "qbs", "settings.json") != `{"code":` {
 		t.Errorf("it wrote over a damaged file: %s", got)

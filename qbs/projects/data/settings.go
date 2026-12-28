@@ -28,6 +28,13 @@ func (s Settings) Settings() (projects.Settings, error) {
 	if err == nil {
 		err = json.Unmarshal(data, &file)
 	}
+	switch {
+	case err != nil:
+	case file.Code != "" && file.Code.Refusal() != "":
+		err = fmt.Errorf("it has no such code as %q", file.Code)
+	case file.Notes != "" && !filepath.IsAbs(file.Notes):
+		err = fmt.Errorf("its notes folder %q must start with /", file.Notes)
+	}
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return projects.Settings{}, fmt.Errorf("qbs cannot read your choices. Correct or delete %s: %w", s.path(), err)
 	}

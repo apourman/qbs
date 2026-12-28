@@ -451,7 +451,7 @@ function stop(text) {
 
 function render() {
   // Rebuilding a list drops the focus inside it, so put it back on the same control.
-  const f = document.activeElement?.dataset ?? {}, focus = ['open', 'more'].filter(k => f[k]).map(k => `[data-${k}="${CSS.escape(f[k])}"]`)[0] ?? (f.set && `[data-set="${f.set}"][data-value="${CSS.escape(f.value)}"]`);
+  const f = document.activeElement?.dataset ?? {}, focus = ['open', 'more', 'to'].filter(k => f[k]).map(k => `[data-${k}="${CSS.escape(f[k])}"]`)[0] ?? (f.set && `[data-set="${f.set}"][data-value="${CSS.escape(f.value)}"]`);
   const count = (name, status) => data.items.filter(i => i.project === name && (status ? i.status === status : !finished(i) && i.status !== 'doing')).length;
   const bySize = [...data.projects].sort((a, b) => count(b.name) - count(a.name)), p = data.projects.find(p => p.name === view.project);
 
