@@ -100,8 +100,8 @@ type Page struct {
 	// while a project is made. ConnectGitHub holds it too.
 	Changing sync.Locker
 	// Board serves the backlog board of project under base, a path ending in a
-	// slash that is already stripped from its requests, and links to home. It is
-	// where items are added and edited.
+	// slash that is already stripped from its requests, and links to home unless
+	// that is "". It is where items are added and edited.
 	Board func(project, base, home string) (http.Handler, error)
 }
 
@@ -399,7 +399,11 @@ func Handler(page Page) http.Handler {
 	mux.HandleFunc("/p/{project}/", func(w http.ResponseWriter, r *http.Request) {
 		// The path as the browser wrote it, since the board compares it with its own.
 		name, _, _ := strings.Cut(strings.TrimPrefix(r.URL.EscapedPath(), "/p/"), "/")
-		board, err := page.Board(r.PathValue("project"), "/p/"+name+"/", "/?project="+url.QueryEscape(r.PathValue("project")))
+		home := ""
+		if !overview.Hidden(r.PathValue("project")) {
+			home = "/?project=" + url.QueryEscape(r.PathValue("project"))
+		}
+		board, err := page.Board(r.PathValue("project"), "/p/"+name+"/", home)
 		if err != nil {
 			fail(w, err)
 			return

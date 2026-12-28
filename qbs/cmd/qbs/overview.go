@@ -47,6 +47,7 @@ func overviewCommands(ws workspace.Service, address string) overviewcli.Commands
 		OpenWindow:      overview.NewOpenWindowUseCase(desktop, overviewfiles.Browser{}),
 		HoldFolder:      overview.NewHoldFolderUseCase(records),
 		FindApp:         overview.NewFindAppUseCase(instances, records, usual),
+		FindCurrentApp:  overview.NewFindCurrentAppUseCase(instances, records, usual),
 		RecordApp:       overview.NewRecordAppUseCase(instances, records),
 		AddIcon:         overview.NewAddIconUseCase(desktop),
 		Address:         address,
@@ -93,11 +94,7 @@ func overviewPage(ws workspace.Service, folder string) overviewcli.Page {
 		ReadNote:         overview.NewReadNoteUseCase(store),
 		OpenFile:         overview.NewOpenFileUseCase(store),
 		Board: func(name, base, home string) (http.Handler, error) {
-			projects, err := store.Projects()
-			if err != nil {
-				return nil, err
-			}
-			project, err := overviewdomain.Find(projects, name)
+			project, err := store.Project(name)
 			if err != nil {
 				return nil, err
 			}

@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -67,6 +68,8 @@ type Commands struct {
 	HoldFolder HoldFolder
 	// FindApp finds the app that --window can use again.
 	FindApp FindApp
+	// FindCurrentApp finds the one that a board can open in, and stops none.
+	FindCurrentApp FindApp
 	// RecordApp records where this one listens.
 	RecordApp RecordApp
 	// AddIcon adds the icon of --icon.
@@ -117,6 +120,37 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 		return err
 	}
 
+	openPage, findApp := c.OpenPage, FindApp(nil)
+	if option == "--window" {
+		openPage, findApp = c.OpenWindow, c.FindApp
+	}
+	return c.show(folder, "/", openPage, findApp, func(address string, reused bool) error {
+		if reused {
+			return nil // the window says enough
+		}
+		_, err := fmt.Fprintf(stdout, "All projects in %s: %s\nThis address works once, within %v. Press Ctrl+C to stop.\n", folder, address, overview.TicketLasts)
+		return err
+	})
+}
+
+// Board opens the board of the project at root, in the app that runs already for the
+// folder around it or else in this one.
+func (c Commands) Board(root string, stdout io.Writer) error {
+	name := filepath.Base(root)
+	return c.show(filepath.Dir(root), "/p/"+url.PathEscape(name)+"/", c.OpenPage, c.FindCurrentApp, func(address string, reused bool) error {
+		ends := "Press Ctrl+C to stop."
+		if reused {
+			ends = "It stops when the qbs that is already running stops."
+		}
+		_, err := fmt.Fprintf(stdout, "Board of %s: %s\nThis address works once, within %d minutes. %s\n", name, address, int(overview.TicketLasts/time.Minute), ends)
+		return err
+	})
+}
+
+// show opens the page at path of the app for folder: one that findApp finds, or else this
+// one, which it then serves until it is stopped. It first tells say an address that lets
+// one browser in, and whether the app ran already. OpenPage and findApp may be nil.
+func (c Commands) show(folder, path string, openPage OpenPage, findApp FindApp, say func(address string, reused bool) error) error {
 	started := time.Now()
 	key, err := c.ReadKey.Execute()
 	if err != nil {
@@ -124,25 +158,23 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 	}
 	// Each address lets one browser in.
 	page := func(port string) string {
-		return "http://" + net.JoinHostPort(host, port) + "/?ticket=" + key.Ticket(port, time.Now())
+		return "http://" + net.JoinHostPort(host, port) + path + "?ticket=" + key.Ticket(port, time.Now())
 	}
-	open := c.OpenPage
-	if option == "--window" {
-		open = c.OpenWindow
-	}
-	port, listeners, err := c.place(folder, option == "--window")
+	port, listeners, err := c.place(folder, findApp)
 	if err != nil {
 		return err
 	}
-	if listeners == nil {
-		open.Execute(page(port))
-		return nil
-	}
-	if _, err := fmt.Fprintf(stdout, "All projects in %s: %s\nThis address works once, within %v. Press Ctrl+C to stop.\n", folder, page(port), overview.TicketLasts); err != nil {
+	if err := say(page(port), listeners == nil); err != nil {
 		return err
 	}
-	if open != nil {
-		go open.Execute(page(port)) // it may take a while, and the page must answer meanwhile
+	if listeners == nil {
+		if openPage != nil {
+			openPage.Execute(page(port))
+		}
+		return nil
+	}
+	if openPage != nil {
+		go openPage.Execute(page(port)) // it may take a while, and the page must answer meanwhile
 	}
 	for i, listener := range listeners {
 		listeners[i] = ownListener{listener, c.CheckConnection}
@@ -150,17 +182,17 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 	return serve(listeners, Handler(c.Open(folder)), folder, started, newGuard(key, port, started))
 }
 
-// place returns the port of the app for folder: one that runs already when reuse allows
-// it, or else this one, with what it listens on. Another start for folder waits
+// place returns the port of the app for folder: one that findApp finds, unless it is nil,
+// or else this one, with what it listens on. Another start for folder waits
 // meanwhile, so that two clicks at once end up with one app.
-func (c Commands) place(folder string, reuse bool) (port string, listeners []net.Listener, err error) {
+func (c Commands) place(folder string, findApp FindApp) (port string, listeners []net.Listener, err error) {
 	// One folder can have several names.
 	if folder, err = filepath.EvalSymlinks(folder); err != nil {
 		return "", nil, err
 	}
 	defer c.HoldFolder.Execute(folder)()
-	if reuse {
-		if port, ok := c.FindApp.Execute(folder); ok {
+	if findApp != nil {
+		if port, ok := findApp.Execute(folder); ok {
 			return port, nil, nil
 		}
 	}
