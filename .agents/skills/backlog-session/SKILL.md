@@ -170,3 +170,7 @@ then hand the rest of Ship to one subagent, with this item in its brief. It
 owns docs, the final review, the pull request, the merge into staging,
 marking the item `done`, and the final report, and runs into staging without
 asking. This conversation then runs ship-staged's **Session cleanup**.
+
+When the harness refuses writes to the primary checkout and this session's brief
+names a closing file, every edit that this skill or Ship would make there goes
+into that file instead, in the brief's format.

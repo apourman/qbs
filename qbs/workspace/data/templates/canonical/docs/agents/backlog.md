@@ -69,20 +69,24 @@ What was seen or asked for, with links and screenshots.
 
 `/backlog-dispatch` works one or more lists of items from one top session, the
 only one you type in. It opens a session running `/backlog-session` for each
-item, a few at a time, and checks the results. Questions and approvals go to a
+item, a few at a time, and checks the results. It picks how many run at once
+from the computer and the account's limits, and the cheapest model that does
+each item reliably, unless you say. Questions and approvals go to a
 board meeting (`/board-meeting`) unless a rule on the list such as "ask me"
 keeps them yours. The skill keeps these beside `items/`:
 
 - `.backlog/dispatch/<name>.md`: one named list, with the session working
-  each item, each outcome, what waits on an item under **Next**, and any
+  each item, its model, each outcome, what waits on an item under **Next**, and any
   standing rules under **Rules**. It is yours to edit; it is reread before
   every round.
   `/backlog-dispatch resume` carries on every unfinished list, and
   `resume <name>` just that one, from any account. No item sits on two
   unfinished lists.
+- `.backlog/dispatch/briefs/<name>.md`: what every session of that list must
+  know, written once and kept after the run.
 - `.backlog/side-by-side.md`: what is safe to run at the same time in this
-  project, what must take turns, and the **Limit** on sessions running at
-  once across every list (2 unless it says otherwise). A session that clashes
+  project, what must take turns, and, where one is set, the **Limit** on
+  sessions running at once across every list. A session that clashes
   with another over something new adds it under **Take turns**.
 
 ## Specs and areas
