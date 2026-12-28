@@ -18,8 +18,9 @@ Its features sit directly in this directory: `workspace/`, `skills/`,
 `agents/`, `backlog/`, `overview/` (every project on one page, for `qbs app`),
 `projects/` (making a new project, and the setup it needs), `leftovers/`,
 `usage/` (the tokens each project used, for `qbs usage`) and `selfupdate/`, beside
-`shared/`, which holds what the two web pages have in common and the limit on reading a
-project's files, and `workflows/`, which runs several features in order to make a project. Each holds `domain/`, `usecases/`, `data/` and
+`shared/`, which holds what the two web pages have in common, how features start Git and
+the limit on reading a project's files, and `workflows/`,
+which runs several features in order to make a project. Each holds `domain/`, `usecases/`, `data/` and
 `presentation/`, leaving out a layer with no code. `cmd/qbs/` is the composition
 root and routes each command to its feature. New tests go in `tests/`, at the
 path of the code they test. The layer rules are in

@@ -1,4 +1,3 @@
-// Package data holds what the features share that read a project's files.
 package data
 
 import (

@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	backlog "github.com/apourman/qbs/qbs/backlog/domain"
-	files "github.com/apourman/qbs/qbs/shared/data"
+	shared "github.com/apourman/qbs/qbs/shared/data"
 )
 
 var idPattern = regexp.MustCompile(`^[\w-]+$`)
@@ -30,7 +30,7 @@ func (s Store) List() ([]backlog.Item, error) {
 	}
 	items := []backlog.Item{}
 	var problems []error
-	var allowance files.Allowance
+	var allowance shared.Allowance
 	for _, e := range entries {
 		name := e.Name()
 		if !e.Type().IsRegular() || !strings.HasSuffix(name, ".md") {
@@ -39,7 +39,7 @@ func (s Store) List() ([]backlog.Item, error) {
 		data, err := read(filepath.Join(s.Dir, name), &allowance)
 		if err != nil {
 			problems = append(problems, err)
-			if errors.Is(err, files.ErrFull) {
+			if errors.Is(err, shared.ErrFull) {
 				break
 			}
 			continue
@@ -55,14 +55,14 @@ func (s Store) Get(id string) (backlog.Item, error) {
 	if err != nil {
 		return nil, err
 	}
-	data, err := read(file, &files.Allowance{})
+	data, err := read(file, &shared.Allowance{})
 	if err != nil {
 		return nil, err
 	}
 	return backlog.Parse(id, string(data)), nil
 }
 
-func read(path string, allowance *files.Allowance) ([]byte, error) {
+func read(path string, allowance *shared.Allowance) ([]byte, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, err

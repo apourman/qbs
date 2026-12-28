@@ -15,7 +15,7 @@ import (
 	"strings"
 
 	overview "github.com/apourman/qbs/qbs/overview/domain"
-	files "github.com/apourman/qbs/qbs/shared/data"
+	shared "github.com/apourman/qbs/qbs/shared/data"
 )
 
 // head is how much is read of a file whose start is enough: an HTML file for
@@ -141,7 +141,12 @@ func (s Store) Profile(project overview.Project) overview.Profile {
 	if _, err := os.Lstat(filepath.Join(project.Dir, ".git")); err != nil {
 		return profile
 	}
-	out, err := exec.Command("git", "-C", project.Dir, "config", "--local", "--get-regexp", `^remote\..*\.url$`).Output()
+	git := func(args ...string) ([]byte, error) {
+		cmd := exec.Command("git", append([]string{"-C", project.Dir, "config"}, args...)...)
+		cmd.Env = shared.GitEnviron()
+		return cmd.Output()
+	}
+	out, err := git("--local", "--get-regexp", `^remote\..*\.url$`)
 	// Git exits with 1 when there is no remote, and with more when it could not look.
 	var exit *exec.ExitError
 	profile.Git = err == nil || errors.As(err, &exit) && exit.ExitCode() == 1
@@ -150,7 +155,7 @@ func (s Store) Profile(project overview.Project) overview.Profile {
 			profile.Remotes = append(profile.Remotes, remote)
 		}
 	}
-	forge, _ := exec.Command("git", "-C", project.Dir, "config", "--get", "forgejo.url").Output()
+	forge, _ := git("--get", "forgejo.url")
 	profile.Forge = strings.TrimSpace(string(forge))
 	return profile
 }
@@ -159,7 +164,7 @@ func (s Store) Profile(project overview.Project) overview.Profile {
 func (s Store) Notes(project overview.Project) ([]overview.Note, error) {
 	var notes []overview.Note
 	var problems []error
-	var allowance files.Allowance
+	var allowance shared.Allowance
 	full := false
 	for _, folder := range slices.Concat(overview.Folders, []string{overview.Memory}) {
 		dir, ok := project.Folders[folder]
@@ -184,7 +189,7 @@ func (s Store) Notes(project overview.Project) ([]overview.Note, error) {
 				note, err := read(root, project.Name, folder, name, &allowance)
 				if err != nil {
 					problems = append(problems, err)
-					if full = errors.Is(err, files.ErrFull); full {
+					if full = errors.Is(err, shared.ErrFull); full {
 						return fs.SkipAll
 					}
 					return nil
@@ -208,7 +213,7 @@ func (s Store) Note(project overview.Project, path string) (overview.Note, error
 		return overview.Note{}, err
 	}
 	defer root.Close()
-	return read(root, project.Name, folder, name, &files.Allowance{})
+	return read(root, project.Name, folder, name, &shared.Allowance{})
 }
 
 // Open opens the regular file at path in project.
@@ -233,7 +238,7 @@ func open(project overview.Project, path string) (root *os.Root, folder, name st
 	return root, folder, name, err
 }
 
-func read(root *os.Root, project, folder, name string, allowance *files.Allowance) (overview.Note, error) {
+func read(root *os.Root, project, folder, name string, allowance *shared.Allowance) (overview.Note, error) {
 	file, err := regular(root, name)
 	if err != nil {
 		return overview.Note{}, err
