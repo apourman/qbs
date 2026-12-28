@@ -88,6 +88,12 @@ type NotConnected string
 
 func (n NotConnected) Error() string { return string(n) }
 
+// NeedsToken is the error of a Forgejo whose saved token no longer does. A new one
+// helps.
+type NeedsToken string
+
+func (n NeedsToken) Error() string { return string(n) }
+
 // Host is somewhere to keep repositories. Errors say in plain words what is
 // wrong, and never hold a password or token.
 type Host interface {
@@ -100,11 +106,27 @@ type Host interface {
 	Create(slug, about string) (Repository, error)
 }
 
+// Server is a Forgejo that answers at Address.
+type Server struct{ Address, Version string }
+
+// SignIn keeps how qbs signs in to the user's Forgejo.
+type SignIn interface {
+	// Try asks the Forgejo at login's address who the user is. Its error says in plain
+	// words what is wrong, and never holds the token.
+	Try(login Login) error
+	// Save keeps login where only the user can read its token.
+	Save(login Login) error
+	// Forget deletes the token.
+	Forget() error
+}
+
 // Forgejo is the user's own Git server.
 type Forgejo interface {
 	Host
 	// Address returns its web address, or "" when there is none qbs can use.
 	Address() string
+	// Nearby returns a Forgejo found on this computer, or nothing.
+	Nearby() Server
 	// Push sends the main branch in dir to repository, as main and as next.
 	// Origin must be its address.
 	Push(dir string, repository Repository) error

@@ -28,7 +28,8 @@ func (h *host) Account() (string, error) {
 	}
 	return "me", nil
 }
-func (h *host) Address() string { return h.address }
+func (h *host) Address() string         { return h.address }
+func (h *host) Nearby() projects.Server { return projects.Server{Address: "here"} }
 func (h *host) Repository(string) (projects.Repository, error) {
 	if h.has == nil {
 		return projects.Repository{}, fs.ErrNotExist
