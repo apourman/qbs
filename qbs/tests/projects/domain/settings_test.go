@@ -1,6 +1,7 @@
 package domain_test
 
 import (
+	"slices"
 	"testing"
 
 	projects "github.com/apourman/qbs/qbs/projects/domain"
@@ -40,5 +41,29 @@ func TestNotesRefusal(t *testing.T) {
 		if got := projects.NotesRefusal(path, "/repos"); (got == "") != ok {
 			t.Errorf("%q: refusal %q, want ok=%v", path, got, ok)
 		}
+	}
+}
+
+func TestMovingTheNotesRemembersWhereTheyWere(t *testing.T) {
+	s := projects.Settings{Code: projects.OnServer, Notes: "/a", NoGitHub: true}
+	for _, c := range []struct {
+		to      string
+		earlier []string
+	}{
+		{"/a", nil},
+		{"/b", []string{"/a"}},
+		{"/c", []string{"/a", "/b"}},
+		{"/a", []string{"/b", "/c"}}, // never the current one
+		{"/c", []string{"/b", "/a"}}, // and each only once
+	} {
+		s = s.WithNotes(c.to)
+		if s.Notes != c.to || !slices.Equal(s.EarlierNotes, c.earlier) || s.Code != projects.OnServer || !s.NoGitHub {
+			t.Errorf("to %s: %+v", c.to, s)
+		}
+	}
+	// A folder written by hand with a slash at the end is the same folder.
+	got := projects.Settings{Notes: "/a/", EarlierNotes: []string{"/b/", "/b"}}.WithNotes("/a")
+	if got.Notes != "/a" || !slices.Equal(got.EarlierNotes, []string{"/b"}) {
+		t.Errorf("by hand: %+v", got)
 	}
 }

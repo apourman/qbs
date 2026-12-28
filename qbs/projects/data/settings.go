@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 
 	projects "github.com/apourman/qbs/qbs/projects/domain"
 )
@@ -17,6 +18,8 @@ type Settings struct{ Home string }
 type settingsFile struct {
 	Code  projects.CodeHome `json:"code"`
 	Notes string            `json:"notes"`
+	// EarlierNotes is left out of the file until the user moves their notes.
+	EarlierNotes []string `json:"earlierNotes,omitempty"`
 	// NoGitHub is left out of the file until the user disconnects GitHub.
 	NoGitHub bool `json:"noGitHub,omitempty"`
 }
@@ -46,9 +49,26 @@ func (s Settings) Settings() (projects.Settings, error) {
 	return projects.Settings(file), nil
 }
 
+// NotesFolders returns every folder where an automatic save may have left its report:
+// current, the notes folder, which is "" when the choices cannot be read, and the others.
+// Those are the ones the user moved from, and both usual ones, for a move made before
+// qbs remembered them.
+func (s Settings) NotesFolders() (current string, others []string) {
+	own, vault := s.usualFolders()
+	chosen, err := s.Settings()
+	if err != nil {
+		return "", []string{vault, own}
+	}
+	return chosen.Notes, append(slices.Clone(chosen.EarlierNotes), vault, own)
+}
+
+func (s Settings) usualFolders() (own, vault string) {
+	return filepath.Join(s.Home, "qbs-notes"), filepath.Join(s.Home, "vault")
+}
+
 // usualNotes looks for the folders the usual one is picked from.
 func (s Settings) usualNotes() string {
-	own, vault := filepath.Join(s.Home, "qbs-notes"), filepath.Join(s.Home, "vault")
+	own, vault := s.usualFolders()
 	_, err := os.Stat(own)
 	info, noVault := os.Stat(vault)
 	return projects.UsualNotes(own, vault, err == nil, noVault == nil && info.IsDir())
