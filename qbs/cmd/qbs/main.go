@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -17,7 +18,8 @@ import (
 	leftoverfiles "github.com/apourman/qbs/qbs/leftovers/data"
 	leftoverscli "github.com/apourman/qbs/qbs/leftovers/presentation"
 	leftovers "github.com/apourman/qbs/qbs/leftovers/usecases"
-	selfupdate "github.com/apourman/qbs/qbs/selfupdate/data"
+	releasefiles "github.com/apourman/qbs/qbs/selfupdate/data"
+	selfupdate "github.com/apourman/qbs/qbs/selfupdate/usecases"
 	skillfiles "github.com/apourman/qbs/qbs/skills/data"
 	skillscli "github.com/apourman/qbs/qbs/skills/presentation"
 	skills "github.com/apourman/qbs/qbs/skills/usecases"
@@ -87,7 +89,7 @@ func commands() Commands {
 			},
 			WSL: leftoverfiles.WSL(),
 		},
-		Update: selfupdate.Update,
+		UpdateQbs: selfupdate.NewUpdateQbsUseCase(releasefiles.GitHub{Client: http.DefaultClient}, releasefiles.Executable{Path: os.Executable}),
 	}
 }
 
