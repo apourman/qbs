@@ -28,7 +28,8 @@ give exact commands, or use the `wizard` skill when it has several stages.
 
 `.specs/`, `.research/`, `.artifacts/`, and `.backlog/` are shared, Git-ignored context that
 lives in the primary checkout. From a linked worktree, read and write the primary checkout's
-copies, not the worktree's, and never commit them.
+copies, not the worktree's, and never commit them. Each may be a link to a folder elsewhere, such
+as a notes vault: `find .backlog/` searches it, while `find .backlog` finds nothing.
 
 ## Runs side by side
 

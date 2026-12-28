@@ -1,0 +1,98 @@
+// Package browser plays a person using one of qbs's pages, for tests.
+package browser
+
+import (
+	"context"
+	"fmt"
+	"html"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"testing"
+	"time"
+)
+
+// Find returns chrome-headless-shell, or skips the test: $QBS_TEST_CHROME, then
+// PATH, then a Playwright download.
+func Find(t *testing.T) string {
+	t.Helper()
+	if path := os.Getenv("QBS_TEST_CHROME"); path != "" {
+		return path
+	}
+	if path, err := exec.LookPath("chrome-headless-shell"); err == nil {
+		return path
+	}
+	home, _ := os.UserHomeDir()
+	if found, _ := filepath.Glob(filepath.Join(home, ".cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell")); len(found) > 0 {
+		return found[len(found)-1]
+	}
+	t.Skip("no chrome-headless-shell found; set QBS_TEST_CHROME")
+	return ""
+}
+
+// stage shows the page in a frame of the same origin, so a script can use it.
+const stage = `<!doctype html><body><iframe src="/" width="1280" height="900"></iframe><script>
+const f = document.querySelector('iframe'), wait = ms => new Promise(r => setTimeout(r, ms));
+const $ = s => f.contentDocument.querySelector(s), $$ = s => [...f.contentDocument.querySelectorAll(s)];
+const until = async (what, yes) => {
+  for (let i = 0; i < 500; i++) { try { const found = yes(); if (found) return found; } catch {} await fetch('/tick'); }
+  throw new Error('it never came to this: ' + what);
+};
+const type = (box, text) => { box.focus(); box.value = text; box.dispatchEvent(new f.contentWindow.Event('input', { bubbles: true })); };
+const wrong = [], check = (what, yes) => { if (!yes) wrong.push(what); };
+const play = async () => { %s };
+f.onload = async () => {
+  f.onload = null;
+  try { document.body.dataset.result = await play() ?? wrong.join('; '); } catch (e) { document.body.dataset.result = [...wrong, e.message].join('; '); }
+};
+</script>`
+
+var result = regexp.MustCompile(`data-result="([^"]*)"`)
+
+// Play opens the page h serves at / and runs script, the body of an async
+// function. It returns what script returns, or else what its checks found wrong.
+//
+// Script has the frame f, $ and $$ to select in it, wait(ms), until(what, test),
+// type(box, text) and check(what, isRight). Call Play before a test changes HOME,
+// where a downloaded browser is.
+func Play(t *testing.T, script string, serve func() http.Handler) string {
+	t.Helper()
+	bin := Find(t)
+	h := serve()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/drive":
+			fmt.Fprintf(w, stage, script)
+		case "/tick":
+			time.Sleep(20 * time.Millisecond)
+		default:
+			h.ServeHTTP(w, r)
+		}
+	}))
+	defer srv.Close()
+	out := Dump(t, bin, srv.URL+"/drive")
+	said := result.FindStringSubmatch(out)
+	if said == nil {
+		t.Fatalf("the script did not finish: %s", out)
+	}
+	return html.UnescapeString(said[1])
+}
+
+// Dump opens url in the browser bin, which Find returned, and returns the page as it
+// is once nothing happens on it any more.
+func Dump(t *testing.T, bin, url string) string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	// Under a virtual clock wait costs no real time. The clock stands still while
+	// an answer is due, so until, which asks for one, waits in real time.
+	out, err := exec.CommandContext(ctx, bin, "--disable-gpu", "--no-sandbox", "--user-data-dir="+t.TempDir(),
+		"--dump-dom", "--virtual-time-budget=60000", url).Output()
+	if err != nil {
+		t.Fatalf("running %s: %v", bin, err)
+	}
+	return string(out)
+}

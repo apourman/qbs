@@ -1,0 +1,28 @@
+package domain
+
+import "io/fs"
+
+// Store reads the projects in a folder and their files.
+type Store interface {
+	// Projects returns every project, by name.
+	Projects() ([]Project, error)
+	// Profile returns what is known about project. It leaves out what it cannot
+	// read.
+	Profile(project Project) Profile
+	// Notes returns project's notes. When some cannot be read, it returns the
+	// rest with an error naming them.
+	Notes(project Project) ([]Note, error)
+	// Note returns the note at path in project, or an error matching
+	// fs.ErrNotExist.
+	Note(project Project, path string) (Note, error)
+	// Open opens the file at path in project, never one outside its folders.
+	Open(project Project, path string) (fs.File, error)
+}
+
+// Work reads the backlog items of a project, which another feature owns.
+type Work interface {
+	Items(project Project) ([]Item, error)
+}
+
+// Browser shows the user a web page.
+type Browser interface{ Open(url string) }

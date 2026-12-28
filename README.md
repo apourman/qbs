@@ -58,7 +58,8 @@ qbs init
 
 QBS creates the local structure for research, specifications, and engineering
 guidance. It also configures shared Git excludes so private workspace context
-does not get committed accidentally.
+does not get committed accidentally. A workspace folder that is a link to a
+directory elsewhere, such as a notes vault, is used as it is.
 
 ### 3. Add curated skills
 
@@ -104,6 +105,9 @@ skill. The original source directory is not changed.
 | Command | What it does |
 | --- | --- |
 | `qbs init` | Prepare the current Git repository for local AI work. |
+| `qbs app [folder]` | Open Home: what waits for you in every project in the folder, with each one's work, notes and repositories, and New project and Setup screens. Without a folder, the projects beside the current one. |
+| `qbs app --window [folder]` | The same in a window of its own, through Chrome, Edge or Chromium. |
+| `qbs app --icon [folder]` | Add its icon to a Linux desktop's menu or, from WSL, the Windows Start menu. |
 | `qbs backlog [port]` | Browse and edit the repository's `.backlog/items/` at http://localhost:4317. |
 | `qbs backlog new <title>` | Create a backlog item with the next free number and print its path. |
 | `qbs clean` | List what old agent sessions left of this repository: worktrees, build output and Claude Code's temp folders under `/tmp`, with sizes and why each one goes or stays. Deletes nothing. Linux and WSL only. |
@@ -153,6 +157,9 @@ machine has non-standard locations:
 | `QBS_HOME` | Move the canonical catalog from `~/.qbs/`. |
 | `QBS_SKILL_TARGETS` | Provide an OS-specific path list of global skill targets. |
 | `QBS_UPDATE_BRANCH` | Tell the local update hook which branch to watch (default: the branch `origin/HEAD` names, else `master`). |
+
+The Setup page of `qbs app` shows what new projects use, such as your notes folder,
+Forgejo and GitHub. [What each one needs](qbs/README.md#what-a-new-project-uses).
 
 ## Modules
 

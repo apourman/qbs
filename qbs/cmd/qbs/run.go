@@ -8,6 +8,7 @@ import (
 
 	backlogcli "github.com/apourman/qbs/qbs/backlog/presentation"
 	leftoverscli "github.com/apourman/qbs/qbs/leftovers/presentation"
+	overviewcli "github.com/apourman/qbs/qbs/overview/presentation"
 	updatecli "github.com/apourman/qbs/qbs/selfupdate/presentation"
 	appupdate "github.com/apourman/qbs/qbs/selfupdate/usecases"
 	skillscli "github.com/apourman/qbs/qbs/skills/presentation"
@@ -20,6 +21,7 @@ const usage = `qbs — AI workspace and curated skill manager
 Usage:
   qbs init
   qbs sync
+  qbs app [--window | --icon] [folder]
   qbs backlog [port]
   qbs backlog new <title>
   qbs clean [--apply]
@@ -33,6 +35,11 @@ Options:
       --version    show version
 
 Commands:
+  app [folder]     open one page with the work and notes of every project in the
+                   folder; without one, the projects beside this one.
+                   --window opens it in a window of its own, and --icon adds an
+                   icon for that to the menu of a Linux desktop or, from WSL, to
+                   the Windows Start menu
   clean            list the worktrees, build output and temp folders old
                    sessions left; --apply removes those that may go
   update [version] download and install the latest (or selected) release
@@ -49,6 +56,8 @@ type Commands struct {
 	Skills skillscli.Commands
 	// Backlog runs the qbs backlog commands.
 	Backlog backlogcli.Commands
+	// Overview runs the qbs app command.
+	Overview overviewcli.Commands
 	// Leftovers runs the qbs clean command.
 	Leftovers leftoverscli.Commands
 	// Update installs a release over the running executable.
@@ -79,6 +88,8 @@ func (c Commands) Run(args []string, input io.Reader, stdout, stderr io.Writer) 
 		return fromCurrentDirectory(func(dir string) error {
 			return workspacecli.Init(c.Workspace, dir, stdout, stderr)
 		})
+	case "app":
+		return c.Overview.Run(args[1:], currentDirectory, stdout)
 	case "backlog":
 		return c.Backlog.Run(args[1:], currentDirectory, stdout)
 	case "clean":

@@ -1,0 +1,226 @@
+// Package presentation serves the Overview page: every project's work and notes
+// in one local web page.
+package presentation
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	overview "github.com/apourman/qbs/qbs/overview/domain"
+	web "github.com/apourman/qbs/qbs/shared/presentation"
+)
+
+// Workspace is the workspace feature's use case this command calls.
+type Workspace interface {
+	Backlog(dir string) (root, items string, err error)
+}
+
+// The use cases this command calls.
+type (
+	// OpenPage opens the page in the browser.
+	OpenPage interface{ Execute(url string) }
+	// OpenWindow opens it in a window of its own.
+	OpenWindow interface{ Execute(url string) }
+	// FindApp looks for an app to use again instead of starting another.
+	FindApp interface{ Execute(folder string) bool }
+	// AddIcon adds an icon that starts the app.
+	AddIcon interface {
+		Execute(folder string) (where string, err error)
+	}
+	// ReadKey reads the key that keeps others on this computer out.
+	ReadKey interface{ Execute() (overview.Key, error) }
+	// CheckConnection reports whether a connection comes from this user.
+	CheckConnection interface{ Execute(conn net.Conn) bool }
+)
+
+// Commands runs qbs app.
+type Commands struct {
+	// Workspace finds the primary checkout of the project a directory is in.
+	Workspace Workspace
+	// Open wires the page to the projects in folder.
+	Open func(folder string) Page
+	// OpenPage opens the page in the browser, or is nil to only print its address.
+	OpenPage OpenPage
+	// OpenWindow opens it in a window of its own, for --window.
+	OpenWindow OpenWindow
+	// FindApp finds the app that --window can use again.
+	FindApp FindApp
+	// AddIcon adds the icon of --icon.
+	AddIcon AddIcon
+	// Address is where the page is served, unless something else uses it.
+	Address string
+	// ReadKey reads the key that keeps others on this computer out.
+	ReadKey ReadKey
+	// CheckConnection tells this user's programs from those of others.
+	CheckConnection CheckConnection
+}
+
+// Run runs qbs app args. Without a folder it shows the projects beside the one
+// the directory cwd returns is in.
+func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Writer) error {
+	option := ""
+	if len(args) > 0 && strings.HasPrefix(args[0], "--") {
+		if option, args = args[0], args[1:]; option != "--window" && option != "--icon" {
+			return fmt.Errorf("app has no option %s, only --window and --icon", option)
+		}
+	}
+	if len(args) > 1 {
+		return errors.New("app accepts an optional folder of projects")
+	}
+	dir, err := cwd()
+	if err != nil {
+		return err
+	}
+	folder := dir
+	if len(args) == 1 {
+		if folder = args[0]; !filepath.IsAbs(folder) {
+			folder = filepath.Join(dir, folder)
+		}
+	} else if root, _, err := c.Workspace.Backlog(dir); err == nil {
+		folder = filepath.Dir(root)
+	}
+	if info, err := os.Stat(folder); err != nil {
+		return err
+	} else if !info.IsDir() {
+		return fmt.Errorf("%s is not a folder", folder)
+	}
+
+	if option == "--icon" {
+		where, err := c.AddIcon.Execute(folder)
+		if err == nil {
+			_, err = fmt.Fprintf(stdout, "Added qbs to %s. It opens the projects in %s.\n", where, folder)
+		}
+		return err
+	}
+
+	started := time.Now()
+	key, err := c.ReadKey.Execute()
+	if err != nil {
+		return fmt.Errorf("keep others on this computer out: %w", err)
+	}
+	// Each address lets one browser in.
+	page := func(port string) string {
+		return "http://" + net.JoinHostPort(host, port) + "/?ticket=" + key.Ticket(port, time.Now())
+	}
+	open := c.OpenPage
+	if option == "--window" {
+		open = c.OpenWindow
+	}
+	var listeners []net.Listener
+	// Looking again finds one that started at the same moment, as after two clicks.
+	for range 2 {
+		if option == "--window" && c.FindApp.Execute(folder) {
+			_, port, _ := net.SplitHostPort(c.Address)
+			open.Execute(page(port))
+			return nil
+		}
+		if listeners, err = listen(c.Address); err == nil {
+			break
+		}
+	}
+	for try := 0; err != nil; try++ {
+		if listeners, err = listen("127.0.0.1:0"); err != nil && try == 9 {
+			return err
+		}
+	}
+	port := strconv.Itoa(listeners[0].Addr().(*net.TCPAddr).Port)
+	if _, err := fmt.Fprintf(stdout, "All projects in %s: %s\nThis address works once, within %v. Press Ctrl+C to stop.\n", folder, page(port), overview.TicketLasts); err != nil {
+		return err
+	}
+	if open != nil {
+		go open.Execute(page(port)) // it may take a while, and the page must answer meanwhile
+	}
+	for i, listener := range listeners {
+		listeners[i] = ownListener{listener, c.CheckConnection}
+	}
+	return serve(listeners, Handler(c.Open(folder)), folder, started, newGuard(key, port, started))
+}
+
+// listen takes the port of address, one of 127.0.0.1, there and at ::1. A browser takes
+// a name under localhost for either, so another program at the second would be sent what
+// lets a browser in.
+func listen(address string) ([]net.Listener, error) {
+	first, err := net.Listen("tcp4", address)
+	if err != nil {
+		return nil, err
+	}
+	second, err := net.Listen("tcp6", net.JoinHostPort("::1", strconv.Itoa(first.Addr().(*net.TCPAddr).Port)))
+	switch {
+	case err == nil:
+		return []net.Listener{first, second}, nil
+	case hasLoopback6():
+		first.Close()
+		return nil, err // another program holds it
+	}
+	return []net.Listener{first}, nil
+}
+
+// hasLoopback6 reports whether this computer has ::1 at all.
+func hasLoopback6() bool {
+	any, err := net.Listen("tcp6", "[::1]:0")
+	if err != nil {
+		return false
+	}
+	any.Close()
+	return true
+}
+
+// ownListener hangs up on every program of another user. Such a one may have seen the
+// ticket in the command that opens a window, and be the first to use it.
+type ownListener struct {
+	net.Listener
+	connections CheckConnection
+}
+
+func (l ownListener) Accept() (net.Conn, error) {
+	for {
+		conn, err := l.Listener.Accept()
+		if err != nil || l.connections.Execute(conn) {
+			return conn, err
+		}
+		conn.Close()
+	}
+}
+
+// serve answers with page, behind guard, until it is told to stop, which a newer qbs
+// does.
+func serve(listeners []net.Listener, page http.Handler, folder string, started time.Time, guard *guard) error {
+	stop := make(chan struct{}, 1)
+	mux := http.NewServeMux()
+	mux.Handle("/", page)
+	mux.HandleFunc("GET /api/app", func(w http.ResponseWriter, _ *http.Request) {
+		web.Send(w, http.StatusOK, map[string]any{"folder": folder, "started": started})
+	})
+	mux.HandleFunc("POST /api/stop", func(w http.ResponseWriter, _ *http.Request) {
+		web.Send(w, http.StatusOK, map[string]any{})
+		select {
+		case stop <- struct{}{}:
+		default: // it is stopping
+		}
+	})
+	guard.next = mux
+	server := http.Server{Handler: web.LocalOnly(guard)}
+	done := make(chan error, 1)
+	go func() {
+		<-stop
+		// It finishes what it was asked before, such as making a project.
+		done <- server.Shutdown(context.Background())
+	}()
+	failed := make(chan error, len(listeners))
+	for _, listener := range listeners {
+		go func() { failed <- server.Serve(listener) }()
+	}
+	if err := <-failed; !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return <-done
+}

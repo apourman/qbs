@@ -77,6 +77,7 @@ func commands() Commands {
 			Workspace: ws,
 			Store:     func(dir string) backlogdomain.Store { return backlogfiles.Store{Dir: dir} },
 		},
+		Overview: overviewCommands(ws, "127.0.0.1:4318"),
 		Leftovers: leftoverscli.Commands{
 			CleanLeftovers: func(dir string) (leftoverscli.CleanLeftovers, error) {
 				store, err := leftoverfiles.Open(dir, sessionTemp())

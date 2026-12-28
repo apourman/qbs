@@ -35,6 +35,7 @@ func runTests(m *testing.M) int {
 	if err := os.Setenv("CLAUDE_CODE_TMPDIR", temp); err != nil {
 		panic(err)
 	}
+	usualForgejo = "" // so that no test reaches the one on this computer
 	return m.Run()
 }
 
@@ -173,7 +174,7 @@ func TestInitProvisionsIgnoredAIWorkspaceIdempotently(t *testing.T) {
 			t.Errorf("init excluded %s", line)
 		}
 	}
-	for _, entry := range []string{"context.md", ".agents/skills/", ".claude/agents/", ".claude/skills/", ".codex/agents/", ".opencode/agents/", ".opencode/skills/", ".artifacts/", ".backlog/", ".research/", ".specs/", "docs/agents/"} {
+	for _, entry := range []string{"context.md", ".agents/skills/", ".claude/agents/", ".claude/skills/", ".codex/agents/", ".opencode/agents/", ".opencode/skills/", ".artifacts", ".backlog", ".research", ".specs", "docs/agents/"} {
 		if count := strings.Count(string(excludeData), entry); count != 1 {
 			t.Errorf("exclude entry %q occurs %d times", entry, count)
 		}
@@ -409,10 +410,42 @@ func TestInitKeepsLocalContextWorktreeLocalAndUsesSharedExcludes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, entry := range []string{".research/", ".specs/", "docs/agents/"} {
+	for _, entry := range []string{".research", ".specs", "docs/agents/"} {
 		if count := strings.Count(string(data), entry); count != 1 {
 			t.Errorf("shared exclude entry %q occurs %d times", entry, count)
 		}
+	}
+}
+
+func TestInitAcceptsLinkedContextDirectories(t *testing.T) {
+	repo, vault := t.TempDir(), t.TempDir()
+	runGit(t, repo, "init", "-q")
+	for _, name := range []string{"artifacts", "backlog", "research", "specs"} {
+		if err := os.MkdirAll(filepath.Join(vault, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(vault, name, "note.md"), []byte("note\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(vault, name), filepath.Join(repo, "."+name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := runInDirectory(repo, []string{"init"}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(filepath.Join(vault, "backlog", "items")); err != nil || !info.IsDir() {
+		t.Errorf("init made no items directory behind the link: %v", err)
+	}
+	if status := runGit(t, repo, "status", "--porcelain"); status != "" {
+		t.Errorf("Git sees the links:\n%s", status)
+	}
+
+	if err := os.RemoveAll(filepath.Join(vault, "backlog")); err != nil {
+		t.Fatal(err)
+	}
+	if err := runInDirectory(repo, []string{"init"}, &bytes.Buffer{}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "follow the link") {
+		t.Errorf("init with a broken .backlog link = %v, want an error naming the link", err)
 	}
 }
 

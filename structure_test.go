@@ -18,6 +18,10 @@ var inward = map[string][]string{
 	"presentation": {"domain", "usecases", "presentation"},
 }
 
+// integration is the feature directory that runs several features' use cases in
+// order; the ADR's structure block names it.
+const integration = "workflows"
+
 func under(path, dir string) bool { return path == dir || strings.HasPrefix(path, dir+"/") }
 
 func rel(path string) string {
@@ -45,8 +49,8 @@ func layerOf(pkg string) (feature, layer string, ok bool) {
 // module package pkg (relative, "." for the root) breaks by importing imports
 // (full import paths).
 func violations(pkg string, imports []string) []string {
-	if under(pkg, "qbs/cmd") {
-		return nil // the composition root wires everything
+	if under(pkg, "qbs/cmd") || under(pkg, "qbs/tests") {
+		return nil // the composition root wires everything, and tests may cross layers
 	}
 	feature, layer, ok := layerOf(pkg)
 	if !ok {
@@ -66,6 +70,7 @@ func violations(pkg string, imports []string) []string {
 		case !ok || !slices.Contains(inward[layer], toLayer):
 			errs = append(errs, fmt.Sprintf("%s may not import %s", pkg, to))
 		case toFeature == feature:
+		case feature == integration:
 		case feature == "shared":
 			errs = append(errs, fmt.Sprintf("%s may not import %s: shared/ never uses a feature", pkg, to))
 		case toFeature == "shared":
@@ -121,7 +126,12 @@ func TestLayerRules(t *testing.T) {
 		{"qbs/skills/data", m + "qbs/skills/usecases", false},
 		{"qbs/shared/data", m + "qbs/skills/domain", false},
 		{"qbs/skills/usecases", m + "qbs/skills/data", false},
+		{"qbs/workflows/usecases", m + "qbs/skills/usecases", true},
+		{"qbs/workflows/usecases", m + "qbs/skills/data", false},
+		{"qbs/skills/usecases", m + "qbs/workflows/usecases", false},
 		{"qbs/skills/domain", "golang.org/x/text", false},
+		{"qbs/skills/data", m + "qbs/tests/skills", false},
+		{"qbs/tests/skills/presentation", m + "qbs/skills/data", true},
 		{"internal/app/skills", "fmt", false},
 		{"qbs/skills/helpers", "fmt", false},
 		{".", m + "qbs/skills/domain", false},
