@@ -46,7 +46,6 @@ func TestAppStopWaitsForBothAddresses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ours := func() (overview.Key, error) { return key, nil }
 	for name, held := range map[string]time.Duration{"the app": 300 * time.Millisecond, "another program": time.Hour} {
 		t.Run(name, func(t *testing.T) {
 			second, err := net.Listen("tcp6", "[::1]:0")
@@ -68,7 +67,7 @@ func TestAppStopWaitsForBothAddresses(t *testing.T) {
 			go func() { _ = old.Serve(first) }()
 			defer old.Close()
 
-			if err := (overviewfiles.Instances{Key: ours}).Stop(port); err != nil {
+			if err := (overviewfiles.Instances{Key: func() (overview.Key, error) { return key, nil }}).Stop(port); err != nil {
 				t.Fatal(err)
 			}
 			if held == time.Hour {
