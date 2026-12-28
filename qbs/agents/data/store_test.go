@@ -36,7 +36,7 @@ func TestSyncRefreshesGeneratedFilesAndPreservesOthers(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()
 			targets := map[agents.Harness]string{agents.Codex: filepath.Join(root, "codex"), agents.Claude: filepath.Join(root, "claude")}
-			mine := filepath.Join(targets[agents.Claude], "implementer.md")
+			mine := filepath.Join(targets[agents.Claude], "researcher.md")
 			if err := os.MkdirAll(filepath.Dir(mine), 0o755); err != nil {
 				t.Fatal(err)
 			}

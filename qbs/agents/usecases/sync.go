@@ -1,6 +1,5 @@
-// Package usecases holds the agent use cases: installing the built-in agents
-// for each harness, and the implement-spec workflow that prepares, approves
-// and hands off a ticket dispatch plan.
+// Package usecases holds the agent use case: installing the built-in agents
+// for each harness.
 package usecases
 
 import (
@@ -14,15 +13,16 @@ import (
 )
 
 // Sync renders every agent in catalog for each harness in targets and
-// installs it in that harness's directory. It writes nothing when a target
-// already holds a file qbs did not generate, and returns how many files it
-// wrote.
+// installs it in that harness's directory, and deletes the files qbs
+// generated there for retired agents. It changes nothing when a target already
+// holds a file qbs did not generate, and returns how many files it wrote.
 func Sync(catalog agents.Catalog, targets map[agents.Harness]string, store agents.Store) (int, error) {
 	type file struct {
 		path string
 		data []byte
 	}
 	var files []file
+	var retired []string
 	for _, harness := range []agents.Harness{agents.Codex, agents.OpenCode, agents.Claude} {
 		dir, ok := targets[harness]
 		if !ok {
@@ -46,10 +46,26 @@ func Sync(catalog agents.Catalog, targets map[agents.Harness]string, store agent
 			}
 			files = append(files, file{destination, g.Data})
 		}
+		for _, name := range catalog.Retired {
+			destination := filepath.Join(dir, name+path.Ext(generated[0].Path))
+			current, err := store.Read(destination)
+			switch {
+			case errors.Is(err, fs.ErrNotExist), errors.Is(err, agents.ErrNotRegular):
+			case err != nil:
+				return 0, fmt.Errorf("inspect retired agent %s: %w", destination, err)
+			case agents.IsGenerated(current):
+				retired = append(retired, destination)
+			}
+		}
 	}
 	for _, f := range files {
 		if err := store.Write(f.path, f.data); err != nil {
 			return 0, fmt.Errorf("sync agent to %s: %w", f.path, err)
+		}
+	}
+	for _, destination := range retired {
+		if err := store.Remove(destination); err != nil {
+			return 0, fmt.Errorf("remove retired agent %s: %w", destination, err)
 		}
 	}
 	return len(files), nil

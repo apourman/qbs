@@ -1,6 +1,5 @@
 // Package domain holds the rules for qbs's built-in agents: the
-// harness-neutral catalog, how each agent renders for a harness, and the
-// ticket dispatch plan, its approval gate and its handoffs.
+// harness-neutral catalog and how each agent renders for a harness.
 package domain
 
 import (
@@ -21,6 +20,9 @@ type Catalog struct {
 	Version int                     `yaml:"version"`
 	Models  map[string]ModelProfile `yaml:"models"`
 	Agents  []Agent                 `yaml:"agents"`
+	// Retired names the agents qbs shipped before and no longer does, so
+	// sync can delete the files it generated for them.
+	Retired []string `yaml:"retired,omitempty"`
 }
 
 // ModelProfile maps a neutral model profile to each harness's native model ID.
@@ -124,6 +126,12 @@ func (c Catalog) Validate() error {
 				return fmt.Errorf("validate agent definitions: %s repeats skill %q", label, skill)
 			}
 			skillSeen[skill] = true
+		}
+	}
+	for _, name := range c.Retired {
+		// The name becomes a file name to delete, so it must be a plain one.
+		if !namePattern.MatchString(name) || seen[name] {
+			return fmt.Errorf("validate agent definitions: invalid retired agent name %q", name)
 		}
 	}
 	return nil
