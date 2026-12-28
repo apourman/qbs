@@ -236,4 +236,26 @@ func TestNewProjectWithARealForgejo(t *testing.T) {
 			t.Fatalf("the copy has %s, want %s", heads("octo", theirs), later)
 		}
 	}
+
+	// A renamed repository leaves its old name free.
+	if _, status := api(t, url, mine, "PATCH", "/repos/me/recipe-box", map[string]any{"name": "recipes"}); status != http.StatusOK {
+		t.Fatalf("rename: %d", status)
+	}
+	for _, dir := range []string{code, c.path("vault", "recipe-box")} {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	steps, last := c.create(strings.Replace(recipeBox, `"copy":true`, `"copy":false`, 1))
+	if got := strings.Join(steps, ", "); got != "home done, code done, forgejo done, work done" {
+		t.Fatalf("with the old name: %v, then %v", steps, last)
+	}
+	// This client follows redirects, so only the name tells the two apart.
+	if made, _ := api(t, url, mine, "GET", "/repos/me/recipe-box", nil); made["full_name"] != "me/recipe-box" {
+		t.Errorf("under the old name is %v", made["full_name"])
+	}
+	head = gitSays(t, code, "rev-parse", "HEAD")
+	if got := heads("me", mine); got != head+" "+head {
+		t.Errorf("the new repository has %s, want %s twice", got, head)
+	}
 }

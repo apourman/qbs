@@ -1,0 +1,61 @@
+package data_test
+
+import (
+	"errors"
+	"io"
+	"io/fs"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/apourman/qbs/qbs/projects/data"
+)
+
+// Forgejo sends a name a repository had before it was renamed or moved on to where it
+// is now. Such a name is free. Any other redirect means that something else answers.
+func TestForgejoRepositoryThatMovedLeavesItsNameFree(t *testing.T) {
+	for name, c := range map[string]struct {
+		location string
+		free     bool
+	}{
+		"renamed":        {"/api/v1/repos/me/recipes", true},
+		"moved away":     {"/api/v1/repos/crew/recipe-box", true},
+		"sent elsewhere": {"/login", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var asked []string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				asked = append(asked, r.URL.Path)
+				if r.URL.Path == "/api/v1/user" {
+					io.WriteString(w, `{"login": "me"}`)
+					return
+				}
+				http.Redirect(w, r, c.location, http.StatusMovedPermanently)
+			}))
+			defer server.Close()
+
+			dir := t.TempDir()
+			token := filepath.Join(dir, "token")
+			config := filepath.Join(dir, "gitconfig")
+			if err := os.WriteFile(token, []byte("secret\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(config, []byte("[forgejo]\n\turl = "+server.URL+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("GIT_CONFIG_GLOBAL", config)
+
+			_, err := data.Forgejo{TokenFile: token}.Repository("recipe-box")
+			if err == nil || errors.Is(err, fs.ErrNotExist) != c.free {
+				t.Errorf("Repository: %v, want the name free: %v", err, c.free)
+			}
+			// The token goes nowhere the redirect points.
+			if want := []string{"/api/v1/user", "/api/v1/repos/me/recipe-box"}; !slices.Equal(asked, want) {
+				t.Errorf("asked %q, want %q", asked, want)
+			}
+		})
+	}
+}
