@@ -43,3 +43,34 @@ func TestHeaderLinesDoNotReplaceWhatQbsDerives(t *testing.T) {
 		}
 	}
 }
+
+// Some Windows editors end lines with CRLF, and Notepad can start a file with a
+// byte order mark. Such an item reads like any other, and a save leaves it one
+// header and all its text.
+func TestAnItemFromAWindowsEditorReadsAndSavesLikeAnyOther(t *testing.T) {
+	const text = "\ufeff---\r\ntitle: X\r\nstatus: open\r\nowner: sam\r\n---\r\n\r\nFirst.\r\n\r\nSecond.\r\n"
+	const want = "---\ntitle: X\nkind: \narea: \nstatus: done\nsource: \ncreated: \nowner: sam\n---\n\nFirst.\n\nSecond.\n"
+	dir := t.TempDir()
+	path := filepath.Join(dir, "001-x.md")
+	store := data.Store{Dir: dir}
+	write(t, path, text)
+	item, err := store.Get("001-x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if item["title"] != "X" || item["status"] != "open" || item["owner"] != "sam" || item["body"] != "First.\n\nSecond." {
+		t.Errorf("read %q", item)
+	}
+
+	item["status"] = "done"
+	if _, err := store.Put(item); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(saved) != want {
+		t.Errorf("saved %q, want %q", saved, want)
+	}
+}

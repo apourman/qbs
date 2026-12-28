@@ -21,10 +21,13 @@ var fields = []string{"title", "kind", "area", "status", "source", "created"}
 // backlog.MarkWaiting sets "waits-on"; parse sets the others.
 var derived = []string{"id", "body", "version", "waits-on"}
 
-// parse reads the item file text stored under id.
+// parse reads the item file text stored under id. A byte order mark and CRLF line
+// endings, which some Windows editors write, are not part of the item, so a save
+// writes neither.
 func parse(id, text string) backlog.Item {
-	item := backlog.Item{"body": strings.TrimSpace(text)}
-	if m := frontmatter.FindStringSubmatch(text); m != nil {
+	plain := strings.ReplaceAll(strings.TrimPrefix(text, "\ufeff"), "\r\n", "\n")
+	item := backlog.Item{"body": strings.TrimSpace(plain)}
+	if m := frontmatter.FindStringSubmatch(plain); m != nil {
 		item["body"] = strings.TrimSpace(m[2])
 		for _, line := range strings.Split(m[1], "\n") {
 			k, v, ok := strings.Cut(line, ":")
