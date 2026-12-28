@@ -1,6 +1,10 @@
 package usecases
 
-import overview "github.com/apourman/qbs/qbs/overview/domain"
+import (
+	"time"
+
+	overview "github.com/apourman/qbs/qbs/overview/domain"
+)
 
 // FindAppUseCase finds the app that already runs for a folder.
 type FindAppUseCase struct {
@@ -15,9 +19,9 @@ func NewFindAppUseCase(instances overview.Instances, records overview.Records, u
 	return FindAppUseCase{instances, records, usual}
 }
 
-// Execute returns the port of an app for folder: the recorded one, or one at the usual
-// port. It stops one from before an update, so that the new one can take its place.
-func (u FindAppUseCase) Execute(folder string) (port string, ok bool) {
+// Execute returns the port of an app for folder, and when it started: the recorded one,
+// or one at the usual port. It stops one from before an update, so that the new one can take its place.
+func (u FindAppUseCase) Execute(folder string) (port string, started time.Time, ok bool) {
 	for _, port := range overview.Ports(u.records, folder, u.usual) {
 		running, ok := u.instances.Find(port)
 		if !ok || running.Folder != folder {
@@ -25,8 +29,8 @@ func (u FindAppUseCase) Execute(folder string) (port string, ok bool) {
 		}
 		// One that does not stop still shows the right projects.
 		if !running.Outdated(u.instances.Built()) || u.instances.Stop(port) != nil {
-			return port, true
+			return port, running.Started, true
 		}
 	}
-	return "", false
+	return "", time.Time{}, false
 }

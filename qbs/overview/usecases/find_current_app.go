@@ -1,6 +1,10 @@
 package usecases
 
-import overview "github.com/apourman/qbs/qbs/overview/domain"
+import (
+	"time"
+
+	overview "github.com/apourman/qbs/qbs/overview/domain"
+)
 
 // FindCurrentAppUseCase finds the app that already runs for a folder and is no older
 // than this program. Unlike FindAppUseCase it stops none.
@@ -16,14 +20,14 @@ func NewFindCurrentAppUseCase(instances overview.Instances, records overview.Rec
 	return FindCurrentAppUseCase{instances, records, usual}
 }
 
-// Execute returns the port of such an app for folder: the recorded one, or one at the
-// usual port.
-func (u FindCurrentAppUseCase) Execute(folder string) (port string, ok bool) {
+// Execute returns the port of such an app for folder, and when it started: the recorded
+// one, or one at the usual port.
+func (u FindCurrentAppUseCase) Execute(folder string) (port string, started time.Time, ok bool) {
 	for _, port := range overview.Ports(u.records, folder, u.usual) {
 		running, ok := u.instances.Find(port)
 		if ok && running.Current(folder, u.instances.Built()) {
-			return port, true
+			return port, running.Started, true
 		}
 	}
-	return "", false
+	return "", time.Time{}, false
 }

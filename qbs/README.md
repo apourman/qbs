@@ -55,6 +55,11 @@ Each `qbs app` records its port in `~/.config/qbs/apps/`, in a file for its fold
 the icon opens the one that runs already. A record counts only when what answers there proves
 that it has the same key and shows the same folder. Closing a window leaves `qbs app` running.
 
+## A page for another program
+
+A program on this computer that shows the page itself asks for it with
+`qbs app --address <folder>`, as [contracts/app-address.md](../contracts/app-address.md) describes.
+
 ## What `qbs usage` counts
 
 It shows the tokens Claude Code and Codex used in the last 7 days, or `--days N`, by
