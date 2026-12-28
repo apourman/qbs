@@ -36,7 +36,9 @@ func Assets(mux *http.ServeMux) {
 func LocalOnly(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := (&url.URL{Host: r.Host}).Hostname()
-		if ip := net.ParseIP(host); !strings.EqualFold(host, "localhost") && (ip == nil || !ip.IsLoopback()) {
+		// A name under localhost means this computer too, and nobody can register one.
+		name := "." + strings.ToLower(host)
+		if ip := net.ParseIP(host); !strings.HasSuffix(name, ".localhost") && (ip == nil || !ip.IsLoopback()) {
 			Fail(w, http.StatusForbidden, "open this page at localhost")
 			return
 		}

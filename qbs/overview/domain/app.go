@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"net"
+	"time"
+)
 
 // Running is a qbs app that is serving its page.
 type Running struct {
@@ -22,6 +25,12 @@ type Instance interface {
 	// Stop ends it once it is done with what it is doing. It fails when that
 	// takes too long.
 	Stop() error
+}
+
+// Connections tells whose the programs are that connect within this computer.
+type Connections interface {
+	// SameUser reports whether conn may be talked to as this user's own.
+	SameUser(conn net.Conn) bool
 }
 
 // Desktop is what the user's computer shows beside the browser.

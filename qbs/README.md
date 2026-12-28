@@ -23,6 +23,13 @@ root and routes each command to its feature. New tests go in `tests/`, at the
 path of the code they test. The layer rules are in
 [docs/adr/0001-project-structure.md](../docs/adr/0001-project-structure.md).
 
+## Who can use the page
+
+`qbs app` lets in only the browser it opened, until it stops. It opens one with a ticket
+that works once, signed with a key in `~/.config/qbs/app-key` that only the user can
+read; a cookie does the rest. On Linux and WSL it also hangs up on programs of other
+users. Addresses under `/open/` open one folder of a project's files, for artifact pages.
+
 ## Install
 
 ```sh
