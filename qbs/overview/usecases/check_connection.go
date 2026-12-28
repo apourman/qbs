@@ -14,5 +14,5 @@ func NewCheckConnectionUseCase(connections overview.Connections) CheckConnection
 	return CheckConnectionUseCase{connections}
 }
 
-// Execute reports whether conn comes from a program of this user.
+// Execute reports whether conn counts as this user's own.
 func (u CheckConnectionUseCase) Execute(conn net.Conn) bool { return u.connections.SameUser(conn) }
