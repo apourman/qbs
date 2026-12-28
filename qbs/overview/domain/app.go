@@ -15,6 +15,11 @@ type Running struct {
 // Outdated reports whether qbs was built after r started, as after an update.
 func (r Running) Outdated(built time.Time) bool { return built.After(r.Started) }
 
+// Current reports whether r serves folder and qbs was not built since it started.
+func (r Running) Current(folder string, built time.Time) bool {
+	return r.Folder == folder && !r.Outdated(built)
+}
+
 // Instances are this user's qbs apps that already run, each known by its port on this
 // computer.
 type Instances interface {

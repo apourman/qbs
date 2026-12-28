@@ -21,7 +21,7 @@ func NewFindCurrentAppUseCase(instances overview.Instances, records overview.Rec
 func (u FindCurrentAppUseCase) Execute(folder string) (port string, ok bool) {
 	for _, port := range overview.Ports(u.records, folder, u.usual) {
 		running, ok := u.instances.Find(port)
-		if ok && running.Folder == folder && !running.Outdated(u.instances.Built()) {
+		if ok && running.Current(folder, u.instances.Built()) {
 			return port, true
 		}
 	}
