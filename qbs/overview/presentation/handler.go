@@ -194,13 +194,13 @@ type authorView struct {
 
 // newProjectBody is what the New project form sends.
 type newProjectBody struct {
-	Name       string   `json:"name"`
-	About      string   `json:"about"`
-	BuiltWith  string   `json:"builtWith"`
-	First      []string `json:"first"`
-	Forgejo    bool     `json:"forgejo"`
-	GitHub     bool     `json:"github"`
-	SaveOnline bool     `json:"saveOnline"`
+	Name       string            `json:"name"`
+	About      string            `json:"about"`
+	BuiltWith  string            `json:"builtWith"`
+	First      []string          `json:"first"`
+	Code       projects.CodeHome `json:"code"`
+	Copy       bool              `json:"copy"`
+	SaveOnline bool              `json:"saveOnline"`
 }
 
 // signInView is one line of the answer to signing in to GitHub: the code to type there,

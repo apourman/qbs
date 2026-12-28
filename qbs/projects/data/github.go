@@ -21,7 +21,19 @@ type GitHub struct{ Settings Settings }
 // ghEnv keeps gh from asking, and from taking another host for GitHub.
 var ghEnv = []string{"GH_PROMPT_DISABLED=1", "NO_COLOR=1", "GH_HOST="}
 
-func gh(args ...string) (string, error) { return run("", ghEnv, "gh", args...) }
+func gh(args ...string) (string, error) {
+	out, err := run("", ghEnv, "gh", args...)
+	if err != nil && strings.Contains(err.Error(), "error connecting") {
+		err = errors.New(noAnswer)
+	}
+	return out, err
+}
+
+// web is GitHub's address, and signedIn what Git runs to sign in there as gh does.
+const (
+	web      = "https://github.com"
+	signedIn = "!gh auth git-credential"
+)
 
 // installers are the programs that add software to a Linux, and how each adds gh. Apt
 // knows no software at all until its first update.
@@ -79,8 +91,8 @@ func (GitHub) SignedIn() (string, error) {
 		return "", notConnected
 	case strings.Contains(err.Error(), "HTTP 401"):
 		return "", projects.NeedsToken("GitHub no longer accepts the sign-in. Sign in again.")
-	case strings.Contains(err.Error(), "error connecting"):
-		return "", errors.New(noAnswer)
+	case err.Error() == noAnswer:
+		return "", err
 	default:
 		// Gh starts with its own name, as run does.
 		return "", errors.New("GitHub did not say who you are. Check again later. " + strings.TrimPrefix(err.Error(), "gh: "))
@@ -147,17 +159,27 @@ func (g GitHub) Repository(slug string) (projects.Repository, error) {
 		return projects.Repository{}, err
 	}
 	found := named(owner, slug)
-	out, err := gh("repo", "view", found.Name, "--json", "isPrivate,isEmpty")
+	none := fmt.Errorf("GitHub has no %s: %w", found.Name, fs.ErrNotExist)
+	out, err := gh("repo", "view", found.Name, "--json", "nameWithOwner,isPrivate,isEmpty")
 	if err != nil {
 		if strings.Contains(err.Error(), "Could not resolve to a Repository") {
-			err = fmt.Errorf("GitHub has no %s: %w", found.Name, fs.ErrNotExist)
+			err = none
 		}
 		return found, err
 	}
-	var is struct{ IsPrivate, IsEmpty bool }
-	err = json.Unmarshal([]byte(out), &is)
+	var is struct {
+		NameWithOwner      string
+		IsPrivate, IsEmpty bool
+	}
+	if err := json.Unmarshal([]byte(out), &is); err != nil {
+		return found, err
+	}
+	// GitHub answers with a repository that had this name once. The name is free.
+	if !strings.EqualFold(is.NameWithOwner, found.Name) {
+		return found, none
+	}
 	found.Private, found.Empty = is.IsPrivate, is.IsEmpty
-	return found, err
+	return found, nil
 }
 
 // Create makes a private repository.
@@ -168,14 +190,57 @@ func (g GitHub) Create(slug, about string) (projects.Repository, error) {
 	}
 	made := named(owner, slug)
 	made.Private, made.Empty = true, true
-	// GitHub takes a description of one line.
-	_, err = gh("repo", "create", made.Name, "--private", "--description", strings.Join(strings.Fields(about), " "))
+	// GitHub takes a description of one line and 350 characters. The README has it whole.
+	line := []rune(strings.Join(strings.Fields(about), " "))
+	if len(line) > 350 {
+		line = append(line[:349], '…')
+	}
+	if _, err = gh("repo", "create", made.Name, "--private", "--description", string(line)); err != nil {
+		err = fmt.Errorf("The repository %s was not made on GitHub. %w", made.Name, err)
+	}
 	return made, err
 }
 
 func named(owner, slug string) projects.Repository {
 	name := owner + "/" + slug
-	return projects.Repository{Name: name, Address: "https://github.com/" + name + ".git"}
+	return projects.Repository{Name: name, Address: web + "/" + name + ".git"}
+}
+
+// Push signs in as gh does and in no other way, so that the code goes in as the account
+// that made the repository. Git in dir does the same from then on, since a user who is new
+// to this has no other way, and one who has Git use SSH may have a key that is locked.
+func (GitHub) Push(dir string, to projects.Repository) error {
+	err := publish(dir, ghEnv, to.Address, to.Address,
+		"credential.helper=", "credential."+web+".helper="+signedIn,
+		// The user may have Git use SSH instead, with a key that is locked now. The
+		// longest rule wins, and none is longer than the whole address.
+		"url."+to.Address+".insteadOf="+to.Address)
+	switch {
+	case err == nil:
+		// As gh auth setup-git does for every project: the empty one leaves out the user's
+		// others, or Git would hand them gh's token to keep.
+		if _, err := git(dir, nil, "config", "--replace-all", "credential."+web+".helper", ""); err != nil {
+			return err
+		}
+		for _, setting := range [][2]string{
+			{"credential." + web + ".helper", signedIn},
+			// The longest rule wins here too, over the user's own for SSH.
+			{"url." + to.Address + ".insteadOf", to.Address},
+			{"url." + to.Address + ".pushInsteadOf", to.Address},
+		} {
+			// Adding only the value that is missing keeps a second try from adding it again.
+			if _, err := git(dir, nil, "config", "--replace-all", setting[0], setting[1], "^"+regexp.QuoteMeta(setting[1])+"$"); err != nil {
+				return err
+			}
+		}
+		return nil
+	case strings.Contains(err.Error(), "without `workflow` scope"):
+		return errors.New("GitHub refused its workflow files, because this sign-in may not send them. Run this in a terminal, then try again: " + projects.AllowWorkflows)
+	case strings.Contains(err.Error(), "unable to access") && !strings.Contains(err.Error(), "returned error"),
+		strings.Contains(err.Error(), "did not finish"):
+		return errors.New(noAnswer)
+	}
+	return errors.New("GitHub did not take it. Git says: " + strings.TrimPrefix(err.Error(), "git: "))
 }
 
 // Allow adds key to the repository as a deploy key that may write to it.

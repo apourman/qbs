@@ -20,14 +20,14 @@ func TestSlug(t *testing.T) {
 }
 
 func TestTidy(t *testing.T) {
-	got := projects.Tidy(projects.NewProject{Name: " a\n b ", About: " One.\n\nTwo. ", First: []string{"", " x\ty "}, GitHub: true})
-	if want := (projects.NewProject{Name: "a b", About: "One.\n\nTwo.", First: []string{"x y"}}); !reflect.DeepEqual(got, want) {
+	got := projects.Tidy(projects.NewProject{Name: " a\n b ", About: " One.\n\nTwo. ", First: []string{"", " x\ty "}, Code: projects.OnGitHub, Copy: true})
+	if want := (projects.NewProject{Name: "a b", About: "One.\n\nTwo.", First: []string{"x y"}, Code: projects.OnGitHub}); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 }
 
 func TestRefusal(t *testing.T) {
-	p := projects.NewProject{Name: "Recipe box", About: "Recipes."}
+	p := projects.NewProject{Name: "Recipe box", About: "Recipes.", Code: projects.OnGitHub}
 	started := []string{projects.FirstCommit}
 	for name, c := range map[string]struct {
 		found projects.Found
@@ -39,10 +39,32 @@ func TestRefusal(t *testing.T) {
 		"a folder without a commit":    {projects.Found{Folder: "recipe-box"}, false},
 		"the name in other capitals":   {projects.Found{Folder: "Recipe-Box", Commits: started}, false},
 		"notes without a code folder":  {projects.Found{Notes: true}, false},
+		"on GitHub already":            {projects.Found{Folder: "recipe-box", Commits: started, Code: projects.OnGitHub}, true},
+		"on a server already":          {projects.Found{Folder: "recipe-box", Commits: started, Code: projects.OnServer}, false},
 		"another project's first step": {projects.Found{Folder: "recipe-box", Commits: []string{"init"}}, false},
 	} {
 		if got := p.Refusal(c.found); (got == "") != c.ok {
 			t.Errorf("%s: refusal %q, want ok=%v", name, got, c.ok)
 		}
+	}
+	p.Code = "elsewhere"
+	if p.Refusal(projects.Found{}) == "" {
+		t.Error("an unknown place for the code was taken")
+	}
+}
+
+func TestWhereCodeLivesAndWhichHostsItUses(t *testing.T) {
+	for address, want := range map[string]projects.CodeHome{
+		"":                                 "",
+		"https://github.com/me/box.git":    projects.OnGitHub,
+		"http://localhost:3000/me/box.git": projects.OnServer,
+	} {
+		if got := projects.CodeAt(address); got != want {
+			t.Errorf("CodeAt(%q) = %q, want %q", address, got, want)
+		}
+	}
+	forgejo, github := projects.NewProject{Code: projects.OnServer, Copy: true}.Hosts()
+	if !forgejo || !github {
+		t.Errorf("a server with a copy uses %v, %v", forgejo, github)
 	}
 }

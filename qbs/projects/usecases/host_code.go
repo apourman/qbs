@@ -24,26 +24,24 @@ func NewHostCodeUseCase(checkout projects.Checkout, forgejo projects.Forgejo) Ho
 	return HostCodeUseCase{checkout, forgejo}
 }
 
-// Execute returns the repository, which holds the code as main and next.
+// Execute returns the repository, which holds the code as main and next. Only then does
+// the code folder name it as a remote, since the page takes that for where the code is.
 func (u HostCodeUseCase) Execute(in HostCodeInput) (projects.Repository, error) {
 	origin, err := u.checkout.Remote(in.Dir, "origin")
 	if err != nil {
 		return projects.Repository{}, err
 	}
-	repository, err := claim(u.forgejo, "Forgejo", in.Project, func(found projects.Repository) (bool, error) {
-		return found.Address == origin, nil
-	})
+	head, err := u.checkout.Head(in.Dir)
+	if err != nil {
+		return projects.Repository{}, err
+	}
+	repository, err := claim(u.forgejo, "Forgejo", in.Project, head)
 	if err != nil {
 		return repository, err
 	}
-	if origin == "" {
-		if err := u.checkout.AddRemote(in.Dir, "origin", repository.Address); err != nil {
-			return repository, err
-		}
-	}
 	// An earlier try may have connected a copy the user has since switched off.
 	// It goes before the code does.
-	if !in.Project.GitHub && !repository.Empty {
+	if !in.Project.Copy && !repository.Empty {
 		if err := u.forgejo.Uncopy(repository); err != nil {
 			return repository, err
 		}
@@ -51,12 +49,18 @@ func (u HostCodeUseCase) Execute(in HostCodeInput) (projects.Repository, error) 
 	if err := u.forgejo.Push(in.Dir, repository); err != nil {
 		return repository, err
 	}
-	return repository, u.checkout.DeclineCopy(in.Dir, !in.Project.GitHub)
+	if origin == "" {
+		if err := u.checkout.AddRemote(in.Dir, "origin", repository.Address); err != nil {
+			return repository, err
+		}
+	}
+	return repository, u.checkout.DeclineCopy(in.Dir, !in.Project.Copy)
 }
 
 // claim returns p's repository on host, made when missing. It refuses one that
-// was there before, unless it is empty or ours says an earlier run filled it.
-func claim(host projects.Host, hostName string, p projects.NewProject, ours func(projects.Repository) (bool, error)) (projects.Repository, error) {
+// was there before, unless it is empty or an earlier run filled it, which its latest
+// commit, head, shows.
+func claim(host projects.Host, hostName string, p projects.NewProject, head string) (projects.Repository, error) {
 	repository, err := host.Repository(p.Slug())
 	if errors.Is(err, fs.ErrNotExist) {
 		return host.Create(p.Slug(), p.About)
@@ -64,11 +68,11 @@ func claim(host projects.Host, hostName string, p projects.NewProject, ours func
 	if err != nil {
 		return repository, err
 	}
-	mine, err := ours(repository)
+	there, err := host.Head(repository, "main")
 	if err != nil {
 		return repository, err
 	}
-	if refusal := repository.Refusal(hostName, mine); refusal != "" {
+	if refusal := repository.Refusal(hostName, there == head); refusal != "" {
 		return repository, errors.New(refusal)
 	}
 	return repository, nil

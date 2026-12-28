@@ -41,6 +41,7 @@ type (
 	home   struct{ *features }
 	code   struct{ *features }
 	hosted struct{ *features }
+	github struct{ *features }
 	copied struct{ *features }
 )
 
@@ -51,6 +52,9 @@ func (c code) Execute(projects.NewProject) (string, error) { return "/box", c.do
 func (h hosted) Execute(making.HostCodeInput) (projects.Repository, error) {
 	return projects.Repository{Name: "me/box"}, h.do("host")
 }
+func (g github) Execute(making.HostCodeOnGitHubInput) (projects.Repository, error) {
+	return projects.Repository{Name: "octo/box"}, g.do("github")
+}
 func (c copied) Execute(in making.CopyCodeInput) (projects.Repository, error) {
 	if in.Repository.Name != "me/box" || in.Dir != "/box" {
 		return in.Repository, errors.New("copies something else")
@@ -59,9 +63,9 @@ func (c copied) Execute(in making.CopyCodeInput) (projects.Repository, error) {
 }
 
 func TestCreateProjectRunsEachStepInOrder(t *testing.T) {
-	full := projects.NewProject{Name: "Box", About: "A box.", First: []string{"Open: it"}, Forgejo: true, GitHub: true}
-	bare := full
-	bare.Forgejo = false
+	full := projects.NewProject{Name: "Box", About: "A box.", First: []string{"Open: it"}, Code: projects.OnServer, Copy: true}
+	onGitHub, bare := full, full
+	onGitHub.Code, bare.Code = projects.OnGitHub, projects.OnlyHere
 	for name, c := range map[string]struct {
 		p     projects.NewProject
 		f     features
@@ -70,13 +74,15 @@ func TestCreateProjectRunsEachStepInOrder(t *testing.T) {
 		named string
 	}{
 		"everything":           {full, features{}, "home code init host copy item item", workflows.Step{Name: "work", State: workflows.Done, Text: "2 items"}, "box"},
-		"no copy without host": {bare, features{}, "home code init item item", workflows.Step{Name: "work", State: workflows.Done, Text: "2 items"}, "box"},
+		"on GitHub":            {onGitHub, features{}, "home code init github item item", workflows.Step{Name: "work", State: workflows.Done, Text: "2 items"}, "box"},
+		"GitHub refuses":       {onGitHub, features{fails: "github"}, "home code init github", workflows.Step{Name: "github", State: workflows.Failed, Text: "github is broken"}, ""},
+		"only here":            {bare, features{}, "home code init item item", workflows.Step{Name: "work", State: workflows.Done, Text: "2 items"}, "box"},
 		"refused":              {full, features{refuse: "taken"}, "home", workflows.Step{}, ""},
 		"stops where it fails": {full, features{fails: "host"}, "home code init host", workflows.Step{Name: "forgejo", State: workflows.Failed, Text: "host is broken"}, ""},
 		"init fails the code":  {full, features{fails: "init"}, "home code init", workflows.Step{Name: "code", State: workflows.Failed, Text: "init is broken"}, ""},
 	} {
 		f, last := &c.f, workflows.Step{}
-		create := workflows.NewCreateProjectUseCase(home{f}, code{f}, hosted{f}, copied{f}, f, func(string) workflows.Backlog { return f })
+		create := workflows.NewCreateProjectUseCase(home{f}, code{f}, hosted{f}, github{f}, copied{f}, f, func(string) workflows.Backlog { return f })
 		made := create.Execute(workflows.CreateProjectInput{Project: c.p, Report: func(s workflows.Step) { last = s }})
 		if did := strings.Join(f.did, " "); did != c.did || last != c.last || made.Name != c.named || made.Refusal != c.f.refuse {
 			t.Errorf("%s: did %s, last %+v, made %+v", name, did, last, made)

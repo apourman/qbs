@@ -81,6 +81,9 @@ func (d Disk) Find(slug string) (projects.Found, error) {
 			if subjects, err := git(dir, nil, "log", "-2", "--format=%s"); err == nil {
 				found.Commits = strings.Split(subjects, "\n")
 			}
+			if origin, err := (Checkout{}).Remote(dir, "origin"); err == nil {
+				found.Code = projects.CodeAt(origin)
+			}
 		}
 	}
 	homes, err := os.ReadDir(places.Notes)
