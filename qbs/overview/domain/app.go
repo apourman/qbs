@@ -67,6 +67,9 @@ type Desktop interface {
 	// AddIcon adds an icon called qbs that runs this program with args where the
 	// user starts programs, and says where that is. It replaces an earlier one.
 	AddIcon(args ...string) (where string, err error)
+	// Tell shows message in a box of Windows, and returns once it is closed. It fails
+	// where there is no Windows.
+	Tell(message string) error
 }
 
 // NetworkingMode is how WSL connects Linux to the network, such as nat, or "" outside

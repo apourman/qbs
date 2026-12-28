@@ -57,6 +57,8 @@ type (
 	CheckWindowsBrowser interface {
 		Execute() (mode overview.NetworkingMode, refused bool)
 	}
+	// ShowMessage puts a message on the screen of someone who has no terminal.
+	ShowMessage interface{ Execute(message string) error }
 )
 
 // Commands runs qbs app.
@@ -87,6 +89,28 @@ type Commands struct {
 	CheckConnection CheckConnection
 	// CheckWindowsBrowser finds out why a window in Windows would stay empty.
 	CheckWindowsBrowser CheckWindowsBrowser
+	// ShowMessage tells that to whoever started the app from its icon.
+	ShowMessage ShowMessage
+}
+
+// fromIcon is --window as an icon starts it, so with nobody at a terminal. Icons that
+// older versions of qbs made still say --window.
+const fromIcon = "--from-icon"
+
+// windowsRefused says why no browser in Windows gets in under mode, and what to set.
+func windowsRefused(mode overview.NetworkingMode) string {
+	return fmt.Sprintf("Browsers in Windows cannot connect under WSL's %s networking: set networkingMode=mirrored in .wslconfig (Windows 11 22H2 or later), then restart WSL.", mode)
+}
+
+// iconWindow opens the window an icon asks for, and then says in a box why it stays
+// empty, if it will.
+type iconWindow struct{ c Commands }
+
+func (w iconWindow) Execute(url string) {
+	w.c.OpenWindow.Execute(url)
+	if mode, refused := w.c.CheckWindowsBrowser.Execute(); refused {
+		_ = w.c.ShowMessage.Execute("This window stays empty. " + windowsRefused(mode)) // there is nowhere else to say it
+	}
 }
 
 // Run runs qbs app args. Without a folder it shows the projects beside the one
@@ -94,7 +118,7 @@ type Commands struct {
 func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Writer) error {
 	option := ""
 	if len(args) > 0 && strings.HasPrefix(args[0], "--") {
-		if option, args = args[0], args[1:]; option != "--window" && option != "--icon" {
+		if option, args = args[0], args[1:]; option != "--window" && option != "--icon" && option != fromIcon {
 			return fmt.Errorf("app has no option %s, only --window and --icon", option)
 		}
 	}
@@ -128,8 +152,11 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 	}
 
 	openPage, findApp := c.OpenPage, FindApp(nil)
-	if option == "--window" {
+	switch option {
+	case "--window":
 		openPage, findApp = c.OpenWindow, c.FindApp
+	case fromIcon:
+		openPage, findApp = iconWindow{c}, c.FindApp
 	}
 	return c.show(stdout, folder, "/", openPage, findApp, func(address string, reused bool) error {
 		if reused {
@@ -176,7 +203,7 @@ func (c Commands) show(stdout io.Writer, folder, path string, openPage OpenPage,
 		return err
 	}
 	if mode, refused := c.CheckWindowsBrowser.Execute(); refused {
-		if _, err := fmt.Fprintf(stdout, "Browsers in Windows cannot connect under WSL's %s networking: set networkingMode=mirrored in .wslconfig (Windows 11 22H2 or later), then restart WSL.\n", mode); err != nil {
+		if _, err := fmt.Fprintln(stdout, windowsRefused(mode)); err != nil {
 			return err
 		}
 	}

@@ -174,7 +174,7 @@ func TestAppIconStartsThisProgramInWSL(t *testing.T) {
 	program, _ := os.Executable()
 	said := eventually(t, asked, 1)
 	for _, want := range []string{
-		`QBS_ARGUMENTS=-d Ubuntu --cd "~" --shell-type login -- "` + program + `" "app" "--window" "` + repos + `"`,
+		`QBS_ARGUMENTS=-d Ubuntu --cd "~" --shell-type login -- "` + program + `" "app" "--from-icon" "` + repos + `"`,
 		"QBS_ICON=W:" + filepath.Join(windows, "qbs", "qbs.ico"), "wslg.exe",
 	} {
 		if !strings.Contains(said, want) {
@@ -227,7 +227,7 @@ func TestAppIconIsInTheMenuOfALinuxDesktop(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, want := range []string{"[Desktop Entry]\n", "\nType=Application\n", "\nName=qbs\n", "\nTerminal=false\n", "\nIcon=" + icon + "\n", `
-Exec="` + program + `" "app" "--window" "` + repos + `"
+Exec="` + program + `" "app" "--from-icon" "` + repos + `"
 `} {
 			if !strings.Contains(string(entry), want) {
 				t.Errorf("no %q in\n%s", want, entry)

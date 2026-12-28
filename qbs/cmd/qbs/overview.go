@@ -42,6 +42,7 @@ func overviewCommands(ws workspace.Service, address string) overviewcli.Commands
 	instances, records := overviewfiles.Instances{Key: appKey}, overviewfiles.Records{Dir: filepath.Join(home, ".config", "qbs", "apps")}
 	return overviewcli.Commands{
 		CheckWindowsBrowser: overview.NewCheckWindowsBrowserUseCase(overviewfiles.Networking{}),
+		ShowMessage:         overview.NewShowMessageUseCase(desktop),
 		Workspace:           ws,
 		Open:                func(folder string) overviewcli.Page { return overviewPage(ws, folder) },
 		OpenPage:            openPage(),

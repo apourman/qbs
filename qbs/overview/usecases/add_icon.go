@@ -10,5 +10,5 @@ func NewAddIconUseCase(desktop overview.Desktop) AddIconUseCase { return AddIcon
 
 // Execute returns where the icon for folder is.
 func (u AddIconUseCase) Execute(folder string) (string, error) {
-	return u.desktop.AddIcon("app", "--window", folder)
+	return u.desktop.AddIcon("app", "--from-icon", folder)
 }
