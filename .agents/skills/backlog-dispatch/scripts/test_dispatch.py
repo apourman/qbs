@@ -122,6 +122,15 @@ def test_apply_byte_order_mark(repo, items):
     assert code == 0 and second.read_bytes() == was + b"\r\nSee Backlog 001.\r\n", out
 
 
+def test_apply_reads_a_header_as_qbs_does(repo, items):
+    """For qbs, a line that only starts with --- ends one too."""
+    second = items / "002-second.md"
+    second.write_text(ITEM.format("Second", "open").replace("01\n---\n", "01\n--- \n"))
+    code, out = apply(repo, "=== replace 002\nstatus: open\n=== with\nstatus: done\n", "001")
+    assert code == 1 and "frontmatter would change" in out, out
+    assert apply(repo, "=== status 002 done\n", "002")[0] == 0 and "status: done\n" in second.read_text()
+
+
 def test_apply_refuses(repo, items, outside):
     (repo / ".backlog/dispatch").mkdir()
     (repo / ".backlog/dispatch/run.md").write_text("- rule\n")
@@ -205,17 +214,48 @@ def test_apply_refuses_what_came_with_the_project(repo, items, outside):
         specs.symlink_to(to)
         refuses(f"=== {'create' if name == 'new.md' else 'append'} .specs/{name}\nx", "only the top session")
 
-    # The lists under another name, where a link leads.
+    # The lists under another name, where a link leads: one list, the briefs, all of them, a folder not there yet.
+    (lists / "run.md").rename(repo / ".research/run.md")
+    (lists / "run.md").symlink_to("../../.research/run.md")
+    refuses("=== append .research/run.md\nx", "only the top session")
+    (repo / ".research/briefs").mkdir()
+    (repo / ".research/briefs/run.md").write_text("- rule\n")
+    (lists / "briefs").symlink_to("../../.research/briefs")
+    refuses("=== append .research/briefs/run.md\nx", "only the top session")
+    refuses("=== create .research/briefs/new.md\nx", "only the top session")
+    (lists / "run.md").unlink()
+    (lists / "run.md").write_text("- rule\n")
     lists.rename(repo / ".research/x")
     lists.symlink_to("../.research/x")
     refuses("=== append .research/x/run.md\nx", "only the top session")
+    refuses("=== create .research/x/new.md\nx", "only the top session")
+    lists.unlink()
+    lists.symlink_to("../.research/later")
+    refuses("=== create .research/later/run.md\nx", "only the top session")
+    assert apply(repo, "=== create .research/other/run.md\nx", "001")[0] == 0
 
     closing = repo / ".backlog/closing.md"
     closing.write_text("=== append 001\nx\n")
     git(repo, "update-index", "--add", "--cacheinfo", "100644," + git(repo, "hash-object", "-w", closing) + ",.backlog/Closing.md")
+    link = outside / "closing.md"
+    link.symlink_to(closing)
     before = files(repo)
+    for source in closing, link:
+        code, out = run(repo, "apply", source, "001")
+        assert code == 1 and "Git tracks it" in out and files(repo) == before, out
+
+
+def test_apply_runs_git_in_no_folder_of_the_project(repo, items):
+    """A folder can pass for a repository, with settings that name commands to run."""
+    backlog = repo / ".backlog"
+    for folder in "objects", "refs":
+        (backlog / folder).mkdir()
+    (backlog / "HEAD").write_text("ref: refs/heads/next\n")
+    (backlog / "config").write_text('[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = .\n\tfsmonitor = "touch ran; false"\n')
+    closing = backlog / "closing.md"
+    closing.write_text("=== append 001\nx\n")
     code, out = run(repo, "apply", closing, "001")
-    assert code == 1 and "Git tracks it" in out and files(repo) == before, out
+    assert code == 0 and not list(repo.rglob("ran")), out
 
 
 def test_brief_example(repo, items):
