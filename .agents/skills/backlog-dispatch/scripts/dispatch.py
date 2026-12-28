@@ -196,7 +196,7 @@ def plan(root, edits, own, numbers):
             wrong.append(f"{kind} {name}: {why}")
     for path, text in after.items():
         old = before.get(path, "")
-        if path.parent == (root / ".backlog").resolve() / "items":
+        if path.parent == (root / ".backlog").resolve() / "items" and re.match(r"\d{3,}-.*\.md$", path.name):
             if path in before and path.name.split("-")[0] not in own and head(text) != head(old):
                 wrong.append(f"{path.name}: its frontmatter would change, and this session did not work it")
         elif BOARD in old + text:
@@ -267,11 +267,6 @@ def tracked(root):
         if any(root in p.parents and str(p.relative_to(root)).casefold() in names for p in (path, real, *real.parents)):
             found.append(path.relative_to(root))
     return found
-
-
-def show_tracked():
-    for path in tracked(primary()):
-        print(path)
 
 
 # --- row -------------------------------------------------------------------
@@ -374,7 +369,8 @@ def remove(worktree, sha, *lose):
 
 
 if __name__ == "__main__":
-    commands = {"apply": apply, "row": row, "remove": remove, "tracked": show_tracked}
+    commands = {"apply": apply, "row": row, "remove": remove,  # names as bytes, since one may not be UTF-8
+                "tracked": lambda: sys.stdout.buffer.writelines(os.fsencode(f"{p}\n") for p in tracked(primary()))}
     if sys.argv[1:] != ["tracked"] and (len(sys.argv) < 4 or sys.argv[1] not in ("apply", "row", "remove")):
         sys.exit(__doc__)
     try:

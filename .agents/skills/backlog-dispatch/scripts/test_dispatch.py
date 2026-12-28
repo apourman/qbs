@@ -131,6 +131,7 @@ def test_apply_refuses(repo, items, outside):
         "=== replace .backlog/Items/002-second.md\nstatus: open\n=== with\nstatus: done": "the folder is",
         "=== append .research/board.md\n- Allows: more": "a board's decision",
         "=== append .research/items/board.md\n- Allows: more": "a board's decision",
+        "=== append .backlog/items/3d-notes.md\nDecided by the board for the user": "a board's decision",
         "=== create .specs/items/new.md\nDecided by the board for the user": "a board's decision",
         "=== create .research/new.md\nDecided by the board for the user": "a board's decision",
         "=== create .research/out/x.md\nx": "goes through a link",
