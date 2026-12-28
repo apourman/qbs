@@ -30,6 +30,10 @@ that works once, signed with a key in `~/.config/qbs/app-key` that only the user
 read; a cookie does the rest. On Linux and WSL it also hangs up on programs of other
 users. Addresses under `/open/` open one folder of a project's files, for artifact pages.
 
+Each `qbs app` records its port in `~/.config/qbs/apps/`, in a file for its folder, so that
+the icon opens the one that runs already. A record counts only when what answers there proves
+that it has the same key and shows the same folder. Closing a window leaves `qbs app` running.
+
 ## What a new project uses
 
 The Setup page of `qbs app` shows which of these are there, and changes them.

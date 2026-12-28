@@ -30,8 +30,18 @@ type (
 	OpenPage interface{ Execute(url string) }
 	// OpenWindow opens it in a window of its own.
 	OpenWindow interface{ Execute(url string) }
+	// HoldFolder makes the starts for one folder take turns.
+	HoldFolder interface {
+		Execute(folder string) (release func())
+	}
 	// FindApp looks for an app to use again instead of starting another.
-	FindApp interface{ Execute(folder string) bool }
+	FindApp interface {
+		Execute(folder string) (port string, ok bool)
+	}
+	// RecordApp records where an app listens, for FindApp.
+	RecordApp interface {
+		Execute(folder, port string) error
+	}
 	// AddIcon adds an icon that starts the app.
 	AddIcon interface {
 		Execute(folder string) (where string, err error)
@@ -52,8 +62,12 @@ type Commands struct {
 	OpenPage OpenPage
 	// OpenWindow opens it in a window of its own, for --window.
 	OpenWindow OpenWindow
+	// HoldFolder makes two starts for one folder take turns.
+	HoldFolder HoldFolder
 	// FindApp finds the app that --window can use again.
 	FindApp FindApp
+	// RecordApp records where this one listens.
+	RecordApp RecordApp
 	// AddIcon adds the icon of --icon.
 	AddIcon AddIcon
 	// Address is where the page is served, unless something else uses it.
@@ -115,24 +129,14 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 	if option == "--window" {
 		open = c.OpenWindow
 	}
-	var listeners []net.Listener
-	// Looking again finds one that started at the same moment, as after two clicks.
-	for range 2 {
-		if option == "--window" && c.FindApp.Execute(folder) {
-			_, port, _ := net.SplitHostPort(c.Address)
-			open.Execute(page(port))
-			return nil
-		}
-		if listeners, err = listen(c.Address); err == nil {
-			break
-		}
+	port, listeners, err := c.place(folder, option == "--window")
+	if err != nil {
+		return err
 	}
-	for try := 0; err != nil; try++ {
-		if listeners, err = listen("127.0.0.1:0"); err != nil && try == 9 {
-			return err
-		}
+	if listeners == nil {
+		open.Execute(page(port))
+		return nil
 	}
-	port := strconv.Itoa(listeners[0].Addr().(*net.TCPAddr).Port)
 	if _, err := fmt.Fprintf(stdout, "All projects in %s: %s\nThis address works once, within %v. Press Ctrl+C to stop.\n", folder, page(port), overview.TicketLasts); err != nil {
 		return err
 	}
@@ -143,6 +147,32 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 		listeners[i] = ownListener{listener, c.CheckConnection}
 	}
 	return serve(listeners, Handler(c.Open(folder)), folder, started, newGuard(key, port, started))
+}
+
+// place returns the port of the app for folder: one that runs already when reuse allows
+// it, or else this one, with what it listens on. Another start for folder waits
+// meanwhile, so that two clicks at once end up with one app.
+func (c Commands) place(folder string, reuse bool) (port string, listeners []net.Listener, err error) {
+	// One folder can have several names.
+	if folder, err = filepath.EvalSymlinks(folder); err != nil {
+		return "", nil, err
+	}
+	defer c.HoldFolder.Execute(folder)()
+	if reuse {
+		if port, ok := c.FindApp.Execute(folder); ok {
+			return port, nil, nil
+		}
+	}
+	listeners, err = listen(c.Address)
+	for try := 0; err != nil; try++ {
+		if listeners, err = listen("127.0.0.1:0"); err != nil && try == 9 {
+			return "", nil, err
+		}
+	}
+	port = strconv.Itoa(listeners[0].Addr().(*net.TCPAddr).Port)
+	// Without a record the page works as well; the icon may start another app later.
+	_ = c.RecordApp.Execute(folder, port)
+	return port, listeners, nil
 }
 
 // listen takes the port of address, one of 127.0.0.1, there and at ::1. A browser takes

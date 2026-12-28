@@ -28,7 +28,8 @@ func TestAppTrustsOnlyAnotherQbs(t *testing.T) {
 	}
 	go func() { _ = impostor.Serve(listener) }()
 	defer impostor.Close()
-	if found, ok := (overviewfiles.Instance{Address: listener.Addr().String(), Key: ours}).Find(); ok {
+	_, port, _ := net.SplitHostPort(listener.Addr().String())
+	if found, ok := (overviewfiles.Instances{Key: ours}).Find(port); ok {
 		t.Errorf("took another program for qbs: %+v", found)
 	}
 	key, err := os.ReadFile(path)
