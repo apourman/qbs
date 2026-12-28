@@ -8,7 +8,7 @@ import (
 )
 
 func TestCanonicalCatalogParsesAndPreservesAllRoles(t *testing.T) {
-	catalog, err := agentfiles.Canonical()
+	catalog, err := agentfiles.BuiltinCatalog{}.Load()
 	if err != nil {
 		t.Fatal(err)
 	}

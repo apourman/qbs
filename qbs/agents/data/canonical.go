@@ -19,11 +19,8 @@ var definitions []byte
 // BuiltinCatalog is the agent catalog this release ships.
 type BuiltinCatalog struct{}
 
-// Load returns the embedded catalog.
-func (BuiltinCatalog) Load() (agents.Catalog, error) { return Canonical() }
-
-// Canonical loads the embedded, tracked agent catalog.
-func Canonical() (agents.Catalog, error) { return Parse(definitions) }
+// Load returns the embedded, tracked agent catalog.
+func (BuiltinCatalog) Load() (agents.Catalog, error) { return Parse(definitions) }
 
 // Parse strictly decodes and validates an agent catalog.
 func Parse(data []byte) (agents.Catalog, error) {

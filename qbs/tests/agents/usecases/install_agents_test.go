@@ -1,6 +1,7 @@
 package usecases_test
 
 import (
+	"bytes"
 	"io/fs"
 	"maps"
 	"os"
@@ -52,10 +53,17 @@ func TestInstallAgentsWritesEachHarnessOrChangesNothing(t *testing.T) {
 	gone := filepath.Join("codex", "merger.toml")
 
 	store := memory{}
-	install := app.NewInstallAgentsUseCase(catalog, targets, store)
-	n, err := install.Execute()
+	installAgents := app.NewInstallAgentsUseCase(catalog, targets, store)
+	n, err := installAgents.Execute()
 	if err != nil || n != 2 || len(store) != 2 || store[mine] == nil || store[filepath.Join("codex", "reviewer.toml")] == nil {
 		t.Fatalf("Execute = %d, %v with %d files; want reviewer for Codex and Claude", n, err, len(store))
+	}
+
+	// A retired agent qbs generated goes.
+	store[gone] = store[mine]
+	n, err = installAgents.Execute()
+	if _, kept := store[gone]; err != nil || n != 2 || kept {
+		t.Fatalf("Execute = %d, %v, retired agent kept: %t", n, err, kept)
 	}
 
 	for name, theirs := range map[string][]byte{"unmanaged": []byte("mine\n"), "not a regular file": nil} {
@@ -63,15 +71,16 @@ func TestInstallAgentsWritesEachHarnessOrChangesNothing(t *testing.T) {
 		// target is the user's.
 		store := memory{gone: store[mine], mine: theirs}
 		before := maps.Clone(store)
-		n, err := app.NewInstallAgentsUseCase(catalog, targets, store).Execute()
-		if err == nil || n != 0 || !maps.EqualFunc(store, before, func(a, b []byte) bool { return string(a) == string(b) }) {
+		installAgents := app.NewInstallAgentsUseCase(catalog, targets, store)
+		n, err := installAgents.Execute()
+		if err == nil || n != 0 || !maps.EqualFunc(store, before, bytes.Equal) {
 			t.Errorf("%s: Execute = %d, %v leaving %d files; want an error and no change", name, n, err, len(store))
 		}
 	}
 }
 
 func TestInstallAgentsRemovesRetiredAgentsItGenerated(t *testing.T) {
-	catalog, err := agentfiles.Canonical()
+	catalog, err := agentfiles.BuiltinCatalog{}.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +97,8 @@ func TestInstallAgentsRemovesRetiredAgentsItGenerated(t *testing.T) {
 	gone.Name = "implementer"
 	older.Agents = append([]agents.Agent{gone}, catalog.Agents...)
 	older.Retired = nil
-	if _, err := app.NewInstallAgentsUseCase(catalogOf(older), targets, agentfiles.Store{}).Execute(); err != nil {
+	installAgents := app.NewInstallAgentsUseCase(catalogOf(older), targets, agentfiles.Store{})
+	if _, err := installAgents.Execute(); err != nil {
 		t.Fatal(err)
 	}
 	// The user's own files: one under a retired name, and a renamed copy of a
@@ -105,7 +115,8 @@ func TestInstallAgentsRemovesRetiredAgentsItGenerated(t *testing.T) {
 		}
 	}
 
-	if _, err := app.NewInstallAgentsUseCase(catalogOf(catalog), targets, agentfiles.Store{}).Execute(); err != nil {
+	installAgents = app.NewInstallAgentsUseCase(catalogOf(catalog), targets, agentfiles.Store{})
+	if _, err := installAgents.Execute(); err != nil {
 		t.Fatal(err)
 	}
 	for _, path := range []string{

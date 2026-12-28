@@ -15,13 +15,8 @@ type dirs map[agents.Harness]string
 
 func (d dirs) Dirs() (map[agents.Harness]string, error) { return d, nil }
 
-// install is the use case over the real catalog and store, writing to targets.
-func install(targets dirs) app.InstallAgentsUseCase {
-	return app.NewInstallAgentsUseCase(agentfiles.BuiltinCatalog{}, targets, agentfiles.Store{})
-}
-
 func TestInstallRefreshesGeneratedFilesAndPreservesOthers(t *testing.T) {
-	catalog, err := agentfiles.Canonical()
+	catalog, err := agentfiles.BuiltinCatalog{}.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,8 +27,9 @@ func TestInstallRefreshesGeneratedFilesAndPreservesOthers(t *testing.T) {
 		agents.Claude:   filepath.Join(root, "claude"),
 	}
 	want := 3 * len(catalog.Agents)
+	installAgents := app.NewInstallAgentsUseCase(agentfiles.BuiltinCatalog{}, dirs(targets), agentfiles.Store{})
 	for range 2 {
-		if n, err := install(targets).Execute(); err != nil || n != want {
+		if n, err := installAgents.Execute(); err != nil || n != want {
 			t.Fatalf("Execute = %d, %v; want %d files", n, err, want)
 		}
 	}
@@ -52,7 +48,8 @@ func TestInstallRefreshesGeneratedFilesAndPreservesOthers(t *testing.T) {
 			if err := setup(mine); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := install(targets).Execute(); err == nil || !strings.Contains(err.Error(), name) {
+			installAgents := app.NewInstallAgentsUseCase(agentfiles.BuiltinCatalog{}, dirs(targets), agentfiles.Store{})
+			if _, err := installAgents.Execute(); err == nil || !strings.Contains(err.Error(), name) {
 				t.Fatalf("Execute error = %v, want %q", err, name)
 			}
 			if _, err := os.Stat(targets[agents.Codex]); !os.IsNotExist(err) {
