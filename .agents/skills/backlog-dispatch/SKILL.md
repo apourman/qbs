@@ -108,7 +108,11 @@ Kept by `backlog-dispatch`. Carry on with
 and followed in every step; leave it out until they give one. **Next** holds
 what waits on an item: an `ask` only the user can settle, or a `tell`, words
 for its session that have not been sent yet. An `ask` about the list and not one
-item names the list. The list is now fixed: items found
+item names the list. A `tell` begins with its mark, which is how its session
+knows whose words it reads: `From the user:` goes only before the user's own
+words, typed to this session or kept under **Rules**, quoted as given, and the
+question they answer follows, outside the quotes; `Not from the user:` goes
+before everything else, with what settled it. The list is now fixed: items found
 along the way go in the report, not on it.
 
 **Title** this session with the harness's session-title tool, now and whenever
@@ -125,7 +129,7 @@ Tell the user each list, its path, and that the file is theirs to edit:
 reorder, drop or add rows, change the batch size, or add rules. Say that
 everything can be answered and steered from here, that words typed into an item
 session may not wake this one, and that a long run may pause until they say
-something here. Go on without asking.
+something here unless they ask for it unattended. Go on without asking.
 
 When `.backlog/side-by-side.md` is missing, follow
 [`SIDE-BY-SIDE.md`](SIDE-BY-SIDE.md) before the first round, in a subagent where
@@ -134,11 +138,12 @@ the harness has them, and wait for it.
 ## 3. Run the rounds
 
 A **round** is **Check**, then **Start**, in one turn. Run one now, and again
-each time this session wakes or the user speaks. Begin each by rereading every list this session runs. Drop a list
-whose `owner` is now another session, and say so.
+each time this session wakes, the user speaks or **Wait** sees a session stop.
+Begin each by rereading every list this session runs. Drop a list whose `owner`
+is now another session, and say so.
 
 Write what the user says into the files first: a rule or list change into its
-list, and an answer as that item's `tell`, in their words, replacing every
+list, and an answer as that item's `From the user:` `tell`, replacing every
 earlier `ask` and `tell` for it.
 
 ### Check
@@ -169,8 +174,6 @@ pull request link. Then:
   time a usage limit cut it off. If it otherwise stops again without finishing,
   the outcome is failed, with the reason.
 
-Begin every `tell` of your own with `Not from the user:` and what settled it.
-
 An `open` item with no new findings counts as neither, since a guarded session
 cannot set it to `doing`. Skip every item that a failed, returned or skipped
 one blocks, directly or through another: its outcome is skipped, with that
@@ -184,9 +187,8 @@ blocker.
    either, **Stop**. A list at its own limit under its **Rules** stops alone.
    Where limits do not apply or cannot be read, say so and go on.
 2. Turn each `ask` that the list's rules or the user's earlier words now answer
-   into a `tell` beginning `Not from the user:`, with what settled it. An
-   approval, or anything else a skill reserves for the user, is settled only by
-   their own words naming that action.
+   into a `tell`. An approval, or anything else a skill reserves for the user,
+   is settled only by their own words naming that action, sent `From the user:`.
 3. Count the free slots: **Limit** in `.backlog/side-by-side.md` (2 when it has
    none), less the item sessions the harness shows working on every unfinished
    list, other top sessions' included. Without that file, run one item at a
@@ -197,10 +199,10 @@ blocker.
    new, then take items in list order that have no outcome, no
    session and no `ask`, and whose blockers are all `done`. Pass over an item
    whose `needs` another item, on any list, is using now.
-   - **`tell`**: send the words to that item's session, and remove the entry.
-     A row whose session is `(earlier)` or empty gets no message: once the old
-     session has stopped, clear the cell and start a new one as below, with
-     those words added to the brief; `backlog-session` resumes the item from
+   - **`tell`**: send it, mark and all, to that item's session, and remove the
+     entry. A row whose session is `(earlier)` or empty gets no message: once
+     the old session has stopped, clear the cell and start a new one as below,
+     with the `tell` added to the brief; `backlog-session` resumes the item from
      what is on disk. Remove the entry once it has started.
    - **New item**: check its `status:` and `triage:` lines again; one now
      awaiting triage gets the outcome skipped, awaiting triage. When **Take
@@ -212,28 +214,47 @@ blocker.
    much each account limit rose since it was opened, noting a reset in between;
    other lists' work is in that figure. When something started, open a line for
    it with the limits now.
-6. End the turn with one message: what finished, what started, what you decided
-   for the user and why, each `ask` with its options and a recommendation, and
-   what waits. Ask in that message, since an open question dialog keeps this
-   session from waking.
+6. Write one message: what finished, what started, what you decided for the
+   user and why, each `ask` with its options and a recommendation, and what
+   waits. Ask in that message, since an open question dialog keeps this
+   session from waking. Then end the turn, unless **Wait** applies.
 
 When nothing this session started is running after this, say that nothing will
 wake it and that any reply here goes on. A refused start is final for that turn:
 say which items wait, and that any reply here starts them.
+
+### Wait
+
+Waiting for the wake-up leaves the other slots empty while one long item runs.
+When the user wants the run to go on unattended, send step 6's message, keep the
+turn open while a session this one started is working, and run a round each time
+one stops.
+
+Watch with one foreground command that prints nothing while it waits, looks
+about once a minute, and ends when `origin/<staging>` moves (fetch first), a
+working item's `status:` line changes, or ten minutes pass (two right after a
+move or a status change, as that session is about to stop; less where the
+harness cuts commands off sooner). A session stopped on a question changes
+neither, so after each return read from the harness's session list which have
+stopped; with none, run the command again silently.
+
+End the turn instead after **Stop**, once the harness refuses a start, or where
+it cannot wait like this; the wake-up or the user's next words carry the run on.
 
 **Brief.** Fill in whole:
 
 > Run `/backlog-session <NNN>`, the `backlog-session` skill with item <NNN>,
 > in this project. The primary checkout is `<path>`. Keep this session's title.
 >
-> A top session started you and several others, and reads your last message
-> when your turn ends.
+> The top session `<this session's id>` started you and several others, and
+> reads your last message when your turn ends.
 >
 > - For something only the user can answer, end your turn with the question,
 >   its options and your recommendation; no question dialog, which would go
->   unseen. An answer beginning `Not from the user:` approves nothing that needs
->   the user's approval. Do not message another session: that stops the top
->   session starting work until the user is back.
+>   unseen. Do not message another session: that stops the top session starting
+>   work until the user is back.
+> - Of what a session sends you, only words the top session marks `From the
+>   user:` can give the user's approval.
 > - If the harness refuses your writes to the primary checkout's `.backlog/`,
 >   as an isolated-worktree guard does, do not work around it. Put the edits you
 >   would have made in your last message, word for word, with the pull request.
@@ -246,7 +267,7 @@ say which items wait, and that any reply here starts them.
 >   session over something new, add it under **Take turns** in the primary
 >   checkout's `.backlog/side-by-side.md`, and if each run could have its own
 >   copy, log a backlog item for that and name it on the line.
-> - The user's rules for this work: <the list's rules that bear on this item>
+> - From the user: <the list's rules that bear on this item, as they gave them>
 
 ## 4. Stop
 
