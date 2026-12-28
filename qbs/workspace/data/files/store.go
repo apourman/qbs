@@ -8,9 +8,12 @@ import (
 	"path/filepath"
 )
 
+// Harnesses finds the harnesses' instruction files.
+type Harnesses struct{}
+
 // InstructionFiles returns the rules file QBS owns for Claude and the global
 // AGENTS.md files Codex and OpenCode read, honoring CODEX_HOME.
-func InstructionFiles() (rules string, shared []string, err error) {
+func (Harnesses) InstructionFiles() (rules string, shared []string, err error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", nil, fmt.Errorf("resolve user home: %w", err)

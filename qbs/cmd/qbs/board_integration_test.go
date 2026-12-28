@@ -28,7 +28,7 @@ type board struct {
 func openBoard(t *testing.T, dir, address string) *board {
 	t.Helper()
 	c := commands()
-	c.Backlog.OpenBoard = overviewCommands(c.Workspace, address).Board
+	c.Backlog.OpenBoard = overviewCommands(c.InitWorkspace, c.Backlog.FindBacklog, address).Board
 	read, write := io.Pipe()
 	b := &board{running: running{t: t}, done: make(chan error, 1)}
 	go func() {

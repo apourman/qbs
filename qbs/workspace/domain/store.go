@@ -1,15 +1,9 @@
-// Package domain holds what the workspace use cases need from the outside:
-// the Git repository they work in and the files they read and write.
+// Package domain holds the workspace rules on paths and text, and what the
+// use cases need from the outside: Git, the templates, the harnesses' files,
+// the skill directories and the files they read and write.
 package domain
 
 import "io/fs"
-
-// Repository is a Git repository: its worktree root and the Git directory
-// its linked worktrees share.
-type Repository struct {
-	Root      string
-	CommonDir string
-}
 
 // Store reads and writes local files. Errors for a missing path match
 // fs.ErrNotExist.
