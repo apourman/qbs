@@ -91,6 +91,22 @@ func TestOlderNotesBackupsAreStillSeenAfterAChangeOfFolder(t *testing.T) {
 	}
 }
 
+func TestAnOldFolderDoesNotSayTheNotesOfTheNewOneAreSaved(t *testing.T) {
+	wrong := browser.Play(t, `
+		await until('Setup by itself', () => $('.do'));
+		$('#nav button').click();
+		await until('Home', () => $('.projects'));
+		check('nothing says the notes are saved', !$('.top').textContent.includes('saved') && !$('#lists').textContent.includes('Waiting for you'));`, func() http.Handler {
+		c := newComputer(t)
+		c.reported(0, "**No problems.**\n", "vault")
+		c.change("notes", `{"folder":"~/notes"}`)
+		return c.page
+	})
+	if wrong != "" {
+		t.Error("wrong:", wrong)
+	}
+}
+
 func TestNewProjectMarksNotesThatNoBackupWasOfferedFor(t *testing.T) {
 	c := newComputer(t)
 	c.create(`{"name":"unasked","about":"A thing.","code":"here","saveOnline":false,"saveOnlineNotOffered":true}`)

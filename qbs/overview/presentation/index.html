@@ -184,7 +184,8 @@ const isMemory = n => n.kind === 'memory';
 // A save needs attention when it says so, and when it stopped saying anything.
 const failing = s => s.old || !!s.problem;
 // backedUp says whether the notes folder of new projects has a report of a save.
-const backedUp = () => data.saved.some(s => s.current);
+const currentSave = () => data.saved.find(s => s.current);
+const backedUp = () => !!currentSave();
 
 // waiting lists what only the user can settle.
 function waiting() {
@@ -413,7 +414,7 @@ function able(first) {
     ...{ server: [on(['forgejo'], 'Put their code on your Forgejo', forgejo.account), on(['forgejo', 'github'], 'Keep a private copy on GitHub', github.account)],
       github: [on(['github'], 'Put their code on GitHub', github.account)],
       here: [['bad', 'Keep a copy somewhere else', 'Your code is only on this computer']] }[code]];
-  const save = data.saved.find(s => s.current);
+  const save = currentSave();
   if (save) list.push([failing(save) ? 'bad' : 'ok', 'Save your notes online', failing(save) ? 'Needs attention. By your own script' : 'By your own script']);
   const none = code === 'server' && !forgejo.address && !forgejo.broken && !setup.nearby.address, connected = needed().filter(h => setup[h].account);
   const calm = broken() ? ' Your projects and their code are not affected.' : connected.length ? ` Disconnecting changes nothing on ${connected.map(h => HOSTS[h]).join(' or ')}.` : '';
@@ -545,7 +546,7 @@ function render() {
     `<button id="new" class="${view.page === 'new' ? 'on' : ''}" ${view.page === 'new' ? 'aria-current="true"' : ''}><svg class="i" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>New project</button><div class="foot"><button data-to="setup" class="${view.page === 'setup' ? 'on' : ''}" ${view.page === 'setup' ? 'aria-current="true"' : ''}><svg class="i" viewBox="0 0 16 16"><path d="M2 4.5h7M13 4.5h1M2 11.5h1M7 11.5h7"/><circle cx="11" cy="4.5" r="1.7"/><circle cx="5" cy="11.5" r="1.7"/></svg>Setup<span class="tri" id="attention" role="img" aria-label="needs attention" ${broken() ? '' : 'hidden'}></span></button></div>`;
   // A form being filled in stays as it is.
   if (!$({ new:'form', setup:'setup' }[view.page])) $('lists').innerHTML = `
-    <div class="top">${view.page === 'new' ? '<span>Projects</span><span>/</span><b>New</b>' : view.page === 'setup' ? '<b>Setup</b>' : view.project ? `<span>Projects</span><span>/</span><b>${esc(view.project)}</b>` : '<b>Home</b>'}<span class="spacer"></span>${data.saved.length ? `<span>${data.saved.some(failing) ? 'Saving needs attention' : `Notes saved ${ago(data.saved[0].at)}`}</span>` : ''}</div>
+    <div class="top">${view.page === 'new' ? '<span>Projects</span><span>/</span><b>New</b>' : view.page === 'setup' ? '<b>Setup</b>' : view.project ? `<span>Projects</span><span>/</span><b>${esc(view.project)}</b>` : '<b>Home</b>'}<span class="spacer"></span>${data.saved.some(failing) ? '<span>Saving needs attention</span>' : backedUp() ? `<span>Notes saved ${ago(currentSave().at)}</span>` : ''}</div>
     ${view.page === 'new' ? newProject() : view.page === 'setup' ? '<div id="setup"></div>' : !view.project ? home(bySize, count) : p ? project(p) : loaded ? '<div class="title"><div><h1>No such project</h1><p>It may have been renamed or have no notes yet.</p></div></div>' : ''}`;
   showPlan(); showSetup();
   document.title = view.page === 'new' ? 'New project · qbs' : view.page === 'setup' ? 'Setup · qbs' : view.project ? `${view.project} · qbs` : 'qbs';
