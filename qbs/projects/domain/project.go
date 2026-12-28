@@ -21,15 +21,16 @@ type NewProject struct {
 	BuiltWith string
 	// First are the first things it should do.
 	First []string
-	// Forgejo puts its code on the user's Forgejo, and GitHub keeps a private
-	// copy of that there.
-	Forgejo, GitHub bool
+	// Code is where its code lives.
+	Code CodeHome
+	// Copy keeps a private copy on GitHub of code that lives on the user's server.
+	Copy bool
 	// SaveOnline lets the automatic save send its notes to GitHub.
 	SaveOnline bool
 }
 
-// Tidy returns p without stray spaces and empty lines, and without a copy of a
-// repository it does not have.
+// Tidy returns p without stray spaces and empty lines, and without a copy of code that
+// does not live on a server.
 func Tidy(p NewProject) NewProject {
 	line := func(s string) string { return strings.Join(strings.Fields(s), " ") }
 	var first []string
@@ -40,9 +41,13 @@ func Tidy(p NewProject) NewProject {
 	}
 	p.Name, p.BuiltWith, p.First = line(p.Name), line(p.BuiltWith), first
 	p.About = strings.TrimSpace(p.About)
-	p.GitHub = p.GitHub && p.Forgejo
+	p.Copy = p.Copy && p.Code == OnServer
 	return p
 }
+
+// AllowWorkflows is the command with which a user who signed in to GitHub without qbs lets
+// that sign-in send workflow files, which GitHub otherwise refuses.
+const AllowWorkflows = "gh auth refresh --hostname github.com --scopes workflow"
 
 const longestSlug = 60
 
@@ -65,6 +70,8 @@ type Found struct {
 	Folder string
 	// Commits are the subjects of that folder's latest commits, two at most.
 	Commits []string
+	// Code is where that folder's code goes already, or "".
+	Code CodeHome
 	// Notes says whether its home in the vault holds anything but its card.
 	Notes bool
 }
@@ -83,6 +90,12 @@ func (p NewProject) Refusal(found Found) string {
 		return "Give it a name with at least one letter from a to z, or a number."
 	case p.About == "":
 		return "Say what it is, in a sentence or two."
+	case p.Code.Refusal() != "":
+		return p.Code.Refusal()
+	// A server that got the code first may keep a copy on GitHub, and would overwrite
+	// there what the project does later.
+	case found.started(slug) && found.Code != "" && p.Code != OnlyHere && p.Code != found.Code:
+		return fmt.Sprintf("An earlier try already chose another place for the code of %s. Choose that place again, or another name.", slug)
 	case found.started(slug):
 		return ""
 	case found.Folder != "":
@@ -112,12 +125,17 @@ func (p NewProject) FirstWork() []Work {
 		with = "not chosen yet. Suggest what fits and why, and ask before building on it"
 	}
 	steps := []string{"Run the `project-structure` skill in New mode. The other items in this backlog are its first features."}
-	if p.Forgejo {
+	switch p.Code {
+	case OnServer:
 		steps = append(steps,
 			"Add `.forgejo/workflows/check.yml` as step 4 of the `new-project` skill describes, so the tests run on every push.",
 			"Ship it with `ship-staged`.")
-	} else {
-		steps = append(steps, "Commit it. The project has no repository on Forgejo, so there is nowhere to ship it to yet.")
+	case OnGitHub:
+		steps = append(steps,
+			"Add `.github/workflows/check.yml`, so the tests run on every push. Write it as step 4 of the `new-project` skill describes for Forgejo, with `runs-on: ubuntu-latest`.",
+			"Ship it with `ship-staged`. If GitHub refuses the workflow file, the user's sign-in may not send those yet. They allow it by running `"+AllowWorkflows+"` in a terminal.")
+	default:
+		steps = append(steps, "Commit it. The project's code is only on this computer, so there is nowhere to ship it to yet.")
 	}
 	text := "qbs made this project's folders, its repositories and these items. What is left to set up needs judgement.\n\n" +
 		"**What it is:** " + p.About + "\n\n**Built with:** " + with + ".\n\n"

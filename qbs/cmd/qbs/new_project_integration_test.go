@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/cgi"
 	"net/http/httptest"
@@ -17,6 +19,7 @@ import (
 
 const (
 	forgejoToken = "s3cret-token"
+	gitHubToken  = "gho_s3cret"
 	// ghStandIn answers like gh. Each repository is a bare one in $FAKE_GITHUB,
 	// with a file called public in it when it is not private. Whoever signs in waits for
 	// the file answer: empty for a yes, or why not.
@@ -51,6 +54,8 @@ case "$1 $2" in
 "repo create")
   case "$*" in *--private*) ;; *) echo "not private" >&2; exit 1 ;; esac
   git init -q --bare "$at/$3" ;;
+"auth git-credential")
+  [ "$3" != get ] || printf 'username=octo\npassword=gho_s3cret\n' ;;
 "api repos/"*/keys)
   name=${2#repos/} name=${name%/keys}
   case "$*" in
@@ -65,8 +70,8 @@ esac
 `
 )
 
-// computer is a home directory with projects and a notes vault, a Forgejo that
-// takes real pushes, and a GitHub that only the Forgejo writes to.
+// computer is a home directory with projects and a notes vault, and a Forgejo and a
+// GitHub that take real pushes.
 type computer struct {
 	t                   *testing.T
 	home, forge, github string
@@ -76,6 +81,7 @@ type computer struct {
 	mirrors             map[string]string // repository to the address it is copied to
 	refused             int               // how often GitHub still refuses a copy
 	version             string            // what the Forgejo says it is, or "" to hide it
+	offline             bool              // whether Git cannot reach GitHub
 	asked               []string
 }
 
@@ -94,10 +100,11 @@ func newComputer(t *testing.T) *computer {
 	server := httptest.NewServer(c)
 	t.Cleanup(server.Close)
 	c.url = server.URL
+	proxy := c.serveGitHub()
 	for name, content := range map[string]string{
 		"bin/gh":                    ghStandIn,
 		".config/qbs/forgejo-token": forgejoToken + "\n",
-		".gitconfig":                "[user]\n\tname = me\n\temail = me@example.com\n[forgejo]\n\turl = " + server.URL + "\n",
+		".gitconfig":                "[user]\n\tname = me\n\temail = me@example.com\n[forgejo]\n\turl = " + server.URL + "\n[http \"https://github.com/\"]\n\tproxy = " + proxy + "\n\tsslVerify = false\n",
 	} {
 		if err := os.WriteFile(filepath.Join(home, name), []byte(content), 0o700); err != nil {
 			t.Fatal(err)
@@ -118,6 +125,50 @@ func newComputer(t *testing.T) *computer {
 
 func (c *computer) path(parts ...string) string {
 	return filepath.Join(append([]string{c.home}, parts...)...)
+}
+
+// serveGitHub is where Git finds github.com. It returns the proxy that leads there, so
+// that qbs uses the real address and nothing reaches the real one.
+func (c *computer) serveGitHub() (proxy string) {
+	github := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for prefix, status := range c.fail {
+			if strings.HasPrefix(r.Method+" "+r.URL.Path, prefix) {
+				http.Error(w, "no", status)
+				return
+			}
+		}
+		if user, password, _ := r.BasicAuth(); user != "octo" || password != gitHubToken {
+			w.Header().Set("WWW-Authenticate", `Basic realm="GitHub"`)
+			http.Error(w, "sign in", http.StatusUnauthorized)
+			return
+		}
+		r.URL.Path = strings.Replace(r.URL.Path, ".git/", "/", 1)
+		program, _ := exec.LookPath("git")
+		(&cgi.Handler{Path: program, Args: []string{"http-backend"}, Env: []string{"GIT_PROJECT_ROOT=" + c.github, "GIT_HTTP_EXPORT_ALL=1", "REMOTE_USER=octo"}}).ServeHTTP(w, r)
+	}))
+	c.t.Cleanup(github.Close)
+	way := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if c.offline || r.Method != http.MethodConnect || r.Host != "github.com:443" {
+			http.Error(w, "no way to "+r.Host, http.StatusBadGateway)
+			return
+		}
+		there, err := net.Dial("tcp", github.Listener.Addr().String())
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		here, _, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			c.t.Error(err)
+			return
+		}
+		fmt.Fprint(here, "HTTP/1.1 200 OK\r\n\r\n")
+		go func() { _, _ = io.Copy(there, here); there.Close() }()
+		_, _ = io.Copy(here, there)
+		here.Close()
+	}))
+	c.t.Cleanup(way.Close)
+	return way.URL
 }
 
 // ServeHTTP is the Forgejo.
@@ -231,7 +282,7 @@ func (c *computer) create(body string) (steps []string, last map[string]string) 
 	if rec.Code != http.StatusOK {
 		c.t.Fatalf("POST = %d %s", rec.Code, rec.Body)
 	}
-	if strings.Contains(rec.Body.String(), forgejoToken) {
+	if said := rec.Body.String(); strings.Contains(said, forgejoToken) || strings.Contains(said, gitHubToken) {
 		c.t.Errorf("the page was sent the token: %s", rec.Body)
 	}
 	for _, line := range strings.Split(strings.TrimSpace(rec.Body.String()), "\n") {
@@ -261,7 +312,7 @@ func (c *computer) read(parts ...string) string {
 }
 
 const (
-	recipeBox = `{"name":" Recipe  box","about":"Keeps our recipes.\n","builtWith":"Go","first":["Add a recipe: paste a link"," ","Make a list"],"forgejo":true,"github":true,"saveOnline":true}`
+	recipeBox = `{"name":" Recipe  box","about":"Keeps our recipes.\n","builtWith":"Go","first":["Add a recipe: paste a link"," ","Make a list"],"code":"server","copy":true,"saveOnline":true}`
 	allDone   = "home done, code done, forgejo done, github done, work done"
 )
 
@@ -333,9 +384,9 @@ func TestNewProjectSetsUpEverything(t *testing.T) {
 	}
 }
 
-func TestNewProjectDoesOnlyWhatIsSwitchedOn(t *testing.T) {
+func TestNewProjectDoesOnlyWhatIsAskedFor(t *testing.T) {
 	c := newComputer(t)
-	steps, _ := c.create(`{"name":"plain","about":"A thing."}`)
+	steps, _ := c.create(`{"name":"plain","about":"A thing.","code":"here"}`)
 	if got := strings.Join(steps, ", "); got != "home done, code done, work done" {
 		t.Errorf("got %s", got)
 	}
@@ -345,7 +396,7 @@ func TestNewProjectDoesOnlyWhatIsSwitchedOn(t *testing.T) {
 	if card := c.read("vault", "plain", "project.md"); !strings.Contains(card, "save-online: false") {
 		t.Errorf("the card lets its notes be saved online:\n%s", card)
 	}
-	steps, _ = c.create(`{"name":"no copy","about":"A thing.","forgejo":true}`)
+	steps, _ = c.create(`{"name":"no copy","about":"A thing.","code":"server"}`)
 	if got := strings.Join(steps, ", "); got != "home done, code done, forgejo done, work done" {
 		t.Errorf("got %s", got)
 	}
@@ -355,9 +406,138 @@ func TestNewProjectDoesOnlyWhatIsSwitchedOn(t *testing.T) {
 	if err := os.RemoveAll(c.path("vault")); err != nil {
 		t.Fatal(err)
 	}
-	c.create(`{"name":"no vault","about":"A thing."}`)
+	c.create(`{"name":"no vault","about":"A thing.","code":"here"}`)
 	if to, err := os.Readlink(c.path("repos", "no-vault", ".backlog")); to != c.path("qbs-notes", "no-vault", "backlog") {
 		t.Errorf("without a vault the notes are in %q: %v", to, err)
+	}
+}
+
+// straightToGitHub is recipeBox for someone without a Forgejo.
+var straightToGitHub = strings.Replace(recipeBox, `"code":"server","copy":true`, `"code":"github"`, 1)
+
+const gitHubDone = "home done, code done, github done, work done"
+
+func TestNewProjectGoesStraightToGitHub(t *testing.T) {
+	c := newComputer(t)
+	// Someone who has Git use SSH for GitHub may have a key that is locked now.
+	runGit(t, c.home, "config", "--global", "url.ssh://nowhere.invalid/.insteadOf", "https://github.com/")
+	for _, run := range []string{"at first", "with nothing left to do"} {
+		if steps, last := c.create(straightToGitHub); strings.Join(steps, ", ") != gitHubDone || last["project"] != "recipe-box" {
+			t.Fatalf("%s: got %v, then %v", run, steps, last)
+		}
+	}
+	if len(c.asked) > 0 {
+		t.Errorf("Forgejo was asked %v", c.asked)
+	}
+
+	code := c.path("repos", "recipe-box")
+	head := gitSays(t, code, "rev-parse", "HEAD")
+	if got := gitSays(t, c.path("github", "octo", "recipe-box"), "rev-parse", "main", "next"); got != head+"\n"+head {
+		t.Errorf("GitHub has %s, want %s twice", got, head)
+	}
+	if got := gitSays(t, code, "config", "remote.origin.url"); got != "https://github.com/octo/recipe-box.git" {
+		t.Errorf("origin = %q", got)
+	}
+	if config := c.read("repos", "recipe-box", ".git", "config"); strings.Contains(config, gitHubToken) {
+		t.Errorf("the token was kept:\n%s", config)
+	}
+	overview := request(c.page, "GET", "http://localhost/api/overview", "").Body.String()
+	if !strings.Contains(overview, `"onlyHere":false`) || !strings.Contains(overview, `"host":"GitHub","name":"octo/recipe-box"`) {
+		t.Errorf("the page does not say that it is on GitHub: %s", overview)
+	}
+	first := request(c.page, "GET", "http://localhost/api/items/recipe-box/001-set-up-the-code-structure-and-checks", "").Body.String()
+	for _, want := range []string{".github/workflows/check.yml", "gh auth refresh --hostname github.com --scopes workflow"} {
+		if !strings.Contains(first, want) {
+			t.Errorf("item 001 does not say %q: %s", want, first)
+		}
+	}
+
+	// Later work goes there without setting up anything else.
+	runGit(t, c.home, "config", "--global", "--unset", "url.ssh://nowhere.invalid/.insteadOf")
+	runGit(t, code, "commit", "-q", "--allow-empty", "-m", "feat: later work")
+	runGit(t, code, "push", "-q")
+	if got := gitSays(t, c.path("github", "octo", "recipe-box"), "log", "-1", "--format=%s", "main"); got != "feat: later work" {
+		t.Errorf("after a push GitHub has %q", got)
+	}
+}
+
+func TestNewProjectOnGitHubCanBeTriedAgain(t *testing.T) {
+	for name, c := range map[string]struct {
+		gh, git string // what fails, by gh or on the way of the code
+		offline bool
+		made    bool // whether the repository is there all the same
+		says    string
+	}{
+		"not made":      {gh: "repo create", says: "octo/recipe-box was not made on GitHub"},
+		"code refused":  {git: "GET /octo/recipe-box.git", made: true, says: "octo/recipe-box is on GitHub, but the code is not all there yet. GitHub did not take it"},
+		"code cut off":  {git: "POST /octo/recipe-box.git", made: true, says: "the code is not all there yet"},
+		"no connection": {offline: true, made: true, says: "GitHub does not answer. Is this computer online?"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			at := newComputer(t)
+			if at.offline = c.offline; c.git != "" {
+				at.fail[c.git] = http.StatusForbidden
+			}
+			if err := os.WriteFile(at.path("github", "fail"), []byte(c.gh), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if c.gh == "" {
+				_ = os.Remove(at.path("github", "fail"))
+			}
+			steps, last := at.create(straightToGitHub)
+			if strings.Join(steps, ", ") != "home done, code done, github failed" || !strings.Contains(last["text"], c.says) {
+				t.Fatalf("got %v, then %v", steps, last)
+			}
+			if _, err := os.Stat(at.path("github", "octo", "recipe-box")); (err == nil) != c.made {
+				t.Errorf("the repository: %v, want made=%v", err, c.made)
+			}
+			if config := at.read("repos", "recipe-box", ".git", "config"); strings.Contains(config, "[remote") {
+				t.Errorf("the page would take the code for safe:\n%s", config)
+			}
+			_ = os.Remove(at.path("github", "fail"))
+			at.offline = false
+			clear(at.fail)
+			if steps, last := at.create(straightToGitHub); strings.Join(steps, ", ") != gitHubDone {
+				t.Errorf("got %v, then %v", steps, last)
+			}
+		})
+	}
+}
+
+func TestNewProjectSaysHowToAllowWorkflowFiles(t *testing.T) {
+	c := newComputer(t)
+	dir, theirs := c.path("repos", "recipe-box"), c.path("github", "octo", "recipe-box")
+	runGit(t, c.home, "init", "-q", "-b", "main", dir)
+	runGit(t, dir, "commit", "-q", "--allow-empty", "-m", "chore: start the project")
+	runGit(t, c.home, "init", "-q", "--bare", theirs)
+	// GitHub's own words.
+	hook := "#!/bin/sh\necho 'refusing to allow an OAuth App to create or update workflow `.github/workflows/check.yml` without `workflow` scope' >&2\nexit 1\n"
+	if err := os.WriteFile(filepath.Join(theirs, "hooks", "pre-receive"), []byte(hook), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if steps, last := c.create(straightToGitHub); steps[len(steps)-1] != "github failed" || !strings.HasSuffix(last["text"], "then try again: gh auth refresh --hostname github.com --scopes workflow") {
+		t.Errorf("got %v, then %v", steps, last)
+	}
+}
+
+func TestNewProjectChangesPlaceOnlyBeforeTheCodeIsSomewhere(t *testing.T) {
+	c := newComputer(t)
+	c.offline = true
+	if steps, last := c.create(straightToGitHub); steps[len(steps)-1] != "github failed" {
+		t.Fatalf("got %v, then %v", steps, last)
+	}
+	if steps, last := c.create(recipeBox); strings.Join(steps, ", ") != allDone {
+		t.Errorf("GitHub did not take it, so the server may: %v, then %v", steps, last)
+	}
+	// The server's copy would overwrite there what the project does later.
+	c.offline = false
+	if steps, last := c.create(straightToGitHub); len(steps) > 0 || !strings.Contains(last["refusal"], "already chose another place") {
+		t.Errorf("from the server to GitHub: %v, then %v", steps, last)
+	}
+	c = newComputer(t)
+	c.create(straightToGitHub)
+	if steps, last := c.create(recipeBox); len(steps) > 0 || !strings.Contains(last["refusal"], "already chose another place") || len(c.asked) > 0 {
+		t.Errorf("from GitHub to the server: %v, then %v, asked %v", steps, last, c.asked)
 	}
 }
 
@@ -370,7 +550,7 @@ func TestNewProjectSendsNoTokenToAProxy(t *testing.T) {
 	defer proxy.Close()
 	t.Setenv("http_proxy", proxy.URL)
 	t.Setenv("no_proxy", "")
-	if steps, _ := c.create(`{"name":"box","about":"A box.","forgejo":true}`); strings.Join(steps, ", ") != "home done, code done, forgejo done, work done" {
+	if steps, _ := c.create(`{"name":"box","about":"A box.","code":"server"}`); strings.Join(steps, ", ") != "home done, code done, forgejo done, work done" {
 		t.Errorf("got %v", steps)
 	}
 }
@@ -391,12 +571,12 @@ func TestNewProjectRefusesANameInUse(t *testing.T) {
 		}
 	}
 	for _, name := range []string{"socorro", "Other", "Only notes", "Loose", "capitals", "", " ?! ", "レシピ"} {
-		body, _ := json.Marshal(map[string]any{"name": name, "about": "A thing.", "forgejo": true})
+		body, _ := json.Marshal(map[string]any{"name": name, "about": "A thing.", "code": "server"})
 		if steps, last := c.create(string(body)); len(steps) > 0 || last["refusal"] == "" {
 			t.Errorf("%q: %v %v", name, steps, last)
 		}
 	}
-	if _, last := c.create(`{"name":"fine"}`); last["refusal"] == "" {
+	if _, last := c.create(`{"name":"fine","code":"here"}`); last["refusal"] == "" {
 		t.Error("a project with no description was made")
 	}
 	entries, _ := os.ReadDir(c.path("repos"))
@@ -462,7 +642,7 @@ func TestNewProjectDropsACopySwitchedOffAfterAFailure(t *testing.T) {
 	if steps, last := c.create(recipeBox); steps[len(steps)-1] != "github failed" || c.mirrors["recipe-box"] == "" {
 		t.Fatalf("got %v, then %v", steps, last)
 	}
-	body := strings.Replace(recipeBox, `"github":true`, `"github":false`, 1)
+	body := strings.Replace(recipeBox, `"copy":true`, `"copy":false`, 1)
 	if steps, last := c.create(body); steps[len(steps)-1] != "work done" || c.mirrors["recipe-box"] != "" {
 		t.Errorf("got %v, then %v; still copied to %q", steps, last, c.mirrors["recipe-box"])
 	}
@@ -511,9 +691,14 @@ func TestNewProjectLeavesOtherRepositoriesAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{"on forge": "forgejo failed", "on github": "github failed", "public": "github failed"} {
-		steps, last := c.create(fmt.Sprintf(`{"name":%q,"about":"A thing.","forgejo":true,"github":true}`, name))
-		if steps[len(steps)-1] != want || !strings.Contains(last["text"], "already") {
-			t.Errorf("%s: %v, then %v", name, steps, last)
+		for _, code := range []string{`"github"`, `"server","copy":true`} {
+			if name == "on forge" && code == `"github"` {
+				continue // it is free there
+			}
+			steps, last := c.create(fmt.Sprintf(`{"name":%q,"about":"A thing.","code":%s}`, name, code))
+			if steps[len(steps)-1] != want || !strings.Contains(last["text"], "already") || !strings.Contains(last["text"], "Nothing was changed there") {
+				t.Errorf("%s, code %s: %v, then %v", name, code, steps, last)
+			}
 		}
 	}
 	for _, at := range []string{c.path("forge", "me", "on-forge.git"), c.path("github", "octo", "on-github")} {

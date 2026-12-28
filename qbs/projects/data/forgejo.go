@@ -272,18 +272,11 @@ func (f Forgejo) Push(dir string, to projects.Repository) error {
 		// A proxy could read the token. Go uses none for this computer, but Git does.
 		env = append(env, "GIT_CONFIG_COUNT=4", "GIT_CONFIG_KEY_3=http."+address+"/.proxy", "GIT_CONFIG_VALUE_3=")
 	}
-	send := func(args ...string) error {
-		_, err := git(dir, env, args...)
-		if err != nil { // what Git repeats from the server could hold them
-			err = errors.New(strings.NewReplacer(sign, "(token)", token, "(token)").Replace(err.Error()))
-		}
-		return err
+	err = publish(dir, env, to.Address, address+"/"+to.Name+".git")
+	if err != nil { // what Git repeats from the server could hold them
+		err = errors.New(strings.NewReplacer(sign, "(token)", token, "(token)").Replace(err.Error()))
 	}
-	push := []string{"-c", "remote.origin.pushurl=" + address + "/" + to.Name + ".git", "push", "-q"}
-	if err := send(append(push, "-u", "origin", "main")...); err != nil {
-		return err
-	}
-	return send(append(push, "origin", "main:next")...)
+	return err
 }
 
 type mirror struct {

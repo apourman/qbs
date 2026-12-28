@@ -82,6 +82,7 @@ func overviewPage(ws workspace.Service, folder string) overviewcli.Page {
 			making.NewMakeHomeUseCase(disk),
 			making.NewMakeCodeUseCase(disk),
 			making.NewHostCodeUseCase(checkout, forgejo),
+			making.NewHostCodeOnGitHubUseCase(checkout, github),
 			making.NewCopyCodeUseCase(checkout, forgejo, github, func() { time.Sleep(beforeLookingAgain) }),
 			ws,
 			func(items string) workflows.Backlog { return backlog.Service{Store: backlogfiles.Store{Dir: items}} },

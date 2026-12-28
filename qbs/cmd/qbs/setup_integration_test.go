@@ -142,7 +142,7 @@ func TestSetupChanges(t *testing.T) {
 		t.Errorf("trying the folder left %v", left)
 	}
 
-	c.create(`{"name":"box","about":"A box."}`)
+	c.create(`{"name":"box","about":"A box.","code":"here"}`)
 	if to, _ := os.Readlink(c.path("repos", "box", ".specs")); to != c.path("new", "notes", "box", "specs") {
 		t.Errorf("a new project's notes are in %q", to)
 	}
@@ -387,7 +387,7 @@ func TestSetupConnectsGitHub(t *testing.T) {
 	if got := c.setup(); !strings.Contains(got, none) {
 		t.Errorf("after disconnecting: %s", got)
 	}
-	if steps, _ := c.create(`{"name":"box","about":"A box.","forgejo":true,"github":true}`); steps[len(steps)-1] != "github failed" {
+	if steps, _ := c.create(`{"name":"box","about":"A box.","code":"server","copy":true}`); steps[len(steps)-1] != "github failed" {
 		t.Errorf("a new project used GitHub all the same: %v", steps)
 	}
 	if out, err := exec.Command("gh", "api", "user").Output(); err != nil || string(out) != "octo\n" {
@@ -437,7 +437,7 @@ func TestNewProjectWritesOnlyInItsNotes(t *testing.T) {
 	if err := os.Symlink(c.path("precious"), c.path("vault", "box", "project.md")); err != nil {
 		t.Fatal(err)
 	}
-	if steps, _ := c.create(`{"name":"box","about":"A box."}`); len(steps) != 1 || steps[0] != "home failed" {
+	if steps, _ := c.create(`{"name":"box","about":"A box.","code":"here"}`); len(steps) != 1 || steps[0] != "home failed" {
 		t.Errorf("got %v", steps)
 	}
 	if got := c.read("precious"); got != "mine" {
@@ -739,9 +739,11 @@ func TestSetupScreenWithABrokenConnection(t *testing.T) {
 		$('#code-here').click();
 		check('what is not needed is no problem', $('#attention').hidden);
 		$('#new').click();
-		await until('the switches', () => !$('#create').disabled);
-		check('New project follows the answer', !$('[name=forgejo]').checked && !$('[name=github]').checked);
-		check('it says why Forgejo cannot be used', $('[data-hint=forgejo]').textContent.includes('no longer accepts'));`, func() http.Handler {
+		await until('the question', () => !$('#create').disabled);
+		check('New project follows the answer', $('#code').value === 'here');
+		$('#code').value = 'server';
+		$('#code').dispatchEvent(new f.contentWindow.Event('input', { bubbles: true }));
+		check('it says why Forgejo cannot be used', $('#code-note .bad').textContent.includes('no longer accepts') && $('#create').disabled);`, func() http.Handler {
 		c := newComputer(t)
 		c.savesNotes()
 		c.fail["GET /api/v1/user"] = http.StatusUnauthorized

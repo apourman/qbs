@@ -115,6 +115,9 @@ type Host interface {
 	Repository(slug string) (Repository, error)
 	// Create makes a private, empty one.
 	Create(slug, about string) (Repository, error)
+	// Push sends the main branch in dir to repository, as main and as next, for dir to
+	// know as origin. It overwrites nothing there.
+	Push(dir string, repository Repository) error
 }
 
 // Server is a Forgejo that answers at Address.
@@ -138,9 +141,6 @@ type Forgejo interface {
 	Address() string
 	// Nearby returns a Forgejo found on this computer, or nothing.
 	Nearby() Server
-	// Push sends the main branch in dir to repository, as main and as next.
-	// Origin must be its address.
-	Push(dir string, repository Repository) error
 	// Copy returns the copy of repository kept at address, making it when there
 	// is none.
 	Copy(repository Repository, address string) (Copy, error)
@@ -160,7 +160,7 @@ type GitHubSignIn interface {
 	SignIn(ctx context.Context, show func(code string)) error
 }
 
-// GitHub is where the copies are.
+// GitHub holds a project's code, or a copy of it.
 type GitHub interface {
 	Host
 	// Allow lets the holder of key write to repository, and to nothing else.

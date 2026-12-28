@@ -20,6 +20,7 @@ type host struct {
 	problem         string
 	away            error // why it has no account
 	address         string
+	refuses         error // the code
 }
 
 func (h *host) Account() (string, error) {
@@ -42,7 +43,7 @@ func (h *host) Create(slug, _ string) (projects.Repository, error) {
 }
 func (h *host) Push(string, projects.Repository) error {
 	h.updated++
-	return nil
+	return h.refuses
 }
 func (h *host) Copy(projects.Repository, string) (projects.Copy, error) {
 	return projects.Copy{Key: "key", Problem: h.problem}, nil
@@ -100,6 +101,31 @@ func TestHostCodeUsesOnlyItsOwnRepository(t *testing.T) {
 	}
 }
 
+func TestHostCodeOnGitHubUsesOnlyItsOwnRepository(t *testing.T) {
+	private := projects.Repository{Name: "me/box", Private: true, Address: "at/box"}
+	public := projects.Repository{Name: "me/box", Empty: true, Address: "at/box"}
+	for name, c := range map[string]struct {
+		github host
+		pushes int
+		ok     bool
+	}{
+		"none yet":             {host{}, 1, true},
+		"one with other code":  {host{has: &private, heads: map[string]string{"main": "other"}}, 0, false},
+		"one from another run": {host{has: &private, heads: map[string]string{"main": "abc"}}, 1, true},
+		"one everyone can see": {host{has: &public}, 0, false},
+		"the code is refused":  {host{refuses: errors.New("no")}, 1, false},
+	} {
+		code := checkout{}
+		_, err := making.NewHostCodeOnGitHubUseCase(code, &c.github).Execute(box)
+		if (err == nil) != c.ok || c.github.updated != c.pushes {
+			t.Errorf("%s: %v, %d pushes, want ok=%v and %d", name, err, c.github.updated, c.ok, c.pushes)
+		}
+		if named := code["origin"] == "at/box"; named != c.ok {
+			t.Errorf("%s: the project says its code is there: %v", name, named)
+		}
+	}
+}
+
 func TestCopyCodeIsDoneOnlyOnceTheCodeIsThere(t *testing.T) {
 	for name, c := range map[string]struct {
 		github host
@@ -146,7 +172,7 @@ func (d *disk) MakeHome(projects.Card) (string, error) {
 func (disk) MakeCode(string, string, string) (string, error) { return "", errors.New("not asked") }
 
 func TestMakeHomeMakesNothingForARefusedProject(t *testing.T) {
-	p := projects.NewProject{Name: "Box", About: "A box."}
+	p := projects.NewProject{Name: "Box", About: "A box.", Code: projects.OnlyHere}
 	for _, c := range []struct {
 		p     projects.NewProject
 		found projects.Found

@@ -43,7 +43,7 @@ func (u HostCodeUseCase) Execute(in HostCodeInput) (projects.Repository, error) 
 	}
 	// An earlier try may have connected a copy the user has since switched off.
 	// It goes before the code does.
-	if !in.Project.GitHub && !repository.Empty {
+	if !in.Project.Copy && !repository.Empty {
 		if err := u.forgejo.Uncopy(repository); err != nil {
 			return repository, err
 		}
@@ -51,7 +51,7 @@ func (u HostCodeUseCase) Execute(in HostCodeInput) (projects.Repository, error) 
 	if err := u.forgejo.Push(in.Dir, repository); err != nil {
 		return repository, err
 	}
-	return repository, u.checkout.DeclineCopy(in.Dir, !in.Project.GitHub)
+	return repository, u.checkout.DeclineCopy(in.Dir, !in.Project.Copy)
 }
 
 // claim returns p's repository on host, made when missing. It refuses one that

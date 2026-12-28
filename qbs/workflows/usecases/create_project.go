@@ -25,7 +25,11 @@ type (
 	HostCode interface {
 		Execute(making.HostCodeInput) (projects.Repository, error)
 	}
-	// CopyCode keeps a copy of that on GitHub.
+	// HostCodeOnGitHub puts it on GitHub instead.
+	HostCodeOnGitHub interface {
+		Execute(making.HostCodeInput) (projects.Repository, error)
+	}
+	// CopyCode keeps a copy on GitHub of what is on Forgejo.
 	CopyCode interface {
 		Execute(making.CopyCodeInput) (projects.Repository, error)
 	}
@@ -76,18 +80,19 @@ type CreatedProject struct {
 // CreateProjectUseCase makes a project with its folders, repositories and first
 // work. What is already there stays, so it can be run again after a failure.
 type CreateProjectUseCase struct {
-	makeHome  MakeHome
-	makeCode  MakeCode
-	hostCode  HostCode
-	copyCode  CopyCode
-	workspace Workspace
-	backlog   func(items string) Backlog
+	makeHome         MakeHome
+	makeCode         MakeCode
+	hostCode         HostCode
+	hostCodeOnGitHub HostCodeOnGitHub
+	copyCode         CopyCode
+	workspace        Workspace
+	backlog          func(items string) Backlog
 }
 
 // NewCreateProjectUseCase returns the use case over the use cases it runs.
 // openBacklog returns the backlog kept in the directory items.
-func NewCreateProjectUseCase(makeHome MakeHome, makeCode MakeCode, hostCode HostCode, copyCode CopyCode, workspace Workspace, openBacklog func(items string) Backlog) CreateProjectUseCase {
-	return CreateProjectUseCase{makeHome, makeCode, hostCode, copyCode, workspace, openBacklog}
+func NewCreateProjectUseCase(makeHome MakeHome, makeCode MakeCode, hostCode HostCode, hostCodeOnGitHub HostCodeOnGitHub, copyCode CopyCode, workspace Workspace, openBacklog func(items string) Backlog) CreateProjectUseCase {
+	return CreateProjectUseCase{makeHome, makeCode, hostCode, hostCodeOnGitHub, copyCode, workspace, openBacklog}
 }
 
 // Execute stops at the first step that fails, which it reports.
@@ -125,12 +130,16 @@ func (u CreateProjectUseCase) Execute(in CreateProjectInput) CreatedProject {
 			}
 			return dir, err
 		}},
-		{"forgejo", p.Forgejo, func() (string, error) {
+		{"forgejo", p.Code == projects.OnServer, func() (string, error) {
 			var err error
 			hosted, err = u.hostCode.Execute(making.HostCodeInput{Project: p, Dir: dir})
 			return hosted.Name, err
 		}},
-		{"github", p.GitHub, func() (string, error) {
+		{"github", p.Code == projects.OnGitHub, func() (string, error) {
+			hosted, err := u.hostCodeOnGitHub.Execute(making.HostCodeInput{Project: p, Dir: dir})
+			return hosted.Name, err
+		}},
+		{"github", p.Copy, func() (string, error) {
 			copied, err := u.copyCode.Execute(making.CopyCodeInput{HostCodeInput: making.HostCodeInput{Project: p, Dir: dir}, Repository: hosted})
 			return copied.Name, err
 		}},
