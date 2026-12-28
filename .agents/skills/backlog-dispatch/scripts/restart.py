@@ -22,6 +22,8 @@ import tempfile
 import time
 from pathlib import Path
 
+import dispatch
+
 NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 # What Claude Code and Codex print when the account has nothing left.
 LIMIT = re.compile(rb"hit your [\w -]{1,30}limit", re.I)
@@ -107,7 +109,7 @@ def start(agent, names, root):
         text = out.read()
     sys.stdout.buffer.write(text.rstrip() + b"\n")
     say(f"the agent ended, exit {code}")
-    return bool(LIMIT.search(text[-2000:]))
+    return bool(LIMIT.search(text[-500:]))
 
 
 def watch(root, wanted, agent, every, quiet, after_limit, tries):
@@ -132,7 +134,7 @@ def watch(root, wanted, agent, every, quiet, after_limit, tries):
         except (OSError, ValueError, subprocess.SubprocessError) as why:
             news, free = f"cannot tell who is working, so nothing starts: {why}", []
         else:
-            state = {}
+            state, spent = {}, []
             for name, text in lists.items():
                 # A top session touches its lists while it waits. A write before this loop's own agent ended is no sign.
                 touched = (folder / f"{name}.md").stat().st_mtime
@@ -142,11 +144,12 @@ def watch(root, wanted, agent, every, quiet, after_limit, tries):
                     state[name] = "waits for the limit"
                 elif starts.get(name, 0) >= tries:
                     state[name] = f"{tries} starts without a new outcome"
+                    spent.append(name)
                 else:
                     state[name] = "nobody is on it"
             free = [name for name, what in state.items() if what == "nobody is on it"]
             news = "; ".join(f"{name}: {what}" for name, what in state.items())
-            if all(what.endswith("outcome") for what in state.values()):
+            if len(spent) == len(lists):
                 say(f"stopping. {news}")
                 return 1
         if news != said:
@@ -164,10 +167,8 @@ def watch(root, wanted, agent, every, quiet, after_limit, tries):
 
 
 def main(argv):
-    ours, dashes, agent = argv, "", []
-    if "--" in argv:
-        at = argv.index("--")
-        ours, dashes, agent = argv[:at], "--", argv[at + 1:]
+    at = argv.index("--") if "--" in argv else len(argv)
+    ours, agent = argv[:at], argv[at + 1:]
     options = argparse.ArgumentParser(usage=__doc__)
     options.add_argument("lists", nargs="*")
     for name, minutes in (("--every", 10), ("--quiet", 30), ("--after-limit", 60)):
@@ -178,9 +179,7 @@ def main(argv):
         options.error("give the agent command after `--`; its permission mode is yours to choose")
     if not shutil.which(agent[0]):
         options.error(f"no command {agent[0]}")
-    common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], check=True,
-                            capture_output=True, text=True).stdout.rstrip("\n")
-    root = Path(common).parent
+    root = dispatch.primary()
     folder = root / ".backlog/dispatch"
     missing = [name for name in got.lists if not NAME.fullmatch(name) or not (folder / f"{name}.md").is_file()]
     if missing or not folder.is_dir():
@@ -198,5 +197,7 @@ def main(argv):
 if __name__ == "__main__":
     try:
         sys.exit(main(sys.argv[1:]))
+    except dispatch.Refused as why:
+        sys.exit(f"{why}")
     except KeyboardInterrupt:
         sys.exit(130)

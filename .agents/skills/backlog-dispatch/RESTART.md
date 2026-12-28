@@ -13,13 +13,13 @@ when the user wants a run that restarts by itself.
 
 ## The loop
 
-`scripts/restart.py` looks at the unfinished lists every 10 minutes. It starts the
+`scripts/restart.py` looks at the unfinished lists every few minutes. It starts the
 user's own agent command, with `/backlog-dispatch resume <list>...` added as its
 last argument, on the lists nobody works on. It works on Linux and in WSL, with an
 agent that can start sessions from a terminal, as Claude Code can.
 
-It runs until every list is finished, or until each one left had 3 starts in a row
-without a new outcome, and says which. `--help` has the numbers. Beside a run in
+It runs until every list is finished, or until each one left had a few starts in
+a row without a new outcome, and says which. `--help` has the numbers. Beside a run in
 the desktop app it only watches, and takes over once that run has stopped.
 
 Give the user this to run in a terminal that stays open, from the project's
@@ -71,8 +71,8 @@ terminal cannot start sessions.
 
 On their word, make a local scheduled task there, every 30 minutes, in the primary
 checkout without a worktree, with `/backlog-dispatch resume` as its prompt
-(`$backlog-dispatch resume` in Codex) and the permission mode they pick. A resume
-without names leaves alone each list that is being worked on. Unlike the loop, each
+(`$backlog-dispatch resume` in Codex) and the permission mode they pick. It names no
+list, so that **Resume** leaves alone those being worked on. Unlike the loop, each
 look costs a short session, and it goes on until someone pauses the task: tell the
 user to pause it at the finish.
 
@@ -87,7 +87,7 @@ This session's id, for `owner:`, is `$CLAUDE_CODE_SESSION_ID`.
 - **Start** one from the primary checkout. Write the brief to a file first, so that
   no text from an item or a list is read by the shell:
   `claude --bg --name "Backlog <NNN>" --model <model> "$(cat <brief file>)"`.
-  It prints the session's id, for the row, and gives the session its own worktree
+  Add `--effort <effort>` when the row names one. It prints the session's id, for the row, and gives the session its own worktree
   before its first edit.
 - **See which work**: `claude agents --json --all`. `status` is `busy` while a turn
   runs, and `state` is `blocked` on a question.

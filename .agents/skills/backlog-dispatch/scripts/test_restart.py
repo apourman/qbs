@@ -7,6 +7,7 @@ import signal
 import subprocess
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("restart.py")
@@ -39,6 +40,7 @@ class Project:
             (tools / name).chmod(0o755)
         # Its own claude comes first, so the real one is never asked. No GIT_DIR from a hook either.
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")} | {
+            "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull,
             "PATH": f"{tools}:{os.environ['PATH']}", "RUNS": str(self.runs), "SESSIONS": str(self.sessions), "DO": ""}
         subprocess.run(["git", "init", "-q", self.root], env=self.env, check=True)
 
@@ -63,15 +65,18 @@ class Project:
         assert "Traceback" not in out, out
         return loop.returncode, out
 
-    def looks(self, *args, seconds=1.0, **more):
-        """What it says when stopped after some looks, for a state in which it waits."""
-        loop = self.open(*args, **more)
-        time.sleep(seconds)
-        assert loop.poll() is None, loop.communicate()[0]
+    def waits(self, saying, starts=0, **more):
+        """Check that it says this and then, some looks later, has started nothing more."""
+        loop, out = self.open(**more), ""
+        while saying not in out:
+            line = loop.stdout.readline()
+            assert line, out
+            out += line
+        time.sleep(0.3)
+        assert loop.poll() is None, out + loop.communicate()[0]
         loop.send_signal(signal.SIGTERM)
-        out = loop.communicate(timeout=10)[0]
-        assert "Traceback" not in out, out
-        return out
+        assert "Traceback" not in loop.communicate(timeout=30)[0]
+        assert len(self.started()) == starts, (self.started(), out)
 
     def started(self):
         return self.runs.read_text().splitlines()
@@ -113,8 +118,7 @@ def test_leaves_a_list_someone_works_on(p):
         {"sessionId": "top-1", "status": "idle", "state": "working"},     # between two steps
     ):
         p.working(**session)
-        out = p.looks(seconds=0.5)
-        assert "crash: someone is on it" in out and not p.started(), (session, out)
+        p.waits("crash: someone is on it")
 
 
 def test_other_sessions_are_not_on_it(p):
@@ -135,13 +139,13 @@ def test_other_sessions_are_not_on_it(p):
 
 def test_leaves_a_list_touched_just_now(p):
     p.list(age=0)
-    assert "someone is on it" in p.looks(do=FINISH) and not p.started()
+    p.waits("someone is on it", do=FINISH)
 
 
 def test_starts_nothing_when_it_cannot_tell(p):
     p.list()
     p.sessions.write_text("not json")
-    assert "cannot tell who is working" in p.looks(do=FINISH) and not p.started()
+    p.waits("cannot tell who is working", do=FINISH)
 
 
 def test_stops_after_starts_without_a_new_outcome(p):
@@ -169,13 +173,12 @@ def test_a_used_up_limit_waits_and_is_no_try(p):
     assert code == 0 and len(p.started()) == 6 and "limit is used up" in out, out
     p.runs.write_text("")
     p.list()
-    out = p.looks(do="echo \"You've hit your usage limit. Try again later.\"")  # an hour to the next try
-    assert len(p.started()) == 1 and "next try in 60 minutes" in out, out
+    p.waits("next try in 60 minutes", starts=1, do="echo \"You've hit your usage limit. Try again later.\"")
 
 
 def test_waits_for_the_reset_the_list_names(p):
     p.list(line="- resets: 2999-01-01 10:00\n")
-    assert "crash: waits for the limit" in p.looks(do=FINISH) and not p.started()
+    p.waits("crash: waits for the limit", do=FINISH)
     for line in ("- resets: 2020-01-01 10:00\n", "- resets: $(touch pwned)\n"):
         p.runs.write_text("")
         p.list(line=line)
@@ -187,6 +190,7 @@ def test_one_loop_at_a_time(p):
     p.list()
     first = p.open(do="sleep 30")
     while not p.started():
+        assert first.poll() is None, first.communicate()[0]
         time.sleep(0.02)
     code, out = p.run()
     assert code == 1 and "another restart.py watches this project" in out, out
@@ -213,9 +217,13 @@ def test_the_agent_command_is_the_users_to_give(p):
     assert p.run(agent=("no-such-agent",))[0] == 2
 
 
+def check(name):
+    with tempfile.TemporaryDirectory() as folder:
+        globals()[name](Project(folder))
+    return name
+
+
 if __name__ == "__main__":
-    for name, test in list(globals().items()):
-        if name.startswith("test_"):
-            with tempfile.TemporaryDirectory() as folder:
-                test(Project(folder))
+    with ThreadPoolExecutor(4) as pool:  # each waits more than it works
+        for name in pool.map(check, [name for name in globals() if name.startswith("test_")]):
             print("ok", name)
