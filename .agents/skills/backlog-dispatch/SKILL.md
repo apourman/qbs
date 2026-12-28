@@ -375,8 +375,8 @@ Leave out a line with nothing to say.
 The list files are the saved place, and only what `RESTART.md` sets up starts a
 stopped run again. When a limit stopped it, add `- resets: <YYYY-MM-DD HH:MM>`, in
 local time, under each list's `owner:`, so the loop waits until then. Tell the
-user what is left on each list, each open question, when the limit resets, and that `/backlog-dispatch resume` carries on, here or in a new
-session on any account.
+user what is left on each list, each open question, when the limit resets, and that
+`/backlog-dispatch resume` carries on, here or in a new session on any account.
 
 ## 5. Resume
 
@@ -396,8 +396,8 @@ starts anything more. Then, in each list:
 1. Bring it to the format in **Fix the lists**: add a missing `needs` or `model`
    column, **Next** section or shared brief, and drop a `resets:` line, and a
    `dispatcher:` line and any `start` or `wait` entry, which an older version
-   wrote. First keep any answer a `start` brief carries as that item's `tell`. An `ask` that **The
-   board** can take becomes a `board` entry.
+   wrote. First keep any answer a `start` brief carries as that item's `tell`. An
+   `ask` that **The board** can take becomes a `board` entry.
 2. Bring the outcomes up to date from each item's `status:`. Clear a skipped
    one whose blockers are now `done`, and a failed one. A returned item stays
    returned unless the user names it.
