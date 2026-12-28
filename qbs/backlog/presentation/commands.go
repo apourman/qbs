@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	backlog "github.com/apourman/qbs/qbs/backlog/domain"
-	app "github.com/apourman/qbs/qbs/backlog/usecases"
 )
 
 // FindBacklog is the workspace feature's use case this command calls, wired by
@@ -22,8 +21,8 @@ type FindBacklog interface {
 type Commands struct {
 	// FindBacklog finds the primary checkout's backlog from a worktree.
 	FindBacklog FindBacklog
-	// Store opens the backlog items kept in dir.
-	Store func(dir string) backlog.Store
+	// CreateItem opens the use case for the items kept in dir.
+	CreateItem func(dir string) CreateItem
 	// OpenBoard shows the board of the project at root, which qbs app does.
 	OpenBoard func(root string, stdout io.Writer) error
 }
@@ -71,10 +70,13 @@ func (c Commands) newItem(dir, title string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	item, err := app.Service{Store: c.Store(items)}.Create(backlog.Item{"title": title})
+	created, err := c.CreateItem(items).Execute(backlog.Item{"title": title})
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintln(stdout, filepath.Join(items, item["id"]+".md"))
+	if created.Refusal != "" {
+		return errors.New(string(created.Refusal))
+	}
+	_, err = fmt.Fprintln(stdout, filepath.Join(items, created.Item["id"]+".md"))
 	return err
 }

@@ -1,0 +1,63 @@
+package data
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
+
+	backlog "github.com/apourman/qbs/qbs/backlog/domain"
+)
+
+// An item's file has simple `key: value` frontmatter and a Markdown body.
+var frontmatter = regexp.MustCompile(`(?s)^---\n(.*?)\n---\n?(.*)$`)
+
+// fields are written first, in this order; any other frontmatter keys follow.
+var fields = []string{"title", "kind", "area", "status", "source", "created"}
+
+// derived keys describe an item without being saved as frontmatter. backlog.MarkWaiting
+// sets "waits-on"; parse sets the others.
+var derived = []string{"id", "body", "version", "waits-on"}
+
+// parse reads the item file text stored under id.
+func parse(id, text string) backlog.Item {
+	item := backlog.Item{"body": strings.TrimSpace(text)}
+	if m := frontmatter.FindStringSubmatch(text); m != nil {
+		item["body"] = strings.TrimSpace(m[2])
+		for _, line := range strings.Split(m[1], "\n") {
+			if k, v, ok := strings.Cut(line, ":"); ok && strings.TrimSpace(k) != "" {
+				item[strings.TrimSpace(k)] = strings.TrimSpace(v)
+			}
+		}
+	}
+	item["id"] = id
+	item["version"] = version([]byte(text))
+	return item
+}
+
+// version identifies a file's content, so a save made from a stale copy can
+// be refused instead of overwriting newer edits.
+func version(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:8])
+}
+
+// serialize writes item as file text, leaving out empty optional keys.
+func serialize(item backlog.Item) []byte {
+	var extra []string
+	for k := range item {
+		if !slices.Contains(derived, k) && item[k] != "" && !slices.Contains(fields, k) {
+			extra = append(extra, k)
+		}
+	}
+	sort.Strings(extra)
+	var b strings.Builder
+	b.WriteString("---\n")
+	for _, k := range append(append([]string{}, fields...), extra...) {
+		b.WriteString(k + ": " + strings.ReplaceAll(item[k], "\n", " ") + "\n")
+	}
+	b.WriteString("---\n\n" + strings.TrimSpace(item["body"]) + "\n")
+	return []byte(b.String())
+}

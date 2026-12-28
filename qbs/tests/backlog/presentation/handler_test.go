@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"testing/fstest"
 
 	backlogfiles "github.com/apourman/qbs/qbs/backlog/data"
 	backlog "github.com/apourman/qbs/qbs/backlog/domain"
@@ -24,8 +23,20 @@ func serve(t *testing.T, root string) (http.Handler, string) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	items := app.Service{Store: backlogfiles.Store{Dir: dir}}
-	return backlogweb.Handler(filepath.Base(root), "/", "/", items, os.DirFS(filepath.Join(dir, "assets")), os.DirFS(filepath.Join(root, ".specs"))), dir
+	return board(root).Handler(filepath.Base(root), "/", "/"), dir
+}
+
+// board is the board of the project at root.
+func board(root string) backlogweb.Board {
+	items, specs := backlogfiles.Store{Dir: filepath.Join(root, ".backlog", "items")}, backlogfiles.Specs{Dir: filepath.Join(root, ".specs")}
+	return backlogweb.Board{
+		ListItems:  app.NewListItemsUseCase(items),
+		CreateItem: app.NewCreateItemUseCase(items),
+		UpdateItem: app.NewUpdateItemUseCase(items),
+		ListSpecs:  app.NewListSpecsUseCase(specs),
+		GetSpec:    app.NewGetSpecUseCase(specs),
+		GetAsset:   app.NewGetAssetUseCase(backlogfiles.Images{Dir: filepath.Join(root, ".backlog")}),
+	}
 }
 
 func do(t *testing.T, h http.Handler, method, path, body string) (int, backlog.Item) {
@@ -101,7 +112,7 @@ func TestServesPageAtViewRoutes(t *testing.T) {
 }
 
 func TestPageNamesTheProject(t *testing.T) {
-	h := backlogweb.Handler("my<app>", "/", "/?project=my+app&x", app.Service{}, fstest.MapFS{}, fstest.MapFS{})
+	h := board(t.TempDir()).Handler("my<app>", "/", "/?project=my+app&x")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "http://localhost/", nil))
 	body := rec.Body.String()

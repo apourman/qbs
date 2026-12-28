@@ -6,11 +6,9 @@ import (
 	"bytes"
 	_ "embed"
 	"encoding/json"
-	"errors"
 	"html"
 	"io/fs"
 	"net/http"
-	"strings"
 
 	backlog "github.com/apourman/qbs/qbs/backlog/domain"
 	app "github.com/apourman/qbs/qbs/backlog/usecases"
@@ -20,13 +18,10 @@ import (
 //go:embed index.html
 var page []byte
 
-// Handler serves the backlog UI and its JSON API for items, headed with the
-// project's name. base is the path the page is reached at, ending in a slash;
-// whoever mounts the handler below / strips it from requests. home is the
-// project's own page, or "" when there is none. Items embed
-// images from assets as assets/<file>; specs holds <area>/spec.md for the areas
-// items link to.
-func Handler(project, base, home string, items app.Service, assets, specs fs.FS) http.Handler {
+// Handler serves the backlog UI and its JSON API, headed with the project's name. base is
+// the path the page is reached at, ending in a slash; whoever mounts the handler below /
+// strips it from requests. home is the project's own page, or "" when there is none.
+func (b Board) Handler(project, base, home string) http.Handler {
 	mux := http.NewServeMux()
 	web.Assets(mux)
 	rendered := bytes.ReplaceAll(page, []byte("__PROJECT__"), []byte(html.EscapeString(project)))
@@ -43,7 +38,7 @@ func Handler(project, base, home string, items app.Service, assets, specs fs.FS)
 			_, _ = w.Write(rendered)
 		})
 	}
-	files := http.StripPrefix("/assets/", http.FileServerFS(assets))
+	files := http.StripPrefix("/assets/", http.FileServerFS(opens(b.GetAsset.Execute)))
 	mux.HandleFunc("GET /assets/", func(w http.ResponseWriter, r *http.Request) {
 		web.Sandbox(w)
 		files.ServeHTTP(w, r)
@@ -52,63 +47,62 @@ func Handler(project, base, home string, items app.Service, assets, specs fs.FS)
 		// Where no system says what .md is, it would be guessed, maybe as HTML.
 		web.Sandbox(w)
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		http.ServeFileFS(w, r, specs, r.PathValue("area")+"/spec.md")
+		http.ServeFileFS(w, r, opens(func(string) (fs.File, error) { return b.GetSpec.Execute(r.PathValue("area")) }), "spec.md")
 	})
 	mux.HandleFunc("GET /api/specs", func(w http.ResponseWriter, r *http.Request) {
-		files, _ := fs.Glob(specs, "*/spec.md")
-		areas := []string{}
-		for _, f := range files {
-			if _, err := fs.Stat(specs, f); err != nil {
-				continue // a link out of specs, which would not open
-			}
-			area, _, _ := strings.Cut(f, "/")
-			areas = append(areas, area)
-		}
-		web.Send(w, http.StatusOK, areas)
+		web.Send(w, http.StatusOK, b.ListSpecs.Execute())
 	})
 	mux.HandleFunc("GET /api/items", func(w http.ResponseWriter, r *http.Request) {
-		list, err := items.List()
-		problem := ""
-		if list != nil && err != nil {
-			problem, err = err.Error(), nil
+		items, err := b.ListItems.Execute()
+		if items == nil && err != nil {
+			web.Fail(w, http.StatusInternalServerError, err.Error())
+			return
 		}
-		reply(w, http.StatusOK, map[string]any{"items": list, "problem": problem}, err)
+		list := listView{Items: make([]itemView, len(items))}
+		for i, item := range items {
+			list.Items[i] = itemView(item)
+		}
+		if err != nil {
+			list.Problem = err.Error()
+		}
+		web.Send(w, http.StatusOK, list)
 	})
 	mux.HandleFunc("POST /api/items", func(w http.ResponseWriter, r *http.Request) {
-		var item backlog.Item
+		var item itemView
 		if err := json.NewDecoder(r.Body).Decode(&item); err != nil {
 			web.Fail(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		item, err := items.Create(item)
-		reply(w, http.StatusCreated, item, err)
+		created, err := b.CreateItem.Execute(backlog.Item(item))
+		reply(w, http.StatusCreated, created.Item, created.Refusal, err)
 	})
 	mux.HandleFunc("PUT /api/items/{id}", func(w http.ResponseWriter, r *http.Request) {
-		var changes backlog.Item
+		var changes itemView
 		if err := json.NewDecoder(r.Body).Decode(&changes); err != nil {
 			web.Fail(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		item, err := items.Update(r.PathValue("id"), changes)
-		if errors.Is(err, fs.ErrNotExist) {
-			web.Fail(w, http.StatusNotFound, "not found")
-			return
-		}
-		reply(w, http.StatusOK, item, err)
+		updated, err := b.UpdateItem.Execute(app.UpdateItemInput{ID: r.PathValue("id"), Changes: backlog.Item(changes)})
+		reply(w, http.StatusOK, updated.Item, updated.Refusal, err)
 	})
 	return web.LocalOnly(mux)
 }
 
-// reply sends body with status, or the status err maps to.
-func reply(w http.ResponseWriter, status int, body any, err error) {
+// refused is the status each refusal is sent with.
+var refused = map[backlog.Refusal]int{
+	backlog.NoTitle: http.StatusBadRequest,
+	backlog.Unknown: http.StatusNotFound,
+	backlog.Stale:   http.StatusConflict,
+}
+
+// reply sends the saved item with status, or why it was not saved.
+func reply(w http.ResponseWriter, status int, item backlog.Item, refusal backlog.Refusal, err error) {
 	switch {
-	case err == nil:
-		web.Send(w, status, body)
-	case errors.Is(err, backlog.ErrNoTitle):
-		web.Fail(w, http.StatusBadRequest, err.Error())
-	case errors.Is(err, app.ErrConflict):
-		web.Fail(w, http.StatusConflict, err.Error())
-	default:
+	case err != nil:
 		web.Fail(w, http.StatusInternalServerError, err.Error())
+	case refusal != "":
+		web.Fail(w, refused[refusal], string(refusal))
+	default:
+		web.Send(w, status, itemView(item))
 	}
 }
