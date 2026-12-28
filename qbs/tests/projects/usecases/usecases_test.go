@@ -172,14 +172,25 @@ func (d *disk) MakeHome(projects.Card) (string, error) {
 func (disk) MakeCode(string, string, string) (string, error) { return "", errors.New("not asked") }
 
 func TestMakeHomeMakesNothingForARefusedProject(t *testing.T) {
-	p := projects.NewProject{Name: "Box", About: "A box.", Code: projects.OnlyHere}
+	here := projects.NewProject{Name: "Box", About: "A box.", Code: projects.OnlyHere}
+	onGitHub, onServer := here, here
+	onGitHub.Code, onServer.Code = projects.OnGitHub, projects.OnServer
+	copied := onServer
+	copied.Copy = true
+	nothing, started := projects.Found{}, projects.Found{Folder: "box", Commits: []string{projects.FirstCommit}}
+	free, full := host{}, host{has: &projects.Repository{Name: "me/box", Private: true}}
 	for _, c := range []struct {
-		p     projects.NewProject
-		found projects.Found
-		made  int
-	}{{p, projects.Found{}, 1}, {p, projects.Found{Folder: "box"}, 0}, {projects.NewProject{}, projects.Found{}, 0}} {
+		p               projects.NewProject
+		found           projects.Found
+		forgejo, github host
+		made            int
+	}{
+		{here, nothing, full, full, 1}, {here, projects.Found{Folder: "box"}, free, free, 0}, {projects.NewProject{}, nothing, free, free, 0},
+		{onGitHub, nothing, full, free, 1}, {onGitHub, nothing, free, full, 0}, {onGitHub, started, free, full, 1},
+		{onServer, nothing, free, full, 1}, {onServer, nothing, full, free, 0}, {copied, nothing, free, full, 0},
+	} {
 		d := &disk{found: c.found}
-		home, err := making.NewMakeHomeUseCase(d).Execute(c.p)
+		home, err := making.NewMakeHomeUseCase(d, &c.forgejo, &c.github).Execute(c.p)
 		if err != nil || d.made != c.made || (home.Refusal == "") != (c.made == 1) {
 			t.Errorf("%+v: made %d, %+v, %v", c, d.made, home, err)
 		}

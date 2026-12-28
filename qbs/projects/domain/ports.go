@@ -77,7 +77,7 @@ func (r Repository) Refusal(host string, mine bool) string {
 	default:
 		return ""
 	}
-	return fmt.Sprintf("%s already has a repository called %s%s. Nothing was changed there. Rename that one, or change where this code should live.", host, r.Name, problem)
+	return fmt.Sprintf("%s already has a repository called %s%s. Nothing was changed there. Choose another name, or change where this code should live.", host, r.Name, problem)
 }
 
 // Copy is a repository on GitHub that Forgejo keeps up to date.

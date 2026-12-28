@@ -118,7 +118,11 @@ func TestNewProjectScreenAfterAFailure(t *testing.T) {
 		check('it says which step and why', failed.textContent.includes('GitHub copy') && failed.textContent.includes('Forgejo answered 500'));
 		check('what is done stays ticked off', $$('#plan .done').length === 3);
 		check('it offers another try', $('#create').textContent === 'Try again' && !$('#create').disabled);
-		check('the name is settled', $('[name=name]').disabled);
+		type($('[name=name]'), 'Another');
+		check('another name starts a different project', !$('[name=name]').disabled && !$('#plan .done, #plan .failed') && $('#create').textContent === 'Create project' && !$('#code :disabled'));
+		check('it says what is left of the first', $('#after').textContent.includes('What was made for recipe-box stays'));
+		type($('[name=name]'), 'Recipe box');
+		check('the first name carries on', $$('#plan .done').length === 3 && $('#plan .failed') && $('#create').textContent === 'Try again');
 		check('the code stays on the server', $$('#code :disabled').map(o => o.value).join() === 'github,here');
 		pick('alone');
 		check('the copy is no problem any more', !$('#plan .failed') && $$('#plan .done').length === 3);
@@ -133,6 +137,29 @@ func TestNewProjectScreenAfterAFailure(t *testing.T) {
 	})
 	if wrong != "" {
 		t.Error("wrong:", wrong)
+	}
+}
+
+func TestNewProjectScreenWithANameGitHubHas(t *testing.T) {
+	var c *computer
+	wrong := browser.Play(t, fillIn+`
+		pick('github');
+		create.click();
+		await until('a refusal', () => $('#refusal').textContent.includes('GitHub already has a repository called octo/recipe-box'));
+		check('nothing was made, and the name can be changed', !$('#plan .done') && f.contentDocument.activeElement === $('[name=name]'));
+		type($('[name=name]'), 'Recipe box two');
+		create.click();
+		await until('the project', () => $('.made'));
+		check('it is on GitHub', $('.made a').href === 'https://github.com/octo/recipe-box-two');`, func() http.Handler {
+		c = newComputer(t)
+		c.gitHubHas("recipe-box")
+		return c.page
+	})
+	if wrong != "" {
+		t.Error("wrong:", wrong)
+	}
+	if made, _ := os.ReadDir(c.path("repos")); len(made) != 1 {
+		t.Errorf("made %v", made)
 	}
 }
 

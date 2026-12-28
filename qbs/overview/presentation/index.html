@@ -262,12 +262,14 @@ function newProject() {
 }
 const task = text => `<input name="first" aria-label="Something it should do" maxlength="200" placeholder="Add ${draft.first.length > 1 ? 'another' : 'a first task'}" value="${esc(text)}">`;
 
+// current is the run for the name in the form, or null: another name is another project.
+const current = () => run?.busy || run?.slug === slug(draft.name) ? run : null;
 // away names the host the project's code cannot go to, or is ''.
 const away = code => { const host = { github:'github', server:'forgejo' }[code]; return !host || setup?.[host].account ? '' : host; };
 // showCode offers the answers to where the code should live, and says what stands in the
 // way of the one picked.
 function showCode(want, busy) {
-  const { forgejo, github } = setup, done = step => run?.steps[step]?.state === 'done', copies = forgejo.account && github.account;
+  const { forgejo, github } = setup, done = step => current()?.steps[step]?.state === 'done', copies = forgejo.account && github.account;
   const answers = [['github', `On GitHub${github.account ? `, under ${github.account}` : ''}`], ['server', `On my own server${copies ? ', with a GitHub copy' : forgejo.account ? `, under ${forgejo.account}` : ''}`], copies && ['alone', 'On my own server, without a copy'], ['here', 'Only on this computer']].filter(Boolean);
   const picked = want.code === 'server' && copies && !want.copy ? 'alone' : want.code;
   // Code that has gone somewhere stays there. Only a copy can still be left out.
@@ -286,27 +288,25 @@ function showCode(want, busy) {
 function showPlan() {
   const form = $('form');
   if (!form) return;
-  const want = wanted(), name = slug(draft.name) || '…', busy = run?.busy, n = want.first.length;
+  const want = wanted(), name = slug(draft.name) || '…', now = current(), busy = now?.busy, n = want.first.length;
   const lack = lacking(), { saveOnline, code } = form.elements;
   if (setup) showCode(want, busy); else { code.innerHTML = code.shown = '<option>Checking…</option>'; code.disabled = true; }
   saveOnline.checked = want.saveOnline; saveOnline.disabled = busy; saveOnline.closest('label').hidden = !data.saved;
-  // Once its folder is made, another name would make another project.
-  form.elements.name.disabled = busy || run?.steps.code?.state === 'done';
-  for (const el of form.querySelectorAll('textarea, [name=first], [name=builtWith]')) el.disabled = busy;
+  for (const el of form.querySelectorAll('textarea, [name=name], [name=first], [name=builtWith]')) el.disabled = busy;
   const steps = [['home', 'Makes a home for its notes', `${setup?.notes || '…'}/${name}`], ['code', 'Makes its code folder', `${setup?.folder ?? '…'}/${name}`],
     want.code === 'server' && ['forgejo', 'Creates its Forgejo repository', 'Private, with main and next branches'],
     want.code === 'github' ? ['github', 'Creates its GitHub repository', 'Private, with main and next branches'] : want.copy && ['github', 'Turns on the GitHub copy', 'Private, updated after every change'],
     ['work', 'Adds the first work', n ? `Your ${n === 1 ? 'item' : `${n} items`}, plus one to set up the code` : 'One item, to set up the code']].filter(Boolean);
   const plan = steps.map(([key, title, text], i) => {
-    const { state, text: said } = run?.steps[key] ?? {}, mark = { doing:'<span class="spin"></span>', done:CHECK, failed:'<span class="bad"></span>' }[state] ?? `<span>${i + 1}</span>`;
-    const now = state === 'doing' ? key === 'github' ? 'Sending the code. This can take a minute.' : 'Working on it…' : state === 'failed' ? `This did not work. ${said}` : said || text;
-    return `<li class="${state ?? ''}">${mark}<span>${title}<small>${esc(now)}</small></span></li>`;
+    const { state, text: said } = now?.steps[key] ?? {}, mark = { doing:'<span class="spin"></span>', done:CHECK, failed:'<span class="bad"></span>' }[state] ?? `<span>${i + 1}</span>`;
+    const line = state === 'doing' ? key === 'github' ? 'Sending the code. This can take a minute.' : 'Working on it…' : state === 'failed' ? `This did not work. ${said}` : said || text;
+    return `<li class="${state ?? ''}">${mark}<span>${title}<small>${esc(line)}</small></span></li>`;
   }).join('');
   if ($('plan').innerHTML !== plan) $('plan').innerHTML = plan;
-  $('refusal').innerHTML = run?.refusal ? `<span class="bad" style="display:block">${esc(run.refusal)}</span>` : '';
+  $('refusal').innerHTML = now?.refusal ? `<span class="bad" style="display:block">${esc(now.refusal)}</span>` : '';
   $('create').disabled = busy || !setup || !!lack || !!away(want.code);
-  $('create').textContent = busy ? 'Creating…' : run?.failed ? 'Try again' : 'Create project';
-  const after = lack ? `Projects need ${lack} first. <button type="button" class="more" data-to="setup">Open Setup</button>` : !busy && away(want.code) ? `Its code cannot go to ${HOSTS[away(want.code)]} yet.` : run?.failed ? 'What is ticked off stays. Trying again carries on from there.' : 'No agent needed. Coding starts when you start the first item in Claude.';
+  $('create').textContent = busy ? 'Creating…' : now?.failed ? 'Try again' : 'Create project';
+  const after = lack ? `Projects need ${lack} first. <button type="button" class="more" data-to="setup">Open Setup</button>` : !busy && away(want.code) ? `Its code cannot go to ${HOSTS[away(want.code)]} yet.` : now?.failed ? 'What is ticked off stays. Trying again carries on from there. Another name starts a different project.' : run?.steps.home?.state === 'done' && !busy ? `What was made for ${run.slug} stays. Type that name again to carry on from there.` : 'No agent needed. Coding starts when you start the first item in Claude.';
   if ($('after').innerHTML !== after) $('after').innerHTML = after;
 }
 
@@ -491,7 +491,7 @@ const HOME = { project:'', page:'', open:'', tab:'', notes:'', made:'', first:''
 
 async function create() {
   if (run?.busy) return;
-  run = { busy:true, steps:{} };
+  run = { busy:true, slug: slug(draft.name), steps:{} };
   showPlan();
   let made = '';
   try {
@@ -679,7 +679,7 @@ $('lists').oninput = e => {
   } else draft[name] = type === 'checkbox' ? checked : value;
   if (run?.refusal && ['name', 'about', 'code'].includes(name)) run = null; // a refusal is about one of these
   // What went wrong with one place says nothing about another.
-  if (run && name === 'code') for (const [step, { state }] of Object.entries(run.steps)) if (state === 'failed') delete run.steps[step];
+  if (name === 'code') for (const [step, { state }] of Object.entries(current()?.steps ?? {})) if (state === 'failed') delete run.steps[step];
   showPlan();
 };
 $('lists').onsubmit = e => { e.preventDefault(); if (e.target.id === 'edit') saveEdit(); else create(); };

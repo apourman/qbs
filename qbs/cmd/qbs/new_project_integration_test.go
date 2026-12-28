@@ -694,26 +694,33 @@ func TestNewProjectWaitsForGitHubToTakeTheKey(t *testing.T) {
 	}
 }
 
+// gitHubHas puts a repository with someone's work in it on GitHub.
+func (c *computer) gitHubHas(name string) {
+	c.t.Helper()
+	work, at := c.path("work"), c.path("github", "octo", name)
+	runGit(c.t, c.home, "init", "-q", "-b", "main", work)
+	runGit(c.t, work, "commit", "-q", "--allow-empty", "-m", "mine")
+	runGit(c.t, c.home, "init", "-q", "--bare", "-b", "main", at)
+	runGit(c.t, work, "push", "-q", at, "main")
+}
+
 func TestNewProjectLeavesOtherRepositoriesAlone(t *testing.T) {
 	c := newComputer(t)
-	work := c.path("work")
-	runGit(t, c.home, "init", "-q", "-b", "main", work)
-	runGit(t, work, "commit", "-q", "--allow-empty", "-m", "mine")
-	for _, at := range []string{c.path("forge", "me", "on-forge.git"), c.path("github", "octo", "on-github"), c.path("github", "octo", "public")} {
+	c.gitHubHas("on-github")
+	for _, at := range []string{c.path("forge", "me", "on-forge.git"), c.path("github", "octo", "public")} {
 		runGit(t, c.home, "init", "-q", "--bare", "-b", "main", at)
 	}
-	runGit(t, work, "push", "-q", c.path("forge", "me", "on-forge.git"), "main")
-	runGit(t, work, "push", "-q", c.path("github", "octo", "on-github"), "main")
+	runGit(t, c.path("work"), "push", "-q", c.path("forge", "me", "on-forge.git"), "main")
 	if err := os.WriteFile(c.path("github", "octo", "public", "public"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for name, want := range map[string]string{"on forge": "forgejo failed", "on github": "github failed", "public": "github failed"} {
+	for _, name := range []string{"on forge", "on github", "public"} {
 		for _, code := range []string{`"github"`, `"server","copy":true`} {
 			if name == "on forge" && code == `"github"` {
 				continue // it is free there
 			}
 			steps, last := c.create(fmt.Sprintf(`{"name":%q,"about":"A thing.","code":%s}`, name, code))
-			if steps[len(steps)-1] != want || !strings.Contains(last["text"], "already") || !strings.Contains(last["text"], "Nothing was changed there") {
+			if len(steps) > 0 || !strings.Contains(last["refusal"], "already") || !strings.Contains(last["refusal"], "Choose another name") {
 				t.Errorf("%s, code %s: %v, then %v", name, code, steps, last)
 			}
 		}
@@ -721,6 +728,11 @@ func TestNewProjectLeavesOtherRepositoriesAlone(t *testing.T) {
 	for _, at := range []string{c.path("forge", "me", "on-forge.git"), c.path("github", "octo", "on-github")} {
 		if got := gitSays(t, at, "log", "--all", "--format=%s"); got != "mine" {
 			t.Errorf("%s now holds %q", at, got)
+		}
+	}
+	for _, folder := range []string{"repos", "vault"} {
+		if made, _ := os.ReadDir(c.path(folder)); len(made) > 0 {
+			t.Errorf("made %v in %s", made, folder)
 		}
 	}
 }

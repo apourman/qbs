@@ -10,12 +10,18 @@ type MadeHome struct {
 }
 
 // MakeHomeUseCase starts a project with a home for its notes.
-type MakeHomeUseCase struct{ disk projects.Disk }
+type MakeHomeUseCase struct {
+	disk            projects.Disk
+	forgejo, github projects.Host
+}
 
-// NewMakeHomeUseCase returns the use case over disk.
-func NewMakeHomeUseCase(disk projects.Disk) MakeHomeUseCase { return MakeHomeUseCase{disk} }
+// NewMakeHomeUseCase returns the use case over disk and the two hosts.
+func NewMakeHomeUseCase(disk projects.Disk, forgejo, github projects.Host) MakeHomeUseCase {
+	return MakeHomeUseCase{disk, forgejo, github}
+}
 
-// Execute refuses a name in use before it makes anything.
+// Execute refuses a name in use, here or where the code will live, before it makes
+// anything.
 func (u MakeHomeUseCase) Execute(p projects.NewProject) (MadeHome, error) {
 	var found projects.Found
 	if slug := p.Slug(); slug != "" {
@@ -27,6 +33,32 @@ func (u MakeHomeUseCase) Execute(p projects.NewProject) (MadeHome, error) {
 	if refusal := p.Refusal(found); refusal != "" {
 		return MadeHome{Refusal: refusal}, nil
 	}
+	// What an earlier run made there is this project's own.
+	if found.Folder == "" {
+		if refusal := u.taken(p); refusal != "" {
+			return MadeHome{Refusal: refusal}, nil
+		}
+	}
 	dir, err := u.disk.MakeHome(projects.Card{Slug: p.Slug(), Name: p.Name, SaveOnline: p.SaveOnline})
 	return MadeHome{Dir: dir}, err
+}
+
+// taken says why p cannot have its name where its code will live, or "". A host that does
+// not answer says so when it is its turn.
+func (u MakeHomeUseCase) taken(p projects.NewProject) string {
+	for _, at := range []struct {
+		name string
+		host projects.Host
+		used bool
+	}{{"Forgejo", u.forgejo, p.Code == projects.OnServer}, {"GitHub", u.github, p.Code == projects.OnGitHub || p.Copy}} {
+		if !at.used {
+			continue
+		}
+		if there, err := at.host.Repository(p.Slug()); err == nil {
+			if refusal := there.Refusal(at.name, false); refusal != "" {
+				return refusal
+			}
+		}
+	}
+	return ""
 }
