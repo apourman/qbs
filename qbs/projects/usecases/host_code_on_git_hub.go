@@ -6,6 +6,12 @@ import (
 	projects "github.com/apourman/qbs/qbs/projects/domain"
 )
 
+// HostCodeOnGitHubInput names the project and its code folder.
+type HostCodeOnGitHubInput struct {
+	Project projects.NewProject
+	Dir     string
+}
+
 // HostCodeOnGitHubUseCase puts a project's code on GitHub, for those without a server.
 type HostCodeOnGitHubUseCase struct {
 	checkout projects.Checkout
@@ -19,7 +25,7 @@ func NewHostCodeOnGitHubUseCase(checkout projects.Checkout, github projects.GitH
 
 // Execute returns the repository, which holds the code as main and next. Only then does
 // the code folder name it as a remote, since the page takes that for a copy.
-func (u HostCodeOnGitHubUseCase) Execute(in HostCodeInput) (projects.Repository, error) {
+func (u HostCodeOnGitHubUseCase) Execute(in HostCodeOnGitHubInput) (projects.Repository, error) {
 	origin, err := u.checkout.Remote(in.Dir, "origin")
 	if err != nil {
 		return projects.Repository{}, err

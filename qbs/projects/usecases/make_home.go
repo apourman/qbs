@@ -46,11 +46,12 @@ func (u MakeHomeUseCase) Execute(p projects.NewProject) (MadeHome, error) {
 // taken says why p cannot have its name where its code will live, or "". A host that does
 // not answer says so when it is its turn.
 func (u MakeHomeUseCase) taken(p projects.NewProject) string {
+	onForgejo, onGitHub := p.Hosts()
 	for _, at := range []struct {
 		name string
 		host projects.Host
 		used bool
-	}{{"Forgejo", u.forgejo, p.Code == projects.OnServer}, {"GitHub", u.github, p.Code == projects.OnGitHub || p.Copy}} {
+	}{{"Forgejo", u.forgejo, onForgejo}, {"GitHub", u.github, onGitHub}} {
 		if !at.used {
 			continue
 		}

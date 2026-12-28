@@ -27,7 +27,7 @@ type (
 	}
 	// HostCodeOnGitHub puts it on GitHub instead.
 	HostCodeOnGitHub interface {
-		Execute(making.HostCodeInput) (projects.Repository, error)
+		Execute(making.HostCodeOnGitHubInput) (projects.Repository, error)
 	}
 	// CopyCode keeps a copy on GitHub of what is on Forgejo.
 	CopyCode interface {
@@ -136,7 +136,7 @@ func (u CreateProjectUseCase) Execute(in CreateProjectInput) CreatedProject {
 			return hosted.Name, err
 		}},
 		{"github", p.Code == projects.OnGitHub, func() (string, error) {
-			hosted, err := u.hostCodeOnGitHub.Execute(making.HostCodeInput{Project: p, Dir: dir})
+			hosted, err := u.hostCodeOnGitHub.Execute(making.HostCodeOnGitHubInput{Project: p, Dir: dir})
 			return hosted.Name, err
 		}},
 		{"github", p.Copy, func() (string, error) {

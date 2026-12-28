@@ -63,6 +63,22 @@ func (p NewProject) Slug() string {
 	return slug
 }
 
+// Hosts says which hosts p puts something on: its code, or a copy of it.
+func (p NewProject) Hosts() (forgejo, github bool) {
+	return p.Code == OnServer, p.Code == OnGitHub || p.Copy
+}
+
+// CodeAt says where code whose origin is at address lives, or "" without one.
+func CodeAt(address string) CodeHome {
+	switch {
+	case address == "":
+		return ""
+	case strings.Contains(address, "github.com"):
+		return OnGitHub
+	}
+	return OnServer
+}
+
 // Found is what this computer already has under a project's name.
 type Found struct {
 	// Folder is the name of a code folder like it, whose capitals may differ,

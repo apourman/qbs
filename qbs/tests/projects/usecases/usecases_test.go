@@ -116,7 +116,7 @@ func TestHostCodeOnGitHubUsesOnlyItsOwnRepository(t *testing.T) {
 		"the code is refused":  {host{refuses: errors.New("no")}, 1, false},
 	} {
 		code := checkout{}
-		_, err := making.NewHostCodeOnGitHubUseCase(code, &c.github).Execute(box)
+		_, err := making.NewHostCodeOnGitHubUseCase(code, &c.github).Execute(making.HostCodeOnGitHubInput(box))
 		if (err == nil) != c.ok || c.github.updated != c.pushes {
 			t.Errorf("%s: %v, %d pushes, want ok=%v and %d", name, err, c.github.updated, c.ok, c.pushes)
 		}

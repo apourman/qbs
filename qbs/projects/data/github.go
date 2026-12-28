@@ -208,7 +208,7 @@ func named(owner, slug string) projects.Repository {
 
 // Push signs in as gh does and in no other way, so that the code goes in as the account
 // that made the repository. Git in dir does the same from then on, since a user who is new
-// to this has no other way.
+// to this has no other way, and one who has Git use SSH may have a key that is locked.
 func (GitHub) Push(dir string, to projects.Repository) error {
 	err := publish(dir, ghEnv, to.Address, to.Address,
 		"credential.helper=", "credential."+web+".helper="+signedIn,
@@ -222,8 +222,18 @@ func (GitHub) Push(dir string, to projects.Repository) error {
 		if _, err := git(dir, nil, "config", "--replace-all", "credential."+web+".helper", ""); err != nil {
 			return err
 		}
-		_, err = git(dir, nil, "config", "--add", "credential."+web+".helper", signedIn)
-		return err
+		for _, setting := range [][2]string{
+			{"credential." + web + ".helper", signedIn},
+			// The longest rule wins here too, over the user's own for SSH.
+			{"url." + to.Address + ".insteadOf", to.Address},
+			{"url." + to.Address + ".pushInsteadOf", to.Address},
+		} {
+			// Adding only the value that is missing keeps a second try from adding it again.
+			if _, err := git(dir, nil, "config", "--replace-all", setting[0], setting[1], "^"+regexp.QuoteMeta(setting[1])+"$"); err != nil {
+				return err
+			}
+		}
+		return nil
 	case strings.Contains(err.Error(), "without `workflow` scope"):
 		return errors.New("GitHub refused its workflow files, because this sign-in may not send them. Run this in a terminal, then try again: " + projects.AllowWorkflows)
 	case strings.Contains(err.Error(), "unable to access") && !strings.Contains(err.Error(), "returned error"),

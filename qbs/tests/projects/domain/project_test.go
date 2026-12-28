@@ -52,3 +52,19 @@ func TestRefusal(t *testing.T) {
 		t.Error("an unknown place for the code was taken")
 	}
 }
+
+func TestWhereCodeLivesAndWhichHostsItUses(t *testing.T) {
+	for address, want := range map[string]projects.CodeHome{
+		"":                                 "",
+		"https://github.com/me/box.git":    projects.OnGitHub,
+		"http://localhost:3000/me/box.git": projects.OnServer,
+	} {
+		if got := projects.CodeAt(address); got != want {
+			t.Errorf("CodeAt(%q) = %q, want %q", address, got, want)
+		}
+	}
+	forgejo, github := projects.NewProject{Code: projects.OnServer, Copy: true}.Hosts()
+	if !forgejo || !github {
+		t.Errorf("a server with a copy uses %v, %v", forgejo, github)
+	}
+}

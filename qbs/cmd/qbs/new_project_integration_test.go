@@ -462,7 +462,7 @@ func TestNewProjectGoesStraightToGitHub(t *testing.T) {
 	}
 
 	// Later work goes there without setting up anything else.
-	runGit(t, c.home, "config", "--global", "--unset", "url.ssh://nowhere.invalid/.insteadOf")
+	runGit(t, c.home, "config", "--global", "url.ssh://nowhere.invalid/.pushInsteadOf", "https://github.com/")
 	runGit(t, code, "commit", "-q", "--allow-empty", "-m", "feat: later work")
 	runGit(t, code, "push", "-q")
 	if got := gitSays(t, c.path("github", "octo", "recipe-box"), "log", "-1", "--format=%s", "main"); got != "feat: later work" {

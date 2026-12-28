@@ -52,7 +52,7 @@ func (c code) Execute(projects.NewProject) (string, error) { return "/box", c.do
 func (h hosted) Execute(making.HostCodeInput) (projects.Repository, error) {
 	return projects.Repository{Name: "me/box"}, h.do("host")
 }
-func (g github) Execute(making.HostCodeInput) (projects.Repository, error) {
+func (g github) Execute(making.HostCodeOnGitHubInput) (projects.Repository, error) {
 	return projects.Repository{Name: "octo/box"}, g.do("github")
 }
 func (c copied) Execute(in making.CopyCodeInput) (projects.Repository, error) {
