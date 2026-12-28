@@ -29,9 +29,9 @@ func TestNewProjectScreenFromFormToFirstItem(t *testing.T) {
 		check('it asks what the project is', !$('#form').checkValidity() && !$('#plan .doing'));
 		type($('[name=about]'), 'Keeps our recipes.');
 
-		type($('[name=name]'), 'socorro');
+		type($('[name=name]'), 'lantern');
 		create.click();
-		await until('a refusal', () => $('#refusal').textContent.includes('already a project called Socorro'));
+		await until('a refusal', () => $('#refusal').textContent.includes('already a project called Lantern'));
 		$('[name=saveOnline]').click();
 		check('the refusal stays while the name does', $('#refusal').textContent);
 		$('[name=saveOnline]').click();
@@ -94,7 +94,7 @@ func TestNewProjectScreenFromFormToFirstItem(t *testing.T) {
 		c = newComputer(t)
 		c.savesNotes()
 		// Enough others to want the new one's colour, whatever its name gives.
-		for _, dir := range []string{"Socorro", "a/.specs", "b/.specs", "c/.specs", "d/.specs", "e/.specs", "s/.specs", "t/.specs", "z/.specs"} {
+		for _, dir := range []string{"Lantern", "a/.specs", "b/.specs", "c/.specs", "d/.specs", "e/.specs", "s/.specs", "t/.specs", "z/.specs"} {
 			if err := os.MkdirAll(c.path("repos", dir), 0o755); err != nil {
 				t.Fatal(err)
 			}
