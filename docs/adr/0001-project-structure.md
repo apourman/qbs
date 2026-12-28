@@ -35,10 +35,9 @@ whose `go.mod` is at the root.
 - **The integration layer, `qbs/workflows/`, holds one sequence:** making a
   project. `CreateProjectUseCase` runs `projects/`'s steps, `workspace/`'s init
   and `backlog/`'s create in the order each needs the one before, and holds no
-  rules. `qbs sync` stays
-  out of it: it installs the skills, the agents and the shared instructions in
-  turn, from `skills/presentation`, but no install needs another one's result,
-  and stopping between two leaves each feature valid.
+  rules. `qbs sync` stays out of it: it installs the skills, the agents and the
+  shared instructions in turn, from `skills/presentation`, but no install needs
+  another one's result, and stopping between two leaves each feature valid.
 - **`CreateProjectUseCase` takes a `Report` callback** and calls it as each
   step starts and ends, because the page ticks the steps off while they run. A
   failed step reaches the caller only that way. `ConnectGitHubUseCase` takes a
