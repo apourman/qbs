@@ -599,6 +599,34 @@ func TestNewProjectSendsNoTokenToAProxy(t *testing.T) {
 	}
 }
 
+// localhost is 127.0.0.1 and also ::1, where any user can listen while Forgejo does not.
+func TestForgejoTokenGoesToOneLocalhost(t *testing.T) {
+	c := newComputer(t)
+	_, port, _ := net.SplitHostPort(strings.TrimPrefix(c.url, "http://"))
+	listener, err := net.Listen("tcp6", "[::1]:"+port)
+	if err != nil {
+		t.Skip("no ::1 here: ", err)
+	}
+	another := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("another program was sent %s %s", r.Method, r.URL)
+		http.Error(w, "no", http.StatusBadGateway)
+	}))
+	another.Listener.Close()
+	another.Listener = listener
+	another.Start()
+	defer another.Close()
+	usualForgejo = "http://localhost:" + port
+	runGit(t, c.home, "config", "--global", "forgejo.url", usualForgejo)
+	c.page = overviewcli.Handler(commands().Overview.Open(c.path("repos")))
+	if steps, last := c.create(`{"name":"box","about":"A box.","code":"server"}`); strings.Join(steps, ", ") != "home done, code done, forgejo done, work done" {
+		t.Errorf("got %v, then %v", steps, last)
+	}
+	c.change("disconnect-forgejo", "{}")
+	if got := c.setup(); !strings.Contains(got, `"nearby":{"address":"`+usualForgejo+`"`) {
+		t.Errorf("not found, or not by its usual name: %s", got)
+	}
+}
+
 func TestNewProjectRefusesANameInUse(t *testing.T) {
 	c := newComputer(t)
 	for _, dir := range []string{"repos/Socorro", "repos/other/.git", "vault/only-notes/specs/x", "vault/loose"} {
