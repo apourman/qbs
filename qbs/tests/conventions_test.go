@@ -16,7 +16,6 @@ import (
 // backlog item that reshapes it. docs/adr/0001-project-structure.md lists them
 // too. Add none: a new use case follows the rule.
 var reshape = map[string]string{
-	"agents/usecases/sync.go":            "Backlog 109",
 	"backlog/usecases/backlog.go":        "Backlog 107",
 	"selfupdate/usecases/update.go":      "Backlog 108",
 	"skills/usecases/catalog.go":         "Backlog 106",

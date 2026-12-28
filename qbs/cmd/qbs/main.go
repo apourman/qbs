@@ -70,7 +70,7 @@ func commands() Commands {
 				return skills.Catalog{Root: root, Targets: targets, Store: skillfiles.Store{}}, err
 			},
 			Builtins:         qbs.BuiltinSkills(),
-			InstallAgents:    agents.Installer{Catalog: agentfiles.Canonical, Dirs: agentfiles.Dirs, Store: agentfiles.Store{}}.Install,
+			InstallAgents:    agents.NewInstallAgentsUseCase(agentfiles.BuiltinCatalog{}, agentfiles.HarnessDirs{}, agentfiles.Store{}),
 			SyncInstructions: ws.SyncInstructions,
 		},
 		Backlog: backlogcli.Commands{

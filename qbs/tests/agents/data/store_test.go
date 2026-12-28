@@ -11,7 +11,16 @@ import (
 	app "github.com/apourman/qbs/qbs/agents/usecases"
 )
 
-func TestSyncRefreshesGeneratedFilesAndPreservesOthers(t *testing.T) {
+type dirs map[agents.Harness]string
+
+func (d dirs) Dirs() (map[agents.Harness]string, error) { return d, nil }
+
+// install is the use case over the real catalog and store, writing to targets.
+func install(targets dirs) app.InstallAgentsUseCase {
+	return app.NewInstallAgentsUseCase(agentfiles.BuiltinCatalog{}, targets, agentfiles.Store{})
+}
+
+func TestInstallRefreshesGeneratedFilesAndPreservesOthers(t *testing.T) {
 	catalog, err := agentfiles.Canonical()
 	if err != nil {
 		t.Fatal(err)
@@ -24,8 +33,8 @@ func TestSyncRefreshesGeneratedFilesAndPreservesOthers(t *testing.T) {
 	}
 	want := 3 * len(catalog.Agents)
 	for range 2 {
-		if n, err := app.Sync(catalog, targets, agentfiles.Store{}); err != nil || n != want {
-			t.Fatalf("Sync = %d, %v; want %d files", n, err, want)
+		if n, err := install(targets).Execute(); err != nil || n != want {
+			t.Fatalf("Execute = %d, %v; want %d files", n, err, want)
 		}
 	}
 
@@ -43,11 +52,11 @@ func TestSyncRefreshesGeneratedFilesAndPreservesOthers(t *testing.T) {
 			if err := setup(mine); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := app.Sync(catalog, targets, agentfiles.Store{}); err == nil || !strings.Contains(err.Error(), name) {
-				t.Fatalf("Sync error = %v, want %q", err, name)
+			if _, err := install(targets).Execute(); err == nil || !strings.Contains(err.Error(), name) {
+				t.Fatalf("Execute error = %v, want %q", err, name)
 			}
 			if _, err := os.Stat(targets[agents.Codex]); !os.IsNotExist(err) {
-				t.Fatalf("Sync wrote to another target before failing: %v", err)
+				t.Fatalf("Execute wrote to another target before failing: %v", err)
 			}
 		})
 	}

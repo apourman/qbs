@@ -12,11 +12,32 @@ import (
 	agents "github.com/apourman/qbs/qbs/agents/domain"
 )
 
-// Sync renders every agent in catalog for each harness in targets and
-// installs it in that harness's directory, and deletes the files qbs
-// generated there for retired agents. It changes nothing when a target already
-// holds a file qbs did not generate, and returns how many files it wrote.
-func Sync(catalog agents.Catalog, targets map[agents.Harness]string, store agents.Store) (int, error) {
+// InstallAgentsUseCase installs the built-in agents in each harness's
+// directory.
+type InstallAgentsUseCase struct {
+	catalog agents.BuiltinCatalog
+	dirs    agents.HarnessDirs
+	store   agents.Store
+}
+
+// NewInstallAgentsUseCase returns the use case over catalog, dirs and store.
+func NewInstallAgentsUseCase(catalog agents.BuiltinCatalog, dirs agents.HarnessDirs, store agents.Store) InstallAgentsUseCase {
+	return InstallAgentsUseCase{catalog, dirs, store}
+}
+
+// Execute renders every built-in agent for each harness that has a directory
+// and writes it there, and deletes the files qbs generated there for retired
+// agents. It changes nothing when a target already holds a file qbs did not
+// generate, and returns how many files it wrote.
+func (u InstallAgentsUseCase) Execute() (int, error) {
+	catalog, err := u.catalog.Load()
+	if err != nil {
+		return 0, err
+	}
+	targets, err := u.dirs.Dirs()
+	if err != nil {
+		return 0, err
+	}
 	type file struct {
 		path string
 		data []byte
@@ -34,7 +55,7 @@ func Sync(catalog agents.Catalog, targets map[agents.Harness]string, store agent
 		}
 		for _, g := range generated {
 			destination := filepath.Join(dir, path.Base(g.Path))
-			current, err := store.Read(destination)
+			current, err := u.store.Read(destination)
 			switch {
 			case errors.Is(err, fs.ErrNotExist):
 			case errors.Is(err, agents.ErrNotRegular):
@@ -48,7 +69,7 @@ func Sync(catalog agents.Catalog, targets map[agents.Harness]string, store agent
 		}
 		for _, name := range catalog.Retired {
 			destination := filepath.Join(dir, name+path.Ext(generated[0].Path))
-			current, err := store.Read(destination)
+			current, err := u.store.Read(destination)
 			switch {
 			case errors.Is(err, fs.ErrNotExist), errors.Is(err, agents.ErrNotRegular):
 			case err != nil:
@@ -59,37 +80,14 @@ func Sync(catalog agents.Catalog, targets map[agents.Harness]string, store agent
 		}
 	}
 	for _, f := range files {
-		if err := store.Write(f.path, f.data); err != nil {
+		if err := u.store.Write(f.path, f.data); err != nil {
 			return 0, fmt.Errorf("sync agent to %s: %w", f.path, err)
 		}
 	}
 	for _, destination := range retired {
-		if err := store.Remove(destination); err != nil {
+		if err := u.store.Remove(destination); err != nil {
 			return 0, fmt.Errorf("remove retired agent %s: %w", destination, err)
 		}
 	}
 	return len(files), nil
-}
-
-// Installer installs the built-in agents in each harness's directory.
-type Installer struct {
-	// Catalog loads the built-in agent catalog.
-	Catalog func() (agents.Catalog, error)
-	// Dirs returns each harness's per-user agent directory.
-	Dirs  func() (map[agents.Harness]string, error)
-	Store agents.Store
-}
-
-// Install syncs the catalog to every harness directory and returns how many
-// files it wrote.
-func (i Installer) Install() (int, error) {
-	catalog, err := i.Catalog()
-	if err != nil {
-		return 0, err
-	}
-	targets, err := i.Dirs()
-	if err != nil {
-		return 0, err
-	}
-	return Sync(catalog, targets, i.Store)
 }
