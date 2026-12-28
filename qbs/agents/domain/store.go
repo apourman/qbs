@@ -13,4 +13,6 @@ type Store interface {
 	Read(path string) ([]byte, error)
 	// Write replaces the file at path with data, creating its directory.
 	Write(path string, data []byte) error
+	// Remove deletes the file at path.
+	Remove(path string) error
 }

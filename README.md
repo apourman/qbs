@@ -77,7 +77,8 @@ Each QBS release ships the skills tracked in its repository. `qbs sync` and
 them to each harness, and preserve separately imported skills. Built-in
 skills a newer release drops are removed from the catalog and their managed
 copies. `qbs sync` also
-installs QBS's built-in agents.
+installs QBS's built-in agents, and deletes the files it generated for agents
+qbs no longer ships.
 Separately imported skills take precedence when their names match bundled
 skills, except an unchanged copy of a bundled skill imported before v0.12.0,
 when releases began marking the skills they install: it counts as built-in.
