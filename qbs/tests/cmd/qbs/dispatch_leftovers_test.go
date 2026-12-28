@@ -1,4 +1,4 @@
-package main
+package qbs_test
 
 import (
 	"os"
@@ -21,7 +21,7 @@ func TestDispatchLeftoversScript(t *testing.T) {
 	writeFiles(t, repo, map[string]string{".claude/worktrees/new/notes.txt": "mine\n"})
 	preview := mustClean(t, repo)
 
-	script, err := filepath.Abs("../../../.agents/skills/backlog-dispatch/leftovers.sh")
+	script, err := filepath.Abs("../../../../.agents/skills/backlog-dispatch/leftovers.sh")
 	if err != nil {
 		t.Fatal(err)
 	}

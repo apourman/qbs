@@ -1,47 +1,21 @@
-package main
+package qbs_test
 
 import (
 	"bytes"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 
+	"github.com/apourman/qbs/qbs/tests/machine"
 	"github.com/apourman/qbs/qbs/workspace/data/templates"
 )
 
-func TestMain(m *testing.M) {
-	if marker := os.Getenv("QBS_TEST_GH_HELPER_MARKER"); marker != "" {
-		_ = os.WriteFile(marker, []byte("invoked\n"), 0o644)
-		os.Exit(99)
-	}
-	os.Exit(runTests(m))
-}
-
-// runTests gives this run a session temp root of its own, so that no qbs clean
-// in it reaches the real one.
-func runTests(m *testing.M) int {
-	temp, err := os.MkdirTemp("", "qbs-sessions-")
-	if err == nil {
-		temp, err = filepath.EvalSymlinks(temp)
-	}
-	if err != nil {
-		panic(err)
-	}
-	defer func() { _ = os.RemoveAll(temp) }()
-	if err := os.Setenv("CLAUDE_CODE_TMPDIR", temp); err != nil {
-		panic(err)
-	}
-	usualForgejo = "" // so that no test reaches the one on this computer
-	return m.Run()
-}
-
 func TestInitProvisionsIgnoredAIWorkspaceIdempotently(t *testing.T) {
 	repo := t.TempDir()
-	runGit(t, repo, "init", "-q")
+	machine.Git(t, repo, "init", "-q")
 	old, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
@@ -71,11 +45,11 @@ func TestInitProvisionsIgnoredAIWorkspaceIdempotently(t *testing.T) {
 		}
 	}
 	for _, name := range wants {
-		if out := runGit(t, repo, "check-ignore", "--", name); strings.TrimSpace(out) == "" {
+		if out := machine.Git(t, repo, "check-ignore", "--", name); strings.TrimSpace(out) == "" {
 			t.Errorf("%s is not ignored", name)
 		}
 	}
-	if status := runGit(t, repo, "status", "--short"); status != "" {
+	if status := machine.Git(t, repo, "status", "--short"); status != "" {
 		t.Fatalf("initialized repository has Git changes: %q", status)
 	}
 	for _, name := range []string{"AGENTS.md", "CLAUDE.md"} {
@@ -88,7 +62,7 @@ func TestInitProvisionsIgnoredAIWorkspaceIdempotently(t *testing.T) {
 			t.Errorf("init created local skill directory %s: %v", name, err)
 		}
 	}
-	if out := runGit(t, repo, "check-ignore", "--", "context.md"); strings.TrimSpace(out) == "" {
+	if out := machine.Git(t, repo, "check-ignore", "--", "context.md"); strings.TrimSpace(out) == "" {
 		t.Error("context.md is not ignored")
 	}
 
@@ -194,11 +168,11 @@ func TestInitUsesLocalIssueTrackerRegardlessOfRemoteAndPreservesLocalRecords(t *
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			repo := t.TempDir()
-			runGit(t, repo, "init", "-q")
+			machine.Git(t, repo, "init", "-q")
 			writeSkill(t, filepath.Join(repo, ".agents", "skills"), "triage")
 			const remoteURL = "git@github.com:example/project.git"
 			if test.githubRemote {
-				runGit(t, repo, "remote", "add", "origin", remoteURL)
+				machine.Git(t, repo, "remote", "add", "origin", remoteURL)
 			}
 
 			research := filepath.Join(repo, ".research", "local-first", "background.md")
@@ -251,7 +225,7 @@ func TestInitUsesLocalIssueTrackerRegardlessOfRemoteAndPreservesLocalRecords(t *
 				if !bytes.Equal(triageData, triageWithoutRemote) {
 					t.Errorf("GitHub remote changed triage guidance\nwithout remote:\n%s\nwith remote:\n%s", triageWithoutRemote, triageData)
 				}
-				if got := strings.TrimSpace(runGit(t, repo, "remote", "get-url", "origin")); got != remoteURL {
+				if got := strings.TrimSpace(machine.Git(t, repo, "remote", "get-url", "origin")); got != remoteURL {
 					t.Errorf("init changed origin remote: got %q, want %q", got, remoteURL)
 				}
 			} else {
@@ -291,8 +265,8 @@ func TestInitUsesLocalIssueTrackerRegardlessOfRemoteAndPreservesLocalRecords(t *
 
 func TestInitWithGitHubRemoteDoesNotInvokeHostedTrackerCLI(t *testing.T) {
 	repo := t.TempDir()
-	runGit(t, repo, "init", "-q")
-	runGit(t, repo, "remote", "add", "origin", "git@github.com:example/project.git")
+	machine.Git(t, repo, "init", "-q")
+	machine.Git(t, repo, "remote", "add", "origin", "git@github.com:example/project.git")
 
 	binDir := t.TempDir()
 	marker := filepath.Join(t.TempDir(), "gh-invoked")
@@ -325,7 +299,7 @@ func TestInitWithGitHubRemoteDoesNotInvokeHostedTrackerCLI(t *testing.T) {
 
 func TestInitPreservesCustomizedEngineeringGuidance(t *testing.T) {
 	repo := t.TempDir()
-	runGit(t, repo, "init", "-q")
+	machine.Git(t, repo, "init", "-q")
 	writeSkill(t, filepath.Join(repo, ".agents", "skills"), "triage")
 	if err := runInDirectory(repo, []string{"init"}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
@@ -357,14 +331,14 @@ func TestInitPreservesCustomizedEngineeringGuidance(t *testing.T) {
 
 func TestInitKeepsLocalContextWorktreeLocalAndUsesSharedExcludes(t *testing.T) {
 	repo := t.TempDir()
-	runGit(t, repo, "init", "-q")
-	runGit(t, repo, "config", "user.email", "qbs-tests@example.invalid")
-	runGit(t, repo, "config", "user.name", "QBS Tests")
+	machine.Git(t, repo, "init", "-q")
+	machine.Git(t, repo, "config", "user.email", "qbs-tests@example.invalid")
+	machine.Git(t, repo, "config", "user.name", "QBS Tests")
 	if err := os.WriteFile(filepath.Join(repo, "README.md"), []byte("test repository\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	runGit(t, repo, "add", "README.md")
-	runGit(t, repo, "commit", "-qm", "initialize repository")
+	machine.Git(t, repo, "add", "README.md")
+	machine.Git(t, repo, "commit", "-qm", "initialize repository")
 
 	mainResearch := filepath.Join(repo, ".research", "main-only.md")
 	mainSpec := filepath.Join(repo, ".specs", "main-only.md")
@@ -382,7 +356,7 @@ func TestInitKeepsLocalContextWorktreeLocalAndUsesSharedExcludes(t *testing.T) {
 	}
 
 	linked := filepath.Join(t.TempDir(), "linked")
-	runGit(t, repo, "worktree", "add", "-q", "-b", "linked-test", linked)
+	machine.Git(t, repo, "worktree", "add", "-q", "-b", "linked-test", linked)
 	if err := runInDirectory(linked, []string{"init"}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
@@ -419,7 +393,7 @@ func TestInitKeepsLocalContextWorktreeLocalAndUsesSharedExcludes(t *testing.T) {
 
 func TestInitAcceptsLinkedContextDirectories(t *testing.T) {
 	repo, vault := t.TempDir(), t.TempDir()
-	runGit(t, repo, "init", "-q")
+	machine.Git(t, repo, "init", "-q")
 	for _, name := range []string{"artifacts", "backlog", "research", "specs"} {
 		if err := os.MkdirAll(filepath.Join(vault, name), 0o755); err != nil {
 			t.Fatal(err)
@@ -437,7 +411,7 @@ func TestInitAcceptsLinkedContextDirectories(t *testing.T) {
 	if info, err := os.Stat(filepath.Join(vault, "backlog", "items")); err != nil || !info.IsDir() {
 		t.Errorf("init made no items directory behind the link: %v", err)
 	}
-	if status := runGit(t, repo, "status", "--porcelain"); status != "" {
+	if status := machine.Git(t, repo, "status", "--porcelain"); status != "" {
 		t.Errorf("Git sees the links:\n%s", status)
 	}
 
@@ -451,7 +425,7 @@ func TestInitAcceptsLinkedContextDirectories(t *testing.T) {
 
 func TestInitProvisionsLocalTriageStatusesWhenLocalTriageSkillExists(t *testing.T) {
 	repo := t.TempDir()
-	runGit(t, repo, "init", "-q")
+	machine.Git(t, repo, "init", "-q")
 	skill := filepath.Join(repo, ".agents", "skills", "triage")
 	if err := os.MkdirAll(skill, 0o755); err != nil {
 		t.Fatal(err)
@@ -517,7 +491,7 @@ func TestInitProvisionsLocalTriageGuidanceFromGlobalSkillLocations(t *testing.T)
 			qbsHome := t.TempDir()
 			t.Setenv("QBS_HOME", qbsHome)
 			test.setup(t, qbsHome)
-			runGit(t, repo, "init", "-q")
+			machine.Git(t, repo, "init", "-q")
 			if err := runInDirectory(repo, []string{"init"}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
 				t.Fatal(err)
 			}
@@ -534,7 +508,7 @@ func TestInitRemovesUnchangedLegacyInstructionsAndTheirExcludes(t *testing.T) {
 		{"AGENTS.md": "legacy/qbs-agents-v2.md", "CLAUDE.md": "legacy/qbs-claude-v2.md"},
 	} {
 		repo := t.TempDir()
-		runGit(t, repo, "init", "-q")
+		machine.Git(t, repo, "init", "-q")
 		exclude := filepath.Join(repo, ".git", "info", "exclude")
 		if err := os.WriteFile(exclude, []byte("# user rule\nAGENTS.md\nCLAUDE.md\n"), 0o644); err != nil {
 			t.Fatal(err)
@@ -568,9 +542,9 @@ func TestInitRemovesUnchangedLegacyInstructionsAndTheirExcludes(t *testing.T) {
 
 func TestInitPreservesEditedAndTrackedInstructions(t *testing.T) {
 	repo := t.TempDir()
-	runGit(t, repo, "init", "-q")
-	runGit(t, repo, "config", "user.email", "qbs-tests@example.invalid")
-	runGit(t, repo, "config", "user.name", "QBS Tests")
+	machine.Git(t, repo, "init", "-q")
+	machine.Git(t, repo, "config", "user.email", "qbs-tests@example.invalid")
+	machine.Git(t, repo, "config", "user.name", "QBS Tests")
 	tracked, err := templates.Canonical{}.Read("legacy/qbs-agents-v2.md")
 	if err != nil {
 		t.Fatal(err)
@@ -578,8 +552,8 @@ func TestInitPreservesEditedAndTrackedInstructions(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repo, "AGENTS.md"), tracked, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	runGit(t, repo, "add", "AGENTS.md")
-	runGit(t, repo, "commit", "-qm", "track agent instructions")
+	machine.Git(t, repo, "add", "AGENTS.md")
+	machine.Git(t, repo, "commit", "-qm", "track agent instructions")
 	edited := []byte("<!-- qbs-managed-instruction: v2 -->\n\nMy edits.\n")
 	if err := os.WriteFile(filepath.Join(repo, "CLAUDE.md"), edited, 0o644); err != nil {
 		t.Fatal(err)
@@ -605,14 +579,14 @@ func TestInitPreservesEditedAndTrackedInstructions(t *testing.T) {
 	if !strings.Contains(stderr.String(), "preserving edited QBS file") {
 		t.Errorf("no warning for edited CLAUDE.md: %q", stderr.String())
 	}
-	if out := runGit(t, repo, "check-ignore", "--", "CLAUDE.md"); strings.TrimSpace(out) == "" {
+	if out := machine.Git(t, repo, "check-ignore", "--", "CLAUDE.md"); strings.TrimSpace(out) == "" {
 		t.Error("exclude for preserved CLAUDE.md was removed")
 	}
 }
 
 func TestInitLocalIssueTrackerTemplateDescribesFilesystemWorkflow(t *testing.T) {
 	repo := t.TempDir()
-	runGit(t, repo, "init", "-q")
+	machine.Git(t, repo, "init", "-q")
 	if err := runInDirectory(repo, []string{"init"}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
@@ -635,7 +609,7 @@ func TestInitLocalIssueTrackerTemplateDescribesFilesystemWorkflow(t *testing.T) 
 
 func TestInitPreflightsFilesystemConflictsBeforeChangingExcludes(t *testing.T) {
 	repo := t.TempDir()
-	runGit(t, repo, "init", "-q")
+	machine.Git(t, repo, "init", "-q")
 	exclude := filepath.Join(repo, ".git", "info", "exclude")
 	before, err := os.ReadFile(exclude)
 	if err != nil {
@@ -661,17 +635,17 @@ func TestInitPreflightsFilesystemConflictsBeforeChangingExcludes(t *testing.T) {
 
 func TestInitRejectsTrackedAIFileBeforeChangingExcludes(t *testing.T) {
 	repo := t.TempDir()
-	runGit(t, repo, "init", "-q")
-	runGit(t, repo, "config", "user.email", "qbs-tests@example.invalid")
-	runGit(t, repo, "config", "user.name", "QBS Tests")
+	machine.Git(t, repo, "init", "-q")
+	machine.Git(t, repo, "config", "user.email", "qbs-tests@example.invalid")
+	machine.Git(t, repo, "config", "user.name", "QBS Tests")
 	if err := os.MkdirAll(filepath.Join(repo, ".specs"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(repo, ".specs", "spec.md"), []byte("tracked spec\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	runGit(t, repo, "add", ".specs/spec.md")
-	runGit(t, repo, "commit", "-qm", "track spec")
+	machine.Git(t, repo, "add", ".specs/spec.md")
+	machine.Git(t, repo, "commit", "-qm", "track spec")
 	exclude := filepath.Join(repo, ".git", "info", "exclude")
 	before, err := os.ReadFile(exclude)
 	if err != nil {
@@ -692,26 +666,7 @@ func TestInitRejectsTrackedAIFileBeforeChangingExcludes(t *testing.T) {
 }
 
 func runInDirectory(dir string, args []string, stdout, stderr io.Writer) error {
-	old, err := os.Getwd()
-	if err != nil {
-		return err
-	}
-	if err := os.Chdir(dir); err != nil {
-		return err
-	}
-	defer func() { _ = os.Chdir(old) }()
-	return run(args, stdout, stderr)
-}
-
-func runGit(t *testing.T, dir string, args ...string) string {
-	t.Helper()
-	cmd := exec.Command("git", args...)
-	cmd.Dir = dir
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
-	}
-	return string(out)
+	return runQbs(dir, args, strings.NewReader(""), stdout, stderr)
 }
 
 func writeSkill(t *testing.T, root, name string) {

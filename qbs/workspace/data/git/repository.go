@@ -3,7 +3,6 @@ package git
 import (
 	"errors"
 	"fmt"
-	"net/url"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -11,31 +10,6 @@ import (
 	shared "github.com/apourman/qbs/qbs/shared/data"
 	workspace "github.com/apourman/qbs/qbs/workspace/domain"
 )
-
-// OriginURL returns the configured origin URL, or an empty string when the
-// repository has no origin. Missing remotes are valid for local repositories.
-func OriginURL(dir string) (string, error) {
-	output, err := command(dir, "config", "--get", "remote.origin.url").Output()
-	if err == nil {
-		return strings.TrimSpace(string(output)), nil
-	}
-	var exitErr *exec.ExitError
-	if errors.As(err, &exitErr) && exitErr.ExitCode() == 1 {
-		return "", nil
-	}
-	return "", fmt.Errorf("git config remote.origin.url: %w", err)
-}
-
-// IsGitHubURL reports whether remote identifies github.com, including SCP-like
-// Git URLs such as git@github.com:owner/repository.git.
-func IsGitHubURL(remote string) bool {
-	remote = strings.TrimSpace(remote)
-	if strings.HasPrefix(remote, "git@github.com:") {
-		return true
-	}
-	parsed, err := url.Parse(remote)
-	return err == nil && strings.EqualFold(parsed.Hostname(), "github.com")
-}
 
 // CLI asks the git command about repositories.
 type CLI struct{}

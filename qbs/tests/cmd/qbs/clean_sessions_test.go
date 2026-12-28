@@ -1,4 +1,4 @@
-package main
+package qbs_test
 
 import (
 	"fmt"
@@ -9,12 +9,20 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/apourman/qbs/qbs/tests/machine"
 )
 
 const (
 	sessionA = "a680d7bb-5fbb-41da-9a6e-65a595aa2c2e"
 	sessionB = "fbb5acec-bd6d-4d06-8ccb-c7eab801b5fa"
 )
+
+// sessionTemp is where Claude Code keeps the temp files of its sessions, under the
+// temp root of this run.
+func sessionTemp() string {
+	return filepath.Join(os.Getenv("CLAUDE_CODE_TMPDIR"), fmt.Sprintf("claude-%d", os.Getuid()))
+}
 
 // addSession adds the temp folder of a session started in dir, holding a file,
 // under the temp root TestMain made for this run.
@@ -102,7 +110,7 @@ func TestCleanSessionFolderHoldingWorktrees(t *testing.T) {
 	repo, other := cleanRepo(t), cleanRepo(t)
 	add := func(owner, session, name string) string {
 		path := filepath.Join(session, "scratchpad", name)
-		runGit(t, owner, "worktree", "add", "-q", "-b", "work/"+name, path)
+		machine.Git(t, owner, "worktree", "add", "-q", "-b", "work/"+name, path)
 		writeFiles(t, path, map[string]string{"target/CACHEDIR.TAG": "", "target/out": "built\n"})
 		return path
 	}
@@ -113,8 +121,8 @@ func TestCleanSessionFolderHoldingWorktrees(t *testing.T) {
 	clean, dirty, theirs, inBusy := add(repo, goes, "clean"), add(repo, stays, "dirty"), add(other, foreign, "theirs"), add(repo, busy, "in-busy")
 	writeFiles(t, dirty, map[string]string{"main.rs": "changed\n"})
 	// A clone, and a worktree of that clone, go with the folder they are in.
-	runGit(t, repo, "clone", "-q", repo, filepath.Join(goes, "scratchpad/clone"))
-	runGit(t, filepath.Join(goes, "scratchpad/clone"), "worktree", "add", "-q", "--detach", filepath.Join(goes, "scratchpad/clone-wt"))
+	machine.Git(t, repo, "clone", "-q", repo, filepath.Join(goes, "scratchpad/clone"))
+	machine.Git(t, filepath.Join(goes, "scratchpad/clone"), "worktree", "add", "-q", "--detach", filepath.Join(goes, "scratchpad/clone-wt"))
 	// A copy of a repository goes: its worktrees lead back to the original.
 	if out, err := exec.Command("cp", "-a", other, filepath.Join(goes, "scratchpad/copy")).CombinedOutput(); err != nil {
 		t.Fatalf("copy: %v\n%s", err, out)
@@ -123,14 +131,14 @@ func TestCleanSessionFolderHoldingWorktrees(t *testing.T) {
 	// repository is gone, which may only have moved.
 	backs, orphan := start("backs"), start("orphan")
 	clone, outside := filepath.Join(backs, "scratchpad/clone"), filepath.Join(t.TempDir(), "outside")
-	runGit(t, repo, "clone", "-q", repo, clone)
-	runGit(t, clone, "worktree", "add", "-q", "--detach", outside)
+	machine.Git(t, repo, "clone", "-q", repo, clone)
+	machine.Git(t, clone, "worktree", "add", "-q", "--detach", outside)
 	writeFiles(t, orphan, map[string]string{"scratchpad/wt/.git": "gitdir: " + filepath.Join(t.TempDir(), "gone") + "\n"})
 	// So does one whose worktree elsewhere reaches it through a linked .git file.
 	linked := start("linked")
 	clone, outsideLinked := filepath.Join(linked, "scratchpad/clone"), filepath.Join(t.TempDir(), "outside")
-	runGit(t, repo, "clone", "-q", repo, clone)
-	runGit(t, clone, "worktree", "add", "-q", "--detach", outsideLinked)
+	machine.Git(t, repo, "clone", "-q", repo, clone)
+	machine.Git(t, clone, "worktree", "add", "-q", "--detach", outsideLinked)
 	gitFile := filepath.Join(t.TempDir(), "git-file")
 	if err := os.Rename(filepath.Join(outsideLinked, ".git"), gitFile); err != nil {
 		t.Fatal(err)
@@ -153,10 +161,10 @@ func TestCleanSessionFolderHoldingWorktrees(t *testing.T) {
 	if present(goes) {
 		t.Errorf("the folder with a clean worktree is still there:\n%s", out)
 	}
-	if list := runGit(t, repo, "worktree", "list"); strings.Contains(list, clean) {
+	if list := machine.Git(t, repo, "worktree", "list"); strings.Contains(list, clean) {
 		t.Errorf("Git still lists the worktree:\n%s", list)
 	}
-	if runGit(t, repo, "branch", "--list", "work/clean") == "" {
+	if machine.Git(t, repo, "branch", "--list", "work/clean") == "" {
 		t.Error("its branch is gone")
 	}
 	for path, want := range map[string]string{

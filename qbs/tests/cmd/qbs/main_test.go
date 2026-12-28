@@ -1,4 +1,4 @@
-package main
+package qbs_test
 
 import (
 	"bytes"
@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/apourman/qbs/qbs/tests/machine"
 )
 
 func TestRunSkillsLifecycle(t *testing.T) {
@@ -60,7 +62,7 @@ func TestRunSkillsImportPromptsForExistingTarget(t *testing.T) {
 	t.Setenv("QBS_SKILL_TARGETS", target)
 
 	var out bytes.Buffer
-	if err := commands().Run([]string{"skills", "import", source}, strings.NewReader("y\n"), &out, &bytes.Buffer{}); err != nil {
+	if err := runQbs("", []string{"skills", "import", source}, strings.NewReader("y\n"), &out, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "Replace it?") {
@@ -137,7 +139,7 @@ func TestRunSyncCountsSkippedSkillsAndInstallsGlobalAgents(t *testing.T) {
 	}
 	t.Setenv("QBS_SKILL_TARGETS", filepath.Dir(target))
 	var out bytes.Buffer
-	if err := commands().Run([]string{"sync"}, strings.NewReader("n\n"), &out, &bytes.Buffer{}); err != nil {
+	if err := runQbs("", []string{"sync"}, strings.NewReader("n\n"), &out, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "Synchronized ") || !strings.Contains(out.String(), " (1 skipped) and ") || !strings.Contains(out.String(), " agent(s) globally") {
@@ -167,7 +169,7 @@ func TestRunInitOutsideGitRepository(t *testing.T) {
 
 func TestRunBacklogNewNumbersItemsInThePrimaryCheckout(t *testing.T) {
 	repo := t.TempDir()
-	runGit(t, repo, "init", "-q")
+	machine.Git(t, repo, "init", "-q")
 	if err := os.Mkdir(filepath.Join(repo, ".backlog"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -190,5 +192,5 @@ func TestRunBacklogNewNumbersItemsInThePrimaryCheckout(t *testing.T) {
 
 // run runs qbs with the adapters main wires and no interactive input.
 func run(args []string, stdout, stderr io.Writer) error {
-	return commands().Run(args, strings.NewReader(""), stdout, stderr)
+	return runQbs("", args, strings.NewReader(""), stdout, stderr)
 }
