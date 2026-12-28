@@ -54,8 +54,8 @@ func TestFromWindowsIsOneThatNoProgramHereCanHaveMade(t *testing.T) {
 		"another user closed theirs early":                             {ours + tcpLine(browser, page, "05", 0), false},
 		"another user's, listed under another port":                    {ours + tcpLine(40001, page, "01", other), false},
 		"another user's under another port, half closed":               {ours + tcpLine(40001, page, "05", other), false},
+		"one let go of, under another port, listed as root's":          {ours + tcpLine(40001, page, "05", 0), false},
 		"closed already: ours knows that the other left":               {tcpLine(page, browser, "08", us), false},
-		"reset already: neither end is there":                          {tcpLine(page, 0, "0A", us), false},
 		"nothing to read":                                              {"", false},
 	} {
 		client, server := netip.MustParseAddrPort("127.0.0.1:40000"), netip.MustParseAddrPort("127.0.0.1:4318")

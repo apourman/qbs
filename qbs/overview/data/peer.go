@@ -51,7 +51,8 @@ func mirrored() bool {
 // is open at our end, and its other end is not listed, not even as closed. Mirrored
 // networking also sends what programs here connect to through Windows, and nothing says
 // that they keep their port on the way, so nobody but user and root may have a
-// connection to the server's port at all.
+// connection to the server's port at all. One that its program has let go of is listed
+// as root's whoever made it, so of root's only an open or a finished one is let be.
 func FromWindows(lines string, client, server netip.AddrPort, user int) bool {
 	from, to := written(client), written(server)
 	port := fmt.Sprintf(":%04X", server.Port())
@@ -64,7 +65,8 @@ func FromWindows(lines string, client, server netip.AddrPort, user int) bool {
 		if slices.Contains(from, field[1]) && slices.Contains(to, field[2]) {
 			return false
 		}
-		if strings.HasSuffix(field[2], port) && field[7] != "0" && field[7] != strconv.Itoa(user) {
+		roots := field[7] == "0" && field[3] == "01"
+		if strings.HasSuffix(field[2], port) && field[3] != "06" && field[7] != strconv.Itoa(user) && !roots {
 			return false
 		}
 		if field[3] == "01" && slices.Contains(to, field[1]) && slices.Contains(from, field[2]) {
