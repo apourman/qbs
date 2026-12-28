@@ -187,6 +187,65 @@ func TestOverviewFollowsNoLinkThatAProjectBrings(t *testing.T) {
 	}
 }
 
+func TestTheBoardShowsNoFileFromOutsideTheProject(t *testing.T) {
+	const item = "---\ntitle: Ordinary\nstatus: open\n---\n"
+	folder := projects(t, map[string]string{
+		"private/spec.md":                   "private",
+		"private/assets/1.txt":              "private",
+		"vault/.backlog/items/001.md":       item,
+		"vault/.backlog/items/assets/1.txt": "own",
+		"vault/.specs/x/spec.md":            "own",
+		"repos/evil/.backlog/items/001.md":  item,
+		"repos/evil/.specs/own/spec.md":     "own",
+		"repos/evil/.specs/file/notes.md":   "",
+		"repos/whole/.backlog/notes.md":     "",
+		"repos/linked/notes.md":             "",
+	})
+	for link, to := range map[string]string{
+		"evil/.backlog/items/assets": "../../../../private",
+		"evil/.specs/file/spec.md":   "../../../../private/spec.md",
+		"evil/.specs/area":           "../../../private",
+		"whole/.backlog/items":       "../../../private",
+		"linked/.backlog":            filepath.Join(folder, "vault", ".backlog"),
+		"linked/.specs":              filepath.Join(folder, "vault", ".specs"),
+	} {
+		if err := os.Symlink(to, filepath.Join(folder, "repos", link)); err != nil {
+			t.Skip("no symbolic links here: ", err)
+		}
+	}
+	h := overviewcli.Handler(commands().Overview.Open(filepath.Join(folder, "repos")))
+	for path, want := range map[string]int{
+		"/p/evil/assets/spec.md": 404, "/p/evil/specs/file/spec.md": 404, "/p/evil/specs/area/spec.md": 404, "/p/whole/assets/1.txt": 404,
+		"/p/evil/specs/own/spec.md": 200, "/p/linked/assets/1.txt": 200, "/p/linked/specs/x/spec.md": 200,
+	} {
+		if rec := request(h, "GET", "http://localhost"+path, ""); rec.Code != want || want == 200 && rec.Body.String() != "own" {
+			t.Errorf("GET %s = %d %.200s, want %d", path, rec.Code, rec.Body, want)
+		}
+	}
+	if got := strings.TrimSpace(request(h, "GET", "http://localhost/p/evil/api/specs", "").Body.String()); got != `["own"]` {
+		t.Errorf("the board links to the specs of %s, want only its own", got)
+	}
+}
+
+func TestAnItemTooLargeToReadIsNamedOnBothPages(t *testing.T) {
+	folder := projects(t, map[string]string{
+		"one/.backlog/items/001-a.md":     "---\ntitle: Ordinary\nstatus: open\n---\n\nText",
+		"one/.backlog/items/002-large.md": strings.Repeat("a", 5<<20),
+	})
+	h := overviewcli.Handler(commands().Overview.Open(folder))
+	for _, path := range []string{"/api/overview", "/p/one/api/items"} {
+		if got := request(h, "GET", "http://localhost"+path, "").Body.String(); !strings.Contains(got, "Ordinary") || !strings.Contains(got, "002-large.md is larger than 4 MB") {
+			t.Errorf("GET %s = %.600s, want the ordinary item and the name of the large one", path, got)
+		}
+	}
+	if rec := request(h, "GET", "http://localhost/api/items/one/001-a", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"text":"Text"`) {
+		t.Errorf("the item beside it does not open: %d %.300s", rec.Code, rec.Body)
+	}
+	if rec := request(h, "GET", "http://localhost/api/items/one/002-large", ""); !strings.Contains(rec.Body.String(), "larger than 4 MB") {
+		t.Errorf("the large one does not say why it is left out: %d %.300s", rec.Code, rec.Body)
+	}
+}
+
 func TestOverviewKeepsNotesPrivate(t *testing.T) {
 	folder := projects(t, map[string]string{
 		"one/.artifacts/ui/mock.html":          "<title>Mock</title><script>1</script>",

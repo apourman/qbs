@@ -41,6 +41,24 @@ type fakeWork map[string][]overview.Item
 
 func (f fakeWork) Items(p overview.Project) ([]overview.Item, error) { return f[p.Name], nil }
 
+// partWork reads item 1 and cannot read the rest.
+type partWork struct{}
+
+func (partWork) Items(overview.Project) ([]overview.Item, error) {
+	return []overview.Item{{ID: "1"}}, errors.New("2.md is left out")
+}
+
+func TestAnItemOpensBesideOneThatCannotBeRead(t *testing.T) {
+	readItem := uc.NewReadItemUseCase(fakeStore{}, partWork{})
+	if item, err := readItem.Execute(uc.ReadItemInput{Project: "a", ID: "1"}); err != nil || item.ID != "1" {
+		t.Errorf("item 1 = %+v, %v", item, err)
+	}
+	// The one that cannot be read may be the one asked for, so say why.
+	if _, err := readItem.Execute(uc.ReadItemInput{Project: "a", ID: "2"}); err == nil || err.Error() != "2.md is left out" {
+		t.Errorf("item 2: %v", err)
+	}
+}
+
 func names(found uc.Found) (items, notes string) {
 	var i, n []string
 	for _, item := range found.Items {
@@ -54,7 +72,7 @@ func names(found uc.Found) (items, notes string) {
 
 func TestShowOverviewListsAllProjectsNewestFirst(t *testing.T) {
 	day := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-	store := fakeStore{err: errors.New("b/x.md: denied"), notes: map[string][]overview.Note{
+	store := fakeStore{err: errors.New("b/x.md: denied\nb/y.md: denied"), notes: map[string][]overview.Note{
 		"a": {{Project: "a", Path: "old", Changed: day, Text: "secret"}, {Project: "a", Path: "ticket", Kind: overview.Ticket}},
 		"b": {{Project: "b", Path: "new", Changed: day.Add(time.Hour)}},
 	}}
@@ -82,7 +100,7 @@ func TestShowOverviewListsAllProjectsNewestFirst(t *testing.T) {
 	if all, _ := uc.NewShowOverviewUseCase(store, work, fakeSaving{}).Execute(); len(all.Saved) != 0 {
 		t.Errorf("Saved without an automatic save = %v", all.Saved)
 	}
-	if all.Problem == nil || all.Problem.Error() != "b: b/x.md: denied" {
+	if all.Problem == nil || all.Problem.Error() != "b: b/x.md: denied\nb: b/y.md: denied" {
 		t.Errorf("Problem = %v", all.Problem)
 	}
 }

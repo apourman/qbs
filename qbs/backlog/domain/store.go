@@ -2,7 +2,8 @@ package domain
 
 // Store keeps backlog items.
 type Store interface {
-	// List returns every item.
+	// List returns every item. When some cannot be read, it returns the rest with an
+	// error naming them; without a list it returns none at all.
 	List() ([]Item, error)
 	// Get returns the item with id, or an error matching fs.ErrNotExist.
 	Get(id string) (Item, error)

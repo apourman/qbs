@@ -21,6 +21,8 @@ type Store interface {
 
 // Work reads the backlog items of a project, which another feature owns.
 type Work interface {
+	// Items returns project's items. When some cannot be read, it returns the rest
+	// with an error naming them.
 	Items(project Project) ([]Item, error)
 }
 

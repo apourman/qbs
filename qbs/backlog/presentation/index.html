@@ -36,6 +36,7 @@
   .dhead input[name=title] { font-size:19px; font-weight:600; padding:4px 8px; }
   .props label { display:flex; align-items:center; gap:6px; color:var(--faint); }
   .props label input, .props label select { font-size:12px; padding:3px 6px; width:130px; }
+  #problem { white-space:pre-line; max-height:20vh; overflow:auto; }
   .toast.banner { margin:0; box-shadow:var(--shadow-lg); }
   .split { flex:1; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); min-height:0; }
   .split textarea { border:0; border-right:1px solid var(--line); background:var(--sunk); padding:18px 22px; resize:none; font:13px/1.6 ui-monospace, monospace; outline:none; }
@@ -62,6 +63,7 @@
   <div class="spacer"></div>
   <button id="new" class="btn primary">+ New item</button>
 </header>
+<div class="banner" id="problem" role="alert" hidden></div>
 <main>
   <div class="board" id="board"></div>
   <div class="banner toast" id="bBanner" hidden></div>
@@ -283,7 +285,12 @@ async function save(id, data, banner) {
 }
 
 async function load() {
-  [items, specs] = await Promise.all(['api/items', 'api/specs'].map(async u => (await fetch(u)).json()));
+  let list;
+  [list, specs] = await Promise.all(['api/items', 'api/specs'].map(async u => (await fetch(u)).json()));
+  items = list.items ?? [];
+  const problem = list.problem || list.error;
+  $('problem').hidden = !problem;
+  $('problem').textContent = problem ? `Some items could not be read:\n${problem}` : '';
   // While editing, keep the version the edit started from, so a stale save is still refused.
   if (current && !editing) {
     current = items.find(i => i.id === current.id) ?? null;

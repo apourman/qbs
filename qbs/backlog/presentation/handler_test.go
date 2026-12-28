@@ -83,8 +83,8 @@ func TestCreateAndUpdateKeepItemFilesCompatible(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "http://localhost/api/items", nil))
-	var items []backlog.Item
-	if err := json.Unmarshal(rec.Body.Bytes(), &items); err != nil || len(items) != 2 {
+	var all struct{ Items []backlog.Item }
+	if err := json.Unmarshal(rec.Body.Bytes(), &all); err != nil || len(all.Items) != 2 {
 		t.Fatalf("GET = %s (%v)", rec.Body, err)
 	}
 }
