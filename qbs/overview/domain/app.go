@@ -39,6 +39,14 @@ type Records interface {
 	Hold(folder string) (release func())
 }
 
+// Ports returns where an app for folder may listen: the recorded port, then usual.
+func Ports(records Records, folder, usual string) []string {
+	if recorded, ok := records.Port(folder); ok && recorded != usual {
+		return []string{recorded, usual}
+	}
+	return []string{usual}
+}
+
 // Connections tells whose the programs are that connect within this computer.
 type Connections interface {
 	// SameUser reports whether conn may be talked to as this user's own.

@@ -19,11 +19,7 @@ func NewFindCurrentAppUseCase(instances overview.Instances, records overview.Rec
 // Execute returns the port of such an app for folder: the recorded one, or one at the
 // usual port.
 func (u FindCurrentAppUseCase) Execute(folder string) (port string, ok bool) {
-	ports := []string{u.usual}
-	if recorded, ok := u.records.Port(folder); ok {
-		ports = []string{recorded, u.usual}
-	}
-	for _, port := range ports {
+	for _, port := range overview.Ports(u.records, folder, u.usual) {
 		running, ok := u.instances.Find(port)
 		if ok && running.Folder == folder && !running.Outdated(u.instances.Built()) {
 			return port, true

@@ -120,15 +120,15 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 		return err
 	}
 
-	open, reuse := c.OpenPage, FindApp(nil)
+	openPage, findApp := c.OpenPage, FindApp(nil)
 	if option == "--window" {
-		open, reuse = c.OpenWindow, c.FindApp
+		openPage, findApp = c.OpenWindow, c.FindApp
 	}
-	return c.show(folder, "/", open, reuse, func(address string, reused bool) error {
+	return c.show(folder, "/", openPage, findApp, func(address string, reused bool) error {
 		if reused {
 			return nil // the window says enough
 		}
-		_, err := fmt.Fprintf(stdout, "All projects in %s: %s\nThis address works once, within %d minutes. Press Ctrl+C to stop.\n", folder, address, minutes)
+		_, err := fmt.Fprintf(stdout, "All projects in %s: %s\nThis address works once, within %v. Press Ctrl+C to stop.\n", folder, address, overview.TicketLasts)
 		return err
 	})
 }
@@ -142,18 +142,15 @@ func (c Commands) Board(root string, stdout io.Writer) error {
 		if reused {
 			ends = "It stops when the qbs that is already running stops."
 		}
-		_, err := fmt.Fprintf(stdout, "Board of %s: %s\nThis address works once, within %d minutes. %s\n", name, address, minutes, ends)
+		_, err := fmt.Fprintf(stdout, "Board of %s: %s\nThis address works once, within %d minutes. %s\n", name, address, int(overview.TicketLasts/time.Minute), ends)
 		return err
 	})
 }
 
-// minutes is how long a printed address works.
-const minutes = int(overview.TicketLasts / time.Minute)
-
-// show opens the page at path of the app for folder: one that reuse finds, or else this
+// show opens the page at path of the app for folder: one that findApp finds, or else this
 // one, which it then serves until it is stopped. It first tells say an address that lets
-// one browser in, and whether the app ran already. Open and reuse may be nil.
-func (c Commands) show(folder, path string, open OpenPage, reuse FindApp, say func(address string, reused bool) error) error {
+// one browser in, and whether the app ran already. OpenPage and findApp may be nil.
+func (c Commands) show(folder, path string, openPage OpenPage, findApp FindApp, say func(address string, reused bool) error) error {
 	started := time.Now()
 	key, err := c.ReadKey.Execute()
 	if err != nil {
@@ -163,7 +160,7 @@ func (c Commands) show(folder, path string, open OpenPage, reuse FindApp, say fu
 	page := func(port string) string {
 		return "http://" + net.JoinHostPort(host, port) + path + "?ticket=" + key.Ticket(port, time.Now())
 	}
-	port, listeners, err := c.place(folder, reuse)
+	port, listeners, err := c.place(folder, findApp)
 	if err != nil {
 		return err
 	}
@@ -171,13 +168,13 @@ func (c Commands) show(folder, path string, open OpenPage, reuse FindApp, say fu
 		return err
 	}
 	if listeners == nil {
-		if open != nil {
-			open.Execute(page(port))
+		if openPage != nil {
+			openPage.Execute(page(port))
 		}
 		return nil
 	}
-	if open != nil {
-		go open.Execute(page(port)) // it may take a while, and the page must answer meanwhile
+	if openPage != nil {
+		go openPage.Execute(page(port)) // it may take a while, and the page must answer meanwhile
 	}
 	for i, listener := range listeners {
 		listeners[i] = ownListener{listener, c.CheckConnection}
@@ -185,17 +182,17 @@ func (c Commands) show(folder, path string, open OpenPage, reuse FindApp, say fu
 	return serve(listeners, Handler(c.Open(folder)), folder, started, newGuard(key, port, started))
 }
 
-// place returns the port of the app for folder: one that reuse finds, unless it is nil,
+// place returns the port of the app for folder: one that findApp finds, unless it is nil,
 // or else this one, with what it listens on. Another start for folder waits
 // meanwhile, so that two clicks at once end up with one app.
-func (c Commands) place(folder string, reuse FindApp) (port string, listeners []net.Listener, err error) {
+func (c Commands) place(folder string, findApp FindApp) (port string, listeners []net.Listener, err error) {
 	// One folder can have several names.
 	if folder, err = filepath.EvalSymlinks(folder); err != nil {
 		return "", nil, err
 	}
 	defer c.HoldFolder.Execute(folder)()
-	if reuse != nil {
-		if port, ok := reuse.Execute(folder); ok {
+	if findApp != nil {
+		if port, ok := findApp.Execute(folder); ok {
 			return port, nil, nil
 		}
 	}
