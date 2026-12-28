@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	overviewfiles "github.com/apourman/qbs/qbs/overview/data"
 	overview "github.com/apourman/qbs/qbs/overview/domain"
@@ -26,7 +27,7 @@ func (noHold) Execute(string) func() { return func() {} }
 // running finds an app that runs already, so that the command ends without serving.
 type running struct{}
 
-func (running) Execute(string) (string, bool) { return "50000", true }
+func (running) Execute(string) (string, time.Time, bool) { return "50000", time.Time{}, true }
 
 type anyKey struct{}
 

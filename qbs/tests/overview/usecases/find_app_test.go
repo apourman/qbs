@@ -79,8 +79,8 @@ func TestFindAppReusesOnlyTheSameUpToDateApp(t *testing.T) {
 		if c.recorded != "" {
 			r["/repos"] = c.recorded
 		}
-		port, ok := app.NewFindAppUseCase(i, r, usual).Execute("/repos")
-		if port != c.port || ok != (c.port != "") || !slices.Equal(i.stopped, c.stopped) {
+		port, started, ok := app.NewFindAppUseCase(i, r, usual).Execute("/repos")
+		if port != c.port || ok != (c.port != "") || started != c.running[c.port].Started || !slices.Equal(i.stopped, c.stopped) {
 			t.Errorf("%s: found %q, %v and stopped %v, want %q and %v", name, port, ok, i.stopped, c.port, c.stopped)
 		}
 	}
