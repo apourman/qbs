@@ -6,7 +6,7 @@ at the repository root) and needs Go and Git to build.
 
 ```mermaid
 flowchart LR
-    Q[qbs] <-->|work and notes| P[Project folders and notes vault]
+    Q[qbs] <-->|work and notes| P[Project folders and notes folder]
     Q -->|pages on this computer only| B[Browser]
     Q -->|new repository and first commit| F[Forgejo]
     Q -->|new repository and deploy key| G[GitHub]
@@ -15,7 +15,7 @@ flowchart LR
 
 Its features sit directly in this directory: `workspace/`, `skills/`,
 `agents/`, `backlog/`, `overview/` (every project on one page, for `qbs app`),
-`projects/` (making a new project), `leftovers/` and `selfupdate/`, beside
+`projects/` (making a new project, and the setup it needs), `leftovers/` and `selfupdate/`, beside
 `shared/`, which holds what the two web pages have in common, and `workflows/`,
 which runs several features in order to make a project. Each holds `domain/`, `usecases/`, `data/` and
 `presentation/`, leaving out a layer with no code. `cmd/qbs/` is the composition
@@ -29,6 +29,18 @@ path of the code they test. The layer rules are in
 that works once, signed with a key in `~/.config/qbs/app-key` that only the user can
 read; a cookie does the rest. On Linux and WSL it also hangs up on programs of other
 users. Addresses under `/open/` open one folder of a project's files, for artifact pages.
+
+## What a new project uses
+
+The Setup page of `qbs app` shows which of these are there. It can change the first three.
+
+| Setting | What it is for |
+| --- | --- |
+| Where code should live, in `~/.config/qbs/settings.json` | How New project's switches start. |
+| The notes folder, in the same file: `~/qbs-notes/` until you choose, or `~/vault/` if you have one | The project's notes, linked from its code folder. |
+| Git's `user.name` and `user.email` | Any project: Git writes them on its first commit. |
+| Git's global `forgejo.url` and a token in `~/.config/qbs/forgejo-token` | A private Forgejo repository. The token needs `chmod 600` and may read and write repositories and the user. The address must use `https` unless it is on this computer. |
+| `gh`, signed in | A private GitHub copy, which Forgejo keeps up to date. It needs the Forgejo repository. |
 
 ## Install
 

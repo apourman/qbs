@@ -2,8 +2,10 @@ package data
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
+	"os/exec"
 	"strings"
 
 	projects "github.com/apourman/qbs/qbs/projects/domain"
@@ -17,7 +19,21 @@ func gh(args ...string) (string, error) {
 }
 
 // Account returns the account gh uses.
-func (GitHub) Account() (string, error) { return gh("api", "user", "--jq", ".login") }
+func (GitHub) Account() (string, error) {
+	if _, err := exec.LookPath("gh"); err != nil {
+		return "", projects.NotConnected("GitHub's own program, gh, is not installed on this computer.")
+	}
+	account, err := gh("api", "user", "--jq", ".login")
+	switch exit := (*exec.ExitError)(nil); {
+	case errors.As(err, &exit) && exit.ExitCode() == 4: // gh's own code for this
+		return "", projects.NotConnected("Not signed in to GitHub. Run gh auth login in a terminal.")
+	case err != nil && strings.Contains(err.Error(), "HTTP 401"):
+		return "", errors.New("GitHub no longer accepts the sign-in. Run gh auth login in a terminal.")
+	case err != nil && strings.Contains(err.Error(), "error connecting"):
+		return "", errors.New("GitHub does not answer. Is this computer online?")
+	}
+	return account, err
+}
 
 // Repository returns the account's repository called slug.
 func (g GitHub) Repository(slug string) (projects.Repository, error) {

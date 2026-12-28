@@ -78,11 +78,21 @@
   .made { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px,1fr)); gap:10px 16px; border:solid var(--line); border-width:1px 0; padding:13px 0; line-height:1.45; } .made b { font-weight:600; display:flex; gap:6px; align-items:center; } .made .i { color:var(--ink); } .made div > :last-child { display:block; margin-left:22px; padding:0; font-size:13px; overflow-wrap:anywhere; } .made span { color:var(--muted); }
   .next { display:flex; align-items:center; gap:12px 16px; flex-wrap:wrap; background:var(--sunk); border-radius:10px; padding:16px 20px; } .next > div { flex:1 1 300px; } .next small { display:block; color:var(--muted); font-size:13.5px; } .next .btn { padding:9px 16px; font-size:14px; }
 
+  #setup { display:contents; } #nav { flex:1 0 auto; display:flex; flex-direction:column; gap:1px; } #nav .foot { margin-top:auto; }
+  .left { display:grid; gap:34px; } .choices { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+  .choice { display:grid; grid-template-columns:18px minmax(0,1fr); gap:4px 10px; border:1px solid var(--line-strong); border-radius:10px; background:var(--panel); padding:14px 14px 15px; cursor:pointer; align-content:start; } .choice b { font-weight:650; line-height:1.35; } .choice span { grid-column:2; color:var(--muted); font-size:13px; line-height:1.45; }
+  .choice input { appearance:none; width:16px; height:16px; margin:2px 0 0; padding:0; border:2px solid var(--faint); border-radius:50%; background:none; cursor:inherit; } .choice :checked { border:5px solid var(--accent); } .choice:has(:checked) { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
+  .con { border-bottom:1px solid var(--line); } .cons { border-top:1px solid var(--line); } .con > div { display:flex; align-items:center; gap:12px; padding:12px 0; line-height:1.4; } .con b { font-weight:600; } .con small { display:block; color:var(--muted); font-size:13px; overflow-wrap:anywhere; } .con > div > span:nth-child(2) { flex:1; min-width:0; }
+  .mark { width:16px; flex:none; display:grid; place-items:center; } .mark .i { color:var(--ink); stroke-width:2; } .ring { width:11px; height:11px; border:2px solid var(--faint); border-radius:50%; } .tri { width:0; height:0; border:7px solid transparent; border-top:0; border-bottom:12px solid #e39b00; } .side .tri { margin-left:auto; }
+  .edit { margin:0 0 18px 28px; background:var(--sunk); border-radius:10px; padding:18px 20px 20px; display:grid; gap:18px; } .edit .fl { margin:0; } .edit .fl small { margin:6px 0 0; } .edit .end { display:flex; gap:10px; align-items:center; }
+  .do li > .mark { place-items:start; margin-top:3px; } .do .mark .i { margin-top:-2px; } .do .no, .do .no small { color:var(--faint); } .do p .more { padding:0; }
+
   @media (max-width: 1100px) { .two, #results .two, .proj, .form { grid-template-columns:minmax(0,1fr); gap:28px; } .do { border-left:0; padding-left:0; } }
   @media (max-width: 800px) {
     .page { display:flex; flex-direction:column; }
     .side { border-right:0; border-bottom:1px solid var(--line); padding:8px 12px; } .side .h, .side kbd { display:none; } .side .logo { padding-bottom:4px; }
-    #nav { display:flex; overflow-x:auto; } #nav button { width:auto; white-space:nowrap; }
+    #nav { flex-direction:row; overflow-x:auto; } #nav button { width:auto; white-space:nowrap; } #nav .foot { margin-top:0; }
+    .choices { grid-template-columns:minmax(0,1fr); } .edit { margin-left:0; }
     .cols { grid-template-columns:minmax(0,1fr); }
     .in { padding:0 16px 32px; } #results { padding:14px 16px 20px; } #problem { margin-inline:16px; }
   }
@@ -108,9 +118,9 @@ const FOLDERS = ['backlog', 'specs', 'research', 'artifacts', 'memory'];
 const NOTE = { spec:'spec', research:'research', page:'page', ticket:'old ticket', memory:'Claude memory' };
 const PAGE = 6; // rows shown before "Show more"
 // The URL's query holds the view, so links, reload and Back restore it:
-// project, page (notes, new for a new project, or none for the overview), tab
+// project, page (notes, new for a new project, setup, or none for the overview), tab
 // (ready, waiting or finished), notes (a kind), made (1 when the project is just
-// made) and open (project/path).
+// made), first (1 when Setup opened by itself) and open (project/path).
 let view = {}, data = { projects:[], items:[], notes:[], saved:null }, loaded = '', opened = null;
 const more = new Set();
 
@@ -226,11 +236,12 @@ function project(p) {
 
 // The New project form. The draft and the steps of a run outlive the form, so
 // looking at another page loses neither.
-const EMPTY = { name:'', about:'', first:[''], builtWith:'', forgejo:true, github:true, saveOnline:true };
+// Until a switch for the code is used, it is null and follows what Setup says.
+const EMPTY = { name:'', about:'', first:[''], builtWith:'', forgejo:null, github:null, saveOnline:true };
 let draft = structuredClone(EMPTY), setup = null, run = null;
 // slug shows the folder name to expect. The server has the rule and the last word.
 const slug = name => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-+|-+$/g, '');
-const wanted = () => { const forgejo = draft.forgejo && !!setup?.forgejo.account; return { ...draft, first: draft.first.filter(t => t.trim()), forgejo, github: forgejo && draft.github && !!setup?.github.account, saveOnline: draft.saveOnline && !!setup?.vault }; };
+const wanted = () => { const forgejo = (draft.forgejo ?? setup?.code === 'server') && !!setup?.forgejo.account; return { ...draft, first: draft.first.filter(t => t.trim()), forgejo, github: forgejo && (draft.github ?? setup.code !== 'here') && !!setup.github.account, saveOnline: draft.saveOnline && !!data.saved }; };
 
 function newProject() {
   const field = (name, label, input) => `<label class="fl"><b>${label}</b>${input}</label>`, toggle = (name, label) => `<label class="tg"><span><b>${label}</b><small data-hint="${name}"></small></span><input class="sw" type="checkbox" role="switch" name="${name}"></label>`;
@@ -251,19 +262,19 @@ function showPlan() {
   const form = $('form');
   if (!form) return;
   const want = wanted(), name = slug(draft.name) || '…', busy = run?.busy, n = want.first.length;
-  const hints = { forgejo: setup?.forgejo.problem || slug(draft.name) ? `A private repository called ${name}` : 'A private repository',
+  const hints = { forgejo: setup?.forgejo.problem || (slug(draft.name) ? `A private repository called ${name}` : 'A private repository'),
     github: !setup || want.forgejo ? setup?.github.problem || `Under ${setup?.github.account ?? '…'}, so the code survives if this computer doesn't` : 'Needs the repository on Forgejo',
     saveOnline: 'Turn off for projects that belong to someone else' };
-  const can = { forgejo: setup?.forgejo.account, github: want.forgejo && setup?.github.account, saveOnline: setup?.vault };
+  const can = { forgejo: setup?.forgejo.account, github: want.forgejo && setup?.github.account, saveOnline: data.saved }, lack = lacking();
   for (const key of Object.keys(hints)) {
     form.elements[key].checked = want[key]; form.elements[key].disabled = busy || !can[key];
     form.querySelector(`[data-hint="${key}"]`).textContent = setup ? hints[key] : 'Checking…';
   }
-  form.elements.saveOnline.closest('label').hidden = !!setup && !setup.vault;
+  form.elements.saveOnline.closest('label').hidden = !data.saved;
   // Once its folder is made, another name would make another project.
   form.elements.name.disabled = busy || run?.steps.code?.state === 'done';
   for (const el of form.querySelectorAll('textarea, [name=first], [name=builtWith]')) el.disabled = busy;
-  const steps = [['home', 'Makes its home', 'Backlog, specs, research and pages'], ['code', 'Makes its code folder', `${setup?.folder ?? '…'}/${name}`],
+  const steps = [['home', 'Makes a home for its notes', `${setup?.notes || '…'}/${name}`], ['code', 'Makes its code folder', `${setup?.folder ?? '…'}/${name}`],
     want.forgejo && ['forgejo', 'Creates its Forgejo repository', 'Private, with main and next branches'], want.github && ['github', 'Turns on the GitHub copy', 'Private, updated after every change'],
     ['work', 'Adds the first work', n ? `Your ${n === 1 ? 'item' : `${n} items`}, plus one to set up the code` : 'One item, to set up the code']].filter(Boolean);
   const plan = steps.map(([key, title, text], i) => {
@@ -273,16 +284,134 @@ function showPlan() {
   }).join('');
   if ($('plan').innerHTML !== plan) $('plan').innerHTML = plan;
   $('refusal').innerHTML = run?.refusal ? `<span class="bad" style="display:block">${esc(run.refusal)}</span>` : '';
-  $('create').disabled = busy || !setup;
+  $('create').disabled = busy || !setup || !!lack;
   $('create').textContent = busy ? 'Creating…' : run?.failed ? 'Try again' : 'Create project';
-  $('after').textContent = run?.failed ? 'What is ticked off stays. Trying again carries on from there.' : 'No agent needed. Coding starts when you start the first item in Claude.';
+  const after = lack ? `Projects need ${lack} first. <button type="button" class="more" data-to="setup">Open Setup</button>` : run?.failed ? 'What is ticked off stays. Trying again carries on from there.' : 'No agent needed. Coding starts when you start the first item in Claude.';
+  if ($('after').innerHTML !== after) $('after').innerHTML = after;
 }
 
+// loadSetup asks what this computer has. Asking takes a moment, so away from the pages
+// that show it an answer is good for a while.
+let asks = 0, checked = 0, greeted = false;
 async function loadSetup() {
-  if (view.page !== 'new' || run?.busy) return;
-  try { setup = JSON.parse(await get('/api/setup')); } catch { setup = null; }
-  showPlan();
+  if (run?.busy || setup && !['new', 'setup'].includes(view.page) && Date.now() - checked < 600000) return;
+  const ask = ++asks;
+  let got = null;
+  try { got = JSON.parse(await get('/api/setup')); } catch {}
+  if (ask !== asks) return; // it was changed or asked again meanwhile
+  setup = got; checked = Date.now();
+  // Setup opens by itself, once, for someone who has not used qbs yet.
+  if (setup && !setup.chosen && !greeted && loaded && !data.projects.length && !location.search) {
+    history.replaceState(null, '', url({ page:'setup', first:'1' })); fromUrl(); render();
+  }
+  greeted = true;
+  showPlan(); showSetup();
 }
+
+// The Setup page. edit is the row being changed, author or notes, with what was typed.
+let edit = null, refused = '', checking = false;
+const CODE = { github:['On GitHub', 'Private repositories in your GitHub account. The simplest choice.'],
+  server:['On my own server', 'Your Forgejo holds the code. It can keep a private copy on GitHub up to date.'],
+  here:['Only on this computer', 'No account needed. If this computer breaks, the code is gone.'] };
+const HOSTS = { forgejo:'Forgejo', github:'GitHub' };
+const needed = () => ({ server:['forgejo', 'github'], github:['github'] })[setup?.code] ?? [];
+const broken = () => needed().some(host => setup[host].broken);
+const named = () => !!setup.author.name && !!setup.author.email;
+// lacking names what no project can be made without, or is ''.
+const lacking = () => !setup ? '' : setup.gitProblem ? 'Git' : !named() ? 'your name' : setup.settingsProblem ? 'a notes folder' : '';
+const mark = state => `<span class="mark" role="img" aria-label="${{ ok:'Ready', no:'Not set up', bad:'Needs attention' }[state]}">${{ ok:CHECK, no:'<span class="ring"></span>', bad:'<span class="tri"></span>' }[state]}</span>`;
+
+function setupPage() {
+  const first = !!view.first, title = first ? ['Set up qbs', 'Choose where your code lives. You can change all of this later.'] : ['Setup', 'What qbs is connected to, and where things go.'];
+  const top = `<div class="title"><div><h1>${title[0]}</h1><p>${title[1]}</p></div></div>`;
+  if (!setup) return `${top}<p class="none">${checked ? 'qbs could not check this computer. Start it again.' : 'Checking this computer…'}</p>`;
+  const con = (state, name, text, end = '', open = '') => `<div class="con"><div>${mark(state)}<span><b>${name}</b><small>${esc(text)}</small></span>${end}</div>${open}</div>`, cons = (title, list) => section(title, '', `<div class="cons">${list.join('')}</div>`);
+  const button = (what, text) => edit?.what === what ? '' : `<button class="btn" id="change-${what}" data-edit="${what}">${text}</button>`;
+  const field = (name, label, note) => `<label class="fl"><b>${label}</b><input id="edit-${name}" name="${name}" required maxlength="400" autocomplete="off" spellcheck="false" value="${esc(edit.values[name])}">${note ? `<small>${note}</small>` : ''}</label>`;
+  const form = (what, fields) => edit?.what !== what ? '' : `<form class="edit" id="edit">${fields()}<div role="alert" ${edit.refusal ? '' : 'hidden'}><span class="bad">${esc(edit.refusal)}</span></div><div class="end"><button class="btn primary" ${edit.busy ? 'disabled' : ''}>${edit.busy ? 'Saving…' : 'Save'}</button>${edit.must ? '' : '<button type="button" class="btn ghost" id="cancel">Cancel</button>'}</div></form>`;
+
+  const host = name => {
+    const { account, problem, broken, address } = setup[name];
+    if (account) return con('ok', HOSTS[name], `Connected as ${account}${address ? `, at ${address}` : ''}`);
+    return con(broken ? 'bad' : 'no', HOSTS[name], !broken && name === 'github' && setup.code === 'server' ? `Optional. Without it, your server has the only copy. ${problem}` : problem);
+  };
+  const { name, email } = setup.author, saved = data.saved;
+  const left = [
+    section('Where should your code live? <span class="c" style="margin:0">You can choose differently for one project</span>', '', `<div class="choices" role="radiogroup" aria-label="Where should your code live?">${Object.entries(CODE).map(([k, [t, x]]) => `<label class="choice"><input type="radio" name="code" id="code-${k}" value="${k}" ${k === setup.code ? 'checked' : ''}><b>${t}</b><span>${x}</span></label>`).join('')}</div><div role="alert" ${refused ? '' : 'hidden'} style="margin-top:10px"><span class="bad">${esc(refused)}</span></div>`),
+    needed().length ? cons('What to connect', needed().map(host)) : '',
+    cons('This computer', setup.gitProblem ? [con('bad', 'Git', `${capital(setup.gitProblem)}. Projects cannot be made without it.`)] : [con('ok', 'Git', 'Installed'),
+      con(named() ? 'ok' : 'bad', 'Your name on your work', named() ? `${name}, ${email}` : 'Git writes it on every change. Projects cannot be made without it.', button('author', named() ? 'Change' : 'Add'),
+        form('author', () => field('name', 'Name') + field('email', 'Email', 'Seen by anyone who can see the code.')))]),
+    cons('Your notes', [setup.settingsProblem ? con('bad', 'Notes folder', setup.settingsProblem)
+      : con('ok', 'Notes folder', setup.notes + (setup.notesNew ? ', a new folder' : ''), button('notes', 'Change'), form('notes', () => field('folder', 'Folder', 'For the notes of new projects. Notes you already have stay where they are.'))),
+      saved ? con(saved.problem ? 'bad' : 'ok', 'Online backup', saved.problem || `By your own script. Saved ${ago(saved.at)}.`) : con('no', 'Online backup', 'Your notes are on this computer only. A backup built into qbs comes later.')]),
+  ].join('');
+  return `${top}<div class="form"><div class="left">${left}</div>${able(first)}</div>`;
+}
+
+// able lists what qbs can do on this computer, and what is missing for the rest.
+function able(first) {
+  const { forgejo, github, code } = setup, lack = lacking();
+  const on = (hosts, what, account) => {
+    const missing = hosts.filter(h => !setup[h].account), bad = missing.filter(h => setup[h].broken), names = list => list.map(h => HOSTS[h]).join(' and ');
+    return bad.length ? ['bad', what, `Waits for ${names(bad)}`] : missing.length ? ['no', what, `Needs ${names(missing)}`] : ['ok', what, `Private, under ${account}`];
+  };
+  const list = [['ok', 'Show every project and its notes', 'Nothing to set up'], lack ? ['bad', 'Make new projects', `Needs ${lack}`] : ['ok', 'Make new projects', 'Folders, notes and first tasks'],
+    ...{ server: [on(['forgejo'], 'Put their code on your Forgejo', forgejo.account), on(['forgejo', 'github'], 'Keep a private copy on GitHub', github.account)],
+      github: [['no', 'Put their code on GitHub', 'Not built yet. For now their code stays on this computer.']],
+      here: [['bad', 'Keep a copy somewhere else', 'Your code is only on this computer']] }[code]];
+  if (data.saved) list.push([data.saved.problem ? 'bad' : 'ok', 'Save your notes online', 'By your own script']);
+  return `<div class="do"><h2 class="sec">What qbs can do now</h2><ol>${list.map(([state, what, text]) => `<li class="${state === 'no' ? 'no' : ''}">${mark(state)}<span>${what}<small>${esc(text)}</small></span></li>`).join('')}</ol>
+    ${first ? '<button class="btn" id="done">Done</button><p>qbs works without any account. Connect one when you want it.</p>' : `<button class="btn" id="check" ${checking ? 'disabled' : ''}>${checking ? 'Checking…' : 'Check again'}</button><p>Checked ${ago(checked)}.</p>`}</div>`;
+}
+
+// showSetup brings the page in line, and keeps the user's place in it.
+function showSetup() {
+  $('attention').hidden = !broken();
+  // The form nobody asked for goes once Git has a name from elsewhere.
+  if (edit?.must && !edit.busy && named()) edit = null;
+  const box = $('setup');
+  if (!box) return;
+  if (setup && !edit && !setup.gitProblem && !named()) edit = { what:'author', values:{ ...setup.author }, must:true };
+  const html = setupPage(), at = document.activeElement, id = box.contains(at) && at.id, caret = at?.selectionStart;
+  if (box.shown === html) return;
+  box.innerHTML = box.shown = html;
+  if (!id) return;
+  $(id)?.focus({ preventScroll:true });
+  if (caret != null && $(id)?.type === 'text') $(id).setSelectionRange(caret, caret);
+}
+
+// change sends what the user chose, and returns why it was refused or ''.
+async function change(what, body) {
+  asks++; // an answer from before the change is no longer true
+  try {
+    const res = await fetch(`/api/setup/${what}`, { method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify(body) }), said = await res.json();
+    return said.refusal ?? said.error;
+  } catch { return 'qbs stopped answering. Start it again.'; }
+}
+async function choose(code) {
+  setup.code = code; setup.chosen = true; showSetup();
+  refused = await change('code', { code });
+  await loadSetup();
+}
+function startEdit(what) {
+  edit = { what, values: what === 'author' ? { ...setup.author } : { folder: setup.notes } };
+  showSetup();
+  $('edit').querySelector('input').focus();
+}
+async function saveEdit() {
+  const now = edit;
+  if (now.busy) return;
+  now.busy = true; showSetup();
+  now.refusal = await change(now.what, now.values);
+  if (!now.refusal) await loadSetup();
+  if (now.what === 'notes') load(); // whether notes are backed up depends on their folder
+  now.busy = false;
+  if (!now.refusal && edit === now) edit = null;
+  showSetup();
+  (now.refusal ? $('edit')?.querySelector('input') : $(`change-${now.what}`))?.focus();
+}
+const HOME = { project:'', page:'', open:'', tab:'', notes:'', made:'', first:'' };
 
 async function create() {
   if (run?.busy) return;
@@ -323,19 +452,19 @@ function stop(text) {
 
 function render() {
   // Rebuilding a list drops the focus inside it, so put it back on the same control.
-  const f = document.activeElement?.dataset ?? {}, focus = ['open', 'more'].filter(k => f[k]).map(k => `[data-${k}="${CSS.escape(f[k])}"]`)[0] ?? (f.set && `[data-set="${f.set}"][data-value="${CSS.escape(f.value)}"]`);
+  const f = document.activeElement?.dataset ?? {}, focus = ['open', 'more', 'to'].filter(k => f[k]).map(k => `[data-${k}="${CSS.escape(f[k])}"]`)[0] ?? (f.set && `[data-set="${f.set}"][data-value="${CSS.escape(f.value)}"]`);
   const count = (name, status) => data.items.filter(i => i.project === name && (status ? i.status === status : !finished(i) && i.status !== 'doing')).length;
   const bySize = [...data.projects].sort((a, b) => count(b.name) - count(a.name)), p = data.projects.find(p => p.name === view.project);
 
-  const nav = (name, icon, label) => { const on = (view.project ?? '') === name && view.page !== 'new'; return `<button data-set="project" data-value="${esc(name)}" class="${on ? 'on' : ''}" ${on ? 'aria-current="true"' : ''}>${icon}${esc(label)}${name ? `<span class="c" title="to do">${count(name) || ''}</span>` : ''}</button>`; };
+  const nav = (name, icon, label) => { const on = (view.project ?? '') === name && !['new', 'setup'].includes(view.page); return `<button data-set="project" data-value="${esc(name)}" class="${on ? 'on' : ''}" ${on ? 'aria-current="true"' : ''}>${icon}${esc(label)}${name ? `<span class="c" title="to do">${count(name) || ''}</span>` : ''}</button>`; };
   $('nav').innerHTML = nav('', '<svg class="i" viewBox="0 0 16 16"><path d="M2.5 7 8 2.5 13.5 7v6.5h-11z"/></svg>', 'Home') + '<div class="h">Projects</div>' + bySize.map(p => nav(p.name, square(p.name), p.name)).join('') +
-    `<button id="new" class="${view.page === 'new' ? 'on' : ''}" ${view.page === 'new' ? 'aria-current="true"' : ''}><svg class="i" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>New project</button>`;
+    `<button id="new" class="${view.page === 'new' ? 'on' : ''}" ${view.page === 'new' ? 'aria-current="true"' : ''}><svg class="i" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>New project</button><div class="foot"><button data-to="setup" class="${view.page === 'setup' ? 'on' : ''}" ${view.page === 'setup' ? 'aria-current="true"' : ''}><svg class="i" viewBox="0 0 16 16"><path d="M2 4.5h7M13 4.5h1M2 11.5h1M7 11.5h7"/><circle cx="11" cy="4.5" r="1.7"/><circle cx="5" cy="11.5" r="1.7"/></svg>Setup<span class="tri" id="attention" role="img" aria-label="needs attention" ${broken() ? '' : 'hidden'}></span></button></div>`;
   // A form being filled in stays as it is.
-  if (view.page !== 'new' || !$('form')) $('lists').innerHTML = `
-    <div class="top">${view.page === 'new' ? '<span>Projects</span><span>/</span><b>New</b>' : view.project ? `<span>Projects</span><span>/</span><b>${esc(view.project)}</b>` : '<b>Home</b>'}<span class="spacer"></span>${data.saved ? `<span>${data.saved.problem ? 'Saving needs attention' : `Notes saved ${ago(data.saved.at)}`}</span>` : ''}</div>
-    ${view.page === 'new' ? newProject() : !view.project ? home(bySize, count) : p ? project(p) : loaded ? '<div class="title"><div><h1>No such project</h1><p>It may have been renamed or have no notes yet.</p></div></div>' : ''}`;
-  showPlan();
-  document.title = view.page === 'new' ? 'New project · qbs' : view.project ? `${view.project} · qbs` : 'qbs';
+  if (!$({ new:'form', setup:'setup' }[view.page])) $('lists').innerHTML = `
+    <div class="top">${view.page === 'new' ? '<span>Projects</span><span>/</span><b>New</b>' : view.page === 'setup' ? '<b>Setup</b>' : view.project ? `<span>Projects</span><span>/</span><b>${esc(view.project)}</b>` : '<b>Home</b>'}<span class="spacer"></span>${data.saved ? `<span>${data.saved.problem ? 'Saving needs attention' : `Notes saved ${ago(data.saved.at)}`}</span>` : ''}</div>
+    ${view.page === 'new' ? newProject() : view.page === 'setup' ? '<div id="setup"></div>' : !view.project ? home(bySize, count) : p ? project(p) : loaded ? '<div class="title"><div><h1>No such project</h1><p>It may have been renamed or have no notes yet.</p></div></div>' : ''}`;
+  showPlan(); showSetup();
+  document.title = view.page === 'new' ? 'New project · qbs' : view.page === 'setup' ? 'Setup · qbs' : view.project ? `${view.project} · qbs` : 'qbs';
   $('problem').hidden = !data.problem;
   $('problem').textContent = data.problem ? `Some files could not be read:\n${data.problem}` : '';
   renderReader();
@@ -445,9 +574,14 @@ document.addEventListener('click', e => {
     if (to.origin === location.origin && to.pathname === '/' && to.searchParams.has('open')) { e.preventDefault(); endSearch(); go({ open: to.searchParams.get('open') }); return; }
   }
   if (b?.id === 'close') go({ open: '' });
-  else if (b?.id === 'new') { go({ project: '', page: 'new', open: '', tab: '', notes: '', made: '' }).then(() => $('form').elements.name.focus()); $('scroll').scrollTop = 0; }
+  else if (b?.id === 'new') { go({ ...HOME, page: 'new' }).then(() => $('form').elements.name.focus()); $('scroll').scrollTop = 0; }
+  else if (b?.dataset.to) { edit = null; refused = ''; go({ ...HOME, page: b.dataset.to }); $('scroll').scrollTop = 0; }
+  else if (b?.dataset.edit) startEdit(b.dataset.edit);
+  else if (b?.id === 'cancel') { const { what } = edit; edit = null; showSetup(); $(`change-${what}`)?.focus(); }
+  else if (b?.id === 'check') { checking = true; showSetup(); loadSetup().then(() => { checking = false; showSetup(); $('check')?.focus(); }); }
+  else if (b?.id === 'done') choose(setup.code).then(() => { if (!refused) go(HOME); });
   else if (b?.dataset.more) { more.has(b.dataset.more) ? more.delete(b.dataset.more) : more.add(b.dataset.more); render(); }
-  else if (b?.dataset.set) { go({ ...{ project: { open: '', page: '', tab: '', notes: '', made: '' }, page: { made: '', notes: b.dataset.kind ?? '' } }[b.dataset.set], [b.dataset.set]: b.dataset.value }); if (b.dataset.set !== 'tab' && b.dataset.set !== 'notes') $('scroll').scrollTop = 0; }
+  else if (b?.dataset.set) { go({ ...{ project: HOME, page: { made: '', notes: b.dataset.kind ?? '' } }[b.dataset.set], [b.dataset.set]: b.dataset.value }); if (b.dataset.set !== 'tab' && b.dataset.set !== 'notes') $('scroll').scrollTop = 0; }
   else if (b?.dataset.copy) {
     const was = b.dataset.label ??= b.textContent;
     navigator.clipboard.writeText(b.dataset.copy).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = was; }, 3000); }, () => prompt('Your browser did not let qbs copy this. Copy it here:', b.dataset.copy));
@@ -456,6 +590,7 @@ document.addEventListener('click', e => {
 });
 $('lists').oninput = e => {
   const { name, value, checked, type } = e.target, tasks = [...document.querySelectorAll('[name=first]')];
+  if (view.page === 'setup') { if (name === 'code') choose(value); else edit.values[name] = value; return; }
   if (name === 'first') {
     draft.first = tasks.map(t => t.value);
     // There is always an empty line to add one more.
@@ -464,7 +599,7 @@ $('lists').oninput = e => {
   if (run?.refusal && (name === 'name' || name === 'about')) run = null; // a refusal is about one of these
   showPlan();
 };
-$('lists').onsubmit = e => { e.preventDefault(); create(); };
+$('lists').onsubmit = e => { e.preventDefault(); if (e.target.id === 'edit') saveEdit(); else create(); };
 $('q').oninput = search;
 $('q').onfocus = search;
 document.onkeydown = e => {

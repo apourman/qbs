@@ -1,14 +1,26 @@
-// Package usecases holds the steps that make a new project. Each looks at what
-// is already there, so a run that stopped part-way can be repeated.
+// Package usecases holds the steps that make a new project, and what the user sets up
+// for them. Each step looks at what is already there, so a run that stopped part-way can
+// be repeated.
 package usecases
 
-import projects "github.com/apourman/qbs/qbs/projects/domain"
+import (
+	"errors"
+
+	projects "github.com/apourman/qbs/qbs/projects/domain"
+)
 
 // Setup is what this computer has for making projects.
 type Setup struct {
-	// Folder is where code folders go, and Vault where notes go, or "".
-	Folder, Vault   string
+	projects.Places
+	// Code is what the user chose. Until then it is what fits this computer, and
+	// Chosen is false.
+	Code            projects.CodeHome
+	Chosen          bool
 	Forgejo, GitHub Ready
+	Author          projects.Author
+	// GitProblem says why Git cannot be used, and SettingsProblem why the user's
+	// choices cannot be read, or "".
+	GitProblem, SettingsProblem string
 }
 
 // Ready says whether a host can be used.
@@ -16,30 +28,55 @@ type Ready struct {
 	// Account is who the user is there, or "" when Problem says why it cannot be
 	// used.
 	Account, Problem string
+	// Broken says that the user connected it and it no longer works.
+	Broken bool
+	// Address is where the user's own server is, or "".
+	Address string
 }
 
 // ShowSetupUseCase says what a new project can use here.
 type ShowSetupUseCase struct {
-	disk    projects.Disk
-	forgejo projects.Forgejo
-	github  projects.GitHub
+	disk     projects.Disk
+	settings projects.SettingsStore
+	git      projects.Git
+	forgejo  projects.Forgejo
+	github   projects.GitHub
 }
 
-// NewShowSetupUseCase returns the use case over disk and the two hosts.
-func NewShowSetupUseCase(disk projects.Disk, forgejo projects.Forgejo, github projects.GitHub) ShowSetupUseCase {
-	return ShowSetupUseCase{disk, forgejo, github}
+// NewShowSetupUseCase returns the use case over disk, settings, git and the two hosts.
+func NewShowSetupUseCase(disk projects.Disk, settings projects.SettingsStore, git projects.Git, forgejo projects.Forgejo, github projects.GitHub) ShowSetupUseCase {
+	return ShowSetupUseCase{disk, settings, git, forgejo, github}
 }
 
 // Execute asks both hosts who the user is.
 func (u ShowSetupUseCase) Execute() Setup {
-	folder, vault := u.disk.Places()
-	return Setup{folder, vault, ready(u.forgejo), ready(u.github)}
+	setup := Setup{Forgejo: ready(u.forgejo), GitHub: ready(u.github)}
+	setup.Forgejo.Address = u.forgejo.Address()
+
+	var settings projects.Settings
+	var err error
+	if setup.Places, err = u.disk.Places(); err == nil {
+		settings, err = u.settings.Settings()
+	}
+	if err != nil {
+		setup.SettingsProblem = err.Error()
+	}
+	if setup.Code, setup.Chosen = settings.Code, settings.Code != ""; !setup.Chosen {
+		// A server that stopped working is still where the user's code is.
+		setup.Code = projects.UsualCodeHome(setup.Forgejo.Broken || setup.Forgejo.Address != "")
+	}
+
+	if setup.Author, err = u.git.Author(); err != nil {
+		setup.GitProblem = err.Error()
+	}
+	return setup
 }
 
 func ready(host projects.Host) Ready {
 	account, err := host.Account()
 	if err != nil {
-		return Ready{Problem: err.Error()}
+		var missing projects.NotConnected
+		return Ready{Problem: err.Error(), Broken: !errors.As(err, &missing)}
 	}
 	return Ready{Account: account}
 }

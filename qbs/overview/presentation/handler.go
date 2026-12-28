@@ -48,6 +48,18 @@ type (
 	}
 	// ShowSetup says what a new project can use on this computer.
 	ShowSetup interface{ Execute() making.Setup }
+	// ChooseCodeHome keeps where the code of new projects goes.
+	ChooseCodeHome interface {
+		Execute(projects.CodeHome) (refusal string, err error)
+	}
+	// ChangeNotesFolder changes where the notes of new projects go.
+	ChangeNotesFolder interface {
+		Execute(path string) (refusal string, err error)
+	}
+	// NameAuthor changes the name and email Git writes on changes.
+	NameAuthor interface {
+		Execute(projects.Author) (refusal string, err error)
+	}
 	// CreateProject makes a project and reports each step.
 	CreateProject interface {
 		Execute(workflows.CreateProjectInput) workflows.CreatedProject
@@ -56,13 +68,16 @@ type (
 
 // Page is what the Overview page is wired to.
 type Page struct {
-	ShowOverview     ShowOverview
-	SearchEverything SearchEverything
-	ReadItem         ReadItem
-	ReadNote         ReadNote
-	OpenFile         OpenFile
-	ShowSetup        ShowSetup
-	CreateProject    CreateProject
+	ShowOverview      ShowOverview
+	SearchEverything  SearchEverything
+	ReadItem          ReadItem
+	ReadNote          ReadNote
+	OpenFile          OpenFile
+	ShowSetup         ShowSetup
+	ChooseCodeHome    ChooseCodeHome
+	ChangeNotesFolder ChangeNotesFolder
+	NameAuthor        NameAuthor
+	CreateProject     CreateProject
 	// Board serves the backlog board of project under base, a path ending in a
 	// slash that is already stripped from its requests, and links to home. It is
 	// where items are added and edited.
@@ -121,15 +136,30 @@ type noteView struct {
 
 type setupView struct {
 	Folder string `json:"folder"`
-	// Vault is "" when notes stay in the code folder.
-	Vault   string    `json:"vault"`
-	Forgejo readyView `json:"forgejo"`
-	GitHub  readyView `json:"github"`
+	Notes  string `json:"notes"`
+	// NotesNew says that the notes folder is not there yet.
+	NotesNew bool `json:"notesNew"`
+	// Code is a guess while Chosen is false.
+	Code            projects.CodeHome `json:"code"`
+	Chosen          bool              `json:"chosen"`
+	Forgejo         readyView         `json:"forgejo"`
+	GitHub          readyView         `json:"github"`
+	Author          authorView        `json:"author"`
+	GitProblem      string            `json:"gitProblem"`
+	SettingsProblem string            `json:"settingsProblem"`
 }
 
 type readyView struct {
 	Account string `json:"account"`
 	Problem string `json:"problem"`
+	Broken  bool   `json:"broken"`
+	Address string `json:"address"`
+}
+
+// authorView is also what the page sends to change it.
+type authorView struct {
+	Name  string `json:"name"`
+	Email string `json:"email"`
 }
 
 // newProjectBody is what the New project form sends.
@@ -158,6 +188,17 @@ func viewProject(p app.Listed) projectView {
 	return projectView{p.Name, p.Folders["backlog"] != "", p.About, p.CopyHost(), p.OnlyHere(), short(p.Dir), short(p.NotesDir), places}
 }
 
+// long is what short made short.
+func long(path string) string {
+	path = strings.TrimSpace(path)
+	if rest, ok := strings.CutPrefix(path, "~"); ok && (rest == "" || rest[0] == '/') {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, rest)
+		}
+	}
+	return path
+}
+
 // short writes the home directory in path as ~.
 func short(path string) string {
 	home, err := os.UserHomeDir()
@@ -184,7 +225,7 @@ func views[T, V any](list []T, view func(T) V) []V {
 }
 
 // Handler serves the page, its JSON API and, under /p/<project>/, each
-// project's board. All the page itself can change is to add a project.
+// project's board. All the page itself can change is the setup, and to add a project.
 func Handler(page Page) http.Handler {
 	mux := http.NewServeMux()
 	web.Assets(mux)
@@ -236,18 +277,32 @@ func Handler(page Page) http.Handler {
 	})
 	mux.HandleFunc("GET /api/setup", func(w http.ResponseWriter, r *http.Request) {
 		setup := page.ShowSetup.Execute()
-		web.Send(w, http.StatusOK, setupView{short(setup.Folder), short(setup.Vault), readyView(setup.Forgejo), readyView(setup.GitHub)})
+		web.Send(w, http.StatusOK, setupView{
+			Folder: short(setup.Folder), Notes: short(setup.Notes), NotesNew: setup.NotesNew,
+			Code: setup.Code, Chosen: setup.Chosen, Forgejo: readyView(setup.Forgejo), GitHub: readyView(setup.GitHub),
+			Author: authorView(setup.Author), GitProblem: setup.GitProblem, SettingsProblem: setup.SettingsProblem,
+		})
 	})
-	// One at a time, so a second click finds what the first one made.
-	var creating sync.Mutex
+	// One at a time, so a second click finds what the first one made, and the notes
+	// folder stays the same while a project is made.
+	var changing sync.Mutex
+	mux.HandleFunc("POST /api/setup/code", change(&changing, func(body struct{ Code projects.CodeHome }) (string, error) {
+		return page.ChooseCodeHome.Execute(body.Code)
+	}))
+	mux.HandleFunc("POST /api/setup/notes", change(&changing, func(body struct{ Folder string }) (string, error) {
+		return page.ChangeNotesFolder.Execute(long(body.Folder))
+	}))
+	mux.HandleFunc("POST /api/setup/author", change(&changing, func(body authorView) (string, error) {
+		return page.NameAuthor.Execute(projects.Author(body))
+	}))
 	mux.HandleFunc("POST /api/projects", func(w http.ResponseWriter, r *http.Request) {
 		var body newProjectBody
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			web.Fail(w, http.StatusBadRequest, "this is not a project")
 			return
 		}
-		creating.Lock()
-		defer creating.Unlock()
+		changing.Lock()
+		defer changing.Unlock()
 		w.Header().Set("content-type", "application/x-ndjson")
 		// It goes on when the browser stops listening, since a project is better
 		// whole than half made.
@@ -292,6 +347,25 @@ func Handler(page Page) http.Handler {
 		http.StripPrefix("/p/"+r.PathValue("project"), board).ServeHTTP(w, r)
 	})
 	return web.LocalOnly(mux)
+}
+
+// change answers a change to the setup with why it was refused, or "".
+func change[T any](changing *sync.Mutex, execute func(T) (refusal string, err error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var body T
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			web.Fail(w, http.StatusBadRequest, "this is not a change to the setup")
+			return
+		}
+		changing.Lock()
+		defer changing.Unlock()
+		refusal, err := execute(body)
+		if err != nil {
+			web.Fail(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		web.Send(w, http.StatusOK, map[string]string{"refusal": refusal})
+	}
 }
 
 func fail(w http.ResponseWriter, err error) {
