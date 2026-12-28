@@ -853,6 +853,7 @@ The files outside the layers, in the ADR's `structure` block:
 
 ```text
 package orders-app/ orders-app/src/
+allow orders-app/README.md package README
 allow orders-app/Cargo.toml build file
 allow orders-app/Cargo.lock lockfile
 allow orders-app/src/main.rs composition root
