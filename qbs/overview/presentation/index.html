@@ -262,7 +262,7 @@ function showPlan() {
   const form = $('form');
   if (!form) return;
   const want = wanted(), name = slug(draft.name) || '…', busy = run?.busy, n = want.first.length;
-  const hints = { forgejo: setup?.forgejo.problem || slug(draft.name) ? `A private repository called ${name}` : 'A private repository',
+  const hints = { forgejo: setup?.forgejo.problem || (slug(draft.name) ? `A private repository called ${name}` : 'A private repository'),
     github: !setup || want.forgejo ? setup?.github.problem || `Under ${setup?.github.account ?? '…'}, so the code survives if this computer doesn't` : 'Needs the repository on Forgejo',
     saveOnline: 'Turn off for projects that belong to someone else' };
   const can = { forgejo: setup?.forgejo.account, github: want.forgejo && setup?.github.account, saveOnline: data.saved }, lack = lacking();

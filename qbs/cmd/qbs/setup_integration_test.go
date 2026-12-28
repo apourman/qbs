@@ -203,7 +203,8 @@ func TestSetupScreenWithABrokenConnection(t *testing.T) {
 		check('what is not needed is no problem', $('#attention').hidden);
 		$('#new').click();
 		await until('the switches', () => !$('#create').disabled);
-		check('New project follows the answer', !$('[name=forgejo]').checked && !$('[name=github]').checked);`, func() http.Handler {
+		check('New project follows the answer', !$('[name=forgejo]').checked && !$('[name=github]').checked);
+		check('it says why Forgejo cannot be used', $('[data-hint=forgejo]').textContent.includes('no longer accepts'));`, func() http.Handler {
 		c := newComputer(t)
 		c.savesNotes()
 		c.fail["GET /api/v1/user"] = http.StatusUnauthorized
