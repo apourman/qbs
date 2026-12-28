@@ -187,8 +187,8 @@ name:
   with a few lines on what it holds, then `Done when:` (a check a person can make),
   `Specs:` (directory names) and `Items:` (backlog numbers outside those specs),
   leaving out a line with nothing to name yet. Only the next milestone gets a spec
-  and items. Items carry no milestone field, since their `area` names the spec. Add
-  `Reached: <date>` only once the user says the check is met.
+  and tickets. Items carry no milestone field. Add `Reached: <date>` only once the
+  user says the check is met.
 - Backlog items (bugs, reports, ideas, and spec tickets) go in
   `.backlog/items/<NNN>-<slug>.md`; create them with `qbs backlog new "<title>"`
   and see `docs/agents/backlog.md`.

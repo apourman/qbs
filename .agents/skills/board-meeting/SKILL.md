@@ -144,12 +144,9 @@ when that file exists, show which of its milestones would be added, changed or
 dropped:
 
 - **Yes:** write it there in the format the shared instructions give. Keep every
-  reached milestone, number on from the last one, and link the meeting's file once,
-  under the title.
-- **No**, such as for a meeting held as a trial: leave the road map as it is, and
-  ask whether to delete the meeting's file.
-
-A plan stays in the meeting's file.
+  reached milestone, number the others in order after them, and link the meeting's
+  file once, under the title.
+- **No:** leave the road map as it is, and ask whether to delete the meeting's file.
 
 Done when each of the user's answers is in the file and an accepted road map or
 milestone is in `.specs/roadmap.md`.
