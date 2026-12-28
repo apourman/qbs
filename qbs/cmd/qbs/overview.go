@@ -88,7 +88,10 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 			making.NewCopyCodeUseCase(checkout, forgejo, github, func() { time.Sleep(beforeLookingAgain) }),
 			initWorkspace,
 			findBacklog,
-			func(items string) workflows.Backlog { return backlog.Service{Store: backlogfiles.Store{Dir: items}} },
+			func(items string) workflows.ListItems { return listItemsIn(items) },
+			func(items string) workflows.CreateItem {
+				return backlog.NewCreateItemUseCase(backlogfiles.Store{Dir: items})
+			},
 		),
 		ShowOverview:     overview.NewShowOverviewUseCase(store, work{}, saving),
 		SearchEverything: overview.NewSearchEverythingUseCase(store, work{}),
@@ -104,15 +107,26 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 				return nil, fmt.Errorf("backlog of %s: %w", name, fs.ErrNotExist)
 			}
 			// Sub fails only on a path that is not valid, which this one is.
-			assets, _ := fs.Sub(backlogfiles.Files{Dir: project.Folders["backlog"]}, "items/assets")
-			return backlogcli.Handler(name, base, home, backlog.Service{Store: backlogfiles.Store{Dir: itemsDir(project)}},
-				assets, backlogfiles.Files{Dir: project.Folders["specs"]}), nil
+			items, specs := backlogfiles.Store{Dir: itemsDir(project)}, backlogfiles.Specs{Dir: project.Folders["specs"]}
+			return backlogcli.Board{
+				ListItems:  backlog.NewListItemsUseCase(items),
+				CreateItem: backlog.NewCreateItemUseCase(items),
+				UpdateItem: backlog.NewUpdateItemUseCase(items),
+				ListSpecs:  backlog.NewListSpecsUseCase(specs),
+				GetSpec:    backlog.NewGetSpecUseCase(specs),
+				GetAsset:   backlog.NewGetAssetUseCase(backlogfiles.Images{Dir: project.Folders["backlog"]}),
+			}.Handler(name, base, home), nil
 		},
 	}
 }
 
 func itemsDir(project overviewdomain.Project) string {
 	return filepath.Join(project.Folders["backlog"], "items")
+}
+
+// listItemsIn lists the items kept in dir.
+func listItemsIn(dir string) backlog.ListItemsUseCase {
+	return backlog.NewListItemsUseCase(backlogfiles.Store{Dir: dir})
 }
 
 // work reads the Overview page's items through the backlog feature.
@@ -122,7 +136,8 @@ func (work) Items(project overviewdomain.Project) ([]overviewdomain.Item, error)
 	if project.Folders["backlog"] == "" {
 		return nil, nil
 	}
-	list, err := backlog.Service{Store: backlogfiles.Store{Dir: itemsDir(project)}}.List()
+	listItems := listItemsIn(itemsDir(project))
+	list, err := listItems.Execute()
 	if list == nil && errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}

@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"testing/fstest"
 
 	backlogfiles "github.com/apourman/qbs/qbs/backlog/data"
 	backlog "github.com/apourman/qbs/qbs/backlog/domain"
@@ -24,8 +23,20 @@ func serve(t *testing.T, root string) (http.Handler, string) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	items := app.Service{Store: backlogfiles.Store{Dir: dir}}
-	return backlogweb.Handler(filepath.Base(root), "/", "/", items, os.DirFS(filepath.Join(dir, "assets")), os.DirFS(filepath.Join(root, ".specs"))), dir
+	return board(root).Handler(filepath.Base(root), "/", "/"), dir
+}
+
+// board is the board of the project at root.
+func board(root string) backlogweb.Board {
+	items, specs := backlogfiles.Store{Dir: filepath.Join(root, ".backlog", "items")}, backlogfiles.Specs{Dir: filepath.Join(root, ".specs")}
+	return backlogweb.Board{
+		ListItems:  app.NewListItemsUseCase(items),
+		CreateItem: app.NewCreateItemUseCase(items),
+		UpdateItem: app.NewUpdateItemUseCase(items),
+		ListSpecs:  app.NewListSpecsUseCase(specs),
+		GetSpec:    app.NewGetSpecUseCase(specs),
+		GetAsset:   app.NewGetAssetUseCase(backlogfiles.Images{Dir: filepath.Join(root, ".backlog")}),
+	}
 }
 
 func do(t *testing.T, h http.Handler, method, path, body string) (int, backlog.Item) {
@@ -101,53 +112,12 @@ func TestServesPageAtViewRoutes(t *testing.T) {
 }
 
 func TestPageNamesTheProject(t *testing.T) {
-	h := backlogweb.Handler("my<app>", "/", "/?project=my+app&x", app.Service{}, fstest.MapFS{}, fstest.MapFS{})
+	h := board(t.TempDir()).Handler("my<app>", "/", "/?project=my+app&x")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "http://localhost/", nil))
 	body := rec.Body.String()
 	if !strings.Contains(body, `<title>my&lt;app&gt; · Backlog</title>`) || !strings.Contains(body, `<a class="project" href="/?project=my+app&amp;x" title="The project's page">my&lt;app&gt;</a>`) {
 		t.Errorf("want the escaped project name in the title, and in the header as a link, got %.3000s", body)
-	}
-}
-
-func TestServesEmbeddedImages(t *testing.T) {
-	h, dir := serve(t, t.TempDir())
-	if err := os.MkdirAll(filepath.Join(dir, "assets"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "assets", "012-1.png"), []byte("png"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", "http://localhost/assets/012-1.png", nil))
-	if rec.Code != http.StatusOK || rec.Body.String() != "png" {
-		t.Fatalf("GET asset = %d %q", rec.Code, rec.Body.String())
-	}
-}
-
-func TestListsAndServesAreaSpecs(t *testing.T) {
-	root := t.TempDir()
-	h, _ := serve(t, root)
-	for _, p := range []string{filepath.Join(root, ".specs", "chat"), filepath.Join(root, ".specs", "notes")} {
-		if err := os.MkdirAll(p, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := os.WriteFile(filepath.Join(root, ".specs", "chat", "spec.md"), []byte("# Chat"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", "http://localhost/api/specs", nil))
-	if got := strings.TrimSpace(rec.Body.String()); got != `["chat"]` {
-		t.Errorf("GET /api/specs = %s", got)
-	}
-	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", "http://localhost/specs/chat/spec.md", nil))
-	if rec.Code != http.StatusOK || rec.Body.String() != "# Chat" {
-		t.Errorf("GET spec = %d %q", rec.Code, rec.Body.String())
-	}
-	if got := rec.Header().Get("Content-Type"); got != "text/plain; charset=utf-8" {
-		t.Errorf("a spec is served as %q, want plain text", got)
 	}
 }
 

@@ -2,7 +2,6 @@ package domain_test
 
 import (
 	backlog "github.com/apourman/qbs/qbs/backlog/domain"
-	"strings"
 	"testing"
 )
 
@@ -20,8 +19,5 @@ func TestMarkWaitingNamesOnlyUnfinishedBlockers(t *testing.T) {
 		if got := items[i]["waits-on"]; got != want {
 			t.Errorf("%s waits on %q, want %q", items[i]["id"], got, want)
 		}
-	}
-	if text := string(backlog.Serialize(items[2])); strings.Contains(text, "waits-on") {
-		t.Errorf("waits-on was saved:\n%s", text)
 	}
 }

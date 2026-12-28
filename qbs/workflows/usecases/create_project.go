@@ -3,10 +3,12 @@
 package usecases
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
 	backlog "github.com/apourman/qbs/qbs/backlog/domain"
+	tracking "github.com/apourman/qbs/qbs/backlog/usecases"
 	projects "github.com/apourman/qbs/qbs/projects/domain"
 	making "github.com/apourman/qbs/qbs/projects/usecases"
 )
@@ -41,10 +43,13 @@ type (
 	FindBacklog interface {
 		Execute(dir string) (root, items string, err error)
 	}
-	// Backlog holds a project's items.
-	Backlog interface {
-		List() ([]backlog.Item, error)
-		Create(backlog.Item) (backlog.Item, error)
+	// ListItems reads a project's items.
+	ListItems interface {
+		Execute() ([]backlog.Item, error)
+	}
+	// CreateItem adds one.
+	CreateItem interface {
+		Execute(backlog.Item) (tracking.CreateItemResult, error)
 	}
 )
 
@@ -90,13 +95,14 @@ type CreateProjectUseCase struct {
 	copyCode         CopyCode
 	initWorkspace    InitWorkspace
 	findBacklog      FindBacklog
-	backlog          func(items string) Backlog
+	listItems        func(items string) ListItems
+	createItem       func(items string) CreateItem
 }
 
 // NewCreateProjectUseCase returns the use case over the use cases it runs.
-// openBacklog returns the backlog kept in the directory items.
-func NewCreateProjectUseCase(makeHome MakeHome, makeCode MakeCode, hostCode HostCode, hostCodeOnGitHub HostCodeOnGitHub, copyCode CopyCode, initWorkspace InitWorkspace, findBacklog FindBacklog, openBacklog func(items string) Backlog) CreateProjectUseCase {
-	return CreateProjectUseCase{makeHome, makeCode, hostCode, hostCodeOnGitHub, copyCode, initWorkspace, findBacklog, openBacklog}
+// listItems and createItem open theirs for the backlog kept in the directory items.
+func NewCreateProjectUseCase(makeHome MakeHome, makeCode MakeCode, hostCode HostCode, hostCodeOnGitHub HostCodeOnGitHub, copyCode CopyCode, initWorkspace InitWorkspace, findBacklog FindBacklog, listItems func(items string) ListItems, createItem func(items string) CreateItem) CreateProjectUseCase {
+	return CreateProjectUseCase{makeHome, makeCode, hostCode, hostCodeOnGitHub, copyCode, initWorkspace, findBacklog, listItems, createItem}
 }
 
 // Execute stops at the first step that fails, which it reports.
@@ -164,8 +170,7 @@ func (u CreateProjectUseCase) addWork(dir string, list []projects.Work) (string,
 	if err != nil {
 		return "", err
 	}
-	store := u.backlog(items)
-	existing, err := store.List()
+	existing, err := u.listItems(items).Execute()
 	if err != nil {
 		return "", err
 	}
@@ -181,11 +186,14 @@ func (u CreateProjectUseCase) addWork(dir string, list []projects.Work) (string,
 			if work.Waits {
 				item["blocked-by"] = first
 			}
-			made, err := store.Create(item)
+			made, err := u.createItem(items).Execute(item)
 			if err != nil {
 				return "", err
 			}
-			ids[title] = made["id"]
+			if made.Refusal != "" {
+				return "", errors.New(string(made.Refusal))
+			}
+			ids[title] = made.Item["id"]
 		}
 		if i == 0 {
 			first, _, _ = strings.Cut(ids[title], "-")
