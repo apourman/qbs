@@ -19,6 +19,9 @@ type Store struct{ Dir string }
 
 // List returns every item in the directory.
 func (s Store) List() ([]backlog.Item, error) {
+	if err := s.folder(); err != nil {
+		return nil, err
+	}
 	entries, err := os.ReadDir(s.Dir)
 	if err != nil {
 		return nil, err
@@ -69,6 +72,9 @@ func (s Store) Put(item backlog.Item) (backlog.Item, error) {
 // once: each claims its number with an exclusive .NNN.claim file, then checks
 // no item already has that number, so two items never share one.
 func (s Store) Add(item backlog.Item) (backlog.Item, error) {
+	if err := s.folder(); err != nil {
+		return nil, err
+	}
 	entries, err := os.ReadDir(s.Dir)
 	if err != nil {
 		return nil, err
@@ -100,6 +106,15 @@ func (s Store) Add(item backlog.Item) (backlog.Item, error) {
 	}
 }
 
+// folder reports whether Dir may hold items. A linked one may not: one that came with a
+// project could lead anywhere. The .backlog around it may be a link, as to a notes vault.
+func (s Store) folder() error {
+	if info, err := os.Lstat(s.Dir); err == nil && !info.IsDir() {
+		return fmt.Errorf("%s is a link or a file, not a folder of items: %w", s.Dir, fs.ErrNotExist)
+	}
+	return nil
+}
+
 // file returns where item id is or would be. A link is no item: one that came with a
 // project could lead anywhere, or to something without an end.
 func (s Store) file(id string) (string, error) {
@@ -107,6 +122,9 @@ func (s Store) file(id string) (string, error) {
 	missing := fmt.Errorf("item %q: %w", id, fs.ErrNotExist)
 	if !idPattern.MatchString(id) {
 		return "", missing
+	}
+	if err := s.folder(); err != nil {
+		return "", err
 	}
 	if info, err := os.Lstat(file); err == nil && !info.Mode().IsRegular() {
 		return "", missing
