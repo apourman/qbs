@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	shared "github.com/apourman/qbs/qbs/shared/data"
 	workspace "github.com/apourman/qbs/qbs/workspace/domain"
 )
 
@@ -16,6 +17,7 @@ import (
 func OriginURL(dir string) (string, error) {
 	cmd := exec.Command("git", "config", "--get", "remote.origin.url")
 	cmd.Dir = dir
+	cmd.Env = shared.GitEnviron()
 	output, err := cmd.Output()
 	if err == nil {
 		return strings.TrimSpace(string(output)), nil
@@ -72,6 +74,7 @@ func Detect(dir string) (workspace.Repository, error) {
 func gitPath(dir string, args ...string) (string, error) {
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir
+	cmd.Env = shared.GitEnviron()
 	out, err := cmd.Output()
 	if err != nil {
 		return "", err
@@ -85,6 +88,7 @@ func TrackedPaths(dir string, paths ...string) ([]string, error) {
 	args := append([]string{"ls-files", "--cached", "--"}, paths...)
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir
+	cmd.Env = shared.GitEnviron()
 	output, err := cmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf("git ls-files: %w", err)

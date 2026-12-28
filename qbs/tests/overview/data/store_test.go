@@ -2,10 +2,12 @@ package data_test
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
 	"github.com/apourman/qbs/qbs/overview/data"
+	overview "github.com/apourman/qbs/qbs/overview/domain"
 )
 
 // A project from someone else can hold a link, which Git keeps like any file.
@@ -39,5 +41,22 @@ func TestAFolderAroundTheProjectHoldsNoneOfItsNotes(t *testing.T) {
 		if got := len(projects) == 1; got != isOne {
 			t.Errorf("a link to %s counts as the project's notes: %v, want %v", to, got, isOne)
 		}
+	}
+}
+
+func TestAProjectsRemotesAreItsOwnWithGitDirSet(t *testing.T) {
+	mine, other := t.TempDir(), t.TempDir()
+	for dir, remote := range map[string]string{mine: "https://example.com/mine.git", other: "https://example.com/other.git"} {
+		for _, args := range [][]string{{"init", "-q"}, {"remote", "add", "origin", remote}} {
+			if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+				t.Fatalf("%v: %s", err, out)
+			}
+		}
+	}
+	t.Setenv("GIT_DIR", filepath.Join(other, ".git"))
+
+	got := (data.Store{}).Profile(overview.Project{Dir: mine}).Remotes
+	if len(got) != 1 || got[0] != "https://example.com/mine.git" {
+		t.Errorf("remotes: %v", got)
 	}
 }
