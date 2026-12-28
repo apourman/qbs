@@ -1,12 +1,17 @@
 package main
 
 import (
+	"bufio"
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/apourman/qbs/qbs/tests/browser"
 )
@@ -68,7 +73,7 @@ func (c *computer) change(what, body string) string {
 func TestSetupShowsWhatThisComputerHas(t *testing.T) {
 	c := newComputer(t)
 	if got, want := c.setup(), `{"folder":"~/repos","notes":"~/vault","notesNew":false,"code":"server","chosen":false,`+
-		`"forgejo":{"account":"me","problem":"","broken":false,"newToken":false,"address":"`+c.url+`"},"github":{"account":"octo","problem":"","broken":false,"newToken":false,"address":""},`+
+		`"forgejo":{"account":"me","problem":"","broken":false,"newToken":false,"address":"`+c.url+`","missing":false,"install":""},"github":{"account":"octo","problem":"","broken":false,"newToken":false,"address":"","missing":false,"install":""},`+
 		`"nearby":{"address":"","version":""},`+
 		`"author":{"name":"me","email":"me@example.com"},"gitProblem":"","settingsProblem":""}`; got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
@@ -82,13 +87,20 @@ func TestSetupShowsWhatThisComputerHas(t *testing.T) {
 
 	c.isNew()
 	got := c.setup()
-	for _, want := range []string{`"notes":"~/qbs-notes","notesNew":true,"code":"github"`, "gh, is not installed", `"author":{"name":"","email":""},"gitProblem":""`} {
+	for _, want := range []string{`"notes":"~/qbs-notes","notesNew":true,"code":"github"`, "gh, is not installed", `"missing":true,"install":""`, `"author":{"name":"","email":""},"gitProblem":""`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("someone new: no %s in %s", want, got)
 		}
 	}
 	if strings.Contains(got, `"broken":true`) {
 		t.Errorf("what was never connected counts as broken: %s", got)
+	}
+	c.write("", "bin", "apt")
+	if err := os.Chmod(c.path("bin", "apt"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.setup(); !strings.Contains(got, `"install":"sudo apt update \u0026\u0026 sudo apt install gh"`) {
+		t.Errorf("it does not say how to install gh: %s", got)
 	}
 	t.Setenv("PATH", c.home)
 	if got := c.setup(); !strings.Contains(got, `"gitProblem":"the program git is not installed on this computer"`) {
@@ -245,8 +257,146 @@ func TestSetupConnectsForgejo(t *testing.T) {
 	if _, err := os.Stat(token); err == nil || len(c.asked) > 0 {
 		t.Errorf("the token is still there, or Forgejo was asked %v", c.asked)
 	}
-	if got := c.setup(); !strings.Contains(got, `"forgejo":{"account":"","problem":"Forgejo is not connected.","broken":false,"newToken":false,"address":"`+c.url+`"}`) {
+	if got := c.setup(); !strings.Contains(got, `"forgejo":{"account":"","problem":"Forgejo is not connected.","broken":false,"newToken":false,"address":"`+c.url+`",`) {
 		t.Errorf("after disconnecting: %s", got)
+	}
+}
+
+// signIn asks a server for a code to type on GitHub, and returns what it says, line by
+// line, and how to stop listening.
+func (c *computer) signIn(url string) (*bufio.Scanner, func()) {
+	c.t.Helper()
+	ctx, stop := context.WithCancel(context.Background())
+	c.t.Cleanup(stop)
+	req, err := http.NewRequestWithContext(ctx, "POST", url+"/api/setup/github", strings.NewReader("{}"))
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	c.t.Cleanup(func() { res.Body.Close() })
+	return bufio.NewScanner(res.Body), stop
+}
+
+func (c *computer) hears(said *bufio.Scanner, want string) {
+	c.t.Helper()
+	if said.Scan(); !strings.Contains(said.Text(), want) {
+		c.t.Errorf("it said %q, want %q", said.Text(), want)
+	}
+}
+
+// waiting returns how many gh wait for the user, once that is want or it takes too long.
+func (c *computer) waiting(want int) int {
+	left := 0
+	for range 100 {
+		left = 0
+		ids, _ := os.ReadFile(c.path("github", "waiting"))
+		for _, id := range strings.Fields(string(ids)) {
+			pid, _ := strconv.Atoi(id)
+			if syscall.Kill(pid, 0) == nil {
+				left++
+			}
+		}
+		if left == want {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	return left
+}
+
+func TestSetupConnectsGitHub(t *testing.T) {
+	c := newComputer(t)
+	c.write("", "github", "signed-out")
+	const none = `"github":{"account":"","problem":"GitHub is not connected.","broken":false,`
+	if got := c.setup(); !strings.Contains(got, none) {
+		t.Errorf("not signed in: %s", got)
+	}
+	server := httptest.NewServer(c.page)
+	defer server.Close()
+
+	// GitHub has not even sent a code yet.
+	c.write("", "github", "slow")
+	ctx, giveUp := context.WithCancel(t.Context())
+	req, _ := http.NewRequestWithContext(ctx, "POST", server.URL+"/api/setup/github", strings.NewReader("{}"))
+	req.Header.Set("Content-Type", "application/json")
+	go func() { _, _ = http.DefaultClient.Do(req) }()
+	if left := c.waiting(1); left != 1 {
+		t.Errorf("%d gh ask for a code", left)
+	}
+	giveUp()
+	if left := c.waiting(0); left != 0 {
+		t.Errorf("%d gh ask for a code nobody waits for", left)
+	}
+	if err := os.Remove(c.path("github", "slow")); err != nil {
+		t.Fatal(err)
+	}
+
+	const code = `{"code":"4F7C-21AB"}`
+	said, leave := c.signIn(server.URL)
+	c.hears(said, code)
+	if got := c.change("code", `{"code":"server"}`); got != nothingWrong || c.waiting(1) != 1 {
+		t.Errorf("while it waits, another change says %s", got)
+	}
+	leave()
+	if left := c.waiting(0); left != 0 {
+		t.Errorf("%d gh wait after the page went away", left)
+	}
+
+	for answer, want := range map[string]string{
+		"failed to authenticate via web browser: context deadline exceeded":                                                          "ran out",
+		"failed to authenticate via web browser: The device_code has expired. (expired_token)":                                       "ran out",
+		"failed to authenticate via web browser: The authorization request was denied. (access_denied)":                              "did not allow it",
+		`failed to authenticate via web browser: Post "https://github.com/login/oauth/access_token": dial tcp: connection timed out`: "does not answer",
+		"To have GitHub CLI store credentials instead, first clear the value from the environment.":                                  "gh says: To have",
+	} {
+		said, _ := c.signIn(server.URL)
+		c.hears(said, code)
+		c.write(answer, "github", "answer")
+		c.hears(said, want)
+	}
+	if got := c.setup(); !strings.Contains(got, none) {
+		t.Errorf("after a sign-in that failed: %s", got)
+	}
+
+	first, _ := c.signIn(server.URL)
+	c.hears(first, code)
+	second, _ := c.signIn(server.URL)
+	c.hears(second, code)
+	c.hears(first, "Another code")
+	if left := c.waiting(1); left != 1 {
+		t.Errorf("%d gh wait after starting twice", left)
+	}
+	c.write("", "github", "answer")
+	c.hears(second, `{"refusal":""}`)
+	if got := c.setup(); !strings.Contains(got, `"github":{"account":"octo"`) {
+		t.Errorf("not connected: %s", got)
+	}
+
+	if got := c.change("disconnect-github", "{}"); got != nothingWrong {
+		t.Fatal(got)
+	}
+	if got := c.setup(); !strings.Contains(got, none) {
+		t.Errorf("after disconnecting: %s", got)
+	}
+	if steps, _ := c.create(`{"name":"box","about":"A box.","forgejo":true,"github":true}`); steps[len(steps)-1] != "github failed" {
+		t.Errorf("a new project used GitHub all the same: %v", steps)
+	}
+	if out, err := exec.Command("gh", "api", "user").Output(); err != nil || string(out) != "octo\n" {
+		t.Errorf("other programs lost their sign-in: %s, %v", out, err)
+	}
+	again, _ := c.signIn(server.URL)
+	c.hears(again, `{"refusal":""}`)
+	if got := c.setup(); !strings.Contains(got, `"github":{"account":"octo"`) {
+		t.Errorf("not connected again: %s", got)
+	}
+
+	c.write("", "github", "expired")
+	if got := c.setup(); !strings.Contains(got, `no longer accepts the sign-in. Sign in again.","broken":true,"newToken":true`) {
+		t.Errorf("a sign-in that ended: %s", got)
 	}
 }
 
@@ -395,6 +545,128 @@ func TestSetupScreenConnectsForgejo(t *testing.T) {
 		c.isNew()
 		c.version = "17.0.2"
 		c.write("[user]\n\tname = me\n\temail = me@example.com\n", ".gitconfig")
+		return c.page
+	})
+	if wrong != "" {
+		t.Error("wrong:", wrong)
+	}
+}
+
+// answers serves c's page, and lets its script be GitHub: what it sends to /answer is
+// written to the file named at in the pretend GitHub.
+func (c *computer) answers() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/answer" {
+			c.write(r.FormValue("text"), "github", r.FormValue("at"))
+			return
+		}
+		c.page.ServeHTTP(w, r)
+	})
+}
+
+func TestSetupScreenConnectsGitHub(t *testing.T) {
+	var c *computer
+	wrong := browser.Play(t, `
+		await until('Setup by itself', () => $('#change-github'));
+		const says = text => () => $('#setup').textContent.includes(text), answer = text => fetch('/answer?at=answer&text=' + encodeURIComponent(text));
+		const has = id => () => f.contentDocument.activeElement === $(id), code = () => until('the code', () => $('.code')?.textContent === '4F7C-21AB');
+		$('#change-github').click();
+		await code();
+		check('it says where the code goes', says('github.com/login/device')() && has('#open-github')());
+		const opened = [], copied = []; f.contentWindow.open = to => opened.push(to);
+		Object.defineProperty(f.contentWindow.navigator, 'clipboard', { value:{ writeText: async text => { copied.push(text); throw new Error('not allowed'); } } });
+		$('#open-github').click();
+		await until('the page', () => opened.length);
+		check('it copies the code and opens GitHub', copied[0] === '4F7C-21AB' && opened[0] === 'https://github.com/login/device');
+		f.contentWindow.dispatchEvent(new Event('focus'));
+		$('#code-server').click();
+		await until('both hosts', says('Forgejo is not connected'));
+		check('the code stays', $('.code'));
+		$('#cancel').click();
+		check('cancel closes it', !$('#edit') && has('#change-github')());
+
+		$('#change-github').click();
+		await code();
+		await answer('failed to authenticate via web browser: context deadline exceeded');
+		await until('that it ran out', () => $('#edit [role=alert]')?.textContent.includes('ran out'));
+		check('it offers a new one', !$('.code') && $('#again').textContent === 'Get a new code' && has('#again')());
+		$('#again').click();
+		await code();
+		await answer('');
+		await until('the connection', says('Connected as octo'));
+		await until('the next button', has('#change-disconnect-github'));
+		check('the code is gone', !$('#edit'));
+		await until('the page to be itself', () => $('.do').textContent.includes('Needs Forgejo'));
+
+		$('#change-disconnect-github').click();
+		check('it asks first', $('#edit').textContent.includes('You stay signed in to gh') && has('#cancel')());
+		$('#edit .btn.primary').click();
+		await until('no connection', () => $('#change-github'));
+		check('nothing is broken', $('#attention').hidden && !says('octo')());
+		$('#change-github').click();
+		await until('it back, without a code', says('Connected as octo'));`, func() http.Handler {
+		c = newComputer(t)
+		for _, name := range []string{".config", "vault"} {
+			if err := os.RemoveAll(c.path(name)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		c.version = ""
+		c.write("[user]\n\tname = me\n\temail = me@example.com\n", ".gitconfig")
+		c.write("", "github", "signed-out")
+		return c.answers()
+	})
+	if wrong != "" {
+		t.Error("wrong:", wrong)
+	}
+	if left := c.waiting(0); left != 0 {
+		t.Errorf("%d gh still wait", left)
+	}
+}
+
+func TestSetupScreenWithABrokenGitHub(t *testing.T) {
+	wrong := browser.Play(t, `
+		await until('the list', () => $('#attention'));
+		$('[data-to=setup]').click();
+		await until('both', () => $('#setup').textContent.includes('Connected as octo'));
+		const under = () => $('.do p').textContent;
+		check('it says that disconnecting is safe', under().includes('Disconnecting changes nothing on Forgejo or GitHub.'));
+		await fetch('/answer?at=expired');
+		$('#check').click();
+		await until('the triangle', () => !$('#attention').hidden);
+		check('it says what to do', $('#change-github').textContent === 'Sign in again' && $('#change-disconnect-github') && $('.do').textContent.includes('Waits for GitHub'));
+		check('it says what is safe', under().includes('Your projects and their code are not affected.') && !under().includes('Disconnecting'));
+		$('#change-github').click();
+		await until('the code', () => $('.code'));
+		await fetch('/answer?at=answer');
+		await until('it works again', () => $('#attention').hidden && $('#setup').textContent.includes('Connected as octo'));
+
+		await fetch('/answer?at=offline');
+		$('#check').click();
+		await until('no answer', () => $('#setup').textContent.includes('GitHub does not answer'));
+		check('a sign-in would not help', !$('#change-github') && $('#change-disconnect-github'));`, func() http.Handler {
+		c := newComputer(t)
+		if err := os.MkdirAll(c.path("repos", "one", ".backlog", "items"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return c.answers()
+	})
+	if wrong != "" {
+		t.Error("wrong:", wrong)
+	}
+}
+
+func TestSetupScreenWithoutGitHubsProgram(t *testing.T) {
+	wrong := browser.Play(t, `
+		await until('the command', () => $('.command'));
+		check('it is the one for this computer', $('.command').textContent === 'sudo pacman -S github-cli' && $('[data-copy="sudo pacman -S github-cli"]'));
+		check('there is nothing to connect yet', !$('#change-github') && $('#attention').hidden);`, func() http.Handler {
+		c := newComputer(t)
+		c.isNew()
+		c.write("", "bin", "pacman")
+		if err := os.Chmod(c.path("bin", "pacman"), 0o700); err != nil {
+			t.Fatal(err)
+		}
 		return c.page
 	})
 	if wrong != "" {

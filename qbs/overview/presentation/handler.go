@@ -66,6 +66,12 @@ type (
 	}
 	// DisconnectForgejo forgets the token of the user's Forgejo.
 	DisconnectForgejo interface{ Execute() error }
+	// SignInToGitHub signs the user in to GitHub, and takes as long as they do.
+	SignInToGitHub interface {
+		Execute(making.SignInToGitHubInput) (refusal string)
+	}
+	// UseGitHub keeps whether qbs uses the user's GitHub account.
+	UseGitHub interface{ Execute(use bool) error }
 	// CreateProject makes a project and reports each step.
 	CreateProject interface {
 		Execute(workflows.CreateProjectInput) workflows.CreatedProject
@@ -85,6 +91,8 @@ type Page struct {
 	NameAuthor        NameAuthor
 	ConnectForgejo    ConnectForgejo
 	DisconnectForgejo DisconnectForgejo
+	SignInToGitHub    SignInToGitHub
+	UseGitHub         UseGitHub
 	CreateProject     CreateProject
 	// Board serves the backlog board of project under base, a path ending in a
 	// slash that is already stripped from its requests, and links to home. It is
@@ -164,6 +172,8 @@ type readyView struct {
 	Broken   bool   `json:"broken"`
 	NewToken bool   `json:"newToken"`
 	Address  string `json:"address"`
+	Missing  bool   `json:"missing"`
+	Install  string `json:"install"`
 }
 
 type serverView struct {
@@ -186,6 +196,13 @@ type newProjectBody struct {
 	Forgejo    bool     `json:"forgejo"`
 	GitHub     bool     `json:"github"`
 	SaveOnline bool     `json:"saveOnline"`
+}
+
+// signInView is one line of the answer to signing in to GitHub: the code to type there,
+// if one is needed, and last why it did not work, or "".
+type signInView struct {
+	Code    string  `json:"code,omitempty"`
+	Refusal *string `json:"refusal,omitempty"`
 }
 
 // createView is one line of the answer to it: a step as it starts and ends, and
@@ -316,6 +333,25 @@ func Handler(page Page) http.Handler {
 	mux.HandleFunc("POST /api/setup/disconnect-forgejo", change(&changing, func(struct{}) (string, error) {
 		return "", page.DisconnectForgejo.Execute()
 	}))
+	mux.HandleFunc("POST /api/setup/github", func(w http.ResponseWriter, r *http.Request) {
+		say := lines(w)
+		// Read to its end, or a page that goes away would not be noticed.
+		_, _ = io.Copy(io.Discard, r.Body)
+		refusal := page.SignInToGitHub.Execute(making.SignInToGitHubInput{
+			Waiting: r.Context(), ShowCode: func(code string) { say(signInView{Code: code}) },
+		})
+		if refusal == "" {
+			changing.Lock()
+			defer changing.Unlock()
+			if err := page.UseGitHub.Execute(true); err != nil {
+				refusal = err.Error()
+			}
+		}
+		say(signInView{Refusal: &refusal})
+	})
+	mux.HandleFunc("POST /api/setup/disconnect-github", change(&changing, func(struct{}) (string, error) {
+		return "", page.UseGitHub.Execute(false)
+	}))
 	mux.HandleFunc("POST /api/projects", func(w http.ResponseWriter, r *http.Request) {
 		var body newProjectBody
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -324,13 +360,9 @@ func Handler(page Page) http.Handler {
 		}
 		changing.Lock()
 		defer changing.Unlock()
-		w.Header().Set("content-type", "application/x-ndjson")
 		// It goes on when the browser stops listening, since a project is better
 		// whole than half made.
-		say := func(line createView) {
-			_ = json.NewEncoder(w).Encode(line)
-			_ = http.NewResponseController(w).Flush()
-		}
+		say := lines(w)
 		created := page.CreateProject.Execute(workflows.CreateProjectInput{
 			Project: projects.NewProject(body),
 			Report: func(step workflows.Step) {
@@ -368,6 +400,15 @@ func Handler(page Page) http.Handler {
 		http.StripPrefix("/p/"+r.PathValue("project"), board).ServeHTTP(w, r)
 	})
 	return web.LocalOnly(mux)
+}
+
+// lines answers with JSON, one line for each call.
+func lines(w http.ResponseWriter) func(line any) {
+	w.Header().Set("content-type", "application/x-ndjson")
+	return func(line any) {
+		_ = json.NewEncoder(w).Encode(line)
+		_ = http.NewResponseController(w).Flush()
+	}
 }
 
 // change answers a change to the setup with why it was refused, or "".

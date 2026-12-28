@@ -1,6 +1,9 @@
 package domain
 
-import "fmt"
+import (
+	"context"
+	"fmt"
+)
 
 // Card is what a project's home says about it.
 type Card struct {
@@ -88,11 +91,19 @@ type NotConnected string
 
 func (n NotConnected) Error() string { return string(n) }
 
-// NeedsToken is the error of a Forgejo whose saved token no longer does. A new one
+// NeedsToken is the error of a Host that no longer takes the saved token. A new one
 // helps.
 type NeedsToken string
 
 func (n NeedsToken) Error() string { return string(n) }
+
+// NotInstalled is the error of a GitHub without its program. It holds the command that
+// installs it, or "" when qbs knows none for this computer.
+type NotInstalled string
+
+func (n NotInstalled) Error() string {
+	return "GitHub's own program, gh, is not installed on this computer."
+}
 
 // Host is somewhere to keep repositories. Errors say in plain words what is
 // wrong, and never hold a password or token.
@@ -138,6 +149,15 @@ type Forgejo interface {
 	// Update brings repository's copies up to date. When it fails, their Problem
 	// says why.
 	Update(repository Repository) error
+}
+
+// GitHubSignIn is how the user signs in to GitHub on this computer.
+type GitHubSignIn interface {
+	// SignedIn returns who is signed in, whether or not qbs may use it.
+	SignedIn() (string, error)
+	// SignIn calls show with a code and waits until the user has typed it on GitHub. It
+	// gives up when ctx ends.
+	SignIn(ctx context.Context, show func(code string)) error
 }
 
 // GitHub is where the copies are.

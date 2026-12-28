@@ -1,6 +1,7 @@
 package usecases_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -125,5 +126,54 @@ func TestConnectForgejoKeepsOnlyWhatWorks(t *testing.T) {
 	}
 	if refusal, err := connect.Execute(now); refusal != "" || err != nil || kept.kept != (projects.Login{Address: "https://new", Token: "new"}) {
 		t.Errorf("one that works: %q, %v, %+v", refusal, err, kept.kept)
+	}
+}
+
+type gitHub struct {
+	account string
+	refuses error
+}
+
+func (g *gitHub) SignedIn() (string, error) {
+	if g.account == "" {
+		return "", errors.New("nobody")
+	}
+	return g.account, nil
+}
+func (g *gitHub) SignIn(_ context.Context, show func(string)) error {
+	show("CODE")
+	return g.refuses
+}
+
+func TestSignInToGitHubAsksOnlyWhoIsNotSignedIn(t *testing.T) {
+	for name, c := range map[string]struct {
+		github          gitHub
+		refusal, showed string
+	}{
+		"signed in":     {gitHub{account: "me"}, "", ""},
+		"not signed in": {gitHub{}, "", "CODE"},
+		"who says no":   {gitHub{refuses: errors.New("no")}, "no", "CODE"},
+	} {
+		showed := ""
+		refusal := making.NewSignInToGitHubUseCase(&c.github).Execute(making.SignInToGitHubInput{Waiting: t.Context(), ShowCode: func(code string) { showed = code }})
+		if refusal != c.refusal || showed != c.showed {
+			t.Errorf("%s: refusal %q, showed %q", name, refusal, showed)
+		}
+	}
+}
+
+func TestUseGitHubKeepsTheOtherChoices(t *testing.T) {
+	was := projects.Settings{Code: projects.OnServer, Notes: "/notes"}
+	kept := &settings{now: was}
+	use := making.NewUseGitHubUseCase(kept)
+	if err := use.Execute(false); err != nil || kept.now != (projects.Settings{Code: projects.OnServer, Notes: "/notes", NoGitHub: true}) {
+		t.Errorf("disconnected: %v, %+v", err, kept.now)
+	}
+	if err := use.Execute(true); err != nil || kept.now != was {
+		t.Errorf("connected: %v, %+v", err, kept.now)
+	}
+	kept.broken = errors.New("half a file")
+	if err := use.Execute(false); err == nil || kept.now != was {
+		t.Error("it wrote over choices it could not read")
 	}
 }
