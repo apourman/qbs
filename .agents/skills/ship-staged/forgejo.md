@@ -18,13 +18,56 @@ request cannot merge, or the repository disallows that merge style; read
 `$F GET /pulls/<n> | jq '{mergeable, sha: .head.sha}'` and
 `$F GET '' | jq '{allow_squash_merge, allow_merge_commits}'` to tell which.
 
+## A remote at `http://localhost`
+
+`localhost` also stands for `::1`, where another user of this computer can
+listen and be sent the password, and Git tries it first. So when
+`git remote -v` shows an `http://` URL whose host is `localhost`, run this for
+its port (80 when it names none) before anything fetches, pulls or pushes,
+Preflight's `git fetch` included:
+
+```bash
+git config --replace-all http.curloptResolve localhost:<port>:127.0.0.1 '^localhost:<port>:'
+git config http.http://localhost:<port>/.proxy ''   # a proxy would look the name up itself
+```
+
+Git older than 2.37 (`git version`) ignores the first setting without a word.
+There, ask the user before any fetch whether to use SSH or 127.0.0.1 (Git then
+asks for the password again). For 127.0.0.1, put it in place of `localhost` in
+the remote URL (`git remote set-url`, plus `set-url --push` for a separate push
+URL) and run the proxy line with 127.0.0.1 too. When the remote is `origin`,
+put 127.0.0.1 in `git config forgejo.url <url>` as well, since the script wants
+the same host in both.
+
+Submodules don't read the two settings above, and Git LFS ignores
+`http.curloptResolve`. So in a repository with submodules (`.gitmodules`) or
+Git LFS (`filter=lfs` in `.gitattributes`), where `git remote -v`,
+`git config forgejo.url`, `.gitmodules` or `.lfsconfig` shows an
+`http://localhost` URL, ask the user, before any fetch, to let you set these for
+all their repositories as well (with no port in the URL, leave `:<port>` out):
+
+```bash
+git config --global --add url.http://127.0.0.1:<port>/.insteadOf http://localhost:<port>/
+git config --global http.http://127.0.0.1:<port>/.proxy ''
+git config --global lfs.transfer.enablehrefrewrite true   # rewrites the LFS links the server sends too
+```
+
+`insteadOf` matches the start of a URL letter for letter, so for one written
+another way, such as `http://name@localhost:<port>/`, add a line with its start
+too. Settings already there need no second ask. If they say no, stop before any
+fetch and tell them why. Once set, Git asks for the password again, for
+127.0.0.1; when `origin` was one of the `localhost` URLs, put 127.0.0.1 in
+`git config forgejo.url <url>` too.
+
 ## Setup
 
 `forgejo-api.sh` reads two things and says which one is missing or unsafe:
 
 - **The web URL**, from `git config forgejo.url`. An SSH remote's port is
   not the web port, so ask the user for it (`http://localhost:3000` for a
-  Forgejo on this machine), then run `git config forgejo.url <url>`.
+  Forgejo on this machine), then run `git config forgejo.url <url>`. The
+  script reaches an `http://localhost` address at 127.0.0.1 only, so Forgejo
+  has to listen there.
 - **An access token**, in `~/.config/qbs/forgejo-token`. Only the user can
   make one: at
   `<url>/user/settings/applications`, a token with **repository: read and
@@ -53,8 +96,8 @@ Done when `$F GET '' | jq -r .default_branch` prints the default branch.
 `head_commit_id` makes Forgejo refuse a merge whose head moved, on top of
 Ship step 6's check. Always set `delete_branch_after_merge`: left out, it
 falls back to the repository's default, which on a Promote could delete
-staging. On a Ship it removes only the remote branch: the local one waits
-for Session cleanup, then `git fetch --prune`.
+staging. On a Ship it removes only the remote branch, in place of step 6's own
+delete: the local one waits for Session cleanup, then `git fetch --prune`.
 
 ## Checks
 

@@ -9,7 +9,8 @@
 set -eu
 
 die() { echo "forgejo-api: $*" >&2; exit 1; }
-host() { printf '%s\n' "$1" | sed -E 's#^[a-z+]+://##; s#[/?\#].*##; s#.*@##; s#:.*##'; }
+# The host of an address without its port; a bracketed IPv6 host stays whole.
+host() { printf '%s\n' "$1" | sed -E 's#^[a-z+]+://##; s#[/?\#].*##; s#.*@##; s#^(\[[^]]*]|[^:[]*):.*#\1#'; }
 
 method=$1 path=$2
 shift 2
@@ -17,9 +18,17 @@ url=$(git config forgejo.url) || die "no web URL; ask the user, then: git config
 origin=$(git remote get-url origin 2>/dev/null) || origin=
 h=$(host "$url")
 [ -z "$origin" ] || [ "$h" = "$(host "$origin")" ] || die "forgejo.url host '$h' is not origin's host; refusing to send the token"
-case $h:$url in
-  localhost:* | 127.0.0.1:* | *:https://*) ;;
-  *) die "forgejo.url must use https unless the server is this machine" ;;
+# As qbs does, take no user, query or fragment. Only plain characters may name the
+# server, so curl cannot read a different one there than the checks do.
+server=${url#*://} server=${server%%/*}
+case $server in
+  '' | :* | *[!][A-Za-z0-9._:-]*) server= ;;
+esac
+case $url in *[?#]*) server= ;; esac
+[ -n "$server" ] || die "forgejo.url must be the server's plain address, such as https://git.example.com"
+case $url in
+  https://* | http://localhost | http://localhost[:/]* | http://127.0.0.1 | http://127.0.0.1[:/]*) ;;
+  *) die "forgejo.url must start with https://, or http:// for localhost or 127.0.0.1" ;;
 esac
 case $path in
   /api/v1/*) ;;
@@ -42,4 +51,9 @@ trap 'rm -f "$headers"' EXIT
 printf 'Authorization: token %s\nContent-Type: application/json\n' "$(cat "$token_file")" > "$headers"
 
 [ "$method" = POST ] && set -- --data-binary @-
-curl -sS --fail -L -X "$method" -H @"$headers" "$@" "${url%/}$path"
+# As qbs does, reach a localhost Forgejo at 127.0.0.1 only, and through no proxy.
+case $url in
+  http://*) set -- "$@" --noproxy localhost,127.0.0.1 --connect-to localhost::127.0.0.1: ;;
+esac
+# -g: curl takes brackets and braces as written, not as a range of addresses.
+curl -sS --fail -g -L -X "$method" -H @"$headers" "$@" "${url%/}$path"

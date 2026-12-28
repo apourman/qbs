@@ -3,6 +3,8 @@ package main
 import (
 	"cmp"
 	"fmt"
+	"log"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -12,15 +14,20 @@ import (
 	agentfiles "github.com/apourman/qbs/qbs/agents/data"
 	agents "github.com/apourman/qbs/qbs/agents/usecases"
 	backlogfiles "github.com/apourman/qbs/qbs/backlog/data"
-	backlogdomain "github.com/apourman/qbs/qbs/backlog/domain"
 	backlogcli "github.com/apourman/qbs/qbs/backlog/presentation"
+	backlog "github.com/apourman/qbs/qbs/backlog/usecases"
 	leftoverfiles "github.com/apourman/qbs/qbs/leftovers/data"
 	leftoverscli "github.com/apourman/qbs/qbs/leftovers/presentation"
 	leftovers "github.com/apourman/qbs/qbs/leftovers/usecases"
-	selfupdate "github.com/apourman/qbs/qbs/selfupdate/data"
+	releasefiles "github.com/apourman/qbs/qbs/selfupdate/data"
+	selfupdate "github.com/apourman/qbs/qbs/selfupdate/usecases"
+	web "github.com/apourman/qbs/qbs/shared/presentation"
 	skillfiles "github.com/apourman/qbs/qbs/skills/data"
 	skillscli "github.com/apourman/qbs/qbs/skills/presentation"
 	skills "github.com/apourman/qbs/qbs/skills/usecases"
+	usagelogs "github.com/apourman/qbs/qbs/usage/data"
+	usagecli "github.com/apourman/qbs/qbs/usage/presentation"
+	usagereport "github.com/apourman/qbs/qbs/usage/usecases"
 	workspacefiles "github.com/apourman/qbs/qbs/workspace/data/files"
 	"github.com/apourman/qbs/qbs/workspace/data/git"
 	"github.com/apourman/qbs/qbs/workspace/data/templates"
@@ -32,6 +39,10 @@ import (
 // the executable; use that value when no release-specific linker flag was
 // supplied.
 var version = "dev"
+
+// usualAddress is where qbs app serves its page unless something else is there. Tests
+// give their build one of their own, so that they leave this one alone.
+var usualAddress = "127.0.0.1:4318"
 
 func init() {
 	if version != "dev" {
@@ -45,39 +56,42 @@ func init() {
 }
 
 func main() {
-	if err := commands().Run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr); err != nil {
-		fmt.Fprintln(os.Stderr, "qbs:", err)
+	// Names from other people's files are in what qbs prints, so none of it
+	// may steer the terminal.
+	stdout, stderr := web.Terminal(os.Stdout), web.Terminal(os.Stderr)
+	log.SetOutput(stderr) // the web server's own messages
+	if err := commands().Run(os.Args[1:], os.Stdin, stdout, stderr); err != nil {
+		fmt.Fprintln(stderr, "qbs:", err)
 		os.Exit(1)
 	}
 }
 
 // commands wires the outbound adapters into the use cases the CLI runs.
 func commands() Commands {
-	ws := workspace.Service{
-		Repository:       git.Detect,
-		Tracked:          git.TrackedPaths,
-		Template:         templates.Read,
-		SkillDirs:        skillfiles.Dirs,
-		InstructionFiles: workspacefiles.InstructionFiles,
-		Store:            workspacefiles.Store{},
-	}
+	skillDirs, skillStore := skillfiles.SkillDirs{}, skillfiles.Store{}
+	repositories, canonical, disk := git.CLI{}, templates.Canonical{}, workspacefiles.Store{}
+	initWorkspace := workspace.NewInitWorkspaceUseCase(repositories, canonical, skillDirs, disk)
+	findBacklog := workspace.NewFindBacklogUseCase(repositories, disk)
+	overview := overviewCommands(initWorkspace, findBacklog, usualAddress)
 	return Commands{
-		Version:   version,
-		Workspace: ws,
+		Version:       version,
+		InitWorkspace: initWorkspace,
 		Skills: skillscli.Commands{
-			Catalog: func() (skills.Catalog, error) {
-				root, targets, err := skillfiles.Dirs()
-				return skills.Catalog{Root: root, Targets: targets, Store: skillfiles.Store{}}, err
-			},
-			Builtins:         qbs.BuiltinSkills(),
-			InstallAgents:    agents.Installer{Catalog: agentfiles.Canonical, Dirs: agentfiles.Dirs, Store: agentfiles.Store{}}.Install,
-			SyncInstructions: ws.SyncInstructions,
+			ImportSkills:     skills.NewImportSkillsUseCase(skillDirs, skillStore),
+			ListSkills:       skills.NewListSkillsUseCase(skillDirs, skillStore),
+			SyncSkills:       skills.NewSyncSkillsUseCase(skillDirs, skillStore, qbs.BuiltinSkills()),
+			RemoveSkill:      skills.NewRemoveSkillUseCase(skillDirs, skillStore),
+			InstallAgents:    agents.NewInstallAgentsUseCase(agentfiles.BuiltinCatalog{}, agentfiles.HarnessDirs{}, agentfiles.Store{}),
+			SyncInstructions: workspace.NewSyncInstructionsUseCase(canonical, workspacefiles.Harnesses{}, disk),
 		},
 		Backlog: backlogcli.Commands{
-			Workspace: ws,
-			Store:     func(dir string) backlogdomain.Store { return backlogfiles.Store{Dir: dir} },
+			FindBacklog: findBacklog,
+			CreateItem: func(dir string) backlogcli.CreateItem {
+				return backlog.NewCreateItemUseCase(backlogfiles.Store{Dir: dir})
+			},
+			OpenBoard: overview.Board,
 		},
-		Overview: overviewCommands(ws, "127.0.0.1:4318"),
+		Overview: overview,
 		Leftovers: leftoverscli.Commands{
 			CleanLeftovers: func(dir string) (leftoverscli.CleanLeftovers, error) {
 				store, err := leftoverfiles.Open(dir, sessionTemp())
@@ -85,7 +99,8 @@ func commands() Commands {
 			},
 			WSL: leftoverfiles.WSL(),
 		},
-		Update: selfupdate.Update,
+		Usage:     usagecli.Commands{ReportUsage: usagereport.NewReportUsageUseCase(usagelogs.Logs{})},
+		UpdateQbs: selfupdate.NewUpdateQbsUseCase(releasefiles.GitHub{Client: http.DefaultClient}, releasefiles.Executable{Path: os.Executable}),
 	}
 }
 

@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	overview "github.com/apourman/qbs/qbs/overview/domain"
+	shared "github.com/apourman/qbs/qbs/shared/data"
 )
 
 // head is how much is read of a file whose start is enough: an HTML file for
@@ -36,9 +37,7 @@ type Store struct {
 // directory after the project's path.
 var special = regexp.MustCompile(`[^a-zA-Z0-9]`)
 
-// Projects returns each directory holding a note folder. A repository's start
-// with a dot, and only those count there, since it may keep code in a directory
-// called specs.
+// Projects returns each directory holding a note folder, without the hidden ones.
 func (s Store) Projects() ([]overview.Project, error) {
 	entries, err := os.ReadDir(s.Folder)
 	if err != nil {
@@ -46,34 +45,58 @@ func (s Store) Projects() ([]overview.Project, error) {
 	}
 	var projects []overview.Project
 	for _, entry := range entries {
-		dir := filepath.Join(s.Folder, entry.Name())
-		if strings.HasPrefix(entry.Name(), ".") {
+		if overview.Hidden(entry.Name()) {
 			continue
 		}
-		prefixes := []string{"."}
-		if _, err := os.Lstat(filepath.Join(dir, ".git")); err != nil {
-			prefixes = append(prefixes, "")
-		}
-		folders := map[string]string{}
-		for _, name := range overview.Folders {
-			for _, prefix := range prefixes {
-				path := filepath.Join(dir, prefix+name)
-				// Stat follows a link, so a linked folder counts too.
-				if info, err := os.Stat(path); err == nil && info.IsDir() && !around(info, dir) {
-					folders[name] = path
-					break
-				}
-			}
-		}
-		if len(folders) > 0 {
-			memory := filepath.Join(s.Memories, special.ReplaceAllString(dir, "-"), "memory")
-			if info, err := os.Stat(memory); s.Memories != "" && err == nil && info.IsDir() {
-				folders[overview.Memory] = memory
-			}
-			projects = append(projects, overview.Project{Name: entry.Name(), Dir: dir, Folders: folders})
+		if project := s.project(entry.Name()); len(project.Folders) > 0 {
+			projects = append(projects, project)
 		}
 	}
 	return projects, nil
+}
+
+// Project returns the project called name, a hidden one too, or an error matching
+// fs.ErrNotExist. Only a name that the folder lists counts, so none leads out of it.
+func (s Store) Project(name string) (overview.Project, error) {
+	entries, err := os.ReadDir(s.Folder)
+	if err != nil {
+		return overview.Project{}, err
+	}
+	if slices.ContainsFunc(entries, func(entry fs.DirEntry) bool { return entry.Name() == name }) {
+		if project := s.project(name); len(project.Folders) > 0 {
+			return project, nil
+		}
+	}
+	return overview.Project{}, fmt.Errorf("project %q: %w", name, fs.ErrNotExist)
+}
+
+// project reads which note folders the directory called name holds. A repository's start
+// with a dot, and only those count there, since it may keep code in a directory
+// called specs.
+func (s Store) project(name string) overview.Project {
+	dir := filepath.Join(s.Folder, name)
+	prefixes := []string{"."}
+	if _, err := os.Lstat(filepath.Join(dir, ".git")); err != nil {
+		prefixes = append(prefixes, "")
+	}
+	folders := map[string]string{}
+	for _, name := range overview.Folders {
+		for _, prefix := range prefixes {
+			path := filepath.Join(dir, prefix+name)
+			// Stat follows a link, so a linked folder counts too.
+			if info, err := os.Stat(path); err == nil && info.IsDir() && !around(info, dir) {
+				folders[name] = path
+				break
+			}
+		}
+	}
+	if len(folders) > 0 {
+		memory := filepath.Join(s.Memories, special.ReplaceAllString(dir, "-"), "memory")
+		if info, err := os.Stat(memory); s.Memories != "" && err == nil && info.IsDir() {
+			folders[overview.Memory] = memory
+		}
+	}
+	return overview.Project{Name: name, Dir: dir, Folders: folders}
 }
 
 // secondName is where WSL shows its whole disk again.
@@ -118,7 +141,12 @@ func (s Store) Profile(project overview.Project) overview.Profile {
 	if _, err := os.Lstat(filepath.Join(project.Dir, ".git")); err != nil {
 		return profile
 	}
-	out, err := exec.Command("git", "-C", project.Dir, "config", "--local", "--get-regexp", `^remote\..*\.url$`).Output()
+	git := func(args ...string) ([]byte, error) {
+		cmd := exec.Command("git", append([]string{"-C", project.Dir, "config"}, args...)...)
+		cmd.Env = shared.GitEnviron()
+		return cmd.Output()
+	}
+	out, err := git("--local", "--get-regexp", `^remote\..*\.url$`)
 	// Git exits with 1 when there is no remote, and with more when it could not look.
 	var exit *exec.ExitError
 	profile.Git = err == nil || errors.As(err, &exit) && exit.ExitCode() == 1
@@ -127,18 +155,20 @@ func (s Store) Profile(project overview.Project) overview.Profile {
 			profile.Remotes = append(profile.Remotes, remote)
 		}
 	}
-	forge, _ := exec.Command("git", "-C", project.Dir, "config", "--get", "forgejo.url").Output()
+	forge, _ := git("--get", "forgejo.url")
 	profile.Forge = strings.TrimSpace(string(forge))
 	return profile
 }
 
-// Notes reads every note under project's folders.
+// Notes reads every note under project's folders, up to a limit on their size.
 func (s Store) Notes(project overview.Project) ([]overview.Note, error) {
 	var notes []overview.Note
 	var problems []error
+	var allowance shared.Allowance
+	full := false
 	for _, folder := range slices.Concat(overview.Folders, []string{overview.Memory}) {
 		dir, ok := project.Folders[folder]
-		if !ok || folder == "backlog" {
+		if !ok || full || folder == "backlog" {
 			continue
 		}
 		root, err := os.OpenRoot(dir)
@@ -156,9 +186,12 @@ func (s Store) Notes(project overview.Project) ([]overview.Note, error) {
 					return fs.SkipDir
 				}
 			case overview.IsNote(path):
-				note, err := read(root, project.Name, folder, name)
+				note, err := read(root, project.Name, folder, name, &allowance)
 				if err != nil {
 					problems = append(problems, err)
+					if full = errors.Is(err, shared.ErrFull); full {
+						return fs.SkipAll
+					}
 					return nil
 				}
 				notes = append(notes, note)
@@ -180,7 +213,7 @@ func (s Store) Note(project overview.Project, path string) (overview.Note, error
 		return overview.Note{}, err
 	}
 	defer root.Close()
-	return read(root, project.Name, folder, name)
+	return read(root, project.Name, folder, name, &shared.Allowance{})
 }
 
 // Open opens the regular file at path in project.
@@ -205,7 +238,7 @@ func open(project overview.Project, path string) (root *os.Root, folder, name st
 	return root, folder, name, err
 }
 
-func read(root *os.Root, project, folder, name string) (overview.Note, error) {
+func read(root *os.Root, project, folder, name string, allowance *shared.Allowance) (overview.Note, error) {
 	file, err := regular(root, name)
 	if err != nil {
 		return overview.Note{}, err
@@ -219,9 +252,9 @@ func read(root *os.Root, project, folder, name string) (overview.Note, error) {
 	if strings.HasSuffix(name, ".html") {
 		content = io.LimitReader(file, head)
 	}
-	text, err := io.ReadAll(content)
+	text, err := allowance.Read(folder+"/"+name, content)
 	if err != nil {
-		return overview.Note{}, fmt.Errorf("%s/%s: %w", folder, name, err)
+		return overview.Note{}, err
 	}
 	return overview.NewNote(project, folder+"/"+name, info.ModTime(), string(text)), nil
 }

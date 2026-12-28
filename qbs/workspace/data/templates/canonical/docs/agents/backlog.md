@@ -3,7 +3,7 @@
 `.backlog/items/` holds the project's work: bugs, play-test and user
 reports, feature ideas, polish, and the slices of each spec. Like `.specs/`,
 it is shared, Git-ignored context in the primary checkout. Run `qbs backlog`
-to browse and edit it at http://localhost:4317.
+to browse and edit it at the address it prints.
 
 ## Item format
 
@@ -39,6 +39,8 @@ What was seen or asked for, with links and screenshots.
   ships, such as how something looks or feels. `/backlog-session` leaves it
   out of auto-picks unless the user asked for a live test, and a session
   working it hands the branch to the user to try before pushing.
+  `/backlog-dispatch` also tags with it what waits on something only the user
+  can supply, such as a secret or a device.
 - `blocked-by` is optional: the numbers of items that must be `done` before
   this one starts. Leave it out when nothing blocks the item.
 - Store images and captured output in `.backlog/items/assets/` as
@@ -67,18 +69,25 @@ What was seen or asked for, with links and screenshots.
 
 `/backlog-dispatch` works one or more lists of items from one top session, the
 only one you type in. It opens a session running `/backlog-session` for each
-item, a few at a time, and checks the results. It keeps these beside `items/`:
+item, a few at a time, and checks the results. It picks how many run at once
+from the computer and the account's limits, and the cheapest model that does
+each item reliably, unless you say. Questions and approvals go to a
+board meeting (`/board-meeting`) unless a rule on the list such as "ask me"
+keeps them yours. The skill keeps these beside `items/`:
 
 - `.backlog/dispatch/<name>.md`: one named list, with the session working
-  each item, each outcome, what waits on an item under **Next**, and any
+  each item, its model, each outcome, what waits on an item under **Next**, and any
   standing rules under **Rules**. It is yours to edit; it is reread before
   every round.
   `/backlog-dispatch resume` carries on every unfinished list, and
   `resume <name>` just that one, from any account. No item sits on two
-  unfinished lists.
+  unfinished lists. Ask the skill for a run that restarts by itself when a
+  usage limit, a crash or a restart of the computer may end it.
+- `.backlog/dispatch/briefs/<name>.md`: what every session of that list must
+  know, written once and kept after the run.
 - `.backlog/side-by-side.md`: what is safe to run at the same time in this
-  project, what must take turns, and the **Limit** on sessions running at
-  once across every list (2 unless it says otherwise). A session that clashes
+  project, what must take turns, and, where one is set, the **Limit** on
+  sessions running at once across every list. A session that clashes
   with another over something new adds it under **Take turns**.
 
 ## Specs and areas

@@ -59,6 +59,10 @@ to the small ones, palette down to its darkest tones, and the surface and light
 as the picture shows them. That may be flat colour, brush strokes or an outline
 as much as shine, wear or lamplight; put on the list only what is there.
 
+**Measure** the proportions; an eye's guess is far off. Read
+[`references/measuring.md`](references/measuring.md) for how to get sizes from
+each kind of picture, and add its list of sizes to the notes.
+
 Then write what is left to you, and what no picture shows: sides, and states
 such as open or broken. One that changes the design is a question for the user,
 not a guess. So is a place where two pictures clearly cannot both be true: ask
@@ -68,8 +72,8 @@ Keep these lists, and step 4's contract, in one notes file beside the concept,
 so that the user can check them.
 
 Done when those three lists are written, everything the crops show of the
-asset and its objects is on the fixed list, and each such question is
-answered.
+asset and its objects is on the fixed list, each size is marked as measured,
+given or estimated, and each such question is answered.
 
 ## 3. Trace a sibling asset
 
@@ -161,6 +165,11 @@ Then check, in the target engine:
   build, not a cached one;
 - normals, UVs and textures are clean at each detail level, and the change
   between levels does not pop;
+- an outline is even and without a gap at the size the player sees. One made as
+  a larger copy drawn inside out needs a single normal at each corner. Such a
+  copy draws nothing where two pieces meet, so add a line there when the picture
+  has one. It also sinks into a surface close behind it, so bring its depth
+  nearer the camera without moving it on the screen;
 - collision, attachment points and run-time behaviour work;
 - the cost in the budget's scene, measured. Triangle counts alone do not show
   it.
@@ -171,9 +180,16 @@ gather where no picture guided you, so look at those shots as closely as at
 the rest.
 
 Compare the first with the approved pictures in matched **crops**: the same
-region of each, at the same size, side by side. Go object by object down the
-step 2 fixed list, checking shape, colour, surface and light on each, and
-list **every** difference.
+region of each, at the same size, side by side.
+[`scripts/compare.py`](scripts/compare.py) makes them all with one command from
+a list of regions, kept beside the notes, that covers each thing on the step 2
+fixed list; its opening lines show how. Open every sheet it names.
+
+Match **tone** before detail: bring the darkest and brightest numbers together,
+not only the middle one and the average, then the colour, then shapes and
+surface. The numbered boxes show where to look first. Go object by object down
+the fixed list, checking shape, colour, surface and light on each, and list
+**every** difference under its sheet's letter or box number.
 
 The goal is as close to the picture as the engine allows, so fix every
 difference you can, and follow Look on light:
@@ -192,6 +208,9 @@ Keep a difference only when something real forces it, such as the budget, a
 runtime contract, or a project rule, or when nobody can see it from the nearest
 distance in View, and write that reason beside it. A forced difference that
 visibly changes the approved design goes under **Stop and ask**.
+
+With two or more assets, also check them together with
+[`references/set-check.md`](references/set-check.md).
 
 Done when every item on the fixed list has been compared in matched crops,
 every other corner and state has been looked at, and each difference left has

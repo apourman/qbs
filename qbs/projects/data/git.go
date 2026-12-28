@@ -7,10 +7,12 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
 	projects "github.com/apourman/qbs/qbs/projects/domain"
+	shared "github.com/apourman/qbs/qbs/shared/data"
 )
 
 // patience is how long one command may take before it counts as stuck.
@@ -28,7 +30,7 @@ func run(dir string, env []string, name string, args ...string) (string, error) 
 func runUntil(ctx context.Context, remarks io.Writer, dir string, env []string, name string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), env...)
+	cmd.Env = append(shared.GitEnviron(), env...)
 	// A child that outlives the program could hold its output open.
 	cmd.WaitDelay = time.Second
 	var out, problem strings.Builder
@@ -82,31 +84,68 @@ func publish(dir string, env []string, known, address string, settings ...string
 // Git is the program on this computer.
 type Git struct{}
 
-// Author reads the name and email outside any repository, since a new project has
-// none of its own.
-func (Git) Author() (projects.Author, error) {
-	var author projects.Author
-	out, err := git("", nil, "config", "--show-scope", "--get-regexp", `^user\.(name|email)$`)
-	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == 1 {
-		return author, nil // Git has neither
-	}
-	for _, line := range strings.Split(out, "\n") {
-		scope, setting, _ := strings.Cut(line, "\t")
-		key, value, _ := strings.Cut(setting, " ")
-		switch {
-		case scope == "local" || scope == "worktree": // of the folder qbs was started in
-		case key == "user.name":
-			author.Name = value
-		case key == "user.email":
-			author.Email = value
-		}
-	}
-	return author, err
+// Author reads them in a repository it makes in folder and removes again, since the
+// user can set them for the repositories in one folder only.
+func (Git) Author(folder string) (projects.Author, error) {
+	here, err := newProjectAuthor(folder)
+	return projects.Author{Name: here["user.name"].value, Email: here["user.email"].value}, err
 }
 
-// SetAuthor writes them to the user's own Git settings.
+// FolderAuthor compares where Git reads each there and outside any repository, since a
+// setting made for the folder can repeat the value of the user's own.
+func (Git) FolderAuthor(folder string) (projects.Author, error) {
+	here, err := newProjectAuthor(folder)
+	if err != nil {
+		return projects.Author{}, err
+	}
+	// The top of the disk is in no repository, wherever qbs was started.
+	elsewhere, err := authorSettings(string(filepath.Separator))
+	own := func(key string) string {
+		if here[key] == elsewhere[key] {
+			return ""
+		}
+		return here[key].value
+	}
+	return projects.Author{Name: own("user.name"), Email: own("user.email")}, err
+}
+
+// setting is one of Git's, and the file or place it reads it from.
+type setting struct{ from, value string }
+
+// newProjectAuthor returns authorSettings in a new repository in folder.
+func newProjectAuthor(folder string) (map[string]setting, error) {
+	dir, err := os.MkdirTemp(folder, ".qbs-author-")
+	if err != nil {
+		return nil, fmt.Errorf("qbs cannot write in %s: %w", folder, err)
+	}
+	defer os.RemoveAll(dir)
+	if _, err := git(dir, nil, "init", "-q", "-b", "main"); err != nil {
+		return nil, err
+	}
+	return authorSettings(dir)
+}
+
+// authorSettings returns the user.name and user.email that Git uses in dir.
+func authorSettings(dir string) (map[string]setting, error) {
+	out, err := git(dir, nil, "config", "--show-origin", "--get-regexp", `^user\.(name|email)$`)
+	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == 1 {
+		return nil, nil // Git has neither
+	}
+	settings := map[string]setting{}
+	for _, line := range strings.Split(out, "\n") {
+		from, rest, _ := strings.Cut(line, "\t")
+		key, value, _ := strings.Cut(rest, " ")
+		settings[key] = setting{from, value}
+	}
+	return settings, err
+}
+
+// SetAuthor writes those that are not "" to the user's own Git settings.
 func (Git) SetAuthor(author projects.Author) error {
 	for _, setting := range [][2]string{{"user.name", author.Name}, {"user.email", author.Email}} {
+		if setting[1] == "" {
+			continue
+		}
 		if _, err := git("", nil, "config", "--global", "--replace-all", setting[0], setting[1]); err != nil {
 			return err
 		}

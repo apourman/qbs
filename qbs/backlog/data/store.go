@@ -2,6 +2,7 @@
 package data
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"strings"
 
 	backlog "github.com/apourman/qbs/qbs/backlog/domain"
+	shared "github.com/apourman/qbs/qbs/shared/data"
 )
 
 var idPattern = regexp.MustCompile(`^[\w-]+$`)
@@ -17,7 +19,7 @@ var idPattern = regexp.MustCompile(`^[\w-]+$`)
 // Store keeps the items in Dir.
 type Store struct{ Dir string }
 
-// List returns every item in the directory.
+// List returns every item in the directory, up to a limit on their size.
 func (s Store) List() ([]backlog.Item, error) {
 	if err := s.folder(); err != nil {
 		return nil, err
@@ -27,18 +29,24 @@ func (s Store) List() ([]backlog.Item, error) {
 		return nil, err
 	}
 	items := []backlog.Item{}
+	var problems []error
+	var allowance shared.Allowance
 	for _, e := range entries {
 		name := e.Name()
 		if !e.Type().IsRegular() || !strings.HasSuffix(name, ".md") {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(s.Dir, name))
+		data, err := read(filepath.Join(s.Dir, name), &allowance)
 		if err != nil {
-			return nil, err
+			problems = append(problems, err)
+			if errors.Is(err, shared.ErrFull) {
+				break
+			}
+			continue
 		}
-		items = append(items, backlog.Parse(strings.TrimSuffix(name, ".md"), string(data)))
+		items = append(items, parse(strings.TrimSuffix(name, ".md"), string(data)))
 	}
-	return items, nil
+	return items, errors.Join(problems...)
 }
 
 // Get reads item id; an id that is not a plain file name does not exist.
@@ -47,11 +55,20 @@ func (s Store) Get(id string) (backlog.Item, error) {
 	if err != nil {
 		return nil, err
 	}
-	data, err := os.ReadFile(file)
+	data, err := read(file, &shared.Allowance{})
 	if err != nil {
 		return nil, err
 	}
-	return backlog.Parse(id, string(data)), nil
+	return parse(id, string(data)), nil
+}
+
+func read(path string, allowance *shared.Allowance) ([]byte, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	return allowance.Read(filepath.Base(path), file)
 }
 
 // Put writes item to its id's file.
@@ -60,11 +77,11 @@ func (s Store) Put(item backlog.Item) (backlog.Item, error) {
 	if err != nil {
 		return nil, err
 	}
-	data := backlog.Serialize(item)
+	data := serialize(item)
 	if err := os.WriteFile(file, data, 0o644); err != nil {
 		return nil, err
 	}
-	item["version"] = backlog.Version(data)
+	item["version"] = version(data)
 	return item, nil
 }
 

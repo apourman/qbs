@@ -5,6 +5,7 @@ package domain
 import (
 	"fmt"
 	"io/fs"
+	"strings"
 )
 
 // Folders names the directories a project keeps its notes and work in. On disk
@@ -22,6 +23,9 @@ type Project struct {
 	// Folders maps each of Folders the project has, and Memory, to where it is.
 	Folders map[string]string
 }
+
+// Hidden reports whether Home leaves out the project called name. Its board still opens.
+func Hidden(name string) bool { return strings.HasPrefix(name, ".") }
 
 // Find returns the project called name, or an error matching fs.ErrNotExist.
 func Find(projects []Project, name string) (Project, error) {

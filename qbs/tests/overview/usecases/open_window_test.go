@@ -11,6 +11,7 @@ type desktop struct{ window bool }
 
 func (d desktop) Window(string) bool              { return d.window }
 func (desktop) AddIcon(...string) (string, error) { return "", nil }
+func (desktop) Tell(string) error                 { return nil }
 
 type browser struct{ opened []string }
 

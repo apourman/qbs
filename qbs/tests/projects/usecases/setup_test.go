@@ -1,8 +1,10 @@
 package usecases_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"reflect"
 	"sync"
 	"testing"
 
@@ -21,11 +23,25 @@ func (s *settings) Save(now projects.Settings) error {
 	return nil
 }
 
-type git struct{ author projects.Author }
+// git has the user's own settings in author, and in folder those made for the code
+// folder of the fake disk.
+type git struct{ author, folder projects.Author }
 
-func (g *git) Author() (projects.Author, error) { return g.author, nil }
+func (g *git) Author(folder string) (projects.Author, error) {
+	author := g.author
+	if folder == "/repos" {
+		author.Name, author.Email = cmp.Or(g.folder.Name, author.Name), cmp.Or(g.folder.Email, author.Email)
+	}
+	return author, nil
+}
+func (g *git) FolderAuthor(folder string) (projects.Author, error) {
+	if folder == "/repos" {
+		return g.folder, nil
+	}
+	return projects.Author{}, nil
+}
 func (g *git) SetAuthor(a projects.Author) error {
-	g.author = a
+	g.author.Name, g.author.Email = cmp.Or(a.Name, g.author.Name), cmp.Or(a.Email, g.author.Email)
 	return nil
 }
 
@@ -54,19 +70,19 @@ func TestSetupKeepsWhatWasThereWhenItRefuses(t *testing.T) {
 	was := projects.Settings{Code: projects.OnServer, Notes: "/notes"}
 	kept := &settings{now: was}
 	choose, changeNotesFolder := making.NewChooseCodeHomeUseCase(kept), making.NewChangeNotesFolderUseCase(&disk{}, kept)
-	if refusal, err := choose.Execute("elsewhere"); refusal == "" || err != nil || kept.now != was {
+	if refusal, err := choose.Execute("elsewhere"); refusal == "" || err != nil || !reflect.DeepEqual(kept.now, was) {
 		t.Errorf("an unknown place: %q, %v, %+v", refusal, err, kept.now)
 	}
-	if refusal, err := changeNotesFolder.Execute("/repos/"); refusal == "" || err != nil || kept.now != was {
+	if refusal, err := changeNotesFolder.Execute("/repos/"); refusal == "" || err != nil || !reflect.DeepEqual(kept.now, was) {
 		t.Errorf("the code folder: %q, %v, %+v", refusal, err, kept.now)
 	}
-	if refusal, err := changeNotesFolder.Execute("/locked"); refusal == "" || err != nil || kept.now != was {
+	if refusal, err := changeNotesFolder.Execute("/locked"); refusal == "" || err != nil || !reflect.DeepEqual(kept.now, was) {
 		t.Errorf("a folder qbs cannot write in: %q, %v, %+v", refusal, err, kept.now)
 	}
-	if refusal, err := changeNotesFolder.Execute("/new/"); refusal != "" || err != nil || kept.now != (projects.Settings{Code: projects.OnServer, Notes: "/new"}) {
+	if refusal, err := changeNotesFolder.Execute("/new/"); refusal != "" || err != nil || !reflect.DeepEqual(kept.now, projects.Settings{Code: projects.OnServer, Notes: "/new", EarlierNotes: []string{"/notes"}}) {
 		t.Errorf("another folder: %q, %v, %+v", refusal, err, kept.now)
 	}
-	if refusal, err := choose.Execute(projects.OnlyHere); refusal != "" || err != nil || kept.now != (projects.Settings{Code: projects.OnlyHere, Notes: "/new"}) {
+	if refusal, err := choose.Execute(projects.OnlyHere); refusal != "" || err != nil || !reflect.DeepEqual(kept.now, projects.Settings{Code: projects.OnlyHere, Notes: "/new", EarlierNotes: []string{"/notes"}}) {
 		t.Errorf("another place: %q, %v, %+v", refusal, err, kept.now)
 	}
 
@@ -76,8 +92,26 @@ func TestSetupKeepsWhatWasThereWhenItRefuses(t *testing.T) {
 	}
 
 	names := &git{author: projects.Author{Name: "Sam", Email: "a@b"}}
-	if refusal, err := making.NewNameAuthorUseCase(names).Execute(projects.Author{Name: "Kim"}); refusal == "" || err != nil || names.author.Name != "Sam" {
+	if refusal, err := making.NewNameAuthorUseCase(&disk{}, names).Execute(projects.Author{Name: "Kim"}); refusal == "" || err != nil || names.author.Name != "Sam" {
 		t.Errorf("a name without email: %q, %v, %+v", refusal, err, names.author)
+	}
+}
+
+func TestSetupLeavesWhatTheCodeFolderHasOfItsOwn(t *testing.T) {
+	own := &git{folder: projects.Author{Name: "Sam At Work"}}
+	setup := making.NewShowSetupUseCase(&disk{}, &settings{}, own, &host{}, &host{}).Execute()
+	if setup.Author.Name != "Sam At Work" {
+		t.Errorf("the name of a new project: %+v", setup.Author)
+	}
+	nameAuthor := making.NewNameAuthorUseCase(&disk{}, own)
+	if refusal, err := nameAuthor.Execute(projects.Author{Name: "Kim", Email: "a@b"}); refusal == "" || err != nil || own.author != (projects.Author{}) {
+		t.Errorf("another name than the folder's: %q, %v, %+v", refusal, err, own.author)
+	}
+	if refusal, err := nameAuthor.Execute(projects.Author{Name: "Sam At Work", Email: "a@b"}); refusal != "" || err != nil || own.author != (projects.Author{Email: "a@b"}) {
+		t.Errorf("the folder's name and an email: %q, %v, %+v", refusal, err, own.author)
+	}
+	if refusal, err := nameAuthor.Execute(projects.Author{Name: "Sam At Work", Email: "c@d"}); refusal != "" || err != nil || own.author != (projects.Author{Email: "c@d"}) {
+		t.Errorf("another email of the user's own: %q, %v, %+v", refusal, err, own.author)
 	}
 }
 
@@ -162,7 +196,7 @@ func TestConnectGitHubAsksOnlyWhoIsNotSignedIn(t *testing.T) {
 		})
 		want := off
 		want.NoGitHub = c.off
-		if refusal != c.refusal || err != nil || showed != c.showed || kept.now != want {
+		if refusal != c.refusal || err != nil || showed != c.showed || !reflect.DeepEqual(kept.now, want) {
 			t.Errorf("%s: refusal %q, %v, showed %q, %+v", name, refusal, err, showed, kept.now)
 		}
 	}
@@ -174,7 +208,7 @@ func TestConnectGitHubStopsForWhoGaveUp(t *testing.T) {
 	waiting, giveUp := context.WithCancel(t.Context())
 	giveUp()
 	refusal, err := making.NewConnectGitHubUseCase(&gitHub{}, kept, &sync.Mutex{}).Execute(making.ConnectGitHubInput{Waiting: waiting})
-	if refusal == "" || err != nil || kept.now != was {
+	if refusal == "" || err != nil || !reflect.DeepEqual(kept.now, was) {
 		t.Errorf("it connected all the same: %q, %v, %+v", refusal, err, kept.now)
 	}
 }
@@ -183,11 +217,11 @@ func TestDisconnectGitHubKeepsTheOtherChoices(t *testing.T) {
 	was := projects.Settings{Code: projects.OnServer, Notes: "/notes"}
 	kept := &settings{now: was, broken: errors.New("half a file")}
 	disconnectGitHub := making.NewDisconnectGitHubUseCase(kept)
-	if err := disconnectGitHub.Execute(); err == nil || kept.now != was {
+	if err := disconnectGitHub.Execute(); err == nil || !reflect.DeepEqual(kept.now, was) {
 		t.Error("it wrote over choices it could not read")
 	}
 	kept.broken = nil
-	if err := disconnectGitHub.Execute(); err != nil || kept.now != (projects.Settings{Code: projects.OnServer, Notes: "/notes", NoGitHub: true}) {
+	if err := disconnectGitHub.Execute(); err != nil || !reflect.DeepEqual(kept.now, projects.Settings{Code: projects.OnServer, Notes: "/notes", NoGitHub: true}) {
 		t.Errorf("%v, %+v", err, kept.now)
 	}
 }

@@ -59,7 +59,10 @@ qbs init
 QBS creates the local structure for research, specifications, and engineering
 guidance. It also configures shared Git excludes so private workspace context
 does not get committed accidentally. A workspace folder that is a link to a
-directory elsewhere, such as a notes vault, is used as it is.
+directory elsewhere, such as a notes vault, is used as it is; on Windows it may
+be a junction. `docs` may be a submodule, or a symbolic link to a folder inside
+the repository, and Git ignores the guides there. `qbs init` stops before
+changing anything when the link leads elsewhere, or when `docs` is a junction.
 
 ### 3. Add curated skills
 
@@ -77,7 +80,8 @@ Each QBS release ships the skills tracked in its repository. `qbs sync` and
 them to each harness, and preserve separately imported skills. Built-in
 skills a newer release drops are removed from the catalog and their managed
 copies. `qbs sync` also
-installs QBS's built-in agents.
+installs QBS's built-in agents, and deletes the files it generated for agents
+qbs no longer ships.
 Separately imported skills take precedence when their names match bundled
 skills, except an unchanged copy of a bundled skill imported before v0.12.0,
 when releases began marking the skills they install: it counts as built-in.
@@ -108,10 +112,11 @@ skill. The original source directory is not changed.
 | `qbs app [folder]` | Open Home: what waits for you in every project in the folder, with each one's work, notes and repositories, and New project and Setup screens. Without a folder, the projects beside the current one. |
 | `qbs app --window [folder]` | The same in a window of its own, through Chrome, Edge or Chromium. |
 | `qbs app --icon [folder]` | Add its icon to a Linux desktop's menu or, from WSL, the Windows Start menu. |
-| `qbs backlog [port]` | Browse and edit the repository's `.backlog/items/` at http://localhost:4317. |
+| `qbs backlog` | Browse and edit `.backlog/items/` at the address it prints. |
 | `qbs backlog new <title>` | Create a backlog item with the next free number and print its path. |
-| `qbs clean` | List what old agent sessions left of this repository: worktrees, build output and Claude Code's temp folders under `/tmp`, with sizes and why each one goes or stays. Deletes nothing. Linux and WSL only. |
-| `qbs clean --apply` | Remove those that may go. Branches and uncommitted work stay. Anything inside ignored build output goes, files you edited there included, and so does everything in a temp folder unchanged for 3 days, clones of a repository included. |
+| `qbs clean` | List what old sessions left of this repository: worktrees, build output and Claude Code's temp folders under `/tmp`, with sizes and why each stays or goes. Deletes nothing. Linux and WSL only. |
+| `qbs clean --apply` | Remove those that may go. Branches and uncommitted work stay. Everything in ignored build output goes, even files you edited, and everything in temp folders unchanged for 3 days, even clones. |
+| `qbs usage` | Show the [tokens each project used](qbs/README.md#what-qbs-usage-counts) this week. |
 | `qbs sync` | Refresh skills shipped with this release, sync cataloged skills, and install generated agents and shared instructions globally. |
 | `qbs skills import <path>` | Add a skill or collection to the catalog and sync it. |
 | `qbs skills list` | Show the catalog and configured global targets. |
@@ -119,9 +124,8 @@ skill. The original source directory is not changed.
 | `qbs skills remove <name>` | Remove a cataloged skill and its managed copies. |
 | `qbs update` | Update an installed QBS release on supported platforms. |
 
-Use `qbs skills import <path> --force` when you intentionally want to replace
-an existing catalog entry. QBS will not silently replace an unmanaged skill at
-a destination.
+Add `--force` to `qbs skills import` to replace an existing catalog entry. QBS
+never silently replaces a skill it does not manage.
 
 ## What `qbs init` creates
 
@@ -181,7 +185,8 @@ bin/qbs --version
 ```
 
 `make test` runs the layout check in `tools/check-structure.sh`, the README check in `tools/check-readmes.sh`, the Go tests,
-and the reddit-research script tests. The repository layout is recorded in
+the reddit-research and backlog-dispatch script tests, and the 3d-asset-pipeline camera and crop checks, which need Python with numpy and
+OpenImageIO, or [uv](https://docs.astral.sh/uv/) to fetch them. The repository layout is recorded in
 [docs/adr/0001-project-structure.md](docs/adr/0001-project-structure.md).
 
 For local release artifacts and an end-to-end smoke test:
@@ -194,6 +199,11 @@ make smoke-release
 See [INSTALL.md](INSTALL.md) for release installation, local installation,
 updates, and platform details. See [CONTRIBUTING.md](CONTRIBUTING.md) for
 commit and release conventions.
+
+## License
+
+[MIT](LICENSE). Some bundled skills keep
+[their authors' own notice](THIRD_PARTY_NOTICES.md).
 
 ## Design principles
 

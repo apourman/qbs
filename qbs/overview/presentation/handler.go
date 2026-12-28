@@ -100,8 +100,8 @@ type Page struct {
 	// while a project is made. ConnectGitHub holds it too.
 	Changing sync.Locker
 	// Board serves the backlog board of project under base, a path ending in a
-	// slash that is already stripped from its requests, and links to home. It is
-	// where items are added and edited.
+	// slash that is already stripped from its requests, and links to home unless
+	// that is "". It is where items are added and edited.
 	Board func(project, base, home string) (http.Handler, error)
 }
 
@@ -126,8 +126,11 @@ type placeView struct {
 }
 
 type savedView struct {
+	Folder  string    `json:"folder"`
 	At      time.Time `json:"at"`
 	Problem string    `json:"problem"`
+	Current bool      `json:"current"`
+	Old     bool      `json:"old"`
 }
 
 type itemView struct {
@@ -201,6 +204,8 @@ type newProjectBody struct {
 	Code       projects.CodeHome `json:"code"`
 	Copy       bool              `json:"copy"`
 	SaveOnline bool              `json:"saveOnline"`
+	// SaveOnlineNotOffered says that the form showed no switch for it.
+	SaveOnlineNotOffered bool `json:"saveOnlineNotOffered"`
 }
 
 // signInView is one line of the answer to signing in to GitHub: the code to type there,
@@ -245,6 +250,10 @@ func short(path string) string {
 	return path
 }
 
+func viewSaved(s overview.Saved) savedView {
+	return savedView{short(s.Folder), s.At, s.Problem, s.Current, s.Old}
+}
+
 func viewItem(i overview.Item) itemView {
 	return itemView{i.Project, i.ID, "backlog/items/" + i.ID + ".md", i.Title, i.Kind, i.Area, i.Status, i.Created, i.WaitsOn, i.NeedsYou(), i.Text}
 }
@@ -282,7 +291,7 @@ func Handler(page Page) http.Handler {
 		}
 		web.Send(w, http.StatusOK, map[string]any{
 			"projects": views(all.Projects, viewProject),
-			"saved":    (*savedView)(all.Saved),
+			"saved":    views(all.Saved, viewSaved),
 			"items":    views(all.Items, viewItem),
 			"notes":    views(all.Notes, viewNote),
 			"problem":  problem,
@@ -390,7 +399,11 @@ func Handler(page Page) http.Handler {
 	mux.HandleFunc("/p/{project}/", func(w http.ResponseWriter, r *http.Request) {
 		// The path as the browser wrote it, since the board compares it with its own.
 		name, _, _ := strings.Cut(strings.TrimPrefix(r.URL.EscapedPath(), "/p/"), "/")
-		board, err := page.Board(r.PathValue("project"), "/p/"+name+"/", "/?project="+url.QueryEscape(r.PathValue("project")))
+		home := ""
+		if !overview.Hidden(r.PathValue("project")) {
+			home = "/?project=" + url.QueryEscape(r.PathValue("project"))
+		}
+		board, err := page.Board(r.PathValue("project"), "/p/"+name+"/", home)
 		if err != nil {
 			fail(w, err)
 			return

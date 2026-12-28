@@ -665,6 +665,7 @@ The files outside the layers, in the ADR's `structure` block:
 
 ```text
 package orders-app/ orders-app/src/main/java/com/example/ordersapp/
+allow orders-app/README.md package README
 allow orders-app/*.gradle.kts build files
 allow orders-app/gradlew* Gradle wrapper
 allow orders-app/gradle/** Gradle wrapper

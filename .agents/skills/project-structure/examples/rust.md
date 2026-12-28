@@ -484,12 +484,17 @@ impl OrdersRoutes {
 
     /// The HTTP way in: answers one request through place or get.
     pub fn handle(&self, mut request: Request) -> std::io::Result<()> {
+        // No size cap or timeout here: the front proxy sets both.
         let mut body = String::new();
-        request.as_reader().read_to_string(&mut body)?;
+        let read = request.as_reader().read_to_string(&mut body);
         let url = request.url().to_string();
-        let reply = match (request.method(), url.strip_prefix("/orders")) {
-            (Method::Post, Some("")) => self.place(&body),
-            (Method::Get, Some(id)) if id.len() > 1 && id.starts_with('/') => self.get(&id[1..]),
+        let reply = match (read, request.method(), url.strip_prefix("/orders")) {
+            (Err(_), ..) => Reply {
+                status: 400,
+                body: json!({ "error": "the request could not be read" }),
+            },
+            (_, Method::Post, Some("")) => self.place(&body),
+            (_, Method::Get, Some(id)) if id.len() > 1 && id.starts_with('/') => self.get(&id[1..]),
             _ => Reply {
                 status: 404,
                 body: json!({ "error": "no such route" }),
@@ -537,11 +542,46 @@ fn main() -> Result<(), Box<dyn Error>> {
         Box::new(GetOrderUseCase::new(orders)),
     );
 
-    let server = Server::http("0.0.0.0:8080").map_err(|error| error.to_string())?;
+    // Loopback only. Let nothing but the front proxy, which sets the limits
+    // tiny_http lacks, use this port.
+    let server = Server::http("127.0.0.1:8080").map_err(|error| error.to_string())?;
     for request in server.incoming_requests() {
-        routes.handle(request)?;
+        // One request's failure, such as a client that hangs up, ends only that request.
+        if let Err(error) = routes.handle(request) {
+            eprintln!("request failed: {error}");
+        }
     }
     Ok(())
+}
+```
+
+## The front proxy
+
+`tiny_http` puts no limit on how large a request is or how long it takes to
+arrive, and one loop serves every request. So the app listens on `127.0.0.1`
+only, and nothing but a proxy that sets those limits may reach its port. The
+proxy must:
+
+- refuse a body over 1 MiB, whether its length is declared or it comes in chunks,
+- limit the size of the headers,
+- drop a client that stops sending,
+- read the whole request before passing it on, with its `Content-Length`.
+
+nginx does all four. This goes in its configuration, not in the package:
+
+```nginx
+server {
+    listen 80;
+
+    client_max_body_size 1m;          # a longer body gets a 413
+    large_client_header_buffers 4 8k; # longer headers are refused
+    client_header_timeout 10s;        # for all the headers
+    client_body_timeout 10s;          # for a pause within the body
+
+    location / {
+        proxy_request_buffering on;   # the app gets a request only once it is whole
+        proxy_pass http://127.0.0.1:8080;
+    }
 }
 ```
 
@@ -809,6 +849,7 @@ The files outside the layers, in the ADR's `structure` block:
 
 ```text
 package orders-app/ orders-app/src/
+allow orders-app/README.md package README
 allow orders-app/Cargo.toml build file
 allow orders-app/Cargo.lock lockfile
 allow orders-app/src/main.rs composition root

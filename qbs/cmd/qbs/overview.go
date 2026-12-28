@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -22,11 +23,10 @@ import (
 	making "github.com/apourman/qbs/qbs/projects/usecases"
 	web "github.com/apourman/qbs/qbs/shared/presentation"
 	workflows "github.com/apourman/qbs/qbs/workflows/usecases"
-	workspace "github.com/apourman/qbs/qbs/workspace/usecases"
 )
 
 // beforeLookingAgain is how long a new project waits before it looks again for its
-// code on GitHub. Tests do not wait.
+// code on GitHub. The tests in this package do not wait.
 var beforeLookingAgain = 3 * time.Second
 
 // usualForgejo is the address Forgejo gives itself unless it is told otherwise. Tests
@@ -34,18 +34,26 @@ var beforeLookingAgain = 3 * time.Second
 var usualForgejo = "http://localhost:3000"
 
 // overviewCommands wires qbs app, which serves its page at address.
-func overviewCommands(ws workspace.Service, address string) overviewcli.Commands {
+func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overviewcli.FindBacklog, address string) overviewcli.Commands {
 	desktop := overviewfiles.Desktop{Icon: web.Icon}
+	_, usual, _ := net.SplitHostPort(address)
+	home, _ := os.UserHomeDir()
+	instances, records := overviewfiles.Instances{Key: appKey}, overviewfiles.Records{Dir: filepath.Join(home, ".config", "qbs", "apps")}
 	return overviewcli.Commands{
-		Workspace:       ws,
-		Open:            func(folder string) overviewcli.Page { return overviewPage(ws, folder) },
-		OpenPage:        openPage(),
-		OpenWindow:      overview.NewOpenWindowUseCase(desktop, overviewfiles.Browser{}),
-		FindApp:         overview.NewFindAppUseCase(overviewfiles.Instance{Address: address, Key: appKey}),
-		AddIcon:         overview.NewAddIconUseCase(desktop),
-		Address:         address,
-		ReadKey:         overview.NewReadKeyUseCase(overviewfiles.UserKey{}),
-		CheckConnection: overview.NewCheckConnectionUseCase(overviewfiles.Connections{}),
+		CheckWindowsBrowser: overview.NewCheckWindowsBrowserUseCase(overviewfiles.Networking{}),
+		ShowMessage:         overview.NewShowMessageUseCase(desktop),
+		FindBacklog:         findBacklog,
+		Open:                func(folder string) overviewcli.Page { return overviewPage(initWorkspace, findBacklog, folder) },
+		OpenPage:            openPage(),
+		OpenWindow:          overview.NewOpenWindowUseCase(desktop, overviewfiles.Browser{}),
+		HoldFolder:          overview.NewHoldFolderUseCase(records),
+		FindApp:             overview.NewFindAppUseCase(instances, records, usual),
+		FindCurrentApp:      overview.NewFindCurrentAppUseCase(instances, records, usual),
+		RecordApp:           overview.NewRecordAppUseCase(instances, records),
+		AddIcon:             overview.NewAddIconUseCase(desktop),
+		Address:             address,
+		ReadKey:             overview.NewReadKeyUseCase(overviewfiles.UserKey{}),
+		CheckConnection:     overview.NewCheckConnectionUseCase(overviewfiles.Connections{}),
 	}
 }
 
@@ -53,18 +61,12 @@ func overviewCommands(ws workspace.Service, address string) overviewcli.Commands
 var appKey = overviewfiles.UserKey{}.Key
 
 // overviewPage wires the Overview page to the projects in folder.
-func overviewPage(ws workspace.Service, folder string) overviewcli.Page {
+func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.FindBacklog, folder string) overviewcli.Page {
 	home, _ := os.UserHomeDir()
 	store := overviewfiles.Store{Folder: folder, Memories: filepath.Join(home, ".claude", "projects")}
 	settings := projectfiles.Settings{Home: home}
-	// The automatic save keeps this note in the folder it saves.
-	saving := overviewfiles.SavingNote(func() string {
-		chosen, err := settings.Settings()
-		if err != nil {
-			return "" // or the note would be looked for where qbs was started
-		}
-		return filepath.Join(chosen.Notes, "Saving status.md")
-	})
+	// The automatic save keeps its note in the folder it saves.
+	saving := overviewfiles.SavingNotes(settings.NotesFolders)
 	disk, checkout := projectfiles.Disk{Folder: folder, Settings: settings}, projectfiles.Checkout{}
 	forgejo, github := projectfiles.Forgejo{TokenFile: filepath.Join(home, ".config", "qbs", "forgejo-token"), Usual: usualForgejo}, projectfiles.GitHub{Settings: settings}
 	changing := &sync.Mutex{}
@@ -73,7 +75,7 @@ func overviewPage(ws workspace.Service, folder string) overviewcli.Page {
 		ShowSetup:         making.NewShowSetupUseCase(disk, settings, projectfiles.Git{}, forgejo, github),
 		ChooseCodeHome:    making.NewChooseCodeHomeUseCase(settings),
 		ChangeNotesFolder: making.NewChangeNotesFolderUseCase(disk, settings),
-		NameAuthor:        making.NewNameAuthorUseCase(projectfiles.Git{}),
+		NameAuthor:        making.NewNameAuthorUseCase(disk, projectfiles.Git{}),
 		ConnectForgejo:    making.NewConnectForgejoUseCase(forgejo),
 		DisconnectForgejo: making.NewDisconnectForgejoUseCase(forgejo),
 		ConnectGitHub:     making.NewConnectGitHubUseCase(github, settings, changing),
@@ -84,8 +86,12 @@ func overviewPage(ws workspace.Service, folder string) overviewcli.Page {
 			making.NewHostCodeUseCase(checkout, forgejo),
 			making.NewHostCodeOnGitHubUseCase(checkout, github),
 			making.NewCopyCodeUseCase(checkout, forgejo, github, func() { time.Sleep(beforeLookingAgain) }),
-			ws,
-			func(items string) workflows.Backlog { return backlog.Service{Store: backlogfiles.Store{Dir: items}} },
+			initWorkspace,
+			findBacklog,
+			func(items string) workflows.ListItems { return listItemsIn(items) },
+			func(items string) workflows.CreateItem {
+				return backlog.NewCreateItemUseCase(backlogfiles.Store{Dir: items})
+			},
 		),
 		ShowOverview:     overview.NewShowOverviewUseCase(store, work{}, saving),
 		SearchEverything: overview.NewSearchEverythingUseCase(store, work{}),
@@ -93,26 +99,34 @@ func overviewPage(ws workspace.Service, folder string) overviewcli.Page {
 		ReadNote:         overview.NewReadNoteUseCase(store),
 		OpenFile:         overview.NewOpenFileUseCase(store),
 		Board: func(name, base, home string) (http.Handler, error) {
-			projects, err := store.Projects()
-			if err != nil {
-				return nil, err
-			}
-			project, err := overviewdomain.Find(projects, name)
+			project, err := store.Project(name)
 			if err != nil {
 				return nil, err
 			}
 			if project.Folders["backlog"] == "" {
 				return nil, fmt.Errorf("backlog of %s: %w", name, fs.ErrNotExist)
 			}
-			dir := itemsDir(project)
-			return backlogcli.Handler(name, base, home, backlog.Service{Store: backlogfiles.Store{Dir: dir}},
-				os.DirFS(filepath.Join(dir, "assets")), os.DirFS(project.Folders["specs"])), nil
+			// Sub fails only on a path that is not valid, which this one is.
+			items, specs := backlogfiles.Store{Dir: itemsDir(project)}, backlogfiles.Specs{Dir: project.Folders["specs"]}
+			return backlogcli.Board{
+				ListItems:  backlog.NewListItemsUseCase(items),
+				CreateItem: backlog.NewCreateItemUseCase(items),
+				UpdateItem: backlog.NewUpdateItemUseCase(items),
+				ListSpecs:  backlog.NewListSpecsUseCase(specs),
+				GetSpec:    backlog.NewGetSpecUseCase(specs),
+				GetAsset:   backlog.NewGetAssetUseCase(backlogfiles.Images{Dir: project.Folders["backlog"]}),
+			}.Handler(name, base, home), nil
 		},
 	}
 }
 
 func itemsDir(project overviewdomain.Project) string {
 	return filepath.Join(project.Folders["backlog"], "items")
+}
+
+// listItemsIn lists the items kept in dir.
+func listItemsIn(dir string) backlog.ListItemsUseCase {
+	return backlog.NewListItemsUseCase(backlogfiles.Store{Dir: dir})
 }
 
 // work reads the Overview page's items through the backlog feature.
@@ -122,8 +136,9 @@ func (work) Items(project overviewdomain.Project) ([]overviewdomain.Item, error)
 	if project.Folders["backlog"] == "" {
 		return nil, nil
 	}
-	list, err := backlog.Service{Store: backlogfiles.Store{Dir: itemsDir(project)}}.List()
-	if errors.Is(err, fs.ErrNotExist) {
+	listItems := listItemsIn(itemsDir(project))
+	list, err := listItems.Execute()
+	if list == nil && errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	items := make([]overviewdomain.Item, len(list))

@@ -10,4 +10,7 @@ once a person has judged a finished model of it in an engine.
 | Kind | Buildings; a prop with a lid | Characters and creatures made from a generated picture, vehicles, weapons |
 | Modelling tool and engine | Blender with Godot | Any other |
 
-Untried means that nobody has checked it, not that it fails.
+Built, not judged by a person: one character of rigid pieces, isometric,
+cel-shaded with outlines, in Blender and Godot.
+
+Untried means that no person has judged it, not that it fails.

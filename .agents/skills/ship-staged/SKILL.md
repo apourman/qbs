@@ -18,8 +18,9 @@ master ◄── merge-commit PR ── next ◄── squash PR ── feature 
   into it locally; it reaches staging as exactly one squash commit.
 - **Forge**: picked by the host of `git remote get-url origin`. On
   `github.com`, run the `gh` commands below as written. Any other host is a
-  Forgejo: read [forgejo.md](forgejo.md) before Preflight and use its
-  equivalent wherever a `gh` command appears.
+  Forgejo: read [forgejo.md](forgejo.md) before anything fetches, pulls or
+  pushes, Preflight included, and use its equivalent wherever a `gh` command
+  appears.
 
 Each squash commit on staging becomes one changelog entry once staging is
 promoted, so its title is a conventional commit describing the whole feature.
@@ -102,9 +103,10 @@ final review covered, the pull request number, and what is pushed. Either
 way it lists every path it or its agents created outside the worktree.
 
 **It may** push the feature branch, open the pull request, merge it into
-staging, run `update-docs` and commit its changes, mark items `done`, and
-remove this feature's qualifying ticket worktrees and branches (step 9). It
-starts the review agents itself, and they keep their own models.
+staging, delete its remote branch, run `update-docs` and commit its changes,
+mark items `done`, and remove this feature's qualifying ticket worktrees and
+branches (step 9). It starts the review agents itself, and they keep their own
+models.
 
 **It stops and reports** on a conflict (leaving the merge in progress), a
 failed check, a moved head, a finding at a stop row of the final review's
@@ -204,8 +206,17 @@ what its live test started and tore down.
 
    ```bash
    gh pr checks <number> --watch > /dev/null; echo "checks exit $?"
-   gh pr view <number> --json body -q .body | gh pr merge <number> --squash --delete-branch --match-head-commit <head> --subject "$(gh pr view <number> --json title -q .title) (#<number>)" --body-file -
+   gh pr view <number> --json body -q .body | gh pr merge <number> --squash --match-head-commit <head> --subject "$(gh pr view <number> --json title -q .title) (#<number>)" --body-file -
+   state=$(gh pr view <number> --json state -q .state)
+   if [ "$state" = MERGED ]; then git push --force-with-lease=<branch>:<head> origin --delete <branch>
+   else echo "remote branch kept: pull request state is '$state', not MERGED"; false; fi
    ```
+
+   The last lines delete only the remote branch: `gh`'s `--delete-branch` also
+   switches the checkout to staging, which fails when another worktree holds
+   it. The local branch waits for **Session cleanup**. `stale info` means
+   commits were pushed after the merge: keep the remote branch and report them.
+   `remote ref does not exist` means the repository already deleted it.
 
 7. Report the features now waiting on staging:
    `git log --oneline --no-merges origin/<default>..origin/<staging>`.
@@ -220,8 +231,8 @@ what its live test started and tore down.
    asking, run `git worktree remove <path>` and `git branch -D <branch>`.
    Leave the feature branch and its worktree to the main conversation, which
    may be running in it.
-10. Give the final report (below), after the main conversation has run
-    **Session cleanup**.
+10. Give the final report (below). When Ship runs inline, run **Session
+    cleanup** first; a Ship subagent only reports, as **Delegate Ship** says.
 
 ## Session cleanup
 
@@ -239,9 +250,7 @@ A squash merge hides the feature branch from `git branch -d`, so a worktree
   worktrees stay.
 
 A hand-back has no pull request, so the first condition does not apply there:
-the branch keeps the commits. `gh pr merge --delete-branch` may already have
-deleted the local feature branch and switched its worktree to `<staging>`;
-that worktree meets the first condition once the pull request shows `MERGED`.
+the branch keeps the commits.
 
 1. Stop what this session still has running in the worktree. Then save what
    the next steps would lose: anything a backlog item links to becomes that
@@ -252,7 +261,9 @@ that worktree meets the first condition once the pull request shows `MERGED`.
    any file it lacks that the user would miss, such as a `.backlog/` note
    written to the wrong place, and name each in the report. When such a file
    differs from the primary checkout's copy, such as an edited `.env`,
-   overwrite neither: keep the worktree and say why.
+   overwrite neither: keep the worktree and say why. Leave a
+   `.backlog/closing.md` where it is, for the `backlog-dispatch` session that
+   applies it.
 2. Who made a worktree decides who removes it. Go through the feature branch's
    and, when it is another one, the one this session started in:
    - **This session added or entered it**, having started somewhere else: go
@@ -261,12 +272,18 @@ that worktree meets the first condition once the pull request shows `MERGED`.
      with `cd`. If the worktree qualifies, run `git worktree remove <path>`,
      then `git branch -D <branch>` when the branch is merged, without asking.
    - **This session started in it**: the host made it, and removes it once the
-     session is archived, so it stays. Delete its build output,
+     session is archived, so it and its branch stay. Delete its build output,
      which is the ignored directories a build or package manager fills, such
      as `target/`, `node_modules/` or `dist/`; `-X` spares tracked files:
      `git -C <worktree> clean -fdX -- <directory>...`. Then tell the user to
-     archive the session.
-   - **It is the primary checkout**: leave it as it is.
+     archive the session, unless a `backlog-dispatch` session started it: that one
+     archives it, and removes the worktree and branch where the host keeps them.
+   - **It is the primary checkout**: it stays. After a Ship or Hotfix, never a
+     hand-back, when it has the feature branch checked out and meets the first
+     two conditions, switch it to the branch the pull request merged into
+     (staging, or the default branch after a Hotfix): `git switch <base>`, or
+     `git switch --detach origin/<base>` when another worktree holds it. Then
+     run `git branch -D <branch>`.
 
    Keep a worktree that does not qualify, and say why.
 3. Delete what this session and its agents wrote to the scratch directory, and
@@ -439,7 +456,13 @@ Run after a promotion or a release commit lands on the default branch, and
 after a hotfix as Hotfix says. Never merge the default branch into staging:
 staging fast-forwards or is rebased onto it. Use the worktree where staging is
 checked out (`git worktree list`), or add a temporary one, with no local
-changes. Bring it level with the remote, then check `git rev-parse <staging>`
+changes. A temporary one you added goes once the Promote or resync that needed
+it ends, a stop included: do **Session cleanup** step 1 for it, then from the
+primary checkout run `git worktree remove <path>`. Keep the local staging
+branch. When `git -C <worktree> status --porcelain` is not empty, or step 1
+says to keep the worktree, keep it and say why.
+
+Bring it level with the remote, then check `git rev-parse <staging>`
 equals `git rev-parse origin/<staging>`. If the merge fails or they differ,
 local staging holds unpushed work: stop and report.
 
@@ -496,6 +519,7 @@ If it fails, **rebase**. Below, `<old>` is the SHA from
 ## Safety rules
 
 - Ask before every merge into the default branch and every force-push.
+  Ship step 6's leased delete of the merged remote branch is not a force-push.
   Never ask before a merge into staging.
 - Merge into staging only when the checks pass and the head is the head the
   final review covered, or a clean Stay current merge on top of it.
@@ -503,7 +527,8 @@ If it fails, **rebase**. Below, `<old>` is the SHA from
 - Never merge a Promote whose staging tip the security audit and the full
   test suite have not covered.
 - Never merge the default branch into staging; Resync staging says how.
-- Delete only this feature's qualifying worktrees and branches, and what
+- Delete only this feature's qualifying worktrees and branches, its merged
+  remote branch, the temporary worktree **Resync staging** added, and what
   **Session cleanup** names, without asking; ask before deleting any other.
 - When the user asked for a live test, or an item is tagged `live-test`,
   push and open the pull request only after they approve it.

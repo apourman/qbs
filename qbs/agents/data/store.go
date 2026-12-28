@@ -8,8 +8,11 @@ import (
 	agents "github.com/apourman/qbs/qbs/agents/domain"
 )
 
+// HarnessDirs finds each harness's agent directory in the user's home.
+type HarnessDirs struct{}
+
 // Dirs returns each harness's per-user agent directory.
-func Dirs() (map[agents.Harness]string, error) {
+func (HarnessDirs) Dirs() (map[agents.Harness]string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return nil, fmt.Errorf("resolve user home: %w", err)
@@ -35,6 +38,9 @@ func (Store) Read(path string) ([]byte, error) {
 	}
 	return os.ReadFile(path)
 }
+
+// Remove deletes the file at path.
+func (Store) Remove(path string) error { return os.Remove(path) }
 
 // Write replaces path with data through a temporary file beside it, so a
 // failed write leaves the old file.

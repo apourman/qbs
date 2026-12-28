@@ -3,10 +3,12 @@
 package usecases
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
 	backlog "github.com/apourman/qbs/qbs/backlog/domain"
+	tracking "github.com/apourman/qbs/qbs/backlog/usecases"
 	projects "github.com/apourman/qbs/qbs/projects/domain"
 	making "github.com/apourman/qbs/qbs/projects/usecases"
 )
@@ -33,15 +35,21 @@ type (
 	CopyCode interface {
 		Execute(making.CopyCodeInput) (projects.Repository, error)
 	}
-	// Workspace prepares a repository for qbs and finds its backlog.
-	Workspace interface {
-		Init(dir string) (root string, warnings []string, err error)
-		Backlog(dir string) (root, items string, err error)
+	// InitWorkspace prepares a repository for qbs.
+	InitWorkspace interface {
+		Execute(dir string) (root string, warnings []string, err error)
 	}
-	// Backlog holds a project's items.
-	Backlog interface {
-		List() ([]backlog.Item, error)
-		Create(backlog.Item) (backlog.Item, error)
+	// FindBacklog finds a repository's backlog.
+	FindBacklog interface {
+		Execute(dir string) (root, items string, err error)
+	}
+	// ListItems reads a project's items.
+	ListItems interface {
+		Execute() ([]backlog.Item, error)
+	}
+	// CreateItem adds one.
+	CreateItem interface {
+		Execute(backlog.Item) (tracking.CreateItemResult, error)
 	}
 )
 
@@ -85,14 +93,16 @@ type CreateProjectUseCase struct {
 	hostCode         HostCode
 	hostCodeOnGitHub HostCodeOnGitHub
 	copyCode         CopyCode
-	workspace        Workspace
-	backlog          func(items string) Backlog
+	initWorkspace    InitWorkspace
+	findBacklog      FindBacklog
+	listItems        func(items string) ListItems
+	createItem       func(items string) CreateItem
 }
 
 // NewCreateProjectUseCase returns the use case over the use cases it runs.
-// openBacklog returns the backlog kept in the directory items.
-func NewCreateProjectUseCase(makeHome MakeHome, makeCode MakeCode, hostCode HostCode, hostCodeOnGitHub HostCodeOnGitHub, copyCode CopyCode, workspace Workspace, openBacklog func(items string) Backlog) CreateProjectUseCase {
-	return CreateProjectUseCase{makeHome, makeCode, hostCode, hostCodeOnGitHub, copyCode, workspace, openBacklog}
+// listItems and createItem open theirs for the backlog kept in the directory items.
+func NewCreateProjectUseCase(makeHome MakeHome, makeCode MakeCode, hostCode HostCode, hostCodeOnGitHub HostCodeOnGitHub, copyCode CopyCode, initWorkspace InitWorkspace, findBacklog FindBacklog, listItems func(items string) ListItems, createItem func(items string) CreateItem) CreateProjectUseCase {
+	return CreateProjectUseCase{makeHome, makeCode, hostCode, hostCodeOnGitHub, copyCode, initWorkspace, findBacklog, listItems, createItem}
 }
 
 // Execute stops at the first step that fails, which it reports.
@@ -126,7 +136,7 @@ func (u CreateProjectUseCase) Execute(in CreateProjectInput) CreatedProject {
 		{"code", true, func() (string, error) {
 			var err error
 			if dir, err = u.makeCode.Execute(p); err == nil {
-				_, _, err = u.workspace.Init(dir)
+				_, _, err = u.initWorkspace.Execute(dir)
 			}
 			return dir, err
 		}},
@@ -156,12 +166,11 @@ func (u CreateProjectUseCase) Execute(in CreateProjectInput) CreatedProject {
 // addWork adds each of list that the backlog lacks, and has those that wait
 // name the first.
 func (u CreateProjectUseCase) addWork(dir string, list []projects.Work) (string, error) {
-	_, items, err := u.workspace.Backlog(dir)
+	_, items, err := u.findBacklog.Execute(dir)
 	if err != nil {
 		return "", err
 	}
-	store := u.backlog(items)
-	existing, err := store.List()
+	existing, err := u.listItems(items).Execute()
 	if err != nil {
 		return "", err
 	}
@@ -177,11 +186,14 @@ func (u CreateProjectUseCase) addWork(dir string, list []projects.Work) (string,
 			if work.Waits {
 				item["blocked-by"] = first
 			}
-			made, err := store.Create(item)
+			made, err := u.createItem(items).Execute(item)
 			if err != nil {
 				return "", err
 			}
-			ids[title] = made["id"]
+			if made.Refusal != "" {
+				return "", errors.New(string(made.Refusal))
+			}
+			ids[title] = made.Item["id"]
 		}
 		if i == 0 {
 			first, _, _ = strings.Cut(ids[title], "-")

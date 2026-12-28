@@ -65,7 +65,7 @@ var link = regexp.MustCompile(`!\[[^\]]*\]\([^)]*\)|\[([^\]]*)\]\([^)]*\)`)
 // at the last sentence that fits.
 func Excerpt(text string) string {
 	var words []string
-	for _, line := range strings.Split(text, "\n") {
+	for _, line := range strings.Split(strings.TrimPrefix(text, "\ufeff"), "\n") {
 		line = strings.TrimSpace(link.ReplaceAllString(line, "$1"))
 		if line == "" || strings.ContainsAny(line[:1], "#|><-*") || strings.HasPrefix(line, "```") {
 			if words != nil {

@@ -10,10 +10,9 @@ import (
 	leftoverscli "github.com/apourman/qbs/qbs/leftovers/presentation"
 	overviewcli "github.com/apourman/qbs/qbs/overview/presentation"
 	updatecli "github.com/apourman/qbs/qbs/selfupdate/presentation"
-	appupdate "github.com/apourman/qbs/qbs/selfupdate/usecases"
 	skillscli "github.com/apourman/qbs/qbs/skills/presentation"
+	usagecli "github.com/apourman/qbs/qbs/usage/presentation"
 	workspacecli "github.com/apourman/qbs/qbs/workspace/presentation"
-	appworkspace "github.com/apourman/qbs/qbs/workspace/usecases"
 )
 
 const usage = `qbs — AI workspace and curated skill manager
@@ -22,9 +21,10 @@ Usage:
   qbs init
   qbs sync
   qbs app [--window | --icon] [folder]
-  qbs backlog [port]
+  qbs backlog
   qbs backlog new <title>
   qbs clean [--apply]
+  qbs usage [--days N]
   qbs skills import <path> [--force]
   qbs skills list
   qbs skills sync
@@ -42,6 +42,8 @@ Commands:
                    the Windows Start menu
   clean            list the worktrees, build output and temp folders old
                    sessions left; --apply removes those that may go
+  usage            show the tokens Claude Code and Codex used in the last 7 days,
+                   by project, agent and model; --days looks further back
   update [version] download and install the latest (or selected) release
 `
 
@@ -49,9 +51,8 @@ Commands:
 type Commands struct {
 	// Version is the release this binary reports for --version.
 	Version string
-	// Workspace provisions repositories, finds their backlog and installs
-	// the shared instructions.
-	Workspace appworkspace.Service
+	// InitWorkspace provisions a repository's local AI workspace for qbs init.
+	InitWorkspace workspacecli.InitWorkspace
 	// Skills runs the qbs skills commands.
 	Skills skillscli.Commands
 	// Backlog runs the qbs backlog commands.
@@ -60,8 +61,10 @@ type Commands struct {
 	Overview overviewcli.Commands
 	// Leftovers runs the qbs clean command.
 	Leftovers leftoverscli.Commands
-	// Update installs a release over the running executable.
-	Update appupdate.Updater
+	// Usage runs the qbs usage command.
+	Usage usagecli.Commands
+	// UpdateQbs installs a release over the running executable.
+	UpdateQbs updatecli.UpdateQbs
 }
 
 // Run dispatches a qbs invocation, reading input for interactive prompts. It
@@ -86,7 +89,7 @@ func (c Commands) Run(args []string, input io.Reader, stdout, stderr io.Writer) 
 			return errors.New("init does not accept arguments")
 		}
 		return fromCurrentDirectory(func(dir string) error {
-			return workspacecli.Init(c.Workspace, dir, stdout, stderr)
+			return workspacecli.Init(c.InitWorkspace, dir, stdout, stderr)
 		})
 	case "app":
 		return c.Overview.Run(args[1:], currentDirectory, stdout)
@@ -94,8 +97,10 @@ func (c Commands) Run(args []string, input io.Reader, stdout, stderr io.Writer) 
 		return c.Backlog.Run(args[1:], currentDirectory, stdout)
 	case "clean":
 		return c.Leftovers.Clean(args[1:], currentDirectory, stdout)
+	case "usage":
+		return c.Usage.Usage(args[1:], stdout, stderr)
 	case "update":
-		return updatecli.Run(c.Update, args[1:], stdout)
+		return updatecli.Run(c.UpdateQbs, args[1:], stdout)
 	case "skills":
 		return c.Skills.Run(args[1:], input, stdout)
 	default:

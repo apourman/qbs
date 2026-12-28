@@ -15,16 +15,41 @@ type Running struct {
 // Outdated reports whether qbs was built after r started, as after an update.
 func (r Running) Outdated(built time.Time) bool { return built.After(r.Started) }
 
-// Instance is the qbs app at the usual address, which another start may have left
-// running.
-type Instance interface {
-	// Find returns it, or false when there is none.
-	Find() (Running, bool)
+// Current reports whether r serves folder and qbs was not built since it started.
+func (r Running) Current(folder string, built time.Time) bool {
+	return r.Folder == folder && !r.Outdated(built)
+}
+
+// Instances are this user's qbs apps that already run, each known by its port on this
+// computer.
+type Instances interface {
+	// Find returns the one at port, or false when no qbs of this user is there. Its
+	// folder has its links resolved.
+	Find(port string) (Running, bool)
 	// Built returns when this program was built.
 	Built() time.Time
-	// Stop ends it once it is done with what it is doing. It fails when that
-	// takes too long.
-	Stop() error
+	// Stop ends the one at port once it is done with what it is doing. It fails when
+	// that takes too long.
+	Stop(port string) error
+}
+
+// Records keep where the app for each folder listens. A record may be out of date, so
+// only what Instances finds there counts. Folders have their links resolved.
+type Records interface {
+	// Port returns the port recorded for folder, or false when there is none.
+	Port(folder string) (string, bool)
+	// Save records port for folder.
+	Save(folder, port string) error
+	// Hold keeps every other start for folder waiting until release is called.
+	Hold(folder string) (release func())
+}
+
+// Ports returns where an app for folder may listen: the recorded port, then usual.
+func Ports(records Records, folder, usual string) []string {
+	if recorded, ok := records.Port(folder); ok && recorded != usual {
+		return []string{recorded, usual}
+	}
+	return []string{usual}
 }
 
 // Connections tells whose the programs are that connect within this computer.
@@ -42,4 +67,22 @@ type Desktop interface {
 	// AddIcon adds an icon called qbs that runs this program with args where the
 	// user starts programs, and says where that is. It replaces an earlier one.
 	AddIcon(args ...string) (where string, err error)
+	// Tell shows message in a box of Windows, and returns once it is closed. It fails
+	// where there is no Windows.
+	Tell(message string) error
+}
+
+// NetworkingMode is how WSL connects Linux to the network, such as nat, or "" outside
+// WSL.
+type NetworkingMode string
+
+// RefusesWindows reports whether qbs app hangs up on every browser in Windows in this
+// mode. WSL's consomme, virtioproxy before WSL 2.9, lets a container reach us through
+// Windows looking just like such a browser.
+func (m NetworkingMode) RefusesWindows() bool { return m == "consomme" || m == "virtioproxy" }
+
+// Networking is how this computer is connected.
+type Networking interface {
+	// Mode returns WSL's networking mode. It fails where nothing says it, as outside WSL.
+	Mode() (NetworkingMode, error)
 }

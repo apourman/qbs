@@ -4,31 +4,28 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
-	"net/http"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 
 	backlog "github.com/apourman/qbs/qbs/backlog/domain"
-	app "github.com/apourman/qbs/qbs/backlog/usecases"
+	web "github.com/apourman/qbs/qbs/shared/presentation"
 )
 
-const defaultPort = 4317
-
-// Workspace is the workspace feature's use case this command calls, wired by
+// FindBacklog is the workspace feature's use case this command calls, wired by
 // the composition root, so the backlog feature never imports it.
-type Workspace interface {
-	Backlog(dir string) (root, items string, err error)
+type FindBacklog interface {
+	Execute(dir string) (root, items string, err error)
 }
 
 // Commands runs qbs backlog against the backlog a worktree's checkouts share.
 type Commands struct {
-	// Workspace finds the primary checkout's backlog from a worktree.
-	Workspace Workspace
-	// Store opens the backlog items kept in dir.
-	Store func(dir string) backlog.Store
+	// FindBacklog finds the primary checkout's backlog from a worktree.
+	FindBacklog FindBacklog
+	// CreateItem opens the use case for the items kept in dir.
+	CreateItem func(dir string) CreateItem
+	// OpenBoard shows the board of the project at root, which qbs app does.
+	OpenBoard func(root string, stdout io.Writer) error
 }
 
 // Run runs qbs backlog args from the directory cwd returns, reading it only
@@ -45,53 +42,42 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 		return c.newItem(dir, args[1], stdout)
 	}
 	if len(args) > 1 {
-		return errors.New("backlog accepts an optional port")
+		return errors.New("backlog takes nothing but new and a quoted title")
 	}
-	port := defaultPort
 	if len(args) == 1 {
-		p, err := strconv.Atoi(args[0])
-		if err != nil {
-			return fmt.Errorf("invalid backlog port %q", args[0])
+		// It used to take a port.
+		if _, err := strconv.Atoi(args[0]); err != nil {
+			return fmt.Errorf("backlog has no command %q, only new", args[0])
 		}
-		port = p
+		if _, err := fmt.Fprintln(stdout, "Ports are no longer used; opening the board."); err != nil {
+			return err
+		}
 	}
 	dir, err := cwd()
 	if err != nil {
 		return err
 	}
-	return c.serve(dir, port, stdout)
-}
-
-// serve serves the primary checkout's .backlog.
-func (c Commands) serve(dir string, port int, stdout io.Writer) error {
-	root, items, err := c.Workspace.Backlog(dir)
+	root, _, err := c.FindBacklog.Execute(dir)
 	if err != nil {
 		return err
 	}
-	listener, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
-	if err != nil {
-		return err
-	}
-	if _, err := fmt.Fprintf(stdout, "Backlog: http://localhost:%d (%s)\n", port, items); err != nil {
-		return err
-	}
-	service := app.Service{Store: c.Store(items)}
-	assets := os.DirFS(filepath.Join(items, "assets"))
-	specs := os.DirFS(filepath.Join(root, ".specs"))
-	return http.Serve(listener, Handler(filepath.Base(root), "/", "/", service, assets, specs))
+	return c.OpenBoard(root, stdout)
 }
 
 // newItem creates an item stub with the next free number and prints its
 // path, so agents claim numbers without racing each other.
 func (c Commands) newItem(dir, title string, stdout io.Writer) error {
-	_, items, err := c.Workspace.Backlog(dir)
+	_, items, err := c.FindBacklog.Execute(dir)
 	if err != nil {
 		return err
 	}
-	item, err := app.Service{Store: c.Store(items)}.Create(backlog.Item{"title": title})
+	created, err := c.CreateItem(items).Execute(backlog.Item{"title": title})
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintln(stdout, filepath.Join(items, item["id"]+".md"))
+	if created.Refusal != "" {
+		return errors.New(string(created.Refusal))
+	}
+	_, err = fmt.Fprintln(stdout, web.Printable(filepath.Join(items, created.Item["id"]+".md")))
 	return err
 }

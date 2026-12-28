@@ -4,6 +4,7 @@ import (
 	"errors"
 	uc "github.com/apourman/qbs/qbs/overview/usecases"
 	"io/fs"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -32,18 +33,31 @@ func (fakeStore) Profile(p overview.Project) overview.Profile {
 	return overview.Profile{About: "about " + p.Name}
 }
 
-type fakeSaving struct{ saved *overview.Saved }
+type fakeSaving []overview.Saved
 
-func (f fakeSaving) Saved() (overview.Saved, bool) {
-	if f.saved == nil {
-		return overview.Saved{}, false
-	}
-	return *f.saved, true
-}
+func (f fakeSaving) Saved() []overview.Saved { return slices.Clone(f) }
 
 type fakeWork map[string][]overview.Item
 
 func (f fakeWork) Items(p overview.Project) ([]overview.Item, error) { return f[p.Name], nil }
+
+// partWork reads item 1 and cannot read the rest.
+type partWork struct{}
+
+func (partWork) Items(overview.Project) ([]overview.Item, error) {
+	return []overview.Item{{ID: "1"}}, errors.New("2.md is left out")
+}
+
+func TestAnItemOpensBesideOneThatCannotBeRead(t *testing.T) {
+	readItem := uc.NewReadItemUseCase(fakeStore{}, partWork{})
+	if item, err := readItem.Execute(uc.ReadItemInput{Project: "a", ID: "1"}); err != nil || item.ID != "1" {
+		t.Errorf("item 1 = %+v, %v", item, err)
+	}
+	// The one that cannot be read may be the one asked for, so say why.
+	if _, err := readItem.Execute(uc.ReadItemInput{Project: "a", ID: "2"}); err == nil || err.Error() != "2.md is left out" {
+		t.Errorf("item 2: %v", err)
+	}
+}
 
 func names(found uc.Found) (items, notes string) {
 	var i, n []string
@@ -58,7 +72,7 @@ func names(found uc.Found) (items, notes string) {
 
 func TestShowOverviewListsAllProjectsNewestFirst(t *testing.T) {
 	day := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-	store := fakeStore{err: errors.New("b/x.md: denied"), notes: map[string][]overview.Note{
+	store := fakeStore{err: errors.New("b/x.md: denied\nb/y.md: denied"), notes: map[string][]overview.Note{
 		"a": {{Project: "a", Path: "old", Changed: day, Text: "secret"}, {Project: "a", Path: "ticket", Kind: overview.Ticket}},
 		"b": {{Project: "b", Path: "new", Changed: day.Add(time.Hour)}},
 	}}
@@ -66,7 +80,7 @@ func TestShowOverviewListsAllProjectsNewestFirst(t *testing.T) {
 		"a": {{Project: "a", ID: "1", Created: "2026-12-01", Text: "Long"}, {Project: "a", ID: "2", Created: "2026-12-03", Status: "doing", Text: "Long"}},
 		"b": {{Project: "b", ID: "1", Created: "2026-12-02"}},
 	}
-	all, err := uc.NewShowOverviewUseCase(store, work, fakeSaving{&overview.Saved{Problem: "full"}}).Execute()
+	all, err := uc.NewShowOverviewUseCase(store, work, fakeSaving{{Folder: "/notes", At: time.Now().Add(-6 * 24 * time.Hour), Problem: "full"}, {Folder: "/older", At: time.Now().Add(-8 * 24 * time.Hour)}}).Execute()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,13 +94,13 @@ func TestShowOverviewListsAllProjectsNewestFirst(t *testing.T) {
 	if len(all.Projects) != 2 || all.Projects[1].About != "about b" {
 		t.Errorf("projects = %+v, want a and b with their profiles", all.Projects)
 	}
-	if all.Saved == nil || all.Saved.Problem != "full" {
+	if len(all.Saved) != 2 || all.Saved[0].Problem != "full" || all.Saved[0].Old || !all.Saved[1].Old {
 		t.Errorf("Saved = %v", all.Saved)
 	}
-	if all, _ := uc.NewShowOverviewUseCase(store, work, fakeSaving{}).Execute(); all.Saved != nil {
+	if all, _ := uc.NewShowOverviewUseCase(store, work, fakeSaving{}).Execute(); len(all.Saved) != 0 {
 		t.Errorf("Saved without an automatic save = %v", all.Saved)
 	}
-	if all.Problem == nil || all.Problem.Error() != "b: b/x.md: denied" {
+	if all.Problem == nil || all.Problem.Error() != "b: b/x.md: denied\nb: b/y.md: denied" {
 		t.Errorf("Problem = %v", all.Problem)
 	}
 }

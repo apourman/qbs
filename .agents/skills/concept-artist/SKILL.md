@@ -78,7 +78,7 @@ Done when every line of the design intent has an answer or is marked open.
 
 **Paint over a rough shape** when the design has a real size or a place in a game; a loose exploration needs none.
 
-1. Build it from plain blocks at real size, in any 3D tool, with every part that sticks out.
+1. Build it from simple shapes at real size, in any 3D tool, with every part that sticks out, and each part as round as it is meant to be: a cube for a hand is painted as a cube.
 2. Picture it from where the player's camera stands, with a narrower lens if needed, so that it fills the frame with a margin all round. Use a square format, which every tool makes, and a plain background that no part of the shape comes close to in tone.
 3. Keep the camera (position, direction, lens) and where about ten corners fall in the picture. They show later whether a painted picture kept the shape, and let the next stage measure it.
 
@@ -92,7 +92,7 @@ Done when every line of the design intent has an answer or is marked open.
 
 Add a detail view for an assembly too small to read, and a view from gameplay distance when recognition matters.
 
-**Write the prompt** so that it says what each attached picture is for ("only for shape and position", "only for style"), the real size, the parts with their number, where the light comes from and whether it is painted on, the colours, and last what must not appear.
+**Write the prompt** so that it says what each attached picture is for ("only for shape and position", "only for style"), the real size, the parts with their number, where the light comes from and whether it is painted on, the colours, where lines run when the style has outlines (only round each part, or also along the edges inside it), and last what must not appear.
 
 **Make one view first.** With a rough shape, lay the view over it and compare the corners; make it again when they have moved by more than about 1% of the picture's width. Then show it to the user. Once they approve it, it becomes the truth for the design and the style reference for the rest. Paint each other view over the same rough shape from its own camera, with that first picture attached, so that the sides agree.
 

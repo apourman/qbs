@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -16,12 +17,13 @@ import (
 	"time"
 
 	overview "github.com/apourman/qbs/qbs/overview/domain"
+	app "github.com/apourman/qbs/qbs/overview/usecases"
 	web "github.com/apourman/qbs/qbs/shared/presentation"
 )
 
-// Workspace is the workspace feature's use case this command calls.
-type Workspace interface {
-	Backlog(dir string) (root, items string, err error)
+// FindBacklog is the workspace feature's use case this command calls.
+type FindBacklog interface {
+	Execute(dir string) (root, items string, err error)
 }
 
 // The use cases this command calls.
@@ -30,8 +32,18 @@ type (
 	OpenPage interface{ Execute(url string) }
 	// OpenWindow opens it in a window of its own.
 	OpenWindow interface{ Execute(url string) }
+	// HoldFolder makes the starts for one folder take turns.
+	HoldFolder interface {
+		Execute(folder string) (release func())
+	}
 	// FindApp looks for an app to use again instead of starting another.
-	FindApp interface{ Execute(folder string) bool }
+	FindApp interface {
+		Execute(folder string) (port string, ok bool)
+	}
+	// RecordApp records where an app listens, for FindApp.
+	RecordApp interface {
+		Execute(in app.RecordAppInput) error
+	}
 	// AddIcon adds an icon that starts the app.
 	AddIcon interface {
 		Execute(folder string) (where string, err error)
@@ -40,20 +52,33 @@ type (
 	ReadKey interface{ Execute() (overview.Key, error) }
 	// CheckConnection reports whether a connection comes from this user.
 	CheckConnection interface{ Execute(conn net.Conn) bool }
+	// CheckWindowsBrowser reports whether every browser in Windows is refused, and in
+	// which of WSL's networking modes.
+	CheckWindowsBrowser interface {
+		Execute() (mode overview.NetworkingMode, refused bool)
+	}
+	// ShowMessage puts a message on the screen of someone who has no terminal.
+	ShowMessage interface{ Execute(message string) error }
 )
 
 // Commands runs qbs app.
 type Commands struct {
-	// Workspace finds the primary checkout of the project a directory is in.
-	Workspace Workspace
+	// FindBacklog finds the primary checkout of the project a directory is in.
+	FindBacklog FindBacklog
 	// Open wires the page to the projects in folder.
 	Open func(folder string) Page
 	// OpenPage opens the page in the browser, or is nil to only print its address.
 	OpenPage OpenPage
-	// OpenWindow opens it in a window of its own, for --window.
+	// OpenWindow opens it in a window of its own, for --window and an icon.
 	OpenWindow OpenWindow
-	// FindApp finds the app that --window can use again.
+	// HoldFolder makes two starts for one folder take turns.
+	HoldFolder HoldFolder
+	// FindApp finds the app that a window can use again.
 	FindApp FindApp
+	// FindCurrentApp finds the one that a board can open in, and stops none.
+	FindCurrentApp FindApp
+	// RecordApp records where this one listens.
+	RecordApp RecordApp
 	// AddIcon adds the icon of --icon.
 	AddIcon AddIcon
 	// Address is where the page is served, unless something else uses it.
@@ -62,6 +87,30 @@ type Commands struct {
 	ReadKey ReadKey
 	// CheckConnection tells this user's programs from those of others.
 	CheckConnection CheckConnection
+	// CheckWindowsBrowser finds out why a window in Windows would stay empty.
+	CheckWindowsBrowser CheckWindowsBrowser
+	// ShowMessage tells that to whoever started the app from its icon.
+	ShowMessage ShowMessage
+}
+
+// fromIcon is --window as an icon starts it, so with nobody at a terminal. Icons that
+// older versions of qbs made still say --window.
+const fromIcon = "--from-icon"
+
+// windowsRefused says why no browser in Windows gets in under mode, and what to set.
+func windowsRefused(mode overview.NetworkingMode) string {
+	return fmt.Sprintf("Browsers in Windows cannot connect under WSL's %s networking: set networkingMode=mirrored in .wslconfig (Windows 11 22H2 or later), then restart WSL.", mode)
+}
+
+// iconWindow opens the window an icon asks for, and then says in a box why a window in
+// Windows stays empty, if it does.
+type iconWindow struct{ c Commands }
+
+func (w iconWindow) Execute(url string) {
+	w.c.OpenWindow.Execute(url)
+	if mode, refused := w.c.CheckWindowsBrowser.Execute(); refused {
+		_ = w.c.ShowMessage.Execute("If the window is empty, this is why. " + windowsRefused(mode)) // there is nowhere else to say it
+	}
 }
 
 // Run runs qbs app args. Without a folder it shows the projects beside the one
@@ -69,7 +118,7 @@ type Commands struct {
 func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Writer) error {
 	option := ""
 	if len(args) > 0 && strings.HasPrefix(args[0], "--") {
-		if option, args = args[0], args[1:]; option != "--window" && option != "--icon" {
+		if option, args = args[0], args[1:]; option != "--window" && option != "--icon" && option != fromIcon {
 			return fmt.Errorf("app has no option %s, only --window and --icon", option)
 		}
 	}
@@ -85,7 +134,7 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 		if folder = args[0]; !filepath.IsAbs(folder) {
 			folder = filepath.Join(dir, folder)
 		}
-	} else if root, _, err := c.Workspace.Backlog(dir); err == nil {
+	} else if root, _, err := c.FindBacklog.Execute(dir); err == nil {
 		folder = filepath.Dir(root)
 	}
 	if info, err := os.Stat(folder); err != nil {
@@ -97,11 +146,46 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 	if option == "--icon" {
 		where, err := c.AddIcon.Execute(folder)
 		if err == nil {
-			_, err = fmt.Fprintf(stdout, "Added qbs to %s. It opens the projects in %s.\n", where, folder)
+			_, err = fmt.Fprintf(stdout, "Added qbs to %s. It opens the projects in %s.\n", where, web.Printable(folder))
 		}
 		return err
 	}
 
+	openPage, findApp := c.OpenPage, FindApp(nil)
+	switch option {
+	case "--window":
+		openPage, findApp = c.OpenWindow, c.FindApp
+	case fromIcon:
+		openPage, findApp = iconWindow{c}, c.FindApp
+	}
+	return c.show(stdout, folder, "/", openPage, findApp, func(address string, reused bool) error {
+		if reused {
+			return nil // the window says enough
+		}
+		_, err := fmt.Fprintf(stdout, "All projects in %s: %s\nThis address works once, within %v. Press Ctrl+C to stop.\n", web.Printable(folder), address, overview.TicketLasts)
+		return err
+	})
+}
+
+// Board opens the board of the project at root, in the app that runs already for the
+// folder around it or else in this one.
+func (c Commands) Board(root string, stdout io.Writer) error {
+	name := filepath.Base(root)
+	return c.show(stdout, filepath.Dir(root), "/p/"+url.PathEscape(name)+"/", c.OpenPage, c.FindCurrentApp, func(address string, reused bool) error {
+		ends := "Press Ctrl+C to stop."
+		if reused {
+			ends = "It stops when the qbs that is already running stops."
+		}
+		_, err := fmt.Fprintf(stdout, "Board of %s: %s\nThis address works once, within %d minutes. %s\n", web.Printable(name), address, int(overview.TicketLasts/time.Minute), ends)
+		return err
+	})
+}
+
+// show opens the page at path of the app for folder: one that findApp finds, or else this
+// one, which it then serves until it is stopped. It first tells say an address that lets
+// one browser in, and whether the app ran already, then on stdout why a browser in Windows
+// would be refused. OpenPage and findApp may be nil.
+func (c Commands) show(stdout io.Writer, folder, path string, openPage OpenPage, findApp FindApp, say func(address string, reused bool) error) error {
 	started := time.Now()
 	key, err := c.ReadKey.Execute()
 	if err != nil {
@@ -109,40 +193,59 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 	}
 	// Each address lets one browser in.
 	page := func(port string) string {
-		return "http://" + net.JoinHostPort(host, port) + "/?ticket=" + key.Ticket(port, time.Now())
+		return "http://" + net.JoinHostPort(host, port) + path + "?ticket=" + key.Ticket(port, time.Now())
 	}
-	open := c.OpenPage
-	if option == "--window" {
-		open = c.OpenWindow
+	port, listeners, err := c.place(folder, findApp)
+	if err != nil {
+		return err
 	}
-	var listeners []net.Listener
-	// Looking again finds one that started at the same moment, as after two clicks.
-	for range 2 {
-		if option == "--window" && c.FindApp.Execute(folder) {
-			_, port, _ := net.SplitHostPort(c.Address)
-			open.Execute(page(port))
-			return nil
-		}
-		if listeners, err = listen(c.Address); err == nil {
-			break
-		}
+	if err := say(page(port), listeners == nil); err != nil {
+		return err
 	}
-	for try := 0; err != nil; try++ {
-		if listeners, err = listen("127.0.0.1:0"); err != nil && try == 9 {
+	if mode, refused := c.CheckWindowsBrowser.Execute(); refused {
+		if _, err := fmt.Fprintln(stdout, windowsRefused(mode)); err != nil {
 			return err
 		}
 	}
-	port := strconv.Itoa(listeners[0].Addr().(*net.TCPAddr).Port)
-	if _, err := fmt.Fprintf(stdout, "All projects in %s: %s\nThis address works once, within %v. Press Ctrl+C to stop.\n", folder, page(port), overview.TicketLasts); err != nil {
-		return err
+	if listeners == nil {
+		if openPage != nil {
+			openPage.Execute(page(port))
+		}
+		return nil
 	}
-	if open != nil {
-		go open.Execute(page(port)) // it may take a while, and the page must answer meanwhile
+	if openPage != nil {
+		go openPage.Execute(page(port)) // it may take a while, and the page must answer meanwhile
 	}
 	for i, listener := range listeners {
 		listeners[i] = ownListener{listener, c.CheckConnection}
 	}
 	return serve(listeners, Handler(c.Open(folder)), folder, started, newGuard(key, port, started))
+}
+
+// place returns the port of the app for folder: one that findApp finds, unless it is nil,
+// or else this one, with what it listens on. Another start for folder waits
+// meanwhile, so that two clicks at once end up with one app.
+func (c Commands) place(folder string, findApp FindApp) (port string, listeners []net.Listener, err error) {
+	// One folder can have several names.
+	if folder, err = filepath.EvalSymlinks(folder); err != nil {
+		return "", nil, err
+	}
+	defer c.HoldFolder.Execute(folder)()
+	if findApp != nil {
+		if port, ok := findApp.Execute(folder); ok {
+			return port, nil, nil
+		}
+	}
+	listeners, err = listen(c.Address)
+	for try := 0; err != nil; try++ {
+		if listeners, err = listen("127.0.0.1:0"); err != nil && try == 9 {
+			return "", nil, err
+		}
+	}
+	port = strconv.Itoa(listeners[0].Addr().(*net.TCPAddr).Port)
+	// Without a record the page works as well; the icon may start another app later.
+	_ = c.RecordApp.Execute(app.RecordAppInput{Folder: folder, Port: port})
+	return port, listeners, nil
 }
 
 // listen takes the port of address, one of 127.0.0.1, there and at ::1. A browser takes

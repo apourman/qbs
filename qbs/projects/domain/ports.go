@@ -9,6 +9,8 @@ import (
 type Card struct {
 	Slug, Name string
 	SaveOnline bool
+	// SaveOnlineNotOffered says that the user was never asked about SaveOnline.
+	SaveOnlineNotOffered bool
 }
 
 // Places are where new projects go on this computer.
@@ -21,6 +23,7 @@ type Places struct {
 
 // Disk makes a project's folders on this computer.
 type Disk interface {
+	// Places returns them. Folder is there even when it fails.
 	Places() (Places, error)
 	// MakeNotes makes the folder path for notes, unless it is there, and sees to it
 	// that notes can be written in it.
@@ -38,9 +41,14 @@ type Disk interface {
 
 // Git is the program Git and what it knows about the user.
 type Git interface {
-	// Author returns the name and email Git writes on changes, each "" when it has
-	// none. It fails when Git cannot be used.
-	Author() (Author, error)
+	// Author returns the name and email Git writes on changes in a new repository in
+	// folder. Each is "" when it has none. It fails when Git cannot be used, or folder
+	// cannot be written in.
+	Author(folder string) (Author, error)
+	// FolderAuthor returns those of Author that a setting made for folder gives, which
+	// writing the user's own settings may not change. The others are "".
+	FolderAuthor(folder string) (Author, error)
+	// SetAuthor writes those that are not "" to the user's own settings.
 	SetAuthor(Author) error
 }
 
