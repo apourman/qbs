@@ -16,10 +16,7 @@ var Files embed.FS
 type Canonical struct{}
 
 // Read returns a canonical template by its path beneath canonical/.
-func (Canonical) Read(name string) ([]byte, error) { return Read(name) }
-
-// Read returns a canonical template by its path beneath canonical/.
-func Read(name string) ([]byte, error) {
+func (Canonical) Read(name string) ([]byte, error) {
 	b, err := fs.ReadFile(Files, "canonical/"+name)
 	if err != nil {
 		return nil, fmt.Errorf("read embedded template %q: %w", name, err)

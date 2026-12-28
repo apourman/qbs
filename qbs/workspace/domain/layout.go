@@ -1,5 +1,7 @@
 package domain
 
+import "strings"
+
 // ProjectSkillDirectories are where a repository keeps skills of its own.
 var ProjectSkillDirectories = []string{
 	".agents/skills",
@@ -12,17 +14,14 @@ var ProjectSkillDirectories = []string{
 var ContextDirectories = []string{".artifacts", ".backlog/items", ".research", ".specs"}
 
 // ProvisionedPathspecs are what a provisioned repository holds locally, none
-// of which Git may track.
-var ProvisionedPathspecs = []string{
-	".agents/skills",
-	".claude/agents",
-	".claude/skills",
-	".codex/agents",
-	".opencode/agents",
-	".opencode/skills",
-	".artifacts",
-	".backlog",
-	".research",
-	".specs",
-	"docs/agents",
-}
+// of which Git may track: every exclude but context.md, which a repository
+// may track.
+var ProvisionedPathspecs = func() []string {
+	var paths []string
+	for _, entry := range excluded {
+		if entry != "context.md" {
+			paths = append(paths, strings.TrimSuffix(entry, "/"))
+		}
+	}
+	return paths
+}()
