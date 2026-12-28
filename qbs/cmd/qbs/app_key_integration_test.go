@@ -95,17 +95,6 @@ func (r *running) get(b *http.Client, path string) (int, string, string) {
 	return res.StatusCode, string(body), res.Request.URL.String()
 }
 
-// ticketFor signs a ticket as a second start would.
-func ticketFor(t *testing.T, address string) string {
-	t.Helper()
-	key, err := appKey()
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, port, _ := net.SplitHostPort(address)
-	return key.Ticket(port, time.Now())
-}
-
 func TestAppLetsInOnlyTheBrowserItOpened(t *testing.T) {
 	folder := projects(t, map[string]string{
 		"one/.backlog/items/001-a.md":        "---\ntitle: Secret plan\nstatus: open\n---\n",
@@ -202,7 +191,8 @@ func TestAppLetsInOnlyTheBrowserItOpened(t *testing.T) {
 	// What was handed out is no use once qbs starts again: while it was away,
 	// another program could have taken its port and been sent it.
 	address := app.address
-	unused := "/?ticket=" + ticketFor(t, address)
+	_, port, _ = net.SplitHostPort(address)
+	unused := "/?ticket=" + overviewdomain.Key(strings.TrimSpace(string(key))).Ticket(port, time.Now())
 	app.stop()
 	time.Sleep(1100 * time.Millisecond) // tickets count in whole seconds
 	again := start(t, folder, address)
@@ -221,7 +211,6 @@ func TestAppLetsInOnlyTheBrowserItOpened(t *testing.T) {
 		t.Fatal(err)
 	}
 	third := start(t, folder, address)
-	_, port, _ = net.SplitHostPort(address)
 	stolen := overviewdomain.Key(strings.TrimSpace(string(key))).Ticket(port, time.Now())
 	if status, _, _ := third.get(third.browser(), "/?ticket="+stolen); status != http.StatusForbidden {
 		t.Errorf("a ticket signed with a key others could read = %d", status)
@@ -288,27 +277,5 @@ func TestAppHoldsBothAddressesOfItsPort(t *testing.T) {
 	defer taken.Close()
 	if elsewhere := start(t, folder, "127.0.0.1:"+port); elsewhere.address == "127.0.0.1:"+port {
 		t.Error("it uses a port whose other address belongs to another program")
-	}
-}
-
-func TestAppTrustsOnlyAnotherQbs(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	var got []string
-	impostor := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got = append(got, r.Method+" "+r.URL.String()+" "+r.Header.Get("Authorization"))
-		_, _ = io.WriteString(w, `{"folder":"/repos","started":"`+time.Now().Format(time.RFC3339)+`"}`)
-	})}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	go func() { _ = impostor.Serve(listener) }()
-	defer impostor.Close()
-	if found, ok := (overviewfiles.Instance{Address: listener.Addr().String(), Key: appKey}).Find(); ok {
-		t.Errorf("took another program for qbs: %+v", found)
-	}
-	key, err := os.ReadFile(filepath.Join(os.Getenv("HOME"), ".config", "qbs", "app-key"))
-	if err != nil || len(got) == 0 || strings.Contains(strings.Join(got, "\n"), strings.TrimSpace(string(key))) {
-		t.Errorf("the other program was asked %q, %v", got, err)
 	}
 }

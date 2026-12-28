@@ -13,6 +13,18 @@ import (
 	overview "github.com/apourman/qbs/qbs/overview/domain"
 )
 
+// UserKey is the key kept in this user's settings.
+type UserKey struct{}
+
+// Key returns it, making one when there is none.
+func (UserKey) Key() (overview.Key, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, err
+	}
+	return Key(filepath.Join(home, ".config", "qbs", "app-key"))
+}
+
 // Key returns the key kept in path, making one when there is none. One that others
 // could read is replaced.
 func Key(path string) (overview.Key, error) {

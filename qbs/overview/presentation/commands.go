@@ -36,6 +36,10 @@ type (
 	AddIcon interface {
 		Execute(folder string) (where string, err error)
 	}
+	// ReadKey reads the key that keeps others on this computer out.
+	ReadKey interface{ Execute() (overview.Key, error) }
+	// CheckConnection reports whether a connection comes from this user.
+	CheckConnection interface{ Execute(conn net.Conn) bool }
 )
 
 // Commands runs qbs app.
@@ -54,10 +58,10 @@ type Commands struct {
 	AddIcon AddIcon
 	// Address is where the page is served, unless something else uses it.
 	Address string
-	// Key returns the key that keeps others on this computer out.
-	Key func() (overview.Key, error)
-	// SameUser reports whether a connection comes from a program of this user.
-	SameUser func(net.Conn) bool
+	// ReadKey reads the key that keeps others on this computer out.
+	ReadKey ReadKey
+	// CheckConnection tells this user's programs from those of others.
+	CheckConnection CheckConnection
 }
 
 // Run runs qbs app args. Without a folder it shows the projects beside the one
@@ -99,7 +103,7 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 	}
 
 	started := time.Now()
-	key, err := c.Key()
+	key, err := c.ReadKey.Execute()
 	if err != nil {
 		return fmt.Errorf("keep others on this computer out: %w", err)
 	}
@@ -136,11 +140,9 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 		go open.Execute(page(port)) // it may take a while, and the page must answer meanwhile
 	}
 	for i, listener := range listeners {
-		listeners[i] = ownListener{listener, c.SameUser}
+		listeners[i] = ownListener{listener, c.CheckConnection}
 	}
-	return serve(listeners, Handler(c.Open(folder)), folder, started, func(next http.Handler) http.Handler {
-		return newGuard(key, port, started, next)
-	})
+	return serve(listeners, Handler(c.Open(folder)), folder, started, newGuard(key, port, started))
 }
 
 // listen takes the port of address, one of 127.0.0.1, there and at ::1. A browser takes
@@ -176,13 +178,13 @@ func hasLoopback6() bool {
 // ticket in the command that opens a window, and be the first to use it.
 type ownListener struct {
 	net.Listener
-	sameUser func(net.Conn) bool
+	connections CheckConnection
 }
 
 func (l ownListener) Accept() (net.Conn, error) {
 	for {
 		conn, err := l.Listener.Accept()
-		if err != nil || l.sameUser(conn) {
+		if err != nil || l.connections.Execute(conn) {
 			return conn, err
 		}
 		conn.Close()
@@ -191,7 +193,7 @@ func (l ownListener) Accept() (net.Conn, error) {
 
 // serve answers with page, behind guard, until it is told to stop, which a newer qbs
 // does.
-func serve(listeners []net.Listener, page http.Handler, folder string, started time.Time, guard func(http.Handler) http.Handler) error {
+func serve(listeners []net.Listener, page http.Handler, folder string, started time.Time, guard *guard) error {
 	stop := make(chan struct{}, 1)
 	mux := http.NewServeMux()
 	mux.Handle("/", page)
@@ -205,7 +207,8 @@ func serve(listeners []net.Listener, page http.Handler, folder string, started t
 		default: // it is stopping
 		}
 	})
-	server := http.Server{Handler: web.LocalOnly(guard(mux))}
+	guard.next = mux
+	server := http.Server{Handler: web.LocalOnly(guard)}
 	done := make(chan error, 1)
 	go func() {
 		<-stop

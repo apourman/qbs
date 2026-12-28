@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	overview "github.com/apourman/qbs/qbs/overview/domain"
@@ -26,18 +25,15 @@ const host = "qbs.localhost"
 // A browser's pass is good only until qbs stops. Whoever takes the port after that is
 // sent it by a page left open, and must not be able to use it later.
 type guard struct {
-	key     overview.Key // the user's, which signs tickets
+	key     overview.Key // the user's, which two qbs share
 	run     overview.Key // for what this run hands out
+	tickets *overview.Tickets
 	port    string
-	started time.Time
 	next    http.Handler
-
-	mutex sync.Mutex
-	used  map[string]time.Time // each used ticket, until it would have run out
 }
 
-func newGuard(key overview.Key, port string, started time.Time, next http.Handler) *guard {
-	return &guard{key: key, run: overview.Key(rand.Text() + rand.Text()), port: port, started: started, next: next, used: map[string]time.Time{}}
+func newGuard(key overview.Key, port string, started time.Time) *guard {
+	return &guard{key: key, run: overview.Key(rand.Text() + rand.Text()), tickets: overview.NewTickets(key, port, started), port: port}
 }
 
 func (g *guard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -62,7 +58,7 @@ func (g *guard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if query := r.URL.Query(); isPage && query.Has("ticket") {
-		if g.take(query.Get("ticket")) {
+		if g.tickets.Take(query.Get("ticket"), time.Now()) {
 			in = true
 			http.SetCookie(w, &http.Cookie{Name: "qbs-" + g.port, Value: g.run.Pass(), Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode})
 		}
@@ -132,27 +128,6 @@ func (g *guard) another(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("X-Qbs-Answer", g.key.Answers(request, g.port, once))
 	g.next.ServeHTTP(w, r)
-}
-
-// take uses ticket up. It returns false for one that is no good or was used before.
-func (g *guard) take(ticket string) bool {
-	now := time.Now()
-	until, ok := g.key.Admits(ticket, g.port, g.started, now)
-	if !ok {
-		return false
-	}
-	g.mutex.Lock()
-	defer g.mutex.Unlock()
-	for old, until := range g.used {
-		if now.After(until) {
-			delete(g.used, old)
-		}
-	}
-	if _, used := g.used[ticket]; used {
-		return false
-	}
-	g.used[ticket] = until
-	return true
 }
 
 // redirect leads to the path and query of to, always on this app.

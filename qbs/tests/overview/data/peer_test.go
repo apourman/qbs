@@ -51,11 +51,12 @@ func TestSameUserKnowsItsOwnConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	if !overviewfiles.SameUser(conn) {
+	own := overviewfiles.Connections{}
+	if !own.SameUser(conn) {
 		t.Error("a user's own connection is refused")
 	}
 	client.Close()
-	if overviewfiles.SameUser(conn) {
+	if own.SameUser(conn) {
 		t.Error("a connection whose program is gone is taken for the user's")
 	}
 }

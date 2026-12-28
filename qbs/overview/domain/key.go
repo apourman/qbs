@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -14,6 +15,12 @@ import (
 // signs what they say to each other and tickets. Another, new each time qbs starts,
 // signs what a browser keeps. Nothing signed gives the key away.
 type Key []byte
+
+// KeyStore keeps the user's key.
+type KeyStore interface {
+	// Key returns it, making one when there is none.
+	Key() (Key, error)
+}
 
 // TicketLasts is how long a ticket can still be used.
 const TicketLasts = 10 * time.Minute
@@ -48,6 +55,41 @@ func (k Key) Admits(ticket, port string, started, now time.Time) (until time.Tim
 	until = time.Unix(seconds, 0)
 	signed := until.Add(-TicketLasts)
 	return until, err == nil && now.Before(until) && !signed.Before(started.Truncate(time.Second))
+}
+
+// Tickets lets each ticket for one app in, once.
+type Tickets struct {
+	key     Key
+	port    string
+	started time.Time
+
+	mutex sync.Mutex
+	used  map[string]time.Time // each used ticket, until it would have run out
+}
+
+// NewTickets returns the tickets of the app that started at started and serves port.
+func NewTickets(key Key, port string, started time.Time) *Tickets {
+	return &Tickets{key: key, port: port, started: started, used: map[string]time.Time{}}
+}
+
+// Take uses ticket up. It returns false for one that is no good or was used before.
+func (t *Tickets) Take(ticket string, now time.Time) bool {
+	until, ok := t.key.Admits(ticket, t.port, t.started, now)
+	if !ok {
+		return false
+	}
+	t.mutex.Lock()
+	defer t.mutex.Unlock()
+	for old, until := range t.used {
+		if now.After(until) {
+			delete(t.used, old)
+		}
+	}
+	if _, used := t.used[ticket]; used {
+		return false
+	}
+	t.used[ticket] = until
+	return true
 }
 
 // Pass is what a browser that was let in shows from then on.
