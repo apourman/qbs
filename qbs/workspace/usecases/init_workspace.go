@@ -57,17 +57,26 @@ func (u InitWorkspaceUseCase) Execute(dir string) (root string, warnings []strin
 }
 
 func (u InitWorkspaceUseCase) prepareProvisioning(repo workspace.Repository) error {
-	tracked, err := u.git.Tracked(repo.Root, workspace.ProvisionedPathspecs...)
+	docs, err := u.validateProvisioningTargets(repo.Root)
+	if err != nil {
+		return err
+	}
+	// Git does not follow a docs link, so it sees the guides where they are.
+	var guides []string
+	if docs != "" {
+		guides = workspace.GuidesIn(docs)
+	}
+	tracked, err := u.git.Tracked(repo.Root, append(guides, workspace.ProvisionedPathspecs...)...)
 	if err != nil {
 		return fmt.Errorf("inspect tracked local AI paths: %w", err)
 	}
 	if len(tracked) > 0 {
 		return fmt.Errorf("local AI files must be untracked, but Git already tracks: %s", strings.Join(tracked, ", "))
 	}
-	if err := u.validateProvisioningTargets(repo.Root); err != nil {
-		return err
+	addExcludes := func(content string) (string, bool) {
+		return workspace.AddExcludes(content, workspace.ExactExcludes(guides)...)
 	}
-	if err := u.editExcludes(filepath.Join(repo.CommonDir, "info", "exclude"), workspace.AddExcludes); err != nil {
+	if err := u.editExcludes(filepath.Join(repo.CommonDir, "info", "exclude"), addExcludes); err != nil {
 		return fmt.Errorf("configure Git excludes: %w", err)
 	}
 	return nil
@@ -141,73 +150,88 @@ func (u InitWorkspaceUseCase) hasTriageSkill(root string) (bool, error) {
 
 // validateProvisioningTargets checks every path that provisioning may need
 // before any exclude or file changes are made. Harness-native agent and skill
-// directories are not provisioning targets.
-func (u InitWorkspaceUseCase) validateProvisioningTargets(root string) error {
+// directories are not provisioning targets. It returns what validateDocs does.
+func (u InitWorkspaceUseCase) validateProvisioningTargets(root string) (docs string, err error) {
 	for _, name := range append([]string{".backlog"}, workspace.ContextDirectories...) {
 		if err := u.validateLinkableDirectory(filepath.Join(root, name)); err != nil {
-			return err
+			return "", err
 		}
 	}
-	if err := u.validateDocs(root); err != nil {
-		return err
+	if docs, err = u.validateDocs(root); err != nil {
+		return "", err
 	}
 	if err := u.validateTarget(filepath.Join(root, "docs", "agents"), true); err != nil {
-		return err
+		return "", err
 	}
-	for _, name := range []string{"backlog.md", "domain.md", "issue-tracker.md", "triage.md"} {
+	for _, name := range workspace.Guides {
 		if err := u.validateTarget(filepath.Join(root, "docs", "agents", name), false); err != nil {
-			return err
+			return "", err
 		}
 	}
 	for _, base := range []string{".claude/agents", ".codex/agents", ".opencode/agents"} {
 		if err := u.validateTarget(filepath.Join(root, filepath.FromSlash(base)), true); err != nil {
-			return err
+			return "", err
 		}
 	}
-	return nil
+	return docs, nil
 }
 
 // validateDocs accepts what validateTarget accepts as a directory, and a link
 // to a directory inside the repository, since provisioning writes below docs.
-func (u InitWorkspaceUseCase) validateDocs(root string) error {
+// For a link it returns where that directory is, as followWithin does.
+func (u InitWorkspaceUseCase) validateDocs(root string) (target string, err error) {
 	docs := filepath.Join(root, "docs")
 	info, err := u.store.Lstat(docs)
 	if err == nil && info.Mode()&fs.ModeSymlink != 0 {
-		err = u.validateLinkWithin(root, docs)
+		target, err = u.followWithin(root, docs)
 	} else {
 		err = u.validateTarget(docs, true)
 	}
 	if err != nil {
-		return fmt.Errorf("%w; make docs a folder in the repository, or a link to one inside it, then run qbs init again", err)
+		return "", fmt.Errorf("%w; make docs a folder in the repository, or a symbolic link to one inside it, then run qbs init again", err)
 	}
-	return nil
+	return target, nil
 }
 
-// validateLinkWithin accepts a link at path to a directory under root, with
-// every link on the way to either followed.
-func (u InitWorkspaceUseCase) validateLinkWithin(root, path string) error {
+// followWithin accepts a link at path to a directory under root, with every
+// link on the way to either followed, and returns where that directory is from
+// root, with slashes.
+func (u InitWorkspaceUseCase) followWithin(root, path string) (string, error) {
 	if err := u.validateLinkableDirectory(path); err != nil {
-		return err
+		return "", err
 	}
 	target, err := u.store.Resolve(path)
 	if err != nil {
-		return fmt.Errorf("follow the link %s: %w", path, err)
+		return "", fmt.Errorf("follow the link %s: %w", path, err)
+	}
+	// On Windows, Resolve stops at a junction the link ends on, so it cannot
+	// say where that leads.
+	if err := u.validateTarget(target, true); err != nil {
+		return "", err
 	}
 	root, err = u.store.Resolve(root)
 	if err != nil {
-		return fmt.Errorf("resolve the repository root: %w", err)
+		return "", fmt.Errorf("resolve the repository root: %w", err)
 	}
 	if !workspace.Within(root, target) {
-		return fmt.Errorf("%s leads out of the repository, to %s", path, target)
+		return "", fmt.Errorf("%s leads out of the repository, to %s", path, target)
 	}
-	return nil
+	rel, err := filepath.Rel(root, target)
+	if err != nil {
+		return "", err
+	}
+	if strings.Contains(rel, "\n") {
+		return "", fmt.Errorf("%s leads to a folder with a line break in its name, which Git's exclude file cannot hold", path)
+	}
+	return filepath.ToSlash(rel), nil
 }
 
-// validateLinkableDirectory accepts a link to a directory, and what
-// validateTarget accepts as a directory.
+// validateLinkableDirectory accepts a link to a directory, which on Windows
+// may be a junction, and what validateTarget accepts as a directory.
 func (u InitWorkspaceUseCase) validateLinkableDirectory(path string) error {
 	info, err := u.store.Lstat(path)
-	if err != nil || info.Mode()&fs.ModeSymlink == 0 {
+	// Go reports a junction as irregular, not as a symbolic link.
+	if err != nil || info.Mode()&(fs.ModeSymlink|fs.ModeIrregular) == 0 {
 		return u.validateTarget(path, true)
 	}
 	info, err = u.store.Stat(path)
