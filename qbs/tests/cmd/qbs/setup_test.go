@@ -329,10 +329,13 @@ func TestSetupConnectsGitHub(t *testing.T) {
 	defer server.Close()
 
 	// ask connects without waiting for an answer, and returns how to give up.
-	ask := func(url string) func() {
+	ask := func(url string, pass ...*http.Cookie) func() {
 		ctx, giveUp := context.WithCancel(t.Context())
 		req, _ := http.NewRequestWithContext(ctx, "POST", url+"/api/setup/github", strings.NewReader("{}"))
 		req.Header.Set("Content-Type", "application/json")
+		for _, cookie := range pass {
+			req.AddCookie(cookie)
+		}
 		go func() { _, _ = http.DefaultClient.Do(req) }()
 		return giveUp
 	}
@@ -409,10 +412,15 @@ func TestSetupConnectsGitHub(t *testing.T) {
 	if err := os.Remove(c.Path("github", "fail")); err != nil {
 		t.Fatal(err)
 	}
-	// The user gives up while GitHub is asked who they are.
+	// The user gives up while GitHub is asked who they are. An app of its own is asked,
+	// so that stopping it shows when it has finished with that.
 	c.write("", "github", "slow")
-	other := httptest.NewServer(c.Page)
-	giveUp = ask(other.URL)
+	other := startServing(t, c.Path("repos"))
+	pass, err := other.pass()
+	if err != nil {
+		t.Fatal(err)
+	}
+	giveUp = ask("http://"+other.Address, pass)
 	if left := c.waiting(1); left != 1 {
 		t.Errorf("%d gh ask who the user is", left)
 	}
@@ -421,7 +429,7 @@ func TestSetupConnectsGitHub(t *testing.T) {
 	if err := os.Remove(c.Path("github", "slow")); err != nil {
 		t.Fatal(err)
 	}
-	other.Close() // it waits for the answer nobody hears
+	other.stop(t) // it ends only after the answer nobody hears
 	if got := c.setup(); !strings.Contains(got, none) {
 		t.Errorf("it connected after the user gave up: %s", got)
 	}

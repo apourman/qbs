@@ -206,6 +206,15 @@ func startQbs(bin func() (string, error), dir string, lines int, args ...string)
 	// gives this app a port of its own, and leaves the usual one to the user's qbs.
 	if held, err := net.Listen("tcp4", "127.0.0.1:4318"); err == nil {
 		defer held.Close()
+		go func() { // hang up, so that a qbs that asks what is there does not wait
+			for {
+				conn, err := held.Accept()
+				if err != nil {
+					return
+				}
+				conn.Close()
+			}
+		}()
 	}
 	cmd := exec.Command(path, args...)
 	cmd.Dir, cmd.Env = dir, environment()

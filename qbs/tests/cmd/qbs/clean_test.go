@@ -421,7 +421,7 @@ func TestCleanFromALinkedWorktree(t *testing.T) {
 	age(t, repo)
 
 	var stdout bytes.Buffer
-	if err := runInDirectory(filepath.Join(here, "tools"), []string{"clean", "--apply"}, &stdout, &bytes.Buffer{}); err != nil {
+	if err := runQbs(filepath.Join(here, "tools"), []string{"clean", "--apply"}, nil, &stdout, &bytes.Buffer{}); err != nil {
 		t.Fatalf("%v\n%s", err, stdout.String())
 	}
 	out := stdout.String()

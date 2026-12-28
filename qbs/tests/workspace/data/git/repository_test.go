@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/apourman/qbs/qbs/tests/machine"
 	"github.com/apourman/qbs/qbs/workspace/data/git"
 )
 
@@ -36,7 +37,7 @@ func TestTheRepositoryIsTheFoldersWithGitDirSet(t *testing.T) {
 
 func TestDetectFindsRootAndCommonDirectory(t *testing.T) {
 	dir := t.TempDir()
-	run(t, dir, "git", "init", "-q")
+	machine.Git(t, dir, "init", "-q")
 	subdir := filepath.Join(dir, "nested")
 	if err := os.Mkdir(subdir, 0o755); err != nil {
 		t.Fatal(err)
@@ -68,14 +69,5 @@ func TestDetectExplainsMissingGit(t *testing.T) {
 	_, err := git.CLI{}.Detect(t.TempDir())
 	if err == nil || !strings.Contains(err.Error(), "Git is required") || !strings.Contains(err.Error(), "install Git") {
 		t.Fatalf("error = %v", err)
-	}
-}
-
-func run(t *testing.T, dir, name string, args ...string) {
-	t.Helper()
-	cmd := exec.Command(name, args...)
-	cmd.Dir = dir
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("%s: %v\n%s", name, err, out)
 	}
 }

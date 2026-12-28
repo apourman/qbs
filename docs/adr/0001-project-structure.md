@@ -51,7 +51,8 @@ whose `go.mod` is at the root.
     same address), `TestAppHoldsBothAddressesOfItsPort` (takes a port whose
     other address another program holds),
     `TestIconUsesOneAppWhenAnotherProgramHasTheUsualAddress`,
-    `TestIconIgnoresARecordOfNoAppForItsFolder` and
+    `TestIconIgnoresARecordOfNoAppForItsFolder`,
+    `TestBacklogLeavesAnOlderAppAtTheUsualAddressRunning` and
     `TestAppWindowReusesTheAppThatRuns` (a newer qbs takes over the address).
   - In `copy_wait_test.go`, no pause before a new project looks again for its
     code on GitHub. The real program waits long enough to add a minute to

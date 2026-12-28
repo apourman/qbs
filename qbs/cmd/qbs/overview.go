@@ -26,7 +26,7 @@ import (
 )
 
 // beforeLookingAgain is how long a new project waits before it looks again for its
-// code on GitHub. Tests do not wait.
+// code on GitHub. The tests in this package do not wait.
 var beforeLookingAgain = 3 * time.Second
 
 // usualForgejo is the address Forgejo gives itself unless it is told otherwise. Tests

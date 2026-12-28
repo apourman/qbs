@@ -162,7 +162,7 @@ func TestRunSyncCountsSkippedSkillsAndInstallsGlobalAgents(t *testing.T) {
 }
 
 func TestRunInitOutsideGitRepository(t *testing.T) {
-	if err := runInDirectory(t.TempDir(), []string{"init"}, &bytes.Buffer{}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "not inside a Git repository") {
+	if err := runQbs(t.TempDir(), []string{"init"}, nil, &bytes.Buffer{}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "not inside a Git repository") {
 		t.Fatalf("error = %v", err)
 	}
 }
@@ -174,7 +174,7 @@ func TestRunBacklogNewNumbersItemsInThePrimaryCheckout(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := runInDirectory(repo, []string{"backlog", "new", "Fix the thing"}, &out, &bytes.Buffer{}); err != nil {
+	if err := runQbs(repo, []string{"backlog", "new", "Fix the thing"}, nil, &out, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	path := strings.TrimSpace(out.String())

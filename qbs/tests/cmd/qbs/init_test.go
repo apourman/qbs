@@ -2,7 +2,6 @@ package qbs_test
 
 import (
 	"bytes"
-	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -194,7 +193,7 @@ func TestInitUsesLocalIssueTrackerRegardlessOfRemoteAndPreservesLocalRecords(t *
 				}
 			}
 
-			if err := runInDirectory(repo, []string{"init"}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+			if err := runQbs(repo, []string{"init"}, nil, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
 				t.Fatal(err)
 			}
 			tracker := filepath.Join(repo, "docs", "agents", "issue-tracker.md")
@@ -236,7 +235,7 @@ func TestInitUsesLocalIssueTrackerRegardlessOfRemoteAndPreservesLocalRecords(t *
 			if err := os.WriteFile(tracker, []byte("custom tracker\n"), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if err := runInDirectory(repo, []string{"init"}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+			if err := runQbs(repo, []string{"init"}, nil, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
 				t.Fatal(err)
 			}
 			data, err = os.ReadFile(tracker)
@@ -289,7 +288,7 @@ func TestInitWithGitHubRemoteDoesNotInvokeHostedTrackerCLI(t *testing.T) {
 	t.Setenv("QBS_TEST_GH_HELPER_MARKER", marker)
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	if err := runInDirectory(repo, []string{"init"}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+	if err := runQbs(repo, []string{"init"}, nil, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
@@ -301,7 +300,7 @@ func TestInitPreservesCustomizedEngineeringGuidance(t *testing.T) {
 	repo := t.TempDir()
 	machine.Git(t, repo, "init", "-q")
 	writeSkill(t, filepath.Join(repo, ".agents", "skills"), "triage")
-	if err := runInDirectory(repo, []string{"init"}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+	if err := runQbs(repo, []string{"init"}, nil, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -315,7 +314,7 @@ func TestInitPreservesCustomizedEngineeringGuidance(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := runInDirectory(repo, []string{"init"}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+	if err := runQbs(repo, []string{"init"}, nil, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	for name, want := range custom {
@@ -357,7 +356,7 @@ func TestInitKeepsLocalContextWorktreeLocalAndUsesSharedExcludes(t *testing.T) {
 
 	linked := filepath.Join(t.TempDir(), "linked")
 	machine.Git(t, repo, "worktree", "add", "-q", "-b", "linked-test", linked)
-	if err := runInDirectory(linked, []string{"init"}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+	if err := runQbs(linked, []string{"init"}, nil, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -405,7 +404,7 @@ func TestInitAcceptsLinkedContextDirectories(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := runInDirectory(repo, []string{"init"}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+	if err := runQbs(repo, []string{"init"}, nil, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	if info, err := os.Stat(filepath.Join(vault, "backlog", "items")); err != nil || !info.IsDir() {
@@ -418,7 +417,7 @@ func TestInitAcceptsLinkedContextDirectories(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(vault, "backlog")); err != nil {
 		t.Fatal(err)
 	}
-	if err := runInDirectory(repo, []string{"init"}, &bytes.Buffer{}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "follow the link") {
+	if err := runQbs(repo, []string{"init"}, nil, &bytes.Buffer{}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "follow the link") {
 		t.Errorf("init with a broken .backlog link = %v, want an error naming the link", err)
 	}
 }
@@ -433,7 +432,7 @@ func TestInitProvisionsLocalTriageStatusesWhenLocalTriageSkillExists(t *testing.
 	if err := os.WriteFile(filepath.Join(skill, "SKILL.md"), []byte("triage\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := runInDirectory(repo, []string{"init"}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+	if err := runQbs(repo, []string{"init"}, nil, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(repo, "docs", "agents", "triage.md"))
@@ -492,7 +491,7 @@ func TestInitProvisionsLocalTriageGuidanceFromGlobalSkillLocations(t *testing.T)
 			t.Setenv("QBS_HOME", qbsHome)
 			test.setup(t, qbsHome)
 			machine.Git(t, repo, "init", "-q")
-			if err := runInDirectory(repo, []string{"init"}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+			if err := runQbs(repo, []string{"init"}, nil, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := os.Stat(filepath.Join(repo, "docs", "agents", "triage.md")); err != nil {
@@ -522,7 +521,7 @@ func TestInitRemovesUnchangedLegacyInstructionsAndTheirExcludes(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if err := runInDirectory(repo, []string{"init"}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+		if err := runQbs(repo, []string{"init"}, nil, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
 			t.Fatal(err)
 		}
 		for name, template := range legacy {
@@ -564,7 +563,7 @@ func TestInitPreservesEditedAndTrackedInstructions(t *testing.T) {
 	}
 
 	var stderr bytes.Buffer
-	if err := runInDirectory(repo, []string{"init"}, &bytes.Buffer{}, &stderr); err != nil {
+	if err := runQbs(repo, []string{"init"}, nil, &bytes.Buffer{}, &stderr); err != nil {
 		t.Fatal(err)
 	}
 	for name, want := range map[string][]byte{"AGENTS.md": tracked, "CLAUDE.md": edited} {
@@ -587,7 +586,7 @@ func TestInitPreservesEditedAndTrackedInstructions(t *testing.T) {
 func TestInitLocalIssueTrackerTemplateDescribesFilesystemWorkflow(t *testing.T) {
 	repo := t.TempDir()
 	machine.Git(t, repo, "init", "-q")
-	if err := runInDirectory(repo, []string{"init"}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+	if err := runQbs(repo, []string{"init"}, nil, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(repo, "docs", "agents", "issue-tracker.md"))
@@ -620,7 +619,7 @@ func TestInitPreflightsFilesystemConflictsBeforeChangingExcludes(t *testing.T) {
 	}
 
 	var out, errOut bytes.Buffer
-	err = runInDirectory(repo, []string{"init"}, &out, &errOut)
+	err = runQbs(repo, []string{"init"}, nil, &out, &errOut)
 	if err == nil || !strings.Contains(err.Error(), "not a directory, but a directory is required") {
 		t.Fatalf("conflict error = %v", err)
 	}
@@ -652,7 +651,7 @@ func TestInitRejectsTrackedAIFileBeforeChangingExcludes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = runInDirectory(repo, []string{"init"}, &bytes.Buffer{}, &bytes.Buffer{})
+	err = runQbs(repo, []string{"init"}, nil, &bytes.Buffer{}, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "tracked") || !strings.Contains(err.Error(), ".specs/spec.md") {
 		t.Fatalf("error = %v", err)
 	}
@@ -663,10 +662,6 @@ func TestInitRejectsTrackedAIFileBeforeChangingExcludes(t *testing.T) {
 	if string(after) != string(before) {
 		t.Fatal("init changed excludes despite tracked AI file")
 	}
-}
-
-func runInDirectory(dir string, args []string, stdout, stderr io.Writer) error {
-	return runQbs(dir, args, strings.NewReader(""), stdout, stderr)
 }
 
 func writeSkill(t *testing.T, root, name string) {

@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -31,9 +32,10 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// running is a qbs app that a test started.
+// running is a qbs that a test started, and that serves qbs's page.
 type running struct {
 	machine.Visit
+	said string // all it printed until it served
 	stop func()
 }
 
@@ -42,19 +44,37 @@ func start(t *testing.T, folder, address string) *running {
 	t.Helper()
 	c := commands()
 	c.Overview = overviewCommands(c.InitWorkspace, c.Backlog.FindBacklog, address)
+	return serving(t, 1, func(out io.Writer) error {
+		return c.Overview.Run([]string{folder}, func() (string, error) { return folder, nil }, out)
+	})
+}
+
+// serving runs a command that serves qbs's page, and returns it once it has printed the
+// given number of lines. They name the address of the page.
+func serving(t *testing.T, lines int, run func(out io.Writer) error) *running {
+	t.Helper()
 	read, write := io.Pipe()
 	done := make(chan error, 1)
 	go func() {
-		done <- c.Overview.Run([]string{folder}, func() (string, error) { return folder, nil }, write)
+		done <- run(write)
 		write.Close()
 	}()
-	line, err := bufio.NewReader(read).ReadString('\n')
-	if err != nil {
-		t.Fatalf("it said %q: %v, %v", line, err, <-done)
+	out := bufio.NewReader(read)
+	said := ""
+	for range lines {
+		line, err := out.ReadString('\n')
+		said += line
+		if err != nil {
+			t.Fatalf("it said %q: %v, %v", said, err, <-done)
+		}
 	}
-	go func() { _, _ = io.Copy(io.Discard, read) }()
-	r := &running{Visit: machine.Visit{T: t, Opened: regexp.MustCompile(`http://\S+`).FindString(line)}}
-	_, port, _ := net.SplitHostPort(strings.TrimPrefix(strings.SplitN(r.Opened, "/?", 2)[0], "http://"))
+	go func() { _, _ = io.Copy(io.Discard, out) }()
+	r := &running{Visit: machine.Visit{T: t, Opened: regexp.MustCompile(`http://\S+`).FindString(said)}, said: said}
+	at, err := url.Parse(r.Opened)
+	if err != nil || at.Port() == "" {
+		t.Fatalf("no address in %q: %v", said, err)
+	}
+	port := at.Port()
 	r.Address = "127.0.0.1:" + port
 	stopped := false
 	r.stop = func() {
@@ -93,7 +113,7 @@ func newIcon(t *testing.T) *icon {
 	i := &icon{t: t, address: other.Listener.Addr().String(), opened: machine.Program(t, bin, "google-chrome", "", ""), ended: make(chan error, 10)}
 	t.Cleanup(func() {
 		for port := range i.ports() {
-			if err := stopApp(port); err != nil {
+			if err := (overviewfiles.Instances{Key: appKey}).Stop(port); err != nil {
 				t.Error(err)
 			}
 		}
@@ -147,10 +167,6 @@ func (i *icon) shows(windows, servers int) {
 	if got := i.ports(); len(got) != servers {
 		i.t.Errorf("windows on %v, want %d server", got, servers)
 	}
-}
-
-func stopApp(port string) error {
-	return overviewfiles.Instances{Key: appKey}.Stop(port)
 }
 
 func TestAppLetsInOnlyTheBrowserItOpened(t *testing.T) {
@@ -399,6 +415,45 @@ func TestIconIgnoresARecordOfNoAppForItsFolder(t *testing.T) {
 				t.Errorf("the record is %v, %v", info, err)
 			}
 		})
+	}
+}
+
+func TestBacklogLeavesAnOlderAppAtTheUsualAddressRunning(t *testing.T) {
+	folder := machine.Projects(t, map[string]string{"one/.backlog/items/001-a.md": "---\ntitle: A\nstatus: open\n---\n"})
+	project := filepath.Join(folder, "one")
+	machine.Git(t, project, "init", "-q")
+	t.Setenv("HOME", t.TempDir())
+	app := start(t, folder, "127.0.0.1:0")
+	// This program was updated since.
+	at, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(at, later, later); err != nil {
+		t.Skip("cannot change when the program was built: ", err)
+	}
+	t.Cleanup(func() { _ = os.Chtimes(at, info.ModTime(), info.ModTime()) })
+
+	c := commands()
+	c.Backlog.OpenBoard = overviewCommands(c.InitWorkspace, c.Backlog.FindBacklog, app.Address).Board
+	board := serving(t, 2, func(out io.Writer) error {
+		return c.Backlog.Run(nil, func() (string, error) { return project, nil }, out)
+	})
+	if board.Address == app.Address || !strings.Contains(board.said, "Press Ctrl+C to stop.") {
+		t.Errorf("beside an older app at %s it said %q", app.Address, board.said)
+	}
+	if status, _, _ := board.Get(board.Browser(), board.Opened); status != http.StatusOK {
+		t.Errorf("%s = %d", board.Opened, status)
+	}
+	board.stop()
+	_, port, _ := net.SplitHostPort(app.Address)
+	if _, ok := (overviewfiles.Instances{Key: appKey}).Find(port); !ok {
+		t.Error("the older app was stopped")
 	}
 }
 
