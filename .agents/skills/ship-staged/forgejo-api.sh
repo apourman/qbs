@@ -26,9 +26,8 @@ esac
 case $url in *[?#]*) server= ;; esac
 [ -n "$server" ] || die "forgejo.url must be the server's plain address, such as https://git.example.com"
 case $url in
-  https://*) ;;
-  http://*) case $h in localhost | 127.0.0.1) ;; *) die "forgejo.url must use https unless the server is this machine" ;; esac ;;
-  *) die "forgejo.url must start with https://, or http:// for a server on this machine" ;;
+  https://* | http://localhost | http://localhost[:/]* | http://127.0.0.1 | http://127.0.0.1[:/]*) ;;
+  *) die "forgejo.url must start with https://, or http:// for localhost or 127.0.0.1" ;;
 esac
 case $path in
   /api/v1/*) ;;
@@ -55,4 +54,5 @@ printf 'Authorization: token %s\nContent-Type: application/json\n' "$(cat "$toke
 case $url in
   http://*) set -- "$@" --noproxy localhost,127.0.0.1 --connect-to localhost::127.0.0.1: ;;
 esac
-curl -sS --fail -L -X "$method" -H @"$headers" "$@" "${url%/}$path"
+# -g: curl takes brackets and braces as written, not as a range of addresses.
+curl -sS --fail -g -L -X "$method" -H @"$headers" "$@" "${url%/}$path"

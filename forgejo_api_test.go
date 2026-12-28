@@ -34,15 +34,25 @@ func forgejoAPIDirs(t *testing.T, url string) (home, repo string, git func(...st
 	return home, repo, git
 }
 
+// forgejoAPI returns ship-staged's forgejo-api.sh, ready to run with args in
+// repo and with home as HOME.
+func forgejoAPI(t *testing.T, home, repo string, args ...string) *exec.Cmd {
+	t.Helper()
+	script, err := filepath.Abs(".agents/skills/ship-staged/forgejo-api.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("sh", append([]string{script}, args...)...)
+	cmd.Dir = repo
+	cmd.Env = append(os.Environ(), "HOME="+home)
+	return cmd
+}
+
 // TestForgejoAPICreatesRepoBeforeOrigin runs ship-staged's forgejo-api.sh the
 // way new-project does: in a fresh repository with no origin, it sends an
 // absolute API path to forgejo.url with the token. Once origin names another
 // host, the same call is refused before the token leaves.
 func TestForgejoAPICreatesRepoBeforeOrigin(t *testing.T) {
-	script, err := filepath.Abs(".agents/skills/ship-staged/forgejo-api.sh")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var got []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
@@ -53,9 +63,7 @@ func TestForgejoAPICreatesRepoBeforeOrigin(t *testing.T) {
 
 	home, repo, git := forgejoAPIDirs(t, server.URL)
 	call := func() (string, error) {
-		cmd := exec.Command("sh", script, "POST", "/api/v1/user/repos")
-		cmd.Dir = repo
-		cmd.Env = append(os.Environ(), "HOME="+home)
+		cmd := forgejoAPI(t, home, repo, "POST", "/api/v1/user/repos")
 		cmd.Stdin = strings.NewReader(`{"name": "demo"}`)
 		out, err := cmd.CombinedOutput()
 		return string(out), err
@@ -83,10 +91,6 @@ func TestForgejoAPICreatesRepoBeforeOrigin(t *testing.T) {
 // while a proxy is set and another server holds the same port on ::1. The call
 // must reach the server at 127.0.0.1, and only that one.
 func TestForgejoAPIReachesLocalhostAt127(t *testing.T) {
-	script, err := filepath.Abs(".agents/skills/ship-staged/forgejo-api.sh")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var mu sync.Mutex
 	var got []string
 	record := func(name string) http.HandlerFunc {
@@ -114,9 +118,8 @@ func TestForgejoAPIReachesLocalhostAt127(t *testing.T) {
 	}
 
 	home, repo, _ := forgejoAPIDirs(t, "http://localhost:"+port)
-	cmd := exec.Command("sh", script, "GET", "/api/v1/version")
-	cmd.Dir = repo
-	cmd.Env = append(os.Environ(), "HOME="+home, "http_proxy="+proxy.URL, "no_proxy=", "NO_PROXY=")
+	cmd := forgejoAPI(t, home, repo, "GET", "/api/v1/version")
+	cmd.Env = append(cmd.Env, "http_proxy="+proxy.URL, "no_proxy=", "NO_PROXY=")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("call: %v\n%s", err, out)
 	}
@@ -133,10 +136,6 @@ func TestForgejoAPIReachesLocalhostAt127(t *testing.T) {
 // addresses with a proxy that records whatever is sent. A refused address must
 // send nothing, and an https one must still get through.
 func TestForgejoAPISendsTheTokenOnlyToAddressesQbsAccepts(t *testing.T) {
-	script, err := filepath.Abs(".agents/skills/ship-staged/forgejo-api.sh")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var mu sync.Mutex
 	var got []string
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -148,9 +147,8 @@ func TestForgejoAPISendsTheTokenOnlyToAddressesQbsAccepts(t *testing.T) {
 
 	send := func(url string) (sent []string, out string) {
 		home, repo, _ := forgejoAPIDirs(t, url)
-		cmd := exec.Command("sh", script, "GET", "/api/v1/version")
-		cmd.Dir = repo
-		cmd.Env = append(os.Environ(), "HOME="+home, "http_proxy="+proxy.URL, "https_proxy="+proxy.URL, "no_proxy=", "NO_PROXY=")
+		cmd := forgejoAPI(t, home, repo, "GET", "/api/v1/version")
+		cmd.Env = append(cmd.Env, "http_proxy="+proxy.URL, "https_proxy="+proxy.URL, "no_proxy=", "NO_PROXY=")
 		output, _ := cmd.CombinedOutput()
 		mu.Lock()
 		defer mu.Unlock()
@@ -164,6 +162,8 @@ func TestForgejoAPISendsTheTokenOnlyToAddressesQbsAccepts(t *testing.T) {
 		"ssh://forge.invalid",
 		"http://forge.invalid",
 		"http://forge.invalid/x:https://",
+		"http://localhost.invalid",
+		"http://127.0.0.1.invalid",
 		"http://localhost@forge.invalid",
 		"http://localhost\\@forge.invalid",
 		"https://me:secret@forge.invalid",
@@ -174,6 +174,12 @@ func TestForgejoAPISendsTheTokenOnlyToAddressesQbsAccepts(t *testing.T) {
 	} {
 		if sent, out := send(url); len(sent) != 0 || !strings.Contains(out, "forgejo-api: ") {
 			t.Errorf("%q: sent %q, output %q, want a refusal and nothing sent", url, sent, out)
+		}
+	}
+	// curl must take brackets as written, never as a range of addresses.
+	for _, url := range []string{"https://forge[a-c].invalid", "https://forge.invalid:[1-3]", "https://[a-c]"} {
+		if sent, out := send(url); len(sent) != 0 {
+			t.Errorf("%q: sent %q, output %q, want nothing sent", url, sent, out)
 		}
 	}
 	for url, host := range map[string]string{
