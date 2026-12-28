@@ -54,6 +54,7 @@ case "$1 $2" in
   echo "{\"nameWithOwner\":\"$3\",\"isPrivate\":$private,\"isEmpty\":$empty}" ;;
 "repo create")
   case "$*" in *--private*) ;; *) echo "not private" >&2; exit 1 ;; esac
+  [ ${#6} -le 360 ] || { echo "GraphQL: Description cannot be more than 350 characters (createRepository)" >&2; exit 1; }
   git init -q --bare "$at/$3" ;;
 "auth git-credential")
   [ "$3" != get ] || printf 'username=octo\npassword=gho_s3cret\n' ;;
@@ -425,6 +426,8 @@ func TestNewProjectGoesStraightToGitHub(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.write("", "github", "octo", "recipe-box.renamed")
+	// Someone who has Git keep passwords in a file did not ask for gh's token to be there.
+	runGit(t, c.home, "config", "--global", "credential.helper", "store")
 	// Someone who has Git use SSH for GitHub may have a key that is locked now.
 	runGit(t, c.home, "config", "--global", "url.ssh://nowhere.invalid/.insteadOf", "https://github.com/")
 	for _, run := range []string{"at first", "with nothing left to do"} {
@@ -464,6 +467,14 @@ func TestNewProjectGoesStraightToGitHub(t *testing.T) {
 	runGit(t, code, "push", "-q")
 	if got := gitSays(t, c.path("github", "octo", "recipe-box"), "log", "-1", "--format=%s", "main"); got != "feat: later work" {
 		t.Errorf("after a push GitHub has %q", got)
+	}
+	if kept, err := os.ReadFile(c.path(".git-credentials")); err == nil {
+		t.Errorf("Git kept %q", kept)
+	}
+
+	long := strings.Repeat("words and ", 100)
+	if steps, last := c.create(`{"name":"long","about":"` + long + `","code":"github"}`); strings.Join(steps, ", ") != gitHubDone {
+		t.Errorf("a long description: %v, then %v", steps, last)
 	}
 }
 

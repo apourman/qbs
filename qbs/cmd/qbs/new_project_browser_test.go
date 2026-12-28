@@ -47,6 +47,10 @@ func TestNewProjectScreenFromFormToFirstItem(t *testing.T) {
 		check('three on this computer', steps() === 3 && note().includes('If this computer breaks'));
 		pick('server');
 		check('the copy comes back', steps() === 5);
+		f.contentWindow.eval('setup = null; showPlan()');
+		check('it waits while Setup is unknown', $('#create').disabled && $('#code').disabled);
+		f.contentWindow.dispatchEvent(new Event('focus'));
+		await until('Setup again', () => !$('#create').disabled && $('#code').value === 'server');
 
 		type($$('[name=first]').at(-1), 'Add a recipe: paste a link');
 		type($$('[name=first]').at(-1), 'List <b>"all"</b> recipes');

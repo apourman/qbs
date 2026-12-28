@@ -190,8 +190,12 @@ func (g GitHub) Create(slug, about string) (projects.Repository, error) {
 	}
 	made := named(owner, slug)
 	made.Private, made.Empty = true, true
-	// GitHub takes a description of one line.
-	if _, err = gh("repo", "create", made.Name, "--private", "--description", strings.Join(strings.Fields(about), " ")); err != nil {
+	// GitHub takes a description of one line and 350 characters. The README has it whole.
+	line := []rune(strings.Join(strings.Fields(about), " "))
+	if len(line) > 350 {
+		line = append(line[:349], '…')
+	}
+	if _, err = gh("repo", "create", made.Name, "--private", "--description", string(line)); err != nil {
 		err = fmt.Errorf("The repository %s was not made on GitHub. %w", made.Name, err)
 	}
 	return made, err
@@ -203,8 +207,8 @@ func named(owner, slug string) projects.Repository {
 }
 
 // Push signs in as gh does and in no other way, so that the code goes in as the account
-// that made the repository. Git in dir can sign in like that from then on, where it knows
-// no other way: a user who is new to this has none.
+// that made the repository. Git in dir does the same from then on, since a user who is new
+// to this has no other way.
 func (GitHub) Push(dir string, to projects.Repository) error {
 	err := publish(dir, ghEnv, to.Address, to.Address,
 		"credential.helper=", "credential."+web+".helper="+signedIn,
@@ -213,7 +217,12 @@ func (GitHub) Push(dir string, to projects.Repository) error {
 		"url."+to.Address+".insteadOf="+to.Address)
 	switch {
 	case err == nil:
-		_, err = git(dir, nil, "config", "credential."+web+".helper", signedIn)
+		// As gh auth setup-git does for every project: the empty one leaves out the user's
+		// others, or Git would hand them gh's token to keep.
+		if _, err := git(dir, nil, "config", "--replace-all", "credential."+web+".helper", ""); err != nil {
+			return err
+		}
+		_, err = git(dir, nil, "config", "--add", "credential."+web+".helper", signedIn)
 		return err
 	case strings.Contains(err.Error(), "without `workflow` scope"):
 		return errors.New("GitHub refused its workflow files, because this sign-in may not send them. Run this in a terminal, then try again: " + projects.AllowWorkflows)
