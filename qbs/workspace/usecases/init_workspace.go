@@ -74,7 +74,7 @@ func (u InitWorkspaceUseCase) prepareProvisioning(repo workspace.Repository) err
 	}
 	inner := u.innerRepository(repo, cmp.Or(docs, "docs"))
 	if inner != nil {
-		theirs, err := u.git.Tracked(inner.root, inner.guides...)
+		theirs, err := u.git.Tracked(filepath.Join(repo.Root, filepath.FromSlash(inner.at)), inner.guides...)
 		if err != nil {
 			return fmt.Errorf("inspect tracked local AI paths in %s: %w", inner.at, err)
 		}
@@ -104,9 +104,9 @@ func (u InitWorkspaceUseCase) prepareProvisioning(repo workspace.Repository) err
 // innerRepository is a repository inside the one being provisioned that holds
 // the guides, such as a submodule.
 type innerRepository struct {
-	// root is its folder, and at the same from the outer root, with slashes.
-	root, at string
-	// guides are from root, with slashes.
+	// at is its folder from the outer root, with slashes.
+	at string
+	// guides are from that folder, with slashes.
 	guides []string
 	// exclude is its Git exclude file.
 	exclude string
@@ -146,7 +146,7 @@ func (u InitWorkspaceUseCase) innerRepository(repo workspace.Repository, docs st
 		return nil
 	}
 	guides := workspace.GuidesIn(strings.TrimPrefix(strings.TrimPrefix(docs, at), "/"))
-	return &innerRepository{root, at, guides, exclude}
+	return &innerRepository{at, guides, exclude}
 }
 
 // writesWithin reports whether file is below dir with no link or junction on
