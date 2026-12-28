@@ -405,5 +405,5 @@ if __name__ == "__main__":
         sys.exit(__doc__)
     try:
         commands[sys.argv[1]](*sys.argv[2:])
-    except (Refused, OSError, UnicodeError) as why:
+    except (Refused, OSError, UnicodeError, RuntimeError) as why:  # the last for a link that leads to itself
         sys.exit("\n".join(map(str, why.args if isinstance(why, Refused) else [why])))

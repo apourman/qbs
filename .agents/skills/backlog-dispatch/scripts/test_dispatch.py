@@ -229,6 +229,8 @@ def test_apply_refuses_what_came_with_the_project(repo, items, outside):
     lists.symlink_to("../.research/x")
     refuses("=== append .research/x/run.md\nx", "only the top session")
     refuses("=== create .research/x/new.md\nx", "only the top session")
+    (lists / "loop.md").symlink_to("loop.md")
+    refuses("=== create .research/new.md\nx", "loop")
     lists.unlink()
     lists.symlink_to("../.research/later")
     refuses("=== create .research/later/run.md\nx", "only the top session")
