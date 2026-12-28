@@ -342,7 +342,7 @@ function setupPage() {
     <div class="fl"><b>2. Let qbs make repositories there</b><ol><li><button type="button" class="btn" id="token-page">Open the token page</button> on your Forgejo. Sign in if it asks.</li><li>It is filled in for you: <b>All</b> repositories, with <b>repository</b> and <b>user</b> set to <b>Read and write</b>. If the name qbs is taken, type another.</li><li>Press <b>Generate token</b> at the bottom. Copy the token it shows, and paste it here.</li></ol><input id="edit-token" name="token" aria-label="Token" required maxlength="400" autocomplete="off" spellcheck="false"></div>`;
   const disconnect = () => `<p><b>Disconnect Forgejo?</b><br><small>This deletes the saved token from this computer. New projects, and agents that send your work to Forgejo, cannot use it until you connect again. Nothing on Forgejo changes: the token stays in its list until you delete it there.</small></p>`;
   const host = name => {
-    const { account, problem, broken, newToken, address } = setup[name], near = setup.nearby.address, state = account ? 'ok' : broken ? 'bad' : 'no';
+    const { account, problem, broken, newToken, address } = setup[name], near = !address || isNear(address) ? setup.nearby.address : '', state = account ? 'ok' : broken ? 'bad' : 'no';
     const text = account ? `Connected as ${account}${address ? `, at ${address}` : ''}` : broken ? problem : name === 'forgejo' ? near ? `Found one on this computer, at ${near}` : problem
       : setup.code === 'server' ? `Optional. Without it, your server has the only copy. ${problem}` : problem;
     if (name === 'github') return con(state, HOSTS[name], text);
@@ -368,7 +368,7 @@ function able(first) {
   const { forgejo, github, code } = setup, lack = lacking();
   const on = (hosts, what, account) => {
     const missing = hosts.filter(h => !setup[h].account), bad = missing.filter(h => setup[h].broken), names = list => list.map(h => HOSTS[h]).join(' and ');
-    return bad.length ? ['bad', what, `Waits for ${names(bad)}`] : missing.length ? ['no', what, `Needs ${names(missing)}`] : ['ok', what, `Private, under ${account}`];
+    return bad.length ? ['bad', what, hosts.length === 1 && setup[bad[0]].newToken ? 'Needs a new token' : `Waits for ${names(bad)}`] : missing.length ? ['no', what, `Needs ${names(missing)}`] : ['ok', what, `Private, under ${account}`];
   };
   const list = [['ok', 'Show every project and its notes', 'Nothing to set up'], lack ? ['bad', 'Make new projects', `Needs ${lack}`] : ['ok', 'Make new projects', 'Folders, notes and first tasks'],
     ...{ server: [on(['forgejo'], 'Put their code on your Forgejo', forgejo.account), on(['forgejo', 'github'], 'Keep a private copy on GitHub', github.account)],

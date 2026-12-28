@@ -402,6 +402,25 @@ func TestSetupScreenConnectsForgejo(t *testing.T) {
 	}
 }
 
+// Whoever disconnects from a Forgejo elsewhere keeps its address. The row may not offer the
+// one on this computer then, since the form would send its token to the other.
+func TestSetupScreenWithAForgejoElsewhere(t *testing.T) {
+	wrong := browser.Play(t, `
+		await until('Setup by itself', () => $('#change-forgejo'));
+		check('the one here is not offered', !$('#setup').textContent.includes('Found one') && $('#setup').textContent.includes('Forgejo is not connected.') && !$('#change-forgejo').matches('.primary'));
+		$('#change-forgejo').click();
+		check('the form has the other address', $('#edit-address').value === 'https://git.example.com' && $('#found').hidden);`, func() http.Handler {
+		c := newComputer(t)
+		c.isNew()
+		c.version = "17.0.2"
+		c.write("[user]\n\tname = me\n\temail = me@example.com\n[forgejo]\n\turl = https://git.example.com\n", ".gitconfig")
+		return c.page
+	})
+	if wrong != "" {
+		t.Error("wrong:", wrong)
+	}
+}
+
 func TestSetupScreenWithABrokenConnection(t *testing.T) {
 	wrong := browser.Play(t, `
 		await until('the triangle', () => $('#attention') && !$('#attention').hidden);
@@ -410,7 +429,7 @@ func TestSetupScreenWithABrokenConnection(t *testing.T) {
 		await until('the row', () => $('#setup').textContent.includes('no longer accepts the saved token'));
 		check('it offers a new token', $('#change-forgejo').textContent === 'Make a new one' && $('#change-disconnect-forgejo'));
 		check('it is an ordinary page', $('h1').textContent === 'Setup' && $('#check'));
-		check('the copy waits for it', $('.do').textContent.includes('Waits for Forgejo'));
+		check('what helps is said once, and the copy waits for it', $('.do').textContent.split('Needs a new token').length === 2 && $('.do').textContent.split('Waits for Forgejo').length === 2);
 		check('notes are backed up', $('.do').textContent.includes('By your own script'));
 		$('#code-here').click();
 		check('what is not needed is no problem', $('#attention').hidden);
