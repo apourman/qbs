@@ -24,16 +24,19 @@ import (
 )
 
 // atUsualAddress is a qbs whose usual address is free for it to take, and that
-// address: a port chosen now.
+// address: a port chosen now, and held until the program is built.
 func atUsualAddress(t *testing.T) (bin func() (string, error), address string) {
 	t.Helper()
 	free, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = free.Close() })
 	address = free.Addr().String()
-	free.Close()
-	return sync.OnceValues(func() (string, error) { return build(usual.url, address) }), address
+	return sync.OnceValues(func() (string, error) {
+		defer free.Close()
+		return build(usual.url, address)
+	}), address
 }
 
 // updated makes the program bin built look built since, as an update does.
@@ -284,13 +287,27 @@ func TestAppLetsInOnlyTheBrowserItOpened(t *testing.T) {
 func TestAppHoldsBothAddressesOfItsPort(t *testing.T) {
 	folder := machine.Projects(t, map[string]string{"one/.specs/x/spec.md": "# X"})
 	t.Setenv("HOME", t.TempDir())
-	bin, address := atUsualAddress(t)
-	_, port, _ := net.SplitHostPort(address)
-	free, err := net.Listen("tcp6", "[::1]:"+port)
-	if err != nil {
-		t.Skip("no ::1 here: ", err)
+	var bin func() (string, error)
+	address, port := "", ""
+	for range 20 { // until one is free at both
+		candidate, at := atUsualAddress(t)
+		_, number, _ := net.SplitHostPort(at)
+		other, err := net.Listen("tcp6", "[::1]:"+number)
+		if err != nil {
+			continue
+		}
+		// Built while both are held, so that neither is taken meanwhile.
+		_, err = candidate()
+		other.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		bin, address, port = candidate, at, number
+		break
 	}
-	free.Close()
+	if port == "" {
+		t.Skip("no ::1 here")
+	}
 	app := startServing(t, bin, folder)
 	if app.Address != address {
 		t.Fatalf("it took %s, want %s", app.Address, address)
