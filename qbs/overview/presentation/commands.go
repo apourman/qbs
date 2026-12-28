@@ -52,6 +52,11 @@ type (
 	ReadKey interface{ Execute() (overview.Key, error) }
 	// CheckConnection reports whether a connection comes from this user.
 	CheckConnection interface{ Execute(conn net.Conn) bool }
+	// CheckWindowsBrowser reports whether every browser in Windows is refused, and in
+	// which of WSL's networking modes.
+	CheckWindowsBrowser interface {
+		Execute() (mode overview.NetworkingMode, refused bool)
+	}
 )
 
 // Commands runs qbs app.
@@ -80,6 +85,8 @@ type Commands struct {
 	ReadKey ReadKey
 	// CheckConnection tells this user's programs from those of others.
 	CheckConnection CheckConnection
+	// CheckWindowsBrowser finds out why a window in Windows would stay empty.
+	CheckWindowsBrowser CheckWindowsBrowser
 }
 
 // Run runs qbs app args. Without a folder it shows the projects beside the one
@@ -124,7 +131,7 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 	if option == "--window" {
 		openPage, findApp = c.OpenWindow, c.FindApp
 	}
-	return c.show(folder, "/", openPage, findApp, func(address string, reused bool) error {
+	return c.show(stdout, folder, "/", openPage, findApp, func(address string, reused bool) error {
 		if reused {
 			return nil // the window says enough
 		}
@@ -137,7 +144,7 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 // folder around it or else in this one.
 func (c Commands) Board(root string, stdout io.Writer) error {
 	name := filepath.Base(root)
-	return c.show(filepath.Dir(root), "/p/"+url.PathEscape(name)+"/", c.OpenPage, c.FindCurrentApp, func(address string, reused bool) error {
+	return c.show(stdout, filepath.Dir(root), "/p/"+url.PathEscape(name)+"/", c.OpenPage, c.FindCurrentApp, func(address string, reused bool) error {
 		ends := "Press Ctrl+C to stop."
 		if reused {
 			ends = "It stops when the qbs that is already running stops."
@@ -149,8 +156,9 @@ func (c Commands) Board(root string, stdout io.Writer) error {
 
 // show opens the page at path of the app for folder: one that findApp finds, or else this
 // one, which it then serves until it is stopped. It first tells say an address that lets
-// one browser in, and whether the app ran already. OpenPage and findApp may be nil.
-func (c Commands) show(folder, path string, openPage OpenPage, findApp FindApp, say func(address string, reused bool) error) error {
+// one browser in, and whether the app ran already, then on stdout why a browser in Windows
+// would be refused. OpenPage and findApp may be nil.
+func (c Commands) show(stdout io.Writer, folder, path string, openPage OpenPage, findApp FindApp, say func(address string, reused bool) error) error {
 	started := time.Now()
 	key, err := c.ReadKey.Execute()
 	if err != nil {
@@ -166,6 +174,11 @@ func (c Commands) show(folder, path string, openPage OpenPage, findApp FindApp, 
 	}
 	if err := say(page(port), listeners == nil); err != nil {
 		return err
+	}
+	if mode, refused := c.CheckWindowsBrowser.Execute(); refused {
+		if _, err := fmt.Fprintf(stdout, "Browsers in Windows cannot connect under WSL's %s networking: set networkingMode=mirrored in .wslconfig (Windows 11 22H2 or later), then restart WSL.\n", mode); err != nil {
+			return err
+		}
 	}
 	if listeners == nil {
 		if openPage != nil {
