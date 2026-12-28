@@ -74,7 +74,7 @@ Done when every line of the design intent has an answer or is marked open.
 
 ### 3. Generate concept images
 
-**Run the image tool yourself.** Use the session's own image generation. When it has none, use an image tool in the user's browser, if you can drive it and they agree. Only when neither works, give the user the reference pictures and one prompt to paste. Say what a picture costs before making one that is not free.
+**Run the image tool yourself.** Use the session's own image generation. When it has none, use an image tool in the user's browser, if you can drive it and they agree. Only when neither works, give the user the reference pictures and one prompt to paste. Before making a picture that is not free, say what it costs and wait for a yes.
 
 **Paint over a rough shape** when the design has a real size or a place in a game; a loose exploration needs none.
 
