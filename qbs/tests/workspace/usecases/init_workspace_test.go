@@ -130,6 +130,24 @@ func TestInitWorkspaceFollowsADocsLinkOnlyWithinTheRepository(t *testing.T) {
 	}
 }
 
+func TestInitWorkspaceRefusesADocsLinkThatOpensAnotherFolder(t *testing.T) {
+	files := newDisk(nil)
+	for _, dir := range []string{"/linked/documentation", "/elsewhere"} {
+		if err := files.MkdirAll(dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files.links["/linked/docs"] = "/linked/documentation"
+	files.opens["/linked/docs"] = "/elsewhere"
+	initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked}, templates{}, skillDirs{}, files)
+
+	_, _, err := initWorkspace.Execute("/linked")
+
+	if err == nil || !strings.Contains(err.Error(), "/linked/docs leads out of the repository; make docs a folder") || len(files.files) != 2 {
+		t.Errorf("err = %v, files = %v", err, files.files)
+	}
+}
+
 func TestInitWorkspaceRefusesADocsLinkToAFolderItCannotExclude(t *testing.T) {
 	files := newDisk(nil)
 	if err := files.MkdirAll("/linked/two\nlines"); err != nil {

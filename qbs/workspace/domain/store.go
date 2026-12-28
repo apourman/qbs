@@ -16,6 +16,8 @@ type Store interface {
 	// Resolve returns the real path of path, with every symbolic link in it
 	// followed. On Windows it does not follow a junction.
 	Resolve(path string) (string, error)
+	// SameFile reports whether a and b open the same file or folder.
+	SameFile(a, b string) (bool, error)
 	Read(path string) ([]byte, error)
 	// Write replaces the file at path with data, creating its directory.
 	Write(path string, data []byte) error
