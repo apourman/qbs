@@ -159,17 +159,27 @@ func (g GitHub) Repository(slug string) (projects.Repository, error) {
 		return projects.Repository{}, err
 	}
 	found := named(owner, slug)
-	out, err := gh("repo", "view", found.Name, "--json", "isPrivate,isEmpty")
+	none := fmt.Errorf("GitHub has no %s: %w", found.Name, fs.ErrNotExist)
+	out, err := gh("repo", "view", found.Name, "--json", "nameWithOwner,isPrivate,isEmpty")
 	if err != nil {
 		if strings.Contains(err.Error(), "Could not resolve to a Repository") {
-			err = fmt.Errorf("GitHub has no %s: %w", found.Name, fs.ErrNotExist)
+			err = none
 		}
 		return found, err
 	}
-	var is struct{ IsPrivate, IsEmpty bool }
-	err = json.Unmarshal([]byte(out), &is)
+	var is struct {
+		NameWithOwner      string
+		IsPrivate, IsEmpty bool
+	}
+	if err := json.Unmarshal([]byte(out), &is); err != nil {
+		return found, err
+	}
+	// GitHub answers with a repository that had this name once. The name is free.
+	if !strings.EqualFold(is.NameWithOwner, found.Name) {
+		return found, none
+	}
 	found.Private, found.Empty = is.IsPrivate, is.IsEmpty
-	return found, err
+	return found, nil
 }
 
 // Create makes a private repository.
@@ -211,7 +221,7 @@ func (GitHub) Push(dir string, to projects.Repository) error {
 		strings.Contains(err.Error(), "did not finish"):
 		return errors.New(noAnswer)
 	}
-	return fmt.Errorf("GitHub did not take it. %w", err)
+	return errors.New("GitHub did not take it. Git says: " + strings.TrimPrefix(err.Error(), "git: "))
 }
 
 // Allow adds key to the repository as a deploy key that may write to it.

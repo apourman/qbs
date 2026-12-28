@@ -130,7 +130,7 @@ func ghFor(t *testing.T, url, token string) http.Handler {
 				http.Error(w, "GraphQL: Could not resolve to a Repository with the name '"+args[2]+"'. (repository)", status)
 				return
 			}
-			fmt.Fprintf(w, `{"isPrivate":%v,"isEmpty":%v}`, found["private"], found["empty"])
+			fmt.Fprintf(w, `{"nameWithOwner":%q,"isPrivate":%v,"isEmpty":%v}`, found["full_name"], found["private"], found["empty"])
 		case what == "repo create":
 			api(t, url, token, "POST", "/user/repos", map[string]any{"name": strings.TrimPrefix(args[2], "octo/"), "private": args[3] == "--private", "default_branch": "main"})
 		case strings.HasSuffix(args[1], "/keys") && value("key") != "":

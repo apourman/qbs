@@ -46,11 +46,12 @@ case "$1 $2" in
   [ ! -s "$at/answer" ] || { cat "$at/answer" >&2; exit 1; }
   rm -f "$at/signed-out" "$at/expired" ;;
 "repo view")
+  [ -d "$at/$3" ] || [ ! -f "$at/$3.renamed" ] || { echo '{"nameWithOwner":"octo/another","isPrivate":true,"isEmpty":true}'; exit; }
   [ -d "$at/$3" ] || { echo "GraphQL: Could not resolve to a Repository with the name '$3'. (repository)" >&2; exit 1; }
   private=true empty=true
   [ -f "$at/$3/public" ] && private=false
   git -C "$at/$3" rev-parse -q --verify main >/dev/null && empty=false
-  echo "{\"isPrivate\":$private,\"isEmpty\":$empty}" ;;
+  echo "{\"nameWithOwner\":\"$3\",\"isPrivate\":$private,\"isEmpty\":$empty}" ;;
 "repo create")
   case "$*" in *--private*) ;; *) echo "not private" >&2; exit 1 ;; esac
   git init -q --bare "$at/$3" ;;
@@ -419,6 +420,11 @@ const gitHubDone = "home done, code done, github done, work done"
 
 func TestNewProjectGoesStraightToGitHub(t *testing.T) {
 	c := newComputer(t)
+	// GitHub answers for a repository that had the name before it was renamed.
+	if err := os.Mkdir(c.path("github", "octo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	c.write("", "github", "octo", "recipe-box.renamed")
 	// Someone who has Git use SSH for GitHub may have a key that is locked now.
 	runGit(t, c.home, "config", "--global", "url.ssh://nowhere.invalid/.insteadOf", "https://github.com/")
 	for _, run := range []string{"at first", "with nothing left to do"} {

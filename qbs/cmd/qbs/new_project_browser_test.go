@@ -38,7 +38,7 @@ func TestNewProjectScreenFromFormToFirstItem(t *testing.T) {
 		type($('[name=name]'), 'Recipe box');
 		check('the refusal goes with the name', !$('#refusal').textContent);
 
-		check('it starts with the answer on Setup', $('#code').selectedOptions[0].textContent === 'On my own server, with a private copy on GitHub' && steps() === 5);
+		check('it starts with the answer on Setup', $('#code').selectedOptions[0].textContent === 'On my own server, with a GitHub copy' && steps() === 5);
 		pick('alone');
 		check('one step less without the copy', steps() === 4 && note().includes('only copy'));
 		pick('github');

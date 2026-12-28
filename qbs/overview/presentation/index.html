@@ -64,7 +64,7 @@
   #problem { margin:12px 44px 0; white-space:pre-line; max-height:20vh; overflow:auto; }
 
   .form { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:56px; align-items:start; }
-  .fl { display:block; border:0; margin:0 0 22px; padding:0; min-width:0; } .fl > b, .fl > legend { display:block; font-weight:600; margin:0 0 6px; padding:0; } .fl small { display:block; color:var(--muted); font-size:13px; margin:-4px 0 7px; }
+  .fl { display:block; border:0; margin:0 0 22px; padding:0; min-width:0; } .fl > b, .fl > legend, .fl > label { display:block; font-weight:600; margin:0 0 6px; padding:0; } .fl small { display:block; color:var(--muted); font-size:13px; margin:-4px 0 7px; }
   .fl input, .fl textarea, .fl select { display:block; width:100%; background:var(--panel); border:1px solid var(--line-strong); border-radius:8px; padding:9px 12px; } .fl select + small { margin:7px 0 0; } .fl small .bad { margin:0; } .fl small .more { padding:0; } .fl textarea { min-height:64px; resize:vertical; } .fl input + input { margin-top:7px; } fieldset.fl input:last-child:placeholder-shown { border-style:dashed; }
   .fl input::placeholder, .fl textarea::placeholder { color:var(--faint); opacity:1; } .fl .bad { margin:7px 0 0; }
   .form :disabled { opacity:.6; cursor:not-allowed; }
@@ -256,7 +256,7 @@ function newProject() {
       ${field('about', 'What is it?', `<textarea name="about" required maxlength="2000" placeholder="A sentence or two">${esc(draft.about)}</textarea>`)}
       <fieldset class="fl"><legend>What should it do first?</legend><small>Each line becomes an item in its backlog.</small>${draft.first.map(task).join('')}</fieldset>
       ${field('builtWith', 'What will it be built with?', `<input name="builtWith" maxlength="200" placeholder="Not sure, let the agent suggest" value="${esc(draft.builtWith)}">`)}
-      <div class="fl"><label for="code"><b>Where should its code live?</b></label><select name="code" id="code" aria-describedby="code-note"></select><small id="code-note" aria-live="polite"></small></div>
+      <div class="fl"><label for="code">Where should its code live?</label><select name="code" id="code" aria-describedby="code-note"></select><small id="code-note" aria-live="polite"></small></div>
       <label class="tg"><span><b>Save its notes online</b><small>Turn off for projects that belong to someone else</small></span><input class="sw" type="checkbox" role="switch" name="saveOnline"></label>
     </div><div class="do"><h2 class="sec">What Create does</h2><ol id="plan" aria-live="polite"></ol><button class="btn primary" id="create">Create project</button><p id="after"></p></div></form>`;
 }
@@ -267,16 +267,17 @@ const away = code => { const host = { github:'github', server:'forgejo' }[code];
 // showCode offers the answers to where the code should live, and says what stands in the
 // way of the one picked.
 function showCode(want, busy) {
-  const { forgejo, github, code } = setup, done = step => run?.steps[step]?.state === 'done', copies = forgejo.account && github.account;
-  const answers = [['github', `On GitHub${github.account ? `, under ${github.account}` : ''}`], ['server', `On my own server${copies ? ', with a private copy on GitHub' : forgejo.account ? `, under ${forgejo.account}` : ''}`], copies && ['alone', 'On my own server, without a copy'], ['here', 'Only on this computer']].filter(Boolean);
+  const { forgejo, github } = setup, done = step => run?.steps[step]?.state === 'done', copies = forgejo.account && github.account;
+  const answers = [['github', `On GitHub${github.account ? `, under ${github.account}` : ''}`], ['server', `On my own server${copies ? ', with a GitHub copy' : forgejo.account ? `, under ${forgejo.account}` : ''}`], copies && ['alone', 'On my own server, without a copy'], ['here', 'Only on this computer']].filter(Boolean);
   const picked = want.code === 'server' && copies && !want.copy ? 'alone' : want.code;
   // Code that has gone somewhere stays there. Only a copy can still be left out.
-  const html = answers.map(([k, text]) => `<option value="${k}" ${k === picked ? 'selected' : ''} ${done('forgejo') && !['server', 'alone'].includes(k) ? 'disabled' : ''}>${esc(text)}</option>`).join('');
+  const html = answers.map(([k, text]) => `<option value="${k}" ${done('forgejo') && !['server', 'alone'].includes(k) ? 'disabled' : ''}>${esc(text)}</option>`).join('');
   if ($('code').shown !== html) $('code').innerHTML = $('code').shown = html;
   $('code').value = picked; $('code').disabled = busy || done('github');
-  const link = text => `<button type="button" class="more" data-to="setup">${text}</button>`, host = away(want.code), say = (is, text) => `<span class="${is.broken ? 'bad' : ''}">${esc(text)}</span> `;
+  const link = text => `<button type="button" class="more" data-to="setup">${text}</button>`, host = away(want.code);
   const note = host ? `<span class="bad">${esc(setup[host].problem)}</span> ${link('Open Setup')}, or choose another place.`
-    : (want.code === 'here' ? 'If this computer breaks, the code is gone. ' : picked === 'alone' ? 'Your server has the only copy. ' : want.code === 'server' && !github.account ? say(github, `It gets no copy on GitHub. ${github.problem}`) : '') + `New projects start with your answer in ${link('Setup')}. Change it here for this project only.`;
+    : want.code === 'server' && !github.account ? `<span class="${github.broken ? 'bad' : ''}">It gets no copy on GitHub.</span> ${esc(github.problem)} ${link('Open Setup')}`
+    : ({ here:'If this computer breaks, the code is gone. ', alone:'Your server has the only copy. ' }[picked] ?? '') + `New projects start with your answer in ${link('Setup')}. Change it here for this project only.`;
   if ($('code-note').shown !== note) $('code-note').innerHTML = $('code-note').shown = note;
 }
 

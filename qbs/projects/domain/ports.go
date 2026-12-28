@@ -68,13 +68,16 @@ type Repository struct {
 // Refusal says why the project may not use r, which was there before, or "".
 // Mine says that what is in it came from an earlier run for the project.
 func (r Repository) Refusal(host string, mine bool) string {
+	problem := ""
 	switch {
 	case !r.Private:
-		return fmt.Sprintf("%s already has a repository called %s, and everyone can see it. Nothing was changed there.", host, r.Name)
+		problem = ", and everyone can see it"
 	case !r.Empty && !mine:
-		return fmt.Sprintf("%s already has a repository called %s with something in it. Nothing was changed there.", host, r.Name)
+		problem = " with something in it"
+	default:
+		return ""
 	}
-	return ""
+	return fmt.Sprintf("%s already has a repository called %s%s. Nothing was changed there. Rename that one, or change where this code should live.", host, r.Name, problem)
 }
 
 // Copy is a repository on GitHub that Forgejo keeps up to date.
