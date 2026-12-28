@@ -27,6 +27,8 @@ Shared context lives in the primary checkout, even from a linked worktree:
 
 - `.specs/<domain>/spec.md` — the spec the work belongs to; its tickets are
   the backlog items with `area: <domain>`.
+- `.specs/roadmap.md`, when there is one — the milestone that lists the work's
+  spec or item.
 - `.research/<domain>/` — notes whose findings the work confirmed, refuted,
   or extended.
 - `.backlog/items/` — items the work started, investigated, or resolved,
@@ -43,6 +45,8 @@ Grep these for the names of changed commands, flags, files, and concepts.
 
 - **Specs**: record decisions and scope changes; add follow-up items in the
   spec's area for deferred work.
+- **Road map**: when all a milestone lists is done, say in the report that its
+  `Done when:` is ready for the user to check. Only their word marks it reached.
 - **Backlog**: follow `docs/agents/backlog.md` — set worked items to `doing`
   or `done` with a pointer to the commit or PR, add a dated `## Findings`
   section, and link any spec created from the item. Add new items

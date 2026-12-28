@@ -41,7 +41,8 @@ than write over an earlier meeting. The file opens with `## Brief`:
 - **Fixed points**: everything the user has already decided, such as theme,
   style, platform, audience, budget or deadline.
 - **From the project**: facts that bear on the topic, each with its file path,
-  from the README, the domain docs, the area's spec and any art direction.
+  from the README, the domain docs, the road map, the area's spec and any art
+  direction.
 - **Unknown**: what a seat will want to know that nobody has said.
 
 Done when every decision in the user's words is a fixed point. Show the user the
@@ -134,10 +135,24 @@ A milestone outcome has one milestone; a plan or road map has them in order.
 Show the user the outcome, then ask each of its **Decisions for the user**, with
 the option most seats backed first. Write the answers into the file, move them
 to **Decisions** as argued by the user, and change "Draft, waiting on the user"
-to "Decided by the user, <date>".
+to "Decided by the user, <date>". A decision the user skips stays where it is,
+still open.
 
-Done when each of the user's answers is in the file.
+A road map or milestone then goes into the project's road map,
+`.specs/roadmap.md` in the primary checkout, once the user accepts it. Ask, and
+when that file exists, show which of its milestones would be added, changed or
+dropped:
 
-End with the file's path and one offer for what comes next: `to-spec` to write
-it up as a spec, `to-tickets` to break it into tickets, or `backlog-add` to log
-its milestones. Start none of them until the user picks.
+- **Yes:** write it there in the format the shared instructions give, keeping
+  every reached milestone, with a link to the meeting's file.
+- **No**, such as for a meeting held as a trial: leave the road map as it is, and
+  ask whether to delete the meeting's file.
+
+A plan stays in the meeting's file.
+
+Done when each of the user's answers is in the file and an accepted road map or
+milestone is in `.specs/roadmap.md`.
+
+End with the path of each file and one offer for what comes next: `to-spec` to
+write up a plan or the next milestone as a spec, or `to-tickets` to break it into
+tickets. Start neither until the user picks.
