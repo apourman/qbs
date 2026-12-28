@@ -18,7 +18,7 @@ func (c Commands) Sync(input io.Reader, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	agentCount, err := c.InstallAgents()
+	agentCount, err := c.InstallAgents.Execute()
 	if err != nil {
 		return err
 	}
