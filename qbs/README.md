@@ -28,7 +28,9 @@ path of the code they test. The layer rules are in
 `qbs app` lets in only the browser it opened, until it stops. It opens one with a ticket
 that works once, signed with a key in `~/.config/qbs/app-key` that only the user can
 read; a cookie does the rest. On Linux and WSL it also hangs up on programs of other
-users. Addresses under `/open/` open one folder of a project's files, for artifact pages.
+users. With WSL's `networkingMode=mirrored`, what connects from Windows belongs to no program
+in Linux; `qbs app` lets it try, but not while another Linux user has a connection to its port.
+Addresses under `/open/` open one folder of a project's files, for artifact pages.
 
 Each `qbs app` records its port in `~/.config/qbs/apps/`, in a file for its folder, so that
 the icon opens the one that runs already. A record counts only when what answers there proves
