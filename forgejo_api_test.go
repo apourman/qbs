@@ -128,3 +128,61 @@ func TestForgejoAPIReachesLocalhostAt127(t *testing.T) {
 		t.Errorf("requests = %q, want [%q]", got, want)
 	}
 }
+
+// TestForgejoAPISendsTheTokenOnlyToAddressesQbsAccepts gives forgejo-api.sh
+// addresses with a proxy that records whatever is sent. A refused address must
+// send nothing, and an https one must still get through.
+func TestForgejoAPISendsTheTokenOnlyToAddressesQbsAccepts(t *testing.T) {
+	script, err := filepath.Abs(".agents/skills/ship-staged/forgejo-api.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var got []string
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		got = append(got, r.Method+" "+r.Host)
+	}))
+	defer proxy.Close()
+
+	send := func(url string) (sent []string, out string) {
+		home, repo, _ := forgejoAPIDirs(t, url)
+		cmd := exec.Command("sh", script, "GET", "/api/v1/version")
+		cmd.Dir = repo
+		cmd.Env = append(os.Environ(), "HOME="+home, "http_proxy="+proxy.URL, "https_proxy="+proxy.URL, "no_proxy=", "NO_PROXY=")
+		output, _ := cmd.CombinedOutput()
+		mu.Lock()
+		defer mu.Unlock()
+		sent, got = got, nil
+		return sent, string(output)
+	}
+
+	for _, url := range []string{
+		"localhost:3000",
+		"forge.invalid",
+		"ssh://forge.invalid",
+		"http://forge.invalid",
+		"http://forge.invalid/x:https://",
+		"http://localhost@forge.invalid",
+		"http://localhost\\@forge.invalid",
+		"https://me:secret@forge.invalid",
+		"https://forge.invalid?x",
+		"https://forge.invalid#x",
+		"https://{forge,other}.invalid",
+		"https://:3000",
+	} {
+		if sent, out := send(url); len(sent) != 0 || !strings.Contains(out, "forgejo-api: ") {
+			t.Errorf("%q: sent %q, output %q, want a refusal and nothing sent", url, sent, out)
+		}
+	}
+	for url, host := range map[string]string{
+		"https://forge.invalid":           "forge.invalid:443",
+		"https://forge.invalid:8443/a@b/": "forge.invalid:8443",
+		"https://[fd00::1]:3000":          "[fd00::1]:3000",
+	} {
+		if sent, out := send(url); len(sent) != 1 || sent[0] != "CONNECT "+host {
+			t.Errorf("%q: sent %q, output %q, want [%q]", url, sent, out, "CONNECT "+host)
+		}
+	}
+}

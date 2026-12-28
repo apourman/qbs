@@ -24,7 +24,9 @@ request cannot merge, or the repository disallows that merge style; read
 
 - **The web URL**, from `git config forgejo.url`. An SSH remote's port is
   not the web port, so ask the user for it (`http://localhost:3000` for a
-  Forgejo on this machine), then run `git config forgejo.url <url>`.
+  Forgejo on this machine), then run `git config forgejo.url <url>`. The
+  script reaches an `http://localhost` address at 127.0.0.1 only, so Forgejo
+  has to listen there.
 - **An access token**, in `~/.config/qbs/forgejo-token`. Only the user can
   make one: at
   `<url>/user/settings/applications`, a token with **repository: read and

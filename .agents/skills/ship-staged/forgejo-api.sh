@@ -17,9 +17,18 @@ url=$(git config forgejo.url) || die "no web URL; ask the user, then: git config
 origin=$(git remote get-url origin 2>/dev/null) || origin=
 h=$(host "$url")
 [ -z "$origin" ] || [ "$h" = "$(host "$origin")" ] || die "forgejo.url host '$h' is not origin's host; refusing to send the token"
-case $h:$url in
-  localhost:* | 127.0.0.1:* | *:https://*) ;;
-  *) die "forgejo.url must use https unless the server is this machine" ;;
+# As qbs does, take no user, query or fragment. Only plain characters may name the
+# server, so curl cannot read a different one there than the checks do.
+server=${url#*://} server=${server%%/*}
+case $server in
+  '' | :* | *[!][A-Za-z0-9._:-]*) server= ;;
+esac
+case $url in *[?#]*) server= ;; esac
+[ -n "$server" ] || die "forgejo.url must be the server's plain address, such as https://git.example.com"
+case $url in
+  https://*) ;;
+  http://*) case $h in localhost | 127.0.0.1) ;; *) die "forgejo.url must use https unless the server is this machine" ;; esac ;;
+  *) die "forgejo.url must start with https://, or http:// for a server on this machine" ;;
 esac
 case $path in
   /api/v1/*) ;;
