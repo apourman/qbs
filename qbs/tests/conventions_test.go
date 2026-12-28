@@ -17,7 +17,6 @@ import (
 // too. Add none: a new use case follows the rule.
 var reshape = map[string]string{
 	"backlog/usecases/backlog.go":        "Backlog 107",
-	"skills/usecases/catalog.go":         "Backlog 106",
 	"workspace/usecases/init.go":         "Backlog 105",
 	"workspace/usecases/instructions.go": "Backlog 105",
 }
