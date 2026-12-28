@@ -51,17 +51,17 @@ func TestShowSetupGuessesWhereTheCodeLives(t *testing.T) {
 func TestSetupKeepsWhatWasThereWhenItRefuses(t *testing.T) {
 	was := projects.Settings{Code: projects.OnServer, Notes: "/notes"}
 	kept := &settings{now: was}
-	choose, move := making.NewChooseCodeHomeUseCase(kept), making.NewChangeNotesFolderUseCase(&disk{}, kept)
+	choose, changeNotesFolder := making.NewChooseCodeHomeUseCase(kept), making.NewChangeNotesFolderUseCase(&disk{}, kept)
 	if refusal, err := choose.Execute("elsewhere"); refusal == "" || err != nil || kept.now != was {
 		t.Errorf("an unknown place: %q, %v, %+v", refusal, err, kept.now)
 	}
-	if refusal, err := move.Execute("/repos/"); refusal == "" || err != nil || kept.now != was {
+	if refusal, err := changeNotesFolder.Execute("/repos/"); refusal == "" || err != nil || kept.now != was {
 		t.Errorf("the code folder: %q, %v, %+v", refusal, err, kept.now)
 	}
-	if _, err := move.Execute("/locked"); err == nil || kept.now != was {
-		t.Errorf("a folder qbs cannot write in: %v, %+v", err, kept.now)
+	if refusal, err := changeNotesFolder.Execute("/locked"); refusal == "" || err != nil || kept.now != was {
+		t.Errorf("a folder qbs cannot write in: %q, %v, %+v", refusal, err, kept.now)
 	}
-	if refusal, err := move.Execute("/new/"); refusal != "" || err != nil || kept.now != (projects.Settings{Code: projects.OnServer, Notes: "/new"}) {
+	if refusal, err := changeNotesFolder.Execute("/new/"); refusal != "" || err != nil || kept.now != (projects.Settings{Code: projects.OnServer, Notes: "/new"}) {
 		t.Errorf("another folder: %q, %v, %+v", refusal, err, kept.now)
 	}
 	if refusal, err := choose.Execute(projects.OnlyHere); refusal != "" || err != nil || kept.now != (projects.Settings{Code: projects.OnlyHere, Notes: "/new"}) {

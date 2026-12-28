@@ -32,7 +32,8 @@ var client = &http.Client{
 func (Forgejo) address() (string, error) {
 	address, err := git("", nil, "config", "--global", "--default", "", "--get", "forgejo.url")
 	if err != nil {
-		return "", err
+		// Without Git there is no address to have connected, so nothing is broken.
+		return "", projects.NotConnected(err.Error())
 	}
 	if address = strings.TrimRight(address, "/"); address == "" {
 		return "", projects.NotConnected("Forgejo is not set up on this computer.")

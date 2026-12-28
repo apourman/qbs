@@ -78,6 +78,8 @@ func TestSetupShowsWhatThisComputerHas(t *testing.T) {
 	t.Setenv("PATH", c.home)
 	if got := c.setup(); !strings.Contains(got, `"gitProblem":"the program git is not installed on this computer"`) {
 		t.Errorf("without Git: %s", got)
+	} else if strings.Contains(got, `"broken":true`) {
+		t.Errorf("without Git, nothing was connected: %s", got)
 	}
 }
 
@@ -207,6 +209,26 @@ func TestSetupScreenForSomeoneNew(t *testing.T) {
 	}
 	if settings := c.read(".config", "qbs", "settings.json"); !strings.Contains(settings, `"code": "server"`) || !strings.Contains(settings, c.path("notes")) {
 		t.Errorf("settings = %s", settings)
+	}
+}
+
+func TestSetupScreenForSomeoneNamedElsewhere(t *testing.T) {
+	wrong := browser.Play(t, `
+		await until('the list', () => $('#attention'));
+		$('[data-to=setup]').click();
+		await until('the form', () => $('#edit [name=name]'));
+		await f.contentWindow.fetch('/api/setup/author', { method:'POST', headers:{ 'content-type':'application/json' }, body:'{"name":"Sam","email":"sam@example.com"}' });
+		$('#check').click();
+		await until('the form to go', () => !$('#edit') && $('#setup').textContent.includes('Sam, sam@example.com'));`, func() http.Handler {
+		c := newComputer(t)
+		c.isNew()
+		if err := os.MkdirAll(c.path("repos", "one", ".backlog", "items"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return c.page
+	})
+	if wrong != "" {
+		t.Error("wrong:", wrong)
 	}
 }
 

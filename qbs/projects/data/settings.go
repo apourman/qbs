@@ -44,16 +44,12 @@ func (s Settings) Settings() (projects.Settings, error) {
 	return projects.Settings(file), nil
 }
 
-// usualNotes is ~/vault for those who have one. Its own folder comes first, so that a
-// vault made later takes no notes from it.
+// usualNotes looks for the folders the usual one is picked from.
 func (s Settings) usualNotes() string {
 	own, vault := filepath.Join(s.Home, "qbs-notes"), filepath.Join(s.Home, "vault")
-	if _, err := os.Stat(own); err != nil {
-		if info, err := os.Stat(vault); err == nil && info.IsDir() {
-			return vault
-		}
-	}
-	return own
+	_, err := os.Stat(own)
+	info, noVault := os.Stat(vault)
+	return projects.UsualNotes(own, vault, err == nil, noVault == nil && info.IsDir())
 }
 
 // Save writes the file whole and then gives it its name, so a crash leaves the old one.

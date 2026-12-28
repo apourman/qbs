@@ -62,11 +62,8 @@ func (u ShowSetupUseCase) Execute() Setup {
 		setup.SettingsProblem = err.Error()
 	}
 	if setup.Code, setup.Chosen = settings.Code, settings.Code != ""; !setup.Chosen {
-		setup.Code = projects.OnGitHub
 		// A server that stopped working is still where the user's code is.
-		if setup.Forgejo.Broken || setup.Forgejo.Address != "" {
-			setup.Code = projects.OnServer
-		}
+		setup.Code = projects.UsualCodeHome(setup.Forgejo.Broken || setup.Forgejo.Address != "")
 	}
 
 	if setup.Author, err = u.git.Author(); err != nil {

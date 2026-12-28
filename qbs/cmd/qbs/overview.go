@@ -54,7 +54,10 @@ func overviewPage(ws workspace.Service, folder string) overviewcli.Page {
 	settings := projectfiles.Settings{Home: home}
 	// The automatic save keeps this note in the folder it saves.
 	saving := overviewfiles.SavingNote(func() string {
-		chosen, _ := settings.Settings()
+		chosen, err := settings.Settings()
+		if err != nil {
+			return "" // or the note would be looked for where qbs was started
+		}
 		return filepath.Join(chosen.Notes, "Saving status.md")
 	})
 	disk, checkout := projectfiles.Disk{Folder: folder, Settings: settings}, projectfiles.Checkout{}

@@ -305,7 +305,6 @@ async function loadSetup() {
     history.replaceState(null, '', url({ page:'setup', first:'1' })); fromUrl(); render();
   }
   greeted = true;
-  $('attention').hidden = !broken();
   showPlan(); showSetup();
 }
 
@@ -368,6 +367,9 @@ function able(first) {
 
 // showSetup brings the page in line, and keeps the user's place in it.
 function showSetup() {
+  $('attention').hidden = !broken();
+  // The form nobody asked for goes once Git has a name from elsewhere.
+  if (edit?.must && !edit.busy && named()) edit = null;
   const box = $('setup');
   if (!box) return;
   if (setup && !edit && !setup.gitProblem && !named()) edit = { what:'author', values:{ ...setup.author }, must:true };
@@ -389,7 +391,6 @@ async function change(what, body) {
 }
 async function choose(code) {
   setup.code = code; setup.chosen = true; showSetup();
-  $('attention').hidden = !broken();
   refused = await change('code', { code });
   await loadSetup();
 }

@@ -27,6 +27,24 @@ func (h CodeHome) Refusal() string {
 	return "Choose GitHub, your own server, or only this computer."
 }
 
+// UsualCodeHome is where code goes until the user chooses: their server when they have
+// one, and otherwise GitHub.
+func UsualCodeHome(hasServer bool) CodeHome {
+	if hasServer {
+		return OnServer
+	}
+	return OnGitHub
+}
+
+// UsualNotes is the notes folder until the user chooses one: vault for those who have
+// one. Their own folder comes first, so that a vault made later takes no notes from it.
+func UsualNotes(own, vault string, hasOwn, hasVault bool) string {
+	if hasVault && !hasOwn {
+		return vault
+	}
+	return own
+}
+
 // Settings is what the user chose on the Setup page.
 type Settings struct {
 	// Code is "" until the user has chosen.
