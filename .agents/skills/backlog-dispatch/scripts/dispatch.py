@@ -3,7 +3,8 @@
   dispatch.py apply <closing file> <NNN>...
       Write an item session's closing edits (format: ../BRIEF.md). NNN are the items
       that session worked. Writes all of them or, when one does not fit, none. The
-      closing file goes once everything in it is written.
+      closing file goes once everything in it is written. One that Git tracks may have
+      come with the project, so it is refused.
 
   dispatch.py tracked
       Name each dispatch list and shared brief that Git tracks in this project, one a line.
@@ -49,6 +50,16 @@ def git(*args, at="."):
     return done.stdout
 
 
+def tracks(file):
+    """Whether Git tracks this file or link, in any letter case, since a Windows drive takes each for the same.
+
+    Git runs at the top of the repository only: a folder below it can pass for one, with settings that name commands.
+    """
+    file = file.parent.resolve() / file.name
+    top = next((folder for folder in file.parents if (folder / ".git").exists()), None)
+    return bool(top and git("ls-files", "--", f":(literal,icase){file.relative_to(top).as_posix()}", at=top))
+
+
 def primary():
     return Path(git("rev-parse", "--path-format=absolute", "--git-common-dir").rstrip("\n")).parent
 
@@ -79,6 +90,12 @@ def parse(text):
     return [e[:2] + ["\n".join(body).strip("\n") for body in e[2:]] for e in edits]
 
 
+def lists(root):
+    """Each dispatch list and shared brief there is. The user's rules are in them."""
+    folder = root / ".backlog/dispatch"
+    return [root / ".backlog/dispatch.md", *sorted(folder.glob("*.md")), *sorted(folder.glob("briefs/*.md"))]
+
+
 def place(root, name):
     """The file a closing edit names, if edits may go there."""
     parts = name.split("/")
@@ -91,12 +108,20 @@ def place(root, name):
         raise Refused(f"{name}: a list holds the user's rules, so only the top session writes it")
     if parts[0] == ".backlog" and parts[1].casefold() == "items" != parts[1]:
         raise Refused(f"{name}: the folder is .backlog/items")  # the same one, on a Windows drive
-    return unlinked(root, parts)
+    path = unlinked(root, parts)
+    folder = root / ".backlog/dispatch"  # it, the briefs or a list may be a link, so that a list has another name too
+    held = {str(p.resolve()).casefold() for p in (folder, folder / "briefs", *lists(root))}
+    if any(str(p).casefold() in held for p in (path, *path.parents)):
+        raise Refused(f"{name}: leads to the lists, which only the top session writes")
+    return path
 
 
 def unlinked(root, parts):
-    # The shared folder may itself be a link, as to a notes vault. Nothing below it may.
-    folder = (root / parts[0]).resolve()
+    # The shared folder may itself be a link the user made, as to a notes vault. Nothing below it may.
+    folder = root / parts[0]
+    if folder.is_symlink() and tracks(folder):
+        raise Refused(f"{'/'.join(parts)}: Git tracks the link {parts[0]}, so it may have come with the project")
+    folder = folder.resolve()
     path = folder.joinpath(*parts[1:])
     if path.parent.resolve() != path.parent or path.is_symlink():
         raise Refused(f"{'/'.join(parts)}: goes through a link")
@@ -114,7 +139,7 @@ def item(root, number):
 
 def head(text):
     """An item's frontmatter, or ""."""
-    found = re.match(r"---\n.*?\n---(\n|$)", text, re.S)
+    found = re.match(r"---\n.*?\n---\n?", text, re.S)  # as qbs reads it
     return found.group() if found else ""
 
 
@@ -227,6 +252,8 @@ def claim(items, taken):
 
 def apply(source, *own):
     root = primary()
+    if tracks(Path(source)) or tracks(Path(source).resolve()):
+        raise Refused(f"{source}: Git tracks it, so it may have come with the project")
     edits = parse(Path(source).read_text(encoding="utf-8-sig"))
     labels = [name for kind, name, *_ in edits if kind == "log"]
     if len(set(labels)) != len(labels) or not all(re.fullmatch(r"[\w-]+", name) for name in labels):
@@ -262,12 +289,13 @@ def apply(source, *own):
 
 def tracked(root):
     """The dispatch files that came with the project: Git tracks them, or a submodule they are in."""
-    root, folder = root.resolve(), root.resolve() / ".backlog/dispatch"
+    root = root.resolve()
     names = set(git("ls-files", "-z", at=root).casefold().split("\0"))
     found = []
-    for path in [root / ".backlog/dispatch.md", *sorted(folder.glob("*.md")), *sorted(folder.glob("briefs/*.md"))]:
-        real = path.resolve()  # the project may link .backlog to a folder it tracks
-        if any(root in p.parents and str(p.relative_to(root)).casefold() in names for p in (path, real, *real.parents)):
+    for path in lists(root):
+        real = path.resolve()  # the project may link .backlog to a folder it tracks, or track the link
+        if any(root in p.parents and str(p.relative_to(root)).casefold() in names
+               for p in (path, *path.parents, real, *real.parents)):
             found.append(path.relative_to(root))
     return found
 
@@ -378,5 +406,5 @@ if __name__ == "__main__":
         sys.exit(__doc__)
     try:
         commands[sys.argv[1]](*sys.argv[2:])
-    except (Refused, OSError, UnicodeError) as why:
+    except (Refused, OSError, UnicodeError, RuntimeError) as why:  # the last for a link that leads to itself
         sys.exit("\n".join(map(str, why.args if isinstance(why, Refused) else [why])))
