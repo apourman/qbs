@@ -22,7 +22,9 @@ func TestSyncInstructionsKeepsTheUsersTextAroundItsBlock(t *testing.T) {
 		}
 		files := newDisk(contents)
 
-		paths, err := app.NewSyncInstructionsUseCase(templates{}, instructionFiles{}, files).Execute()
+		syncInstructions := app.NewSyncInstructionsUseCase(templates{}, instructionFiles{}, files)
+
+		paths, err := syncInstructions.Execute()
 
 		if err != nil || !slices.Equal(paths, []string{"/home/rules.md", "/home/AGENTS.md"}) {
 			t.Fatalf("%s: got %q, %v", name, paths, err)
@@ -40,7 +42,9 @@ func TestSyncInstructionsRefusesHalfABlock(t *testing.T) {
 	const half = "<!-- qbs:begin -->\nmine\n"
 	files := newDisk(map[string]string{"/home/AGENTS.md": half})
 
-	_, err := app.NewSyncInstructionsUseCase(templates{}, instructionFiles{}, files).Execute()
+	syncInstructions := app.NewSyncInstructionsUseCase(templates{}, instructionFiles{}, files)
+
+	_, err := syncInstructions.Execute()
 
 	if err == nil || !strings.Contains(err.Error(), "incomplete QBS block") {
 		t.Errorf("err = %v", err)

@@ -16,30 +16,6 @@ import (
 	workspace "github.com/apourman/qbs/qbs/workspace/domain"
 )
 
-var projectSkillDirectories = []string{
-	".agents/skills",
-	".claude/skills",
-	".opencode/skills",
-}
-
-// contextDirectories hold shared, Git-ignored project knowledge. Each may be a
-// link to a directory elsewhere, such as a notes vault.
-var contextDirectories = []string{".artifacts", ".backlog/items", ".research", ".specs"}
-
-var provisionedPathspecs = []string{
-	".agents/skills",
-	".claude/agents",
-	".claude/skills",
-	".codex/agents",
-	".opencode/agents",
-	".opencode/skills",
-	".artifacts",
-	".backlog",
-	".research",
-	".specs",
-	"docs/agents",
-}
-
 // warn records a warning about a local file the use case preserved.
 type warn func(format string, args ...any)
 
@@ -81,7 +57,7 @@ func (u InitWorkspaceUseCase) Execute(dir string) (root string, warnings []strin
 }
 
 func (u InitWorkspaceUseCase) prepareProvisioning(repo workspace.Repository) error {
-	tracked, err := u.git.Tracked(repo.Root, provisionedPathspecs...)
+	tracked, err := u.git.Tracked(repo.Root, workspace.ProvisionedPathspecs...)
 	if err != nil {
 		return fmt.Errorf("inspect tracked local AI paths: %w", err)
 	}
@@ -91,7 +67,7 @@ func (u InitWorkspaceUseCase) prepareProvisioning(repo workspace.Repository) err
 	if err := u.validateProvisioningTargets(repo.Root); err != nil {
 		return err
 	}
-	if err := u.updateExcludeFile(filepath.Join(repo.CommonDir, "info", "exclude")); err != nil {
+	if err := u.editExcludes(filepath.Join(repo.CommonDir, "info", "exclude"), workspace.AddExcludes); err != nil {
 		return fmt.Errorf("configure Git excludes: %w", err)
 	}
 	return nil
@@ -101,7 +77,7 @@ func (u InitWorkspaceUseCase) provisionWorkspace(root string, record warn) error
 	if err := u.provisionEngineeringConfig(root, record); err != nil {
 		return err
 	}
-	for _, name := range contextDirectories {
+	for _, name := range workspace.ContextDirectories {
 		if err := u.store.MkdirAll(filepath.Join(root, name)); err != nil {
 			return fmt.Errorf("create %s: %w", name, err)
 		}
@@ -144,7 +120,7 @@ func (u InitWorkspaceUseCase) engineeringTemplate(name string) ([]byte, error) {
 
 func (u InitWorkspaceUseCase) hasTriageSkill(root string) (bool, error) {
 	var skillRoots []string
-	for _, base := range projectSkillDirectories {
+	for _, base := range workspace.ProjectSkillDirectories {
 		skillRoots = append(skillRoots, filepath.Join(root, base))
 	}
 
@@ -152,8 +128,7 @@ func (u InitWorkspaceUseCase) hasTriageSkill(root string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("resolve global skill locations: %w", err)
 	}
-	skillRoots = append(skillRoots, catalog)
-	skillRoots = append(skillRoots, targets...)
+	skillRoots = append(append(skillRoots, catalog), targets...)
 
 	for _, base := range skillRoots {
 		info, err := u.store.Stat(filepath.Join(base, "triage", "SKILL.md"))
@@ -164,23 +139,11 @@ func (u InitWorkspaceUseCase) hasTriageSkill(root string) (bool, error) {
 	return false, nil
 }
 
-func (u InitWorkspaceUseCase) updateExcludeFile(path string) error {
-	data, err := u.store.Read(path)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	content, changed := workspace.AddExcludes(string(data))
-	if !changed {
-		return nil
-	}
-	return u.store.Write(path, []byte(content))
-}
-
 // validateProvisioningTargets checks every path that provisioning may need
 // before any exclude or file changes are made. Harness-native agent and skill
 // directories are not provisioning targets.
 func (u InitWorkspaceUseCase) validateProvisioningTargets(root string) error {
-	for _, name := range append([]string{".backlog"}, contextDirectories...) {
+	for _, name := range append([]string{".backlog"}, workspace.ContextDirectories...) {
 		if err := u.validateContextDirectory(filepath.Join(root, name)); err != nil {
 			return err
 		}
@@ -295,7 +258,9 @@ func (u InitWorkspaceUseCase) removeLegacyInstructions(repo workspace.Repository
 			record("preserving edited QBS file %s; shared instructions now come from qbs sync, so remove it once your changes are elsewhere", path)
 		}
 	}
-	return u.removeExcludeEntries(filepath.Join(repo.CommonDir, "info", "exclude"), gone)
+	return u.editExcludes(filepath.Join(repo.CommonDir, "info", "exclude"), func(content string) (string, bool) {
+		return workspace.RemoveExcludes(content, gone)
+	})
 }
 
 // written returns what older versions wrote to file, leaving out a template
@@ -310,15 +275,14 @@ func (u InitWorkspaceUseCase) written(file workspace.LegacyFile) [][]byte {
 	return written
 }
 
-func (u InitWorkspaceUseCase) removeExcludeEntries(path string, entries []string) error {
+// editExcludes rewrites the Git exclude file at path, reading a missing one as
+// empty, and writes only when edit changes it.
+func (u InitWorkspaceUseCase) editExcludes(path string, edit func(string) (string, bool)) error {
 	data, err := u.store.Read(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	content, changed := workspace.RemoveExcludes(string(data), entries)
+	content, changed := edit(string(data))
 	if !changed {
 		return nil
 	}
