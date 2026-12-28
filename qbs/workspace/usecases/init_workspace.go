@@ -290,11 +290,6 @@ func (u InitWorkspaceUseCase) followWithin(root, path string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("follow the link %s: %w", path, err)
 	}
-	// On Windows, Resolve stops at a junction the link ends on, so it cannot
-	// say where that leads.
-	if err := u.validateTarget(target, true); err != nil {
-		return "", err
-	}
 	// Windows may take a ".." in a link off the text before it follows the links
 	// in it, so Resolve can name another folder than the one the link opens.
 	same, err := u.store.SameFile(path, target)
@@ -303,6 +298,11 @@ func (u InitWorkspaceUseCase) followWithin(root, path string) (string, error) {
 	}
 	if !same {
 		return "", fmt.Errorf("%s leads out of the repository", path)
+	}
+	// On Windows, Resolve stops at a junction the link ends on, so it cannot
+	// say where that leads.
+	if err := u.validateTarget(target, true); err != nil {
+		return "", err
 	}
 	root, err = u.store.Resolve(root)
 	if err != nil {
