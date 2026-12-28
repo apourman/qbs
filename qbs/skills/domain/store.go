@@ -29,3 +29,13 @@ type Store interface {
 	// Remove deletes dir/name.
 	Remove(dir, name string) error
 }
+
+// SkillDirs finds the catalog's directory and the harness directories it is
+// copied to.
+type SkillDirs interface {
+	Dirs() (catalog string, targets []string, err error)
+}
+
+// Builtins holds the skills this release ships, each the directory of its
+// name.
+type Builtins interface{ fs.FS }
