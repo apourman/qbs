@@ -143,8 +143,9 @@ A road map or milestone then goes into the project's road map,
 when that file exists, show which of its milestones would be added, changed or
 dropped:
 
-- **Yes:** write it there in the format the shared instructions give, keeping
-  every reached milestone, with a link to the meeting's file.
+- **Yes:** write it there in the format the shared instructions give. Keep every
+  reached milestone, number on from the last one, and link the meeting's file once,
+  under the title.
 - **No**, such as for a meeting held as a trial: leave the road map as it is, and
   ask whether to delete the meeting's file.
 
