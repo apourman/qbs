@@ -5,12 +5,14 @@ package qbs_test
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httputil"
 	"net/url"
 	"os"
@@ -26,7 +28,6 @@ import (
 
 	overviewfiles "github.com/apourman/qbs/qbs/overview/data"
 	overview "github.com/apourman/qbs/qbs/overview/domain"
-	"github.com/apourman/qbs/qbs/tests/machine"
 )
 
 // version is the release the program built here says it is.
@@ -40,6 +41,9 @@ var (
 	buildEnv                        []string
 	goTool                          string
 	usual                           forgejoAddress
+	// taken is the usual address of this run's qbs app. Another program has it, so
+	// each app takes a port of its own.
+	taken string
 )
 
 func TestMain(m *testing.M) {
@@ -73,6 +77,7 @@ func runTests(m *testing.M) int {
 		panic(err)
 	}
 	usual.listen()
+	taken = anotherProgram()
 	return m.Run()
 }
 
@@ -108,12 +113,22 @@ func (f *forgejoAddress) serve(t *testing.T, h http.Handler) string {
 	return f.url
 }
 
+// anotherProgram listens until the run ends, and knows nothing of qbs. It returns where.
+func anotherProgram() string {
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		panic(err)
+	}
+	go func() { _ = http.Serve(listener, http.NotFoundHandler()) }()
+	return listener.Addr().String()
+}
+
 // program returns the real qbs, built once for this run.
-var program = sync.OnceValues(func() (string, error) { return build(usual.url) })
+var program = sync.OnceValues(func() (string, error) { return build(usual.url, taken) })
 
 // build builds qbs as a release is built, with forgejo as the address Forgejo gives
-// itself.
-func build(forgejo string) (string, error) {
+// itself and address as the usual one of qbs app.
+func build(forgejo, address string) (string, error) {
 	if err := readSources(); err != nil {
 		return "", err
 	}
@@ -122,7 +137,7 @@ func build(forgejo string) (string, error) {
 		return "", err
 	}
 	path := filepath.Join(dir, "qbs")
-	_, err = goSays("build", "-ldflags", "-X main.version="+version+" -X main.usualForgejo="+forgejo, "-o", path, pkg)
+	_, err = goSays("build", "-ldflags", "-X main.version="+version+" -X main.usualForgejo="+forgejo+" -X main.usualAddress="+address, "-o", path, pkg)
 	return path, err
 }
 
@@ -190,9 +205,41 @@ func runQbs(dir string, args []string, input io.Reader, stdout, stderr io.Writer
 // app is a qbs that a test started, and that serves qbs's page or has opened it in one
 // that runs already.
 type app struct {
-	machine.Visit
-	cmd  *exec.Cmd
-	home string
+	T *testing.T
+	// Address is where its page is, and Opened the address it printed.
+	Address, Opened string
+	cmd             *exec.Cmd
+	home            string
+	ended           bool
+}
+
+// Browser is a new one, with no cookies. Like a real one it takes any name that
+// ends in .localhost for this computer.
+func (a *app) Browser() *http.Client {
+	jar, _ := cookiejar.New(nil)
+	return &http.Client{Jar: jar, Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "tcp", a.Address)
+	}}}
+}
+
+// Get returns the status, text and final address of path in b.
+func (a *app) Get(b *http.Client, path string) (int, string, string) {
+	a.T.Helper()
+	if strings.HasPrefix(path, "/") {
+		path = "http://qbs.localhost:" + a.port() + path
+	}
+	req, err := http.NewRequest("GET", path, nil)
+	if err != nil {
+		a.T.Fatal(err)
+	}
+	req.Header.Set("Accept", "text/html,*/*")
+	res, err := b.Do(req)
+	if err != nil {
+		a.T.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(res.Body)
+	return res.StatusCode, string(body), res.Request.URL.String()
 }
 
 // startQbs runs qbs args in dir, built by bin, and returns it once it has printed the
@@ -201,20 +248,6 @@ func startQbs(bin func() (string, error), dir string, lines int, args ...string)
 	path, err := bin()
 	if err != nil {
 		return nil, "", err
-	}
-	// qbs takes 4318, its usual port, when that is free. Holding it while qbs starts
-	// gives this app a port of its own, and leaves the usual one to the user's qbs.
-	if held, err := net.Listen("tcp4", "127.0.0.1:4318"); err == nil {
-		defer held.Close()
-		go func() { // hang up, so that a qbs that asks what is there does not wait
-			for {
-				conn, err := held.Accept()
-				if err != nil {
-					return
-				}
-				conn.Close()
-			}
-		}()
 	}
 	cmd := exec.Command(path, args...)
 	cmd.Dir, cmd.Env = dir, environment()
@@ -254,15 +287,20 @@ func startQbs(bin func() (string, error), dir string, lines int, args ...string)
 	return a, said, nil
 }
 
-// startServing runs qbs app for folder until the test ends.
-func startServing(t *testing.T, folder string) *app {
+// startServing runs qbs app for folder, built by bin, and when the test ends asks it
+// to stop, unless it did before.
+func startServing(t *testing.T, bin func() (string, error), folder string) *app {
 	t.Helper()
-	a, _, err := startQbs(program, folder, 1, "app", folder)
+	a, _, err := startQbs(bin, folder, 1, "app", folder)
 	if err != nil {
 		t.Fatal(err)
 	}
 	a.T = t
-	t.Cleanup(a.kill)
+	t.Cleanup(func() {
+		if !a.ended {
+			a.stop(t)
+		}
+	})
 	return a
 }
 
@@ -277,6 +315,7 @@ func (a *app) key() (overview.Key, error) {
 }
 
 func (a *app) kill() {
+	a.ended = true
 	_ = a.cmd.Process.Kill()
 	_ = a.cmd.Wait()
 }
@@ -295,6 +334,7 @@ func (a *app) stop(t *testing.T) {
 // ends waits for qbs to end, and wants it to end well.
 func (a *app) ends(t *testing.T) {
 	t.Helper()
+	a.ended = true
 	ended := make(chan error, 1)
 	go func() { ended <- a.cmd.Wait() }()
 	select {

@@ -415,7 +415,7 @@ func TestSetupConnectsGitHub(t *testing.T) {
 	// The user gives up while GitHub is asked who they are. An app of its own is asked,
 	// so that stopping it shows when it has finished with that.
 	c.write("", "github", "slow")
-	other := startServing(t, c.Path("repos"))
+	other := startServing(t, program, c.Path("repos"))
 	pass, err := other.pass()
 	if err != nil {
 		t.Fatal(err)

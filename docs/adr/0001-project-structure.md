@@ -41,23 +41,13 @@ whose `go.mod` is at the root.
   step starts and ends, because the page ticks the steps off while they run. A
   failed step reaches the caller only that way. `ConnectGitHubUseCase` takes a
   `ShowCode` callback, because the user needs the code while it waits for them.
-- **A few tests of the composition root sit beside it.** The tests of
+- **Two tests of the composition root sit beside it.** The tests of
   `qbs/cmd/qbs/` are in `qbs/tests/cmd/qbs/`, where they build the real
-  program and run it. These stay in `package main`, which no other package can
-  import, because each needs something only it has:
-  - In `app_address_test.go`, an address of the test's choosing for `qbs app`
-    to serve at. The real program serves at its usual port, which a test
-    cannot own: `TestAppLetsInOnlyTheBrowserItOpened` (starts again at the
-    same address), `TestAppHoldsBothAddressesOfItsPort` (takes a port whose
-    other address another program holds),
-    `TestIconUsesOneAppWhenAnotherProgramHasTheUsualAddress`,
-    `TestIconIgnoresARecordOfNoAppForItsFolder`,
-    `TestBacklogLeavesAnOlderAppAtTheUsualAddressRunning` and
-    `TestAppWindowReusesTheAppThatRuns` (a newer qbs takes over the address).
-  - In `copy_wait_test.go`, no pause before a new project looks again for its
-    code on GitHub. The real program waits long enough to add a minute to
-    every run: `TestNewProjectDropsACopySwitchedOffAfterAFailure` and
-    `TestNewProjectWaitsForGitHubToTakeTheKey`.
+  program and run it. Two stay in `package main`, which no other package can
+  import, in `copy_wait_test.go`: they need no pause before a new project looks
+  again for its code on GitHub. The real program waits long enough to add a
+  minute to every run: `TestNewProjectDropsACopySwitchedOffAfterAFailure` and
+  `TestNewProjectWaitsForGitHubToTakeTheKey`.
 
   `qbs/tests/machine/` holds what both sets of tests share. Tests of the
   repository rather than the package (the scripts in `tools/`, the skills, the

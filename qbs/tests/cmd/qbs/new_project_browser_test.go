@@ -115,7 +115,8 @@ func TestNewProjectScreenFromFormToFirstItem(t *testing.T) {
 func TestNewProjectScreenAfterAFailure(t *testing.T) {
 	wrong := browser.Play(t, fillIn+`
 		create.click();
-		const failed = await until('a failed step', () => $('#plan .failed'));
+		// A step shows as failed while the answer still streams; the name is free once it ended.
+		const failed = await until('a failed step, and the end of the run', () => !$('[name=name]').disabled && $('#plan .failed'));
 		check('it says which step and why', failed.textContent.includes('GitHub copy') && failed.textContent.includes('Forgejo answered 500'));
 		check('what is done stays ticked off', $$('#plan .done').length === 3);
 		check('it offers another try', $('#create').textContent === 'Try again' && !$('#create').disabled);
@@ -190,7 +191,8 @@ func TestNewProjectScreenWithOnlyGitHub(t *testing.T) {
 		check('what was typed is still there', $('[name=name]').value === 'Recipe box' && !$('#code-note .bad'));
 		await fetch('/answer?at=fail&text=repo+create');
 		$('#create').click();
-		const failed = await until('a failed step', () => $('#plan .failed'));
+		// A step shows as failed while the answer still streams; the name is free once it ended.
+		const failed = await until('a failed step, and the end of the run', () => !$('[name=name]').disabled && $('#plan .failed'));
 		check('it says which step and why', failed.textContent.includes('GitHub repository') && failed.textContent.includes('octo/recipe-box was not made on GitHub'));
 		check('it offers another try', $('#create').textContent === 'Try again');
 		await fetch('/answer?at=fail&text=nothing');

@@ -1,23 +1,20 @@
-package main
-
-// These need what only package main has: an address of their choosing for the app to
-// serve at. The real program serves at its usual port, which a test cannot own.
-// docs/adr/0001-project-structure.md names them.
+package qbs_test
 
 import (
-	"bufio"
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
-	"net/http/httptest"
-	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -26,71 +23,58 @@ import (
 	"github.com/apourman/qbs/qbs/tests/machine"
 )
 
-// TestMain keeps every test here from the Forgejo on this computer.
-func TestMain(m *testing.M) {
-	usualForgejo = ""
-	os.Exit(m.Run())
-}
-
-// running is a qbs that a test started, and that serves qbs's page.
-type running struct {
-	machine.Visit
-	said string // all it printed until it served
-	stop func()
-}
-
-// start runs qbs app for folder at address, as from a terminal.
-func start(t *testing.T, folder, address string) *running {
+// atUsualAddress is a qbs whose usual address is free for it to take, and that
+// address: a port chosen now, and held until the program is built.
+func atUsualAddress(t *testing.T) (bin func() (string, error), address string) {
 	t.Helper()
-	c := commands()
-	c.Overview = overviewCommands(c.InitWorkspace, c.Backlog.FindBacklog, address)
-	return serving(t, 1, func(out io.Writer) error {
-		return c.Overview.Run([]string{folder}, func() (string, error) { return folder, nil }, out)
-	})
+	free, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = free.Close() })
+	address = free.Addr().String()
+	return sync.OnceValues(func() (string, error) {
+		defer free.Close()
+		return build(usual.url, address)
+	}), address
 }
 
-// serving runs a command that serves qbs's page, and returns it once it has printed the
-// given number of lines. They name the address of the page.
-func serving(t *testing.T, lines int, run func(out io.Writer) error) *running {
+// updated makes the program bin built look built since, as an update does.
+func updated(t *testing.T, bin func() (string, error)) {
 	t.Helper()
-	read, write := io.Pipe()
+	path, err := bin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(path, later, later); err != nil {
+		t.Skip("cannot change when the program was built: ", err)
+	}
+}
+
+// inBackground starts qbs args, built by bin. It returns where its end arrives, and how
+// to kill one that a test left running.
+func inBackground(t *testing.T, bin func() (string, error), args ...string) (ended <-chan error, kill func()) {
+	t.Helper()
+	path, err := bin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(path, args...)
+	var said bytes.Buffer
+	cmd.Env, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = environment(), io.Discard, &said, time.Second
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
 	done := make(chan error, 1)
 	go func() {
-		done <- run(write)
-		write.Close()
-	}()
-	out := bufio.NewReader(read)
-	said := ""
-	for range lines {
-		line, err := out.ReadString('\n')
-		said += line
+		err := cmd.Wait()
 		if err != nil {
-			t.Fatalf("it said %q: %v, %v", said, err, <-done)
+			err = fmt.Errorf("%w: %s", err, said.String())
 		}
-	}
-	go func() { _, _ = io.Copy(io.Discard, out) }()
-	r := &running{Visit: machine.Visit{T: t, Opened: regexp.MustCompile(`http://\S+`).FindString(said)}, said: said}
-	at, err := url.Parse(r.Opened)
-	if err != nil || at.Port() == "" {
-		t.Fatalf("no address in %q: %v", said, err)
-	}
-	port := at.Port()
-	r.Address = "127.0.0.1:" + port
-	stopped := false
-	r.stop = func() {
-		if stopped {
-			return
-		}
-		stopped = true
-		if err := (overviewfiles.Instances{Key: appKey}).Stop(port); err != nil {
-			t.Error("stop:", err)
-		}
-		if err := <-done; err != nil {
-			t.Error(err)
-		}
-	}
-	t.Cleanup(r.stop)
-	return r
+		done <- err
+	}()
+	return done, func() { _ = cmd.Process.Kill() }
 }
 
 // icon is the qbs icon of a computer where another program holds the usual address.
@@ -100,6 +84,7 @@ type icon struct {
 	opened  string // what the browser was started with
 	ended   chan error
 	running int
+	kills   []func()
 }
 
 func newIcon(t *testing.T) *icon {
@@ -108,17 +93,18 @@ func newIcon(t *testing.T) *icon {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("WSL_DISTRO_NAME", "")
-	other := httptest.NewServer(http.NotFoundHandler())
-	t.Cleanup(other.Close)
-	i := &icon{t: t, address: other.Listener.Addr().String(), opened: machine.Program(t, bin, "google-chrome", "", ""), ended: make(chan error, 10)}
+	i := &icon{t: t, address: taken, opened: machine.Program(t, bin, "google-chrome", "", ""), ended: make(chan error, 10)}
 	t.Cleanup(func() {
 		for port := range i.ports() {
-			if err := (overviewfiles.Instances{Key: appKey}).Stop(port); err != nil {
+			if err := (overviewfiles.Instances{Key: overviewfiles.UserKey{}.Key}).Stop(port); err != nil {
 				t.Error(err)
 			}
 		}
 		for ; i.running > 0; i.running-- {
 			i.end()
+		}
+		for _, kill := range i.kills {
+			kill()
 		}
 	})
 	return i
@@ -126,12 +112,10 @@ func newIcon(t *testing.T) *icon {
 
 // click runs what the icon runs.
 func (i *icon) click(folder string) {
-	c := commands()
-	c.Overview = overviewCommands(c.InitWorkspace, c.Backlog.FindBacklog, i.address)
 	i.running++
-	go func() {
-		i.ended <- c.Overview.Run([]string{"--window", folder}, func() (string, error) { return folder, nil }, io.Discard)
-	}()
+	done, kill := inBackground(i.t, program, "app", "--window", folder)
+	i.kills = append(i.kills, kill)
+	go func() { i.ended <- <-done }()
 }
 
 // end waits for one of the clicks to end.
@@ -180,7 +164,12 @@ func TestAppLetsInOnlyTheBrowserItOpened(t *testing.T) {
 	})
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	app := start(t, folder, "127.0.0.1:0")
+	// Its usual address is free, so that it can start again at the same one.
+	bin, address := atUsualAddress(t)
+	app := startServing(t, bin, folder)
+	if app.Address != address {
+		t.Fatalf("it took %s, want %s", app.Address, address)
+	}
 
 	stranger := app.Browser()
 	for _, path := range []string{"/", "/api/overview", "/api/setup", "/api/app", "/p/one/", "/p/one/api/items", "/files/one/artifacts/ui/mock.html", "/ui.css", "/?ticket=made.up.one"} {
@@ -264,12 +253,11 @@ func TestAppLetsInOnlyTheBrowserItOpened(t *testing.T) {
 
 	// What was handed out is no use once qbs starts again: while it was away,
 	// another program could have taken its port and been sent it.
-	address := app.Address
 	_, port, _ = net.SplitHostPort(address)
 	unused := "/?ticket=" + overviewdomain.Key(strings.TrimSpace(string(key))).Ticket(port, time.Now())
-	app.stop()
+	app.stop(t)
 	time.Sleep(1100 * time.Millisecond) // tickets count in whole seconds
-	again := start(t, folder, address)
+	again := startServing(t, bin, folder)
 	for what, path := range map[string]string{"the pass": "/api/overview", "an unused ticket": unused, "an artifact's address": base + "one/artifacts/ui/pic.png"} {
 		if status, _, _ := again.Get(mine, path); status != http.StatusForbidden {
 			t.Errorf("%s from before a restart = %d", what, status)
@@ -278,13 +266,13 @@ func TestAppLetsInOnlyTheBrowserItOpened(t *testing.T) {
 	if status, _, _ := again.Get(mine, again.Opened); status != http.StatusOK {
 		t.Errorf("opening it again = %d", status)
 	}
-	again.stop()
+	again.stop(t)
 
 	// A key others could read is not one any more.
 	if err := os.Chmod(path, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	third := start(t, folder, address)
+	third := startServing(t, bin, folder)
 	stolen := overviewdomain.Key(strings.TrimSpace(string(key))).Ticket(port, time.Now())
 	if status, _, _ := third.Get(third.Browser(), "/?ticket="+stolen); status != http.StatusForbidden {
 		t.Errorf("a ticket signed with a key others could read = %d", status)
@@ -299,27 +287,30 @@ func TestAppLetsInOnlyTheBrowserItOpened(t *testing.T) {
 func TestAppHoldsBothAddressesOfItsPort(t *testing.T) {
 	folder := machine.Projects(t, map[string]string{"one/.specs/x/spec.md": "# X"})
 	t.Setenv("HOME", t.TempDir())
-	port := ""
+	var bin func() (string, error)
+	address, port := "", ""
 	for range 20 { // until one is free at both
-		first, err := net.Listen("tcp4", "127.0.0.1:0")
+		candidate, at := atUsualAddress(t)
+		_, number, _ := net.SplitHostPort(at)
+		other, err := net.Listen("tcp6", "[::1]:"+number)
+		if err != nil {
+			continue
+		}
+		// Built while both are held, so that neither is taken meanwhile.
+		_, err = candidate()
+		other.Close()
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, at, _ := net.SplitHostPort(first.Addr().String())
-		second, err := net.Listen("tcp6", "[::1]:"+at)
-		first.Close()
-		if err == nil {
-			second.Close()
-			port = at
-			break
-		}
+		bin, address, port = candidate, at, number
+		break
 	}
 	if port == "" {
 		t.Skip("no ::1 here")
 	}
-	app := start(t, folder, "127.0.0.1:"+port)
-	if app.Address != "127.0.0.1:"+port {
-		t.Fatalf("it took %s, want port %s", app.Address, port)
+	app := startServing(t, bin, folder)
+	if app.Address != address {
+		t.Fatalf("it took %s, want %s", app.Address, address)
 	}
 	res, err := http.Get("http://[::1]:" + port + "/api/overview")
 	if err != nil {
@@ -329,14 +320,14 @@ func TestAppHoldsBothAddressesOfItsPort(t *testing.T) {
 	if res.StatusCode != http.StatusForbidden {
 		t.Errorf("::1 = %d", res.StatusCode)
 	}
-	app.stop()
+	app.stop(t)
 
-	taken, err := net.Listen("tcp6", "[::1]:"+port)
+	held, err := net.Listen("tcp6", "[::1]:"+port)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer taken.Close()
-	if elsewhere := start(t, folder, "127.0.0.1:"+port); elsewhere.Address == "127.0.0.1:"+port {
+	t.Cleanup(func() { held.Close() })
+	if elsewhere := startServing(t, bin, folder); elsewhere.Address == address {
 		t.Error("it uses a port whose other address belongs to another program")
 	}
 }
@@ -423,61 +414,46 @@ func TestBacklogLeavesAnOlderAppAtTheUsualAddressRunning(t *testing.T) {
 	project := filepath.Join(folder, "one")
 	machine.Git(t, project, "init", "-q")
 	t.Setenv("HOME", t.TempDir())
-	app := start(t, folder, "127.0.0.1:0")
-	// This program was updated since.
-	at, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
+	bin, address := atUsualAddress(t)
+	app := startServing(t, bin, folder)
+	if app.Address != address {
+		t.Fatalf("it took %s, want %s", app.Address, address)
 	}
-	info, err := os.Stat(at)
-	if err != nil {
-		t.Fatal(err)
-	}
-	later := time.Now().Add(time.Hour)
-	if err := os.Chtimes(at, later, later); err != nil {
-		t.Skip("cannot change when the program was built: ", err)
-	}
-	t.Cleanup(func() { _ = os.Chtimes(at, info.ModTime(), info.ModTime()) })
+	updated(t, bin)
 
-	c := commands()
-	c.Backlog.OpenBoard = overviewCommands(c.InitWorkspace, c.Backlog.FindBacklog, app.Address).Board
-	board := serving(t, 2, func(out io.Writer) error {
-		return c.Backlog.Run(nil, func() (string, error) { return project, nil }, out)
-	})
+	a, said, err := startQbs(bin, project, 2, "backlog")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.T = t
+	board := &board{a, said}
+	t.Cleanup(a.kill)
 	if board.Address == app.Address || !strings.Contains(board.said, "Press Ctrl+C to stop.") {
 		t.Errorf("beside an older app at %s it said %q", app.Address, board.said)
 	}
 	if status, _, _ := board.Get(board.Browser(), board.Opened); status != http.StatusOK {
 		t.Errorf("%s = %d", board.Opened, status)
 	}
-	board.stop()
+	board.stop(t)
 	_, port, _ := net.SplitHostPort(app.Address)
-	if _, ok := (overviewfiles.Instances{Key: appKey}).Find(port); !ok {
+	if _, ok := (overviewfiles.Instances{Key: app.key}).Find(port); !ok {
 		t.Error("the older app was stopped")
 	}
 }
 
 func TestAppWindowReusesTheAppThatRuns(t *testing.T) {
-	folder, bin := machine.Projects(t, map[string]string{"one/.specs/x/spec.md": "# X"}), t.TempDir()
+	folder, programs := machine.Projects(t, map[string]string{"one/.specs/x/spec.md": "# X"}), t.TempDir()
 	t.Setenv("HOME", t.TempDir())
-	opened := machine.Program(t, bin, "google-chrome", "", "")
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	opened := machine.Program(t, programs, "google-chrome", "", "")
+	t.Setenv("PATH", programs+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("WSL_DISTRO_NAME", "")
-	free, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	address := free.Addr().String()
-	free.Close()
-	c := commands()
-	c.Overview = overviewCommands(c.InitWorkspace, c.Backlog.FindBacklog, address)
-	cwd := func() (string, error) { return folder, nil }
-	run := func() chan error {
-		done := make(chan error, 1)
-		go func() { done <- c.Overview.Run([]string{"--window", folder}, cwd, io.Discard) }()
+	bin, address := atUsualAddress(t)
+	run := func() <-chan error {
+		done, kill := inBackground(t, bin, "app", "--window", folder)
+		t.Cleanup(kill)
 		return done
 	}
-	ends := func(what string, done chan error) {
+	ends := func(what string, done <-chan error) {
 		t.Helper()
 		select {
 		case err := <-done:
@@ -512,23 +488,12 @@ func TestAppWindowReusesTheAppThatRuns(t *testing.T) {
 	}
 
 	// After an update the old one makes way for the new.
-	at, _ := os.Executable()
-	info, err := os.Stat(at)
-	if err != nil {
-		t.Fatal(err)
-	}
-	later := time.Now().Add(time.Hour)
-	if err := os.Chtimes(at, later, later); err != nil {
-		t.Skip("cannot change when the program was built: ", err)
-	}
+	updated(t, bin)
 	third := run()
 	ends("the old one", first)
 	machine.Eventually(t, opened, 3)
-	if err := os.Chtimes(at, info.ModTime(), info.ModTime()); err != nil {
-		t.Fatal(err)
-	}
 
-	if err := (overviewfiles.Instances{Key: appKey}).Stop(port); err != nil {
+	if err := (overviewfiles.Instances{Key: overviewfiles.UserKey{}.Key}).Stop(port); err != nil {
 		t.Error(err)
 	}
 	ends("the new one", third)
