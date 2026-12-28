@@ -203,7 +203,10 @@ func ask(login projects.Login, method, path string, body, reply any) error {
 		return err
 	}
 	switch {
-	case res.StatusCode == http.StatusNotFound:
+	case res.StatusCode == http.StatusNotFound,
+		// Forgejo sends a name a repository had before it was renamed or moved on to
+		// where it is now. Nothing has the name asked for, so it is free.
+		res.StatusCode/100 == 3 && strings.Contains(res.Header.Get("Location"), "/api/v1/repos/"):
 		return fmt.Errorf("Forgejo has no %s: %w", path, fs.ErrNotExist)
 	case res.StatusCode == http.StatusUnauthorized:
 		return projects.NeedsToken("Forgejo no longer accepts the saved token. Make a new one.")

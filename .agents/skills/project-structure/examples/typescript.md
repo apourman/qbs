@@ -422,6 +422,7 @@ The files outside the layers, in the ADR's `structure` block:
 
 ```text
 package orders-app/
+allow orders-app/README.md package README
 allow orders-app/package.json build file
 allow orders-app/package-lock.json lockfile
 allow orders-app/main.ts composition root
