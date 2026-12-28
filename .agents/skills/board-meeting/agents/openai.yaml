@@ -1,5 +1,5 @@
 interface:
   display_name: "Board Meeting"
-  short_description: "Seat a board of roles that debate a topic into a plan"
+  short_description: "Seat a board of roles that debate a topic into a plan or decision"
 policy:
   allow_implicit_invocation: true
