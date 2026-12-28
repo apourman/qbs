@@ -102,9 +102,10 @@ final review covered, the pull request number, and what is pushed. Either
 way it lists every path it or its agents created outside the worktree.
 
 **It may** push the feature branch, open the pull request, merge it into
-staging, run `update-docs` and commit its changes, mark items `done`, and
-remove this feature's qualifying ticket worktrees and branches (step 9). It
-starts the review agents itself, and they keep their own models.
+staging, delete its remote branch, run `update-docs` and commit its changes,
+mark items `done`, and remove this feature's qualifying ticket worktrees and
+branches (step 9). It starts the review agents itself, and they keep their own
+models.
 
 **It stops and reports** on a conflict (leaving the merge in progress), a
 failed check, a moved head, a finding at a stop row of the final review's
@@ -204,8 +205,14 @@ what its live test started and tore down.
 
    ```bash
    gh pr checks <number> --watch > /dev/null; echo "checks exit $?"
-   gh pr view <number> --json body -q .body | gh pr merge <number> --squash --delete-branch --match-head-commit <head> --subject "$(gh pr view <number> --json title -q .title) (#<number>)" --body-file -
+   gh pr view <number> --json body -q .body | gh pr merge <number> --squash --match-head-commit <head> --subject "$(gh pr view <number> --json title -q .title) (#<number>)" --body-file -
+   test "$(gh pr view <number> --json state -q .state)" = MERGED && git push origin --delete <branch>
    ```
+
+   The last line deletes only the remote branch: `gh`'s `--delete-branch` also
+   switches the checkout to staging, which fails when another worktree holds
+   it. The local branch waits for **Session cleanup**. `remote ref does not
+   exist` means the repository already deleted the remote one.
 
 7. Report the features now waiting on staging:
    `git log --oneline --no-merges origin/<default>..origin/<staging>`.
@@ -239,9 +246,7 @@ A squash merge hides the feature branch from `git branch -d`, so a worktree
   worktrees stay.
 
 A hand-back has no pull request, so the first condition does not apply there:
-the branch keeps the commits. `gh pr merge --delete-branch` may already have
-deleted the local feature branch and switched its worktree to `<staging>`;
-that worktree meets the first condition once the pull request shows `MERGED`.
+the branch keeps the commits.
 
 1. Stop what this session still has running in the worktree. Then save what
    the next steps would lose: anything a backlog item links to becomes that
@@ -266,7 +271,10 @@ that worktree meets the first condition once the pull request shows `MERGED`.
      as `target/`, `node_modules/` or `dist/`; `-X` spares tracked files:
      `git -C <worktree> clean -fdX -- <directory>...`. Then tell the user to
      archive the session.
-   - **It is the primary checkout**: leave it as it is.
+   - **It is the primary checkout**: it stays. When it has the feature branch
+     checked out and clean, the pull request shows `MERGED`, and the branch
+     tip equals its `headRefOid`, run `git switch <staging>`, then
+     `git branch -D <branch>`.
 
    Keep a worktree that does not qualify, and say why.
 3. Delete what this session and its agents wrote to the scratch directory, and
@@ -503,8 +511,9 @@ If it fails, **rebase**. Below, `<old>` is the SHA from
 - Never merge a Promote whose staging tip the security audit and the full
   test suite have not covered.
 - Never merge the default branch into staging; Resync staging says how.
-- Delete only this feature's qualifying worktrees and branches, and what
-  **Session cleanup** names, without asking; ask before deleting any other.
+- Delete only this feature's qualifying worktrees and branches, its merged
+  remote branch, and what **Session cleanup** names, without asking; ask
+  before deleting any other.
 - When the user asked for a live test, or an item is tagged `live-test`,
   push and open the pull request only after they approve it.
 - Stop for the user on a conflict or failed check that the main
