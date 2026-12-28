@@ -79,6 +79,24 @@ func TestSetupKeepsWhatWasThereWhenItRefuses(t *testing.T) {
 	}
 }
 
+func TestShowSetupSaysWhatWouldMendForgejo(t *testing.T) {
+	for name, c := range map[string]struct {
+		away     error
+		nearby   string
+		newToken bool
+	}{
+		"connected":         {nil, "", false},
+		"not connected":     {projects.NotConnected("none"), "here", false},
+		"a token that died": {projects.NeedsToken("refused"), "here", true},
+		"no answer":         {errors.New("no answer"), "here", false},
+	} {
+		got := making.NewShowSetupUseCase(&disk{}, &settings{}, &git{}, &host{away: c.away}, &host{}).Execute()
+		if got.Nearby.Address != c.nearby || got.Forgejo.NewToken != c.newToken {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}
+
 type signIn struct {
 	kept   projects.Login
 	refuse error
