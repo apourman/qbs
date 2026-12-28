@@ -4,8 +4,8 @@ package usecases
 import (
 	"cmp"
 	"errors"
-	"fmt"
 	"slices"
+	"strings"
 
 	overview "github.com/apourman/qbs/qbs/overview/domain"
 )
@@ -82,8 +82,9 @@ func read(store overview.Store, work overview.Work, project overview.Project) ([
 	items, itemsErr := work.Items(project)
 	notes, notesErr := store.Notes(project)
 	err := errors.Join(itemsErr, notesErr)
-	if err != nil {
-		err = fmt.Errorf("%s: %w", project.Name, err)
+	if err != nil { // Home shows a line for each file, so each line names the project
+		prefix := project.Name + ": "
+		err = errors.New(prefix + strings.ReplaceAll(err.Error(), "\n", "\n"+prefix))
 	}
 	return items, notes, err
 }
