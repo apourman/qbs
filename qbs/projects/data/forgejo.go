@@ -268,6 +268,10 @@ func (f Forgejo) Push(dir string, to projects.Repository) error {
 		"GIT_CONFIG_KEY_1=http.followRedirects", "GIT_CONFIG_VALUE_1=false",
 		"GIT_CONFIG_KEY_2=credential.helper", "GIT_CONFIG_VALUE_2=",
 	}
+	if !strings.HasPrefix(strings.ToLower(address), "https:") {
+		// A proxy could read the token. Go uses none for this computer, but Git does.
+		env = append(env, "GIT_CONFIG_COUNT=4", "GIT_CONFIG_KEY_3=http."+address+"/.proxy", "GIT_CONFIG_VALUE_3=")
+	}
 	send := func(args ...string) error {
 		_, err := git(dir, env, args...)
 		if err != nil { // what Git repeats from the server could hold them

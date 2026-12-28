@@ -10,7 +10,7 @@ func TestTokensGoOnlyWhereNobodyListens(t *testing.T) {
 	for address, ok := range map[string]bool{
 		"https://git.example.com": true, "https://git.example.com:8443/forge": true, "HTTPS://10.0.0.5": true,
 		"http://localhost:3000": true, "http://127.0.0.1": true, "http://[::1]:3000": true,
-		"http://git.example.com": false, "http://10.0.0.5:3000": false, "http://localhost.example.com": false, "http://0.0.0.0:3000": false,
+		"http://git.example.com": false, "http://10.0.0.5:3000": false, "http://localhost.example.com": false, "http://LOCALHOST:3000": false, "http://0.0.0.0:3000": false,
 		"": false, "localhost:3000": false, "git.example.com": false, "file:///etc": false, "ssh://localhost": false, "https://": false,
 		"https://me:secret@git.example.com": false, "http://localhost@evil.example": false, "http://localhost?@evil.example": false,
 		"http://localhost#@evil.example": false, "http://localhost\\@evil.example": false, "https://a\nb": false,

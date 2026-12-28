@@ -35,7 +35,8 @@ func AddressRefusal(address string) string {
 		return "Write Forgejo's whole address, such as https://git.example.com."
 	}
 	ip := net.ParseIP(at.Hostname())
-	here := strings.EqualFold(at.Hostname(), "localhost") || ip != nil && ip.IsLoopback()
+	// Go would send any other spelling of localhost through a proxy.
+	here := at.Hostname() == "localhost" || ip != nil && ip.IsLoopback()
 	if at.Scheme != "https" && !(at.Scheme == "http" && here) {
 		return "Forgejo's address must start with https, unless it is on this computer."
 	}

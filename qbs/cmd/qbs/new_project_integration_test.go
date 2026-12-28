@@ -345,6 +345,20 @@ func TestNewProjectDoesOnlyWhatIsSwitchedOn(t *testing.T) {
 	}
 }
 
+func TestNewProjectSendsNoTokenToAProxy(t *testing.T) {
+	c := newComputer(t)
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("the proxy was sent %s %s", r.Method, r.URL)
+		http.Error(w, "no", http.StatusBadGateway)
+	}))
+	defer proxy.Close()
+	t.Setenv("http_proxy", proxy.URL)
+	t.Setenv("no_proxy", "")
+	if steps, _ := c.create(`{"name":"box","about":"A box.","forgejo":true}`); strings.Join(steps, ", ") != "home done, code done, forgejo done, work done" {
+		t.Errorf("got %v", steps)
+	}
+}
+
 func TestNewProjectRefusesANameInUse(t *testing.T) {
 	c := newComputer(t)
 	for _, dir := range []string{"repos/Socorro", "repos/other/.git", "vault/only-notes/specs/x", "vault/loose"} {
