@@ -33,6 +33,12 @@ func (g *git) Author(folder string) (projects.Author, error) {
 	}
 	return author, nil
 }
+func (g *git) FolderAuthor(folder string) (projects.Author, error) {
+	if folder == "/repos" {
+		return g.folder, nil
+	}
+	return projects.Author{}, nil
+}
 func (g *git) SetAuthor(a projects.Author) error {
 	g.author.Name, g.author.Email = cmp.Or(a.Name, g.author.Name), cmp.Or(a.Email, g.author.Email)
 	return nil
@@ -96,14 +102,14 @@ func TestSetupLeavesWhatTheCodeFolderHasOfItsOwn(t *testing.T) {
 	if setup.Author.Name != "Sam At Work" {
 		t.Errorf("the name of a new project: %+v", setup.Author)
 	}
-	name := making.NewNameAuthorUseCase(&disk{}, own)
-	if refusal, err := name.Execute(projects.Author{Name: "Kim", Email: "a@b"}); refusal == "" || err != nil || own.author != (projects.Author{}) {
+	nameAuthor := making.NewNameAuthorUseCase(&disk{}, own)
+	if refusal, err := nameAuthor.Execute(projects.Author{Name: "Kim", Email: "a@b"}); refusal == "" || err != nil || own.author != (projects.Author{}) {
 		t.Errorf("another name than the folder's: %q, %v, %+v", refusal, err, own.author)
 	}
-	if refusal, err := name.Execute(projects.Author{Name: "Sam At Work", Email: "a@b"}); refusal != "" || err != nil || own.author != (projects.Author{Email: "a@b"}) {
+	if refusal, err := nameAuthor.Execute(projects.Author{Name: "Sam At Work", Email: "a@b"}); refusal != "" || err != nil || own.author != (projects.Author{Email: "a@b"}) {
 		t.Errorf("the folder's name and an email: %q, %v, %+v", refusal, err, own.author)
 	}
-	if refusal, err := name.Execute(projects.Author{Name: "Sam At Work", Email: "c@d"}); refusal != "" || err != nil || own.author != (projects.Author{Email: "c@d"}) {
+	if refusal, err := nameAuthor.Execute(projects.Author{Name: "Sam At Work", Email: "c@d"}); refusal != "" || err != nil || own.author != (projects.Author{Email: "c@d"}) {
 		t.Errorf("another email of the user's own: %q, %v, %+v", refusal, err, own.author)
 	}
 }

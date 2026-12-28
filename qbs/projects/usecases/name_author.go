@@ -21,15 +21,11 @@ func (u NameAuthorUseCase) Execute(author projects.Author) (refusal string, err 
 		return refusal, nil
 	}
 	places, _ := u.disk.Places() // the code folder is known whatever fails
-	here, err := u.git.Author(places.Folder)
+	folder, err := u.git.FolderAuthor(places.Folder)
 	if err != nil {
 		return "", err
 	}
-	elsewhere, err := u.git.Author("")
-	if err != nil {
-		return "", err
-	}
-	save, refusal := author.ToSave(here, elsewhere)
+	save, refusal := author.ToSave(folder)
 	if refusal != "" {
 		return refusal, nil
 	}

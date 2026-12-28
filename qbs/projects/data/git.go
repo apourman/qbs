@@ -86,32 +86,57 @@ type Git struct{}
 // Author reads them in a repository it makes in folder and removes again, since the
 // user can set them for the repositories in one folder only.
 func (Git) Author(folder string) (projects.Author, error) {
-	var author projects.Author
+	here, err := newProjectAuthor(folder)
+	return projects.Author{Name: here["user.name"].value, Email: here["user.email"].value}, err
+}
+
+// FolderAuthor compares where Git reads each there and outside any repository, since a
+// setting made for the folder can repeat the value of the user's own.
+func (Git) FolderAuthor(folder string) (projects.Author, error) {
+	here, err := newProjectAuthor(folder)
+	if err != nil {
+		return projects.Author{}, err
+	}
 	// The top of the disk is in no repository, wherever qbs was started.
-	dir := string(filepath.Separator)
-	if folder != "" {
-		var err error
-		if dir, err = os.MkdirTemp(folder, ".qbs-author-"); err != nil {
-			return author, fmt.Errorf("qbs cannot write in %s: %w", folder, err)
+	elsewhere, err := authorSettings(string(filepath.Separator))
+	own := func(key string) string {
+		if here[key] == elsewhere[key] {
+			return ""
 		}
-		defer os.RemoveAll(dir)
-		if _, err := git(dir, nil, "init", "-q", "-b", "main"); err != nil {
-			return author, err
-		}
+		return here[key].value
 	}
-	out, err := git(dir, nil, "config", "--get-regexp", `^user\.(name|email)$`)
+	return projects.Author{Name: own("user.name"), Email: own("user.email")}, err
+}
+
+// setting is one of Git's, and the file or place it reads it from.
+type setting struct{ from, value string }
+
+// newProjectAuthor returns authorSettings in a new repository in folder.
+func newProjectAuthor(folder string) (map[string]setting, error) {
+	dir, err := os.MkdirTemp(folder, ".qbs-author-")
+	if err != nil {
+		return nil, fmt.Errorf("qbs cannot write in %s: %w", folder, err)
+	}
+	defer os.RemoveAll(dir)
+	if _, err := git(dir, nil, "init", "-q", "-b", "main"); err != nil {
+		return nil, err
+	}
+	return authorSettings(dir)
+}
+
+// authorSettings returns the user.name and user.email that Git uses in dir.
+func authorSettings(dir string) (map[string]setting, error) {
+	out, err := git(dir, nil, "config", "--show-origin", "--get-regexp", `^user\.(name|email)$`)
 	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == 1 {
-		return author, nil // Git has neither
+		return nil, nil // Git has neither
 	}
+	settings := map[string]setting{}
 	for _, line := range strings.Split(out, "\n") {
-		switch key, value, _ := strings.Cut(line, " "); key {
-		case "user.name":
-			author.Name = value
-		case "user.email":
-			author.Email = value
-		}
+		from, rest, _ := strings.Cut(line, "\t")
+		key, value, _ := strings.Cut(rest, " ")
+		settings[key] = setting{from, value}
 	}
-	return author, err
+	return settings, err
 }
 
 // SetAuthor writes those that are not "" to the user's own Git settings.

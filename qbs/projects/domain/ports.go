@@ -40,9 +40,12 @@ type Disk interface {
 // Git is the program Git and what it knows about the user.
 type Git interface {
 	// Author returns the name and email Git writes on changes in a new repository in
-	// folder, or outside any repository when folder is "". Each is "" when it has
-	// none. It fails when Git cannot be used, or folder cannot be written in.
+	// folder. Each is "" when it has none. It fails when Git cannot be used, or folder
+	// cannot be written in.
 	Author(folder string) (Author, error)
+	// FolderAuthor returns those of Author that a setting made for folder gives, which
+	// writing the user's own settings may not change. The others are "".
+	FolderAuthor(folder string) (Author, error)
 	// SetAuthor writes those that are not "" to the user's own settings.
 	SetAuthor(Author) error
 }

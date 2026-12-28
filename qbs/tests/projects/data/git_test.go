@@ -38,13 +38,23 @@ func TestAuthorIsWhatANewProjectInTheFolderGets(t *testing.T) {
 		t.Fatalf("%v: %s", err, out)
 	}
 	t.Chdir(project)
-	if got, err := (data.Git{}).Author(""); err != nil || got != (projects.Author{}) {
-		t.Errorf("outside any repository: %+v, %v", got, err)
+	if got, err := (data.Git{}).FolderAuthor(folder); err != nil || got != want {
+		t.Errorf("set for the folder: %+v, %v", got, err)
 	}
+	// A setting for the folder counts as one even where it repeats the user's own.
+	write(".gitconfig", "[user]\n\tname = Sam\n[includeIf \"gitdir:"+filepath.ToSlash(folder)+"/\"]\n\tpath = work\n")
+	if got, err := (data.Git{}).FolderAuthor(folder); err != nil || got != want {
+		t.Errorf("a name set twice: %+v, %v", got, err)
+	}
+	// What is saved is the user's own, so it is none of the folder's.
+	write(".gitconfig", "")
 	if err := (data.Git{}).SetAuthor(projects.Author{Email: "other@example.com"}); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := (data.Git{}).Author(""); err != nil || got != (projects.Author{Email: "other@example.com"}) {
+	if got, err := (data.Git{}).Author(folder); err != nil || got != (projects.Author{Email: "other@example.com"}) {
 		t.Errorf("after saving an email alone: %+v, %v", got, err)
+	}
+	if got, err := (data.Git{}).FolderAuthor(folder); err != nil || got != (projects.Author{}) {
+		t.Errorf("the user's own: %+v, %v", got, err)
 	}
 }
