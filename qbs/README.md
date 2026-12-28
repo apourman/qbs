@@ -23,8 +23,8 @@ the limit on reading a project's files, and `workflows/`,
 which runs several features in order to make a project. Each holds `domain/`, `usecases/`, `data/` and
 `presentation/`, leaving out a layer with no code. `cmd/qbs/` is the composition
 root and routes each command to its feature. Tests are in `tests/`, at the path
-of the code they test, apart from a few in `cmd/qbs/` that need what only it has.
-The layer rules, and those few tests, are in
+of the code they test, apart from two in `cmd/qbs/` that need what only it has.
+The layer rules, and those two tests, are in
 [docs/adr/0001-project-structure.md](../docs/adr/0001-project-structure.md).
 
 ## Who can use the page
