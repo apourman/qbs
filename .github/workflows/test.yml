@@ -16,9 +16,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      # The Python and numpy that Blender 5.2 brings, for the 3d-asset-pipeline camera check.
+      # The Python, numpy and OpenImageIO that Blender 5.2 brings, for the 3d-asset-pipeline checks.
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - run: pip install numpy==2.3.4
+      - run: pip install numpy==2.3.4 openimageio==3.1.13.1
       - run: make test
