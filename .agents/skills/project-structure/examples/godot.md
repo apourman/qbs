@@ -674,6 +674,7 @@ The files outside the layers, in the ADR's `structure` block:
 
 ```text
 package orders-game/
+allow orders-game/README.md package README
 allow orders-game/project.godot project file
 allow orders-game/main.tscn main scene
 allow orders-game/main.gd composition root
