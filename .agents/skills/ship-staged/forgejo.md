@@ -31,6 +31,21 @@ git config --replace-all http.curloptResolve localhost:<port>:127.0.0.1 '^localh
 git config http.http://localhost:<port>/.proxy ''   # a proxy would look the name up itself
 ```
 
+Submodules don't read these two settings, and Git LFS ignores the first. So in
+a repository with submodules (`.gitmodules`) or Git LFS (`filter=lfs` in
+`.gitattributes`), where `git remote -v`, `.gitmodules` or `.lfsconfig` shows
+such a URL, ask the user to let you set these for all their repositories
+instead, before any fetch (with no port in the URL, leave `:<port>` out):
+
+```bash
+git config --global --add url.http://127.0.0.1:<port>/.insteadOf http://localhost:<port>/
+git config --global http.http://127.0.0.1:<port>/.proxy ''
+git config --global lfs.transfer.enablehrefrewrite true   # rewrites the LFS links the server sends too
+```
+
+Git then asks for the password again, for 127.0.0.1; put that host in
+`git config forgejo.url <url>` too.
+
 Git older than 2.37 (`git version`) ignores the first setting without a word.
 There, ask the user before any fetch whether to use SSH or 127.0.0.1 (Git then
 asks for the password again). For 127.0.0.1, put it in place of `localhost` in
