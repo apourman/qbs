@@ -7,17 +7,18 @@ import (
 	overview "github.com/apourman/qbs/qbs/overview/domain"
 )
 
-// SavingNote is the note at this path that the automatic save rewrites each
+// SavingNote returns the path of the note that the automatic save rewrites each
 // time. Its first bold words say how the save went.
-type SavingNote string
+type SavingNote func() string
 
 // Saved reads the note.
 func (n SavingNote) Saved() (overview.Saved, bool) {
-	info, err := os.Stat(string(n))
+	path := n()
+	info, err := os.Stat(path)
 	if err != nil {
 		return overview.Saved{}, false
 	}
-	content, err := os.ReadFile(string(n))
+	content, err := os.ReadFile(path)
 	if err != nil {
 		return overview.Saved{}, false
 	}

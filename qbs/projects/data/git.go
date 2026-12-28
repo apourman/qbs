@@ -8,13 +8,15 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	projects "github.com/apourman/qbs/qbs/projects/domain"
 )
 
 // patience is how long one command may take before it counts as stuck.
 const patience = 2 * time.Minute
 
 // run runs a program without a terminal to ask on, and returns what it printed.
-// Its error holds the program's own words.
+// Its error holds the program's own words, and its exit code.
 func run(dir string, env []string, name string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), patience)
 	defer cancel()
@@ -33,15 +35,59 @@ func run(dir string, env []string, name string, args ...string) (string, error) 
 		return "", fmt.Errorf("%s did not finish within %v", name, patience)
 	case err != nil:
 		if words := strings.TrimSpace(problem.String()); words != "" {
-			return "", fmt.Errorf("%s: %s", name, words)
+			return "", said{name + ": " + words, err}
 		}
 		return "", fmt.Errorf("%s: %w", name, err)
 	}
 	return strings.TrimSpace(out.String()), nil
 }
 
+// said is an error in a program's own words.
+type said struct {
+	words string
+	error
+}
+
+func (s said) Error() string { return s.words }
+func (s said) Unwrap() error { return s.error }
+
 func git(dir string, env []string, args ...string) (string, error) {
 	return run(dir, append([]string{"GIT_TERMINAL_PROMPT=0"}, env...), "git", args...)
+}
+
+// Git is the program on this computer.
+type Git struct{}
+
+// Author reads the name and email outside any repository, since a new project has
+// none of its own.
+func (Git) Author() (projects.Author, error) {
+	var author projects.Author
+	out, err := git("", nil, "config", "--show-scope", "--get-regexp", `^user\.(name|email)$`)
+	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == 1 {
+		return author, nil // Git has neither
+	}
+	for _, line := range strings.Split(out, "\n") {
+		scope, setting, _ := strings.Cut(line, "\t")
+		key, value, _ := strings.Cut(setting, " ")
+		switch {
+		case scope == "local" || scope == "worktree": // of the folder qbs was started in
+		case key == "user.name":
+			author.Name = value
+		case key == "user.email":
+			author.Email = value
+		}
+	}
+	return author, err
+}
+
+// SetAuthor writes them to the user's own Git settings.
+func (Git) SetAuthor(author projects.Author) error {
+	for _, setting := range [][2]string{{"user.name", author.Name}, {"user.email", author.Email}} {
+		if _, err := git("", nil, "config", "--global", "--replace-all", setting[0], setting[1]); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Checkout works on a code folder's Git repository.

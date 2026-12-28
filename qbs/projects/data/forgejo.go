@@ -28,28 +28,44 @@ var client = &http.Client{
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
-// access returns the server's address, without a slash at the end, and the
-// token.
-func (f Forgejo) access() (address, token string, err error) {
-	address, err = git("", nil, "config", "--global", "--default", "", "--get", "forgejo.url")
+// address returns the server's address, without a slash at the end.
+func (Forgejo) address() (string, error) {
+	address, err := git("", nil, "config", "--global", "--default", "", "--get", "forgejo.url")
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
 	if address = strings.TrimRight(address, "/"); address == "" {
-		return "", "", errors.New("Forgejo is not set up on this computer.")
+		return "", projects.NotConnected("Forgejo is not set up on this computer.")
 	}
 	at, err := url.Parse(address)
 	if err != nil || at.User != nil || at.Hostname() == "" {
-		return "", "", errors.New("Git's forgejo.url is not a web address qbs can use.")
+		return "", errors.New("Git's forgejo.url is not a web address qbs can use.")
 	}
 	ip := net.ParseIP(at.Hostname())
 	here := at.Hostname() == "localhost" || ip != nil && ip.IsLoopback()
 	if at.Scheme != "https" && !(at.Scheme == "http" && here) {
-		return "", "", errors.New("Forgejo's address must start with https, unless it is on this computer.")
+		return "", errors.New("Forgejo's address must start with https, unless it is on this computer.")
+	}
+	return address, nil
+}
+
+// Address returns the server's address, or "".
+func (f Forgejo) Address() string {
+	address, _ := f.address()
+	return address
+}
+
+// access returns the server's address and the token.
+func (f Forgejo) access() (address, token string, err error) {
+	if address, err = f.address(); err != nil {
+		return "", "", err
 	}
 	info, err := os.Stat(f.TokenFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", "", projects.NotConnected("There is no saved Forgejo token on this computer.")
+	}
 	if err != nil {
-		return "", "", errors.New("There is no saved Forgejo token on this computer.")
+		return "", "", errors.New("The saved Forgejo token cannot be read.")
 	}
 	if info.Mode().Perm()&0o077 != 0 {
 		return "", "", fmt.Errorf("Other users of this computer can read the Forgejo token. Run: chmod 600 %s", f.TokenFile)
