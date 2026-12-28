@@ -26,7 +26,7 @@ func (s Store) List() ([]backlog.Item, error) {
 	items := []backlog.Item{}
 	for _, e := range entries {
 		name := e.Name()
-		if e.IsDir() || !strings.HasSuffix(name, ".md") {
+		if !e.Type().IsRegular() || !strings.HasSuffix(name, ".md") {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(s.Dir, name))
@@ -100,9 +100,16 @@ func (s Store) Add(item backlog.Item) (backlog.Item, error) {
 	}
 }
 
+// file returns where item id is or would be. A link is no item: one that came with a
+// project could lead anywhere, or to something without an end.
 func (s Store) file(id string) (string, error) {
+	file := filepath.Join(s.Dir, id+".md")
+	missing := fmt.Errorf("item %q: %w", id, fs.ErrNotExist)
 	if !idPattern.MatchString(id) {
-		return "", fmt.Errorf("item %q: %w", id, fs.ErrNotExist)
+		return "", missing
 	}
-	return filepath.Join(s.Dir, id+".md"), nil
+	if info, err := os.Lstat(file); err == nil && !info.Mode().IsRegular() {
+		return "", missing
+	}
+	return file, nil
 }

@@ -123,6 +123,41 @@ func TestAppWindowReusesTheAppThatRuns(t *testing.T) {
 	ends("the new one", third)
 }
 
+func TestAppWindowStartsNoProgramOfAnotherUser(t *testing.T) {
+	bin, drive := t.TempDir(), t.TempDir()
+	program(t, bin, "wslpath", "", `case $2 in 'C:\') echo '`+drive+`' ;; 'C:\Users\me\Local') echo '`+drive+`/Users/me/AppData/Local' ;; *) echo . ;; esac`)
+	windows := program(t, bin, "powershell.exe", "", `printf 'C:\\Users\\me\\Local\r\n'`)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("WSL_DISTRO_NAME", "Ubuntu")
+	browser := func(folder, name string) string {
+		if err := os.MkdirAll(filepath.Join(drive, folder), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return program(t, filepath.Join(drive, folder), name, "", "")
+	}
+	open := func(want string) {
+		t.Helper()
+		_ = os.Remove(want)
+		if !(overviewfiles.Desktop{}).Window("http://qbs.localhost") {
+			t.Error("no window was opened")
+		}
+		eventually(t, want, 1)
+	}
+
+	another := browser("Users/another/AppData/Local/Google/Chrome/Application", "chrome.exe")
+	open(browser("Program Files (x86)/Microsoft/Edge/Application", "msedge.exe"))
+	open(browser("Users/me/AppData/Local/Google/Chrome/Application", "chrome.exe"))
+	if _, err := os.Stat(another); err == nil {
+		t.Error("it started what another user of this computer put in their folder")
+	}
+	// Windows takes a moment to answer, so it is asked only when it has to be.
+	_ = os.Remove(windows)
+	open(browser("Program Files/Google/Chrome/Application", "chrome.exe"))
+	if _, err := os.Stat(windows); err == nil {
+		t.Error("it asked Windows for the user's folder without a need")
+	}
+}
+
 func TestAppIconStartsThisProgramInWSL(t *testing.T) {
 	folder, bin, windows := projects(t, map[string]string{"my repos/one/.specs/x/spec.md": "# X"}), t.TempDir(), t.TempDir()
 	repos := filepath.Join(folder, "my repos")

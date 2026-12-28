@@ -126,6 +126,53 @@ func TestOverviewEditsOnlyTheProjectsOwnBoard(t *testing.T) {
 	}
 }
 
+// A project from someone else can hold links, which Git keeps like any file.
+func TestOverviewFollowsNoLinkThatAProjectBrings(t *testing.T) {
+	folder := projects(t, map[string]string{
+		"private.md":                       "# Private",
+		"repos/evil/.git/HEAD":             "",
+		"repos/evil/page.html":             "<title>Look at me</title>",
+		"repos/evil/.backlog/items/001.md": "---\ntitle: Ordinary\nstatus: open\n---\n",
+		"repos/plain/page.html":            "<title>Look at me</title>",
+		"repos/plain/specs/x/spec.md":      "# Ordinary",
+	})
+	for link, to := range map[string]string{
+		"evil/.backlog/items/002.md": "../../../../private.md",
+		"evil/.artifacts":            "../..",
+		"evil/.research":             "..",
+		"evil/.specs":                ".",
+		"plain/artifacts":            "..",
+	} {
+		if err := os.Symlink(to, filepath.Join(folder, "repos", link)); err != nil {
+			t.Skip("no symbolic links here: ", err)
+		}
+	}
+	h := overviewcli.Handler(commands().Overview.Open(filepath.Join(folder, "repos")))
+	got := request(h, "GET", "http://localhost/api/overview", "").Body.String()
+	if !strings.Contains(got, "Ordinary") || !strings.Contains(got, "specs/x/spec.md") {
+		t.Errorf("what is ordinary does not show: %.600s", got)
+	}
+	for _, linked := range []string{"Private", "Look at me", `"002"`} {
+		if strings.Contains(got, linked) {
+			t.Errorf("%s shows: %.600s", linked, got)
+		}
+	}
+	for _, path := range []string{
+		"/files/evil/artifacts/private.md", "/files/evil/artifacts/repos/evil/page.html", "/files/evil/specs/page.html",
+		"/files/plain/artifacts/plain/page.html", "/api/items/evil/002",
+	} {
+		if rec := request(h, "GET", "http://localhost"+path, ""); rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s = %d %.200s, want 404", path, rec.Code, rec.Body)
+		}
+	}
+	if rec := request(h, "PUT", "http://localhost/p/evil/api/items/002", `{"status":"done"}`); rec.Code != http.StatusNotFound {
+		t.Errorf("PUT = %d %s, want 404", rec.Code, rec.Body)
+	}
+	if data, _ := os.ReadFile(filepath.Join(folder, "private.md")); string(data) != "# Private" {
+		t.Errorf("a file outside the project was changed: %s", data)
+	}
+}
+
 func TestOverviewKeepsNotesPrivate(t *testing.T) {
 	folder := projects(t, map[string]string{
 		"one/.artifacts/ui/mock.html":          "<title>Mock</title><script>1</script>",
