@@ -105,7 +105,7 @@ skill. The original source directory is not changed.
 | Command | What it does |
 | --- | --- |
 | `qbs init` | Prepare the current Git repository for local AI work. |
-| `qbs app [folder]` | Open Home: what waits for you in every project in the folder, with each one's work, notes and repositories, and a New project screen. Without a folder, the projects beside the current one. |
+| `qbs app [folder]` | Open Home: what waits for you in every project in the folder, with each one's work, notes and repositories, and New project and Setup screens. Without a folder, the projects beside the current one. |
 | `qbs app --window [folder]` | The same in a window of its own, through Chrome, Edge or Chromium. |
 | `qbs app --icon [folder]` | Add its icon to a Linux desktop's menu or, from WSL, the Windows Start menu. |
 | `qbs backlog [port]` | Browse and edit the repository's `.backlog/items/` at http://localhost:4317. |
@@ -158,13 +158,8 @@ machine has non-standard locations:
 | `QBS_SKILL_TARGETS` | Provide an OS-specific path list of global skill targets. |
 | `QBS_UPDATE_BRANCH` | Tell the local update hook which branch to watch (default: the branch `origin/HEAD` names, else `master`). |
 
-The New project screen of `qbs app` uses these when they are there:
-
-| Setting | What it turns on |
-| --- | --- |
-| `~/vault/` | The new project's notes live there, linked from its code folder. |
-| Git's global `forgejo.url` and a token in `~/.config/qbs/forgejo-token` | A private Forgejo repository. The token needs `chmod 600` and may read and write repositories and the user. The address must use `https` unless it is on this computer. |
-| `gh`, signed in | A private GitHub copy, which Forgejo keeps up to date. It needs the Forgejo repository. |
+The Setup page of `qbs app` shows what new projects use, such as your notes folder,
+Forgejo and GitHub. [What each one needs](qbs/README.md#what-a-new-project-uses).
 
 ## Modules
 

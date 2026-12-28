@@ -50,14 +50,23 @@ var appKey = overviewfiles.UserKey{}.Key
 // overviewPage wires the Overview page to the projects in folder.
 func overviewPage(ws workspace.Service, folder string) overviewcli.Page {
 	home, _ := os.UserHomeDir()
-	vault := filepath.Join(home, "vault")
 	store := overviewfiles.Store{Folder: folder, Memories: filepath.Join(home, ".claude", "projects")}
-	// The automatic save keeps this note in the user's notes vault.
-	saving := overviewfiles.SavingNote(filepath.Join(vault, "Saving status.md"))
-	disk, checkout := projectfiles.Disk{Folder: folder, Vault: vault}, projectfiles.Checkout{}
+	settings := projectfiles.Settings{Home: home}
+	// The automatic save keeps this note in the folder it saves.
+	saving := overviewfiles.SavingNote(func() string {
+		chosen, err := settings.Settings()
+		if err != nil {
+			return "" // or the note would be looked for where qbs was started
+		}
+		return filepath.Join(chosen.Notes, "Saving status.md")
+	})
+	disk, checkout := projectfiles.Disk{Folder: folder, Settings: settings}, projectfiles.Checkout{}
 	forgejo, github := projectfiles.Forgejo{TokenFile: filepath.Join(home, ".config", "qbs", "forgejo-token")}, projectfiles.GitHub{}
 	return overviewcli.Page{
-		ShowSetup: making.NewShowSetupUseCase(disk, forgejo, github),
+		ShowSetup:         making.NewShowSetupUseCase(disk, settings, projectfiles.Git{}, forgejo, github),
+		ChooseCodeHome:    making.NewChooseCodeHomeUseCase(settings),
+		ChangeNotesFolder: making.NewChangeNotesFolderUseCase(disk, settings),
+		NameAuthor:        making.NewNameAuthorUseCase(projectfiles.Git{}),
 		CreateProject: workflows.NewCreateProjectUseCase(
 			making.NewMakeHomeUseCase(disk),
 			making.NewMakeCodeUseCase(disk),

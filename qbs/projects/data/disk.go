@@ -13,27 +13,54 @@ import (
 	projects "github.com/apourman/qbs/qbs/projects/domain"
 )
 
-// noteFolders are a project's note folders in the vault. In its code folder each
+// noteFolders are a project's note folders in its home. In its code folder each
 // is a link whose name starts with a dot.
 var noteFolders = []string{"backlog", "specs", "research", "artifacts"}
 
 // card is the file in a project's home that says what qbs knows about it.
 const card = "project.md"
 
-// Disk makes projects in Folder, with their notes in Vault while that exists.
-type Disk struct{ Folder, Vault string }
-
-// Places returns Folder, and Vault when there is one.
-func (d Disk) Places() (folder, vault string) {
-	if info, err := os.Stat(d.Vault); err != nil || !info.IsDir() {
-		return d.Folder, ""
-	}
-	return d.Folder, d.Vault
+// Disk makes projects in Folder, with their notes where Settings says.
+type Disk struct {
+	Folder   string
+	Settings projects.SettingsStore
 }
 
-// Find looks for slug among the projects and in the vault.
+// Places reads the settings each time, since the user can change them while qbs runs.
+func (d Disk) Places() (projects.Places, error) {
+	settings, err := d.Settings.Settings()
+	if err != nil {
+		return projects.Places{Folder: d.Folder}, err
+	}
+	_, err = os.Stat(settings.Notes)
+	return projects.Places{Folder: d.Folder, Notes: settings.Notes, NotesNew: errors.Is(err, fs.ErrNotExist)}, nil
+}
+
+// MakeNotes writes and removes a file to see whether it can.
+func (Disk) MakeNotes(path string) error {
+	if info, err := os.Stat(path); err == nil && !info.IsDir() {
+		return fmt.Errorf("%s is a file, not a folder.", path)
+	}
+	err := os.MkdirAll(path, 0o755)
+	if err == nil {
+		var file *os.File
+		if file, err = os.CreateTemp(path, ".qbs-"); err == nil {
+			err = errors.Join(file.Close(), os.Remove(file.Name()))
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("qbs cannot write in %s: %w", path, err)
+	}
+	return nil
+}
+
+// Find looks for slug among the projects and in the notes.
 func (d Disk) Find(slug string) (projects.Found, error) {
 	var found projects.Found
+	places, err := d.Places()
+	if err != nil {
+		return found, err
+	}
 	entries, err := os.ReadDir(d.Folder)
 	if err != nil {
 		return found, err
@@ -56,7 +83,7 @@ func (d Disk) Find(slug string) (projects.Found, error) {
 			}
 		}
 	}
-	homes, err := os.ReadDir(d.Vault)
+	homes, err := os.ReadDir(places.Notes)
 	if errors.Is(err, fs.ErrNotExist) {
 		return found, nil
 	}
@@ -64,7 +91,7 @@ func (d Disk) Find(slug string) (projects.Found, error) {
 		if !strings.EqualFold(entry.Name(), slug) {
 			continue
 		}
-		home := filepath.Join(d.Vault, entry.Name())
+		home := filepath.Join(places.Notes, entry.Name())
 		// The slash follows a home that is a link.
 		if err := filepath.WalkDir(home+string(filepath.Separator), func(path string, entry fs.DirEntry, err error) error {
 			if err == nil && !entry.IsDir() && filepath.Clean(path) != filepath.Join(home, card) {
@@ -82,34 +109,44 @@ func (d Disk) Find(slug string) (projects.Found, error) {
 // MakeHome makes the note folders, and writes the card anew so that it says
 // what the user chose last.
 func (d Disk) MakeHome(about projects.Card) (string, error) {
-	folder, vault := d.Places()
-	if vault == "" {
-		return "", nil
+	places, err := d.Places()
+	if err != nil {
+		return "", err
 	}
-	home := filepath.Join(vault, about.Slug)
+	home := filepath.Join(places.Notes, about.Slug)
 	for _, name := range noteFolders {
 		if err := os.MkdirAll(filepath.Join(home, name), 0o755); err != nil {
 			return "", err
 		}
 	}
-	code := filepath.Join(folder, about.Slug)
+	code := filepath.Join(d.Folder, about.Slug)
 	if user, err := os.UserHomeDir(); err == nil {
 		if rest, ok := strings.CutPrefix(code, user+string(filepath.Separator)); ok {
 			code = "~/" + filepath.ToSlash(rest)
 		}
 	}
 	text := fmt.Sprintf("---\nname: %q\ncode: %q\nsave-online: %v\n---\n\nqbs made this card. While `save-online` is false, the automatic save keeps these notes on this computer.\n", about.Name, code, about.SaveOnline)
-	return home, os.WriteFile(filepath.Join(home, card), []byte(text), 0o644)
+	// Someone else may have put a link there, when the folder is one they can write in.
+	root, err := os.OpenRoot(home)
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+	return home, root.WriteFile(card, []byte(text), 0o644)
 }
 
 // MakeCode builds the folder under a hidden name and renames it once it has its
 // first commit, so a folder called slug is always a whole project.
 func (d Disk) MakeCode(slug, name, about string) (string, error) {
-	folder, vault := d.Places()
-	dir, building := filepath.Join(folder, slug), filepath.Join(folder, ".qbs-new-"+slug)
+	places, err := d.Places()
+	if err != nil {
+		return "", err
+	}
+	home := filepath.Join(places.Notes, slug)
+	dir, building := filepath.Join(d.Folder, slug), filepath.Join(d.Folder, ".qbs-new-"+slug)
 	if _, err := os.Lstat(dir); err == nil {
 		// One that the new-project skill started has no links yet.
-		return dir, link(dir, vault, slug)
+		return dir, link(dir, home)
 	}
 	if err := os.RemoveAll(building); err != nil {
 		return "", err
@@ -126,18 +163,15 @@ func (d Disk) MakeCode(slug, name, about string) (string, error) {
 			return "", err
 		}
 	}
-	if err := link(building, vault, slug); err != nil {
+	if err := link(building, home); err != nil {
 		return "", err
 	}
 	return dir, os.Rename(building, dir)
 }
 
-// link points dir's dot folders at the note folders in the vault, when there is
-// one. A folder that holds anything, and a link already there, stay as they are.
-func link(dir, vault, slug string) error {
-	if vault == "" {
-		return nil
-	}
+// link points dir's dot folders at the note folders in home. A folder that holds
+// anything, and a link already there, stay as they are.
+func link(dir, home string) error {
 	for _, name := range noteFolders {
 		at := filepath.Join(dir, "."+name)
 		info, err := os.Lstat(at)
@@ -156,7 +190,7 @@ func link(dir, vault, slug string) error {
 				continue
 			}
 		}
-		if err := os.Symlink(filepath.Join(vault, slug, name), at); err != nil {
+		if err := os.Symlink(filepath.Join(home, name), at); err != nil {
 			return err
 		}
 	}

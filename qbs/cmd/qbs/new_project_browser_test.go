@@ -84,6 +84,7 @@ func TestNewProjectScreenFromFormToFirstItem(t *testing.T) {
 		$('#new').click();
 		check('the next form is empty', !$('[name=name]').value && $$('[name=first]').length === 1);`, func() http.Handler {
 		c = newComputer(t)
+		c.savesNotes()
 		// Enough others to want the new one's colour, whatever its name gives.
 		for _, dir := range []string{"Socorro", "a/.specs", "b/.specs", "c/.specs", "d/.specs", "e/.specs", "s/.specs", "t/.specs", "z/.specs"} {
 			if err := os.MkdirAll(c.path("repos", dir), 0o755); err != nil {

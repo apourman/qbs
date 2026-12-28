@@ -8,20 +8,37 @@ type Card struct {
 	SaveOnline bool
 }
 
+// Places are where new projects go on this computer.
+type Places struct {
+	// Folder holds the code folders, and Notes a folder of notes for each project.
+	Folder, Notes string
+	// NotesNew says that Notes is not there yet. The first project makes it.
+	NotesNew bool
+}
+
 // Disk makes a project's folders on this computer.
 type Disk interface {
-	// Places returns the folder of projects and the notes vault, which is ""
-	// when there is none.
-	Places() (folder, vault string)
+	Places() (Places, error)
+	// MakeNotes makes the folder path for notes, unless it is there, and sees to it
+	// that notes can be written in it.
+	MakeNotes(path string) error
 	// Find returns what is already there under slug.
 	Find(slug string) (Found, error)
-	// MakeHome makes the project's note folders in the vault, with its card, and
-	// returns where. Without a vault it makes nothing and returns "".
+	// MakeHome makes the project's folder of notes, with its card, and returns
+	// where.
 	MakeHome(card Card) (dir string, err error)
 	// MakeCode makes the code folder: a Git repository whose first commit is a
 	// README, with links to the note folders. It returns where, and leaves one
 	// that exists as it is.
 	MakeCode(slug, name, about string) (dir string, err error)
+}
+
+// Git is the program Git and what it knows about the user.
+type Git interface {
+	// Author returns the name and email Git writes on changes, each "" when it has
+	// none. It fails when Git cannot be used.
+	Author() (Author, error)
+	SetAuthor(Author) error
 }
 
 // Checkout is the Git repository in a code folder.
@@ -65,6 +82,12 @@ type Copy struct {
 	Problem string
 }
 
+// NotConnected is the error of a Host the user has not connected, and says what is
+// missing. Any other means that a connection no longer works.
+type NotConnected string
+
+func (n NotConnected) Error() string { return string(n) }
+
 // Host is somewhere to keep repositories. Errors say in plain words what is
 // wrong, and never hold a password or token.
 type Host interface {
@@ -80,6 +103,8 @@ type Host interface {
 // Forgejo is the user's own Git server.
 type Forgejo interface {
 	Host
+	// Address returns its web address, or "" when there is none qbs can use.
+	Address() string
 	// Push sends the main branch in dir to repository, as main and as next.
 	// Origin must be its address.
 	Push(dir string, repository Repository) error

@@ -4,7 +4,6 @@ import projects "github.com/apourman/qbs/qbs/projects/domain"
 
 // MadeHome is where a new project's notes are.
 type MadeHome struct {
-	// Dir is "" when the notes stay with the code, as without a vault.
 	Dir string
 	// Refusal says why the project cannot be made. Nothing was.
 	Refusal string

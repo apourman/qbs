@@ -18,9 +18,17 @@ type host struct {
 	looked, updated int
 	allowed         string
 	problem         string
+	away            error // why it has no account
+	address         string
 }
 
-func (h *host) Account() (string, error) { return "me", nil }
+func (h *host) Account() (string, error) {
+	if h.away != nil {
+		return "", h.away
+	}
+	return "me", nil
+}
+func (h *host) Address() string { return h.address }
 func (h *host) Repository(string) (projects.Repository, error) {
 	if h.has == nil {
 		return projects.Repository{}, fs.ErrNotExist
@@ -120,7 +128,15 @@ type disk struct {
 	made  int
 }
 
-func (disk) Places() (string, string)              { return "/repos", "" }
+func (disk) Places() (projects.Places, error) {
+	return projects.Places{Folder: "/repos", Notes: "/notes"}, nil
+}
+func (disk) MakeNotes(path string) error {
+	if path == "/locked" {
+		return errors.New("qbs cannot write there")
+	}
+	return nil
+}
 func (d disk) Find(string) (projects.Found, error) { return d.found, nil }
 func (d *disk) MakeHome(projects.Card) (string, error) {
 	d.made++
