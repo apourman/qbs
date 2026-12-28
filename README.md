@@ -59,7 +59,9 @@ qbs init
 QBS creates the local structure for research, specifications, and engineering
 guidance. It also configures shared Git excludes so private workspace context
 does not get committed accidentally. A workspace folder that is a link to a
-directory elsewhere, such as a notes vault, is used as it is.
+directory elsewhere, such as a notes vault, is used as it is. `docs` may be a
+link only to a folder inside the repository; `qbs init` stops before changing
+anything when it leads elsewhere.
 
 ### 3. Add curated skills
 
