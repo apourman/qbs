@@ -147,7 +147,8 @@ func (u InitWorkspaceUseCase) innerRepository(repo workspace.Repository, docs st
 	if err != nil {
 		return nil
 	}
-	if rel, err := filepath.Rel(common, gitDir); err != nil || rel == "." {
+	// Rel fails between two Windows drives, which are then two folders.
+	if rel, err := filepath.Rel(common, gitDir); err == nil && rel == "." {
 		return nil
 	}
 	exclude := filepath.Join(gitDir, "info", "exclude")
