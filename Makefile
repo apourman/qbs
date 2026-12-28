@@ -4,6 +4,7 @@ VERSION_FILE ?= VERSION
 VERSION ?= $(shell tr -d '[:space:]' < "$(VERSION_FILE)" 2>/dev/null || printf '%s' dev)
 DIST_DIR ?= dist
 PICTURE := .agents/skills/3d-asset-pipeline/scripts/picture.py
+COMPARE := .agents/skills/3d-asset-pipeline/scripts/compare.py
 
 .PHONY: test build install update-local enable-local-updates release release-artifacts smoke-release check-release-version clean
 
@@ -13,6 +14,7 @@ test:
 	go test ./...
 	python3 .agents/skills/reddit-research/scripts/test_reddit.py
 	if python3 -c 'import numpy' 2>/dev/null; then python3 $(PICTURE); else uv run --no-project --with numpy $(PICTURE); fi
+	if python3 -c 'import numpy, OpenImageIO' 2>/dev/null; then python3 $(COMPARE); else uv run --no-project --with numpy --with openimageio $(COMPARE); fi
 
 build:
 	go build -ldflags "-X main.version=$(VERSION)" -o bin/qbs ./qbs/cmd/qbs
