@@ -12,6 +12,7 @@ import (
 	"time"
 
 	projects "github.com/apourman/qbs/qbs/projects/domain"
+	shared "github.com/apourman/qbs/qbs/shared/data"
 )
 
 // patience is how long one command may take before it counts as stuck.
@@ -29,7 +30,7 @@ func run(dir string, env []string, name string, args ...string) (string, error) 
 func runUntil(ctx context.Context, remarks io.Writer, dir string, env []string, name string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), env...)
+	cmd.Env = append(shared.GitEnviron(), env...)
 	// A child that outlives the program could hold its output open.
 	cmd.WaitDelay = time.Second
 	var out, problem strings.Builder
