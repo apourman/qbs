@@ -47,8 +47,7 @@ something only the user can supply is not a failure of the model.
 
 - **The user widens it**, as in "all open ones": add rows as **Fix the lists**
   picks them, and add their words to `asked:` and `goal:`.
-- **A goal takes in every item that comes to match**, whoever logged it (**Goals**
-  in `SKILL.md`).
+- **A goal also grows by itself**, as **Goals** in `SKILL.md` says.
 - **An item logged by a session on the list, a meeting or the side-by-side check
   joins** any list when it finishes or repairs an item on it. Put it before what it
   blocks. Every other new item goes in the report.

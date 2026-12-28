@@ -45,10 +45,10 @@ Only when `backlog-dispatch` says the meeting writes them. Once the design
 questions are decided, run `to-spec` when there is no spec yet, then
 `to-tickets`, in the primary checkout, with the tickets as backlog items, only
 for what is not built yet. The board stands in for the user in both: continue
-every seat once with the draft breakdown, and make each change that more than
-half of them want. A proposal that `to-tickets` finds from anyone but a
-maintainer is left out, and named in the file. Add the tickets' numbers to the
-`blocked-by` of the item they came from.
+every seat once with the test seams and the draft breakdown, and make each
+change that more than half of them want. A proposal that `to-tickets` finds from
+anyone but a maintainer is left out, and named in the file. Add the tickets'
+numbers to the `blocked-by` of the item they came from, if any.
 
 Done when the spec is in `.specs/<area>/spec.md` and everything it asks for is built
 or in an open item with that `area`.
