@@ -26,7 +26,7 @@ import dispatch
 
 NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 # What Claude Code and Codex print when the account has nothing left.
-LIMIT = re.compile(rb"hit your [\w -]{1,30}limit", re.I)
+LIMIT = re.compile(rb"hit your [^\n]{0,60}limit", re.I)
 
 
 def say(text):
@@ -67,17 +67,19 @@ def resets(text):
         return 0
 
 
-def sessions(root):
+def sessions(root, agent):
     """Claude Code's sessions that are working now, those of its desktop app included."""
-    if not shutil.which("claude"):
+    claude = agent[0] if Path(agent[0]).name == "claude" else "claude"
+    if not shutil.which(claude):
         return []
-    listed = subprocess.run(["claude", "agents", "--json"], cwd=root, stdin=subprocess.DEVNULL,
+    listed = subprocess.run([claude, "agents", "--json"], cwd=root, stdin=subprocess.DEVNULL,
                             capture_output=True, text=True, timeout=60)
     if listed.returncode:
         raise ValueError(listed.stderr.strip()[:200])
-    # An idle one still works when it waits on something of its own, such as a check.
-    return [s for s in json.loads(listed.stdout)
-            if s.get("pid") and (s.get("status") != "idle" or s.get("state") == "working")]
+    # An idle one still works when it waits on something of its own, such as a check. One at a
+    # prompt (`waiting`) does not: with nobody there to answer, it would hold its list for ever.
+    return [s for s in json.loads(listed.stdout) if s.get("pid") and s.get("status") != "waiting"
+            and (s.get("status") != "idle" or s.get("state") == "working")]
 
 
 def works_on(session, name, text, trees):
@@ -127,7 +129,7 @@ def watch(root, wanted, agent, every, quiet, after_limit, tries):
                 had[name] = had[name] | outcomes
         now, wait = time.time(), every
         try:
-            running = sessions(root)
+            running = sessions(root, agent)
             trees = [Path(line[9:]).resolve() for line in subprocess.run(
                 ["git", "worktree", "list", "--porcelain"], cwd=root, check=True, capture_output=True, text=True,
             ).stdout.splitlines() if line.startswith("worktree ")]

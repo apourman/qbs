@@ -111,7 +111,7 @@ def test_leaves_a_list_someone_works_on(p):
     p.list()
     for session in (
         {"sessionId": "top-1", "cwd": "/elsewhere"},                      # its owner
-        {"id": "s-15", "status": "waiting"},                              # an item session, at a prompt
+        {"id": "s-15"},                                                   # an item session
         {"name": "Dispatch: other, crash (015)"},                         # a top session known by its title
         {"name": "Backlog 015: Two", "cwd": str(tree)},                   # an item session known by its title
         {"name": "Board: 012, 015"},                                      # a meeting for it
@@ -124,6 +124,7 @@ def test_leaves_a_list_someone_works_on(p):
 def test_other_sessions_are_not_on_it(p):
     for session in (
         {"sessionId": "top-1", "status": "idle"},                         # its turn is over
+        {"id": "s-15", "status": "waiting"},                              # at a prompt nobody answers
         {"sessionId": "top-1", "pid": None, "state": "working"},          # its process is gone
         {"name": "Dispatch: crash-2 (015)"},                              # another list
         {"name": "Backlog 015: Two", "cwd": "/elsewhere"},                # another project
@@ -135,6 +136,15 @@ def test_other_sessions_are_not_on_it(p):
         p.working(**session)
         code, out = p.run(do=FINISH)
         assert code == 0 and len(p.started()) == 1, (session, out)
+
+
+def test_asks_the_claude_it_was_given(p):
+    """Cron's PATH may lack claude, while the command names it in full."""
+    p.list()
+    p.working(sessionId="top-1")
+    claude = p.root.parent / "bin/claude"
+    p.env["PATH"] = "/usr/bin:/bin"
+    p.waits("crash: someone is on it", agent=(str(claude), "-p"))
 
 
 def test_leaves_a_list_touched_just_now(p):

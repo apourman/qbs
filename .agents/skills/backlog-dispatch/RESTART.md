@@ -53,10 +53,10 @@ stop stops the loop first.
 this line and, on their yes, add it to their crontab:
 
 ```
-@reboot cd <primary checkout> && PATH="<folder of claude>:<folders of the project's other tools>:$PATH" python3 -B <script> -- claude -p >> <a log file outside the project> 2>&1
+@reboot cd <primary checkout> && PATH="<folder of claude>:<folders of the project's other tools>:$PATH" python3 -B <script> -- <their agent command> >> <a log file outside the project> 2>&1
 ```
 
-Cron's own `PATH` is short, and without `claude` on it the loop cannot see who works.
+Cron's own `PATH` is short, and the agents need those tools too.
 
 It ends at once when every list is finished; remove the line after the run. In WSL
 it runs when WSL next starts, which Windows does only once something opens it, and
@@ -73,8 +73,10 @@ On their word, make a local scheduled task there, every 30 minutes, in the prima
 checkout without a worktree, with `/backlog-dispatch resume` as its prompt
 (`$backlog-dispatch resume` in Codex) and the permission mode they pick. It names no
 list, so that **Resume** leaves alone those being worked on. Unlike the loop, each
-look costs a short session, and it goes on until someone pauses the task: tell the
-user to pause it at the finish.
+look costs a short session, and the task goes on after the finish, so whoever
+finishes the last list pauses it, or tells the user to where the app has no tool for
+that. A session the task started also leaves alone a list whose file changed in the
+last 30 minutes: its top session may be one this app cannot see.
 
 Have them press **Run now** once first. An app may refuse session starts in a run
 the user did not begin; when it does, the loop is the way.
