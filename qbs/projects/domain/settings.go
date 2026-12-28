@@ -2,6 +2,7 @@ package domain
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -51,8 +52,27 @@ type Settings struct {
 	Code CodeHome
 	// Notes is the folder that gets a folder of notes for each new project.
 	Notes string
+	// EarlierNotes are the notes folders the user has moved from. What is in them stays
+	// there, so how their backup does still matters.
+	EarlierNotes []string
 	// NoGitHub says that qbs may not use GitHub, though other programs may be signed in.
 	NoGitHub bool
+}
+
+// WithNotes returns s with path as the notes folder, and the one it leaves among the
+// earlier ones, which hold each folder once and never the current one.
+func (s Settings) WithNotes(path string) Settings {
+	left := append(slices.Clone(s.EarlierNotes), s.Notes)
+	s.Notes, s.EarlierNotes = filepath.Clean(path), nil
+	for _, folder := range left {
+		if folder == "" {
+			continue
+		}
+		if folder = filepath.Clean(folder); folder != s.Notes && !slices.Contains(s.EarlierNotes, folder) {
+			s.EarlierNotes = append(s.EarlierNotes, folder)
+		}
+	}
+	return s
 }
 
 // SettingsStore keeps the settings.

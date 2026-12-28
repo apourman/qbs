@@ -69,6 +69,15 @@ The Setup page of `qbs app` shows which of these are there, and changes them.
 | Git's global `forgejo.url` and a token in `~/.config/qbs/forgejo-token` | A private Forgejo repository. The token needs `chmod 600` and may read and write repositories and the user. The address must use `https` unless it is on this computer. qbs takes `localhost` to be `127.0.0.1` only. Setup finds a Forgejo at `http://localhost:3000` by itself, opens its token page filled in (Forgejo 15 or newer), and saves nothing until Forgejo says who the user is. Disconnecting deletes the token and keeps the address. |
 | `gh`, signed in | A private GitHub repository, or a private copy of the one on Forgejo, which Forgejo keeps up to date. For its own repository, the project's Git settings also let Git sign in through `gh`. Setup starts `gh auth login` for whoever is not signed in and shows its code. That sign-in also asks for the `workflow` right, which pushing GitHub Actions files needs. If you signed in to `gh` without qbs, `gh auth refresh --hostname github.com --scopes workflow` adds it. Without `gh` it shows the command that installs it, or a link to GitHub's instructions. Disconnecting leaves `gh` signed in and sets `noGitHub` in `~/.config/qbs/settings.json`. |
 
+## Backups of notes
+
+qbs backs nothing up. A backup of your own can say how it went in `Saving status.md`, in
+the folder it saves: `**No problems.**`, or `**Needs attention.**` and what is wrong on the
+same line. `qbs app` reads that file in the notes folder, in the folders you moved from and
+in `~/vault/` and `~/qbs-notes/`, and shows a problem, or a report more than 7 days old.
+While the notes folder has none, New project marks the project's card `save-online: false`
+and `save-online-asked: false`.
+
 ## Install
 
 ```sh
