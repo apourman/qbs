@@ -641,6 +641,7 @@ The files outside the layers, in the ADR's `structure` block:
 
 ```text
 package orders-app/
+allow orders-app/README.md package README
 allow orders-app/go.mod build file
 allow orders-app/go.sum lockfile
 allow orders-app/cmd/** composition root
