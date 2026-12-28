@@ -102,10 +102,8 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 			if project.Folders["backlog"] == "" {
 				return nil, fmt.Errorf("backlog of %s: %w", name, fs.ErrNotExist)
 			}
-			assets, err := fs.Sub(backlogfiles.Files{Dir: project.Folders["backlog"]}, "items/assets")
-			if err != nil {
-				return nil, err
-			}
+			// Sub fails only on a path that is not valid, which this one is.
+			assets, _ := fs.Sub(backlogfiles.Files{Dir: project.Folders["backlog"]}, "items/assets")
 			return backlogcli.Handler(name, base, home, backlog.Service{Store: backlogfiles.Store{Dir: itemsDir(project)}},
 				assets, backlogfiles.Files{Dir: project.Folders["specs"]}), nil
 		},

@@ -49,12 +49,12 @@ func (partWork) Items(overview.Project) ([]overview.Item, error) {
 }
 
 func TestAnItemOpensBesideOneThatCannotBeRead(t *testing.T) {
-	read := uc.NewReadItemUseCase(fakeStore{}, partWork{})
-	if item, err := read.Execute(uc.ReadItemInput{Project: "a", ID: "1"}); err != nil || item.ID != "1" {
+	readItem := uc.NewReadItemUseCase(fakeStore{}, partWork{})
+	if item, err := readItem.Execute(uc.ReadItemInput{Project: "a", ID: "1"}); err != nil || item.ID != "1" {
 		t.Errorf("item 1 = %+v, %v", item, err)
 	}
 	// The one that cannot be read may be the one asked for, so say why.
-	if _, err := read.Execute(uc.ReadItemInput{Project: "a", ID: "2"}); err == nil || err.Error() != "2.md is left out" {
+	if _, err := readItem.Execute(uc.ReadItemInput{Project: "a", ID: "2"}); err == nil || err.Error() != "2.md is left out" {
 		t.Errorf("item 2: %v", err)
 	}
 }
