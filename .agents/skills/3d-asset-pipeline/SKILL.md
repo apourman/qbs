@@ -59,6 +59,10 @@ to the small ones, palette down to its darkest tones, and the surface and light
 as the picture shows them. That may be flat colour, brush strokes or an outline
 as much as shine, wear or lamplight; put on the list only what is there.
 
+**Measure** the proportions; an eye's guess is far off. Read
+[`references/measuring.md`](references/measuring.md) for how to get sizes from
+each kind of picture, and add its list of sizes to the notes.
+
 Then write what is left to you, and what no picture shows: sides, and states
 such as open or broken. One that changes the design is a question for the user,
 not a guess. So is a place where two pictures clearly cannot both be true: ask
@@ -68,8 +72,8 @@ Keep these lists, and step 4's contract, in one notes file beside the concept,
 so that the user can check them.
 
 Done when those three lists are written, everything the crops show of the
-asset and its objects is on the fixed list, and each such question is
-answered.
+asset and its objects is on the fixed list, each size is marked as measured,
+given or estimated, and each such question is answered.
 
 ## 3. Trace a sibling asset
 
