@@ -43,18 +43,17 @@ func (i *installed) Platform() selfupdate.Platform {
 func (i *installed) Replace(archive []byte) error { i.archive = string(archive); return nil }
 
 func TestUpdateQbsReplacesTheExecutableOnlyWithACheckedRelease(t *testing.T) {
-	const archive = "qbs_%s_linux_amd64.tar.gz"
 	sums := func(content, version string) string {
-		return fmt.Sprintf("%x  "+archive+"\n", sha256.Sum256([]byte(content)), version)
+		return fmt.Sprintf("%x  qbs_%s_linux_amd64.tar.gz\n", sha256.Sum256([]byte(content)), version)
 	}
 	files := map[string]string{
-		"1.2.3/" + fmt.Sprintf(archive, "1.2.3"): "new",
-		"1.2.3/SHA256SUMS":                       sums("new", "1.2.3"),
-		"1.0.0/" + fmt.Sprintf(archive, "1.0.0"): "old",
-		"1.0.0/SHA256SUMS":                       sums("old", "1.0.0"),
-		"6.6.6/" + fmt.Sprintf(archive, "6.6.6"): "tampered",
-		"6.6.6/SHA256SUMS":                       sums("genuine", "6.6.6"),
-		"7.7.7/" + fmt.Sprintf(archive, "7.7.7"): "no checksums",
+		"1.2.3/qbs_1.2.3_linux_amd64.tar.gz": "new",
+		"1.2.3/SHA256SUMS":                   sums("new", "1.2.3"),
+		"1.0.0/qbs_1.0.0_linux_amd64.tar.gz": "old",
+		"1.0.0/SHA256SUMS":                   sums("old", "1.0.0"),
+		"6.6.6/qbs_6.6.6_linux_amd64.tar.gz": "tampered",
+		"6.6.6/SHA256SUMS":                   sums("genuine", "6.6.6"),
+		"7.7.7/qbs_7.7.7_linux_amd64.tar.gz": "no checksums",
 	}
 	for _, c := range []struct {
 		name, os, latest, asked string

@@ -57,8 +57,10 @@ func TestReplacePutsTheNewBinaryWhereTheLinkPoints(t *testing.T) {
 		if err != nil || string(got) != want {
 			t.Errorf("installed qbs = %q, %v; want %q", got, err, want)
 		}
-		if info, err := os.Stat(path); err != nil || info.Mode() != before.Mode() {
-			t.Errorf("mode = %v, %v; want %v", info.Mode(), err, before.Mode())
+		if info, err := os.Stat(path); err != nil {
+			t.Error(err)
+		} else if info.Mode() != before.Mode() {
+			t.Errorf("mode = %v; want %v", info.Mode(), before.Mode())
 		}
 		if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {
 			t.Errorf("the link is gone: %v", err)
