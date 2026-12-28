@@ -39,6 +39,26 @@ URL) and run the proxy line with 127.0.0.1 too. When the remote is `origin`,
 put 127.0.0.1 in `git config forgejo.url <url>` as well, since the script wants
 the same host in both.
 
+Submodules don't read the two settings above, and Git LFS ignores
+`http.curloptResolve`. So in a repository with submodules (`.gitmodules`) or
+Git LFS (`filter=lfs` in `.gitattributes`), where `git remote -v`,
+`git config forgejo.url`, `.gitmodules` or `.lfsconfig` shows an
+`http://localhost` URL, ask the user, before any fetch, to let you set these for
+all their repositories as well (with no port in the URL, leave `:<port>` out):
+
+```bash
+git config --global --add url.http://127.0.0.1:<port>/.insteadOf http://localhost:<port>/
+git config --global http.http://127.0.0.1:<port>/.proxy ''
+git config --global lfs.transfer.enablehrefrewrite true   # rewrites the LFS links the server sends too
+```
+
+`insteadOf` matches the start of a URL letter for letter, so for one written
+another way, such as `http://name@localhost:<port>/`, add a line with its start
+too. Settings already there need no second ask. If they say no, stop before any
+fetch and tell them why. Once set, Git asks for the password again, for
+127.0.0.1; when `origin` was one of the `localhost` URLs, put 127.0.0.1 in
+`git config forgejo.url <url>` too.
+
 ## Setup
 
 `forgejo-api.sh` reads two things and says which one is missing or unsafe:
