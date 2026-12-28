@@ -113,6 +113,7 @@ skill. The original source directory is not changed.
 | `qbs backlog new <title>` | Create a backlog item with the next free number and print its path. |
 | `qbs clean` | List what old agent sessions left of this repository: worktrees, build output and Claude Code's temp folders under `/tmp`, with sizes and why each one goes or stays. Deletes nothing. Linux and WSL only. |
 | `qbs clean --apply` | Remove those that may go. Branches and uncommitted work stay. Anything inside ignored build output goes, files you edited there included, and so does everything in a temp folder unchanged for 3 days, clones of a repository included. |
+| `qbs usage` | Show the tokens Claude Code and Codex used in the last 7 days, by project, agent and model, from the logs they keep on this computer. `--days 30` looks further back. Chats, and sessions run on the Windows side, are not counted. |
 | `qbs sync` | Refresh skills shipped with this release, sync cataloged skills, and install generated agents and shared instructions globally. |
 | `qbs skills import <path>` | Add a skill or collection to the catalog and sync it. |
 | `qbs skills list` | Show the catalog and configured global targets. |

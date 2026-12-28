@@ -23,6 +23,9 @@ import (
 	skillfiles "github.com/apourman/qbs/qbs/skills/data"
 	skillscli "github.com/apourman/qbs/qbs/skills/presentation"
 	skills "github.com/apourman/qbs/qbs/skills/usecases"
+	usagelogs "github.com/apourman/qbs/qbs/usage/data"
+	usagecli "github.com/apourman/qbs/qbs/usage/presentation"
+	usagereport "github.com/apourman/qbs/qbs/usage/usecases"
 	workspacefiles "github.com/apourman/qbs/qbs/workspace/data/files"
 	"github.com/apourman/qbs/qbs/workspace/data/git"
 	"github.com/apourman/qbs/qbs/workspace/data/templates"
@@ -87,6 +90,7 @@ func commands() Commands {
 			},
 			WSL: leftoverfiles.WSL(),
 		},
+		Usage:     usagecli.Commands{ReportUsage: usagereport.NewReportUsageUseCase(usagelogs.Logs{})},
 		UpdateQbs: selfupdate.NewUpdateQbsUseCase(releasefiles.GitHub{Client: http.DefaultClient}, releasefiles.Executable{Path: os.Executable}),
 	}
 }
