@@ -7,6 +7,7 @@ import (
 	"io"
 
 	leftovers "github.com/apourman/qbs/qbs/leftovers/usecases"
+	shared "github.com/apourman/qbs/qbs/shared/presentation"
 )
 
 // CleanLeftovers is the use case this command calls.
@@ -64,7 +65,7 @@ func (c Commands) report(found []leftovers.Leftover, apply bool, stdout io.Write
 		default:
 			freed += item.Size
 		}
-		if _, err := fmt.Fprintf(stdout, "%-7s %9s  %s%s\n", action, size(item.Size), item.Path, reason); err != nil {
+		if _, err := fmt.Fprintf(stdout, "%-7s %9s  %s%s\n", action, size(item.Size), shared.Printable(item.Path), shared.Printable(reason)); err != nil {
 			return err
 		}
 	}
