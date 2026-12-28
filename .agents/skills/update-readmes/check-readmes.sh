@@ -26,6 +26,7 @@ for readme in $(git -c core.quotePath=false ls-files -co --exclude-standard | gr
       if (!(file in loaded)) {
         loaded[file] = 1
         while ((getline line < file) > 0) {
+          sub(/^\357\273\277/, "", line) # a byte order mark
           if (line ~ /^```/) fence = !fence
           if (!fence && line ~ /^#+ /) { h = line; sub(/^#+ +/, "", h); anchors[file SUBSEP slug(h)] = 1 }
         }
@@ -44,6 +45,8 @@ for readme in $(git -c core.quotePath=false ls-files -co --exclude-standard | gr
     function bad(msg) { printf "%s: %s\n", F, msg; failed = 1 }
     function test(p, flag) { if (p !~ /^[A-Za-z0-9_.\/-]+$/) return 1; return system("test -" flag " \"" p "\"") }
     BEGIN { dir = F; if (!sub(/\/[^\/]*$/, "", dir)) dir = "."; title = "(opening)" }
+    { sub(/\r$/, "") } # a CRLF blank line is not a word
+    NR == 1 { sub(/^\357\273\277/, "") } # a byte order mark
     /^```/ {
       if (!fence) { fence = 1; mermaid = ($0 ~ /^```mermaid/) } else { fence = 0; mermaid = 0 }
       next
