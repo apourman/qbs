@@ -160,13 +160,15 @@ func (s Store) Profile(project overview.Project) overview.Profile {
 	return profile
 }
 
-// Notes reads every note under project's folders.
+// Notes reads every note under project's folders, up to a limit on their size.
 func (s Store) Notes(project overview.Project) ([]overview.Note, error) {
 	var notes []overview.Note
 	var problems []error
+	var allowance shared.Allowance
+	full := false
 	for _, folder := range slices.Concat(overview.Folders, []string{overview.Memory}) {
 		dir, ok := project.Folders[folder]
-		if !ok || folder == "backlog" {
+		if !ok || full || folder == "backlog" {
 			continue
 		}
 		root, err := os.OpenRoot(dir)
@@ -184,9 +186,12 @@ func (s Store) Notes(project overview.Project) ([]overview.Note, error) {
 					return fs.SkipDir
 				}
 			case overview.IsNote(path):
-				note, err := read(root, project.Name, folder, name)
+				note, err := read(root, project.Name, folder, name, &allowance)
 				if err != nil {
 					problems = append(problems, err)
+					if full = errors.Is(err, shared.ErrFull); full {
+						return fs.SkipAll
+					}
 					return nil
 				}
 				notes = append(notes, note)
@@ -208,7 +213,7 @@ func (s Store) Note(project overview.Project, path string) (overview.Note, error
 		return overview.Note{}, err
 	}
 	defer root.Close()
-	return read(root, project.Name, folder, name)
+	return read(root, project.Name, folder, name, &shared.Allowance{})
 }
 
 // Open opens the regular file at path in project.
@@ -233,7 +238,7 @@ func open(project overview.Project, path string) (root *os.Root, folder, name st
 	return root, folder, name, err
 }
 
-func read(root *os.Root, project, folder, name string) (overview.Note, error) {
+func read(root *os.Root, project, folder, name string, allowance *shared.Allowance) (overview.Note, error) {
 	file, err := regular(root, name)
 	if err != nil {
 		return overview.Note{}, err
@@ -247,9 +252,9 @@ func read(root *os.Root, project, folder, name string) (overview.Note, error) {
 	if strings.HasSuffix(name, ".html") {
 		content = io.LimitReader(file, head)
 	}
-	text, err := io.ReadAll(content)
+	text, err := allowance.Read(folder+"/"+name, content)
 	if err != nil {
-		return overview.Note{}, fmt.Errorf("%s/%s: %w", folder, name, err)
+		return overview.Note{}, err
 	}
 	return overview.NewNote(project, folder+"/"+name, info.ModTime(), string(text)), nil
 }

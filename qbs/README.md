@@ -18,7 +18,8 @@ Its features sit directly in this directory: `workspace/`, `skills/`,
 `agents/`, `backlog/`, `overview/` (every project on one page, for `qbs app`),
 `projects/` (making a new project, and the setup it needs), `leftovers/`,
 `usage/` (the tokens each project used, for `qbs usage`) and `selfupdate/`, beside
-`shared/`, which holds what the two web pages have in common and how features start Git, and `workflows/`,
+`shared/`, which holds what the two web pages have in common, how features start Git and
+the limit on reading a project's files, and `workflows/`,
 which runs several features in order to make a project. Each holds `domain/`, `usecases/`, `data/` and
 `presentation/`, leaving out a layer with no code. `cmd/qbs/` is the composition
 root and routes each command to its feature. New tests go in `tests/`, at the
@@ -42,6 +43,11 @@ Addresses under `/open/` open one folder of a project's files, for artifact page
 
 `qbs backlog` opens the project's board in the `qbs app` of the folder around it. It uses one
 that runs already, unless that is older than itself; then it starts another beside it.
+
+The pages show only what is in a project's own folders: a link in them that leads elsewhere
+does not open. `.backlog` or `.specs` may itself be a link, as to a notes vault. An item or
+note over 4 MB, and what comes after the first 64 MB of a project's items or of its notes,
+is left out, and the page names it. Of an HTML page only the start is read, whatever its size.
 
 Each `qbs app` records its port in `~/.config/qbs/apps/`, in a file for its folder, so that
 the icon opens the one that runs already. A record counts only when what answers there proves
