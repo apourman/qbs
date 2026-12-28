@@ -246,6 +246,7 @@ func TestNewProjectWithARealForgejo(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// Without the copy: the repository on GitHub still has the old name.
 	steps, last := c.create(strings.Replace(recipeBox, `"copy":true`, `"copy":false`, 1))
 	if got := strings.Join(steps, ", "); got != "home done, code done, forgejo done, work done" {
 		t.Fatalf("with the old name: %v, then %v", steps, last)
@@ -255,7 +256,10 @@ func TestNewProjectWithARealForgejo(t *testing.T) {
 		t.Errorf("under the old name is %v", made["full_name"])
 	}
 	head = gitSays(t, code, "rev-parse", "HEAD")
-	if got := heads("me", mine); got != head+" "+head {
-		t.Errorf("the new repository has %s, want %s twice", got, head)
+	// Forgejo can list a branch a moment after it has taken the push.
+	for deadline := time.Now().Add(20 * time.Second); heads("me", mine) != head+" "+head; time.Sleep(200 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the new repository has %s, want %s twice", heads("me", mine), head)
+		}
 	}
 }
