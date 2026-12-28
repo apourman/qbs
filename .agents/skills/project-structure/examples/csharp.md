@@ -522,6 +522,7 @@ The files outside the layers, in the ADR's `structure` block:
 
 ```text
 package orders-app/
+allow orders-app/README.md package README
 allow orders-app/OrdersApp.csproj build file
 allow orders-app/Program.cs composition root
 allow orders-app/Tests/** the tests, the layer guard and the conventions check
