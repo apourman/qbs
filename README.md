@@ -197,6 +197,11 @@ See [INSTALL.md](INSTALL.md) for release installation, local installation,
 updates, and platform details. See [CONTRIBUTING.md](CONTRIBUTING.md) for
 commit and release conventions.
 
+## License
+
+[MIT](LICENSE). Some bundled skills keep
+[their authors' own notice](THIRD_PARTY_NOTICES.md).
+
 ## Design principles
 
 - **Local first.** Workspace records are authoritative on disk.
