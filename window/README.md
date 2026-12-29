@@ -12,7 +12,7 @@ flowchart LR
     Q -->|its page| W
 ```
 
-Each release from now on holds it for x86-64 and ARM64, as
+Each release holds it for x86-64 and ARM64, as
 `qbs-window_<version>_windows_<amd64|arm64>.exe` (the version without its `v`),
 listed in `SHA256SUMS`. It is not signed, and nothing installs it yet. A failure to reach qbs shows only
 a short sentence, and links to other sites open in a bare window.

@@ -175,7 +175,9 @@ releases. Merges to `master` are analyzed to maintain a release PR, which is
 automatically merged into `master` after updating `VERSION` and
 `CHANGELOG.md`. The follow-up workflow creates a `v<version>` tag with a draft
 release. GoReleaser then builds the tagged binaries for Linux, macOS, and
-Windows on amd64 and arm64 and publishes the release after uploading them.
+Windows on amd64 and arm64, and the [Windows window](window/README.md) as a
+file of its own for each of the two, and publishes the release after uploading
+them.
 
 For local packaging, from a checkout with Go installed, run:
 
