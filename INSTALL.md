@@ -35,7 +35,7 @@ qbs --version
 With Go installed, the simplest global installation is:
 
 ```text
-go install github.com/apourman/qbs/qbs/cmd/qbs@latest
+go install github.com/apourman/qbs/cli/cmd/qbs@latest
 ```
 
 Go places the executable in your Go binary directory (`GOBIN`, or otherwise
@@ -51,8 +51,8 @@ installed executable. This self-update command currently supports Linux and
 macOS. On Windows, download the new release archive and replace `qbs.exe`
 after closing QBS.
 
-To install a specific release, replace `latest` with its tag, for example
-`@v0.0.1`.
+To install a specific release, replace `latest` with its tag. Releases v0.50.0 to
+v0.75.0 have `qbs/cmd/qbs` in place of `cli/cmd/qbs`, and older ones `cmd/qbs`.
 
 The installed executable reports the release selected by Go:
 
@@ -100,7 +100,7 @@ With qbs in WSL, one command puts its icon in the Start menu:
 qbs app --icon /path/to/your/projects
 ```
 
-It downloads the [Windows window](window/README.md) of the release you run, checks it
+It downloads the [Windows window](app/windows/README.md) of the release you run, checks it
 against the release's `SHA256SUMS`, and installs it for your Windows user only. A click
 opens your projects in that window, or brings it to the front. Run the command again after
 an update to get the newer window, even while the window is open. The older one goes on
@@ -212,7 +212,7 @@ releases. Merges to `master` are analyzed to maintain a release PR, which is
 automatically merged into `master` after updating `VERSION` and
 `CHANGELOG.md`. The follow-up workflow creates a `v<version>` tag with a draft
 release. GoReleaser then builds the tagged binaries for Linux, macOS, and
-Windows on amd64 and arm64, and the [Windows window](window/README.md) as a
+Windows on amd64 and arm64, and the [Windows window](app/windows/README.md) as a
 file of its own for each of the two, and publishes the release after uploading
 them.
 

@@ -3,7 +3,7 @@
 On Windows, `qbs app` runs in WSL and its page opens in a window borrowed from
 Chrome or Edge. Clicking the icon again opens a second window, because only the
 program that owns a window may bring it to the front. So qbs has a second
-program, `window/`, that shows the page in one window and brings it to the front
+program, `app/windows/`, that shows the page in one window and brings it to the front
 at every click. qbs itself stays one program in WSL, and the page stays a plain
 web page that does not know which window shows it.
 
@@ -23,7 +23,7 @@ plain `go build` and no C compiler, so one release machine is enough. Electron
 would bring a browser of its own. PowerShell driving a browser window would still
 leave that window to the browser.
 
-Wails v3 is young. `window/go.mod` therefore names one exact version, and little
+Wails v3 is young. `app/windows/go.mod` therefore names one exact version, and little
 depends on it: another shell could take its place without a change to the page or
 the contract. Three things reach into Wails itself, for what it has no option for, and
 a new version that breaks one fails a test. It turns off the browser's own keys, find

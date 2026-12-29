@@ -37,7 +37,7 @@ work to a hosted service.
 With Go installed:
 
 ```sh
-go install github.com/apourman/qbs/qbs/cmd/qbs@latest
+go install github.com/apourman/qbs/cli/cmd/qbs@latest
 ```
 
 Or download a release archive from [GitHub Releases](https://github.com/apourman/qbs/releases).
@@ -116,7 +116,7 @@ skill. The original source directory is not changed.
 | `qbs backlog new <title>` | Create a backlog item with the next free number and print its path. |
 | `qbs clean` | List what old sessions left of this repository: worktrees, build output and Claude Code's temp folders under `/tmp`, with sizes and why each stays or goes. Deletes nothing. Linux and WSL only. |
 | `qbs clean --apply` | Remove those that may go. Branches and uncommitted work stay. Everything in ignored build output goes, even files you edited, and everything in temp folders unchanged for 3 days, even clones. |
-| `qbs usage` | Show the [tokens each project used](qbs/README.md#what-qbs-usage-counts) this week. |
+| `qbs usage` | Show the [tokens each project used](cli/README.md#what-qbs-usage-counts) this week. |
 | `qbs sync` | Refresh skills shipped with this release, sync cataloged skills, and install generated agents and shared instructions globally. |
 | `qbs skills import <path>` | Add a skill or collection to the catalog and sync it. |
 | `qbs skills list` | Show the catalog and configured global targets. |
@@ -153,8 +153,7 @@ harness skill directories during initialization.
 
 ## Configuration
 
-QBS works out of the box, but these environment variables are useful when a
-machine has non-standard locations:
+These environment variables help when a machine has non-standard locations:
 
 | Variable | Purpose |
 | --- | --- |
@@ -163,14 +162,15 @@ machine has non-standard locations:
 | `QBS_UPDATE_BRANCH` | Tell the local update hook which branch to watch (default: the branch `origin/HEAD` names, else `master`). |
 
 The Setup page of `qbs app` shows what new projects use, such as your notes folder,
-Forgejo and GitHub. [What each one needs](qbs/README.md#what-a-new-project-uses).
+Forgejo and GitHub. [What each one needs](app/README.md#what-a-new-project-uses).
 
 ## Modules
 
 | Module | What it is for |
 | --- | --- |
-| [`qbs/`](qbs/README.md) | The `qbs` command-line program. |
-| [`window/`](window/README.md) | Shows `qbs app` in its own window on Windows. |
+| [`core/`](core/README.md) | The rules, use cases and stored data. |
+| [`cli/`](cli/README.md) | The commands and the `qbs` program. |
+| [`app/`](app/README.md) | The page of `qbs app` and its Windows window. |
 
 ## Build from source
 

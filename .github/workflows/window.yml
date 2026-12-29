@@ -6,7 +6,7 @@ on:
   pull_request:
     branches-ignore: [master]
     paths:
-      - window/**
+      - app/windows/**
       - contracts/app-address.md
       - contracts/window-start.md
       - tools/build-window.sh
@@ -24,8 +24,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version-file: window/go.mod
-          cache-dependency-path: window/go.sum
+          go-version-file: app/windows/go.mod
+          cache-dependency-path: app/windows/go.sum
       - run: tools/build-window.sh arm64 bin/arm64/qbs-window.exe
       - run: make window
       - uses: actions/upload-artifact@v4
