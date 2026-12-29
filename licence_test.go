@@ -78,3 +78,61 @@ func TestBorrowedSkillsKeepTheirAuthorsLicence(t *testing.T) {
 		}
 	}
 }
+
+// The release holds the Windows window, so the notices give the licence of
+// every module built into it, and of the code a module carries with a licence of
+// its own. Code copied with only a comment to say so is not found here: read a
+// new version of a module for it before naming that version in the notices.
+func TestNoticesHoldTheWindowsLicences(t *testing.T) {
+	file, err := os.ReadFile("THIRD_PARTY_NOTICES.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	words := func(text []byte) string { return strings.Join(strings.Fields(string(text)), " ") }
+	notices := words(file)
+	seen := map[string]bool{}
+	for _, arch := range []string{"amd64", "arm64"} {
+		list := exec.Command("go", "list", "-tags", "production", "-deps", "-f",
+			"{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}}\t{{.Dir}}\t{{end}}{{end}}{{.Dir}}", "./cmd/qbs-window")
+		list.Dir = "window"
+		list.Env = append(os.Environ(), "GOOS=windows", "GOARCH="+arch, "CGO_ENABLED=0")
+		out, err := list.Output()
+		if err != nil {
+			t.Fatalf("list what the window is built from: %v", err)
+		}
+		for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+			fields := strings.Split(line, "\t")
+			if len(fields) != 3 { // the standard library, and the window's own packages
+				continue
+			}
+			module, root, dir := fields[0], fields[1], fields[2]
+			if !seen[module] && !strings.Contains(notices, module) {
+				t.Errorf("THIRD_PARTY_NOTICES.md does not name %s", module)
+			}
+			seen[module] = true
+			for ; !seen[dir] && strings.HasPrefix(dir, root); dir = filepath.Dir(dir) {
+				seen[dir] = true
+				entries, err := os.ReadDir(dir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, entry := range entries {
+					name := strings.ToUpper(entry.Name())
+					if entry.IsDir() || !strings.HasPrefix(name, "LICENSE") && !strings.HasPrefix(name, "NOTICE") && !strings.HasPrefix(name, "COPYING") {
+						continue
+					}
+					licence, err := os.ReadFile(filepath.Join(dir, entry.Name()))
+					if err != nil {
+						t.Fatal(err)
+					}
+					if !strings.Contains(notices, words(licence)) {
+						t.Errorf("THIRD_PARTY_NOTICES.md does not hold %s of %s", strings.TrimPrefix(filepath.Join(dir, entry.Name()), root), module)
+					}
+				}
+			}
+		}
+	}
+	if len(seen) == 0 {
+		t.Fatal("the window is built from no module, so nothing was checked")
+	}
+}
