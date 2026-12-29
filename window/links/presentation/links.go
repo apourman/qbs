@@ -5,12 +5,10 @@
 package presentation
 
 import (
-	"crypto/rand"
 	_ "embed"
-	"log"
+	"io"
 	"net/http"
 	"reflect"
-	"strings"
 	"unsafe"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -22,47 +20,47 @@ import (
 
 // OpenLink opens a link in the user's browser.
 type OpenLink interface {
-	Execute(usecases.OpenLinkInput) error
+	Execute(usecases.OpenLinkInput) string
 }
 
 // Links watches where the page of a window leads.
 type Links struct {
 	openLink OpenLink
-	word     string // which only script knows, and says before each link
+	window   *application.WebviewWindow
 }
 
-func NewLinks(openLink OpenLink) *Links {
-	return &Links{openLink: openLink, word: rand.Text() + " "}
-}
+func NewLinks(openLink OpenLink) *Links { return &Links{openLink: openLink} }
 
 //go:embed links.js
 var script string
 
 // Options adds what the links need to those of the app.
 func (l *Links) Options(options application.Options) application.Options {
-	options.RawMessageHandler = l.asked
 	// Wails answers every page in the window at an address of its own, where a page could read
-	// the clipboard or open anything. qbs's page needs none of it, so nothing answers there.
-	options.Assets.Middleware = func(http.Handler) http.Handler { return http.NotFoundHandler() }
+	// the clipboard or open anything. qbs's page needs none of it, so only links are taken there.
+	options.Assets.Middleware = func(http.Handler) http.Handler { return http.HandlerFunc(l.asked) }
 	return options
 }
 
-func (l *Links) asked(window application.Window, message string, from *application.OriginInfo) {
-	link, known := strings.CutPrefix(message, l.word)
-	shown, isPage := window.(*application.WebviewWindow)
-	if !known || !isPage {
+// asked takes a link from the page, and answers with what to tell the user. WebView2 itself
+// writes which page asks, and "null" for a file of the user's own.
+func (l *Links) asked(w http.ResponseWriter, r *http.Request) {
+	link, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	var qbs domain.Qbs
-	application.InvokeSync(func() { qbs = shownIn(shown) })
-	if err := l.openLink.Execute(usecases.OpenLinkInput{Qbs: qbs, Page: from.Origin, Link: domain.Link(link)}); err != nil {
-		log.Print(err)
-	}
+	application.InvokeSync(func() { qbs = shownIn(l.window) })
+	page := r.Header.Get("Origin")
+	w.Header().Set("Access-Control-Allow-Origin", page)
+	_, _ = io.WriteString(w, l.openLink.Execute(usecases.OpenLinkInput{Qbs: qbs, Page: page, Link: domain.Link(link)}))
 }
 
 // Watch keeps window on the qbs whose address it was last given. It is called before the
 // app runs.
 func (l *Links) Watch(window *application.WebviewWindow) {
+	l.window = window
 	var watched any
 	// A hook runs before what else waits for this event, such as opening the page of qbs.
 	// The first is for a page of the window's own. Wails makes a new web view when one
@@ -74,7 +72,10 @@ func (l *Links) Watch(window *application.WebviewWindow) {
 				return
 			}
 			view.Elem().FieldByName("NavigationPolicy").Set(reflect.ValueOf(func(address string) bool { return shownIn(window).Keeps(address) }))
-			code := []reflect.Value{reflect.ValueOf(strings.Replace(script, "WORD", l.word, 1))}
+			// Wails takes messages from any page too, and could tell one where a dropped file is.
+			view.Elem().FieldByName("MessageCallback").SetZero()
+			view.Elem().FieldByName("MessageWithAdditionalObjectsCallback").SetZero()
+			code := []reflect.Value{reflect.ValueOf(script)}
 			view.MethodByName("Init").Call(code) // in every page from the next one on
 			view.MethodByName("Eval").Call(code) // in this one
 			watched = view.Interface()

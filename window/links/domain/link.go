@@ -13,10 +13,10 @@ type Link string
 func (l Link) Refusal() string {
 	at, err := url.Parse(string(l))
 	switch {
+	case err == nil && at.Scheme != "https" && at.Scheme != "http":
+		return "Only http and https addresses are opened."
 	case err != nil || at.Hostname() == "" || strings.ContainsAny(string(l), "\" "): // a browser writes those two as %22 and %20
 		return "This is not the address of a site."
-	case at.Scheme != "https" && at.Scheme != "http":
-		return "Only http and https addresses are opened."
 	}
 	return ""
 }

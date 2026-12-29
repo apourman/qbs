@@ -1,11 +1,7 @@
 // Package usecases holds what the user does with links.
 package usecases
 
-import (
-	"errors"
-
-	"github.com/apourman/qbs/window/links/domain"
-)
+import "github.com/apourman/qbs/window/links/domain"
 
 // OpenLinkInput is a link, and the page that asks for it while the window shows Qbs.
 type OpenLinkInput struct {
@@ -21,13 +17,17 @@ func NewOpenLinkUseCase(browser domain.Browser) *OpenLinkUseCase {
 	return &OpenLinkUseCase{browser: browser}
 }
 
-// Execute opens the link in the user's browser when a page of qbs asks for it.
-func (u *OpenLinkUseCase) Execute(in OpenLinkInput) error {
+// Execute opens the link in the user's browser when a page of qbs asks for it. It returns
+// what to tell the user when it does not; "" when it does.
+func (u *OpenLinkUseCase) Execute(in OpenLinkInput) string {
 	if !in.Qbs.Has(in.Page) {
-		return errors.New("Only the page of qbs opens links.")
+		return "Only the page of qbs opens links."
 	}
 	if reason := in.Link.Refusal(); reason != "" {
-		return errors.New(reason)
+		return reason
 	}
-	return u.browser.Open(in.Link)
+	if err := u.browser.Open(in.Link); err != nil {
+		return "Windows could not open this link: " + err.Error()
+	}
+	return ""
 }
