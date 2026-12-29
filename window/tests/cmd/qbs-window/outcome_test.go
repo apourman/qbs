@@ -3,7 +3,10 @@
 package main_test
 
 import (
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,7 +21,8 @@ import (
 // Every click ends in a working page, or in a sentence that says what is wrong.
 
 // The stand-in takes its time when its folder holds "slow", and does not start when it holds
-// "fails", saying what that file says.
+// "fails", saying what that file says. When it holds "hangs", one start says nothing until
+// "late" appears, and then what that file says.
 func init() {
 	folder := os.Getenv("QBS_STAND_IN")
 	if folder == "" {
@@ -30,6 +34,19 @@ func init() {
 	if said, err := os.ReadFile(filepath.Join(folder, "fails")); err == nil {
 		fmt.Fprintln(os.Stderr, string(said))
 		os.Exit(1)
+	}
+	if os.Rename(filepath.Join(folder, "hangs"), filepath.Join(folder, "hung")) == nil {
+		for range 1200 {
+			if line, err := os.ReadFile(filepath.Join(folder, "late")); err == nil {
+				fmt.Println(string(line))
+				break
+			}
+			if _, err := os.Stat(filepath.Join(folder, "stop")); err == nil {
+				break
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		os.Exit(0)
 	}
 }
 
@@ -107,6 +124,60 @@ func TestItSaysThatItWaitsForASlowQbs(t *testing.T) {
 	m.shows("dark=")
 }
 
+func TestAStartThatHangsIsAskedAgain(t *testing.T) {
+	m := newMachine(t)
+	if err := os.WriteFile(filepath.Join(m.folder, "hangs"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m.start()
+	m.says("Click the qbs icon again to try anew")
+
+	m.answer("2", m.page.URL+"/?ticket=2", "")
+	ends(t, m.start())
+	m.shows("dark=")
+
+	// The start that hung answers at last, with what is old by now.
+	line, _ := json.Marshal(map[string]any{"contract": 1, "address": m.page.URL + "/?ticket=1", "started": "1"})
+	late := filepath.Join(m.folder, "late")
+	if err := os.WriteFile(late+".part", line, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(late+".part", late); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(3 * time.Second)
+	if told := m.told(); len(told) != 2 || told[0] != "GET /?ticket=2" {
+		t.Errorf("got %q", told)
+	}
+}
+
+func TestAPageThatFailedToLoadIsOpenedAtTheNextStart(t *testing.T) {
+	m := newMachine(t)
+	nobody := httptest.NewServer(http.NotFoundHandler())
+	nobody.Close()
+	m.answer("1", nobody.URL+"/?ticket=1", "")
+	m.start()
+	m.says("ERR_CONNECTION_REFUSED")
+
+	m.answer("1", m.page.URL+"/?ticket=2", "") // the same qbs
+	ends(t, m.start())
+	m.shows("dark=")
+}
+
+func TestAStartWhileThePageLoadsLeavesItToLoad(t *testing.T) {
+	m := newMachine(t)
+	m.slow = 5 * time.Second
+	m.start()
+	m.shows("GET /?ticket=1")
+	m.answer("1", m.page.URL+"/?ticket=2", "") // the same qbs
+	ends(t, m.start())
+	m.shows("dark=")
+	time.Sleep(time.Second)
+	if asked, told := len(m.asked()), m.told(); asked != 2 || len(told) != 2 {
+		t.Errorf("asked %d times, got %q", asked, told)
+	}
+}
+
 // asked returns the command line of each time the stand-in was asked and answered.
 func (m *machine) asked() (lines []string) {
 	files, _ := filepath.Glob(filepath.Join(m.folder, "asked-*"))
@@ -121,7 +192,7 @@ func (m *machine) asked() (lines []string) {
 func (m *machine) says(what string) {
 	m.Helper()
 	var read string
-	for until := time.Now().Add(30 * time.Second); time.Now().Before(until); time.Sleep(100 * time.Millisecond) {
+	for until := time.Now().Add(time.Minute); time.Now().Before(until); time.Sleep(100 * time.Millisecond) {
 		shown := m.windows()
 		if len(shown) != 1 {
 			continue
