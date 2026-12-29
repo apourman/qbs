@@ -1,10 +1,6 @@
 package usecases
 
 import (
-	"errors"
-	"fmt"
-	"io/fs"
-
 	shared "github.com/apourman/qbs/core/shared/domain"
 	workspace "github.com/apourman/qbs/core/workspace/domain"
 )
@@ -32,20 +28,5 @@ func (u CompareInstructionsUseCase) Execute() (shared.Part, error) {
 	if err != nil {
 		return shared.Part{}, err
 	}
-	own, err := u.store.Read(rules)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return shared.Part{}, fmt.Errorf("inspect %s: %w", rules, err)
-	}
-	installed, differs := err == nil, string(own) != string(data)
-	for _, path := range files {
-		existing, err := u.store.Read(path)
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return shared.Part{}, fmt.Errorf("inspect %s: %w", path, err)
-		}
-		installed = installed || workspace.HasInstructionBlock(string(existing))
-		// Half a block is not what qbs ships either, and qbs sync says what to do about it.
-		content, err := workspace.WithInstructionBlock(string(existing), data)
-		differs = differs || err != nil || content != string(existing)
-	}
-	return shared.Part{Installed: installed, Behind: installed && differs}, nil
+	return workspace.CompareInstructions(u.store, data, rules, files)
 }
