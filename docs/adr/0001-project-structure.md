@@ -40,9 +40,10 @@ the root. `window/` builds the Windows window, and is a Go module of its own
   `window/tests/structure_test.go` and `window/tests/conventions_test.go`, much
   like those of `qbs/`: a test of one module cannot import from the other.
 - **The integration layer, `qbs/workflows/`, holds one sequence:** making a
-  project. `CreateProjectUseCase` runs `projects/`'s steps, `workspace/`'s init
-  and `backlog/`'s create in the order each needs the one before, and holds no
-  rules. `qbs sync` stays out of it: it installs the skills, the agents and the
+  project. `CreateProjectUseCase` runs `projects/`'s steps, `workspace/`'s init,
+  `overview/`'s restore (the name may be of a removed project) and `backlog/`'s
+  create in the order each needs the one before, and holds no rules. `qbs sync`
+  stays out of it: it installs the skills, the agents and the
   shared instructions in turn, from `skills/presentation`, but no install needs
   another one's result, and stopping between two leaves each feature valid.
 - **`CreateProjectUseCase` takes a `Report` callback** and calls it as each
@@ -80,7 +81,7 @@ reserved directories need none.
 
 ```structure
 package qbs/
-integration qbs/workflows/ making a project runs projects, workspace and backlog in order
+integration qbs/workflows/ making a project runs projects, workspace, overview and backlog in order
 allow qbs/cmd/** the composition root
 allow qbs/README.md the package README
 allow qbs/tests/** the tests

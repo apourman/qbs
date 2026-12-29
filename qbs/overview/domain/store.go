@@ -2,10 +2,14 @@ package domain
 
 import "io/fs"
 
-// Store reads the projects in a folder and their files.
+// Store reads the projects in a folder and their files, which it never changes.
 type Store interface {
-	// Projects returns every project, by name.
+	// Projects returns every project, by name, the removed ones too.
 	Projects() ([]Project, error)
+	// Remove remembers that the user took the project called name off the list, and
+	// Restore forgets it.
+	Remove(name string) error
+	Restore(name string) error
 	// Profile returns what is known about project. It leaves out what it cannot
 	// read.
 	Profile(project Project) Profile

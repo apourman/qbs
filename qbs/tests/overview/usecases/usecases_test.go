@@ -15,11 +15,15 @@ import (
 type fakeStore struct {
 	notes map[string][]overview.Note
 	err   error
+	// removed holds what the user took off the list.
+	removed map[string]bool
 }
 
 func (f fakeStore) Projects() ([]overview.Project, error) {
-	return []overview.Project{{Name: "a"}, {Name: "b"}, {Name: "empty"}}, nil
+	return []overview.Project{{Name: "a", Removed: f.removed["a"]}, {Name: "b", Removed: f.removed["b"]}, {Name: "empty"}}, nil
 }
+func (f fakeStore) Remove(name string) error  { f.removed[name] = true; return nil }
+func (f fakeStore) Restore(name string) error { delete(f.removed, name); return nil }
 func (f fakeStore) Notes(p overview.Project) ([]overview.Note, error) {
 	if p.Name == "b" {
 		return f.notes["b"], f.err
@@ -103,6 +107,44 @@ func TestShowOverviewListsAllProjectsNewestFirst(t *testing.T) {
 	if all.Problem == nil || all.Problem.Error() != "b: b/x.md: denied\nb: b/y.md: denied" {
 		t.Errorf("Problem = %v", all.Problem)
 	}
+}
+
+func TestARemovedProjectIsOnlyNamedUntilItIsRestored(t *testing.T) {
+	store := fakeStore{removed: map[string]bool{}, notes: map[string][]overview.Note{"a": {{Project: "a", Path: "horse"}}, "b": {{Project: "b", Path: "horse"}}}}
+	work := fakeWork{"a": {{Project: "a", ID: "1", Title: "horse"}}, "b": {{Project: "b", ID: "1", Title: "horse"}}}
+	shows := func(when, listed, removed string) {
+		t.Helper()
+		all, err := uc.NewShowOverviewUseCase(store, work, fakeSaving{}).Execute()
+		if err != nil {
+			t.Fatal(err)
+		}
+		found, err := uc.NewSearchEverythingUseCase(store, work).Execute("horse")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var projects []string
+		for _, project := range all.Projects {
+			projects = append(projects, project.Name)
+		}
+		items, _ := names(uc.Found{Items: all.Items, Notes: all.Notes})
+		matched, _ := names(found)
+		if got := strings.Join(projects, " "); got != listed || strings.Join(all.Removed, " ") != removed || strings.ReplaceAll(items, "1", "") != listed || strings.ReplaceAll(matched, "1", "") != listed || len(all.Notes) != len(projects) || len(found.Notes) != len(projects) {
+			t.Errorf("%s: %+v, and found %+v", when, all, found)
+		}
+	}
+	removeProject := uc.NewRemoveProjectUseCase(store)
+	if err := removeProject.Execute("a"); err != nil {
+		t.Fatal(err)
+	}
+	shows("removed", "b", "a")
+	if err := removeProject.Execute("nothing"); !errors.Is(err, fs.ErrNotExist) || store.removed["nothing"] {
+		t.Errorf("removing what is not there: %v", err)
+	}
+	restoreProject := uc.NewRestoreProjectUseCase(store)
+	if err := restoreProject.Execute("a"); err != nil {
+		t.Fatal(err)
+	}
+	shows("restored", "a b", "")
 }
 
 func TestSearchPutsUnfinishedWorkThenTitlesFirst(t *testing.T) {

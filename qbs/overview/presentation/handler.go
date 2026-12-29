@@ -46,6 +46,10 @@ type (
 	OpenFile interface {
 		Execute(app.OpenFileInput) (fs.File, error)
 	}
+	// RemoveProject takes a project off the list, and changes none of its files.
+	RemoveProject interface{ Execute(name string) error }
+	// RestoreProject puts it back.
+	RestoreProject interface{ Execute(name string) error }
 	// ShowSetup says what a new project can use on this computer.
 	ShowSetup interface{ Execute() making.Setup }
 	// ChooseCodeHome keeps where the code of new projects goes.
@@ -86,6 +90,8 @@ type Page struct {
 	ReadItem          ReadItem
 	ReadNote          ReadNote
 	OpenFile          OpenFile
+	RemoveProject     RemoveProject
+	RestoreProject    RestoreProject
 	ShowSetup         ShowSetup
 	ChooseCodeHome    ChooseCodeHome
 	ChangeNotesFolder ChangeNotesFolder
@@ -271,7 +277,8 @@ func views[T, V any](list []T, view func(T) V) []V {
 }
 
 // Handler serves the page, its JSON API and, under /p/<project>/, each
-// project's board. All the page itself can change is the setup, and to add a project.
+// project's board. All the page itself can change is the setup and the list of
+// projects, which it can add to.
 func Handler(page Page) http.Handler {
 	mux := http.NewServeMux()
 	web.Assets(mux)
@@ -291,6 +298,7 @@ func Handler(page Page) http.Handler {
 		}
 		web.Send(w, http.StatusOK, map[string]any{
 			"projects": views(all.Projects, viewProject),
+			"removed":  append([]string{}, all.Removed...),
 			"saved":    views(all.Saved, viewSaved),
 			"items":    views(all.Items, viewItem),
 			"notes":    views(all.Notes, viewNote),
@@ -380,6 +388,13 @@ func Handler(page Page) http.Handler {
 			say(createView{Project: created.Name, Refusal: created.Refusal})
 		}
 	})
+	// Each changes one file of its own, so neither waits for a project being made.
+	mux.HandleFunc("POST /api/projects/remove", change(&sync.Mutex{}, func(body struct{ Project string }) (string, error) {
+		return "", page.RemoveProject.Execute(body.Project)
+	}))
+	mux.HandleFunc("POST /api/projects/restore", change(&sync.Mutex{}, func(body struct{ Project string }) (string, error) {
+		return "", page.RestoreProject.Execute(body.Project)
+	}))
 	mux.HandleFunc("GET /files/{project}/{path...}", func(w http.ResponseWriter, r *http.Request) {
 		file, err := page.OpenFile.Execute(app.OpenFileInput{Project: r.PathValue("project"), Path: r.PathValue("path")})
 		if err != nil {
@@ -422,12 +437,12 @@ func lines(w http.ResponseWriter) func(line any) {
 	}
 }
 
-// change answers a change to the setup with why it was refused, or "".
+// change answers a change to the setup or the list with why it was refused, or "".
 func change[T any](changing sync.Locker, execute func(T) (refusal string, err error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var body T
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			web.Fail(w, http.StatusBadRequest, "this is not a change to the setup")
+			web.Fail(w, http.StatusBadRequest, "this is not a change")
 			return
 		}
 		changing.Lock()

@@ -55,6 +55,12 @@ Each `qbs app` records its port in `~/.config/qbs/apps/`, in a file for its fold
 the icon opens the one that runs already. A record counts only when what answers there proves
 that it has the same key and shows the same folder. Closing a window leaves `qbs app` running.
 
+## Removing a project
+
+**Remove from qbs**, at the end of a project's page, only takes it off the list, by a file in
+`~/.config/qbs/removed/`. **Removed projects** on Home brings it back, as New project with its
+name does. `qbs backlog` still opens its board.
+
 ## A page for another program
 
 A program on this computer that shows the page itself asks for it with

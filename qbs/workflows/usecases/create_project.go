@@ -39,6 +39,10 @@ type (
 	InitWorkspace interface {
 		Execute(dir string) (root string, warnings []string, err error)
 	}
+	// RestoreProject lists a project again that the user had taken off the list.
+	RestoreProject interface {
+		Execute(name string) error
+	}
 	// FindBacklog finds a repository's backlog.
 	FindBacklog interface {
 		Execute(dir string) (root, items string, err error)
@@ -94,6 +98,7 @@ type CreateProjectUseCase struct {
 	hostCodeOnGitHub HostCodeOnGitHub
 	copyCode         CopyCode
 	initWorkspace    InitWorkspace
+	restoreProject   RestoreProject
 	findBacklog      FindBacklog
 	listItems        func(items string) ListItems
 	createItem       func(items string) CreateItem
@@ -101,8 +106,8 @@ type CreateProjectUseCase struct {
 
 // NewCreateProjectUseCase returns the use case over the use cases it runs.
 // listItems and createItem open theirs for the backlog kept in the directory items.
-func NewCreateProjectUseCase(makeHome MakeHome, makeCode MakeCode, hostCode HostCode, hostCodeOnGitHub HostCodeOnGitHub, copyCode CopyCode, initWorkspace InitWorkspace, findBacklog FindBacklog, listItems func(items string) ListItems, createItem func(items string) CreateItem) CreateProjectUseCase {
-	return CreateProjectUseCase{makeHome, makeCode, hostCode, hostCodeOnGitHub, copyCode, initWorkspace, findBacklog, listItems, createItem}
+func NewCreateProjectUseCase(makeHome MakeHome, makeCode MakeCode, hostCode HostCode, hostCodeOnGitHub HostCodeOnGitHub, copyCode CopyCode, initWorkspace InitWorkspace, restoreProject RestoreProject, findBacklog FindBacklog, listItems func(items string) ListItems, createItem func(items string) CreateItem) CreateProjectUseCase {
+	return CreateProjectUseCase{makeHome, makeCode, hostCode, hostCodeOnGitHub, copyCode, initWorkspace, restoreProject, findBacklog, listItems, createItem}
 }
 
 // Execute stops at the first step that fails, which it reports.
@@ -137,6 +142,9 @@ func (u CreateProjectUseCase) Execute(in CreateProjectInput) CreatedProject {
 			var err error
 			if dir, err = u.makeCode.Execute(p); err == nil {
 				_, _, err = u.initWorkspace.Execute(dir)
+			}
+			if err == nil { // the user may have removed an earlier one of this name
+				err = u.restoreProject.Execute(p.Slug())
 			}
 			return dir, err
 		}},

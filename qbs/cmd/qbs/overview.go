@@ -65,7 +65,7 @@ var appKey = overviewfiles.UserKey{}.Key
 // overviewPage wires the Overview page to the projects in folder.
 func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.FindBacklog, folder string) overviewcli.Page {
 	home, _ := os.UserHomeDir()
-	store := overviewfiles.Store{Folder: folder, Memories: filepath.Join(home, ".claude", "projects")}
+	store := overviewfiles.Store{Folder: folder, Memories: filepath.Join(home, ".claude", "projects"), Removed: filepath.Join(home, ".config", "qbs", "removed")}
 	settings := projectfiles.Settings{Home: home}
 	// The automatic save keeps its note in the folder it saves.
 	saving := overviewfiles.SavingNotes(settings.NotesFolders)
@@ -89,6 +89,7 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 			making.NewHostCodeOnGitHubUseCase(checkout, github),
 			making.NewCopyCodeUseCase(checkout, forgejo, github, func() { time.Sleep(beforeLookingAgain) }),
 			initWorkspace,
+			overview.NewRestoreProjectUseCase(store),
 			findBacklog,
 			func(items string) workflows.ListItems { return listItemsIn(items) },
 			func(items string) workflows.CreateItem {
@@ -100,6 +101,8 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 		ReadItem:         overview.NewReadItemUseCase(store, work{}),
 		ReadNote:         overview.NewReadNoteUseCase(store),
 		OpenFile:         overview.NewOpenFileUseCase(store),
+		RemoveProject:    overview.NewRemoveProjectUseCase(store),
+		RestoreProject:   overview.NewRestoreProjectUseCase(store),
 		Board: func(name, base, home string) (http.Handler, error) {
 			project, err := store.Project(name)
 			if err != nil {
