@@ -191,6 +191,42 @@ func TestUpdateFinishesTheNextTimeWhenThePartFailed(t *testing.T) {
 	s.marked(true, wizards...)
 }
 
+// The skills fail alone in the test above; here each other part does.
+func TestUpdateFinishesTheNextTimeWhenAnotherPartFailedAlone(t *testing.T) {
+	for part, c := range map[string]struct {
+		inTheWay string
+		put      func(path string) error
+	}{
+		// A file of the user's own under the name of an agent, which qbs leaves alone.
+		"agents": {".claude/agents/explorer.md", func(path string) error { return os.WriteFile(path, []byte("mine"), 0o644) }},
+		// A folder where a file goes.
+		"shared instructions": {".codex/AGENTS.md", func(path string) error { return os.Mkdir(path, 0o755) }},
+	} {
+		t.Run(part, func(t *testing.T) {
+			computer := newComputer(t)
+			s := newSynced(t, computer.Path("."))
+			s.sync("")
+			publishNewest(t)
+			qbs := install(t, version)
+			s.remove(c.inTheWay)
+			if err := c.put(filepath.Join(s.home, c.inTheWay)); err != nil {
+				t.Fatal(err)
+			}
+			said, err := qbs.run("update")
+			if err == nil || !strings.Contains(said, "could not update the "+part+": ") || strings.Count(said, "could not update") != 1 || !strings.Contains(said, "updated the skills\n") {
+				t.Errorf("it says %q, %v", said, err)
+			}
+			s.marked(true, wizards...)
+
+			s.remove(c.inTheWay)
+			if said, err := qbs.run("update"); err != nil || !strings.Contains(said, "updated the "+part+"\n") {
+				t.Errorf("a second time it says %q, %v", said, err)
+			}
+			s.marked(true, others...)
+		})
+	}
+}
+
 func TestUpdateThatCannotReplaceQbsLeavesEverythingAsItWas(t *testing.T) {
 	c := newComputer(t)
 	s := newSynced(t, c.Path("."))

@@ -65,14 +65,8 @@ func (u FinishUpdateUseCase) Execute() (finished []FinishedPart) {
 			_, err := u.syncSkills.Execute(func(string, string) (bool, error) { return false, nil })
 			return err
 		}},
-		{"agents", u.compareAgents, func() error {
-			_, err := u.installAgents.Execute()
-			return err
-		}},
-		{"shared instructions", u.compareInstructions, func() error {
-			_, err := u.syncInstructions.Execute()
-			return err
-		}},
+		{"agents", u.compareAgents, func() error { _, err := u.installAgents.Execute(); return err }},
+		{"shared instructions", u.compareInstructions, func() error { _, err := u.syncInstructions.Execute(); return err }},
 	} {
 		was, err := part.compare.Execute()
 		if err == nil && !was.Installed {
