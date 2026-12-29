@@ -12,18 +12,19 @@ func TestAPlaceNamesADistributionAndTwoAbsolutePaths(t *testing.T) {
 	if why := good.Refusal(); why != "" {
 		t.Errorf("a good place was refused: %s", why)
 	}
+	const needsDistribution = "name of a WSL distribution"
 	for name, c := range map[string]struct {
 		change func(*domain.Place)
 		says   string // a part of the sentence
 	}{
-		"no distribution":             {func(p *domain.Place) { p.Distribution = "" }, "name of a WSL distribution"},
-		"an option for one":           {func(p *domain.Place) { p.Distribution = "--shutdown" }, "name of a WSL distribution"},
-		"a second word in one":        {func(p *domain.Place) { p.Distribution = "Ubuntu --shutdown" }, "name of a WSL distribution"},
-		"a quote in one":              {func(p *domain.Place) { p.Distribution = `Ubuntu"` }, "name of a WSL distribution"},
-		"a backslash in one":          {func(p *domain.Place) { p.Distribution = `Ubuntu\` }, "name of a WSL distribution"},
-		"a command in one":            {func(p *domain.Place) { p.Distribution = "Ubuntu;id" }, "name of a WSL distribution"},
-		"a variable in one":           {func(p *domain.Place) { p.Distribution = "$HOME" }, "name of a WSL distribution"},
-		"a distribution of two lines": {func(p *domain.Place) { p.Distribution = "Ubuntu\n" }, "name of a WSL distribution"},
+		"no distribution":             {func(p *domain.Place) { p.Distribution = "" }, needsDistribution},
+		"an option for one":           {func(p *domain.Place) { p.Distribution = "--shutdown" }, needsDistribution},
+		"a second word in one":        {func(p *domain.Place) { p.Distribution = "Ubuntu --shutdown" }, needsDistribution},
+		"a quote in one":              {func(p *domain.Place) { p.Distribution = `Ubuntu"` }, needsDistribution},
+		"a backslash in one":          {func(p *domain.Place) { p.Distribution = `Ubuntu\` }, needsDistribution},
+		"a command in one":            {func(p *domain.Place) { p.Distribution = "Ubuntu;id" }, needsDistribution},
+		"a variable in one":           {func(p *domain.Place) { p.Distribution = "$HOME" }, needsDistribution},
+		"a distribution of two lines": {func(p *domain.Place) { p.Distribution = "Ubuntu\n" }, needsDistribution},
 		"a program looked up by name": {func(p *domain.Place) { p.Program = "qbs" }, "path of qbs"},
 		"a program of two lines":      {func(p *domain.Place) { p.Program = "/usr/bin\n/qbs" }, "line break"},
 		"no folder":                   {func(p *domain.Place) { p.Folder = "" }, "path of the folder"},
