@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"time"
 
 	web "github.com/apourman/qbs/app/shared/presentation"
 	overview "github.com/apourman/qbs/core/overview/domain"
@@ -30,6 +31,8 @@ type App struct {
 	Open        func(folder string) Page
 	ShowVersion ShowVersion
 	ShowWindow  ShowWindow
+	// WindowWait is how long the page's versions wait for ShowWindow.
+	WindowWait time.Duration
 }
 
 // versionsView is which qbs runs, which one waits for it to start again, and each part
@@ -40,7 +43,7 @@ type versionsView struct {
 	// Installed waits for this qbs to start again, or is "".
 	Installed  string `json:"installed"`
 	InTerminal bool   `json:"inTerminal"`
-	// Window is null where there is no Windows window, or nothing is known of it.
+	// Window is null where there is no Windows window, or nothing is known of it yet.
 	Window *windowView `json:"window"`
 }
 
@@ -61,6 +64,27 @@ func viewWindow(shown app.ShownWindow, folder string) *windowView {
 	return &view
 }
 
+// window is the row of the window, or nil when there is none, or Windows does not say in
+// time what is installed: the running version is not held back for it, and a later look
+// gets the row.
+func (a App) window(folder string) *windowView {
+	answered := make(chan *windowView, 1)
+	go func() {
+		// A window that Windows says nothing about gets no row, rather than a wrong one.
+		if shown, err := a.ShowWindow.Execute(); err == nil && shown.Here {
+			answered <- viewWindow(shown, folder)
+			return
+		}
+		answered <- nil
+	}()
+	select {
+	case row := <-answered:
+		return row
+	case <-time.After(a.WindowWait):
+		return nil
+	}
+}
+
 // Serve answers as running, with the page of its folder, on listeners, which are at port,
 // until it is told to stop, which a newer qbs does. Only browsers with an address signed
 // with key get in.
@@ -74,10 +98,7 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	mux.HandleFunc("GET /api/versions", func(w http.ResponseWriter, _ *http.Request) {
 		qbs := a.ShowVersion.Execute(running)
 		view := versionsView{Version: qbs.Running, Released: qbs.Released, Installed: qbs.Installed, InTerminal: running.InTerminal}
-		// A window that Windows says nothing about gets no row, rather than a wrong one.
-		if window, err := a.ShowWindow.Execute(); err == nil && window.Here {
-			view.Window = viewWindow(window, running.Folder)
-		}
+		view.Window = a.window(running.Folder)
 		web.Send(w, http.StatusOK, view)
 	})
 	mux.HandleFunc("POST /api/stop", func(w http.ResponseWriter, _ *http.Request) {
