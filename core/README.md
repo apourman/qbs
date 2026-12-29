@@ -19,7 +19,8 @@ project on one page), `projects/` (making a new project, and the setup it needs)
 `leftovers/`, `usage/` and `selfupdate/`. `shared/` holds how features start Git, the limit on
 reading a project's files, how a file of a qbs release is downloaded and checked, and how a
 feature says whether what it installed is older than qbs.
-`workflows/` runs several features in order to make a project. The layer rules are in
+`workflows/` runs several features in order to make a project and to finish an update. The
+layer rules are in
 [docs/adr/0001-project-structure.md](../docs/adr/0001-project-structure.md).
 
 ## Tests

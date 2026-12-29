@@ -14,11 +14,11 @@ module, `github.com/apourman/qbs`, whose `go.mod` is at the root, and build one 
 
 | Directory | Kind or role |
 | --- | --- |
-| `core/` | What qbs does: every feature's `domain/`, `usecases/` and `data/`, and no `presentation/`. The features are `workspace/`, `skills/`, `agents/`, `backlog/`, `overview/` (Home, with every project's work and notes, for `qbs app`), `projects/` (making a new project: its folders, its Forgejo and GitHub repositories, and what the user sets up for them), `leftovers/` (what old sessions left, for `qbs clean`), `usage/` (the tokens Claude Code and Codex used, from their logs, for `qbs usage`) and `selfupdate/`, beside `workflows/`, the integration layer (see below). `workspace/data/templates/canonical/instructions.md` is the QBS standard that `qbs sync` installs. Repository interfaces sit in each feature's `domain/`, implemented by `data/`. `overview/` reads backlog items through a port in its own `domain/`. `shared/data/` holds the environment features start Git in and the limit on how much of a project's items and notes is read. `selfupdate/` and `overview/` both take files from qbs's own releases, so the interface to those and the check on what they hold are in `shared/domain/`, and GitHub behind it in `shared/data/`. `skills/`, `agents/` and `workspace/` each compare what they installed with what this qbs ships, and answer with the same `Part` of `shared/domain/`; the page and `qbs update` put those answers together. Every feature has the standard use case shape: one `...UseCase` per file, held by a front end through an interface. `core/tests/` is the test directory. |
+| `core/` | What qbs does: every feature's `domain/`, `usecases/` and `data/`, and no `presentation/`. The features are `workspace/`, `skills/`, `agents/`, `backlog/`, `overview/` (Home, with every project's work and notes, for `qbs app`), `projects/` (making a new project: its folders, its Forgejo and GitHub repositories, and what the user sets up for them), `leftovers/` (what old sessions left, for `qbs clean`), `usage/` (the tokens Claude Code and Codex used, from their logs, for `qbs usage`) and `selfupdate/`, beside `workflows/`, the integration layer (see below). `workspace/data/templates/canonical/instructions.md` is the QBS standard that `qbs sync` installs. Repository interfaces sit in each feature's `domain/`, implemented by `data/`. `overview/` reads backlog items through a port in its own `domain/`. `shared/data/` holds the environment features start Git in and the limit on how much of a project's items and notes is read. `selfupdate/` and `overview/` both take files from qbs's own releases, so the interface to those and the check on what they hold are in `shared/domain/`, and GitHub behind it in `shared/data/`. `skills/`, `agents/` and `workspace/` each compare what they installed with what this qbs ships, and answer with the same `Part` of `shared/domain/`; the page puts those answers together, and an update brings each part up to date by them (see below). Every feature has the standard use case shape: one `...UseCase` per file, held by a front end through an interface. `core/tests/` is the test directory. |
 | `cli/` | The commands: a feature's `presentation/` and no other layer, named as in the core. It reaches a use case, of any feature, through an interface it declares (`backlog/presentation`'s `FindBacklog`, `skills/presentation`'s `InstallAgents` and `SyncInstructions`). `shared/presentation/` is the filter that keeps printed names from steering the terminal. `cli/cmd/qbs/` is the composition root and builds `qbs`. `main.go` wires the data layer into the use cases and commands, and holds the release version stamped with `-X main.version`. `run.go` routes each command to its feature. `overview.go` wires the page. `cli/tests/` is the test directory; `cli/tests/cmd/qbs/` holds the tests that build the real program and run it, those of its page included. |
 | `app/` | What opens from the icon. The page is `presentation/` only: `overview/` is Home, New project and Setup, `backlog/` a project's board, and `shared/` the styles, Markdown renderer, icon and local-only guard the two have in common. It is a library, and `cli/cmd/qbs/` alone imports it. `overview/` shows a board through a function it declares, which `cli/cmd/qbs/overview.go` wires to `backlog/`. `app/tests/` is the test directory, for the page in one process. |
 | `app/windows/` | The package of the Windows window. It has two features. `page/` is the page of qbs that it shows: `domain/` says what may be shown, `usecases/` opens it, `data/` asks the qbs in WSL for its address, and `presentation/` is the Wails window and keeps it to one. `links/` keeps the window on qbs and opens links to other sites in the user's browser. `app/windows/cmd/qbs-window/` is the composition root, with the icon and the words in the file's properties. `app/windows/tests/` is the test directory; `app/windows/tests/cmd/qbs-window/` holds the tests of the built program, and of its links in a window of the test's own, which run on Windows. |
-| `contracts/` | Reserved: what programs say to each other. `contracts/app-address.md` is the line `qbs app --address` prints for another program, `contracts/window-start.md` how qbs starts the Windows window, and `contracts/release-notes.md` the "What's new" part that a GitHub release begins with. |
+| `contracts/` | Reserved: what programs say to each other. `contracts/app-address.md` is the line `qbs app --address` prints for another program, `contracts/window-start.md` how qbs starts the Windows window, `contracts/finish-update.md` how one version of qbs has another finish an update, and `contracts/release-notes.md` the "What's new" part that a GitHub release begins with. |
 | `docs/` | Reserved: repo-wide docs and these ADRs |
 | `tools/` | Reserved: `tools/check-structure.sh`, `tools/check-readmes.sh`, the release, window-build and local-update scripts, and `tools/testkit/`, what the tests of several packages share, which only tests import: `machine/`, a computer to run qbs on, and `browser/` |
 | `.agents/` | The skill catalog, embedded into the binary by the root `builtin_skills.go` |
@@ -64,13 +64,19 @@ there: the guard that keeps others out, and the page. `qbs backlog` opens its bo
 - **`app/windows/` has a guard and a conventions check of its own**,
   `app/windows/tests/structure_test.go` and `app/windows/tests/conventions_test.go`, much
   like those at the root: a test of one module cannot import from the other.
-- **The integration layer, `core/workflows/`, holds one sequence:** making a
-  project. `CreateProjectUseCase` runs `projects/`'s steps, `workspace/`'s init,
+- **The integration layer, `core/workflows/`, holds two sequences:** making a
+  project and finishing an update. `CreateProjectUseCase` runs `projects/`'s steps, `workspace/`'s init,
   `overview/`'s restore (the name may be of a removed project) and `backlog/`'s
   create in the order each needs the one before, and holds no rules. `qbs sync`
   stays out of it: it installs the skills, the agents and the
   shared instructions in turn, from `cli/skills/presentation`, but no install needs
   another one's result, and stopping between two leaves each feature valid.
+  `FinishUpdateUseCase` is there because an update has to go on past a part that
+  fails, and the page is to run the same steps. It alone says which parts an
+  update has, and in which order: `skills/`, `agents/`, then `workspace/`'s shared
+  instructions. Each feature decides whether its part is installed, behind or
+  changed. The installed qbs runs it for the older one that replaced itself, as
+  `contracts/finish-update.md` describes, which is `selfupdate/`'s part.
 - **`CreateProjectUseCase` takes a `Report` callback** and calls it as each
   step starts and ends, because the page ticks the steps off while they run. A
   failed step reaches the caller only that way. `ConnectGitHubUseCase` takes a
@@ -105,7 +111,7 @@ reserved directories need none.
 
 ```structure
 package core/
-integration core/workflows/ making a project runs projects, workspace, overview and backlog in order
+integration core/workflows/ making a project runs projects, workspace, overview and backlog in order; finishing an update runs skills, agents and workspace
 allow core/README.md the package README
 allow core/tests/** the tests
 package cli/

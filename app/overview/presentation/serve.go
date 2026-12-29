@@ -7,12 +7,14 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"runtime"
 	"strings"
 	"time"
 
 	web "github.com/apourman/qbs/app/shared/presentation"
 	overview "github.com/apourman/qbs/core/overview/domain"
 	app "github.com/apourman/qbs/core/overview/usecases"
+	selfupdate "github.com/apourman/qbs/core/selfupdate/domain"
 	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
@@ -81,9 +83,9 @@ type skillsView struct {
 	Command string `json:"command"`
 }
 
-// skills is the row of the skills, or nil when a part cannot be read: no row, rather than a
-// wrong one.
-func (a App) skills() *skillsView {
+// skills is the row of the skills beside running, or nil when a part cannot be read: no row,
+// rather than a wrong one.
+func (a App) skills(running overview.Running) *skillsView {
 	view := skillsView{Changed: []string{}}
 	for _, compare := range a.Synced {
 		part, err := compare.Execute()
@@ -93,8 +95,13 @@ func (a App) skills() *skillsView {
 		view.Installed = view.Installed || part.Installed
 		view.Changed = append(view.Changed, part.Changed...)
 		if part.Behind {
-			view.Command = "qbs sync"
+			view.Command = "qbs update"
 		}
+	}
+	// qbs update would put a release in place of a qbs built from source, and refuses on
+	// Windows.
+	if view.Command != "" && (!a.ShowVersion.Execute(running).Released || selfupdate.Platform{OS: runtime.GOOS}.CheckSupported() != nil) {
+		view.Command = "qbs sync"
 	}
 	return &view
 }
@@ -138,7 +145,7 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	})
 	// It has an address of its own, so that no other part waits while it reads every skill.
 	mux.HandleFunc("GET /api/skills", func(w http.ResponseWriter, _ *http.Request) {
-		web.Send(w, http.StatusOK, a.skills())
+		web.Send(w, http.StatusOK, a.skills(running))
 	})
 	mux.HandleFunc("POST /api/stop", func(w http.ResponseWriter, _ *http.Request) {
 		web.Send(w, http.StatusOK, map[string]any{})

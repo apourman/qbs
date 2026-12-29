@@ -34,6 +34,16 @@ func (p published) Download(version, name string) ([]byte, error) {
 // installed is an Executable that holds the archive it was last replaced with.
 type installed struct {
 	os, archive string
+	bySudo      bool
+	status      int // what it ends with when it is to finish an update
+	finished    int // how often it was asked to
+}
+
+func (i *installed) BySudo() bool { return i.bySudo }
+
+func (i *installed) Finish() (string, int) {
+	i.finished++
+	return "updated the skills\n", i.status
 }
 
 func (i *installed) Platform() selfupdate.Platform {
@@ -46,7 +56,10 @@ func TestUpdateQbsReplacesTheExecutableOnlyWithACheckedRelease(t *testing.T) {
 	sums := func(content, version string) string {
 		return fmt.Sprintf("%x  qbs_%s_linux_amd64.tar.gz\n", sha256.Sum256([]byte(content)), version)
 	}
+	const running = "1.1.0"
 	files := map[string]string{
+		"1.1.0/qbs_1.1.0_linux_amd64.tar.gz": "same",
+		"1.1.0/SHA256SUMS":                   sums("same", "1.1.0"),
 		"1.2.3/qbs_1.2.3_linux_amd64.tar.gz": "new",
 		"1.2.3/SHA256SUMS":                   sums("new", "1.2.3"),
 		"1.0.0/qbs_1.0.0_linux_amd64.tar.gz": "old",
@@ -60,6 +73,8 @@ func TestUpdateQbsReplacesTheExecutableOnlyWithACheckedRelease(t *testing.T) {
 		version, archive        string // empty when it must refuse
 	}{
 		{"latest", "linux", "v1.2.3", "", "1.2.3", "new"},
+		{"latest already", "linux", "v" + running, "", running, ""},
+		{"latest already, but asked for", "linux", "v" + running, running, running, "same"},
 		{"asked for", "linux", "v1.2.3", "1.0.0", "1.0.0", "old"},
 		{"asked for with a v", "linux", "", "v1.0.0", "1.0.0", "old"},
 		{"wrong checksum", "linux", "", "6.6.6", "", ""},
@@ -71,10 +86,10 @@ func TestUpdateQbsReplacesTheExecutableOnlyWithACheckedRelease(t *testing.T) {
 		{"Windows", "windows", "v1.2.3", "", "", ""},
 	} {
 		executable := &installed{os: c.os}
-		updateQbs := app.NewUpdateQbsUseCase(published{c.latest, files}, executable)
-		version, err := updateQbs.Execute(c.asked)
-		if version != c.version || (err == nil) != (c.version != "") || executable.archive != c.archive {
-			t.Errorf("%s: Execute = %q, %v leaving %q; want %q leaving %q", c.name, version, err, executable.archive, c.version, c.archive)
+		updateQbs := app.NewUpdateQbsUseCase(published{c.latest, files}, executable, running)
+		qbs, err := updateQbs.Execute(c.asked)
+		if want := (app.UpdatedQbs{Version: c.version, Replaced: c.archive != ""}); qbs != want || (err == nil) != (c.version != "") || executable.archive != c.archive {
+			t.Errorf("%s: Execute = %+v, %v leaving %q; want %+v leaving %q", c.name, qbs, err, executable.archive, want, c.archive)
 		}
 	}
 }

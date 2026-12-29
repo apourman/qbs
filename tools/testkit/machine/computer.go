@@ -159,11 +159,11 @@ func (c *Computer) serveGitHub() (proxy string) {
 	return wayToGitHub(c.T, github, func() bool { return c.Offline })
 }
 
-// wayToGitHub returns the address of a proxy that leads from github.com to github, unless
-// offline says that it is out of reach, and to nowhere else.
+// wayToGitHub returns the address of a proxy that leads from github.com and its API to
+// github, unless offline says that it is out of reach, and to nowhere else.
 func wayToGitHub(t *testing.T, github *httptest.Server, offline func() bool) string {
 	way := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if offline() || r.Method != http.MethodConnect || r.Host != "github.com:443" {
+		if offline() || r.Method != http.MethodConnect || r.Host != "github.com:443" && r.Host != "api.github.com:443" {
 			http.Error(w, "no way to "+r.Host, http.StatusBadGateway)
 			return
 		}

@@ -13,6 +13,12 @@ type Releases interface {
 type Executable interface {
 	Platform() Platform
 	// Replace puts the qbs in a release archive in its place, with the same
-	// permissions. When it fails, the installed one is unchanged.
+	// permissions, once that one has started. When it fails, the installed one is
+	// unchanged.
 	Replace(archive []byte) error
+	// BySudo reports whether the user runs it as root with sudo.
+	BySudo() bool
+	// Finish starts the qbs that is installed now with FinishCommand, and returns
+	// what it printed and its exit status.
+	Finish() (lines string, status int)
 }

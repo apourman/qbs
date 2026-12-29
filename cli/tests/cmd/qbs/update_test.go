@@ -1,0 +1,289 @@
+package qbs_test
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"encoding/json"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/apourman/qbs/tools/testkit/machine"
+)
+
+// newest is the release that comes after version, and what it alone ships is marked so.
+const (
+	newest = "1.3.0"
+	mark   = "Only in the newest."
+)
+
+// newestProgram returns a real qbs of release newest, whose wizard skill, agents and shared
+// instructions are others than those of program.
+var newestProgram = sync.OnceValues(func() ([]byte, error) {
+	overlay := struct{ Replace map[string]string }{map[string]string{}}
+	for path, change := range map[string]func(string) string{
+		".agents/skills/wizard/SKILL.md":                          func(s string) string { return s + "\n" + mark + "\n" },
+		"core/workspace/data/templates/canonical/instructions.md": func(s string) string { return s + "\n" + mark + "\n" },
+		"core/agents/data/definitions.yaml": func(s string) string {
+			return strings.ReplaceAll(s, "\n    description: ", "\n    description: "+mark+" ")
+		},
+	} {
+		path = filepath.Join(source, "..", "..", "..", "..", filepath.FromSlash(path))
+		file, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		changed, err := os.CreateTemp(temp, "changed-")
+		if err != nil {
+			return nil, err
+		}
+		if _, err := changed.WriteString(change(string(file))); err != nil {
+			return nil, err
+		}
+		if err := changed.Close(); err != nil {
+			return nil, err
+		}
+		overlay.Replace[path] = changed.Name()
+	}
+	list, err := json.Marshal(overlay)
+	if err != nil {
+		return nil, err
+	}
+	path := filepath.Join(temp, "overlay.json")
+	if err := os.WriteFile(path, list, 0o644); err != nil {
+		return nil, err
+	}
+	built, err := build(newest, usual.url, taken, "-overlay", path)
+	if err != nil {
+		return nil, err
+	}
+	return os.ReadFile(built)
+})
+
+// publish makes GitHub hold only release version, with program as its qbs.
+func publish(t *testing.T, version string, program []byte) *machine.Release {
+	t.Helper()
+	var archive bytes.Buffer
+	packed := gzip.NewWriter(&archive)
+	files := tar.NewWriter(packed)
+	if err := files.WriteHeader(&tar.Header{Name: "qbs", Typeflag: tar.TypeReg, Mode: 0o755, Size: int64(len(program))}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := files.Write(program); err != nil {
+		t.Fatal(err)
+	}
+	files.Close()
+	packed.Close()
+	release := machine.Releases(t, version, map[string]string{"qbs_" + version + "_" + runtime.GOOS + "_" + runtime.GOARCH + ".tar.gz": archive.String()})
+	release.Files["SHA256SUMS"] = sums(release.Files)
+	return release
+}
+
+func publishNewest(t *testing.T) *machine.Release {
+	t.Helper()
+	program, err := newestProgram()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return publish(t, newest, program)
+}
+
+// run returns what the qbs that is there says, on both outputs, and whether it failed.
+func (i installed) run(args ...string) (string, error) {
+	i.t.Helper()
+	cmd := exec.Command(i.path, args...)
+	cmd.Env = environment()
+	said, err := cmd.CombinedOutput()
+	return string(said), err
+}
+
+// is checks which release is there.
+func (i installed) is(version string) {
+	i.t.Helper()
+	if said, err := i.run("--version"); err != nil || said != "qbs "+version+"\n" {
+		i.t.Errorf("qbs --version says %q, %v, want %s", said, err, version)
+	}
+}
+
+// marked checks which of paths below the home are those of the newest release.
+func (s synced) marked(want bool, paths ...string) {
+	s.t.Helper()
+	for _, path := range paths {
+		text, err := os.ReadFile(filepath.Join(s.home, path))
+		if err != nil || strings.Contains(string(text), mark) != want {
+			s.t.Errorf("%s is that of the newest release: %v, %v; want %v", path, !want, err, want)
+		}
+	}
+}
+
+var (
+	wizards = []string{".qbs/skills/wizard/SKILL.md", ".agents/skills/wizard/SKILL.md", ".claude/skills/wizard/SKILL.md", ".config/opencode/skills/wizard/SKILL.md"}
+	others  = []string{".codex/agents/explorer.toml", ".claude/agents/explorer.md", ".config/opencode/agents/explorer.md", ".claude/rules/qbs.md", ".codex/AGENTS.md", ".config/opencode/AGENTS.md"}
+)
+
+func TestOneUpdateBringsEveryPartToTheNewestRelease(t *testing.T) {
+	c := newComputer(t)
+	standInWSL(t, "nat")
+	standInWindows(t).ownWindow(t).put("an earlier window")
+	s := newSynced(t, c.Path("."))
+	s.sync("")
+	const ponytail = ".claude/skills/ponytail/SKILL.md"
+	s.add(ponytail, "My own line.\n")
+	release, qbs := publishNewest(t), install(t, version)
+	s.marked(false, append(wizards, others...)...)
+
+	const kept = ". ponytail was not updated because you changed it. qbs sync asks before it replaces what you changed\n"
+	const window = "the Windows window is older than qbs; to update it, run qbs app --icon <folder> with the folder that your icon opens\n"
+	said, err := qbs.run("update")
+	if want := "updated qbs to 1.3.0\nupdated the skills" + kept + "updated the agents\nupdated the shared instructions\n" + window; err != nil || said != want {
+		t.Errorf("it says %q, %v, want %q", said, err, want)
+	}
+	qbs.is(newest)
+	s.marked(true, append(wizards, others...)...)
+	if text, err := os.ReadFile(filepath.Join(s.home, ponytail)); err != nil || !strings.HasSuffix(string(text), "My own line.\n") {
+		t.Errorf("the changed skill is gone: %v", err)
+	}
+
+	release.Files = nil // a download fails from here on
+	before := s.files()
+	said, err = qbs.run("update")
+	if want := "qbs 1.3.0 is the latest version already\nthe skills were up to date" + kept + "the agents were up to date\nthe shared instructions were up to date\n" + window; err != nil || said != want {
+		t.Errorf("a second time it says %q, %v, want %q", said, err, want)
+	}
+	if !maps.Equal(before, s.files()) {
+		t.Error("a second time changed a file")
+	}
+	if said, err := qbs.run("update", newest); err == nil {
+		t.Errorf("a version that is named is not installed again: %q", said)
+	}
+}
+
+func TestUpdateFinishesTheNextTimeWhenThePartFailed(t *testing.T) {
+	c := newComputer(t)
+	s := newSynced(t, c.Path("."))
+	s.sync("")
+	release, qbs := publishNewest(t), install(t, version)
+	// A file where a skill goes, which qbs leaves alone.
+	const inTheWay = ".claude/skills/wizard"
+	s.remove(inTheWay)
+	if err := os.WriteFile(filepath.Join(s.home, inTheWay), []byte("mine"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	said, err := qbs.run("update")
+	if err == nil || !strings.HasPrefix(said, "updated qbs to 1.3.0\ncould not update the skills: ") || !strings.Contains(said, inTheWay) || !strings.HasSuffix(said, "\nupdated the agents\nupdated the shared instructions\nqbs: not everything is updated; run qbs update again to finish\n") {
+		t.Errorf("it says %q, %v", said, err)
+	}
+	qbs.is(newest)
+	s.marked(true, others...)
+	s.marked(false, wizards[1], wizards[3])
+
+	s.remove(inTheWay)
+	release.Files = nil // a download fails from here on
+	if said, err := qbs.run("update"); err != nil || !strings.HasPrefix(said, "qbs 1.3.0 is the latest version already\nupdated the skills\n") {
+		t.Errorf("a second time it says %q, %v", said, err)
+	}
+	s.marked(true, wizards...)
+}
+
+func TestUpdateThatCannotReplaceQbsLeavesEverythingAsItWas(t *testing.T) {
+	c := newComputer(t)
+	s := newSynced(t, c.Path("."))
+	s.sync("")
+	s.earlier("wizard")
+	qbs := install(t, version)
+	program, err := os.ReadFile(qbs.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := s.files()
+	for why, spoil := range map[string]func() *machine.Release{
+		"checksum mismatch": func() *machine.Release {
+			release := publishNewest(t)
+			release.Files["SHA256SUMS"] = strings.NewReplacer("0", "1", "1", "0").Replace(release.Files["SHA256SUMS"][:64]) + release.Files["SHA256SUMS"][64:]
+			return release
+		},
+		"does not start": func() *machine.Release { return publish(t, newest, []byte("not a program")) },
+	} {
+		spoil()
+		if said, err := qbs.run("update"); err == nil || !strings.Contains(said, why) {
+			t.Errorf("%s: it says %q, %v", why, said, err)
+		}
+		if now, err := os.ReadFile(qbs.path); err != nil || !bytes.Equal(now, program) {
+			t.Errorf("%s: qbs changed, %v", why, err)
+		}
+		if beside, err := os.ReadDir(filepath.Dir(qbs.path)); err != nil || len(beside) != 1 {
+			t.Errorf("%s: %d files beside qbs, %v", why, len(beside), err)
+		}
+		if !maps.Equal(before, s.files()) {
+			t.Errorf("%s: another part changed", why)
+		}
+	}
+}
+
+func TestUpdateInstallsNoPartThatWasNeverThere(t *testing.T) {
+	c := newComputer(t)
+	s := newSynced(t, c.Path("."))
+	publishNewest(t)
+	qbs := install(t, version)
+	if said, err := qbs.run("update"); err != nil || said != "updated qbs to 1.3.0\n" {
+		t.Errorf("it says %q, %v", said, err)
+	}
+	for _, dir := range []string{".qbs", ".agents", ".claude/skills", ".claude/rules", ".codex", ".config/opencode"} {
+		if _, err := os.Stat(filepath.Join(s.home, dir)); !os.IsNotExist(err) {
+			t.Errorf("%s is there: %v", dir, err)
+		}
+	}
+}
+
+// The earlier version answers as each did that does not know qbs finish-update.
+func TestUpdateToAnEarlierVersionNamesTheRest(t *testing.T) {
+	c := newComputer(t)
+	standInWSL(t, "nat")
+	standInWindows(t).ownWindow(t).put("an earlier window")
+	s := newSynced(t, c.Path("."))
+	s.sync("")
+	s.earlier("wizard")
+	publish(t, "1.0.0", []byte("#!/bin/sh\n[ \"$*\" = --version ] && echo qbs 1.0.0 && exit\necho \"qbs: unknown command \\\"$1\\\"\" >&2\nexit 1\n"))
+	qbs, before := install(t, version), s.files()
+
+	said, err := qbs.run("update", "1.0.0")
+	if err != nil {
+		t.Fatalf("%v: %s", err, said)
+	}
+	lines := strings.Split(strings.TrimSpace(said), "\n")
+	if last := lines[len(lines)-1]; len(lines) != 2 || lines[0] != "updated qbs to 1.0.0" || !strings.Contains(last, "qbs sync") || !strings.Contains(last, "qbs app --icon <folder>") {
+		t.Errorf("it says %q", said)
+	}
+	qbs.is("1.0.0")
+	if !maps.Equal(before, s.files()) {
+		t.Error("it changed more than qbs")
+	}
+}
+
+func TestUpdateWithSudoReplacesOnlyQbs(t *testing.T) {
+	// Root in a namespace of its own, which some systems do not let a user make.
+	if said, err := exec.Command("unshare", "--map-root-user", "true").CombinedOutput(); err != nil {
+		t.Skipf("no root to run as: %v: %s", err, said)
+	}
+	c := newComputer(t)
+	s := newSynced(t, c.Path("."))
+	s.sync("")
+	publishNewest(t)
+	qbs, before := install(t, version), s.files()
+	cmd := exec.Command("unshare", "--map-root-user", qbs.path, "update")
+	cmd.Env = append(environment(), "SUDO_UID=1000")
+	said, err := cmd.CombinedOutput()
+	if want := "updated qbs to 1.3.0\nTo update the skills, agents and shared instructions, run qbs update again without sudo.\n"; err != nil || string(said) != want {
+		t.Errorf("it says %q, %v, want %q", said, err, want)
+	}
+	qbs.is(newest)
+	if !maps.Equal(before, s.files()) {
+		t.Error("it changed more than qbs")
+	}
+}

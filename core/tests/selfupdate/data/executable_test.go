@@ -34,7 +34,7 @@ func archiveOf(t *testing.T, name, content string) []byte {
 	return archive.Bytes()
 }
 
-func TestReplacePutsTheNewBinaryWhereTheLinkPoints(t *testing.T) {
+func TestReplacePutsANewQbsThatStartsWhereTheLinkPoints(t *testing.T) {
 	dir := t.TempDir()
 	path, link := filepath.Join(dir, "bin", "qbs"), filepath.Join(dir, "qbs")
 	if err := os.Mkdir(filepath.Dir(path), 0o755); err != nil {
@@ -70,11 +70,15 @@ func TestReplacePutsTheNewBinaryWhereTheLinkPoints(t *testing.T) {
 		}
 	}
 
-	whole := archiveOf(t, "qbs", "new qbs binary")
+	const next = "#!/bin/sh\necho qbs 1.2.3\n"
+	whole := archiveOf(t, "qbs", next)
 	for name, archive := range map[string][]byte{
 		"not an archive": []byte("404"),
 		"no qbs":         archiveOf(t, "other", "x"),
 		"cut short":      whole[:len(whole)/2],
+		"does not start": archiveOf(t, "qbs", "not a program"),
+		"fails":          archiveOf(t, "qbs", next+"exit 1\n"),
+		"is not qbs":     archiveOf(t, "qbs", "#!/bin/sh\necho hello\n"),
 	} {
 		if err := executable.Replace(archive); err == nil {
 			t.Errorf("%s: Replace worked, want an error", name)
@@ -84,5 +88,5 @@ func TestReplacePutsTheNewBinaryWhereTheLinkPoints(t *testing.T) {
 	if err := executable.Replace(whole); err != nil {
 		t.Fatal(err)
 	}
-	check("new qbs binary")
+	check(next)
 }

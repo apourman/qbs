@@ -19,8 +19,8 @@ import (
 	"time"
 )
 
-// Release is a GitHub that has one release of qbs, at the real address for the programs that
-// the test starts from then on.
+// Release is a GitHub that has one release of qbs, which is the latest, at the real address
+// for the programs that the test starts from then on.
 type Release struct {
 	Files   map[string]string
 	Offline bool // whether GitHub cannot be reached
@@ -34,6 +34,10 @@ func Releases(t *testing.T, version string, files map[string]string) *Release {
 	}
 	r := &Release{Files: files}
 	github := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.Host == "api.github.com" && req.URL.Path == "/repos/apourman/qbs/releases/latest" {
+			_, _ = io.WriteString(w, `{"tag_name":"v`+version+`"}`)
+			return
+		}
 		file, ok := r.Files[strings.TrimPrefix(req.URL.Path, "/apourman/qbs/releases/download/v"+version+"/")]
 		if !ok {
 			http.NotFound(w, req)
@@ -45,7 +49,7 @@ func Releases(t *testing.T, version string, files map[string]string) *Release {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cert := &x509.Certificate{SerialNumber: big.NewInt(1), DNSNames: []string{"github.com"}, NotAfter: time.Now().Add(time.Hour)}
+	cert := &x509.Certificate{SerialNumber: big.NewInt(1), DNSNames: []string{"github.com", "api.github.com"}, NotAfter: time.Now().Add(time.Hour)}
 	signed, err := x509.CreateCertificate(rand.Reader, cert, cert, key.Public(), key)
 	if err != nil {
 		t.Fatal(err)

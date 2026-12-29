@@ -1,12 +1,10 @@
 package data
 
 import (
-	"context"
-	"fmt"
 	"os"
-	"os/exec"
-	"strings"
 	"time"
+
+	shared "github.com/apourman/qbs/core/shared/data"
 )
 
 // Program is the file this program was started from.
@@ -31,15 +29,5 @@ func (Program) Version() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	said, err := output(exec.CommandContext(ctx, path, "--version"))
-	if err != nil {
-		return "", err
-	}
-	version, ok := strings.CutPrefix(said, "qbs ")
-	if !ok || strings.ContainsAny(version, " \n") {
-		return "", fmt.Errorf("%s does not say which qbs it is", path)
-	}
-	return version, nil
+	return shared.VersionOf(path)
 }

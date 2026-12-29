@@ -40,12 +40,26 @@ skills it imports, changed or not, without asking.
 A copy installed before qbs kept fingerprints counts as changed when it differs from the
 catalog's. In the catalog itself it counts as unchanged.
 
-## What `qbs update` leaves
+## What `qbs update` does
 
-It replaces only qbs itself. When it is done, it names the commands for the other parts you have
-installed: `qbs sync` for the skills, agents and shared instructions, and `qbs app --icon <folder>`
-for the Windows window. Give that one the folder your icon opens, since it sets the icon too. The
-app says when either is [older than qbs](../app/README.md#the-version).
+1. It installs the latest release over itself, or the one you name, once that matches the
+   release's checksum and starts. If either fails, everything stays as it was. When you have the
+   latest already, it is not downloaded again.
+2. The new qbs then updates the skills, the agents and the shared instructions, with a line for
+   each. What you never installed stays out. [A skill you changed](#a-skill-you-changed) is kept
+   and named; `qbs sync` asks before it replaces it.
+
+When a part fails, its line says why, the others are updated all the same, and the command fails.
+Run `qbs update` again to finish.
+
+It does not update the Windows window. When that is older, it names `qbs app --icon <folder>`: give
+that the folder your icon opens, since it sets the icon too. After `qbs update <version>` to a
+version from before this, it names the commands for all other parts.
+
+With `sudo`, it replaces only qbs, since the rest is in your home folder and not in root's. Run
+`qbs update` again without it, or `qbs sync` when you named a version. The app says when a part is
+[older than qbs](../app/README.md#the-version), and
+[contracts/finish-update.md](../contracts/finish-update.md) how the old qbs starts the new one.
 
 ## What `qbs usage` counts
 

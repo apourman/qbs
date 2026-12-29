@@ -132,8 +132,8 @@ func anotherProgram() string {
 var program = sync.OnceValues(func() (string, error) { return build(version, usual.url, taken) })
 
 // build builds qbs as release version is built, with forgejo as the address Forgejo gives
-// itself and address as the usual one of qbs app.
-func build(version, forgejo, address string) (string, error) {
+// itself and address as the usual one of qbs app. flags go to go build too.
+func build(version, forgejo, address string, flags ...string) (string, error) {
 	if err := readSources(); err != nil {
 		return "", err
 	}
@@ -142,7 +142,8 @@ func build(version, forgejo, address string) (string, error) {
 		return "", err
 	}
 	path := filepath.Join(dir, "qbs")
-	_, err = goSays("build", "-ldflags", "-X main.version="+version+" -X main.usualForgejo="+forgejo+" -X main.usualAddress="+address, "-o", path, pkg)
+	args := append([]string{"build", "-ldflags", "-X main.version=" + version + " -X main.usualForgejo=" + forgejo + " -X main.usualAddress=" + address, "-o", path}, flags...)
+	_, err = goSays(append(args, pkg)...)
 	return path, err
 }
 

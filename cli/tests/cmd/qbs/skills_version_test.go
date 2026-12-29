@@ -1,22 +1,18 @@
 package qbs_test
 
 import (
-	"archive/tar"
-	"bytes"
-	"compress/gzip"
+	"fmt"
 	"io/fs"
 	"maps"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
 	skillfiles "github.com/apourman/qbs/core/skills/data"
 	"github.com/apourman/qbs/tools/testkit/browser"
-	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // skillsRow finds the row of the skills, which is not there until qbs has said.
@@ -123,7 +119,7 @@ func TestTheSkillsRowFollowsWhatQbsSyncInstalled(t *testing.T) {
 			await fetch('/test/' + path);
 			comeBack();
 			await until(path, () => says() === 'Older than qbs' + notes && line() === 'Update unfinished');
-			check(path + ' has a triangle and the command', marked('Needs attention').querySelector('.tri') && skills().querySelector('code').textContent === 'qbs sync' && skills().querySelector('button').dataset.copy === 'qbs sync');
+			check(path + ' has a triangle and the command', marked('Needs attention').querySelector('.tri') && skills().querySelector('code').textContent === 'qbs update' && skills().querySelector('button').dataset.copy === 'qbs update');
 		};
 		await current('the first sync');
 		for (const path of ['earlier', 'missing', 'agent', 'instructions', 'rules']) {
@@ -185,6 +181,19 @@ func TestTheSkillsRowFollowsWhatQbsSyncInstalled(t *testing.T) {
 	}
 }
 
+// asksAboutSkills returns what the page of a qbs of version is told of the skills.
+func asksAboutSkills(t *testing.T, c *computer, version string) (string, error) {
+	t.Helper()
+	serving := startServing(t, install(t, version).bin, c.Path("repos"))
+	b := serving.Browser()
+	serving.Get(b, serving.Opened)
+	status, said, _ := serving.Get(b, "/api/skills")
+	if status != http.StatusOK {
+		return said, fmt.Errorf("status %d", status)
+	}
+	return said, nil
+}
+
 func TestLookingAtTheSkillsChangesNoFile(t *testing.T) {
 	c := newComputer(t)
 	s := newSynced(t, c.Path("."))
@@ -197,8 +206,11 @@ func TestLookingAtTheSkillsChangesNoFile(t *testing.T) {
 	serving := startServing(t, program, c.Path("repos"))
 	b := serving.Browser()
 	serving.Get(b, serving.Opened)
-	if _, said, _ := serving.Get(b, "/api/skills"); strings.TrimSpace(said) != `{"installed":true,"changed":["ponytail"],"command":"qbs sync"}` {
+	if _, said, _ := serving.Get(b, "/api/skills"); strings.TrimSpace(said) != `{"installed":true,"changed":["ponytail"],"command":"qbs update"}` {
 		t.Errorf("it says %s", said)
+	}
+	if said, err := asksAboutSkills(t, c, "1.2.4-0.20261229120000-abcdef123456"); err != nil || !strings.Contains(said, `"command":"qbs sync"`) {
+		t.Errorf("one built from source, which qbs update would replace with a release, says %s, %v", said, err)
 	}
 	if after := s.files(); len(before) < 100 || !maps.Equal(before, after) {
 		t.Errorf("a look changed a file: %d before, %d after", len(before), len(after))
@@ -235,46 +247,5 @@ func TestSlowSkillsHoldNothingElseBack(t *testing.T) {
 	})
 	if wrong != "" {
 		t.Error("wrong:", wrong)
-	}
-}
-
-func TestUpdateReplacesOnlyQbsAndNamesTheRest(t *testing.T) {
-	c := newComputer(t)
-	standInWSL(t, "nat")
-	standInWindows(t).ownWindow(t).put("an earlier window")
-	s := newSynced(t, c.Path("."))
-	s.sync("")
-	s.earlier("wizard")
-	var archive bytes.Buffer
-	packed := gzip.NewWriter(&archive)
-	files := tar.NewWriter(packed)
-	const next = "#!/bin/sh\necho qbs 1.3.0\n"
-	if err := files.WriteHeader(&tar.Header{Name: "qbs", Typeflag: tar.TypeReg, Mode: 0o755, Size: int64(len(next))}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := files.Write([]byte(next)); err != nil {
-		t.Fatal(err)
-	}
-	files.Close()
-	packed.Close()
-	release := machine.Releases(t, "1.3.0", map[string]string{"qbs_1.3.0_" + runtime.GOOS + "_" + runtime.GOARCH + ".tar.gz": archive.String()})
-	release.Files["SHA256SUMS"] = sums(release.Files)
-	qbs, before := install(t, version), s.files()
-
-	update := exec.Command(qbs.path, "update", "1.3.0")
-	update.Env = environment()
-	said, err := update.CombinedOutput()
-	if err != nil {
-		t.Fatalf("%v: %s", err, said)
-	}
-	lines := strings.Split(strings.TrimSpace(string(said)), "\n")
-	if last := lines[len(lines)-1]; lines[0] != "updated qbs to 1.3.0" || !strings.Contains(last, "qbs sync") || !strings.Contains(last, "qbs app --icon <folder>") {
-		t.Errorf("it says %q", said)
-	}
-	if now, err := exec.Command(qbs.path, "--version").Output(); err != nil || string(now) != "qbs 1.3.0\n" {
-		t.Errorf("qbs --version says %q, %v", now, err)
-	}
-	if !maps.Equal(before, s.files()) {
-		t.Error("it changed more than qbs")
 	}
 }
