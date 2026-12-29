@@ -94,7 +94,7 @@ Done when `$F GET '' | jq -r .default_branch` prints the default branch.
 | Promote's `gh pr merge <n> --merge` | `jq -n --arg sha <audited staging SHA> '{Do: "merge", head_commit_id: $sha, delete_branch_after_merge: false}' \| $F POST /pulls/<n>/merge` |
 | `gh pr view <n> --json mergeCommit …` | `$F GET /pulls/<n> \| jq -r .merge_commit_sha` |
 | `gh release view <tag> --json isDraft …` | `$F GET /releases/tags/<tag> \| jq .draft`; 404 means it has none yet |
-| `gh release view <tag> --json body …` | `$F GET /releases/tags/<tag> \| jq -r .body` |
+| `gh release view <tag> --json body …` | `json=$($F GET /releases/tags/<tag>) && printf '%s\n' "$json" \| jq -r .body`, so a failed call stops the edit |
 | `gh release edit <tag> --notes-file <file>` | `id=$($F GET /releases/tags/<tag> \| jq .id) && jq -n --rawfile body <file> '{body: $body}' \| $F PATCH "/releases/$id" \| jq -r .html_url` |
 
 `head_commit_id` makes Forgejo refuse a merge whose head moved, on top of

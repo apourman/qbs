@@ -394,8 +394,8 @@ Plain and short, with no diagrams the user did not ask for. It lists:
 
    When **What's new** (below) applies, the ask also shows the exact text
    that goes on the release and says that it will be public there, so the
-   user can take out anything private. Put their changes in the file before
-   merging.
+   user can take out anything private. Before merging, put their changes in
+   the file, bump its version and publish it again (Patch notes step 5).
 
    On approval, merge with a merge commit, which keeps each
    feature commit visible to the release tooling:
@@ -433,6 +433,7 @@ Promote only: a Ship into staging or a Hotfix writes none.
    with its pull request link, or its commit link when it has no pull
    request. Rewrite commit titles; never paste them. Leave out changes
    nobody outside the repository notices (tests, CI, refactors, chores).
+   When **What's new** (below) applies, write that section too.
 4. Show the notes and ask for changes.
 5. Publish them as a Claude Artifact: this skill asks for a Markdown
    artifact, so publish the `.md` file itself. When `.artifacts/index.md`
