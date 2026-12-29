@@ -40,6 +40,13 @@ skills it imports, changed or not, without asking.
 A copy installed before qbs kept fingerprints counts as changed when it differs from the
 catalog's. In the catalog itself it counts as unchanged.
 
+## What `qbs update` leaves
+
+It replaces only qbs itself. When it is done, it names the commands for the other parts you have
+installed: `qbs sync` for the skills, agents and shared instructions, and `qbs app --icon <folder>`
+for the Windows window. Give that one the folder your icon opens, since it sets the icon too. The
+app says when either is [older than qbs](../app/README.md#the-version).
+
 ## What `qbs usage` counts
 
 It shows the tokens Claude Code and Codex used in the last 7 days, or `--days N`, by
