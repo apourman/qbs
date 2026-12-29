@@ -122,7 +122,7 @@ skill. The original source directory is not changed.
 | `qbs skills list` | Show the catalog and configured global targets. |
 | `qbs skills sync` | Refresh release skills and re-sync every cataloged skill. |
 | `qbs skills remove <name>` | Remove a cataloged skill and its managed copies. |
-| `qbs update` | Update an installed QBS release on supported platforms, with [the skills, agents and shared instructions](cli/README.md#what-qbs-update-does) you have installed. |
+| `qbs update` | Update an installed QBS and [what it installed](cli/README.md#what-qbs-update-does). |
 
 Add `--force` to `qbs skills import` to replace an existing catalog entry. QBS
 never silently replaces a skill it does not manage.
