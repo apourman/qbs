@@ -14,7 +14,7 @@ func NewRemoveSkillUseCase(dirs skills.SkillDirs, store skills.Store) RemoveSkil
 }
 
 // Execute deletes the catalog skill name and the copies qbs manages in each
-// target.
+// target. A copy that the user changed stays there.
 func (u RemoveSkillUseCase) Execute(name string) error {
 	catalog, err := skills.OpenCatalog(u.dirs, u.store)
 	if err != nil {

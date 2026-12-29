@@ -7,6 +7,12 @@ type Entry struct {
 	Dir   bool // a directory, not a file or a link
 	Skill bool // holds SKILL.md
 	Owner Owner
+	// Changed says that qbs installed this copy and the user changed it since.
+	// Catalog.Inspect decides it; a Store leaves it false.
+	Changed bool
+	// Installed is the fingerprint of what qbs installed, empty for a copy
+	// from before qbs kept one.
+	Installed string
 }
 
 // Store reads and writes skills, each the directory dir/name.
@@ -19,12 +25,19 @@ type Store interface {
 	// has none.
 	List(dir string) ([]string, error)
 	// Stat reports what is at dir/name, or an error matching fs.ErrNotExist.
+	// Owner is who put it there: Catalog.Inspect says whose it is now.
 	Stat(dir, name string) (Entry, error)
+	// Fingerprint sums up the skill's files at dir/name as they are now, or,
+	// when copied says so, as Copy would leave them.
+	Fingerprint(dir, name string, copied bool) (string, error)
+	// Record keeps the fingerprint of dir/name as it is now, as what qbs
+	// installed there.
+	Record(dir, name string) error
 	// Copy replaces to/name with a normalized copy of from/name owned by
-	// owner.
+	// owner, and records the fingerprint of one that qbs owns.
 	Copy(from, to, name string, owner Owner) error
 	// Install replaces to/name with a normalized Builtin copy of the skill
-	// name in from.
+	// name in from, and records its fingerprint.
 	Install(from fs.FS, to, name string) error
 	// Remove deletes dir/name.
 	Remove(dir, name string) error

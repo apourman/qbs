@@ -31,6 +31,36 @@ func (s store) Stat(dir, name string) (skills.Entry, error) {
 	return entry, nil
 }
 
+// Fingerprint finds every copy as qbs installed it; edited changes that.
+func (s store) Fingerprint(dir, name string, _ bool) (string, error) {
+	if _, ok := s[dir][name]; !ok {
+		return "", fs.ErrNotExist
+	}
+	return asInstalled, nil
+}
+
+func (s store) Record(dir, name string) error {
+	entry := s[dir][name]
+	entry.Installed = asInstalled
+	s[dir][name] = entry
+	return nil
+}
+
+const asInstalled = "as installed"
+
+// edited is a store whose user changed the copies at these paths.
+type edited struct {
+	store
+	paths []string
+}
+
+func (e edited) Fingerprint(dir, name string, copied bool) (string, error) {
+	if slices.Contains(e.paths, dir+"/"+name) {
+		return "edited", nil
+	}
+	return e.store.Fingerprint(dir, name, copied)
+}
+
 func (s store) put(dir, name string, owner skills.Owner) {
 	if s[dir] == nil {
 		s[dir] = map[string]skills.Entry{}
