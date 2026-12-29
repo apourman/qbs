@@ -20,16 +20,14 @@ func (p Place) Refusal() string {
 	switch {
 	case !distribution.MatchString(p.Distribution):
 		return "The window needs the name of a WSL distribution, the path of qbs in it, and a folder."
-	case !absolute(p.Program):
+	case !strings.HasPrefix(p.Program, "/"):
 		return "The path of qbs has to start with a slash."
-	case !absolute(p.Folder):
+	case !strings.HasPrefix(p.Folder, "/"):
 		return "The path of the folder has to start with a slash."
+	case strings.ContainsAny(p.Program+p.Folder, "\x00\r\n"):
+		return "The window cannot open a path with a line break in it."
 	}
 	return ""
-}
-
-func absolute(path string) bool {
-	return strings.HasPrefix(path, "/") && !strings.ContainsAny(path, "\x00\r\n")
 }
 
 // ID is the same for every start that shows the same folder, so that they share one
