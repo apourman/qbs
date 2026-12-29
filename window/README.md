@@ -14,7 +14,8 @@ flowchart LR
 
 Each release holds it for x86-64 and ARM64, as
 `qbs-window_<version>_windows_<amd64|arm64>.exe` (the version without its `v`),
-listed in `SHA256SUMS`. It is not signed, and nothing installs it yet.
+listed in `SHA256SUMS`. It is not signed. [`qbs app --icon`](../INSTALL.md#the-icon-on-windows)
+installs it.
 
 ## Use
 
@@ -35,8 +36,9 @@ had no answer for 30 seconds is asked anew by the next one, and a page that did 
 load is opened again. On a PC without WebView2, the page opens in the usual browser.
 
 The window stays on qbs. A link to another site opens in the usual browser when its
-address is `http` or `https`; any other is refused. Artifact pages open in a plain
-window of WebView2's own.
+address is `http` or `https`; any other is refused, and a box says why. A link to a file
+or a spec opens in the window, with a Back button. Artifact pages open in a plain window
+of WebView2's own, as does what you open with Ctrl or "Open link in new window".
 
 WebView2 keeps its files in `%LOCALAPPDATA%\qbs\webview`, which may be deleted while
 the window is closed.

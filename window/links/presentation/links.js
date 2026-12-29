@@ -2,16 +2,18 @@
 // qbs in the window, and hands those to another site to the program, which opens them in
 // the user's browser.
 (() => {
-  // A file of the user's own has an origin of its own, and gets no say. It has no way back
-  // either, and the window has no bar with one.
-  if (self.origin !== location.origin) {
-    if (self === top && history.length > 1) addEventListener('DOMContentLoaded', () => {
-      const back = Object.assign(document.createElement('button'), { textContent: '← Back', onclick: () => history.back() });
-      back.style = 'position:fixed; top:12px; right:16px; padding:6px 12px; font:14px system-ui';
-      document.body.append(back);
-    });
-    return;
-  }
+  const own = self.origin === location.origin; // a file of the user's own has another
+  // Such a file, or a line such as "not found", has no way back, and the window has no bar with one.
+  if (self === top && history.length > 1 && !(own && document.contentType === 'text/html')) addEventListener('DOMContentLoaded', () => {
+    const make = (name, ...inside) => { const made = document.createElementNS('http://www.w3.org/1999/xhtml', name); made.append(...inside); return made; };
+    const back = make('button', '← Back');
+    back.onclick = () => history.back();
+    back.style = 'position:fixed; top:52px; right:16px; padding:6px 12px; font:14px system-ui';
+    const root = document.documentElement;
+    if (document.body) document.body.append(back);
+    else { root.replaceWith(make('html')); document.documentElement.append(make('body', root, back)); } // a drawing
+  });
+  if (!own) return; // it gets no say
   const hand = async to => {
     const says = await (await fetch('http://wails.localhost/', { method: 'POST', body: to })).text();
     if (says) alert(`${says}\n\n${to}`);

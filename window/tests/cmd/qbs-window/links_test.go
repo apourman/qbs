@@ -82,6 +82,7 @@ fetch('http://wails.localhost/wails/runtime', {method: 'POST', mode: 'no-cors', 
   .catch(() => {}).finally(() => tell('tried'));
 if (location.search) { window.open('OTHER/opens', '_self'); follow('OTHER/link'); }
 </script>`
+	goingBack = `addEventListener('load', () => document.querySelector('button').click())`
 )
 
 func newLinked(t *testing.T, home string) *linked {
@@ -95,7 +96,8 @@ func newLinked(t *testing.T, home string) *linked {
 	pages := map[string]string{
 		"/":                  telling + home,
 		"/board":             telling + `<script>tell('board')</script>`,
-		"/files/note":        telling + `A note<script>addEventListener('load', () => { tell('note=' + history.length); document.querySelector('button')?.click(); })</script>`,
+		"/files/note":        telling + `A note<script>` + goingBack + `</script>`,
+		"/files/drawing.svg": `<svg xmlns="http://www.w3.org/2000/svg"><script>` + goingBack + `</script></svg>`,
 		"/files/page.html":   artifact,
 		"/files/picture.svg": `<svg xmlns="http://www.w3.org/2000/svg" width="7" height="7"/>`,
 	}
@@ -193,15 +195,19 @@ setTimeout(() => follow('/board'), 1000);
 
 func TestLinksWithinQbsStayInTheWindow(t *testing.T) {
 	m := newLinked(t, `<script>
-addEventListener('pageshow', e => {
-  if (e.persisted || sessionStorage.left) return tell('came-back');
-  sessionStorage.left = 'yes';
-  setTimeout(() => follow('/files/note', {target: '_blank', rel: 'noopener'}));
+const files = ['/files/note', '/files/drawing.svg'];
+addEventListener('pageshow', () => {
+  const next = files[sessionStorage.at ??= 0];
+  if (!next) return tell('came-back');
+  sessionStorage.at++;
+  setTimeout(() => follow(next, {target: '_blank', rel: 'noopener'}));
 });
 </script>`)
 	m.startNoting()
-	m.shows("note=")
-	m.shows("came-back") // by the button that the window adds
+	m.shows("came-back") // from each file, by the button that the window adds
+	if told := m.told(); !slices.Contains(told, "GET /files/note") || !slices.Contains(told, "GET /files/drawing.svg") {
+		t.Errorf("not every file was shown: %q", told)
+	}
 }
 
 func TestTheWindowStaysOnQbs(t *testing.T) {
