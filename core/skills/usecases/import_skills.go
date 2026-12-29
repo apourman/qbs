@@ -48,6 +48,9 @@ func (u ImportSkillsUseCase) Execute(in ImportSkillsInput) ([]string, error) {
 	if err := catalog.CheckTargets(names, in.Force, in.Confirm); err != nil {
 		return nil, err
 	}
+	if err := catalog.RecordInstalled(); err != nil {
+		return nil, err
+	}
 	for _, name := range names {
 		if err := u.store.Copy(dir, catalog.Root, name, skills.User); err != nil {
 			return names, fmt.Errorf("import skill %q: %w", name, err)

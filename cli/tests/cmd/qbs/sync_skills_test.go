@@ -51,13 +51,36 @@ func TestSyncInstallsSkillsShippedWithThisRelease(t *testing.T) {
 		}
 	}
 
+	// With nobody to answer, the changed copies stay.
 	stdout.Reset()
 	stderr.Reset()
 	if err := run([]string{"sync"}, &stdout, &stderr); err != nil {
+		t.Fatalf("qbs sync failed over a changed skill: %v\nstderr: %s", err, stderr.String())
+	}
+	for _, destination := range destinations {
+		if question := "Skill \"wizard\" already exists in " + filepath.Dir(destination) + ". Replace it? [y/N] "; !strings.Contains(stdout.String(), question) {
+			t.Errorf("qbs sync printed %q, want it to ask %q", stdout.String(), question)
+		}
+		if data, err := os.ReadFile(filepath.Join(destination, "SKILL.md")); err != nil || string(data) != "corrupted contents\n" {
+			t.Errorf("%s = %q, err = %v, want the changed copy", destination, data, err)
+		}
+	}
+	if !strings.Contains(stdout.String(), " (3 skipped) and ") {
+		t.Errorf("qbs sync printed %q, want 3 skipped", stdout.String())
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	if err := runQbs("", []string{"sync"}, strings.NewReader("y\ny\ny\n"), &stdout, &stderr); err != nil {
 		t.Fatalf("qbs sync failed to restore release skill: %v\nstderr: %s", err, stderr.String())
 	}
 	for _, destination := range destinations {
 		assertDirectoryFilesMatch(t, source, destination)
+	}
+
+	stdout.Reset()
+	if err := run([]string{"sync"}, &stdout, &stderr); err != nil || strings.Contains(stdout.String(), "Replace it?") || !strings.Contains(stdout.String(), " (0 skipped) and ") {
+		t.Errorf("qbs sync asked about unchanged copies: %v, %q", err, stdout.String())
 	}
 }
 

@@ -2,8 +2,8 @@ package usecases
 
 import skills "github.com/apourman/qbs/core/skills/domain"
 
-// SyncSkillsResult counts the copies a sync made and skipped, and the targets
-// it copied to.
+// SyncSkillsResult counts the copies a sync made in the targets, those it
+// skipped there and in the catalog, and the targets it copied to.
 type SyncSkillsResult struct {
 	Copied  int
 	Skipped int
@@ -24,17 +24,11 @@ func NewSyncSkillsUseCase(dirs skills.SkillDirs, store skills.Store, builtins sk
 }
 
 // Execute installs the built-in skills into the catalog, then copies every
-// catalog skill to each target. confirm asks about a user's copy there; nil
-// refuses to replace it.
+// catalog skill to each target. confirm asks about a user's copy there, and
+// about a built-in skill that the user changed in the catalog; nil refuses to
+// replace the first and keeps the second.
 func (u SyncSkillsUseCase) Execute(confirm skills.ConfirmReplacement) (SyncSkillsResult, error) {
 	catalog, err := skills.OpenCatalog(u.dirs, u.store)
-	if err != nil {
-		return SyncSkillsResult{}, err
-	}
-	if err := catalog.InstallBuiltins(u.builtins); err != nil {
-		return SyncSkillsResult{}, err
-	}
-	names, err := u.store.List(catalog.Root)
 	if err != nil {
 		return SyncSkillsResult{}, err
 	}
@@ -48,8 +42,20 @@ func (u SyncSkillsUseCase) Execute(confirm skills.ConfirmReplacement) (SyncSkill
 			return replace, err
 		}
 	}
+	if err := catalog.RecordInstalled(); err != nil {
+		return SyncSkillsResult{}, err
+	}
+	if err := catalog.InstallBuiltins(u.builtins, confirm); err != nil {
+		return SyncSkillsResult{}, err
+	}
+	inCatalog := skipped
+	names, err := u.store.List(catalog.Root)
+	if err != nil {
+		return SyncSkillsResult{}, err
+	}
 	if err := catalog.CopyToTargets(names, false, confirm); err != nil {
 		return SyncSkillsResult{}, err
 	}
-	return SyncSkillsResult{Copied: len(names)*len(catalog.Targets) - skipped, Skipped: skipped, Targets: len(catalog.Targets)}, nil
+	copied := len(names)*len(catalog.Targets) - (skipped - inCatalog)
+	return SyncSkillsResult{Copied: copied, Skipped: skipped, Targets: len(catalog.Targets)}, nil
 }
