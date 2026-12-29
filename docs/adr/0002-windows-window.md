@@ -1,0 +1,47 @@
+# A Windows window of its own
+
+On Windows, `qbs app` runs in WSL and its page opens in a window borrowed from
+Chrome or Edge. Clicking the icon again opens a second window, because only the
+program that owns a window may bring it to the front. So qbs has a second
+program, `window/`, that shows the page in one window and brings it to the front
+at every click. qbs itself stays one program in WSL, and the page stays a plain
+web page that does not know which window shows it.
+
+## Why a second program
+
+A window needs a program on Windows, and qbs runs in Linux. It is a Go module of
+its own, so what it needs never enters qbs's `go.mod`, and `go install` of qbs is
+unchanged. It imports nothing from qbs. The two agree on one line of JSON,
+[contracts/app-address.md](../../contracts/app-address.md), and need not have the
+same version.
+
+## Why Wails
+
+Wails v3 shows a page in WebView2, which Windows brings, and builds on Ubuntu with
+plain `go build` and no C compiler, so one release machine is enough. Electron
+would bring a browser of its own. PowerShell driving a browser window would still
+leave that window to the browser.
+
+Wails v3 is young. `window/go.mod` therefore names one exact version, and little
+depends on it: another shell could take its place without a change to the page or
+the contract. One thing reaches into Wails itself. It turns off the browser's own
+keys, find on the page included, and has no option for them, so
+`page/presentation/keys.go` turns them on again. A test presses such a key, so a
+new version that breaks this fails there.
+
+## Why only on Windows
+
+On Linux, Wails needs WebKitGTK and a C compiler, and the browser window there
+works well enough.
+
+## How there is one window
+
+- **One per folder.** Starts for the same distribution and folder share a window.
+  The icon names one folder, so a user has one.
+- **The clicked program raises it.** Windows gives the right to come forward to the
+  program that was clicked, not to the one that runs. Handing that right over
+  worked in two of four real clicks. So the second start raises the window itself,
+  looks whether it stays in front, and tries again for a moment when it does not.
+- **Nothing else runs.** There is no tray icon. Closing the window ends the program
+  and its web view, and qbs goes on in WSL. A `wsl.exe` stays with a qbs that the
+  window started, because WSL may stop a distribution that nothing in Windows uses.

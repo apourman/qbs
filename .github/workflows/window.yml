@@ -1,0 +1,48 @@
+name: Window
+
+# The Windows window, built on Ubuntu and tested on Windows: when it or the contract changes,
+# and at every promotion, for which test.yml calls this.
+on:
+  pull_request:
+    branches-ignore: [master]
+    paths:
+      - window/**
+      - contracts/app-address.md
+      - tools/build-window.sh
+      - .github/workflows/window.yml
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: window/go.mod
+          cache-dependency-path: window/go.sum
+      - run: tools/build-window.sh arm64 bin/arm64/qbs-window.exe
+      - run: tools/build-window.sh amd64 bin/window/qbs-window.exe
+      - run: go test -c -tags production -o ../bin/window/window-test.exe ./tests/cmd/qbs-window
+        working-directory: window
+        env:
+          GOOS: windows
+          CGO_ENABLED: '0'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: window
+          path: bin/window
+          retention-days: 1
+  test:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: window
+      - run: ./window-test.exe '-test.v' '-test.timeout=10m'
+        env:
+          QBS_WINDOW: ${{ github.workspace }}\qbs-window.exe

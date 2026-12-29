@@ -22,3 +22,7 @@ jobs:
           python-version: '3.13'
       - run: pip install numpy==2.3.4 openimageio==3.1.13.1
       - run: make test
+  # A promotion tests the window whether or not it changed.
+  window:
+    if: github.event_name == 'pull_request' && github.base_ref == 'master'
+    uses: ./.github/workflows/window.yml
