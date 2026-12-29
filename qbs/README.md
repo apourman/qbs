@@ -61,8 +61,9 @@ A program on this computer that shows the page itself asks for it with
 `qbs app --address <folder>`, as [contracts/app-address.md](../contracts/app-address.md) describes.
 
 In WSL, `qbs app --icon` installs such a program, [`window/`](../window/README.md), from the
-release of its own version. [INSTALL.md](../INSTALL.md#the-icon-on-windows) lists what that puts on
-Windows, and how to remove it.
+release of its own version. On Windows that is the folder `%LOCALAPPDATA%\qbs` and the entry `qbs`
+in the Start menu; delete both to remove it. [INSTALL.md](../INSTALL.md#the-icon-on-windows) lists
+each file.
 
 ## What `qbs usage` counts
 

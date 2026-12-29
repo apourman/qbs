@@ -68,9 +68,10 @@ func install(program []byte, path string) error {
 	}
 	defer os.Remove(file.Name()) // finds nothing once it is renamed
 	_, err = file.Write(program)
-	// WSL can be set to keep Linux's permissions on the files of Windows. Then it starts only
-	// what may be executed.
-	if err := errors.Join(err, file.Chmod(0o755), file.Close()); err != nil {
+	// WSL can be set to keep Linux's permissions on the files of Windows, and then starts only
+	// what may be executed. Without them it may refuse this, and needs it for nothing.
+	_ = file.Chmod(0o755)
+	if err := errors.Join(err, file.Close()); err != nil {
 		return err
 	}
 	old := strings.TrimSuffix(file.Name(), ".new") + ".old"
