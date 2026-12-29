@@ -73,7 +73,7 @@ func (l *Links) Watch(window *application.WebviewWindow) {
 			if view.Interface() == watched {
 				return
 			}
-			view.Elem().FieldByName("NavigationPolicy").Set(reflect.ValueOf(func(address string) bool { return shownIn(window).Has(address) }))
+			view.Elem().FieldByName("NavigationPolicy").Set(reflect.ValueOf(func(address string) bool { return shownIn(window).Keeps(address) }))
 			code := []reflect.Value{reflect.ValueOf(strings.Replace(script, "WORD", l.word, 1))}
 			view.MethodByName("Init").Call(code) // in every page from the next one on
 			view.MethodByName("Eval").Call(code) // in this one
@@ -82,7 +82,7 @@ func (l *Links) Watch(window *application.WebviewWindow) {
 	})
 }
 
-// shownIn returns the qbs whose address the program, and not a page, opened last.
+// shownIn returns the qbs at the address that the program, and not a page, opened last.
 func shownIn(window *application.WebviewWindow) domain.Qbs {
 	return domain.Qbs{Address: inside(window, "lastNavigatedURL").String()}
 }

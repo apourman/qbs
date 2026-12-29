@@ -1,8 +1,10 @@
+//go:build windows
+
 // Package data reaches the user's browser.
 package data
 
 import (
-	"os/exec"
+	"golang.org/x/sys/windows"
 
 	"github.com/apourman/qbs/window/links/domain"
 )
@@ -13,10 +15,9 @@ type Browser struct{}
 var _ domain.Browser = Browser{}
 
 func (Browser) Open(link domain.Link) error {
-	cmd := exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", string(link))
-	if err := cmd.Start(); err != nil {
+	address, err := windows.UTF16PtrFromString(string(link))
+	if err != nil {
 		return err
 	}
-	go func() { _ = cmd.Wait() }()
-	return nil
+	return windows.ShellExecute(0, windows.StringToUTF16Ptr("open"), address, nil, nil, windows.SW_SHOWNORMAL)
 }
