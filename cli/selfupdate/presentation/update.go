@@ -15,6 +15,12 @@ import (
 	workflows "github.com/apourman/qbs/core/workflows/usecases"
 )
 
+// The commands for the other parts, where they are not run by qbs update.
+const (
+	syncCommand = "qbs sync for the skills, agents and shared instructions"
+	iconCommand = "qbs app --icon <folder> for the Windows window, with the folder that your icon opens"
+)
+
 // UpdateQbs replaces qbs itself.
 type UpdateQbs interface {
 	Execute(version string) (app.UpdatedQbs, error)
@@ -82,11 +88,7 @@ func (c Commands) Run(args []string, stdout io.Writer) error {
 			said += fmt.Sprintf("To finish updating, run %s.\n", strings.Join(left, ", and "))
 		}
 	case selfupdate.NotAsRoot:
-		again := "qbs update again"
-		if version != "" { // that would install the latest
-			again = "qbs sync"
-		}
-		said += fmt.Sprintf("To update the skills, agents and shared instructions, run %s without sudo.\n", again)
+		said += c.withoutSudo(version)
 	}
 	if _, err := io.WriteString(stdout, said); err != nil {
 		return err
@@ -97,17 +99,38 @@ func (c Commands) Run(args []string, stdout io.Writer) error {
 	return nil
 }
 
+// withoutSudo says how the user finishes an update that was run with sudo.
+func (c Commands) withoutSudo(version string) string {
+	switch window := c.hasWindow(); {
+	case version != "" && window: // qbs update would install the latest
+		return fmt.Sprintf("To finish updating without sudo, run %s, and %s.\n", syncCommand, iconCommand)
+	case version != "":
+		return "To update the skills, agents and shared instructions, run qbs sync without sudo.\n"
+	case window:
+		return "To update the skills, agents, shared instructions and Windows window, run qbs update again without sudo.\n"
+	default:
+		return "To update the skills, agents and shared instructions, run qbs update again without sudo.\n"
+	}
+}
+
+// hasWindow says whether the Windows window is installed. Where Windows does not say, it is
+// taken not to be.
+func (c Commands) hasWindow() bool {
+	window, err := c.ShowWindow.Execute()
+	return err == nil && window.Installed
+}
+
 // left names the commands for the other parts that are installed. One that cannot be read is
 // left out: qbs itself is updated, and the app says what is older.
 func (c Commands) left() (commands []string) {
 	for _, compare := range c.Synced {
 		if part, err := compare.Execute(); err == nil && part.Installed {
-			commands = append(commands, "qbs sync for the skills, agents and shared instructions")
+			commands = append(commands, syncCommand)
 			break
 		}
 	}
-	if window, err := c.ShowWindow.Execute(); err == nil && window.Installed {
-		commands = append(commands, "qbs app --icon <folder> for the Windows window, with the folder that your icon opens")
+	if c.hasWindow() {
+		commands = append(commands, iconCommand)
 	}
 	return commands
 }

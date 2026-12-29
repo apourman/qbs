@@ -61,7 +61,8 @@ parts: `qbs sync`, and `qbs app --icon <folder>` for the window, with the folder
 since that sets the icon too.
 
 With `sudo`, it replaces only qbs, since the rest is yours and not root's. Run `qbs update` again
-without it, or `qbs sync` when you named a version. The app says when a part is
+without it. When you named a version, run `qbs sync` instead, and for a Windows window the
+`qbs app --icon <folder>` that it names. The app says when a part is
 [older than qbs](../app/README.md#the-version), and
 [contracts/finish-update.md](../contracts/finish-update.md) how the old qbs starts the new one.
 
