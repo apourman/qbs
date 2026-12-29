@@ -23,6 +23,13 @@ archives, the window's files and `SHA256SUMS`, and publishes the draft only
 after successful uploads. A build or validation failure leaves the release as
 a draft for investigation.
 
+Every release begins with "What's new": up to three plain sentences for people
+who use qbs, then the patch notes, above the list of commits.
+[contracts/release-notes.md](contracts/release-notes.md) describes that part.
+When promoting, write it with the patch notes, show it before the merge into
+`master`, since it will be public, and add it once the release is published,
+about two minutes after that merge. The `ship-staged` skill's Promote does this.
+
 After `v0.0.1` is published, a `fix:` commit produces `0.0.2`; a `feat:`
 commit produces `0.1.0`. Before 1.0, a breaking commit increases the minor
 version (for example, `0.1.0` to `0.2.0`). Do not manually increment
