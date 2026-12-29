@@ -13,6 +13,7 @@ import (
 	web "github.com/apourman/qbs/app/shared/presentation"
 	overview "github.com/apourman/qbs/core/overview/domain"
 	app "github.com/apourman/qbs/core/overview/usecases"
+	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
 // ShowVersion says which qbs runs, and which one waits for it to start again.
@@ -25,6 +26,11 @@ type ShowWindow interface {
 	Execute() (app.ShownWindow, error)
 }
 
+// ComparePart compares something that qbs installs beside itself with what this qbs ships.
+type ComparePart interface {
+	Execute() (shared.Part, error)
+}
+
 // App is the page of the projects in a folder.
 type App struct {
 	// Open wires the page to the projects in folder.
@@ -33,6 +39,8 @@ type App struct {
 	ShowWindow  ShowWindow
 	// WindowWait is how long the page's versions wait for ShowWindow.
 	WindowWait time.Duration
+	// Synced compares each part that qbs sync installs. The page shows them as one.
+	Synced []ComparePart
 }
 
 // versionsView is which qbs runs, which one waits for it to start again, and each part
@@ -60,6 +68,33 @@ func viewWindow(shown app.ShownWindow, folder string) *windowView {
 	if shown.Behind {
 		// In single quotes a shell takes every character as it is, but for that quote.
 		view.Command = "qbs app --icon '" + strings.ReplaceAll(folder, "'", `'\''`) + "'"
+	}
+	return &view
+}
+
+// skillsView stands for everything that qbs sync installs.
+type skillsView struct {
+	Installed bool `json:"installed"`
+	// Changed names the skills that the user changed.
+	Changed []string `json:"changed"`
+	// Command brings what is older up to date, and is "" while nothing is.
+	Command string `json:"command"`
+}
+
+// skills is the row of the skills, or nil when a part cannot be read: no row, rather than a
+// wrong one.
+func (a App) skills() *skillsView {
+	view := skillsView{Changed: []string{}}
+	for _, compare := range a.Synced {
+		part, err := compare.Execute()
+		if err != nil {
+			return nil
+		}
+		view.Installed = view.Installed || part.Installed
+		view.Changed = append(view.Changed, part.Changed...)
+		if part.Behind {
+			view.Command = "qbs sync"
+		}
 	}
 	return &view
 }
@@ -100,6 +135,10 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 		view := versionsView{Version: qbs.Running, Released: qbs.Released, Installed: qbs.Installed, InTerminal: running.InTerminal}
 		view.Window = a.window(running.Folder)
 		web.Send(w, http.StatusOK, view)
+	})
+	// It has an address of its own, so that no other part waits while it reads every skill.
+	mux.HandleFunc("GET /api/skills", func(w http.ResponseWriter, _ *http.Request) {
+		web.Send(w, http.StatusOK, a.skills())
 	})
 	mux.HandleFunc("POST /api/stop", func(w http.ResponseWriter, _ *http.Request) {
 		web.Send(w, http.StatusOK, map[string]any{})

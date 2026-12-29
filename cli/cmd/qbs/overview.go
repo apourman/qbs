@@ -37,7 +37,7 @@ var beforeLookingAgain = 3 * time.Second
 var usualForgejo = "http://localhost:3000"
 
 // overviewCommands wires qbs app, which serves its page at address.
-func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overviewcli.FindBacklog, address string) overviewcli.Commands {
+func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overviewcli.FindBacklog, address string, synced []overviewpage.ComparePart) overviewcli.Commands {
 	desktop := overviewfiles.Desktop{Icon: web.Icon, Notices: qbs.Notices}
 	_, usual, _ := net.SplitHostPort(address)
 	home, _ := os.UserHomeDir()
@@ -51,6 +51,7 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 			ShowVersion: overview.NewShowVersionUseCase(overviewfiles.Program{}, version),
 			ShowWindow:  overview.NewShowWindowUseCase(&overviewfiles.InstalledWindow{}, version),
 			WindowWait:  5 * time.Second,
+			Synced:      synced,
 		},
 		OpenPage:        openPage(),
 		OpenWindow:      overview.NewOpenWindowUseCase(desktop, overviewfiles.Browser{}),

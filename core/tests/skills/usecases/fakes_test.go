@@ -39,6 +39,9 @@ func (s store) Fingerprint(dir, name string, _ bool) (string, error) {
 	return asInstalled, nil
 }
 
+// Shipped finds what qbs ships as it was installed; newer changes that.
+func (s store) Shipped(fs.FS, string) (string, error) { return asInstalled, nil }
+
 func (s store) Record(dir, name string) error {
 	entry := s[dir][name]
 	entry.Installed = asInstalled
@@ -60,6 +63,11 @@ func (e edited) Fingerprint(dir, name string, copied bool) (string, error) {
 	}
 	return e.store.Fingerprint(dir, name, copied)
 }
+
+// newer is a store whose qbs ships other skills than those it installed.
+type newer struct{ edited }
+
+func (newer) Shipped(fs.FS, string) (string, error) { return "newer", nil }
 
 func (s store) put(dir, name string, owner skills.Owner) {
 	if s[dir] == nil {

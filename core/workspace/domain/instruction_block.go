@@ -10,6 +10,11 @@ const (
 	instructionBlockEnd   = "<!-- qbs:end -->"
 )
 
+// HasInstructionBlock reports whether content holds QBS's marked block, or a part of it.
+func HasInstructionBlock(content string) bool {
+	return strings.Contains(content, instructionBlockStart) || strings.Contains(content, instructionBlockEnd)
+}
+
 // WithInstructionBlock returns the content of a file the user also edits with
 // data as QBS's marked block: in place of the block it has, or else after the
 // rest, which stays untouched.

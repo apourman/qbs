@@ -63,8 +63,8 @@ type Commands struct {
 	Leftovers leftoverscli.Commands
 	// Usage runs the qbs usage command.
 	Usage usagecli.Commands
-	// UpdateQbs installs a release over the running executable.
-	UpdateQbs updatecli.UpdateQbs
+	// Update runs the qbs update command.
+	Update updatecli.Commands
 }
 
 // Run dispatches a qbs invocation, reading input for interactive prompts. It
@@ -100,7 +100,7 @@ func (c Commands) Run(args []string, input io.Reader, stdout, stderr io.Writer) 
 	case "usage":
 		return c.Usage.Usage(args[1:], stdout, stderr)
 	case "update":
-		return updatecli.Run(c.UpdateQbs, args[1:], stdout)
+		return c.Update.Run(args[1:], stdout)
 	case "skills":
 		return c.Skills.Run(args[1:], input, stdout)
 	default:

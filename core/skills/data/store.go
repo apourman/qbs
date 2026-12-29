@@ -194,6 +194,13 @@ func (Store) Fingerprint(dir, name string, copied bool) (string, error) {
 	return fingerprint(filepath.Join(dir, name), copied)
 }
 
+// Shipped sums up the skill name in from as Install would leave it.
+func (Store) Shipped(from fs.FS, name string) (string, error) {
+	return sum(name, true,
+		func(root string, visit fs.WalkDirFunc) error { return fs.WalkDir(from, root, visit) },
+		func(path string) ([]byte, error) { return fs.ReadFile(from, path) })
+}
+
 // Record keeps the fingerprint of dir/name as what qbs installed there.
 func (Store) Record(dir, name string) error { return record(filepath.Join(dir, name)) }
 
@@ -216,12 +223,17 @@ func shippedUnmarked(path, name string) bool {
 	return err == nil && strings.Contains(shippedBeforeMarker, "\n"+name+" "+sum+"\n")
 }
 
-// fingerprint hashes the files of the skill in dir, with SKILL.md as it is or
+// fingerprint sums up the skill in the directory dir.
+func fingerprint(dir string, normalized bool) (string, error) {
+	return sum(dir, normalized, filepath.WalkDir, os.ReadFile)
+}
+
+// sum hashes the files that walk finds below dir, with SKILL.md as it is or
 // normalized as qbs copies it. It leaves out the qbs markers and what Python
 // writes beside a skill's scripts when they run.
-func fingerprint(dir string, normalized bool) (string, error) {
+func sum(dir string, normalized bool, walk func(string, fs.WalkDirFunc) error, read func(string) ([]byte, error)) (string, error) {
 	var lines []string
-	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+	err := walk(dir, func(path string, entry fs.DirEntry, err error) error {
 		if err == nil && entry.IsDir() && entry.Name() == "__pycache__" {
 			return fs.SkipDir
 		}
@@ -239,7 +251,7 @@ func fingerprint(dir string, normalized bool) (string, error) {
 		if !entry.Type().IsRegular() {
 			return fmt.Errorf("%s is not a regular file", path)
 		}
-		data, err := os.ReadFile(path)
+		data, err := read(path)
 		if err != nil {
 			return err
 		}

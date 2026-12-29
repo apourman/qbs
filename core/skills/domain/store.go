@@ -30,6 +30,8 @@ type Store interface {
 	// Fingerprint sums up the skill's files at dir/name as they are now, or,
 	// when copied says so, as Copy would leave them.
 	Fingerprint(dir, name string, copied bool) (string, error)
+	// Shipped returns the fingerprint that Install records for the skill name in from.
+	Shipped(from fs.FS, name string) (string, error)
 	// Record keeps the fingerprint of dir/name as it is now, as what qbs
 	// installed there.
 	Record(dir, name string) error

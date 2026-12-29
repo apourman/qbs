@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"path"
+	"path/filepath"
 	"sort"
 	"strings"
 )
@@ -19,7 +20,7 @@ const (
 	Claude   Harness = "claude"
 )
 
-// File is one generated path relative to the repository root.
+// File is one generated file, at a path that Generate gives relative to the repository root.
 type File struct {
 	Path string
 	Data []byte
@@ -52,6 +53,28 @@ func Generate(c Catalog, harness Harness) ([]File, error) {
 		files = append(files, File{Path: filePath, Data: []byte(content)})
 	}
 	return files, nil
+}
+
+// Targets returns the file of every agent for each harness that has a directory in dirs, and
+// the paths where an earlier qbs generated the retired ones.
+func Targets(c Catalog, dirs map[Harness]string) (files []File, retired []string, err error) {
+	for _, harness := range []Harness{Codex, OpenCode, Claude} {
+		dir, ok := dirs[harness]
+		if !ok {
+			continue
+		}
+		generated, err := Generate(c, harness)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, g := range generated {
+			files = append(files, File{filepath.Join(dir, path.Base(g.Path)), g.Data})
+		}
+		for _, name := range c.Retired {
+			retired = append(retired, filepath.Join(dir, name+path.Ext(generated[0].Path)))
+		}
+	}
+	return files, retired, nil
 }
 
 // IsGenerated reports whether data belongs to QBS and may be refreshed safely.
