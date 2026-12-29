@@ -19,8 +19,9 @@ import (
 	leftoverfiles "github.com/apourman/qbs/qbs/leftovers/data"
 	leftoverscli "github.com/apourman/qbs/qbs/leftovers/presentation"
 	leftovers "github.com/apourman/qbs/qbs/leftovers/usecases"
-	releasefiles "github.com/apourman/qbs/qbs/selfupdate/data"
+	executablefiles "github.com/apourman/qbs/qbs/selfupdate/data"
 	selfupdate "github.com/apourman/qbs/qbs/selfupdate/usecases"
+	releasefiles "github.com/apourman/qbs/qbs/shared/data"
 	web "github.com/apourman/qbs/qbs/shared/presentation"
 	skillfiles "github.com/apourman/qbs/qbs/skills/data"
 	skillscli "github.com/apourman/qbs/qbs/skills/presentation"
@@ -100,7 +101,7 @@ func commands() Commands {
 			WSL: leftoverfiles.WSL(),
 		},
 		Usage:     usagecli.Commands{ReportUsage: usagereport.NewReportUsageUseCase(usagelogs.Logs{})},
-		UpdateQbs: selfupdate.NewUpdateQbsUseCase(releasefiles.GitHub{Client: http.DefaultClient}, releasefiles.Executable{Path: os.Executable}),
+		UpdateQbs: selfupdate.NewUpdateQbsUseCase(releasefiles.GitHub{Client: http.DefaultClient}, executablefiles.Executable{Path: os.Executable}),
 	}
 }
 

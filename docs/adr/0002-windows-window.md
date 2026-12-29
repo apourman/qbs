@@ -11,9 +11,10 @@ web page that does not know which window shows it.
 
 A window needs a program on Windows, and qbs runs in Linux. It is a Go module of
 its own, so what it needs never enters qbs's `go.mod`, and `go install` of qbs is
-unchanged. It imports nothing from qbs. The two agree on one line of JSON,
-[contracts/app-address.md](../../contracts/app-address.md), and need not have the
-same version.
+unchanged. It imports nothing from qbs. The two agree on how qbs starts the window,
+[contracts/window-start.md](../../contracts/window-start.md), and on one line of JSON
+that qbs answers with, [contracts/app-address.md](../../contracts/app-address.md), and
+need not have the same version.
 
 ## Why Wails
 
@@ -47,6 +48,20 @@ works well enough.
   knows the word that the program wants before a link.
 - **Wails does not answer pages.** Any page in the window could otherwise have it open
   an address or read the clipboard.
+
+## How it gets to Windows
+
+- **qbs puts it there.** `qbs app --icon` in WSL downloads the window of its own version,
+  so the user runs one command and needs no installer. A file that WSL writes is not marked
+  as downloaded, as a browser would mark it, so Windows does not ask before it starts.
+- **Checked like an update.** `qbs update` and the icon share the download and the
+  check against `SHA256SUMS`. A file that fails it changes nothing, not even the icon.
+- **The browser window is the way out.** Any other failure, such as being offline, leaves
+  an icon that starts qbs, which opens a browser window, and the command says why. That
+  holds although an older window is installed: someone may run the command because that one
+  no longer works.
+- **An open window makes way.** Windows lets a program that runs be renamed, but not
+  replaced. So the old one gets another name, and is deleted once it no longer runs.
 
 ## How there is one window
 

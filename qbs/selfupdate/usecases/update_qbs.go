@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	selfupdate "github.com/apourman/qbs/qbs/selfupdate/domain"
+	shared "github.com/apourman/qbs/qbs/shared/domain"
 )
 
 // UpdateQbsUseCase installs a release over the running executable.
@@ -35,19 +36,8 @@ func (u UpdateQbsUseCase) Execute(version string) (string, error) {
 		}
 		version = strings.TrimPrefix(latest, "v")
 	}
-	if err := selfupdate.CheckVersion(version); err != nil {
-		return "", err
-	}
-	name := platform.ArchiveName(version)
-	archive, err := u.releases.Download(version, name)
+	archive, err := shared.DownloadChecked(u.releases, version, platform.ArchiveName(version))
 	if err != nil {
-		return "", err
-	}
-	checksums, err := u.releases.Download(version, selfupdate.Checksums)
-	if err != nil {
-		return "", err
-	}
-	if err := selfupdate.CheckChecksum(archive, checksums, name); err != nil {
 		return "", err
 	}
 	if err := u.executable.Replace(archive); err != nil {

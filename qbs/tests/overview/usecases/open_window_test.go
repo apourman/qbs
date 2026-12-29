@@ -7,22 +7,36 @@ import (
 	app "github.com/apourman/qbs/qbs/overview/usecases"
 )
 
-type desktop struct{ window bool }
+// desktop is one that may show each of the two windows.
+type desktop struct{ window, own bool }
 
-func (d desktop) Window(string) bool              { return d.window }
-func (desktop) AddIcon(...string) (string, error) { return "", nil }
-func (desktop) Tell(string) error                 { return nil }
+func (d desktop) Window(string) bool                         { return d.window }
+func (d desktop) OwnWindow(string) bool                      { return d.own }
+func (desktop) OwnWindowRuns() (string, bool)                { return "", false }
+func (desktop) AddIcon(...string) (string, error)            { return "", nil }
+func (desktop) AddWindowIcon([]byte, string) (string, error) { return "", nil }
+func (desktop) Tell(string) error                            { return nil }
 
 type browser struct{ opened []string }
 
 func (b *browser) Open(url string) { b.opened = append(b.opened, url) }
 
 func TestOpenWindowFallsBackToTheBrowser(t *testing.T) {
-	for window, want := range map[bool][]string{true: nil, false: {"url"}} {
+	in := app.OpenWindowInput{URL: "url", Folder: "/folder"}
+	for _, c := range []struct {
+		desktop desktop
+		in      app.OpenWindowInput
+		want    []string
+	}{
+		{desktop{window: true}, in, nil},
+		{desktop{own: true}, in, nil},
+		{desktop{}, in, []string{"url"}},
+		{desktop{own: true}, app.OpenWindowInput{URL: "url"}, []string{"url"}}, // not wanted
+	} {
 		b := &browser{}
-		app.NewOpenWindowUseCase(desktop{window}, b).Execute("url")
-		if !slices.Equal(b.opened, want) {
-			t.Errorf("window %v: the browser opened %v, want %v", window, b.opened, want)
+		app.NewOpenWindowUseCase(c.desktop, b).Execute(c.in)
+		if !slices.Equal(b.opened, c.want) {
+			t.Errorf("%+v for %+v: the browser opened %v, want %v", c.desktop, c.in, b.opened, c.want)
 		}
 	}
 }

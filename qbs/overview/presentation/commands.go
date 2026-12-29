@@ -34,7 +34,7 @@ type (
 	// OpenPage opens the page in the browser.
 	OpenPage interface{ Execute(url string) }
 	// OpenWindow opens it in a window of its own.
-	OpenWindow interface{ Execute(url string) }
+	OpenWindow interface{ Execute(in app.OpenWindowInput) }
 	// HoldFolder makes the starts for one folder take turns.
 	HoldFolder interface {
 		Execute(folder string) (release func())
@@ -49,7 +49,7 @@ type (
 	}
 	// AddIcon adds an icon that starts the app.
 	AddIcon interface {
-		Execute(folder string) (where string, err error)
+		Execute(folder string) (app.AddIconOutput, error)
 	}
 	// ReadKey reads the key that keeps others on this computer out.
 	ReadKey interface{ Execute() (overview.Key, error) }
@@ -117,12 +117,23 @@ type addressLine struct {
 	Problem  string    `json:"problem"`
 }
 
+// folderWindow opens the page of folder in a window, in qbs's own when that is installed.
+type folderWindow struct {
+	c      Commands
+	folder string
+}
+
+func (w folderWindow) Execute(url string) {
+	w.c.OpenWindow.Execute(app.OpenWindowInput{URL: url, Folder: w.folder})
+}
+
 // iconWindow opens the window an icon asks for, and then says in a box why a window in
-// Windows stays empty, if it does.
+// Windows stays empty, if it does. It is one of a browser: the icon starts qbs's own window
+// without qbs, so one that starts qbs was made because that window could not be.
 type iconWindow struct{ c Commands }
 
 func (w iconWindow) Execute(url string) {
-	w.c.OpenWindow.Execute(url)
+	w.c.OpenWindow.Execute(app.OpenWindowInput{URL: url})
 	if mode, refused := w.c.CheckWindowsBrowser.Execute(); refused {
 		_ = w.c.ShowMessage.Execute("If the window is empty, this is why. " + windowsRefused(mode)) // there is nowhere else to say it
 	}
@@ -159,9 +170,13 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 	}
 
 	if option == "--icon" {
-		where, err := c.AddIcon.Execute(folder)
-		if err == nil {
-			_, err = fmt.Fprintf(stdout, "Added qbs to %s. It opens the projects in %s.\n", where, web.Printable(folder))
+		added, err := c.AddIcon.Execute(folder)
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(stdout, "Added qbs to %s. It opens the projects in %s.\n", added.Where, web.Printable(folder))
+		if err == nil && added.NoWindow != nil {
+			_, err = fmt.Fprintf(stdout, "It opens them in a browser window, because qbs's own window was not installed: %v.\n", added.NoWindow)
 		}
 		return err
 	}
@@ -171,7 +186,7 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 	case "--address":
 		return c.printAddress(stdout, folder)
 	case "--window":
-		openPage, findApp = c.OpenWindow, c.FindApp
+		openPage, findApp = folderWindow{c, folder}, c.FindApp
 	case fromIcon:
 		openPage, findApp = iconWindow{c}, c.FindApp
 	}

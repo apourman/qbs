@@ -39,7 +39,7 @@ Commands:
                    folder; without one, the projects beside this one.
                    --window opens it in a window of its own, and --icon adds an
                    icon for that to the menu of a Linux desktop or, from WSL, to
-                   the Windows Start menu
+                   the Windows Start menu, where it installs qbs's own window
   clean            list the worktrees, build output and temp folders old
                    sessions left; --apply removes those that may go
   usage            show the tokens Claude Code and Codex used in the last 7 days,

@@ -110,8 +110,8 @@ skill. The original source directory is not changed.
 | --- | --- |
 | `qbs init` | Prepare the current Git repository for local AI work. |
 | `qbs app [folder]` | Open Home: what waits for you in every project in the folder, with each one's work, notes and repositories, and New project and Setup screens. Without a folder, the projects beside the current one. |
-| `qbs app --window [folder]` | The same in a window of its own, through Chrome, Edge or Chromium. |
-| `qbs app --icon [folder]` | Add its icon to a Linux desktop's menu or, from WSL, the Windows Start menu. |
+| `qbs app --window [folder]` | The same in its own window, or a browser's. |
+| `qbs app --icon [folder]` | Add its icon to a Linux desktop's menu or, from WSL, the Windows Start menu, with [its own window](INSTALL.md#the-icon-on-windows). |
 | `qbs backlog` | Browse and edit `.backlog/items/` at the address it prints. |
 | `qbs backlog new <title>` | Create a backlog item with the next free number and print its path. |
 | `qbs clean` | List what old sessions left of this repository: worktrees, build output and Claude Code's temp folders under `/tmp`, with sizes and why each stays or goes. Deletes nothing. Linux and WSL only. |
@@ -170,7 +170,7 @@ Forgejo and GitHub. [What each one needs](qbs/README.md#what-a-new-project-uses)
 | Module | What it is for |
 | --- | --- |
 | [`qbs/`](qbs/README.md) | The `qbs` command-line program. |
-| [`window/`](window/README.md) | Shows `qbs app` in its own window on Windows. Nothing installs it yet. |
+| [`window/`](window/README.md) | Shows `qbs app` in its own window on Windows. |
 
 ## Build from source
 

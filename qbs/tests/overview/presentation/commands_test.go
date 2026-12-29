@@ -35,7 +35,7 @@ func (anyKey) Execute() (overview.Key, error) { return overview.Key("key"), nil 
 
 type noWindow struct{}
 
-func (noWindow) Execute(string) {}
+func (noWindow) Execute(app.OpenWindowInput) {}
 
 func TestStartSaysWhenTheWindowsBrowserIsRefused(t *testing.T) {
 	if runtime.GOOS == "windows" {
@@ -88,7 +88,7 @@ func TestStartSaysWhenTheWindowsBrowserIsRefused(t *testing.T) {
 // shown keeps what would be on the screen, in order.
 type shown []string
 
-func (s *shown) Execute(url string) { *s = append(*s, "window") }
+func (s *shown) Execute(app.OpenWindowInput) { *s = append(*s, "window") }
 
 type box struct{ shown *shown }
 
@@ -138,7 +138,9 @@ func TestOnlyTheIconSaysWhyTheWindowStaysEmpty(t *testing.T) {
 
 type icon struct{}
 
-func (icon) Execute(string) (string, error) { return "the menu", nil }
+func (icon) Execute(string) (app.AddIconOutput, error) {
+	return app.AddIconOutput{Where: "the menu"}, nil
+}
 
 // once keeps what is written first and then fails, so that qbs app says where
 // it serves and serves nothing.
