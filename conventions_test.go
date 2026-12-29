@@ -74,7 +74,7 @@ func shapeBreaks(path string, file *ast.File) []string {
 }
 
 func TestConventions(t *testing.T) {
-	for _, dir := range []string{"core", "cli", "qbs", "tools"} {
+	for _, dir := range []string{"core", "cli", "app", "tools"} {
 		err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
 				return err

@@ -15,7 +15,6 @@ var holds = map[string][]string{
 	"core": {"domain", "usecases", "data"},
 	"cli":  {"presentation"},
 	"app":  {"presentation"},
-	"qbs":  {"domain", "usecases", "data", "presentation"}, // until it is empty
 }
 
 // inward lists each layer and the layers it may import.
@@ -61,7 +60,7 @@ func placeOf(path string) (at place, ok bool) {
 
 // forTests reports whether path is a test, or what only tests use.
 func forTests(path string) bool {
-	return under(path, "core/tests") || under(path, "cli/tests") || under(path, "app/tests") || under(path, "tools/testkit") || under(path, "qbs/tests")
+	return under(path, "core/tests") || under(path, "cli/tests") || under(path, "app/tests") || under(path, "tools/testkit")
 }
 
 // violations lists the rules of docs/adr/0001-project-structure.md that the Go package
@@ -70,7 +69,7 @@ func violations(path string, imports []string) []string {
 	if forTests(path) {
 		return nil // tests may cross layers
 	}
-	wires := under(path, wiring) || under(path, "qbs/cmd")
+	wires := under(path, wiring)
 	from, ok := placeOf(path)
 	if !ok && !wires {
 		return []string{path + " is outside the layers: put it in core/<feature>/{domain,usecases,data}, cli/<feature>/presentation or app/<feature>/presentation"}
@@ -91,10 +90,10 @@ func violations(path string, imports []string) []string {
 		case wires:
 		case !ok || !slices.Contains(inward[from.layer], to.layer):
 			errs = append(errs, fmt.Sprintf("%s may not import %s", path, target))
-		case to.pkg != from.pkg && to.pkg != "core" && to.pkg != "qbs":
+		case to.pkg != from.pkg && to.pkg != "core":
 			errs = append(errs, fmt.Sprintf("%s may not import %s: cli/ and app/ meet only in %s/", path, target, wiring))
 		case to.feature == from.feature:
-		case under(path, integration) || under(path, "qbs/workflows"):
+		case under(path, integration):
 		case from.feature == "shared":
 			errs = append(errs, fmt.Sprintf("%s may not import %s: shared/ never uses a feature", path, target))
 		case to.feature == "shared":
@@ -204,6 +203,7 @@ func TestLayerRules(t *testing.T) {
 		{"app/overview/usecases", "fmt", false},
 		{"app/overview/data", "fmt", false},
 		{"app/cmd/qbs-app", "fmt", false},
+		{"qbs/skills/domain", "fmt", false},
 
 		// The Windows window is a module of its own, which nothing here uses.
 		{"app/overview/presentation", m + "app/windows/page/domain", false},

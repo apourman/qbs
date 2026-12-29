@@ -11,9 +11,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	shared "github.com/apourman/qbs/cli/shared/presentation"
 	domain "github.com/apourman/qbs/core/usage/domain"
 	usage "github.com/apourman/qbs/core/usage/usecases"
-	shared "github.com/apourman/qbs/qbs/shared/presentation"
 )
 
 // ReportUsage is the use case this command calls.

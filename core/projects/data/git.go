@@ -1,0 +1,182 @@
+package data
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	projects "github.com/apourman/qbs/core/projects/domain"
+	shared "github.com/apourman/qbs/core/shared/data"
+)
+
+// patience is how long one command may take before it counts as stuck.
+const patience = 2 * time.Minute
+
+// run runs a program without a terminal to ask on, and returns what it printed.
+// Its error holds the program's own words, and its exit code.
+func run(dir string, env []string, name string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeoutCause(context.Background(), patience, fmt.Errorf("%s did not finish within %v", name, patience))
+	defer cancel()
+	return runUntil(ctx, io.Discard, dir, env, name, args...)
+}
+
+// runUntil is run for as long as ctx lasts. Remarks gets what the program says on the way.
+func runUntil(ctx context.Context, remarks io.Writer, dir string, env []string, name string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Dir = dir
+	cmd.Env = append(shared.GitEnviron(), env...)
+	// A child that outlives the program could hold its output open.
+	cmd.WaitDelay = time.Second
+	var out, problem strings.Builder
+	cmd.Stdout, cmd.Stderr = &out, io.MultiWriter(&problem, remarks)
+	err := cmd.Run()
+	switch {
+	case errors.Is(err, exec.ErrNotFound):
+		return "", fmt.Errorf("the program %s is not installed on this computer", name)
+	case ctx.Err() != nil:
+		return "", context.Cause(ctx)
+	case err != nil:
+		if words := strings.TrimSpace(problem.String()); words != "" {
+			return "", said{name + ": " + words, err}
+		}
+		return "", fmt.Errorf("%s: %w", name, err)
+	}
+	return strings.TrimSpace(out.String()), nil
+}
+
+// said is an error in a program's own words.
+type said struct {
+	words string
+	error
+}
+
+func (s said) Error() string { return s.words }
+func (s said) Unwrap() error { return s.error }
+
+func git(dir string, env []string, args ...string) (string, error) {
+	return run(dir, append([]string{"GIT_TERMINAL_PROMPT=0"}, env...), "git", args...)
+}
+
+// publish sends main in dir to address, first as main, which a new repository then shows,
+// and then as next. It works as if origin were a remote at known, and settings are what
+// else Git needs to know for it.
+func publish(dir string, env []string, known, address string, settings ...string) error {
+	var args []string
+	for _, setting := range append(settings,
+		"remote.origin.url="+known, "remote.origin.pushurl="+address, "remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*",
+	) {
+		args = append(args, "-c", setting)
+	}
+	args = append(args, "push", "-q")
+	if _, err := git(dir, env, append(args, "-u", "origin", "main")...); err != nil {
+		return err
+	}
+	_, err := git(dir, env, append(args, "origin", "main:next")...)
+	return err
+}
+
+// Git is the program on this computer.
+type Git struct{}
+
+// Author reads them in a repository it makes in folder and removes again, since the
+// user can set them for the repositories in one folder only.
+func (Git) Author(folder string) (projects.Author, error) {
+	here, err := newProjectAuthor(folder)
+	return projects.Author{Name: here["user.name"].value, Email: here["user.email"].value}, err
+}
+
+// FolderAuthor compares where Git reads each there and outside any repository, since a
+// setting made for the folder can repeat the value of the user's own.
+func (Git) FolderAuthor(folder string) (projects.Author, error) {
+	here, err := newProjectAuthor(folder)
+	if err != nil {
+		return projects.Author{}, err
+	}
+	// The top of the disk is in no repository, wherever qbs was started.
+	elsewhere, err := authorSettings(string(filepath.Separator))
+	own := func(key string) string {
+		if here[key] == elsewhere[key] {
+			return ""
+		}
+		return here[key].value
+	}
+	return projects.Author{Name: own("user.name"), Email: own("user.email")}, err
+}
+
+// setting is one of Git's, and the file or place it reads it from.
+type setting struct{ from, value string }
+
+// newProjectAuthor returns authorSettings in a new repository in folder.
+func newProjectAuthor(folder string) (map[string]setting, error) {
+	dir, err := os.MkdirTemp(folder, ".qbs-author-")
+	if err != nil {
+		return nil, fmt.Errorf("qbs cannot write in %s: %w", folder, err)
+	}
+	defer os.RemoveAll(dir)
+	if _, err := git(dir, nil, "init", "-q", "-b", "main"); err != nil {
+		return nil, err
+	}
+	return authorSettings(dir)
+}
+
+// authorSettings returns the user.name and user.email that Git uses in dir.
+func authorSettings(dir string) (map[string]setting, error) {
+	out, err := git(dir, nil, "config", "--show-origin", "--get-regexp", `^user\.(name|email)$`)
+	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == 1 {
+		return nil, nil // Git has neither
+	}
+	settings := map[string]setting{}
+	for _, line := range strings.Split(out, "\n") {
+		from, rest, _ := strings.Cut(line, "\t")
+		key, value, _ := strings.Cut(rest, " ")
+		settings[key] = setting{from, value}
+	}
+	return settings, err
+}
+
+// SetAuthor writes those that are not "" to the user's own Git settings.
+func (Git) SetAuthor(author projects.Author) error {
+	for _, setting := range [][2]string{{"user.name", author.Name}, {"user.email", author.Email}} {
+		if setting[1] == "" {
+			continue
+		}
+		if _, err := git("", nil, "config", "--global", "--replace-all", setting[0], setting[1]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Checkout works on a code folder's Git repository.
+type Checkout struct{}
+
+// Head returns the latest commit in dir.
+func (Checkout) Head(dir string) (string, error) { return git(dir, nil, "rev-parse", "HEAD") }
+
+// Remote returns the address of the remote called name, or "".
+func (Checkout) Remote(dir, name string) (string, error) {
+	return git(dir, nil, "config", "--local", "--default", "", "--get", "remote."+name+".url")
+}
+
+// AddRemote adds the remote called name.
+func (Checkout) AddRemote(dir, name, address string) error {
+	_, err := git(dir, nil, "remote", "add", name, address)
+	return err
+}
+
+// DeclineCopy sets forgejo.mirror, which ship-staged reads before it offers a
+// copy.
+func (Checkout) DeclineCopy(dir string, declined bool) error {
+	answer := "yes"
+	if declined {
+		answer = "no"
+	}
+	_, err := git(dir, nil, "config", "forgejo.mirror", answer)
+	return err
+}

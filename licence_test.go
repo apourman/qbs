@@ -59,7 +59,7 @@ func TestBorrowedSkillsKeepTheirAuthorsLicence(t *testing.T) {
 	}
 
 	binary := filepath.Join(t.TempDir(), "qbs.exe")
-	if out, err := exec.Command("go", "build", "-o", binary, "./qbs/cmd/qbs").CombinedOutput(); err != nil {
+	if out, err := exec.Command("go", "build", "-o", binary, "./cli/cmd/qbs").CombinedOutput(); err != nil {
 		t.Fatalf("build qbs: %v\n%s", err, out)
 	}
 	home := t.TempDir()
@@ -94,7 +94,7 @@ func TestNoticesHoldTheWindowsLicences(t *testing.T) {
 	for _, arch := range []string{"amd64", "arm64"} {
 		list := exec.Command("go", "list", "-tags", "production", "-deps", "-f",
 			"{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}}\t{{.Dir}}\t{{end}}{{end}}{{.Dir}}", "./cmd/qbs-window")
-		list.Dir = "window"
+		list.Dir = "app/windows"
 		list.Env = append(os.Environ(), "GOOS=windows", "GOARCH="+arch, "CGO_ENABLED=0")
 		out, err := list.Output()
 		if err != nil {
