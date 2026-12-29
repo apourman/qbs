@@ -21,7 +21,8 @@ func (Desktop) OwnWindowRuns() (processor string, ok bool) {
 }
 
 // OwnWindow starts the installed window as the icon does, and as contracts/window-start.md
-// describes.
+// describes. It takes only the names that an icon can open: the window hands them to the
+// user's shell in WSL, and not every shell reads quotes alike.
 func (Desktop) OwnWindow(folder string) bool {
 	distribution := os.Getenv("WSL_DISTRO_NAME")
 	if distribution == "" {
@@ -32,7 +33,7 @@ func (Desktop) OwnWindow(folder string) bool {
 		_, err = os.Stat(window)
 	}
 	program, problem := os.Executable()
-	return errors.Join(err, problem) == nil && started(window, distribution, program, folder)
+	return errors.Join(err, problem) == nil && readable.MatchString(program) && readable.MatchString(folder) && started(window, distribution, program, folder)
 }
 
 // AddWindowIcon puts the window and its licences in Windows, and points the Start menu at it.
