@@ -392,6 +392,11 @@ Plain and short, with no diagrams the user did not ask for. It lists:
      `.backlog/items/assets/`.
    - Once the user answers, tear down as Ship step 3.4 says.
 
+   When **What's new** (below) applies, the ask also shows the exact text
+   that goes on the release and says that it will be public there, so the
+   user can take out anything private. Before merging, put their changes in
+   the file, bump its version and publish it again (Patch notes step 5).
+
    On approval, merge with a merge commit, which keeps each
    feature commit visible to the release tooling:
 
@@ -405,6 +410,7 @@ Plain and short, with no diagrams the user did not ask for. It lists:
 8. If release-please (or similar) opens a release pull request, tell the user
    to check that each feature appears once in its changelog before merging
    it, and to resync staging after it merges.
+9. When **What's new** applies, put it on the release once that is out.
 
 ## Patch notes
 
@@ -427,6 +433,7 @@ Promote only: a Ship into staging or a Hotfix writes none.
    with its pull request link, or its commit link when it has no pull
    request. Rewrite commit titles; never paste them. Leave out changes
    nobody outside the repository notices (tests, CI, refactors, chores).
+   When **What's new** (below) applies, write that section too.
 4. Show the notes and ask for changes.
 5. Publish them as a Claude Artifact: this skill asks for a Markdown
    artifact, so publish the `.md` file itself. When `.artifacts/index.md`
@@ -435,6 +442,55 @@ Promote only: a Ship into staging or a Hotfix writes none.
    path, "patch notes for this promotion", URL, owning account, and
    version. If the Artifact tool is unavailable, update the local file and
    its index version, and say it needs publishing from the owning account.
+
+## What's new
+
+Applies only when the project's release guide, `CONTRIBUTING.md` or the
+document it names for releases, asks for "What's new" on each release.
+
+**Write it** in Patch notes step 3, as the file's first section, above
+`## New`, so the user sees it with the notes in step 4:
+
+```markdown
+## What's new
+
+- One plain sentence.
+```
+
+One to three such lines, each one sentence of at most 200 characters on what
+matters most to people who use the project. They are shown as plain text, so
+write no links, bold or code marks, and no commit titles.
+
+**Put it on the release** after the Promote merge. The release is the first
+one that holds the merge commit, and it is out once it is no longer a draft.
+Before that, its own text may still be written. Wait for it, with a 10-minute
+timeout on the command:
+
+```bash
+merge=$(gh pr view <number> --json mergeCommit -q .mergeCommit.oid)
+for i in $(seq 18); do
+  git fetch -q origin --tags
+  tag=$(git tag --contains "$merge" --sort=creatordate | head -1)
+  [ -n "$tag" ] && [ "$(gh release view "$tag" --json isDraft -q .isDraft)" = false ] && break
+  tag=; sleep 30
+done; echo "release: ${tag:-not out}"
+```
+
+Then put the file's text, from `## What's new` to its end, above what the
+release says already:
+
+```bash
+notes=<the patch notes file> old=$(mktemp) new=$(mktemp)
+gh release view <tag> --json body -q .body > "$old" &&
+  ! grep -q "^## What's new" "$old" && grep -q "^## What's new$" "$notes" &&
+  { sed -n "/^## What's new$/,\$p" "$notes"; echo; cat "$old"; } > "$new" &&
+  gh release edit <tag> --notes-file "$new"
+```
+
+Done when `gh release view <tag> --json body -q .body` begins with
+`## What's new` and still ends with the text it had. When the release is not
+out, such as one that waits for the user to merge a release pull request or a
+failed build, tell them what it waits for, and finish this once it is out.
 
 ## Hotfix
 
