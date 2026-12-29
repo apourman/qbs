@@ -30,8 +30,9 @@ folder share a window; another folder gets its own.
 Every start asks qbs again. While the same qbs runs, the window only comes to the
 front and leaves the page as it is; after qbs was restarted or updated, it opens the
 new one. When qbs or WSL does not start, or qbs says the page will not open here, the
-window shows their words instead, and the next start tries again. On a PC without
-WebView2, the page opens in the usual browser.
+window shows their words instead, and the next start tries again. A start that has
+had no answer for 30 seconds is asked anew by the next one, and a page that did not
+load is opened again. On a PC without WebView2, the page opens in the usual browser.
 
 The window stays on qbs. A link to another site opens in the usual browser when its
 address is `http` or `https`; any other is refused. Artifact pages open in a plain

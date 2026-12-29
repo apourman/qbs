@@ -62,28 +62,55 @@ func (w *Window) Show(place domain.Place) *application.WebviewWindow {
 	return window
 }
 
-// follow shows what each start asks for, one at a time.
+// patience is how long a start may go without an answer before a later one asks anew.
+const patience = 30 * time.Second
+
+// follow shows what each start asks for.
 func (w *Window) follow(window *application.WebviewWindow, place domain.Place, ready <-chan struct{}) {
+	var opened loads
 	for shown := ""; ; place.Program = <-w.later {
-		answered := make(chan domain.Page, 1)
-		go func(in usecases.OpenPageInput) { answered <- w.openPage.Execute(in) }(usecases.OpenPageInput{Place: place, Shown: shown})
-		<-ready
-		var page domain.Page
-		select {
-		case page = <-answered:
-		case <-time.After(3 * time.Second):
-			if shown == "" { // a page that is shown stays
-				say(window, "Waiting for qbs in "+place.Distribution+"…")
-			}
-			page = <-answered
+		if !opened.loaded.Load() {
+			shown = "" // the page never loaded, so it is opened again
 		}
+		page := w.ask(window, &place, shown, ready)
 		shown = page.Started
 		switch {
 		case page.Says != "":
 			say(window, page.Says)
 		case page.Address != "":
 			allowBrowserKeys(window)
-			window.SetURL(page.Address)
+			opened.open(window, page.Address)
+		}
+	}
+}
+
+// ask returns what to show. It asks one question at a time until one has gone unanswered for
+// patience. A later start then asks anew: what was asked before is left running, and its
+// answer is never read.
+func (w *Window) ask(window *application.WebviewWindow, place *domain.Place, shown string, ready <-chan struct{}) domain.Page {
+	wait := func(text string) {
+		if shown == "" { // a page that is shown stays
+			say(window, text)
+		}
+	}
+	for {
+		answered := make(chan domain.Page, 1)
+		go func(in usecases.OpenPageInput) { answered <- w.openPage.Execute(in) }(usecases.OpenPageInput{Place: *place, Shown: shown})
+		<-ready
+		soon, late := time.After(3*time.Second), time.After(patience)
+		var later <-chan string // heard only once this question is late
+		for again := false; !again; {
+			select {
+			case page := <-answered:
+				return page
+			case <-soon:
+				wait("Waiting for qbs in " + place.Distribution + "…")
+			case <-late:
+				later = w.later
+				wait("Still waiting for qbs in " + place.Distribution + ". Click the qbs icon again to try anew.")
+			case place.Program = <-later:
+				again = true
+			}
 		}
 	}
 }
