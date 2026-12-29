@@ -22,7 +22,7 @@
     let at;
     try { at = new URL(to, document.baseURI); } catch { hand(String(to)); return true; }
     if (at.origin === location.origin) return false;
-    hand(at.href);
+    hand(at.href.replace(/%(?![0-9a-f]{2})/gi, '%25')); // Windows opens no address with a stray %
     return true;
   };
   for (const kind of ['click', 'auxclick']) addEventListener(kind, e => {

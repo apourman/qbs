@@ -54,6 +54,7 @@ func init() {
 	app := application.New(links.Options(application.Options{Name: "qbs", Windows: application.WindowsOptions{WndClass: os.Args[2], WebviewUserDataPath: filepath.Join(folder, "webview")}}))
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{Title: "qbs", HTML: "<p>"})
 	links.Watch(window)
+	window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) { _ = notes{folder}.Open("/wails-listens") })
 	open := sync.OnceFunc(func() { window.SetURL(os.Args[1]) })
 	window.OnWindowEvent(events.Windows.WebViewNavigationCompleted, func(*application.WindowEvent) { open() })
 	if app.Run() != nil {
@@ -75,9 +76,10 @@ const tell = what => fetch('/tell?' + what, {method: 'POST', mode: 'no-cors'});
 alert = what => tell('says=' + encodeURIComponent(what));
 const follow = (to, rest = {}) => { const a = Object.assign(document.createElement('a'), {href: to, ...rest}); document.body.append(a); a.click(); };
 </script><body>`
-	// It asks for a link as qbs's page does, and Wails for a new title.
+	// It asks for a link as qbs's page does, and Wails for a new title and to listen to it.
 	artifact = telling + `<img src="/files/picture.svg" onload="tell('picture=' + naturalWidth)"><script>
 for (const mode of ['cors', 'no-cors']) fetch('http://wails.localhost/', {method: 'POST', mode, body: 'OTHER/asks'}).catch(() => {});
+try { chrome.webview.postMessage('wails:runtime:ready'); } catch {}
 fetch('http://wails.localhost/wails/runtime', {method: 'POST', mode: 'no-cors', body: JSON.stringify({object: 6, method: 34, args: {title: 'taken'}})})
   .catch(() => {}).finally(() => tell('tried'));
 if (location.search) { window.open('OTHER/opens', '_self'); follow('OTHER/link'); }
@@ -177,13 +179,13 @@ follow('file:///C:/Windows/System32/calc.exe', {target: '_blank'});
 follow('mailto:me@example.com');
 window.open('ms-settings:privacy');
 follow('https://not a site/', {target: '_blank'});
-follow('OTHER/50%', {target: '_blank'});
+follow('OTHER/50%?a%20b=%OS%', {target: '_blank'});
 setTimeout(() => follow('/board'), 1000);
 </script>`)
 	m.startNoting()
 	m.shows("board")
 	m.staysAway()
-	if got, want := m.noted(), []string{"/50%", "/code", "/link?a=1&b=2", "/plain", "/plain"}; !slices.Equal(got, want) {
+	if got, want := m.noted(), []string{"/50%25?a%20b=%25OS%25", "/code", "/link?a=1&b=2", "/plain", "/plain"}; !slices.Equal(got, want) {
 		t.Errorf("the browser was given %q, not %q", got, want)
 	}
 	for _, refused := range []string{"calc.exe", "me%40example.com", "ms-settings", "not%2520a%2520site"} {

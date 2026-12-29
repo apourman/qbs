@@ -72,6 +72,10 @@ func (l *Links) Watch(window *application.WebviewWindow) {
 				return
 			}
 			view.Elem().FieldByName("NavigationPolicy").Set(reflect.ValueOf(func(address string) bool { return shownIn(window).Keeps(address) }))
+			// Wails takes messages from any page too, and could tell one where a dropped file is.
+			for _, name := range []string{"MessageCallback", "MessageWithAdditionalObjectsCallback"} {
+				view.Elem().FieldByName(name).SetZero()
+			}
 			code := []reflect.Value{reflect.ValueOf(script)}
 			view.MethodByName("Init").Call(code) // in every page from the next one on
 			view.MethodByName("Eval").Call(code) // in this one
