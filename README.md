@@ -170,7 +170,7 @@ Forgejo and GitHub. [What each one needs](qbs/README.md#what-a-new-project-uses)
 | Module | What it is for |
 | --- | --- |
 | [`qbs/`](qbs/README.md) | The `qbs` command-line program. |
-| [`window/`](window/README.md) | Shows `qbs app` in its own window on Windows. Not released yet. |
+| [`window/`](window/README.md) | Shows `qbs app` in its own window on Windows. Nothing installs it yet. |
 
 ## Build from source
 

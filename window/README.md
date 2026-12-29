@@ -12,7 +12,9 @@ flowchart LR
     Q -->|its page| W
 ```
 
-No release has it yet, and nothing installs it. A failure to reach qbs shows only
+Each release holds it for x86-64 and ARM64, as
+`qbs-window_<version>_windows_<amd64|arm64>.exe` (the version without its `v`),
+listed in `SHA256SUMS`. It is not signed, and nothing installs it yet. A failure to reach qbs shows only
 a short sentence, and links to other sites open in a bare window.
 
 ## Use
@@ -36,6 +38,11 @@ On Linux or in WSL, with Go and no C compiler:
 ```sh
 make window   # writes bin/qbs-window.exe, and its test bin/window-test.exe
 ```
+
+The release builds it with the same `tools/build-window.sh`, which takes the
+version as its last word. Its notices are in
+[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md); a new version of Wails, or of
+anything built in with it, has to be named there.
 
 ## Tests
 
