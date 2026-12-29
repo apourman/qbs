@@ -170,11 +170,11 @@ Forgejo and GitHub. [What each one needs](qbs/README.md#what-a-new-project-uses)
 | Module | What it is for |
 | --- | --- |
 | [`qbs/`](qbs/README.md) | The `qbs` command-line program. |
+| [`window/`](window/README.md) | Shows `qbs app` in its own window on Windows. Not released yet. |
 
 ## Build from source
 
-QBS is a small Go program with no runtime dependencies beyond Git for project
-commands.
+QBS is a small Go program that needs only Git at run time.
 
 ```sh
 git clone https://github.com/apourman/qbs.git
@@ -184,9 +184,8 @@ make build
 bin/qbs --version
 ```
 
-`make test` runs the layout check in `tools/check-structure.sh`, the README check in `tools/check-readmes.sh`, the Go tests,
-the reddit-research and backlog-dispatch script tests, and the 3d-asset-pipeline camera and crop checks, which need Python with numpy and
-OpenImageIO, or [uv](https://docs.astral.sh/uv/) to fetch them. The repository layout is recorded in
+`make test` runs the layout and README checks, the Go tests, and the skills' script tests, which need Python with
+numpy and OpenImageIO, or [uv](https://docs.astral.sh/uv/) to fetch them. The layout is recorded in
 [docs/adr/0001-project-structure.md](docs/adr/0001-project-structure.md).
 
 For local release artifacts and an end-to-end smoke test:
