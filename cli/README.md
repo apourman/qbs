@@ -34,8 +34,8 @@ in a tool's folder or in the catalog:
 
 `qbs skills remove`, or a release that no longer ships the skill, leaves the copies you changed
 in the tools' folders. Such a release also leaves the one you changed in the catalog, while
-`qbs skills remove` deletes it there. `qbs skills import --force` replaces them all without
-asking.
+`qbs skills remove` deletes it there. `qbs skills import --force` replaces every copy of the
+skills it imports, changed or not, without asking.
 
 A copy installed before qbs kept fingerprints counts as changed when it differs from the
 catalog's. In the catalog itself it counts as unchanged.
