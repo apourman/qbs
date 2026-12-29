@@ -1,6 +1,7 @@
 package domain_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/apourman/qbs/window/page/domain"
@@ -11,18 +12,28 @@ func TestAPlaceNamesADistributionAndTwoAbsolutePaths(t *testing.T) {
 	if why := good.Refusal(); why != "" {
 		t.Errorf("a good place was refused: %s", why)
 	}
-	for name, change := range map[string]func(*domain.Place){
-		"no distribution":             func(p *domain.Place) { p.Distribution = "" },
-		"an option for one":           func(p *domain.Place) { p.Distribution = "--shutdown" },
-		"a second word in one":        func(p *domain.Place) { p.Distribution = "Ubuntu --shutdown" },
-		"a program looked up by name": func(p *domain.Place) { p.Program = "qbs" },
-		"no folder":                   func(p *domain.Place) { p.Folder = "" },
-		"a folder of two lines":       func(p *domain.Place) { p.Folder = "/home\n/me" },
+	const needsDistribution = "name of a WSL distribution"
+	for name, c := range map[string]struct {
+		change func(*domain.Place)
+		says   string // a part of the sentence
+	}{
+		"no distribution":             {func(p *domain.Place) { p.Distribution = "" }, needsDistribution},
+		"an option for one":           {func(p *domain.Place) { p.Distribution = "--shutdown" }, needsDistribution},
+		"a second word in one":        {func(p *domain.Place) { p.Distribution = "Ubuntu --shutdown" }, needsDistribution},
+		"a quote in one":              {func(p *domain.Place) { p.Distribution = `Ubuntu"` }, needsDistribution},
+		"a backslash in one":          {func(p *domain.Place) { p.Distribution = `Ubuntu\` }, needsDistribution},
+		"a command in one":            {func(p *domain.Place) { p.Distribution = "Ubuntu;id" }, needsDistribution},
+		"a variable in one":           {func(p *domain.Place) { p.Distribution = "$HOME" }, needsDistribution},
+		"a distribution of two lines": {func(p *domain.Place) { p.Distribution = "Ubuntu\n" }, needsDistribution},
+		"a program looked up by name": {func(p *domain.Place) { p.Program = "qbs" }, "path of qbs"},
+		"a program of two lines":      {func(p *domain.Place) { p.Program = "/usr/bin\n/qbs" }, "line break"},
+		"no folder":                   {func(p *domain.Place) { p.Folder = "" }, "path of the folder"},
+		"a folder of two lines":       {func(p *domain.Place) { p.Folder = "/home\n/me" }, "line break"},
 	} {
 		place := good
-		change(&place)
-		if place.Refusal() == "" {
-			t.Errorf("%s: not refused", name)
+		c.change(&place)
+		if why := place.Refusal(); !strings.Contains(why, c.says) {
+			t.Errorf("%s: got %q", name, why)
 		}
 	}
 }
