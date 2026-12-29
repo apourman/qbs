@@ -49,7 +49,7 @@ qbs update
 QBS downloads the matching release, verifies its checksum, and replaces the
 installed executable. This self-update command currently supports Linux and
 macOS. On Windows, download the new release archive and replace `qbs.exe`
-after closing QBS. It ends by naming the
+after closing QBS. `qbs update` ends by naming the
 [commands that update the rest](cli/README.md#what-qbs-update-leaves): the skills, agents and
 shared instructions, and the Windows window.
 
