@@ -13,6 +13,7 @@ import (
 	skillscli "github.com/apourman/qbs/cli/skills/presentation"
 	usagecli "github.com/apourman/qbs/cli/usage/presentation"
 	workspacecli "github.com/apourman/qbs/cli/workspace/presentation"
+	selfupdate "github.com/apourman/qbs/core/selfupdate/domain"
 )
 
 const usage = `qbs — AI workspace and curated skill manager
@@ -44,7 +45,8 @@ Commands:
                    sessions left; --apply removes those that may go
   usage            show the tokens Claude Code and Codex used in the last 7 days,
                    by project, agent and model; --days looks further back
-  update [version] download and install the latest (or selected) release
+  update [version] download and install the latest (or selected) release, and update
+                   the skills, agents and shared instructions that are installed
 `
 
 // Commands routes qbs invocations to the features' commands main wires in.
@@ -63,7 +65,7 @@ type Commands struct {
 	Leftovers leftoverscli.Commands
 	// Usage runs the qbs usage command.
 	Usage usagecli.Commands
-	// Update runs the qbs update command.
+	// Update runs the qbs update command, and qbs finish-update for an older qbs.
 	Update updatecli.Commands
 }
 
@@ -101,6 +103,8 @@ func (c Commands) Run(args []string, input io.Reader, stdout, stderr io.Writer) 
 		return c.Usage.Usage(args[1:], stdout, stderr)
 	case "update":
 		return c.Update.Run(args[1:], stdout)
+	case selfupdate.FinishCommand:
+		return c.Update.Finish(args[1:], stdout)
 	case "skills":
 		return c.Skills.Run(args[1:], input, stdout)
 	default:

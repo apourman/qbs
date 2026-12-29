@@ -46,12 +46,14 @@ an existing installation to the newest release, run:
 qbs update
 ```
 
-QBS downloads the matching release, verifies its checksum, and replaces the
-installed executable. This self-update command currently supports Linux and
-macOS. On Windows, download the new release archive and replace `qbs.exe`
-after closing QBS. `qbs update` ends by naming the
-[commands that update the rest](cli/README.md#what-qbs-update-leaves): the skills, agents and
-shared instructions, and the Windows window.
+QBS downloads the matching release, verifies its checksum, checks that it starts,
+and replaces the installed executable. Then it updates the skills, agents and shared
+instructions that you have installed, and names the command that updates the Windows
+window: see [what `qbs update` does](cli/README.md#what-qbs-update-does). Where qbs
+may not write to its own folder, run `sudo qbs update` first and then `qbs update`.
+
+This self-update command currently supports Linux and macOS. On Windows, download the
+new release archive, replace `qbs.exe` after closing QBS, and run `qbs sync`.
 
 To install a specific release, replace `latest` with its tag. Releases v0.50.0 to
 v0.75.0 have `qbs/cmd/qbs` in place of `cli/cmd/qbs`, and older ones `cmd/qbs`.

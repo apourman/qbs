@@ -60,7 +60,7 @@ window that is not installed gets no warning, and a qbs built from source compar
 
 The **Skills** row stands for all that `qbs sync` installs: skills, agents and shared
 instructions. It says "Older than qbs", and the line "Update unfinished", when `qbs sync` would
-change any of them without a question. [A skill you changed](../cli/README.md#a-skill-you-changed)
+change any without a question. It names `qbs update`, or `qbs sync` when built from source. [A skill you changed](../cli/README.md#a-skill-you-changed)
 is named there and gives no warning; one that you imported or put there yourself is not compared.
 While an update of qbs itself waits, skills that differ get no row, since they may be the newer ones.
 

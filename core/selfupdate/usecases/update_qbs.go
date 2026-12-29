@@ -1,5 +1,5 @@
-// Package usecases holds the self-update use case: replacing the running qbs
-// with a release.
+// Package usecases holds the self-update use cases: replacing the running qbs with a
+// release, and having that one finish the update.
 package usecases
 
 import (
@@ -13,35 +13,47 @@ import (
 type UpdateQbsUseCase struct {
 	releases   selfupdate.Releases
 	executable selfupdate.Executable
+	running    string
 }
 
-// NewUpdateQbsUseCase returns the use case over releases and executable.
-func NewUpdateQbsUseCase(releases selfupdate.Releases, executable selfupdate.Executable) UpdateQbsUseCase {
-	return UpdateQbsUseCase{releases, executable}
+// NewUpdateQbsUseCase returns the use case over releases and executable, which runs as
+// version running.
+func NewUpdateQbsUseCase(releases selfupdate.Releases, executable selfupdate.Executable, running string) UpdateQbsUseCase {
+	return UpdateQbsUseCase{releases, executable, running}
 }
 
-// Execute installs release version, with or without its leading v, or the
-// latest release when version is empty. It returns the version installed, and
-// replaces nothing unless the download matches the release's checksum.
-func (u UpdateQbsUseCase) Execute(version string) (string, error) {
+// UpdatedQbs is the qbs that is installed now.
+type UpdatedQbs struct {
+	Version string
+	// Replaced says that it was installed just now, and not the latest already.
+	Replaced bool
+}
+
+// Execute installs release version, with or without its leading v. When version is empty it
+// installs the latest release, unless that one runs already. It replaces nothing unless the
+// download matches the release's checksum and starts.
+func (u UpdateQbsUseCase) Execute(version string) (UpdatedQbs, error) {
 	platform := u.executable.Platform()
 	if err := platform.CheckSupported(); err != nil {
-		return "", err
+		return UpdatedQbs{}, err
 	}
 	version = strings.TrimPrefix(version, "v")
 	if version == "" {
 		latest, err := u.releases.Latest()
 		if err != nil {
-			return "", err
+			return UpdatedQbs{}, err
 		}
 		version = strings.TrimPrefix(latest, "v")
+		if version == u.running {
+			return UpdatedQbs{Version: version}, nil
+		}
 	}
 	archive, err := shared.DownloadChecked(u.releases, version, platform.ArchiveName(version))
 	if err != nil {
-		return "", err
+		return UpdatedQbs{}, err
 	}
 	if err := u.executable.Replace(archive); err != nil {
-		return "", err
+		return UpdatedQbs{}, err
 	}
-	return version, nil
+	return UpdatedQbs{version, true}, nil
 }

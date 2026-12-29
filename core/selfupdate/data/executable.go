@@ -9,10 +9,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 
 	selfupdate "github.com/apourman/qbs/core/selfupdate/domain"
+	shared "github.com/apourman/qbs/core/shared/data"
 )
 
 // Executable implements domain.Executable with the file Path returns, which
@@ -24,8 +26,23 @@ func (Executable) Platform() selfupdate.Platform {
 	return selfupdate.Platform{OS: runtime.GOOS, Arch: runtime.GOARCH}
 }
 
-// Replace writes the new qbs beside the installed one, then renames it over it,
-// so a failure on the way leaves the installed one whole.
+// BySudo reads who runs this process, and for whom.
+func (Executable) BySudo() bool { return selfupdate.BySudo(os.Geteuid(), os.Getenv("SUDO_UID")) }
+
+// Finish runs the installed qbs as contracts/finish-update.md describes. The status is -1 for
+// one that does not start.
+func (e Executable) Finish() (lines string, status int) {
+	path, err := e.Path()
+	if err != nil {
+		return "", -1
+	}
+	cmd := exec.Command(path, selfupdate.FinishCommand)
+	said, _ := cmd.Output() // the status says what an error would
+	return string(said), cmd.ProcessState.ExitCode()
+}
+
+// Replace writes the new qbs beside the installed one, starts it once, and then renames it
+// over it, so a failure on the way leaves the installed one whole.
 func (e Executable) Replace(archive []byte) error {
 	path, err := e.Path()
 	if err != nil {
@@ -57,6 +74,10 @@ func (e Executable) Replace(archive []byte) error {
 	}
 	if err := file.Close(); err != nil {
 		return fmt.Errorf("write updated qbs: %w", err)
+	}
+	if _, err := shared.VersionOf(file.Name()); err != nil {
+		// Not wrapped: a refusal to start it is no refusal to write here.
+		return fmt.Errorf("the downloaded qbs does not start: %v", err)
 	}
 	if err := os.Rename(file.Name(), path); err != nil {
 		return fmt.Errorf("replace qbs executable: %w", err)

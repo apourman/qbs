@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -27,12 +28,14 @@ import (
 	overviewfiles "github.com/apourman/qbs/core/overview/data"
 	overviewcases "github.com/apourman/qbs/core/overview/usecases"
 	executablefiles "github.com/apourman/qbs/core/selfupdate/data"
+	selfupdatedomain "github.com/apourman/qbs/core/selfupdate/domain"
 	selfupdate "github.com/apourman/qbs/core/selfupdate/usecases"
 	releasefiles "github.com/apourman/qbs/core/shared/data"
 	skillfiles "github.com/apourman/qbs/core/skills/data"
 	skills "github.com/apourman/qbs/core/skills/usecases"
 	usagelogs "github.com/apourman/qbs/core/usage/data"
 	usagereport "github.com/apourman/qbs/core/usage/usecases"
+	workflows "github.com/apourman/qbs/core/workflows/usecases"
 	workspacefiles "github.com/apourman/qbs/core/workspace/data/files"
 	"github.com/apourman/qbs/core/workspace/data/git"
 	"github.com/apourman/qbs/core/workspace/data/templates"
@@ -67,6 +70,9 @@ func main() {
 	log.SetOutput(stderr) // the web server's own messages
 	if err := commands().Run(os.Args[1:], os.Stdin, stdout, stderr); err != nil {
 		fmt.Fprintln(stderr, "qbs:", err)
+		if errors.Is(err, updatecli.ErrPartFailed) {
+			os.Exit(selfupdatedomain.PartFailed)
+		}
 		os.Exit(1)
 	}
 }
@@ -80,6 +86,10 @@ func commands() Commands {
 	compareSkills := skills.NewCompareSkillsUseCase(skillDirs, skillStore, qbs.BuiltinSkills())
 	compareAgents := agents.NewCompareAgentsUseCase(agentfiles.BuiltinCatalog{}, agentfiles.HarnessDirs{}, agentfiles.Store{})
 	compareInstructions := workspace.NewCompareInstructionsUseCase(canonical, workspacefiles.Harnesses{}, disk)
+	syncSkills := skills.NewSyncSkillsUseCase(skillDirs, skillStore, qbs.BuiltinSkills())
+	installAgents := agents.NewInstallAgentsUseCase(agentfiles.BuiltinCatalog{}, agentfiles.HarnessDirs{}, agentfiles.Store{})
+	syncInstructions := workspace.NewSyncInstructionsUseCase(canonical, workspacefiles.Harnesses{}, disk)
+	executable := executablefiles.Executable{Path: os.Executable}
 	overview := overviewCommands(initWorkspace, findBacklog, usualAddress, []overviewpage.ComparePart{compareSkills, compareAgents, compareInstructions})
 	return Commands{
 		Version:       version,
@@ -87,10 +97,10 @@ func commands() Commands {
 		Skills: skillscli.Commands{
 			ImportSkills:     skills.NewImportSkillsUseCase(skillDirs, skillStore),
 			ListSkills:       skills.NewListSkillsUseCase(skillDirs, skillStore),
-			SyncSkills:       skills.NewSyncSkillsUseCase(skillDirs, skillStore, qbs.BuiltinSkills()),
+			SyncSkills:       syncSkills,
 			RemoveSkill:      skills.NewRemoveSkillUseCase(skillDirs, skillStore),
-			InstallAgents:    agents.NewInstallAgentsUseCase(agentfiles.BuiltinCatalog{}, agentfiles.HarnessDirs{}, agentfiles.Store{}),
-			SyncInstructions: workspace.NewSyncInstructionsUseCase(canonical, workspacefiles.Harnesses{}, disk),
+			InstallAgents:    installAgents,
+			SyncInstructions: syncInstructions,
 		},
 		Backlog: backlogcli.Commands{
 			FindBacklog: findBacklog,
@@ -109,9 +119,11 @@ func commands() Commands {
 		},
 		Usage: usagecli.Commands{ReportUsage: usagereport.NewReportUsageUseCase(usagelogs.Logs{})},
 		Update: updatecli.Commands{
-			UpdateQbs:  selfupdate.NewUpdateQbsUseCase(releasefiles.GitHub{Client: http.DefaultClient}, executablefiles.Executable{Path: os.Executable}),
-			Synced:     []updatecli.ComparePart{compareSkills, compareAgents, compareInstructions},
-			ShowWindow: overviewcases.NewShowWindowUseCase(&overviewfiles.InstalledWindow{}, version),
+			UpdateQbs:      selfupdate.NewUpdateQbsUseCase(releasefiles.GitHub{Client: http.DefaultClient}, executable, version),
+			HandOverUpdate: selfupdate.NewHandOverUpdateUseCase(executable),
+			FinishUpdate:   workflows.NewFinishUpdateUseCase(compareSkills, syncSkills, compareAgents, installAgents, compareInstructions, syncInstructions),
+			Synced:         []updatecli.ComparePart{compareSkills, compareAgents, compareInstructions},
+			ShowWindow:     overviewcases.NewShowWindowUseCase(&overviewfiles.InstalledWindow{}, version),
 		},
 	}
 }
