@@ -164,6 +164,56 @@ func TestOneUpdateBringsEveryPartToTheNewestRelease(t *testing.T) {
 	}
 }
 
+// An update leaves alone every copy that the user changed, those of a skill they imported too,
+// which qbs sync put in the tools' folders, and names each skill once.
+func TestUpdateNamesTheChangedCopiesOfImportedSkills(t *testing.T) {
+	c := newComputer(t)
+	s := newSynced(t, c.Path("."))
+	s.sync("")
+	publishNewest(t)
+	qbs := install(t, version)
+	source := t.TempDir()
+	skill := func(dir, name string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Join(dir, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name, "SKILL.md"), []byte("---\nname: "+name+"\n---\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// tdd is the name of a skill that qbs ships.
+	for _, name := range []string{"mine", "notes", "tdd"} {
+		skill(source, name)
+	}
+	if said, err := qbs.run("skills", "import", source, "--force"); err != nil {
+		t.Fatalf("qbs skills import: %v: %s", err, said)
+	}
+	// One that the user put in a tool's folder themself, which qbs never installed.
+	skill(filepath.Join(s.home, ".claude/skills"), "by-hand")
+	changed := []string{".agents/skills/mine/SKILL.md", ".claude/skills/mine/SKILL.md", ".claude/skills/tdd/SKILL.md"}
+	// The imported skill in the catalog is the user's own, so a change there is not named.
+	for _, path := range append(changed, ".qbs/skills/notes/SKILL.md", ".claude/skills/by-hand/SKILL.md") {
+		s.add(path, "My own line.\n")
+	}
+
+	const kept = ". tdd was not updated because you changed it. mine was not updated because you changed it. qbs sync asks before it replaces what you changed\n"
+	const rest = "the agents were up to date\nthe shared instructions were up to date\n"
+	said, err := qbs.run("update")
+	if want := "updated qbs to 1.3.0\nupdated the skills" + kept + "updated the agents\nupdated the shared instructions\n"; err != nil || said != want {
+		t.Errorf("it says %q, %v, want %q", said, err, want)
+	}
+	said, err = qbs.run("update")
+	if want := "qbs 1.3.0 is the latest version already\nthe skills were up to date" + kept + rest; err != nil || said != want {
+		t.Errorf("a second time it says %q, %v, want %q", said, err, want)
+	}
+	for _, path := range changed {
+		if text, err := os.ReadFile(filepath.Join(s.home, path)); err != nil || !strings.HasSuffix(string(text), "My own line.\n") {
+			t.Errorf("the change in %s is gone: %v", path, err)
+		}
+	}
+}
+
 func TestUpdateFinishesTheNextTimeWhenThePartFailed(t *testing.T) {
 	c := newComputer(t)
 	s := newSynced(t, c.Path("."))
