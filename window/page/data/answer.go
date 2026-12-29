@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/apourman/qbs/window/page/domain"
 )
@@ -16,14 +17,14 @@ func Answer(out io.Reader, said io.Writer) (domain.Answer, error) {
 	lines := bufio.NewReader(out)
 	for {
 		text, err := lines.ReadBytes('\n')
-		var every struct { // the fields that stay in every contract
-			Contract *int
-			Problem  string
+		var line struct {
+			Contract                  *int
+			Problem, Address, Started string
 		}
-		if json.Unmarshal(text, &every) == nil && every.Contract != nil {
-			var one struct{ Address, Started string }
-			_ = json.Unmarshal(text, &one) // another contract may give these other meanings
-			return domain.Answer{Contract: *every.Contract, Problem: every.Problem, Address: one.Address, Started: one.Started}, nil
+		// Another contract may give a field another meaning, which leaves only that one unread.
+		_ = json.Unmarshal(text, &line)
+		if line.Contract != nil {
+			return domain.Answer{Contract: *line.Contract, Problem: line.Problem, Address: line.Address, Started: line.Started}, nil
 		}
 		_, _ = said.Write(text)
 		if err != nil {
@@ -37,8 +38,7 @@ func Answer(out io.Reader, said io.Writer) (domain.Answer, error) {
 func Failure(output, errorOutput string) error {
 	var words []string
 	for _, one := range []string{output, errorOutput} {
-		// An older wsl.exe writes two bytes a letter, whatever it is asked.
-		if one = strings.TrimSpace(strings.ToValidUTF8(strings.ReplaceAll(one, "\x00", ""), "")); one != "" {
+		if one = strings.TrimSpace(strings.ToValidUTF8(decoded(one), "")); one != "" {
 			words = append(words, one)
 		}
 	}
@@ -46,6 +46,19 @@ func Failure(output, errorOutput string) error {
 		return errors.New(domain.NoAddress)
 	}
 	return errors.New(strings.Join(words, "\n"))
+}
+
+// decoded returns said as UTF-8. An older wsl.exe writes UTF-16, two bytes a letter,
+// whatever it is asked.
+func decoded(said string) string {
+	if !strings.Contains(said, "\x00") {
+		return said
+	}
+	units := make([]uint16, len(said)/2)
+	for i := range units {
+		units[i] = uint16(said[2*i]) | uint16(said[2*i+1])<<8
+	}
+	return string(utf16.Decode(units))
 }
 
 // Tail keeps the end of what is written to it, since qbs may write for as long as it runs.

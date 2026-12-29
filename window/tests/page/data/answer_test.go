@@ -1,9 +1,11 @@
 package data_test
 
 import (
+	"encoding/binary"
 	"io"
 	"strings"
 	"testing"
+	"unicode/utf16"
 
 	"github.com/apourman/qbs/window/page/data"
 	"github.com/apourman/qbs/window/page/domain"
@@ -40,6 +42,13 @@ func TestAFailureIsInTheWordsOfWhatWasAsked(t *testing.T) {
 		t.Fatal("that was no line of the contract")
 	}
 	if got := data.Failure(output.String(), "").Error(); got != "No such" {
+		t.Errorf("got %q", got)
+	}
+	var wide []byte // a message in another language is more than ASCII
+	for _, unit := range utf16.Encode([]rune("Kein Ger\u00e4t \uc5c6\uc74c\r\n")) {
+		wide = binary.LittleEndian.AppendUint16(wide, unit)
+	}
+	if got := data.Failure(string(wide), "").Error(); got != "Kein Ger\u00e4t \uc5c6\uc74c" {
 		t.Errorf("got %q", got)
 	}
 	if got := data.Failure("Welcome\n", "qbs: no such folder\n").Error(); got != "Welcome\nqbs: no such folder" {
