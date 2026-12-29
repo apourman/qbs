@@ -95,6 +95,7 @@ func TestVersionLineLeadsThroughAnUpdate(t *testing.T) {
 		const at = $('#versions').getBoundingClientRect();
 		check('it is in view', at.top >= 0 && at.bottom <= f.contentWindow.innerHeight);
 		check('current: ' + row().textContent, row().textContent === 'App1.2.3 · Current' && row().querySelector('[aria-label=Ready] svg'));
+		check('outside WSL there is no row for a Windows window', !$('#versions').closest('section').textContent.includes('Windows window'));
 
 		await fetch('/test/break');
 		comeBack();

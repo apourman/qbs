@@ -66,6 +66,11 @@ func runTests(m *testing.M) int {
 	}
 	defer func() { _ = os.RemoveAll(temp) }()
 	ownHome = filepath.Join(temp, "home")
+	// A test that wants qbs to run in WSL says so, and stands in for Windows. Otherwise the
+	// pages of the others would ask the real one about its window.
+	if err := os.Unsetenv("WSL_DISTRO_NAME"); err != nil {
+		panic(err)
+	}
 	userHome, buildEnv = os.Getenv("HOME"), os.Environ()
 	if err := errors.Join(os.Mkdir(ownHome, 0o755), os.Setenv("CLAUDE_CODE_TMPDIR", temp)); err != nil {
 		panic(err)

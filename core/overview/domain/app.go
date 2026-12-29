@@ -82,9 +82,10 @@ type Desktop interface {
 	// AddIcon adds an icon called qbs that runs this program with args where the
 	// user starts programs, and says where that is. It replaces an earlier one.
 	AddIcon(args ...string) (where string, err error)
-	// AddWindowIcon installs program, qbs's own window, over an earlier one, which may be
-	// open, and adds the icon like AddIcon, to show folder in that window.
-	AddWindowIcon(program []byte, folder string) (where string, err error)
+	// AddWindowIcon installs program, qbs's own window of release version, over an earlier
+	// one, which may be open, keeps that version beside it for InstalledWindow, and adds the
+	// icon like AddIcon, to show folder in that window.
+	AddWindowIcon(program []byte, version, folder string) (where string, err error)
 	// Tell shows message in a box of Windows, and returns once it is closed. It fails
 	// where there is no Windows.
 	Tell(message string) error

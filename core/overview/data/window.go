@@ -1,11 +1,17 @@
 package data
 
 import (
+	"crypto/sha256"
 	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
+
+	overview "github.com/apourman/qbs/core/overview/domain"
 )
 
 // ownWindow is where qbs's own window is, or would be, as WSL sees it: in this user's own
@@ -13,6 +19,59 @@ import (
 func ownWindow() (string, error) {
 	local, err := localAppData()
 	return filepath.Join(local, "qbs", "qbs-window.exe"), err
+}
+
+// versionNote is the file beside window that says which release it came from, as the line
+// "<version> <SHA-256 of the window>". The checksum keeps the line from counting for another
+// file, such as the one an older qbs puts there without a line. Every later qbs reads it,
+// one of another Ubuntu too, so the line stays as it is.
+func versionNote(window string) string {
+	return filepath.Join(filepath.Dir(window), "qbs-window.version")
+}
+
+// InstalledWindow reads the window that AddWindowIcon installed. Asking Windows where this
+// user's programs are takes a moment, so it asks until it has an answer, and then no more.
+type InstalledWindow struct {
+	mu   sync.Mutex
+	path string
+}
+
+func (w *InstalledWindow) where() (string, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.path != "" {
+		return w.path, nil
+	}
+	path, err := ownWindow()
+	if err == nil {
+		w.path = path
+	}
+	return path, err
+}
+
+// Read returns the window that is there, with its version when the note is about that file.
+func (w *InstalledWindow) Read() (overview.Window, bool, error) {
+	if _, here := (Desktop{}).OwnWindowRuns(); !here {
+		return overview.Window{}, false, nil
+	}
+	path, err := w.where()
+	if err != nil {
+		return overview.Window{}, true, err
+	}
+	program, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return overview.Window{}, true, nil
+	}
+	if err != nil {
+		return overview.Window{}, true, err
+	}
+	window := overview.Window{Installed: true}
+	// A note that cannot be read says nothing, like none.
+	note, _ := os.ReadFile(versionNote(path))
+	if version, sum, ok := strings.Cut(strings.TrimSpace(string(note)), " "); ok && sum == fmt.Sprintf("%x", sha256.Sum256(program)) {
+		window.Version = version
+	}
+	return window, true, nil
 }
 
 // OwnWindowRuns takes Windows to have the processor that qbs was built for, as WSL does.
@@ -36,7 +95,7 @@ func (Desktop) OwnWindow(folder string) bool {
 }
 
 // AddWindowIcon puts the window and its licences in Windows, and points the Start menu at it.
-func (d Desktop) AddWindowIcon(program []byte, folder string) (string, error) {
+func (d Desktop) AddWindowIcon(program []byte, version, folder string) (string, error) {
 	command, err := iconCommand(folder)
 	if err != nil {
 		return "", err
@@ -51,6 +110,9 @@ func (d Desktop) AddWindowIcon(program []byte, folder string) (string, error) {
 	if err := install(program, window); err != nil {
 		return "", err
 	}
+	// The window is in place whether or not this works. Without its note it counts as older,
+	// so the app goes on asking for the command that writes it.
+	_ = write(versionNote(window), fmt.Appendf(nil, "%s %x\n", version, sha256.Sum256(program)))
 	if window, err = said("wslpath", "-w", window); err != nil {
 		return "", err
 	}

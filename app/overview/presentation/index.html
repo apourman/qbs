@@ -352,6 +352,9 @@ async function loadVersions() {
 }
 // finishing says what finishes an update of the app itself, or is ''.
 const finishing = ({ installed, inTerminal }) => installed && `${installed} is installed. ${inTerminal ? 'Stop qbs in its terminal and start it again' : 'Click the qbs icon'} to finish updating.`;
+// windowRow is the Windows window's row, or '' where there is no such window.
+const windowRow = (con, { released, window:w }) => !w ? '' : w.command ? con('bad', 'Windows window', 'Older than qbs', '', `<div class="edit"><div class="codeline"><code class="command">${esc(w.command)}</code><button class="btn" id="copy-window" data-copy="${esc(w.command)}">Copy</button></div></div>`)
+  : !w.installed ? con('none', 'Windows window', 'Not installed') : released ? con('ok', 'Windows window', `${w.version} · Current`) : con('source', 'Windows window', 'Built from source');
 // openVersions goes to that part of Setup, which moves once Setup knows this computer.
 const openVersions = () => { $('versions')?.focus({ preventScroll:true }); $('versions')?.scrollIntoView(); };
 
@@ -372,14 +375,15 @@ const lacking = () => !setup ? '' : setup.gitProblem ? 'Git' : !named() ? 'your 
 // tokenPage is where Forgejo makes a token, filled in with what qbs needs, or ''.
 const tokenPage = address => /^https?:\/\/[^/]/i.test(address.trim()) ? `${address.trim().replace(/\/+$/, '')}/user/settings/applications/tokens/new?name=qbs&resource=all&scope=write:repository&scope=write:user` : '';
 const isNear = address => !!address && address === setup.nearby.address;
-const mark = state => `<span class="mark" role="img" aria-label="${{ ok:'Ready', no:'Not set up', bad:'Needs attention', source:'Not from a release' }[state]}">${{ ok:CHECK, no:'<span class="ring"></span>', source:'<span class="ring"></span>', bad:'<span class="tri"></span>' }[state]}</span>`;
+const mark = state => `<span class="mark" role="img" aria-label="${{ ok:'Ready', no:'Not set up', bad:'Needs attention', source:'Not from a release', none:'Not installed' }[state]}">${{ ok:CHECK, no:'<span class="ring"></span>', source:'<span class="ring"></span>', none:'<span class="ring"></span>', bad:'<span class="tri"></span>' }[state]}</span>`;
 
 function setupPage() {
   const first = !!view.first, title = first ? ['Set up qbs', 'Choose where your code lives. You can change all of this later.'] : ['Setup', 'What qbs is connected to, and where things go.'];
   const top = `<div class="title"><div><h1>${title[0]}</h1><p>${title[1]}</p></div></div>`;
   const con = (state, name, text, end = '', open = '') => `<div class="con"><div>${mark(state)}<span><b>${name}</b><small>${esc(text)}</small></span>${end}</div>${open}</div>`, cons = (title, list) => section(title, '', `<div class="cons">${list.join('')}</div>`);
   const parts = versions ? cons('<span id="versions" tabindex="-1">Version and updates</span>', [
-    finishing(versions) ? con('bad', 'App', finishing(versions)) : versions.released ? con('ok', 'App', `${versions.version} · Current`) : con('source', 'App', 'Built from source')]) : '';
+    finishing(versions) ? con('bad', 'App', finishing(versions)) : versions.released ? con('ok', 'App', `${versions.version} · Current`) : con('source', 'App', 'Built from source'),
+    windowRow(con, versions)]) : '';
   if (!setup) return `${top}<p class="none">${checked ? 'qbs could not check this computer. Start it again.' : 'Checking this computer…'}</p>${parts}`;
   const button = (what, text, look = '') => edit?.what === what ? '' : `<button class="btn ${look}" id="change-${what}" data-edit="${what}">${text}</button>`;
   const field = (name, label, note) => `<label class="fl"><b>${label}</b><input id="edit-${name}" name="${name}" required maxlength="400" autocomplete="off" spellcheck="false" value="${esc(edit.values[name])}">${note ? `<small>${note}</small>` : ''}</label>`;
@@ -451,7 +455,7 @@ function able(first) {
 // showSetup brings the page in line, and keeps the user's place in it.
 function showSetup() {
   $('attention').hidden = !broken();
-  $('version').hidden = !versions; $('version').textContent = versions ? finishing(versions) || `Version ${versions.version}` : '';
+  $('version').hidden = !versions; $('version').innerHTML = !versions ? '' : finishing(versions) ? esc(finishing(versions)) : versions.window?.command ? '<span class="bad">Update unfinished</span>' : `Version ${esc(versions.version)}`;
   // The form nobody asked for goes once Git has a name from elsewhere.
   if (edit?.must && !edit.busy && named()) edit = null;
   // So does the code of someone who signed in another way, or no longer needs GitHub.

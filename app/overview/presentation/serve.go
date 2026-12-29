@@ -7,9 +7,12 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"strings"
+	"time"
 
 	web "github.com/apourman/qbs/app/shared/presentation"
 	overview "github.com/apourman/qbs/core/overview/domain"
+	app "github.com/apourman/qbs/core/overview/usecases"
 )
 
 // ShowVersion says which qbs runs, and which one waits for it to start again.
@@ -17,20 +20,69 @@ type ShowVersion interface {
 	Execute(running overview.Running) overview.Version
 }
 
+// ShowWindow says which of qbs's own windows is installed, and whether it is older.
+type ShowWindow interface {
+	Execute() (app.ShownWindow, error)
+}
+
 // App is the page of the projects in a folder.
 type App struct {
 	// Open wires the page to the projects in folder.
 	Open        func(folder string) Page
 	ShowVersion ShowVersion
+	ShowWindow  ShowWindow
+	// WindowWait is how long the page's versions wait for ShowWindow.
+	WindowWait time.Duration
 }
 
-// appVersionView is which qbs runs, and which one waits for it to start again.
-type appVersionView struct {
+// versionsView is which qbs runs, which one waits for it to start again, and each part
+// that has a version of its own.
+type versionsView struct {
 	Version  string `json:"version"`
 	Released bool   `json:"released"`
 	// Installed waits for this qbs to start again, or is "".
 	Installed  string `json:"installed"`
 	InTerminal bool   `json:"inTerminal"`
+	// Window is null where there is no Windows window, or nothing is known of it yet.
+	Window *windowView `json:"window"`
+}
+
+type windowView struct {
+	Installed bool   `json:"installed"`
+	Version   string `json:"version"`
+	// Command brings an older window up to date, and is "" while it is not older.
+	Command string `json:"command"`
+}
+
+// viewWindow is the window beside the app of folder.
+func viewWindow(shown app.ShownWindow, folder string) *windowView {
+	view := windowView{Installed: shown.Installed, Version: shown.Version}
+	if shown.Behind {
+		// In single quotes a shell takes every character as it is, but for that quote.
+		view.Command = "qbs app --icon '" + strings.ReplaceAll(folder, "'", `'\''`) + "'"
+	}
+	return &view
+}
+
+// window is the row of the window, or nil when there is none, or Windows does not say in
+// time what is installed: the running version is not held back for it, and a later look
+// gets the row.
+func (a App) window(folder string) *windowView {
+	answered := make(chan *windowView, 1)
+	go func() {
+		// A window that Windows says nothing about gets no row, rather than a wrong one.
+		if shown, err := a.ShowWindow.Execute(); err == nil && shown.Here {
+			answered <- viewWindow(shown, folder)
+			return
+		}
+		answered <- nil
+	}()
+	select {
+	case row := <-answered:
+		return row
+	case <-time.After(a.WindowWait):
+		return nil
+	}
 }
 
 // Serve answers as running, with the page of its folder, on listeners, which are at port,
@@ -44,8 +96,10 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 		web.Send(w, http.StatusOK, map[string]any{"folder": running.Folder, "started": running.Started})
 	})
 	mux.HandleFunc("GET /api/versions", func(w http.ResponseWriter, _ *http.Request) {
-		app := a.ShowVersion.Execute(running)
-		web.Send(w, http.StatusOK, appVersionView{app.Running, app.Released, app.Installed, running.InTerminal})
+		qbs := a.ShowVersion.Execute(running)
+		view := versionsView{Version: qbs.Running, Released: qbs.Released, Installed: qbs.Installed, InTerminal: running.InTerminal}
+		view.Window = a.window(running.Folder)
+		web.Send(w, http.StatusOK, view)
 	})
 	mux.HandleFunc("POST /api/stop", func(w http.ResponseWriter, _ *http.Request) {
 		web.Send(w, http.StatusOK, map[string]any{})

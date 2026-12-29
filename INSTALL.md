@@ -115,6 +115,7 @@ This is all it puts on Windows:
 | Where | What |
 | --- | --- |
 | `%LOCALAPPDATA%\qbs\qbs-window.exe` | The window. |
+| `%LOCALAPPDATA%\qbs\qbs-window.version` | Which release the window came from, so that the app can say when it is older than qbs. |
 | `%LOCALAPPDATA%\qbs\qbs-window-*.old` | An earlier window that was open when it was replaced. The next `qbs app --icon` deletes it. |
 | `%LOCALAPPDATA%\qbs\THIRD_PARTY_NOTICES.md` | The licences of what the window is built from. |
 | `%LOCALAPPDATA%\qbs\qbs.ico` | The icon's picture. |
