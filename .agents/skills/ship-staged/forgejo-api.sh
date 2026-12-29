@@ -3,9 +3,9 @@
 # Calls the Forgejo API for the repository at `origin`. PATH is relative to
 # /api/v1/repos/<owner>/<repo> ('' for the repository itself); a PATH that
 # starts with /api/v1/ is used as is, and is the only kind that works before
-# `origin` exists. POST sends stdin as the JSON body. The token never reaches
-# argv or output: a failed call prints only its HTTP status, since Forgejo
-# echoes a rejected token.
+# `origin` exists. POST and PATCH send stdin as the JSON body. The
+# token never reaches argv or output: a failed call prints only its HTTP
+# status, since Forgejo echoes a rejected token.
 set -eu
 
 die() { echo "forgejo-api: $*" >&2; exit 1; }
@@ -50,7 +50,7 @@ headers=$(mktemp)
 trap 'rm -f "$headers"' EXIT
 printf 'Authorization: token %s\nContent-Type: application/json\n' "$(cat "$token_file")" > "$headers"
 
-[ "$method" = POST ] && set -- --data-binary @-
+case $method in POST | PATCH) set -- --data-binary @- ;; esac
 # As qbs does, reach a localhost Forgejo at 127.0.0.1 only, and through no proxy.
 case $url in
   http://*) set -- "$@" --noproxy localhost,127.0.0.1 --connect-to localhost::127.0.0.1: ;;
