@@ -95,8 +95,8 @@
   @media (max-width: 1100px) { .two, #results .two, .proj, .form { grid-template-columns:minmax(0,1fr); gap:28px; } .do { border-left:0; padding-left:0; } }
   @media (max-width: 800px) {
     .page { display:flex; flex-direction:column; }
-    .side { border-right:0; border-bottom:1px solid var(--line); padding:8px 12px; } .side .h, .side kbd { display:none; } .side .logo { padding-bottom:4px; }
-    #nav { flex-direction:row; overflow-x:auto; } #nav button { width:auto; white-space:nowrap; } #nav .foot { margin-top:0; display:flex; } #version { order:1; }
+    .side { position:relative; border-right:0; border-bottom:1px solid var(--line); padding:8px 12px; } .side .h, .side kbd { display:none; } .side .logo { padding-bottom:4px; }
+    #nav { flex-direction:row; overflow-x:auto; } #nav button { width:auto; white-space:nowrap; } #nav .foot { margin-top:0; display:flex; } #nav #version { position:absolute; top:6px; right:12px; max-width:calc(100% - 90px); justify-content:flex-end; white-space:normal; text-align:right; }
     .choices { grid-template-columns:minmax(0,1fr); } .edit { margin-left:0; } .con > div:first-child { flex-wrap:wrap; } .con > div > span:nth-child(2) { flex-basis:180px; }
     .cols { grid-template-columns:minmax(0,1fr); }
     .in { padding:0 16px 32px; } #results { padding:14px 16px 20px; } #problem { margin-inline:16px; }
@@ -344,7 +344,7 @@ async function loadSetup() {
   if (first && document.activeElement === $('versions')) openVersions();
 }
 
-// versions says which qbs runs and what waits, for each part of it. It is null until qbs said so.
+// versions says which qbs runs and which one waits. It is null until qbs said so.
 let versions = null;
 async function loadVersions() {
   try { versions = JSON.parse(await get('/api/versions')); } catch {} // what it said last stays
@@ -352,8 +352,6 @@ async function loadVersions() {
 }
 // finishing says what finishes an update of the app itself, or is ''.
 const finishing = ({ installed, inTerminal }) => installed && `${installed} is installed. ${inTerminal ? 'Stop qbs in its terminal and start it again' : 'Click the qbs icon'} to finish updating.`;
-// versionLine is the line above Setup in the side list: the first of these that is true.
-const versionLine = ({ app }) => finishing(app) || `Version ${app.version}`;
 // openVersions goes to that part of Setup, which moves once Setup knows this computer.
 const openVersions = () => { $('versions')?.focus({ preventScroll:true }); $('versions')?.scrollIntoView(); };
 
@@ -381,7 +379,7 @@ function setupPage() {
   const top = `<div class="title"><div><h1>${title[0]}</h1><p>${title[1]}</p></div></div>`;
   const con = (state, name, text, end = '', open = '') => `<div class="con"><div>${mark(state)}<span><b>${name}</b><small>${esc(text)}</small></span>${end}</div>${open}</div>`, cons = (title, list) => section(title, '', `<div class="cons">${list.join('')}</div>`);
   const parts = versions ? cons('<span id="versions" tabindex="-1">Version and updates</span>', [
-    finishing(versions.app) ? con('bad', 'App', finishing(versions.app)) : versions.app.released ? con('ok', 'App', `${versions.app.version} · Current`) : con('source', 'App', 'Built from source')]) : '';
+    finishing(versions) ? con('bad', 'App', finishing(versions)) : versions.released ? con('ok', 'App', `${versions.version} · Current`) : con('source', 'App', 'Built from source')]) : '';
   if (!setup) return `${top}<p class="none">${checked ? 'qbs could not check this computer. Start it again.' : 'Checking this computer…'}</p>${parts}`;
   const button = (what, text, look = '') => edit?.what === what ? '' : `<button class="btn ${look}" id="change-${what}" data-edit="${what}">${text}</button>`;
   const field = (name, label, note) => `<label class="fl"><b>${label}</b><input id="edit-${name}" name="${name}" required maxlength="400" autocomplete="off" spellcheck="false" value="${esc(edit.values[name])}">${note ? `<small>${note}</small>` : ''}</label>`;
@@ -453,7 +451,7 @@ function able(first) {
 // showSetup brings the page in line, and keeps the user's place in it.
 function showSetup() {
   $('attention').hidden = !broken();
-  $('version').hidden = !versions; $('version').textContent = versions ? versionLine(versions) : '';
+  $('version').hidden = !versions; $('version').textContent = versions ? finishing(versions) || `Version ${versions.version}` : '';
   // The form nobody asked for goes once Git has a name from elsewhere.
   if (edit?.must && !edit.busy && named()) edit = null;
   // So does the code of someone who signed in another way, or no longer needs GitHub.

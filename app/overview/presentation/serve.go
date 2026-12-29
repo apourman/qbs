@@ -24,11 +24,7 @@ type App struct {
 	ShowVersion ShowVersion
 }
 
-// versionsView has each part of qbs that has a version of its own.
-type versionsView struct {
-	App appVersionView `json:"app"`
-}
-
+// appVersionView is which qbs runs, and which one waits for it to start again.
 type appVersionView struct {
 	Version  string `json:"version"`
 	Released bool   `json:"released"`
@@ -49,7 +45,7 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	})
 	mux.HandleFunc("GET /api/versions", func(w http.ResponseWriter, _ *http.Request) {
 		app := a.ShowVersion.Execute(running)
-		web.Send(w, http.StatusOK, versionsView{App: appVersionView{app.Running, app.Released, app.Installed, running.InTerminal}})
+		web.Send(w, http.StatusOK, appVersionView{app.Running, app.Released, app.Installed, running.InTerminal})
 	})
 	mux.HandleFunc("POST /api/stop", func(w http.ResponseWriter, _ *http.Request) {
 		web.Send(w, http.StatusOK, map[string]any{})

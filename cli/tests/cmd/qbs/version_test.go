@@ -107,6 +107,11 @@ func TestVersionLineLeadsThroughAnUpdate(t *testing.T) {
 		await until('the new one', () => line() === waits);
 		check('waits: ' + row().textContent, row().textContent === 'App' + waits && row().querySelector('[aria-label="Needs attention"] .tri'));
 
+		f.style.width = '420px';
+		const narrow = $('#version').getBoundingClientRect();
+		check('a narrow window shows all of it', narrow.left >= 0 && narrow.right <= f.contentWindow.innerWidth && f.contentDocument.elementFromPoint(narrow.x + narrow.width / 2, narrow.y + narrow.height / 2) === $('#version'));
+		f.style.width = '';
+
 		await fetch('/test/click');
 		f.contentWindow.location.reload();
 		await wait(50);
