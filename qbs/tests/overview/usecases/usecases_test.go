@@ -132,15 +132,16 @@ func TestARemovedProjectIsOnlyNamedUntilItIsRestored(t *testing.T) {
 			t.Errorf("%s: %+v, and found %+v", when, all, found)
 		}
 	}
-	remove := uc.NewRemoveProjectUseCase(store)
-	if err := remove.Execute("a"); err != nil {
+	removeProject := uc.NewRemoveProjectUseCase(store)
+	if err := removeProject.Execute("a"); err != nil {
 		t.Fatal(err)
 	}
 	shows("removed", "b", "a")
-	if err := remove.Execute("nothing"); !errors.Is(err, fs.ErrNotExist) || store.removed["nothing"] {
+	if err := removeProject.Execute("nothing"); !errors.Is(err, fs.ErrNotExist) || store.removed["nothing"] {
 		t.Errorf("removing what is not there: %v", err)
 	}
-	if err := uc.NewRestoreProjectUseCase(store).Execute("a"); err != nil {
+	restoreProject := uc.NewRestoreProjectUseCase(store)
+	if err := restoreProject.Execute("a"); err != nil {
 		t.Fatal(err)
 	}
 	shows("restored", "a b", "")

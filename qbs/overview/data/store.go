@@ -112,12 +112,12 @@ func (s Store) mark(name string) string {
 	return Records{s.Removed}.file(filepath.Join(folder, name))
 }
 
-// Remove writes the project's path in the file, for a person who looks there.
+// Remove makes the file.
 func (s Store) Remove(name string) error {
 	if err := os.MkdirAll(s.Removed, 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(s.mark(name), []byte(filepath.Join(s.Folder, name)+"\n"), 0o600)
+	return os.WriteFile(s.mark(name), nil, 0o600)
 }
 
 // Restore deletes that file, if there is one.
