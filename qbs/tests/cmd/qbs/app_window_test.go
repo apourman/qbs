@@ -14,11 +14,13 @@ import (
 	"github.com/apourman/qbs/qbs/tests/machine"
 )
 
+// Without its own window, qbs is started by the icon and opens one of a browser.
 func TestAppIconStartsThisProgramInWSL(t *testing.T) {
+	machine.Releases(t, version, nil).Offline = true
 	folder, bin, windows := machine.Projects(t, map[string]string{"my repos/one/.specs/x/spec.md": "# X"}), t.TempDir(), t.TempDir()
 	repos := filepath.Join(folder, "my repos")
 	machine.Program(t, bin, "wslpath", "", `case $2 in 'C:\Users\me\Local') echo '`+windows+`' ;; *) echo "W:$2" ;; esac`)
-	asked := machine.Program(t, bin, "powershell.exe", "QBS_ICON QBS_ARGUMENTS WSLENV", `case "$*" in *GetFolderPath*Local*) printf 'C:\\Users\\me\\Local\r\n' ;; *) printf 'C:\\Start\\qbs.lnk\r\n' ;; esac`)
+	asked := machine.Program(t, bin, "powershell.exe", "QBS_ICON QBS_PROGRAM QBS_ARGUMENTS WSLENV", `case "$*" in *GetFolderPath*Local*) printf 'C:\\Users\\me\\Local\r\n' ;; *) printf 'C:\\Start\\qbs.lnk\r\n' ;; esac`)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("WSL_DISTRO_NAME", "Ubuntu")
 	var out bytes.Buffer
@@ -32,13 +34,13 @@ func TestAppIconStartsThisProgramInWSL(t *testing.T) {
 	said := machine.Eventually(t, asked, 1)
 	for _, want := range []string{
 		`QBS_ARGUMENTS=-d Ubuntu --cd "~" --shell-type login -- "` + path + `" "app" "--from-icon" "` + repos + `"`,
-		"QBS_ICON=W:" + filepath.Join(windows, "qbs", "qbs.ico"), "wslg.exe",
+		"QBS_ICON=W:" + filepath.Join(windows, "qbs", "qbs.ico"), "wslg.exe", "QBS_PROGRAM=\n",
 	} {
 		if !strings.Contains(said, want) {
 			t.Errorf("no %q in\n%s", want, said)
 		}
 	}
-	if !strings.Contains(out.String(), "Start menu") || !strings.Contains(out.String(), repos) {
+	if !strings.Contains(out.String(), "Start menu") || !strings.Contains(out.String(), repos) || !strings.Contains(out.String(), "browser window, because") || !strings.Contains(out.String(), "download qbs-window_") {
 		t.Errorf("said %q", out.String())
 	}
 	ico, err := os.ReadFile(filepath.Join(windows, "qbs", "qbs.ico"))

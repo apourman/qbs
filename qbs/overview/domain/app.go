@@ -60,13 +60,23 @@ type Connections interface {
 
 // Desktop is what the user's computer shows beside the browser.
 type Desktop interface {
-	// Window shows url in a window of its own, without tabs or an address bar. It
+	// Window shows url in a window of a browser, without tabs or an address bar. It
 	// returns once that is under way, so that qbs may end, or false when no program
 	// here can.
 	Window(url string) bool
+	// OwnWindow shows the page of the app for folder in qbs's own window, which asks this
+	// program for its address. It returns like Window, with false when that window is not
+	// installed.
+	OwnWindow(folder string) bool
+	// OwnWindowRuns returns the processor, as Go names it, that qbs's own window has to be
+	// built for, or false where there is no such window: anywhere but in WSL.
+	OwnWindowRuns() (processor string, ok bool)
 	// AddIcon adds an icon called qbs that runs this program with args where the
 	// user starts programs, and says where that is. It replaces an earlier one.
 	AddIcon(args ...string) (where string, err error)
+	// AddWindowIcon installs program, qbs's own window, over an earlier one, which may be
+	// open, and adds the icon like AddIcon, to show folder in that window.
+	AddWindowIcon(program []byte, folder string) (where string, err error)
 	// Tell shows message in a box of Windows, and returns once it is closed. It fails
 	// where there is no Windows.
 	Tell(message string) error

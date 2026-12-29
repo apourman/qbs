@@ -156,8 +156,14 @@ func (c *Computer) serveGitHub() (proxy string) {
 		(&cgi.Handler{Path: program, Args: []string{"http-backend"}, Env: []string{"GIT_PROJECT_ROOT=" + c.GitHub, "GIT_HTTP_EXPORT_ALL=1", "REMOTE_USER=octo"}}).ServeHTTP(w, r)
 	}))
 	c.T.Cleanup(github.Close)
+	return wayToGitHub(c.T, github, func() bool { return c.Offline })
+}
+
+// wayToGitHub returns the address of a proxy that leads from github.com to github, unless
+// offline says that it is out of reach, and to nowhere else.
+func wayToGitHub(t *testing.T, github *httptest.Server, offline func() bool) string {
 	way := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if c.Offline || r.Method != http.MethodConnect || r.Host != "github.com:443" {
+		if offline() || r.Method != http.MethodConnect || r.Host != "github.com:443" {
 			http.Error(w, "no way to "+r.Host, http.StatusBadGateway)
 			return
 		}
@@ -168,7 +174,7 @@ func (c *Computer) serveGitHub() (proxy string) {
 		}
 		here, _, err := http.NewResponseController(w).Hijack()
 		if err != nil {
-			c.T.Error(err)
+			t.Error(err)
 			return
 		}
 		fmt.Fprint(here, "HTTP/1.1 200 OK\r\n\r\n")
@@ -176,7 +182,7 @@ func (c *Computer) serveGitHub() (proxy string) {
 		_, _ = io.Copy(here, there)
 		here.Close()
 	}))
-	c.T.Cleanup(way.Close)
+	t.Cleanup(way.Close)
 	return way.URL
 }
 

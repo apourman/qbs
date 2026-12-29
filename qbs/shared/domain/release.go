@@ -30,7 +30,12 @@ func CheckVersion(version string) error {
 	return nil
 }
 
-// CheckChecksum refuses a file whose SHA-256 is not the one checksums, the
+// ChecksumError says that a file is not the one its release lists.
+type ChecksumError string
+
+func (e ChecksumError) Error() string { return string(e) }
+
+// CheckChecksum refuses, with a ChecksumError, a file whose SHA-256 is not the one checksums, the
 // contents of the release's Checksums file, lists for name.
 func CheckChecksum(file, checksums []byte, name string) error {
 	for _, line := range strings.Split(string(checksums), "\n") {
@@ -40,11 +45,11 @@ func CheckChecksum(file, checksums []byte, name string) error {
 		}
 		digest := sha256.Sum256(file)
 		if hex.EncodeToString(digest[:]) != strings.ToLower(fields[0]) {
-			return fmt.Errorf("checksum mismatch for %s", name)
+			return ChecksumError("checksum mismatch for " + name)
 		}
 		return nil
 	}
-	return fmt.Errorf("checksum for %s not found", name)
+	return ChecksumError("checksum for " + name + " not found")
 }
 
 // DownloadChecked returns the file called name of release version, once it matches the
