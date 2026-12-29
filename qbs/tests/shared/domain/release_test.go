@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"testing"
 
-	selfupdate "github.com/apourman/qbs/qbs/selfupdate/domain"
+	shared "github.com/apourman/qbs/qbs/shared/domain"
 )
 
 func TestCheckVersion(t *testing.T) {
 	for version, ok := range map[string]bool{"1.2.3": true, "": false, "../1.2.3": false, `1\2`: false} {
-		if err := selfupdate.CheckVersion(version); (err == nil) != ok {
+		if err := shared.CheckVersion(version); (err == nil) != ok {
 			t.Errorf("CheckVersion(%q) = %v, want ok=%t", version, err, ok)
 		}
 	}
@@ -32,7 +32,7 @@ func TestCheckChecksum(t *testing.T) {
 		{"no sum", name + "\n", false},
 		{"empty", "", false},
 	} {
-		if err := selfupdate.CheckChecksum(file, []byte(c.checksums), name); (err == nil) != c.ok {
+		if err := shared.CheckChecksum(file, []byte(c.checksums), name); (err == nil) != c.ok {
 			t.Errorf("%s: CheckChecksum = %v, want ok=%t", c.name, err, c.ok)
 		}
 	}

@@ -1,5 +1,3 @@
-// Package data reaches the qbs releases on GitHub and the installed
-// executable.
 package data
 
 import (
@@ -33,8 +31,7 @@ func (g GitHub) Latest() (string, error) {
 	return release.TagName, nil
 }
 
-// Download reads one file of a release into memory; an archive is a few
-// megabytes.
+// Download reads one file of a release into memory; each is a few megabytes.
 func (g GitHub) Download(version, name string) ([]byte, error) {
 	resp, err := g.Client.Get(fmt.Sprintf("https://github.com/%s/releases/download/v%s/%s", repository, version, name))
 	if err != nil {

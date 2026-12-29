@@ -1,11 +1,10 @@
-// Package domain holds the rules for updating qbs: which releases it accepts
-// and what it downloads, and the interfaces the use case reaches them through.
+// Package domain holds what features share about qbs's own releases: the interface they are
+// reached through, and the check on what comes from one.
 package domain
 
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"path"
 	"strings"
@@ -15,20 +14,11 @@ import (
 // checksums.
 const Checksums = "SHA256SUMS"
 
-// Platform is what an executable was built for, as Go names it.
-type Platform struct{ OS, Arch string }
-
-// CheckSupported refuses a platform qbs cannot update itself on.
-func (p Platform) CheckSupported() error {
-	if p.OS == "windows" {
-		return errors.New("self-update is not supported on Windows yet; download the new release from GitHub")
-	}
-	return nil
-}
-
-// ArchiveName is the release file that holds qbs version for the platform.
-func (p Platform) ArchiveName(version string) string {
-	return fmt.Sprintf("qbs_%s_%s_%s.tar.gz", version, p.OS, p.Arch)
+// Releases reaches the published qbs releases.
+type Releases interface {
+	// Download returns the file called name from release version, which has no
+	// leading v.
+	Download(version, name string) ([]byte, error)
 }
 
 // CheckVersion refuses a version that cannot name a release. The version has no
@@ -55,4 +45,24 @@ func CheckChecksum(file, checksums []byte, name string) error {
 		return nil
 	}
 	return fmt.Errorf("checksum for %s not found", name)
+}
+
+// DownloadChecked returns the file called name of release version, once it matches the
+// checksum that the release lists for it.
+func DownloadChecked(releases Releases, version, name string) ([]byte, error) {
+	if err := CheckVersion(version); err != nil {
+		return nil, err
+	}
+	file, err := releases.Download(version, name)
+	if err != nil {
+		return nil, err
+	}
+	checksums, err := releases.Download(version, Checksums)
+	if err != nil {
+		return nil, err
+	}
+	if err := CheckChecksum(file, checksums, name); err != nil {
+		return nil, err
+	}
+	return file, nil
 }
