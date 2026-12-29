@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
-	usage "github.com/apourman/qbs/qbs/usage/domain"
+	usage "github.com/apourman/qbs/core/usage/domain"
 )
 
 // claudeLine is what is taken out of a line of a Claude Code log.

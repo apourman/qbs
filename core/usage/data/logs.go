@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	usage "github.com/apourman/qbs/qbs/usage/domain"
+	usage "github.com/apourman/qbs/core/usage/domain"
 )
 
 // Logs is the logs of the user who runs qbs. It implements usage.Logs.

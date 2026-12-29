@@ -6,12 +6,12 @@ import (
 	"io"
 	"os"
 
+	usagecli "github.com/apourman/qbs/cli/usage/presentation"
 	backlogcli "github.com/apourman/qbs/qbs/backlog/presentation"
 	leftoverscli "github.com/apourman/qbs/qbs/leftovers/presentation"
 	overviewcli "github.com/apourman/qbs/qbs/overview/presentation"
 	updatecli "github.com/apourman/qbs/qbs/selfupdate/presentation"
 	skillscli "github.com/apourman/qbs/qbs/skills/presentation"
-	usagecli "github.com/apourman/qbs/qbs/usage/presentation"
 	workspacecli "github.com/apourman/qbs/qbs/workspace/presentation"
 )
 

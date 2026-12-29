@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apourman/qbs/qbs/usage/data"
-	"github.com/apourman/qbs/qbs/usage/presentation"
-	"github.com/apourman/qbs/qbs/usage/usecases"
+	"github.com/apourman/qbs/cli/usage/presentation"
+	"github.com/apourman/qbs/core/usage/data"
+	"github.com/apourman/qbs/core/usage/usecases"
 )
 
 // secret stands for a private conversation. It must never show.

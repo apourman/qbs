@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	usage "github.com/apourman/qbs/qbs/usage/domain"
+	usage "github.com/apourman/qbs/core/usage/domain"
 )
 
 // ReportUsageInput says how many times 24 hours to look back.

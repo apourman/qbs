@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	domain "github.com/apourman/qbs/qbs/usage/domain"
-	"github.com/apourman/qbs/qbs/usage/usecases"
+	domain "github.com/apourman/qbs/core/usage/domain"
+	"github.com/apourman/qbs/core/usage/usecases"
 )
 
 type logs []domain.Entry

@@ -1,5 +1,4 @@
-// Package tests_test checks what spans qbs's features.
-package tests_test
+package qbs_test
 
 import (
 	"go/ast"
@@ -12,7 +11,7 @@ import (
 	"testing"
 )
 
-// breaks lists the conventions the Go file at path, relative to qbs/, breaks.
+// breaks lists the conventions the Go file at path, relative to the repository, breaks.
 func breaks(path string, file *ast.File) []string {
 	return append(dotImports(file), shapeBreaks(path, file)...)
 }
@@ -75,23 +74,24 @@ func shapeBreaks(path string, file *ast.File) []string {
 }
 
 func TestConventions(t *testing.T) {
-	// Go runs a test in its own directory, qbs/tests.
-	err := filepath.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
-			return err
-		}
-		file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+	for _, dir := range []string{"core", "cli", "qbs", "tools"} {
+		err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
+				return err
+			}
+			file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+			if err != nil {
+				return err
+			}
+			path = filepath.ToSlash(path)
+			for _, e := range breaks(path, file) {
+				t.Errorf("%s %s", path, e)
+			}
+			return nil
+		})
 		if err != nil {
-			return err
+			t.Fatal(err)
 		}
-		path = strings.TrimPrefix(filepath.ToSlash(path), "../")
-		for _, e := range breaks(path, file) {
-			t.Errorf("%s %s", path, e)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 }
 
