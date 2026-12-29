@@ -203,8 +203,9 @@ supported harnesses. Agent files are installed globally under
 deletes the ones it generated for agents it no longer ships, and preserves
 unmanaged agent files with conflicting names. An edit to a file that QBS
 generated is replaced without a question, or deleted with its agent. To keep a
-changed agent, save it as your own under another name, both the file's and the
-agent's `name`; QBS leaves it alone, and its skills go on calling the original.
+changed agent, save it as your own under another name: the file's, and the
+`name` inside it where it has one. QBS leaves it alone, and its skills go on
+calling the original.
 
 Set `QBS_HOME` to relocate the catalog. Set `QBS_SKILL_TARGETS` to an
 OS-path-list of global directories when harness discovery paths differ from the

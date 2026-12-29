@@ -6,7 +6,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	agentfiles "github.com/apourman/qbs/core/agents/data"
@@ -99,12 +98,13 @@ func TestInstallAgentsReplacesAnAgentWithTheEarlierFirstLine(t *testing.T) {
 		store[f.Path] = []byte(string(before) + earlier + "\n" + string(rest) + "my line\n")
 	}
 
-	if _, err := app.NewInstallAgentsUseCase(catalogOf(catalog), targets, store).Execute(); err != nil {
+	installAgents := app.NewInstallAgentsUseCase(catalogOf(catalog), targets, store)
+	if _, err := installAgents.Execute(); err != nil {
 		t.Fatal(err)
 	}
 	for _, f := range files {
-		got := string(store[f.Path])
-		if got != string(f.Data) || !strings.Contains(got, "Edits here are replaced") {
+		got := store[f.Path]
+		if !bytes.Equal(got, f.Data) || !bytes.Contains(got, []byte("Edits here are replaced")) {
 			t.Errorf("%s was not replaced by one that warns: %.200q", f.Path, got)
 		}
 	}
