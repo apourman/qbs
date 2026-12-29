@@ -3,6 +3,7 @@ package presentation_test
 import (
 	"bytes"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -192,5 +193,41 @@ func TestAppKeepsAFolderNameToItsLine(t *testing.T) {
 	// The address still prints as it is.
 	if !strings.Contains(board.String(), "/p/a%1B%5B2J%0Ab/?ticket=") {
 		t.Errorf("the board's address is not in %q", board.String())
+	}
+}
+
+// served keeps what qbs app would serve its page as.
+type served struct{ as overview.Running }
+
+func (s *served) Serve(listeners []net.Listener, _ string, _ overview.Key, as overview.Running) error {
+	for _, listener := range listeners {
+		listener.Close()
+	}
+	s.as = as
+	return nil
+}
+
+type noApp struct{}
+
+func (noApp) Execute(string) (string, time.Time, bool) { return "", time.Time{}, false }
+
+// The page tells whoever sits at a terminal something else than whoever clicked an icon.
+func TestPageKnowsWhetherItWasStartedInATerminal(t *testing.T) {
+	folder := t.TempDir()
+	for start, want := range map[string]bool{"": true, "backlog": true, "--window": false, "--from-icon": false, "--address": false} {
+		page := &served{}
+		commands := presentation.Commands{
+			FindBacklog: noProject{}, ServePage: page, OpenWindow: noWindow{}, HoldFolder: noHold{}, FindApp: noApp{}, FindCurrentApp: noApp{},
+			RecordApp: noRecord{}, ReadKey: anyKey{}, Address: "127.0.0.1:0", CheckWindowsBrowser: app.NewCheckWindowsBrowserUseCase(mode("")),
+		}
+		var err error
+		if start == "backlog" {
+			err = commands.Board(filepath.Join(folder, "one"), io.Discard)
+		} else {
+			err = commands.Run(strings.Fields(start+" "+folder), func() (string, error) { return folder, nil }, io.Discard)
+		}
+		if err != nil || page.as.InTerminal != want || page.as.Folder != folder || page.as.Started.IsZero() {
+			t.Errorf("%q serves as %+v, %v, want in a terminal: %v", start, page.as, err, want)
+		}
 	}
 }

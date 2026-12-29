@@ -35,7 +35,7 @@ func atUsualAddress(t *testing.T) (bin func() (string, error), address string) {
 	address = free.Addr().String()
 	return sync.OnceValues(func() (string, error) {
 		defer free.Close()
-		return build(usual.url, address)
+		return build(version, usual.url, address)
 	}), address
 }
 
@@ -172,7 +172,7 @@ func TestAppLetsInOnlyTheBrowserItOpened(t *testing.T) {
 	}
 
 	stranger := app.Browser()
-	for _, path := range []string{"/", "/api/overview", "/api/setup", "/api/app", "/p/one/", "/p/one/api/items", "/files/one/artifacts/ui/mock.html", "/ui.css", "/?ticket=made.up.one"} {
+	for _, path := range []string{"/", "/api/overview", "/api/setup", "/api/versions", "/api/app", "/p/one/", "/p/one/api/items", "/files/one/artifacts/ui/mock.html", "/ui.css", "/?ticket=made.up.one"} {
 		if status, body, _ := app.Get(stranger, path); status != http.StatusForbidden || strings.Contains(body, "Secret") || strings.Contains(body, folder) {
 			t.Errorf("a stranger got %s: %d %.200s", path, status, body)
 		}

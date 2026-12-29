@@ -7,26 +7,45 @@ import (
 	"errors"
 	"net"
 	"net/http"
-	"time"
 
 	web "github.com/apourman/qbs/app/shared/presentation"
 	overview "github.com/apourman/qbs/core/overview/domain"
 )
 
+// ShowVersion says which qbs runs, and which one waits for it to start again.
+type ShowVersion interface {
+	Execute(running overview.Running) overview.Version
+}
+
 // App is the page of the projects in a folder.
 type App struct {
 	// Open wires the page to the projects in folder.
-	Open func(folder string) Page
+	Open        func(folder string) Page
+	ShowVersion ShowVersion
 }
 
-// Serve answers with the page of folder on listeners, which are at port, until it is told
-// to stop, which a newer qbs does. Only browsers with an address signed with key get in.
-func (a App) Serve(listeners []net.Listener, folder, port string, started time.Time, key overview.Key) error {
+// appVersionView is which qbs runs, and which one waits for it to start again.
+type appVersionView struct {
+	Version  string `json:"version"`
+	Released bool   `json:"released"`
+	// Installed waits for this qbs to start again, or is "".
+	Installed  string `json:"installed"`
+	InTerminal bool   `json:"inTerminal"`
+}
+
+// Serve answers as running, with the page of its folder, on listeners, which are at port,
+// until it is told to stop, which a newer qbs does. Only browsers with an address signed
+// with key get in.
+func (a App) Serve(listeners []net.Listener, port string, key overview.Key, running overview.Running) error {
 	stop := make(chan struct{}, 1)
 	mux := http.NewServeMux()
-	mux.Handle("/", Handler(a.Open(folder)))
+	mux.Handle("/", Handler(a.Open(running.Folder)))
 	mux.HandleFunc("GET /api/app", func(w http.ResponseWriter, _ *http.Request) {
-		web.Send(w, http.StatusOK, map[string]any{"folder": folder, "started": started})
+		web.Send(w, http.StatusOK, map[string]any{"folder": running.Folder, "started": running.Started})
+	})
+	mux.HandleFunc("GET /api/versions", func(w http.ResponseWriter, _ *http.Request) {
+		app := a.ShowVersion.Execute(running)
+		web.Send(w, http.StatusOK, appVersionView{app.Running, app.Released, app.Installed, running.InTerminal})
 	})
 	mux.HandleFunc("POST /api/stop", func(w http.ResponseWriter, _ *http.Request) {
 		web.Send(w, http.StatusOK, map[string]any{})
@@ -35,7 +54,7 @@ func (a App) Serve(listeners []net.Listener, folder, port string, started time.T
 		default: // it is stopping
 		}
 	})
-	guard := newGuard(key, port, started, mux)
+	guard := newGuard(key, port, running.Started, mux)
 	server := http.Server{Handler: web.LocalOnly(guard)}
 	done := make(chan error, 1)
 	go func() {

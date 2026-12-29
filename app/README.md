@@ -45,6 +45,14 @@ that it has the same key and shows the same folder. Closing a window leaves `qbs
 `~/.config/qbs/removed/`. **Removed projects** on Home brings it back, as New project with its
 name does. `qbs backlog` still opens its board.
 
+## The version
+
+The line above Setup names the qbs that runs, and opens **Version and updates** in Setup. When
+the program file changed since the start, as after `qbs update`, the page asks that file for its
+version and says how to finish: a click on the icon, or a new start in the terminal, depending on
+how this one was started. It looks again whenever you come back to the page, and asks nothing of
+the internet.
+
 ## A page for another program
 
 A program on this computer that shows the page itself asks for it with
