@@ -50,6 +50,7 @@
   .r { display:flex; align-items:baseline; gap:10px; padding:9px 0; border-bottom:1px solid var(--line); color:inherit; text-decoration:none; }
   .r .sq { align-self:flex-start; margin-top:3px; } a.r:hover .t { text-decoration:underline; text-underline-offset:3px; text-decoration-color:var(--line-strong); } .r.sel .t { font-weight:700; }
   .r .b { min-width:0; } .r .t { font-weight:500; overflow-wrap:anywhere; } .r .s { color:var(--muted); font-size:13px; margin-left:8px; }
+  .r [data-list] { margin-left:auto; } .leave { font-size:13px; } .leave p { margin:0 0 10px; color:var(--muted); }
   .r .ex { display:block; font-size:12.5px; color:var(--muted); overflow-wrap:anywhere; }
   .r .w { margin-left:auto; color:var(--faint); font-size:13px; white-space:nowrap; flex:none; } .r .btn { margin:-4px 0; color:var(--ink); }
   .proj > div:last-child .s { margin-left:0; } .proj > div:last-child .t { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
@@ -125,7 +126,7 @@ const PAGE = 6; // rows shown before "Show more"
 // project, page (notes, new for a new project, setup, or none for the overview), tab
 // (ready, waiting or finished), notes (a kind), made (1 when the project is just
 // made), first (1 when Setup opened by itself) and open (project/path).
-let view = {}, data = { projects:[], items:[], notes:[], saved:[] }, loaded = '', opened = null;
+let view = {}, data = { projects:[], removed:[], items:[], notes:[], saved:[] }, loaded = '', opened = null;
 const more = new Set();
 
 const finished = i => i.status === 'done' || i.status === 'dropped';
@@ -190,6 +191,10 @@ const currentSave = () => data.saved.find(s => s.current);
 const headline = s => s.old ? `No backup report for the notes in ${s.folder} since ${day(s.at)}` : `Saving the notes in ${s.folder} needs attention`;
 const lastSaid = s => s.problem && `The last one said: ${s.problem}`;
 
+// relisting is the button that takes a project off the list (remove) or puts it back
+// (restore), with room for why that did not work.
+const relisting = (does, name, label) => `<button class="btn" data-list="${does}" data-name="${esc(name)}">${label}</button><span class="bad" role="alert" hidden></span>`;
+
 // waiting lists what only the user can settle.
 function waiting() {
   const say = (name, title, text) => `<div class="r">${square(name)}<span class="b"><span class="t">${esc(title)}</span><span class="s">${esc(text)}</span></span></div>`;
@@ -217,7 +222,8 @@ function home(bySize, count) {
     <div class="two">
       ${section(`Up next ${tabs('tab', tab, Object.entries(lists).map(([k, l]) => [k, `${capital(k)} ${l.length}`]))}`, '', rows(`tab-${tab}`, lists[tab]))}
       ${section(`Latest notes ${tabs('notes', kind, Object.entries(kinds))}`, '', rows(`notes-${kind}`, data.notes.filter(n => kind ? n.kind === kind : !isMemory(n))))}
-    </div>`;
+    </div>
+    ${data.removed.length ? section('Removed projects', data.removed.length, `<div class="rows">${data.removed.map(name => `<div class="r">${square(name)}<span class="b"><span class="t">${esc(name)}</span></span>${relisting('restore', name, 'Bring back')}</div>`).join('')}</div>`) : ''}`;
 }
 
 const CHECK = '<svg class="i" viewBox="0 0 16 16"><path d="m3 8.5 3.2 3.2L13 5"/></svg>';
@@ -243,7 +249,8 @@ function project(p) {
     : `${waiting()}<div class="proj">${!p.board ? section('Latest notes', '', rows('all-', written, 12)) : `<div class="cols">${column('open', 'To do', [...w.ready, ...(view.made ? w.waiting.toReversed() : w.waiting)], 'Nothing to do')}${column('doing', 'In progress', w.doing, 'Nothing in progress')}${column('done', 'Done', w.done, 'Nothing done yet')}</div>`}
       <div>${section('Where everything is', '', `<dl class="kv">${place('Code', esc(p.dir), copy(p.dir))}${p.places.map(at => place(at.host, esc(at.name), at.url ? `<a class="more" href="${esc(at.url)}" target="_blank" rel="noopener">Open</a>` : '')).join('')}${p.onlyHere ? place('Backup', '<span class="bad">None off this computer</span>') : ''}${p.notesDir && p.notesDir !== p.dir ? place('Notes', esc(p.notesDir), copy(p.notesDir)) : place('Notes', 'With the code')}</dl>`)}
         ${p.board ? section('Latest notes', '', short(written, '')) : ''}
-        ${section('What Claude remembers', '', short(remembered, 'memory'))}</div></div>`}`;
+        ${section('What Claude remembers', '', short(remembered, 'memory'))}
+        <details class="leave"><summary class="more">Remove from qbs</summary><p>It leaves Home and search. Its code, notes and online repositories stay as they are, and you can bring it back from Home.</p>${relisting('remove', p.name, 'Remove')}</details></div></div>`}`;
 }
 
 // The New project form. The draft and the steps of a run outlive the form, so
@@ -329,7 +336,7 @@ async function loadSetup() {
   if (ask !== asks || choosing) return; // it was changed or asked again meanwhile, or is changing
   setup = got; checked = Date.now();
   // Setup opens by itself, once, for someone who has not used qbs yet.
-  if (setup && !setup.chosen && !greeted && loaded && !data.projects.length && !location.search) {
+  if (setup && !setup.chosen && !greeted && loaded && !data.projects.length && !data.removed.length && !location.search) {
     history.replaceState(null, '', url({ page:'setup', first:'1' })); fromUrl(); render();
   }
   greeted = true;
@@ -445,11 +452,14 @@ function showSetup() {
   if (caret != null && $(id)?.type === 'text') $(id).setSelectionRange(caret, caret);
 }
 
-// change sends what the user chose, and returns why it was refused or ''.
-async function change(what, body) {
+// change sends what the user chose on Setup, and returns why it was refused or ''.
+function change(what, body) {
   asks++; // an answer from before the change is no longer true
+  return post(`/api/setup/${what}`, body);
+}
+async function post(path, body) {
   try {
-    const res = await fetch(`/api/setup/${what}`, { method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify(body) }), said = await res.json();
+    const res = await fetch(path, { method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify(body) }), said = await res.json();
     return said.refusal ?? said.error;
   } catch { return 'qbs stopped answering. Start it again.'; }
 }
@@ -505,6 +515,16 @@ async function saveEdit() {
   showSetup();
   (!now.refusal ? opener(now.what) : now.refusal.includes('token') && $('edit-token') || $('again') || $('edit')?.querySelector('input'))?.focus();
 }
+// relist does what a button made by relisting says. The page then shows what came of it.
+async function relist(button) {
+  const { list, name } = button.dataset, said = button.nextElementSibling;
+  button.disabled = true;
+  const problem = await post(`/api/projects/${list}`, { project:name });
+  button.disabled = false; said.hidden = !problem; said.textContent = problem;
+  if (problem) return;
+  await load();
+  document.querySelector(`[data-list][data-name="${CSS.escape(name)}"]`)?.focus();
+}
 const HOME = { project:'', page:'', open:'', tab:'', notes:'', made:'', first:'' };
 
 async function create() {
@@ -551,7 +571,7 @@ function render() {
   // A form being filled in stays as it is.
   if (!$({ new:'form', setup:'setup' }[view.page])) $('lists').innerHTML = `
     <div class="top">${view.page === 'new' ? '<span>Projects</span><span>/</span><b>New</b>' : view.page === 'setup' ? '<b>Setup</b>' : view.project ? `<span>Projects</span><span>/</span><b>${esc(view.project)}</b>` : '<b>Home</b>'}<span class="spacer"></span>${data.saved.some(failing) ? '<span>Saving needs attention</span>' : currentSave() ? `<span>Notes saved ${ago(currentSave().at)}</span>` : ''}</div>
-    ${view.page === 'new' ? newProject() : view.page === 'setup' ? '<div id="setup"></div>' : !view.project ? home(bySize, count) : p ? project(p) : loaded ? '<div class="title"><div><h1>No such project</h1><p>It may have been renamed or have no notes yet.</p></div></div>' : ''}`;
+    ${view.page === 'new' ? newProject() : view.page === 'setup' ? '<div id="setup"></div>' : !view.project ? home(bySize, count) : p ? project(p) : data.removed.includes(view.project) ? `<div class="title"><div><h1>You removed ${esc(view.project)}</h1><p>It is not in qbs any more. Its code, notes and online repositories are as they were.</p></div>${relisting('restore', view.project, 'Bring back')}</div>` : loaded ? '<div class="title"><div><h1>No such project</h1><p>It may have been renamed or have no notes yet.</p></div></div>' : ''}`;
   showPlan(); showSetup();
   document.title = view.page === 'new' ? 'New project · qbs' : view.page === 'setup' ? 'Setup · qbs' : view.project ? `${view.project} · qbs` : 'qbs';
   $('problem').hidden = !data.problem;
@@ -665,6 +685,7 @@ document.addEventListener('click', e => {
   if (b?.id === 'close') go({ open: '' });
   else if (b?.id === 'new') { go({ ...HOME, page: 'new' }).then(() => $('form').elements.name.focus()); $('scroll').scrollTop = 0; }
   else if (b?.dataset.to) { stopEdit(); refused = ''; go({ ...HOME, page: b.dataset.to }); $('scroll').scrollTop = 0; }
+  else if (b?.dataset.list) relist(b);
   else if (b?.dataset.edit) startEdit(b.dataset.edit);
   else if (b?.id === 'cancel') { const { what } = edit; stopEdit(); showSetup(); opener(what)?.focus(); }
   else if (b?.id === 'open-github') {

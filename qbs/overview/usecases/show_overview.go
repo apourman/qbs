@@ -15,6 +15,8 @@ import (
 type Overview struct {
 	// Projects are those with any item or note.
 	Projects []Listed
+	// Removed names the projects the user took off the list. Nothing else here is theirs.
+	Removed []string
 	// Items are newest first.
 	Items []overview.Item
 	// Notes are latest changed first.
@@ -52,6 +54,10 @@ func (u ShowOverviewUseCase) Execute() (Overview, error) {
 	}
 	var all Overview
 	for _, project := range projects {
+		if project.Removed {
+			all.Removed = append(all.Removed, project.Name)
+			continue
+		}
 		items, notes, problem := read(u.store, u.work, project)
 		all.Problem = errors.Join(all.Problem, problem)
 		if len(items) == 0 && len(notes) == 0 && problem == nil {

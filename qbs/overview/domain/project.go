@@ -22,6 +22,8 @@ type Project struct {
 	Dir  string
 	// Folders maps each of Folders the project has, and Memory, to where it is.
 	Folders map[string]string
+	// Removed says that the user took it off the list. Its files are as they were.
+	Removed bool
 }
 
 // Hidden reports whether Home leaves out the project called name. Its board still opens.

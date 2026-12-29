@@ -31,6 +31,8 @@ type Store struct {
 	// Memories is where Claude keeps a directory for each project it worked in,
 	// or "".
 	Memories string
+	// Removed holds a file for each project the user took off the list.
+	Removed string
 }
 
 // special matches what Claude replaces with a dash when it names a project's
@@ -96,7 +98,34 @@ func (s Store) project(name string) overview.Project {
 			folders[overview.Memory] = memory
 		}
 	}
-	return overview.Project{Name: name, Dir: dir, Folders: folders}
+	_, err := os.Stat(s.mark(name))
+	return overview.Project{Name: name, Dir: dir, Folders: folders, Removed: err == nil}
+}
+
+// mark is the file that says that the project called name is removed. As in Records, a
+// hash names it, so projects of one name in two folders have each their own.
+func (s Store) mark(name string) string {
+	folder := s.Folder
+	if real, err := filepath.EvalSymlinks(folder); err == nil { // one folder can have several names
+		folder = real
+	}
+	return Records{s.Removed}.file(filepath.Join(folder, name))
+}
+
+// Remove writes the project's path in the file, for a person who looks there.
+func (s Store) Remove(name string) error {
+	if err := os.MkdirAll(s.Removed, 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(s.mark(name), []byte(filepath.Join(s.Folder, name)+"\n"), 0o600)
+}
+
+// Restore deletes that file, if there is one.
+func (s Store) Restore(name string) error {
+	if err := os.Remove(s.mark(name)); !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 // secondName is where WSL shows its whole disk again.
