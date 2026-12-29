@@ -1,4 +1,4 @@
-package presentation
+package page
 
 import (
 	"crypto/rand"
@@ -12,11 +12,6 @@ import (
 	overview "github.com/apourman/qbs/qbs/overview/domain"
 	web "github.com/apourman/qbs/qbs/shared/presentation"
 )
-
-// host is the name the page has in a browser, which takes any name under localhost
-// for this computer. Cookies ignore ports, so under plain localhost every other page
-// served on this computer would be sent the pass.
-const host = "qbs.localhost"
 
 // guard lets in only browsers that qbs opened, with a ticket that works once and a
 // cookie from then on. Without it, any program or user on this computer could use the
@@ -32,8 +27,8 @@ type guard struct {
 	next    http.Handler
 }
 
-func newGuard(key overview.Key, port string, started time.Time) *guard {
-	return &guard{key: key, run: overview.Key(rand.Text() + rand.Text()), tickets: overview.NewTickets(key, port, started), port: port}
+func newGuard(key overview.Key, port string, started time.Time, next http.Handler) *guard {
+	return &guard{key: key, run: overview.Key(rand.Text() + rand.Text()), tickets: overview.NewTickets(key, port, started), port: port, next: next}
 }
 
 func (g *guard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -52,7 +47,7 @@ func (g *guard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	in := err == nil && overview.Same(cookie.Value, g.run.Pass())
 	isPage := r.Method == http.MethodGet && strings.Contains(r.Header.Get("Accept"), "text/html")
 	name, _, err := net.SplitHostPort(r.Host)
-	if !in && isPage && err == nil && name != host {
+	if !in && isPage && err == nil && name != overview.Host {
 		// The pass, if there is one, belongs to the other name.
 		g.redirect(w, r, *r.URL)
 		return
@@ -132,7 +127,7 @@ func (g *guard) another(w http.ResponseWriter, r *http.Request) {
 
 // redirect leads to the path and query of to, always on this app.
 func (g *guard) redirect(w http.ResponseWriter, r *http.Request, to url.URL) {
-	to.Scheme, to.Host = "http", net.JoinHostPort(host, g.port)
+	to.Scheme, to.Host = "http", net.JoinHostPort(overview.Host, g.port)
 	http.Redirect(w, r, to.String(), http.StatusSeeOther)
 }
 

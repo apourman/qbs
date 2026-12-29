@@ -14,11 +14,12 @@ import (
 
 	"github.com/apourman/qbs"
 	backlogfiles "github.com/apourman/qbs/qbs/backlog/data"
-	backlogcli "github.com/apourman/qbs/qbs/backlog/presentation"
+	backlogpage "github.com/apourman/qbs/qbs/backlog/presentation/page"
 	backlog "github.com/apourman/qbs/qbs/backlog/usecases"
 	overviewfiles "github.com/apourman/qbs/qbs/overview/data"
 	overviewdomain "github.com/apourman/qbs/qbs/overview/domain"
 	overviewcli "github.com/apourman/qbs/qbs/overview/presentation"
+	overviewpage "github.com/apourman/qbs/qbs/overview/presentation/page"
 	overview "github.com/apourman/qbs/qbs/overview/usecases"
 	projectfiles "github.com/apourman/qbs/qbs/projects/data"
 	making "github.com/apourman/qbs/qbs/projects/usecases"
@@ -45,7 +46,7 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 		CheckWindowsBrowser: overview.NewCheckWindowsBrowserUseCase(overviewfiles.Networking{}),
 		ShowMessage:         overview.NewShowMessageUseCase(desktop),
 		FindBacklog:         findBacklog,
-		Open:                func(folder string) overviewcli.Page { return overviewPage(initWorkspace, findBacklog, folder) },
+		ServePage:           overviewpage.App{Open: func(folder string) overviewpage.Page { return overviewPage(initWorkspace, findBacklog, folder) }},
 		OpenPage:            openPage(),
 		OpenWindow:          overview.NewOpenWindowUseCase(desktop, overviewfiles.Browser{}),
 		HoldFolder:          overview.NewHoldFolderUseCase(records),
@@ -63,7 +64,7 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 var appKey = overviewfiles.UserKey{}.Key
 
 // overviewPage wires the Overview page to the projects in folder.
-func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.FindBacklog, folder string) overviewcli.Page {
+func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.FindBacklog, folder string) overviewpage.Page {
 	home, _ := os.UserHomeDir()
 	store := overviewfiles.Store{Folder: folder, Memories: filepath.Join(home, ".claude", "projects"), Removed: filepath.Join(home, ".config", "qbs", "removed")}
 	settings := projectfiles.Settings{Home: home}
@@ -72,7 +73,7 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 	disk, checkout := projectfiles.Disk{Folder: folder, Settings: settings}, projectfiles.Checkout{}
 	forgejo, github := projectfiles.Forgejo{TokenFile: filepath.Join(home, ".config", "qbs", "forgejo-token"), Usual: usualForgejo}, projectfiles.GitHub{Settings: settings}
 	changing := &sync.Mutex{}
-	return overviewcli.Page{
+	return overviewpage.Page{
 		Changing:          changing,
 		ShowSetup:         making.NewShowSetupUseCase(disk, settings, projectfiles.Git{}, forgejo, github),
 		ChooseCodeHome:    making.NewChooseCodeHomeUseCase(settings),
@@ -113,7 +114,7 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 			}
 			// Sub fails only on a path that is not valid, which this one is.
 			items, specs := backlogfiles.Store{Dir: itemsDir(project)}, backlogfiles.Specs{Dir: project.Folders["specs"]}
-			return backlogcli.Board{
+			return backlogpage.Board{
 				ListItems:  backlog.NewListItemsUseCase(items),
 				CreateItem: backlog.NewCreateItemUseCase(items),
 				UpdateItem: backlog.NewUpdateItemUseCase(items),

@@ -1,3 +1,4 @@
+// Package presentation runs the qbs backlog commands. The board they open is in page/.
 package presentation
 
 import (
@@ -9,6 +10,7 @@ import (
 	"strings"
 
 	backlog "github.com/apourman/qbs/qbs/backlog/domain"
+	app "github.com/apourman/qbs/qbs/backlog/usecases"
 	web "github.com/apourman/qbs/qbs/shared/presentation"
 )
 
@@ -16,6 +18,11 @@ import (
 // the composition root, so the backlog feature never imports it.
 type FindBacklog interface {
 	Execute(dir string) (root, items string, err error)
+}
+
+// CreateItem is the use case behind qbs backlog new.
+type CreateItem interface {
+	Execute(item backlog.Item) (app.CreateItemResult, error)
 }
 
 // Commands runs qbs backlog against the backlog a worktree's checkouts share.

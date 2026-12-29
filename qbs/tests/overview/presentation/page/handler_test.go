@@ -1,4 +1,4 @@
-package presentation_test
+package page_test
 
 import (
 	"net/http"
@@ -6,13 +6,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apourman/qbs/qbs/overview/presentation"
+	"github.com/apourman/qbs/qbs/overview/presentation/page"
 )
 
 // qbs app guards the page a second time, so only a test of the handler alone sees
 // whether the handler does.
 func TestHandlerRefusesWhatAnotherWebsiteCouldSend(t *testing.T) {
-	h := presentation.Handler(presentation.Page{})
+	h := page.Handler(page.Page{})
 	for name, c := range map[string]struct {
 		method, url, contentType string
 		want                     int

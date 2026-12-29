@@ -1,4 +1,4 @@
-package presentation
+package page
 
 import (
 	_ "embed"

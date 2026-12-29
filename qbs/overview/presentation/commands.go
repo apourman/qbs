@@ -1,15 +1,13 @@
-// Package presentation serves the Overview page: every project's work and notes
-// in one local web page.
+// Package presentation runs qbs app and says where its page is. The page itself is in
+// page/, which the composition root puts behind ServePage.
 package presentation
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
-	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
@@ -62,14 +60,19 @@ type (
 	}
 	// ShowMessage puts a message on the screen of someone who has no terminal.
 	ShowMessage interface{ Execute(message string) error }
+	// ServePage answers with the page of folder until it is told to stop. It listens on
+	// listeners, all at port, and key signs the addresses that let a browser in.
+	ServePage interface {
+		Serve(listeners []net.Listener, folder, port string, started time.Time, key overview.Key) error
+	}
 )
 
 // Commands runs qbs app.
 type Commands struct {
 	// FindBacklog finds the primary checkout of the project a directory is in.
 	FindBacklog FindBacklog
-	// Open wires the page to the projects in folder.
-	Open func(folder string) Page
+	// ServePage serves the page.
+	ServePage ServePage
 	// OpenPage opens the page in the browser, or is nil to only print its address.
 	OpenPage OpenPage
 	// OpenWindow opens it in a window of its own, for --window and an icon.
@@ -240,7 +243,7 @@ func (c Commands) show(stdout io.Writer, folder, path string, openPage OpenPage,
 	}
 	// Each address lets one browser in.
 	page := func(port string) string {
-		return "http://" + net.JoinHostPort(host, port) + path + "?ticket=" + key.Ticket(port, time.Now())
+		return "http://" + net.JoinHostPort(overview.Host, port) + path + "?ticket=" + key.Ticket(port, time.Now())
 	}
 	port, started, listeners, err := c.place(folder, findApp)
 	if err != nil {
@@ -271,7 +274,7 @@ func (c Commands) show(stdout io.Writer, folder, path string, openPage OpenPage,
 	for i, listener := range listeners {
 		listeners[i] = ownListener{listener, c.CheckConnection}
 	}
-	return serve(listeners, Handler(c.Open(folder)), folder, started, newGuard(key, port, started))
+	return c.ServePage.Serve(listeners, folder, port, started, key)
 }
 
 // place returns the port of the app for folder: one that findApp finds, unless it is nil,
@@ -344,38 +347,4 @@ func (l ownListener) Accept() (net.Conn, error) {
 		}
 		conn.Close()
 	}
-}
-
-// serve answers with page, behind guard, until it is told to stop, which a newer qbs
-// does.
-func serve(listeners []net.Listener, page http.Handler, folder string, started time.Time, guard *guard) error {
-	stop := make(chan struct{}, 1)
-	mux := http.NewServeMux()
-	mux.Handle("/", page)
-	mux.HandleFunc("GET /api/app", func(w http.ResponseWriter, _ *http.Request) {
-		web.Send(w, http.StatusOK, map[string]any{"folder": folder, "started": started})
-	})
-	mux.HandleFunc("POST /api/stop", func(w http.ResponseWriter, _ *http.Request) {
-		web.Send(w, http.StatusOK, map[string]any{})
-		select {
-		case stop <- struct{}{}:
-		default: // it is stopping
-		}
-	})
-	guard.next = mux
-	server := http.Server{Handler: web.LocalOnly(guard)}
-	done := make(chan error, 1)
-	go func() {
-		<-stop
-		// It finishes what it was asked before, such as making a project.
-		done <- server.Shutdown(context.Background())
-	}()
-	failed := make(chan error, len(listeners))
-	for _, listener := range listeners {
-		go func() { failed <- server.Serve(listener) }()
-	}
-	if err := <-failed; !errors.Is(err, http.ErrServerClosed) {
-		return err
-	}
-	return <-done
 }

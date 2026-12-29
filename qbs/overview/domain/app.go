@@ -5,6 +5,11 @@ import (
 	"time"
 )
 
+// Host is the name the page has in a browser, which takes any name under localhost
+// for this computer. Cookies ignore ports, so under plain localhost every other page
+// served on this computer would be sent the pass.
+const Host = "qbs.localhost"
+
 // Running is a qbs app that is serving its page.
 type Running struct {
 	// Folder holds the projects it shows.
