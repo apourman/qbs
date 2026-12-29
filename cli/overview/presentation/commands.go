@@ -60,10 +60,10 @@ type (
 	}
 	// ShowMessage puts a message on the screen of someone who has no terminal.
 	ShowMessage interface{ Execute(message string) error }
-	// ServePage answers with the page of folder until it is told to stop. It listens on
-	// listeners, all at port, and key signs the addresses that let a browser in.
+	// ServePage answers as running, with the page of its folder, until it is told to stop. It
+	// listens on listeners, all at port, and key signs the addresses that let a browser in.
 	ServePage interface {
-		Serve(listeners []net.Listener, folder, port string, started time.Time, key overview.Key) error
+		Serve(listeners []net.Listener, port string, key overview.Key, running overview.Running) error
 	}
 )
 
@@ -193,7 +193,7 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 	case fromIcon:
 		openPage, findApp = iconWindow{c}, c.FindApp
 	}
-	return c.show(stdout, folder, "/", openPage, findApp, func(address string, _ time.Time, _ string, reused bool) error {
+	return c.show(stdout, folder, "/", option == "", openPage, findApp, func(address string, _ time.Time, _ string, reused bool) error {
 		if reused {
 			return nil // the window says enough
 		}
@@ -208,7 +208,7 @@ func (c Commands) printAddress(stdout io.Writer, folder string) error {
 	// The program that asked may go, and what qbs writes to it then must not end qbs.
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
 	// The problem is in the line, so show has nothing else to print.
-	return c.show(io.Discard, folder, "/", nil, c.FindApp, func(address string, started time.Time, problem string, _ bool) error {
+	return c.show(io.Discard, folder, "/", false, nil, c.FindApp, func(address string, started time.Time, problem string, _ bool) error {
 		err := json.NewEncoder(stdout).Encode(addressLine{addressContract, address, started.UTC(), problem})
 		if errors.Is(err, syscall.EPIPE) {
 			return nil // it left before the line came, and qbs goes on all the same
@@ -221,7 +221,7 @@ func (c Commands) printAddress(stdout io.Writer, folder string) error {
 // folder around it or else in this one.
 func (c Commands) Board(root string, stdout io.Writer) error {
 	name := filepath.Base(root)
-	return c.show(stdout, filepath.Dir(root), "/p/"+url.PathEscape(name)+"/", c.OpenPage, c.FindCurrentApp, func(address string, _ time.Time, _ string, reused bool) error {
+	return c.show(stdout, filepath.Dir(root), "/p/"+url.PathEscape(name)+"/", true, c.OpenPage, c.FindCurrentApp, func(address string, _ time.Time, _ string, reused bool) error {
 		ends := "Press Ctrl+C to stop."
 		if reused {
 			ends = "It stops when the qbs that is already running stops."
@@ -234,9 +234,9 @@ func (c Commands) Board(root string, stdout io.Writer) error {
 // show opens the page at path of the app for folder: one that findApp finds, or else this
 // one, which it then serves until it is stopped. It first tells say an address that lets
 // one browser in, when that app started, why a browser in Windows would be refused, or
-// "", and whether the app ran already. Then it writes that reason on stdout. OpenPage and
-// findApp may be nil.
-func (c Commands) show(stdout io.Writer, folder, path string, openPage OpenPage, findApp FindApp, say func(address string, started time.Time, problem string, reused bool) error) error {
+// "", and whether the app ran already. Then it writes that reason on stdout. InTerminal says
+// that a person at a terminal asked for it. OpenPage and findApp may be nil.
+func (c Commands) show(stdout io.Writer, folder, path string, inTerminal bool, openPage OpenPage, findApp FindApp, say func(address string, started time.Time, problem string, reused bool) error) error {
 	key, err := c.ReadKey.Execute()
 	if err != nil {
 		return fmt.Errorf("keep others on this computer out: %w", err)
@@ -274,7 +274,7 @@ func (c Commands) show(stdout io.Writer, folder, path string, openPage OpenPage,
 	for i, listener := range listeners {
 		listeners[i] = ownListener{listener, c.CheckConnection}
 	}
-	return c.ServePage.Serve(listeners, folder, port, started, key)
+	return c.ServePage.Serve(listeners, port, key, overview.Running{Folder: folder, Started: started, InTerminal: inTerminal})
 }
 
 // place returns the port of the app for folder: one that findApp finds, unless it is nil,

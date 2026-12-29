@@ -124,11 +124,11 @@ func anotherProgram() string {
 }
 
 // program returns the real qbs, built once for this run.
-var program = sync.OnceValues(func() (string, error) { return build(usual.url, taken) })
+var program = sync.OnceValues(func() (string, error) { return build(version, usual.url, taken) })
 
-// build builds qbs as a release is built, with forgejo as the address Forgejo gives
+// build builds qbs as release version is built, with forgejo as the address Forgejo gives
 // itself and address as the usual one of qbs app.
-func build(forgejo, address string) (string, error) {
+func build(version, forgejo, address string) (string, error) {
 	if err := readSources(); err != nil {
 		return "", err
 	}
@@ -374,6 +374,23 @@ func (a *app) pass() (*http.Cookie, error) {
 	return res.Cookies()[0], nil
 }
 
+// letIn opens the address the app printed, and returns its pages as that browser gets them.
+func (a *app) letIn() (http.Handler, error) {
+	pass, err := a.pass()
+	if err != nil {
+		return nil, err
+	}
+	return &httputil.ReverseProxy{
+		Transport: artifactPages{},
+		Rewrite: func(r *httputil.ProxyRequest) {
+			r.Out.URL.Scheme, r.Out.URL.Host, r.Out.Host = "http", a.Address, r.In.Host
+			r.Out.AddCookie(pass)
+		},
+		FlushInterval: -1,
+		ErrorLog:      log.New(io.Discard, "", 0), // a test that gives up on an answer
+	}, nil
+}
+
 // artifactPages goes where the app sends a browser for an artifact's page, which has
 // an origin of its own there, as a browser does.
 type artifactPages struct{}
@@ -426,20 +443,8 @@ func page(t *testing.T, bin func() (string, error), folder string) http.Handler 
 			return err
 		}
 		running, env = a, environment()
-		pass, err := a.pass()
-		if err != nil {
-			return err
-		}
-		way = &httputil.ReverseProxy{
-			Transport: artifactPages{},
-			Rewrite: func(r *httputil.ProxyRequest) {
-				r.Out.URL.Scheme, r.Out.URL.Host, r.Out.Host = "http", a.Address, r.In.Host
-				r.Out.AddCookie(pass)
-			},
-			FlushInterval: -1,
-			ErrorLog:      log.New(io.Discard, "", 0), // a test that gives up on an answer
-		}
-		return nil
+		way, err = a.letIn()
+		return err
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if err := start(); err != nil {

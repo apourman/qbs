@@ -330,7 +330,7 @@ func TestForgejoTokenGoesToOneLocalhost(t *testing.T) {
 	// This qbs takes that name for the address Forgejo gives itself.
 	usualName := "http://localhost:" + port
 	machine.Git(t, c.Home, "config", "--global", "forgejo.url", usualName)
-	c.Page = page(t, sync.OnceValues(func() (string, error) { return build(usualName, taken) }), c.Path("repos"))
+	c.Page = page(t, sync.OnceValues(func() (string, error) { return build(version, usualName, taken) }), c.Path("repos"))
 	if steps, last := c.Create(`{"name":"box","about":"A box.","code":"server"}`); strings.Join(steps, ", ") != "home done, code done, forgejo done, work done" {
 		t.Errorf("got %v, then %v", steps, last)
 	}

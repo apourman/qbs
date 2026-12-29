@@ -79,7 +79,7 @@
   .made { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px,1fr)); gap:10px 16px; border:solid var(--line); border-width:1px 0; padding:13px 0; line-height:1.45; } .made b { font-weight:600; display:flex; gap:6px; align-items:center; } .made .i { color:var(--ink); } .made div > :last-child { display:block; margin-left:22px; padding:0; font-size:13px; overflow-wrap:anywhere; } .made span { color:var(--muted); }
   .next { display:flex; align-items:center; gap:12px 16px; flex-wrap:wrap; background:var(--sunk); border-radius:10px; padding:16px 20px; } .next > div { flex:1 1 300px; } .next small { display:block; color:var(--muted); font-size:13.5px; } .next .btn { padding:9px 16px; font-size:14px; }
 
-  #setup { display:contents; } #nav { flex:1 0 auto; display:flex; flex-direction:column; gap:1px; } #nav .foot { margin-top:auto; }
+  #setup { display:contents; } #nav { flex:1 0 auto; display:flex; flex-direction:column; gap:1px; } #nav .foot { margin-top:auto; } #version { color:var(--muted); font-size:12px; line-height:1.4; overflow-wrap:anywhere; }
   .left { display:grid; gap:34px; } .choices { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
   .choice { display:grid; grid-template-columns:18px minmax(0,1fr); gap:4px 10px; border:1px solid var(--line-strong); border-radius:10px; background:var(--panel); padding:14px 14px 15px; cursor:pointer; align-content:start; } .choice b { font-weight:650; line-height:1.35; } .choice span { grid-column:2; color:var(--muted); font-size:13px; line-height:1.45; }
   .choice input { appearance:none; width:16px; height:16px; margin:2px 0 0; padding:0; border:2px solid var(--faint); border-radius:50%; background:none; cursor:inherit; } .choice :checked { border:5px solid var(--accent); } .choice:has(:checked) { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
@@ -96,7 +96,7 @@
   @media (max-width: 800px) {
     .page { display:flex; flex-direction:column; }
     .side { border-right:0; border-bottom:1px solid var(--line); padding:8px 12px; } .side .h, .side kbd { display:none; } .side .logo { padding-bottom:4px; }
-    #nav { flex-direction:row; overflow-x:auto; } #nav button { width:auto; white-space:nowrap; } #nav .foot { margin-top:0; }
+    #nav { flex-direction:row; overflow-x:auto; } #nav button { width:auto; white-space:nowrap; } #nav .foot { margin-top:0; display:flex; } #version { order:1; }
     .choices { grid-template-columns:minmax(0,1fr); } .edit { margin-left:0; } .con > div:first-child { flex-wrap:wrap; } .con > div > span:nth-child(2) { flex-basis:180px; }
     .cols { grid-template-columns:minmax(0,1fr); }
     .in { padding:0 16px 32px; } #results { padding:14px 16px 20px; } #problem { margin-inline:16px; }
@@ -334,14 +334,28 @@ async function loadSetup() {
   let got = null;
   try { got = JSON.parse(await get('/api/setup')); } catch {}
   if (ask !== asks || choosing) return; // it was changed or asked again meanwhile, or is changing
-  setup = got; checked = Date.now();
+  const first = !setup; setup = got; checked = Date.now();
   // Setup opens by itself, once, for someone who has not used qbs yet.
   if (setup && !setup.chosen && !greeted && loaded && !data.projects.length && !data.removed.length && !location.search) {
     history.replaceState(null, '', url({ page:'setup', first:'1' })); fromUrl(); render();
   }
   greeted = true;
   showPlan(); showSetup();
+  if (first && document.activeElement === $('versions')) openVersions();
 }
+
+// versions says which qbs runs and what waits, for each part of it. It is null until qbs said so.
+let versions = null;
+async function loadVersions() {
+  try { versions = JSON.parse(await get('/api/versions')); } catch {} // what it said last stays
+  showSetup();
+}
+// finishing says what finishes an update of the app itself, or is ''.
+const finishing = ({ installed, inTerminal }) => installed && `${installed} is installed. ${inTerminal ? 'Stop qbs in its terminal and start it again' : 'Click the qbs icon'} to finish updating.`;
+// versionLine is the line above Setup in the side list: the first of these that is true.
+const versionLine = ({ app }) => finishing(app) || `Version ${app.version}`;
+// openVersions goes to that part of Setup, which moves once Setup knows this computer.
+const openVersions = () => { $('versions')?.focus({ preventScroll:true }); $('versions')?.scrollIntoView(); };
 
 // The Setup page. edit is the row being changed, author, notes, forgejo, github or one of
 // the last two after disconnect-, with what was typed.
@@ -360,13 +374,15 @@ const lacking = () => !setup ? '' : setup.gitProblem ? 'Git' : !named() ? 'your 
 // tokenPage is where Forgejo makes a token, filled in with what qbs needs, or ''.
 const tokenPage = address => /^https?:\/\/[^/]/i.test(address.trim()) ? `${address.trim().replace(/\/+$/, '')}/user/settings/applications/tokens/new?name=qbs&resource=all&scope=write:repository&scope=write:user` : '';
 const isNear = address => !!address && address === setup.nearby.address;
-const mark = state => `<span class="mark" role="img" aria-label="${{ ok:'Ready', no:'Not set up', bad:'Needs attention' }[state]}">${{ ok:CHECK, no:'<span class="ring"></span>', bad:'<span class="tri"></span>' }[state]}</span>`;
+const mark = state => `<span class="mark" role="img" aria-label="${{ ok:'Ready', no:'Not set up', bad:'Needs attention', source:'Not from a release' }[state]}">${{ ok:CHECK, no:'<span class="ring"></span>', source:'<span class="ring"></span>', bad:'<span class="tri"></span>' }[state]}</span>`;
 
 function setupPage() {
   const first = !!view.first, title = first ? ['Set up qbs', 'Choose where your code lives. You can change all of this later.'] : ['Setup', 'What qbs is connected to, and where things go.'];
   const top = `<div class="title"><div><h1>${title[0]}</h1><p>${title[1]}</p></div></div>`;
-  if (!setup) return `${top}<p class="none">${checked ? 'qbs could not check this computer. Start it again.' : 'Checking this computer…'}</p>`;
   const con = (state, name, text, end = '', open = '') => `<div class="con"><div>${mark(state)}<span><b>${name}</b><small>${esc(text)}</small></span>${end}</div>${open}</div>`, cons = (title, list) => section(title, '', `<div class="cons">${list.join('')}</div>`);
+  const parts = versions ? cons('<span id="versions" tabindex="-1">Version and updates</span>', [
+    finishing(versions.app) ? con('bad', 'App', finishing(versions.app)) : versions.app.released ? con('ok', 'App', `${versions.app.version} · Current`) : con('source', 'App', 'Built from source')]) : '';
+  if (!setup) return `${top}<p class="none">${checked ? 'qbs could not check this computer. Start it again.' : 'Checking this computer…'}</p>${parts}`;
   const button = (what, text, look = '') => edit?.what === what ? '' : `<button class="btn ${look}" id="change-${what}" data-edit="${what}">${text}</button>`;
   const field = (name, label, note) => `<label class="fl"><b>${label}</b><input id="edit-${name}" name="${name}" required maxlength="400" autocomplete="off" spellcheck="false" value="${esc(edit.values[name])}">${note ? `<small>${note}</small>` : ''}</label>`;
   const form = (what, fields, does = 'Save', doing = 'Saving…', end = '') => edit?.what !== what ? '' : `<form class="edit" id="edit" autocomplete="off">${fields()}<div role="alert" ${edit.refusal ? '' : 'hidden'}><span class="bad">${esc(edit.refusal)}</span></div><div class="end"><button class="btn primary" ${edit.busy ? 'disabled' : ''}>${edit.busy ? doing : does}</button>${edit.must ? '' : `<button type="button" class="btn ghost" id="cancel" ${edit.busy ? 'disabled' : ''}>Cancel</button>`}${end}</div></form>`;
@@ -403,6 +419,7 @@ function setupPage() {
       ...data.saved.map(s => con(failing(s) ? 'bad' : 'ok', 'Online backup', backup(s))),
       // Without settings qbs does not know which folder that would be about.
       currentSave() || setup.settingsProblem ? '' : con('no', 'Online backup', `${data.saved.length ? `The notes in ${setup.notes}` : 'Your notes'} are on this computer only. A backup built into qbs comes later.`)]),
+    parts,
   ].join('');
   return `${top}<div class="form"><div class="left">${left}</div>${able(first)}</div>`;
 }
@@ -436,6 +453,7 @@ function able(first) {
 // showSetup brings the page in line, and keeps the user's place in it.
 function showSetup() {
   $('attention').hidden = !broken();
+  $('version').hidden = !versions; $('version').textContent = versions ? versionLine(versions) : '';
   // The form nobody asked for goes once Git has a name from elsewhere.
   if (edit?.must && !edit.busy && named()) edit = null;
   // So does the code of someone who signed in another way, or no longer needs GitHub.
@@ -567,7 +585,7 @@ function render() {
 
   const nav = (name, icon, label) => { const on = (view.project ?? '') === name && !['new', 'setup'].includes(view.page); return `<button data-set="project" data-value="${esc(name)}" class="${on ? 'on' : ''}" ${on ? 'aria-current="true"' : ''}>${icon}${esc(label)}${name ? `<span class="c" title="to do">${count(name) || ''}</span>` : ''}</button>`; };
   $('nav').innerHTML = nav('', '<svg class="i" viewBox="0 0 16 16"><path d="M2.5 7 8 2.5 13.5 7v6.5h-11z"/></svg>', 'Home') + '<div class="h">Projects</div>' + bySize.map(p => nav(p.name, square(p.name), p.name)).join('') +
-    `<button id="new" class="${view.page === 'new' ? 'on' : ''}" ${view.page === 'new' ? 'aria-current="true"' : ''}><svg class="i" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>New project</button><div class="foot"><button data-to="setup" class="${view.page === 'setup' ? 'on' : ''}" ${view.page === 'setup' ? 'aria-current="true"' : ''}><svg class="i" viewBox="0 0 16 16"><path d="M2 4.5h7M13 4.5h1M2 11.5h1M7 11.5h7"/><circle cx="11" cy="4.5" r="1.7"/><circle cx="5" cy="11.5" r="1.7"/></svg>Setup<span class="tri" id="attention" role="img" aria-label="needs attention" ${broken() ? '' : 'hidden'}></span></button></div>`;
+    `<button id="new" class="${view.page === 'new' ? 'on' : ''}" ${view.page === 'new' ? 'aria-current="true"' : ''}><svg class="i" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>New project</button><div class="foot"><button id="version" data-to="versions" hidden></button><button data-to="setup" class="${view.page === 'setup' ? 'on' : ''}" ${view.page === 'setup' ? 'aria-current="true"' : ''}><svg class="i" viewBox="0 0 16 16"><path d="M2 4.5h7M13 4.5h1M2 11.5h1M7 11.5h7"/><circle cx="11" cy="4.5" r="1.7"/><circle cx="5" cy="11.5" r="1.7"/></svg>Setup<span class="tri" id="attention" role="img" aria-label="needs attention" ${broken() ? '' : 'hidden'}></span></button></div>`;
   // A form being filled in stays as it is.
   if (!$({ new:'form', setup:'setup' }[view.page])) $('lists').innerHTML = `
     <div class="top">${view.page === 'new' ? '<span>Projects</span><span>/</span><b>New</b>' : view.page === 'setup' ? '<b>Setup</b>' : view.project ? `<span>Projects</span><span>/</span><b>${esc(view.project)}</b>` : '<b>Home</b>'}<span class="spacer"></span>${data.saved.some(failing) ? '<span>Saving needs attention</span>' : currentSave() ? `<span>Notes saved ${ago(currentSave().at)}</span>` : ''}</div>
@@ -641,7 +659,7 @@ async function load() {
   } catch (e) { data.problem = navigator.onLine === false || e instanceof TypeError ? 'qbs app is not running. Start it again to refresh this page.' : e.message; loaded = ''; }
   const was = JSON.stringify(opened);
   await read();
-  loadSetup();
+  loadSetup(); loadVersions();
   if (loaded !== load.shown || was !== JSON.stringify(opened)) { load.shown = loaded; render(); }
 }
 
@@ -684,7 +702,7 @@ document.addEventListener('click', e => {
   }
   if (b?.id === 'close') go({ open: '' });
   else if (b?.id === 'new') { go({ ...HOME, page: 'new' }).then(() => $('form').elements.name.focus()); $('scroll').scrollTop = 0; }
-  else if (b?.dataset.to) { stopEdit(); refused = ''; go({ ...HOME, page: b.dataset.to }); $('scroll').scrollTop = 0; }
+  else if (b?.dataset.to) { stopEdit(); refused = ''; go({ ...HOME, page:'setup' }).then(() => { if (b.dataset.to === 'versions') openVersions(); }); $('scroll').scrollTop = 0; }
   else if (b?.dataset.list) relist(b);
   else if (b?.dataset.edit) startEdit(b.dataset.edit);
   else if (b?.id === 'cancel') { const { what } = edit; stopEdit(); showSetup(); opener(what)?.focus(); }
