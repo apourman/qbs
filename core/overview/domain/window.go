@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
 // release is the version of a qbs that came with a release, unlike one built between two.
@@ -18,6 +20,16 @@ func WindowFile(version, processor string) (string, error) {
 		return "", fmt.Errorf("it comes with a release of qbs, and this one, %s, is not from a release", version)
 	}
 	return fmt.Sprintf("qbs-window_%s_windows_%s.exe", version, processor), nil
+}
+
+// DownloadWindow returns qbs's own window of release version, for a processor as Go names
+// it, once it matches the checksum that the release lists for it.
+func DownloadWindow(releases shared.Releases, version, processor string) ([]byte, error) {
+	file, err := WindowFile(version, processor)
+	if err != nil {
+		return nil, err
+	}
+	return shared.DownloadChecked(releases, version, file)
 }
 
 // Window is qbs's own window, as it is installed on this computer.

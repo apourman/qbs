@@ -63,7 +63,8 @@ func (w *InstalledWindow) Read() (overview.Window, bool, error) {
 		return overview.Window{}, true, nil
 	}
 	if err != nil {
-		return overview.Window{}, true, err
+		// Something is there, which is more than a Windows that says nothing tells.
+		return overview.Window{Installed: true}, true, err
 	}
 	window := overview.Window{Installed: true}
 	// A note that cannot be read says nothing, like none.
@@ -104,19 +105,42 @@ func (d Desktop) AddWindowIcon(program []byte, version, folder string) (string, 
 	if err != nil {
 		return "", err
 	}
-	if err := write(filepath.Join(filepath.Dir(window), "THIRD_PARTY_NOTICES.md"), d.Notices); err != nil {
-		return "", err
-	}
-	if err := install(program, window); err != nil {
+	if err := d.putWindow(program, window); err != nil {
 		return "", err
 	}
 	// The window is in place whether or not this works. Without its note it counts as older,
 	// so the app goes on asking for the command that writes it.
-	_ = write(versionNote(window), fmt.Appendf(nil, "%s %x\n", version, sha256.Sum256(program)))
+	_ = note(window, program, version)
 	if window, err = said("wslpath", "-w", window); err != nil {
 		return "", err
 	}
 	return startMenu, d.addToWindows(window, os.Getenv("WSL_DISTRO_NAME")+" "+command)
+}
+
+// ReplaceWindow puts the window and its licences in Windows, over an earlier one. Without
+// its note the window counts as older, so this fails then, for another run to write it.
+func (d Desktop) ReplaceWindow(program []byte, version string) error {
+	window, err := ownWindow()
+	if err != nil {
+		return err
+	}
+	if err := d.putWindow(program, window); err != nil {
+		return err
+	}
+	return note(window, program, version)
+}
+
+// putWindow puts program in window's place, and the licences beside it.
+func (d Desktop) putWindow(program []byte, window string) error {
+	if err := write(filepath.Join(filepath.Dir(window), "THIRD_PARTY_NOTICES.md"), d.Notices); err != nil {
+		return err
+	}
+	return install(program, window)
+}
+
+// note writes down beside window that it holds program, of release version.
+func note(window string, program []byte, version string) error {
+	return write(versionNote(window), fmt.Appendf(nil, "%s %x\n", version, sha256.Sum256(program)))
 }
 
 // install puts program in path, whose folder is there. Windows lets a program that runs be

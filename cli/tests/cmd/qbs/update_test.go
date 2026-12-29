@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"errors"
 	"maps"
 	"os"
 	"os/exec"
@@ -94,6 +95,47 @@ func publishNewest(t *testing.T) *machine.Release {
 	return publish(t, newest, program)
 }
 
+// holdWindow adds the window of release version to release, and returns its file's name
+// and what is in it.
+func holdWindow(release *machine.Release, version string) (name, window string) {
+	name, window = "qbs-window_"+version+"_windows_"+runtime.GOARCH+".exe", "the window of "+version
+	delete(release.Files, "SHA256SUMS")
+	release.Files[name] = window
+	release.Files["SHA256SUMS"] = sums(release.Files)
+	return name, window
+}
+
+// holds checks what is in the window's place.
+func (w ownWindow) holds(want string) {
+	w.t.Helper()
+	if program, err := os.ReadFile(w.exe); err != nil || string(program) != want {
+		w.t.Errorf("the window is %q, %v, want %q", program, err, want)
+	}
+}
+
+// rowsAreCurrent starts the qbs that is there, as a click on the icon does, and checks
+// that its page says "Current" for every part of release version, with changed named as a
+// skill that stays as the user left it.
+func (i installed) rowsAreCurrent(folder, version, changed string) {
+	i.t.Helper()
+	serving, _, err := startQbs(i.bin, folder, 1, "app", folder)
+	if err != nil {
+		i.t.Fatal(err)
+	}
+	serving.T = i.t
+	defer serving.stop(i.t)
+	b := serving.Browser()
+	serving.Get(b, serving.Opened)
+	_, versions, _ := serving.Get(b, "/api/versions")
+	if want := `{"version":"` + version + `","released":true,"installed":"","inTerminal":true,"window":{"installed":true,"version":"` + version + `","command":""}}`; strings.TrimSpace(versions) != want {
+		i.t.Errorf("the App and Windows window rows: %s, want %s", versions, want)
+	}
+	_, skills, _ := serving.Get(b, "/api/skills")
+	if want := `{"installed":true,"changed":["` + changed + `"],"command":""}`; strings.TrimSpace(skills) != want {
+		i.t.Errorf("the Skills row: %s, want %s", skills, want)
+	}
+}
+
 // run returns what the qbs that is there says, on both outputs, and whether it failed.
 func (i installed) run(args ...string) (string, error) {
 	i.t.Helper()
@@ -130,21 +172,27 @@ var (
 func TestOneUpdateBringsEveryPartToTheNewestRelease(t *testing.T) {
 	c := newComputer(t)
 	standInWSL(t, "nat")
-	standInWindows(t).ownWindow(t).put("an earlier window")
+	w := standInWindows(t)
+	own := w.ownWindow(t)
+	own.put("an earlier window")
 	s := newSynced(t, c.Path("."))
 	s.sync("")
 	const ponytail = ".claude/skills/ponytail/SKILL.md"
 	s.add(ponytail, "My own line.\n")
 	release, qbs := publishNewest(t), install(t, version)
+	_, window := holdWindow(release, newest)
 	s.marked(false, append(wizards, others...)...)
 
 	const kept = ". ponytail was not updated because you changed it. qbs sync asks before it replaces what you changed\n"
-	const window = "the Windows window is older than qbs; to update it, run qbs app --icon <folder> with the folder that your icon opens\n"
 	said, err := qbs.run("update")
-	if want := "updated qbs to 1.3.0\nupdated the skills" + kept + "updated the agents\nupdated the shared instructions\n" + window; err != nil || said != want {
+	if want := "updated qbs to 1.3.0\nupdated the Windows window\nupdated the skills" + kept + "updated the agents\nupdated the shared instructions\n"; err != nil || said != want {
 		t.Errorf("it says %q, %v, want %q", said, err, want)
 	}
 	qbs.is(newest)
+	own.holds(window)
+	if icons := w.icons(t); len(icons) != 0 {
+		t.Errorf("it changed the Start menu's icon to start %q", icons)
+	}
 	s.marked(true, append(wizards, others...)...)
 	if text, err := os.ReadFile(filepath.Join(s.home, ponytail)); err != nil || !strings.HasSuffix(string(text), "My own line.\n") {
 		t.Errorf("the changed skill is gone: %v", err)
@@ -153,7 +201,8 @@ func TestOneUpdateBringsEveryPartToTheNewestRelease(t *testing.T) {
 	release.Files = nil // a download fails from here on
 	before := s.files()
 	said, err = qbs.run("update")
-	if want := "qbs 1.3.0 is the latest version already\nthe skills were up to date" + kept + "the agents were up to date\nthe shared instructions were up to date\n" + window; err != nil || said != want {
+	current := "qbs 1.3.0 is the latest version already\nthe Windows window was up to date\nthe skills were up to date" + kept + "the agents were up to date\nthe shared instructions were up to date\n"
+	if want := current; err != nil || said != want {
 		t.Errorf("a second time it says %q, %v, want %q", said, err, want)
 	}
 	if !maps.Equal(before, s.files()) {
@@ -161,6 +210,49 @@ func TestOneUpdateBringsEveryPartToTheNewestRelease(t *testing.T) {
 	}
 	if said, err := qbs.run("update", newest); err == nil {
 		t.Errorf("a version that is named is not installed again: %q", said)
+	}
+	qbs.rowsAreCurrent(c.Path("repos"), newest, "ponytail")
+
+	// A newer window, as another Ubuntu put there, stays.
+	own.put("another Ubuntu's")
+	own.note("99.0.0")
+	if said, err := qbs.run("update"); err != nil || said != current {
+		t.Errorf("with a newer window it says %q, %v, want %q", said, err, current)
+	}
+	own.holds("another Ubuntu's")
+}
+
+func TestUpdateFinishesTheNextTimeWhenTheWindowsDownloadFailed(t *testing.T) {
+	for why, spoil := range map[string]func(release *machine.Release, name string){
+		"GitHub returned 404": func(release *machine.Release, name string) { delete(release.Files, name) },
+		"checksum mismatch":   func(release *machine.Release, name string) { release.Files[name] = "not what is listed" },
+	} {
+		t.Run(why, func(t *testing.T) {
+			c := newComputer(t)
+			standInWSL(t, "nat")
+			own := standInWindows(t).ownWindow(t)
+			own.put("an earlier window")
+			s := newSynced(t, c.Path("."))
+			s.sync("")
+			release, qbs := publishNewest(t), install(t, version)
+			name, window := holdWindow(release, newest)
+			spoil(release, name)
+
+			said, err := qbs.run("update")
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) || exit.ExitCode() != 3 || !strings.HasPrefix(said, "updated qbs to 1.3.0\ncould not update the Windows window: ") || !strings.Contains(said, why) ||
+				!strings.HasSuffix(said, "\nupdated the skills\nupdated the agents\nupdated the shared instructions\nqbs: not everything is updated; run qbs update again to finish\n") {
+				t.Errorf("it says %q, %v", said, err)
+			}
+			own.holds("an earlier window")
+			s.marked(true, append(wizards, others...)...)
+
+			holdWindow(release, newest)
+			if said, err := qbs.run("update"); err != nil || said != "qbs 1.3.0 is the latest version already\nupdated the Windows window\nthe skills were up to date\nthe agents were up to date\nthe shared instructions were up to date\n" {
+				t.Errorf("a second time it says %q, %v", said, err)
+			}
+			own.holds(window)
+		})
 	}
 }
 
@@ -264,6 +356,8 @@ func TestUpdateThatCannotReplaceQbsLeavesEverythingAsItWas(t *testing.T) {
 
 func TestUpdateInstallsNoPartThatWasNeverThere(t *testing.T) {
 	c := newComputer(t)
+	standInWSL(t, "nat")
+	w := standInWindows(t)
 	s := newSynced(t, c.Path("."))
 	publishNewest(t)
 	qbs := install(t, version)
@@ -274,6 +368,9 @@ func TestUpdateInstallsNoPartThatWasNeverThere(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(s.home, dir)); !os.IsNotExist(err) {
 			t.Errorf("%s is there: %v", dir, err)
 		}
+	}
+	if _, err := os.Stat(filepath.Join(w.folder, "qbs")); !os.IsNotExist(err) {
+		t.Errorf("something of the window is in Windows: %v", err)
 	}
 }
 
