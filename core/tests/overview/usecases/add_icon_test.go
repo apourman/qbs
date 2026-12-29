@@ -26,11 +26,11 @@ func (m *menu) AddIcon(args ...string) (string, error) {
 	return "the menu", nil
 }
 
-func (m *menu) AddWindowIcon(program []byte, folder string) (string, error) {
+func (m *menu) AddWindowIcon(program []byte, version, folder string) (string, error) {
 	if m.full {
 		return "", errors.New("no space left")
 	}
-	m.added = append(m.added, string(program)+" for "+folder)
+	m.added = append(m.added, string(program)+" "+version+" for "+folder)
 	return "the menu", nil
 }
 
@@ -56,7 +56,7 @@ func TestAddIconFallsBackToTheBrowserUnlessTheWindowIsWrong(t *testing.T) {
 		added    string // "" when nothing may change
 		why      string // part of what is said of the missing window, or of the error
 	}{
-		"a release":        {menu{processor: "arm64"}, whole, "1.2.3", "window for /folder", ""},
+		"a release":        {menu{processor: "arm64"}, whole, "1.2.3", "window 1.2.3 for /folder", ""},
 		"no such window":   {menu{}, whole, "1.2.3", browser, ""},
 		"offline":          {menu{processor: "arm64"}, nil, "1.2.3", browser, "offline"},
 		"no checksums":     {menu{processor: "arm64"}, published{file: "window"}, "1.2.3", browser, "offline"},

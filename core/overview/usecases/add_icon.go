@@ -56,5 +56,5 @@ func (u AddIconUseCase) addWindowIcon(processor, folder string) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	return u.desktop.AddWindowIcon(program, folder)
+	return u.desktop.AddWindowIcon(program, u.version, folder)
 }

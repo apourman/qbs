@@ -49,6 +49,7 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 		ServePage: overviewpage.App{
 			Open:        func(folder string) overviewpage.Page { return overviewPage(initWorkspace, findBacklog, folder) },
 			ShowVersion: overview.NewShowVersionUseCase(overviewfiles.Program{}, version),
+			ShowWindow:  overview.NewShowWindowUseCase(&overviewfiles.InstalledWindow{}, version),
 		},
 		OpenPage:        openPage(),
 		OpenWindow:      overview.NewOpenWindowUseCase(desktop, overviewfiles.Browser{}),
