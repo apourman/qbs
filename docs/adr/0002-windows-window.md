@@ -53,8 +53,9 @@ works well enough.
 ## How it gets to Windows
 
 - **qbs puts it there.** `qbs app --icon` in WSL downloads the window of its own version,
-  so the user runs one command and needs no installer. A file that WSL writes is not marked
-  as downloaded, as a browser would mark it, so Windows does not ask before it starts.
+  so the user runs one command and needs no installer. `qbs update` later replaces an older
+  one and leaves the icon as it is. A file that WSL writes is not marked as downloaded, as a
+  browser would mark it, so Windows does not ask before it starts.
 - **Checked like an update.** `qbs update` and the icon share the download and the
   check against `SHA256SUMS`. A file that fails it changes nothing, not even the icon.
 - **The browser window is the way out.** Any other failure, such as being offline, leaves

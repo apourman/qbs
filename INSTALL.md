@@ -39,21 +39,8 @@ go install github.com/apourman/qbs/cli/cmd/qbs@latest
 ```
 
 Go places the executable in your Go binary directory (`GOBIN`, or otherwise
-`GOPATH/bin`). Add that directory to `PATH` if `qbs` is not found. To update
-an existing installation to the newest release, run:
-
-```text
-qbs update
-```
-
-QBS downloads the matching release, verifies its checksum, checks that it starts,
-and replaces the installed executable. Then it updates the skills, agents and shared
-instructions that you have installed, and names the command that updates the Windows
-window: see [what `qbs update` does](cli/README.md#what-qbs-update-does). Where qbs
-may not write to its own folder, run `sudo qbs update` first and then `qbs update`.
-
-This self-update command currently supports Linux and macOS. On Windows, download the
-new release archive, replace `qbs.exe` after closing QBS, and run `qbs sync`.
+`GOPATH/bin`). Add that directory to `PATH` if `qbs` is not found. To update an
+existing installation, see [Update](#update).
 
 To install a specific release, replace `latest` with its tag. Releases v0.50.0 to
 v0.75.0 have `qbs/cmd/qbs` in place of `cli/cmd/qbs`, and older ones `cmd/qbs`.
@@ -96,6 +83,33 @@ unset; set `QBS_UPDATE_BRANCH` to watch a different branch. After pulling a
 change to `tools/post-commit-local`, rerun `make enable-local-updates` to
 refresh the installed hook.
 
+## Update
+
+One command updates everything that you installed:
+
+```text
+qbs update
+```
+
+It prints a line for each part:
+
+| Part | What the update does |
+| --- | --- |
+| qbs itself | Installs the newest release over itself, once it matches the release's checksum and starts. |
+| The Windows window, in WSL | Replaces an older one with that release's, checked the same way, also while it is open. The icon goes on opening the same folder. A newer window stays. |
+| Skills, agents and shared instructions | Installs that release's. A skill you changed is kept and named. |
+
+A part you never installed stays out. When a part fails, its line says why, the others are
+updated all the same, and the command fails: run `qbs update` again to finish. Then click
+the qbs icon, or start `qbs app` in its terminal again, to see the new version's page.
+
+Where qbs may not write to its own folder, run `sudo qbs update` first and then
+`qbs update`. [What `qbs update` does](cli/README.md#what-qbs-update-does) has the details,
+and how to install a certain version.
+
+The command works on Linux and macOS. On Windows, download the new release archive,
+replace `qbs.exe` after closing QBS, and run `qbs sync`.
+
 ## The icon on Windows
 
 With qbs in WSL, one command puts its icon in the Start menu:
@@ -106,9 +120,9 @@ qbs app --icon /path/to/your/projects
 
 It downloads the [Windows window](app/windows/README.md) of the release you run, checks it
 against the release's `SHA256SUMS`, and installs it for your Windows user only. A click
-opens your projects in that window, or brings it to the front. Run the command again after
-an update to get the newer window, even while the window is open. The older one goes on
-working until then, and says so when it cannot.
+opens your projects in that window, or brings it to the front. [`qbs update`](#update)
+replaces the window from then on; an older one goes on working until then, and says so when
+it cannot.
 
 The icon opens a window of Chrome or Edge instead, and the command says why, when the window
 cannot be installed: offline, with a qbs that is not from a release, or with one from before
@@ -120,7 +134,7 @@ This is all it puts on Windows:
 | --- | --- |
 | `%LOCALAPPDATA%\qbs\qbs-window.exe` | The window. |
 | `%LOCALAPPDATA%\qbs\qbs-window.version` | Which release the window came from, so that the app can say when it is older than qbs. |
-| `%LOCALAPPDATA%\qbs\qbs-window-*.old` | An earlier window that was open when it was replaced. The next `qbs app --icon` deletes it. |
+| `%LOCALAPPDATA%\qbs\qbs-window-*.old` | An earlier window that was open when it was replaced. It is deleted the next time qbs puts a window there. |
 | `%LOCALAPPDATA%\qbs\THIRD_PARTY_NOTICES.md` | The licences of what the window is built from. |
 | `%LOCALAPPDATA%\qbs\qbs.ico` | The icon's picture. |
 | `%LOCALAPPDATA%\qbs\webview\` | What the window's browser, WebView2, keeps. |

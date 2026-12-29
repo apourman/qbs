@@ -45,19 +45,23 @@ catalog's. In the catalog itself it counts as unchanged.
 1. It installs the latest release over itself, or the one you name, once that matches the
    release's checksum and starts. If either fails, everything stays as it was. When you have the
    latest already, it is not downloaded again.
-2. The new qbs then updates the skills, the agents and the shared instructions, with a line for
-   each. What you never installed stays out. [A skill you changed](#a-skill-you-changed) is kept
-   and named; `qbs sync` asks before it replaces it.
+2. The new qbs then updates the Windows window, the skills, the agents and the shared
+   instructions, with a line for each. What you never installed stays out.
+   - In WSL, an older window is replaced, also while it is open, once the download matches the
+     release's checksum. The icon stays as it is, and a newer window is left alone. When Windows
+     does not answer, the window gets no line.
+   - [A skill you changed](#a-skill-you-changed) is kept and named; `qbs sync` asks before it
+     replaces it.
 
 When a part fails, its line says why, the others are updated all the same, and the command fails.
 Run `qbs update` again to finish.
 
-It does not update the Windows window. When that is older, it names `qbs app --icon <folder>`: give
-that the folder your icon opens, since it sets the icon too. After `qbs update <version>` to a
-version from before this, it names the commands for all other parts.
+After `qbs update <version>` to a version from before this, it names the commands for the other
+parts: `qbs sync`, and `qbs app --icon <folder>` for the window, with the folder your icon opens,
+since that sets the icon too.
 
-With `sudo`, it replaces only qbs, since the rest is in your home folder and not in root's. Run
-`qbs update` again without it, or `qbs sync` when you named a version. The app says when a part is
+With `sudo`, it replaces only qbs, since the rest is yours and not root's. Run `qbs update` again
+without it, or `qbs sync` when you named a version. The app says when a part is
 [older than qbs](../app/README.md#the-version), and
 [contracts/finish-update.md](../contracts/finish-update.md) how the old qbs starts the new one.
 
