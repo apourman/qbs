@@ -87,6 +87,28 @@ func TestForgejoAPICreatesRepoBeforeOrigin(t *testing.T) {
 	}
 }
 
+// TestForgejoAPIEditsARelease sends forgejo-api.sh a PATCH, as Promote does to
+// put "What's new" on a release: its body must arrive.
+func TestForgejoAPIEditsARelease(t *testing.T) {
+	var got string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		got = r.Method + " " + r.URL.Path + " " + string(body)
+	}))
+	defer server.Close()
+
+	home, repo, git := forgejoAPIDirs(t, server.URL)
+	git("remote", "add", "origin", server.URL+"/me/demo.git")
+	cmd := forgejoAPI(t, home, repo, "PATCH", "/releases/7")
+	cmd.Stdin = strings.NewReader(`{"body": "notes"}`)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("edit: %v\n%s", err, out)
+	}
+	if want := `PATCH /api/v1/repos/me/demo/releases/7 {"body": "notes"}`; got != want {
+		t.Errorf("server got %q, want %q", got, want)
+	}
+}
+
 // TestForgejoAPIReachesLocalhostAt127 gives forgejo-api.sh a localhost address
 // while a proxy is set and another server holds the same port on ::1. The call
 // must reach the server at 127.0.0.1, and only that one.
