@@ -13,7 +13,7 @@ flowchart LR
 ```
 
 No release has it yet, and nothing installs it. A failure to reach qbs shows only
-a short sentence, and links to other sites open in a bare window.
+a short sentence.
 
 ## Use
 
@@ -25,6 +25,10 @@ It takes the WSL distribution, the path of qbs in it, and the folder of projects
 starts qbs when none runs for that folder, as
 [contracts/app-address.md](../contracts/app-address.md) describes. Starts for one
 folder share a window; another folder gets its own.
+
+The window stays on qbs. A link to another site opens in the usual browser when its
+address is `http` or `https`; any other is refused. Artifact pages open in a plain
+window of WebView2's own.
 
 WebView2 keeps its files in `%LOCALAPPDATA%\qbs\webview`, which may be deleted while
 the window is closed.
