@@ -24,15 +24,27 @@ leave that window to the browser.
 
 Wails v3 is young. `window/go.mod` therefore names one exact version, and little
 depends on it: another shell could take its place without a change to the page or
-the contract. One thing reaches into Wails itself. It turns off the browser's own
-keys, find on the page included, and has no option for them, so
-`page/presentation/keys.go` turns them on again. A test presses such a key, so a
-new version that breaks this fails there.
+the contract. Two things reach into Wails itself, for what it has no option for, and
+a new version that breaks one fails a test. It turns off the browser's own keys, find
+on the page included, so `page/presentation/keys.go` turns them on again. And it lets
+the window go anywhere, so `links/presentation/links.go` keeps it on qbs.
 
 ## Why only on Windows
 
 On Linux, Wails needs WebKitGTK and a C compiler, and the browser window there
 works well enough.
+
+## How links leave it
+
+- **A script hands them over.** Left alone, WebView2 opens a link to another site in a
+  bare window, where the user is not signed in. qbs's page knows nothing of the
+  window, so the window runs a script before each page's own, which passes on such a
+  link. The program opens it in the usual browser, if it is `http` or `https`.
+- **Only qbs's page is heard.** An artifact page comes from the same address, but in a
+  sandbox, which gives it an origin of its own. The script stops there, and it alone
+  knows the word that the program wants before a link.
+- **Wails does not answer pages.** Any page in the window could otherwise have it open
+  an address or read the clipboard.
 
 ## How there is one window
 
