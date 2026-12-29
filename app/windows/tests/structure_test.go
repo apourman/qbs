@@ -22,7 +22,7 @@ var inward = map[string][]string{
 // broken says which rule of docs/adr/0001-project-structure.md the package pkg breaks by
 // importing imp, both relative to the module when they are its own; "" when none.
 func broken(pkg, imp string) string {
-	if strings.HasPrefix(imp, "github.com/apourman/qbs/") && !strings.HasPrefix(imp, module) {
+	if strings.HasPrefix(imp+"/", "github.com/apourman/qbs/") && !strings.HasPrefix(imp, module) {
 		return "the window uses nothing else of qbs"
 	}
 	if strings.HasPrefix(pkg, "cmd/") || strings.HasPrefix(pkg, "tests") {
@@ -99,6 +99,7 @@ func TestLayerRules(t *testing.T) {
 		{"cmd/qbs-window", module + "page/data", true},
 		{"cmd/qbs-window", "github.com/apourman/qbs/core/overview/domain", false},
 		{"page/presentation", "github.com/apourman/qbs/app/shared/presentation", false},
+		{"cmd/qbs-window", "github.com/apourman/qbs", false},
 	}
 	for _, c := range cases {
 		if why := broken(c.pkg, c.imp); (why == "") != c.ok {

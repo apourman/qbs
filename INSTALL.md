@@ -51,8 +51,8 @@ installed executable. This self-update command currently supports Linux and
 macOS. On Windows, download the new release archive and replace `qbs.exe`
 after closing QBS.
 
-To install a specific release, replace `latest` with its tag. For v0.75.0 and
-older, the path ends in `qbs/cmd/qbs` instead of `cli/cmd/qbs`.
+To install a specific release, replace `latest` with its tag. Releases v0.50.0 to
+v0.75.0 have `qbs/cmd/qbs` in place of `cli/cmd/qbs`, and older ones `cmd/qbs`.
 
 The installed executable reports the release selected by Go:
 

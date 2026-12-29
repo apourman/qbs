@@ -122,7 +122,7 @@ func TestPackageLayers(t *testing.T) {
 }
 
 func TestLayerRules(t *testing.T) {
-	const m = "github.com/apourman/qbs/"
+	const m = module + "/"
 	cases := []struct {
 		pkg, imp string
 		ok       bool

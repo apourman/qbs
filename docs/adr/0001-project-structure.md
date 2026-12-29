@@ -65,9 +65,10 @@ there: the guard that keeps others out, and the page. `qbs backlog` opens its bo
   `app/windows/tests/structure_test.go` and `app/windows/tests/conventions_test.go`, much
   like those at the root: a test of one module cannot import from the other.
 - **The integration layer, `core/workflows/`, holds one sequence:** making a
-  project. `CreateProjectUseCase` runs `projects/`'s steps, `workspace/`'s init
-  and `backlog/`'s create in the order each needs the one before, and holds no
-  rules. `qbs sync` stays out of it: it installs the skills, the agents and the
+  project. `CreateProjectUseCase` runs `projects/`'s steps, `workspace/`'s init,
+  `overview/`'s restore (the name may be of a removed project) and `backlog/`'s
+  create in the order each needs the one before, and holds no rules. `qbs sync`
+  stays out of it: it installs the skills, the agents and the
   shared instructions in turn, from `cli/skills/presentation`, but no install needs
   another one's result, and stopping between two leaves each feature valid.
 - **`CreateProjectUseCase` takes a `Report` callback** and calls it as each
@@ -104,7 +105,7 @@ reserved directories need none.
 
 ```structure
 package core/
-integration core/workflows/ making a project runs projects, workspace and backlog in order
+integration core/workflows/ making a project runs projects, workspace, overview and backlog in order
 allow core/README.md the package README
 allow core/tests/** the tests
 package cli/
