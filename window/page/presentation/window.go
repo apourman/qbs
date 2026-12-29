@@ -9,6 +9,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
+	"github.com/wailsapp/wails/v3/pkg/w32"
 
 	"github.com/apourman/qbs/window/page/domain"
 )
@@ -33,7 +34,8 @@ func NewWindow(app *application.App, openPage OpenPage) *Window {
 // Show opens the window, and the page at place in it once qbs has given its address.
 func (w *Window) Show(place domain.Place) *application.WebviewWindow {
 	background := application.NewRGB(255, 255, 255) // that of qbs's page, which takes its place
-	if w.app.Env.IsDarkMode() {
+	// Not w.app.Env.IsDarkMode, which says no until the app runs.
+	if w32.IsCurrentlyDarkMode() {
 		background = application.NewRGB(20, 23, 27)
 	}
 	window := w.app.Window.NewWithOptions(application.WebviewWindowOptions{

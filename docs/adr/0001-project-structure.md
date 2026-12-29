@@ -17,7 +17,7 @@ the root. `window/` builds the Windows window, and is a Go module of its own
 | `window/` | The package of the Windows window. It has one feature, `page/`, the page of qbs that it shows: `domain/` says what may be shown, `usecases/` opens it, `data/` asks the qbs in WSL for its address, and `presentation/` is the Wails window and keeps it to one. `window/cmd/qbs-window/` is the composition root, with the icon and the words in the file's properties. `window/tests/` is the test directory; `window/tests/cmd/qbs-window/` holds the tests of the built program, which run on Windows. |
 | `contracts/` | Reserved: what programs say to each other. `contracts/app-address.md` is the line `qbs app --address` prints for another program. |
 | `docs/` | Reserved: repo-wide docs and these ADRs |
-| `tools/` | Reserved: `tools/check-structure.sh`, `tools/check-readmes.sh`, plus the release and local-update scripts |
+| `tools/` | Reserved: `tools/check-structure.sh`, `tools/check-readmes.sh`, plus the release, window-build and local-update scripts |
 | `.agents/` | The skill catalog, embedded into the binary by the root `builtin_skills.go` |
 | `.github/` | CI workflows |
 

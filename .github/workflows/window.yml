@@ -9,6 +9,7 @@ on:
       - window/**
       - contracts/app-address.md
       - tools/build-window.sh
+      - Makefile
       - .github/workflows/window.yml
   workflow_call:
 
@@ -25,16 +26,11 @@ jobs:
           go-version-file: window/go.mod
           cache-dependency-path: window/go.sum
       - run: tools/build-window.sh arm64 bin/arm64/qbs-window.exe
-      - run: tools/build-window.sh amd64 bin/window/qbs-window.exe
-      - run: go test -c -tags production -o ../bin/window/window-test.exe ./tests/cmd/qbs-window
-        working-directory: window
-        env:
-          GOOS: windows
-          CGO_ENABLED: '0'
+      - run: make window
       - uses: actions/upload-artifact@v4
         with:
           name: window
-          path: bin/window
+          path: bin/*.exe
           retention-days: 1
   test:
     needs: build
