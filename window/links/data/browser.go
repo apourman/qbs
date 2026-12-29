@@ -12,8 +12,6 @@ import (
 // Browser is the one Windows opens web addresses with.
 type Browser struct{}
 
-var _ domain.Browser = Browser{}
-
 func (Browser) Open(link domain.Link) error {
 	address, err := windows.UTF16PtrFromString(string(link))
 	if err != nil {
