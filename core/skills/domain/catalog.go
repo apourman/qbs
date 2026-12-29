@@ -184,6 +184,11 @@ func (c Catalog) Compare(from Builtins) (shared.Part, error) {
 	var part shared.Part
 	differs := false
 	var uncompared []string // skills whose copies in the targets are not compared
+	namedIfChanged := func(name string, entry Entry) {
+		if entry.Changed && !slices.Contains(part.Changed, name) {
+			part.Changed = append(part.Changed, name)
+		}
+	}
 	for _, name := range names {
 		shipped, err := c.Store.Shipped(from, name)
 		if err != nil {
@@ -198,9 +203,7 @@ func (c Catalog) Compare(from Builtins) (shared.Part, error) {
 			if err != nil {
 				return shared.Part{}, fmt.Errorf("inspect skill %s: %w", filepath.Join(dir, name), err)
 			}
-			if entry.Changed && !slices.Contains(part.Changed, name) {
-				part.Changed = append(part.Changed, name)
-			}
+			namedIfChanged(name, entry)
 			// InstallBuiltins replaces only a builtin: a copy that was imported from a
 			// harness still has the mark of a managed one.
 			if entry.Owner == User || dir == c.Root && entry.Owner != Builtin {
@@ -242,9 +245,7 @@ func (c Catalog) Compare(from Builtins) (shared.Part, error) {
 			if err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return shared.Part{}, fmt.Errorf("inspect skill %s: %w", filepath.Join(target, name), err)
 			}
-			if entry.Changed && !slices.Contains(part.Changed, name) {
-				part.Changed = append(part.Changed, name)
-			}
+			namedIfChanged(name, entry)
 		}
 	}
 	part.Behind = part.Installed && differs

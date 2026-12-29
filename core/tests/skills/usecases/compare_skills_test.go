@@ -42,7 +42,11 @@ func TestCompareSkills(t *testing.T) {
 		"missing from the catalog": {change: func(s store) { delete(s["catalog"], "beta") }, want: behind},
 		"missing from a tool":      {change: func(s store) { delete(s["codex"], "beta") }, want: behind},
 		"one to retire":            {change: func(s store) { s.put("catalog", "retired", skills.Builtin) }, want: behind},
-		"changed in a tool":        {edited: []string{"codex/beta"}, want: shared.Part{Installed: true, Changed: []string{"beta"}}},
+		"one to retire, changed in a tool": {change: func(s store) {
+			s.put("catalog", "retired", skills.Builtin)
+			s.put("claude", "retired", skills.Managed)
+		}, edited: []string{"claude/retired"}, want: shared.Part{Installed: true, Behind: true, Changed: []string{"retired"}}},
+		"changed in a tool": {edited: []string{"codex/beta"}, want: shared.Part{Installed: true, Changed: []string{"beta"}}},
 		"changed in both tools": {edited: []string{"claude/beta", "codex/beta"}, newer: true,
 			want: shared.Part{Installed: true, Behind: true, Changed: []string{"beta"}}},
 		"all changed in the catalog": {edited: []string{"catalog/alpha", "catalog/beta"}, newer: true,
