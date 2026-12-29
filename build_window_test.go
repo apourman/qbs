@@ -1,4 +1,4 @@
-package tests
+package qbs_test
 
 import (
 	"bytes"
@@ -14,7 +14,7 @@ import (
 // builds the window with writes the release's there.
 func TestTheBuiltWindowShowsTheReleaseVersion(t *testing.T) {
 	built := filepath.Join(t.TempDir(), "qbs-window.exe")
-	if out, err := exec.Command("sh", "../../tools/build-window.sh", "amd64", built, "12.34.56").CombinedOutput(); err != nil {
+	if out, err := exec.Command("sh", "tools/build-window.sh", "amd64", built, "12.34.56").CombinedOutput(); err != nil {
 		t.Fatalf("build the window: %v\n%s", err, out)
 	}
 	program, err := os.ReadFile(built)

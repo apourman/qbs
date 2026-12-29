@@ -41,7 +41,7 @@ archives:
 
 checksum:
   name_template: SHA256SUMS
-  extra_files:
+  extra_files: &window_files
     - glob: bin/release/qbs-window_{{ .Version }}_*.exe
 
 release:
@@ -49,8 +49,7 @@ release:
     owner: apourman
     name: qbs
   use_existing_draft: true
-  extra_files:
-    - glob: bin/release/qbs-window_{{ .Version }}_*.exe
+  extra_files: *window_files
 
 changelog:
   use: github-native
