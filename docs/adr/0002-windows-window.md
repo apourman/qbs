@@ -11,9 +11,10 @@ web page that does not know which window shows it.
 
 A window needs a program on Windows, and qbs runs in Linux. It is a Go module of
 its own, so what it needs never enters qbs's `go.mod`, and `go install` of qbs is
-unchanged. It imports nothing from qbs. The two agree on one line of JSON,
-[contracts/app-address.md](../../contracts/app-address.md), and need not have the
-same version.
+unchanged. It imports nothing from qbs. The two agree on how qbs starts the window,
+[contracts/window-start.md](../../contracts/window-start.md), and on one line of JSON
+that qbs answers with, [contracts/app-address.md](../../contracts/app-address.md), and
+need not have the same version.
 
 ## Why Wails
 

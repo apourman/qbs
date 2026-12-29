@@ -20,9 +20,11 @@ func (Desktop) OwnWindowRuns() (processor string, ok bool) {
 	return runtime.GOARCH, os.Getenv("WSL_DISTRO_NAME") != ""
 }
 
-// OwnWindow starts the installed window as the icon does.
-func (d Desktop) OwnWindow(folder string) bool {
-	if _, ok := d.OwnWindowRuns(); !ok {
+// OwnWindow starts the installed window as the icon does, and as contracts/window-start.md
+// describes.
+func (Desktop) OwnWindow(folder string) bool {
+	distribution := os.Getenv("WSL_DISTRO_NAME")
+	if distribution == "" {
 		return false
 	}
 	window, err := ownWindow()
@@ -30,7 +32,7 @@ func (d Desktop) OwnWindow(folder string) bool {
 		_, err = os.Stat(window)
 	}
 	program, problem := os.Executable()
-	return errors.Join(err, problem) == nil && started(window, os.Getenv("WSL_DISTRO_NAME"), program, folder)
+	return errors.Join(err, problem) == nil && started(window, distribution, program, folder)
 }
 
 // AddWindowIcon puts the window and its licences in Windows, and points the Start menu at it.
@@ -65,6 +67,8 @@ func install(program []byte, path string) error {
 	}
 	defer os.Remove(file.Name()) // finds nothing once it is renamed
 	_, err = file.Write(program)
+	// WSL can be set to keep Linux's permissions on the files of Windows. Then it starts only
+	// what may be executed.
 	if err := errors.Join(err, file.Chmod(0o755), file.Close()); err != nil {
 		return err
 	}
