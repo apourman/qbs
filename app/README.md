@@ -56,7 +56,13 @@ the internet.
 In WSL, the [Windows window](windows/README.md) has a row there too. `qbs app --icon` writes down
 beside the window which release it came from. While that is older than the qbs that runs, or was
 never written, the line says "Update unfinished" and the row shows the command that updates it. A
-window that is not installed gets no warning, and a qbs built from source compares nothing.
+window that is not installed gets no warning, and a qbs built from source compares no window.
+
+The **Skills** row stands for all that `qbs sync` installs: skills, agents and shared
+instructions. It says "Older than qbs", and the line "Update unfinished", when `qbs sync` would
+change any of them without a question. [A skill you changed](../cli/README.md#a-skill-you-changed)
+is named there and gives no warning; one that you imported or put there yourself is not compared.
+While an update of qbs itself waits, skills that differ get no row, since they may be the newer ones.
 
 ## A page for another program
 

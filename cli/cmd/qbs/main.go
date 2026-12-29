@@ -11,8 +11,10 @@ import (
 	"strings"
 
 	"github.com/apourman/qbs"
+	overviewpage "github.com/apourman/qbs/app/overview/presentation"
 	backlogcli "github.com/apourman/qbs/cli/backlog/presentation"
 	leftoverscli "github.com/apourman/qbs/cli/leftovers/presentation"
+	updatecli "github.com/apourman/qbs/cli/selfupdate/presentation"
 	shared "github.com/apourman/qbs/cli/shared/presentation"
 	skillscli "github.com/apourman/qbs/cli/skills/presentation"
 	usagecli "github.com/apourman/qbs/cli/usage/presentation"
@@ -22,6 +24,8 @@ import (
 	backlog "github.com/apourman/qbs/core/backlog/usecases"
 	leftoverfiles "github.com/apourman/qbs/core/leftovers/data"
 	leftovers "github.com/apourman/qbs/core/leftovers/usecases"
+	overviewfiles "github.com/apourman/qbs/core/overview/data"
+	overviewcases "github.com/apourman/qbs/core/overview/usecases"
 	executablefiles "github.com/apourman/qbs/core/selfupdate/data"
 	selfupdate "github.com/apourman/qbs/core/selfupdate/usecases"
 	releasefiles "github.com/apourman/qbs/core/shared/data"
@@ -73,7 +77,10 @@ func commands() Commands {
 	repositories, canonical, disk := git.CLI{}, templates.Canonical{}, workspacefiles.Store{}
 	initWorkspace := workspace.NewInitWorkspaceUseCase(repositories, canonical, skillDirs, disk)
 	findBacklog := workspace.NewFindBacklogUseCase(repositories, disk)
-	overview := overviewCommands(initWorkspace, findBacklog, usualAddress)
+	compareSkills := skills.NewCompareSkillsUseCase(skillDirs, skillStore, qbs.BuiltinSkills())
+	compareAgents := agents.NewCompareAgentsUseCase(agentfiles.BuiltinCatalog{}, agentfiles.HarnessDirs{}, agentfiles.Store{})
+	compareInstructions := workspace.NewCompareInstructionsUseCase(canonical, workspacefiles.Harnesses{}, disk)
+	overview := overviewCommands(initWorkspace, findBacklog, usualAddress, []overviewpage.ComparePart{compareSkills, compareAgents, compareInstructions})
 	return Commands{
 		Version:       version,
 		InitWorkspace: initWorkspace,
@@ -100,8 +107,12 @@ func commands() Commands {
 			},
 			WSL: leftoverfiles.WSL(),
 		},
-		Usage:     usagecli.Commands{ReportUsage: usagereport.NewReportUsageUseCase(usagelogs.Logs{})},
-		UpdateQbs: selfupdate.NewUpdateQbsUseCase(releasefiles.GitHub{Client: http.DefaultClient}, executablefiles.Executable{Path: os.Executable}),
+		Usage: usagecli.Commands{ReportUsage: usagereport.NewReportUsageUseCase(usagelogs.Logs{})},
+		Update: updatecli.Commands{
+			UpdateQbs:  selfupdate.NewUpdateQbsUseCase(releasefiles.GitHub{Client: http.DefaultClient}, executablefiles.Executable{Path: os.Executable}),
+			Synced:     []updatecli.ComparePart{compareSkills, compareAgents, compareInstructions},
+			ShowWindow: overviewcases.NewShowWindowUseCase(&overviewfiles.InstalledWindow{}, version),
+		},
 	}
 }
 

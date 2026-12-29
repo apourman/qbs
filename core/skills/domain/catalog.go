@@ -7,6 +7,8 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+
+	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
 // ConfirmReplacement decides whether a skill the user owns in target, a
@@ -99,27 +101,9 @@ func (c Catalog) CheckImport(names []string, force bool) error {
 // imported under a shipped name stays. One that the user changed is replaced
 // when confirm agrees; with a nil confirm it stays.
 func (c Catalog) InstallBuiltins(from Builtins, confirm ConfirmReplacement) error {
-	entries, err := fs.ReadDir(from, ".")
+	names, err := shippedNames(from)
 	if err != nil {
-		return fmt.Errorf("read embedded skill catalog: %w", err)
-	}
-	var names []string
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-		name := entry.Name()
-		if err := ValidateName(name); err != nil {
-			return err
-		}
-		info, err := fs.Stat(from, path.Join(name, "SKILL.md"))
-		if err == nil && !info.Mode().IsRegular() {
-			err = errors.New("SKILL.md is not a regular file")
-		}
-		if err != nil {
-			return fmt.Errorf("embedded skill %q is invalid: %w", name, err)
-		}
-		names = append(names, name)
+		return err
 	}
 	for _, name := range names {
 		entry, err := c.Inspect(c.Root, name)
@@ -157,6 +141,97 @@ func (c Catalog) InstallBuiltins(from Builtins, confirm ConfirmReplacement) erro
 		}
 	}
 	return nil
+}
+
+// shippedNames returns the names of the skills in from, which are all sound.
+func shippedNames(from Builtins) ([]string, error) {
+	entries, err := fs.ReadDir(from, ".")
+	if err != nil {
+		return nil, fmt.Errorf("read embedded skill catalog: %w", err)
+	}
+	var names []string
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		if err := ValidateName(name); err != nil {
+			return nil, err
+		}
+		info, err := fs.Stat(from, path.Join(name, "SKILL.md"))
+		if err == nil && !info.Mode().IsRegular() {
+			err = errors.New("SKILL.md is not a regular file")
+		}
+		if err != nil {
+			return nil, fmt.Errorf("embedded skill %q is invalid: %w", name, err)
+		}
+		names = append(names, name)
+	}
+	return names, nil
+}
+
+// Compare says whether the skills shipped in from are installed, and whether InstallBuiltins
+// and CopyToTargets would change any without a question. It changes no file.
+//
+// Only the user's own copies, changed or imported, may differ. Where the catalog's is one of
+// those, the targets get that one, so theirs are not compared.
+func (c Catalog) Compare(from Builtins) (shared.Part, error) {
+	names, err := shippedNames(from)
+	if err != nil {
+		return shared.Part{}, err
+	}
+	var part shared.Part
+	differs := false
+	for _, name := range names {
+		shipped, err := c.Store.Shipped(from, name)
+		if err != nil {
+			return shared.Part{}, fmt.Errorf("read embedded skill %q: %w", name, err)
+		}
+		for _, dir := range append([]string{c.Root}, c.Targets...) {
+			entry, err := c.Inspect(dir, name)
+			if errors.Is(err, fs.ErrNotExist) {
+				differs = true
+				continue
+			}
+			if err != nil {
+				return shared.Part{}, fmt.Errorf("inspect skill %s: %w", filepath.Join(dir, name), err)
+			}
+			if entry.Changed && !slices.Contains(part.Changed, name) {
+				part.Changed = append(part.Changed, name)
+			}
+			// InstallBuiltins replaces only a builtin: a copy that was imported from a
+			// harness still has the mark of a managed one.
+			if entry.Owner == User || dir == c.Root && entry.Owner != Builtin {
+				part.Installed = part.Installed || entry.Changed
+				if dir == c.Root {
+					break
+				}
+				continue
+			}
+			part.Installed = true
+			now := entry.Installed // an unchanged copy still is what was installed
+			if now == "" {
+				if now, err = c.Store.Fingerprint(dir, name, false); err != nil {
+					return shared.Part{}, fmt.Errorf("read skill %s: %w", filepath.Join(dir, name), err)
+				}
+			}
+			differs = differs || now != shipped
+		}
+	}
+	installed, err := c.Store.List(c.Root)
+	if err != nil {
+		return shared.Part{}, err
+	}
+	for _, name := range installed {
+		if slices.Contains(names, name) {
+			continue
+		}
+		if entry, err := c.Inspect(c.Root, name); err == nil && entry.Owner == Builtin {
+			part.Installed, differs = true, true // one to retire
+		}
+	}
+	part.Behind = part.Installed && differs
+	return part, nil
 }
 
 // CopyToTargets copies each named catalog skill to each target. A user's copy

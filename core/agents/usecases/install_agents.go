@@ -6,8 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"path"
-	"path/filepath"
 
 	agents "github.com/apourman/qbs/core/agents/domain"
 )
@@ -38,50 +36,36 @@ func (u InstallAgentsUseCase) Execute() (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	type file struct {
-		path string
-		data []byte
+	files, former, err := agents.Targets(catalog, targets)
+	if err != nil {
+		return 0, err
 	}
-	var files []file
+	for _, f := range files {
+		current, err := u.store.Read(f.Path)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+		case errors.Is(err, agents.ErrNotRegular):
+			return 0, fmt.Errorf("preserving non-regular agent target at %s", f.Path)
+		case err != nil:
+			return 0, fmt.Errorf("inspect agent target %s: %w", f.Path, err)
+		case !agents.IsGenerated(current):
+			return 0, fmt.Errorf("preserving unmanaged agent file at %s", f.Path)
+		}
+	}
 	var retired []string
-	for _, harness := range []agents.Harness{agents.Codex, agents.OpenCode, agents.Claude} {
-		dir, ok := targets[harness]
-		if !ok {
-			continue
-		}
-		generated, err := agents.Generate(catalog, harness)
-		if err != nil {
-			return 0, err
-		}
-		for _, g := range generated {
-			destination := filepath.Join(dir, path.Base(g.Path))
-			current, err := u.store.Read(destination)
-			switch {
-			case errors.Is(err, fs.ErrNotExist):
-			case errors.Is(err, agents.ErrNotRegular):
-				return 0, fmt.Errorf("preserving non-regular agent target at %s", destination)
-			case err != nil:
-				return 0, fmt.Errorf("inspect agent target %s: %w", destination, err)
-			case !agents.IsGenerated(current):
-				return 0, fmt.Errorf("preserving unmanaged agent file at %s", destination)
-			}
-			files = append(files, file{destination, g.Data})
-		}
-		for _, name := range catalog.Retired {
-			destination := filepath.Join(dir, name+path.Ext(generated[0].Path))
-			current, err := u.store.Read(destination)
-			switch {
-			case errors.Is(err, fs.ErrNotExist), errors.Is(err, agents.ErrNotRegular):
-			case err != nil:
-				return 0, fmt.Errorf("inspect retired agent %s: %w", destination, err)
-			case agents.IsGenerated(current):
-				retired = append(retired, destination)
-			}
+	for _, destination := range former {
+		current, err := u.store.Read(destination)
+		switch {
+		case errors.Is(err, fs.ErrNotExist), errors.Is(err, agents.ErrNotRegular):
+		case err != nil:
+			return 0, fmt.Errorf("inspect retired agent %s: %w", destination, err)
+		case agents.IsGenerated(current):
+			retired = append(retired, destination)
 		}
 	}
 	for _, f := range files {
-		if err := u.store.Write(f.path, f.data); err != nil {
-			return 0, fmt.Errorf("sync agent to %s: %w", f.path, err)
+		if err := u.store.Write(f.Path, f.Data); err != nil {
+			return 0, fmt.Errorf("sync agent to %s: %w", f.Path, err)
 		}
 	}
 	for _, destination := range retired {
