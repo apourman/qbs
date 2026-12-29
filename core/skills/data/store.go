@@ -21,6 +21,10 @@ const (
 	managedValue  = "managed by qbs\n"
 	builtinMarker = ".qbs-builtin"
 	builtinValue  = "builtin skill shipped with qbs\n"
+	// installedMarker holds the fingerprint of what qbs installed. It is a
+	// file of its own because older versions of qbs know their copies by the
+	// exact contents of the other two.
+	installedMarker = ".qbs-fingerprint"
 )
 
 // shippedBeforeMarker lists the fingerprint of every skill version qbs
@@ -174,8 +178,31 @@ func (Store) Stat(dir, name string) (skills.Entry, error) {
 		entry.Owner = skills.Managed
 	} else if marked(path, builtinMarker, builtinValue) || shippedUnmarked(path, name) {
 		entry.Owner = skills.Builtin
+	} else {
+		return entry, nil
 	}
+	installed, err := os.ReadFile(filepath.Join(path, installedMarker))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return skills.Entry{}, err
+	}
+	entry.Installed = strings.TrimSpace(string(installed))
 	return entry, nil
+}
+
+// Fingerprint sums up the skill's files at dir/name.
+func (Store) Fingerprint(dir, name string, copied bool) (string, error) {
+	return fingerprint(filepath.Join(dir, name), copied)
+}
+
+// Record keeps the fingerprint of dir/name as what qbs installed there.
+func (Store) Record(dir, name string) error { return record(filepath.Join(dir, name)) }
+
+func record(path string) error {
+	sum, err := fingerprint(path, false)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(path, installedMarker), []byte(sum+"\n"), 0o644)
 }
 
 // shippedUnmarked reports whether path holds, unchanged, a version of the
@@ -185,15 +212,19 @@ func shippedUnmarked(path, name string) bool {
 	if !strings.Contains(shippedBeforeMarker, "\n"+name+" ") {
 		return false
 	}
-	sum, err := fingerprint(path)
+	sum, err := fingerprint(path, true)
 	return err == nil && strings.Contains(shippedBeforeMarker, "\n"+name+" "+sum+"\n")
 }
 
-// fingerprint hashes the files of the skill in dir, with SKILL.md normalized
-// as qbs copies it and the qbs markers left out.
-func fingerprint(dir string) (string, error) {
+// fingerprint hashes the files of the skill in dir, with SKILL.md as it is or
+// normalized as qbs copies it. It leaves out the qbs markers and what Python
+// writes beside a skill's scripts when they run.
+func fingerprint(dir string, normalized bool) (string, error) {
 	var lines []string
 	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err == nil && entry.IsDir() && entry.Name() == "__pycache__" {
+			return fs.SkipDir
+		}
 		if err != nil || entry.IsDir() {
 			return err
 		}
@@ -202,7 +233,7 @@ func fingerprint(dir string) (string, error) {
 			return err
 		}
 		relative = filepath.ToSlash(relative)
-		if relative == managedMarker || relative == builtinMarker {
+		if relative == managedMarker || relative == builtinMarker || relative == installedMarker {
 			return nil
 		}
 		if !entry.Type().IsRegular() {
@@ -212,7 +243,7 @@ func fingerprint(dir string) (string, error) {
 		if err != nil {
 			return err
 		}
-		if relative == "SKILL.md" {
+		if normalized && relative == "SKILL.md" {
 			data = skills.Normalize(data)
 		}
 		lines = append(lines, fmt.Sprintf("%s %x\n", relative, sha256.Sum256(data)))
@@ -237,8 +268,15 @@ func (Store) Install(from fs.FS, to, name string) error {
 	})
 }
 
-// Remove deletes dir/name.
-func (Store) Remove(dir, name string) error { return os.RemoveAll(filepath.Join(dir, name)) }
+// Remove deletes dir/name, moving it aside first, so one cut off leaves no
+// half of it that looks like a change of the user's.
+func (Store) Remove(dir, name string) error {
+	temporary, err := os.MkdirTemp(dir, ".qbs-skill-")
+	if err != nil {
+		return err
+	}
+	return errors.Join(os.Rename(filepath.Join(dir, name), filepath.Join(temporary, name)), os.RemoveAll(temporary))
+}
 
 func marked(directory, marker, value string) bool {
 	data, err := os.ReadFile(filepath.Join(directory, marker))
@@ -246,7 +284,7 @@ func marked(directory, marker, value string) bool {
 }
 
 // replace stages the new copy beside destination, then swaps it in, so a
-// failed copy leaves the old one.
+// failed copy leaves the old one, and one cut off leaves no half of either.
 func replace(destination string, owner skills.Owner, copyTo func(string) error) error {
 	parent := filepath.Dir(destination)
 	if err := os.MkdirAll(parent, 0o755); err != nil {
@@ -264,8 +302,10 @@ func replace(destination string, owner skills.Owner, copyTo func(string) error) 
 	if err := normalizeSkillFile(filepath.Join(staged, "SKILL.md")); err != nil {
 		return err
 	}
-	if err := os.Remove(filepath.Join(staged, builtinMarker)); err != nil && !os.IsNotExist(err) {
-		return err
+	for _, marker := range []string{builtinMarker, installedMarker} {
+		if err := os.Remove(filepath.Join(staged, marker)); err != nil && !os.IsNotExist(err) {
+			return err
+		}
 	}
 	switch owner {
 	case skills.Managed:
@@ -277,10 +317,19 @@ func replace(destination string, owner skills.Owner, copyTo func(string) error) 
 			return err
 		}
 	}
-	if err := os.RemoveAll(destination); err != nil {
+	if owner != skills.User {
+		if err := record(staged); err != nil {
+			return err
+		}
+	}
+	old := filepath.Join(temporary, ".old")
+	if err := os.Rename(destination, old); err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	return os.Rename(staged, destination)
+	if err := os.Rename(staged, destination); err != nil {
+		return errors.Join(err, os.Rename(old, destination))
+	}
+	return nil
 }
 
 func normalizeSkillFile(path string) error {

@@ -9,8 +9,8 @@ import (
 	"slices"
 )
 
-// ConfirmReplacement decides whether a skill the user owns in target may be
-// replaced.
+// ConfirmReplacement decides whether a skill the user owns in target, a
+// harness directory or the catalog, may be replaced.
 type ConfirmReplacement func(name, target string) (bool, error)
 
 // Catalog keeps skills in Root and copies them to each of Targets. qbs
@@ -26,6 +26,56 @@ type Catalog struct {
 func OpenCatalog(dirs SkillDirs, store Store) (Catalog, error) {
 	root, targets, err := dirs.Dirs()
 	return Catalog{Root: root, Targets: targets, Store: store}, err
+}
+
+// Inspect reports what is at dir/name, the catalog's or a target's, and whose
+// it is: a copy that qbs installed and the user changed since is the user's.
+// It changes no file.
+//
+// A copy from before qbs kept fingerprints counts as changed when it differs
+// from what the catalog would give it. The catalog's own has nothing to be
+// compared with, so it counts as unchanged.
+func (c Catalog) Inspect(dir, name string) (Entry, error) {
+	entry, err := c.Store.Stat(dir, name)
+	if err != nil || entry.Owner == User {
+		return entry, err
+	}
+	installed := entry.Installed
+	if installed == "" {
+		if dir == c.Root {
+			return entry, nil
+		}
+		// An error leaves it empty, which matches nothing.
+		installed, _ = c.Store.Fingerprint(c.Root, name, true)
+	}
+	// qbs installs only files it can read, so an error is a change too.
+	if now, err := c.Store.Fingerprint(dir, name, false); err != nil || now != installed {
+		entry.Owner, entry.Changed = User, true
+	}
+	return entry, nil
+}
+
+// RecordInstalled gives the unchanged copies in the targets from before qbs
+// kept fingerprints one of their own. It runs before the catalog changes: a
+// sync cut off after that would leave them differing from the catalog, as if
+// the user had changed them.
+func (c Catalog) RecordInstalled() error {
+	names, err := c.Store.List(c.Root)
+	if err != nil {
+		return err
+	}
+	for _, target := range c.Targets {
+		for _, name := range names {
+			entry, err := c.Inspect(target, name)
+			if err != nil || entry.Owner != Managed || entry.Installed != "" {
+				continue // CheckTargets reports what cannot be inspected
+			}
+			if err := c.Store.Record(target, name); err != nil {
+				return fmt.Errorf("record skill %s: %w", filepath.Join(target, name), err)
+			}
+		}
+	}
+	return nil
 }
 
 // CheckImport fails when a name may not come into the catalog: replacing a
@@ -46,8 +96,9 @@ func (c Catalog) CheckImport(names []string, force bool) error {
 
 // InstallBuiltins refreshes the catalog's copies of the skills shipped in from
 // and retires builtin entries it no longer ships. A catalog skill the user
-// imported under a shipped name stays.
-func (c Catalog) InstallBuiltins(from Builtins) error {
+// imported under a shipped name stays. One that the user changed is replaced
+// when confirm agrees; with a nil confirm it stays.
+func (c Catalog) InstallBuiltins(from Builtins, confirm ConfirmReplacement) error {
 	entries, err := fs.ReadDir(from, ".")
 	if err != nil {
 		return fmt.Errorf("read embedded skill catalog: %w", err)
@@ -71,12 +122,20 @@ func (c Catalog) InstallBuiltins(from Builtins) error {
 		names = append(names, name)
 	}
 	for _, name := range names {
-		entry, err := c.Store.Stat(c.Root, name)
-		if err == nil && entry.Owner != Builtin {
-			continue
-		}
+		entry, err := c.Inspect(c.Root, name)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("inspect catalog skill %q: %w", name, err)
+		}
+		if entry.Changed && confirm != nil {
+			replace, err := confirm(name, c.Root)
+			if err != nil {
+				return err
+			}
+			if !replace {
+				continue
+			}
+		} else if err == nil && entry.Owner != Builtin {
+			continue
 		}
 		if err := c.Store.Install(from, c.Root, name); err != nil {
 			return fmt.Errorf("install embedded skill %q: %w", name, err)
@@ -90,7 +149,7 @@ func (c Catalog) InstallBuiltins(from Builtins) error {
 		if slices.Contains(names, name) {
 			continue
 		}
-		if entry, err := c.Store.Stat(c.Root, name); err != nil || entry.Owner != Builtin {
+		if entry, err := c.Inspect(c.Root, name); err != nil || entry.Owner != Builtin {
 			continue
 		}
 		if err := c.Remove(name); err != nil {
@@ -109,7 +168,7 @@ func (c Catalog) CopyToTargets(names []string, force bool, confirm ConfirmReplac
 	}
 	for _, target := range c.Targets {
 		for _, name := range names {
-			entry, err := c.Store.Stat(target, name)
+			entry, err := c.Inspect(target, name)
 			if err == nil && entry.Owner != Managed && !force && confirm != nil {
 				replace, err := confirm(name, target)
 				if err != nil {
@@ -138,7 +197,7 @@ func (c Catalog) CheckTargets(names []string, force bool, confirm ConfirmReplace
 		}
 		for _, target := range c.Targets {
 			destination := filepath.Join(target, name)
-			entry, err := c.Store.Stat(target, name)
+			entry, err := c.Inspect(target, name)
 			if errors.Is(err, fs.ErrNotExist) {
 				continue
 			}
@@ -156,7 +215,8 @@ func (c Catalog) CheckTargets(names []string, force bool, confirm ConfirmReplace
 	return nil
 }
 
-// Remove deletes a catalog skill and the copies qbs manages in each target.
+// Remove deletes a catalog skill and the copies qbs manages in each target,
+// leaving those that the user changed.
 func (c Catalog) Remove(name string) error {
 	if err := ValidateName(name); err != nil {
 		return err
@@ -167,7 +227,7 @@ func (c Catalog) Remove(name string) error {
 		return err
 	}
 	for _, target := range c.Targets {
-		if entry, err := c.Store.Stat(target, name); err == nil && entry.Owner == Managed {
+		if entry, err := c.Inspect(target, name); err == nil && entry.Owner == Managed {
 			if err := c.Store.Remove(target, name); err != nil {
 				return fmt.Errorf("remove synchronized skill %s: %w", filepath.Join(target, name), err)
 			}

@@ -22,6 +22,24 @@ rules are in [docs/adr/0001-project-structure.md](../docs/adr/0001-project-struc
 go install github.com/apourman/qbs/cli/cmd/qbs@latest
 ```
 
+## A skill you changed
+
+It is yours. qbs keeps a fingerprint in each copy it installs, so it can tell a changed
+copy from an old one. `qbs sync` and `qbs skills sync` ask before they replace a changed one,
+in a tool's folder or in the catalog:
+
+- **No**, or nobody there to answer, keeps your copy and counts it as skipped. A built-in
+  skill you changed in the catalog is then what the tools get.
+- **Yes** replaces it.
+
+`qbs skills remove`, or a release that no longer ships the skill, leaves the copies you changed
+in the tools' folders. Such a release also leaves the one you changed in the catalog, while
+`qbs skills remove` deletes it there. `qbs skills import --force` replaces them all without
+asking.
+
+A copy installed before qbs kept fingerprints counts as changed when it differs from the
+catalog's. In the catalog itself it counts as unchanged.
+
 ## What `qbs usage` counts
 
 It shows the tokens Claude Code and Codex used in the last 7 days, or `--days N`, by
