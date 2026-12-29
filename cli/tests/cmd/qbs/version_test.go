@@ -1,0 +1,184 @@
+package qbs_test
+
+import (
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/apourman/qbs/tools/testkit/browser"
+	"github.com/apourman/qbs/tools/testkit/machine"
+)
+
+// installed is a qbs of the test's own, which it can replace while it runs.
+type installed struct {
+	t    *testing.T
+	path string
+}
+
+// install puts release version in a folder of its own.
+func install(t *testing.T, version string) installed {
+	t.Helper()
+	i := installed{t, filepath.Join(t.TempDir(), "qbs")}
+	i.update(version)
+	return i
+}
+
+func (i installed) bin() (string, error) { return i.path, nil }
+
+// update puts release version in place of the qbs that is there, as qbs update does.
+func (i installed) update(version string) {
+	i.t.Helper()
+	built, err := build(version, usual.url, taken)
+	if err != nil {
+		i.t.Fatal(err)
+	}
+	i.replace(built)
+}
+
+func (i installed) replace(with string) {
+	i.t.Helper()
+	now := time.Now()
+	if err := os.Chtimes(with, now, now); err != nil {
+		i.t.Fatal(err)
+	}
+	if err := os.Rename(with, i.path); err != nil {
+		i.t.Fatal(err)
+	}
+}
+
+// offline sends what qbs asks of the internet to a program that wants no request.
+func offline(t *testing.T) {
+	t.Helper()
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("it asked the internet: %s %s", r.Method, r.URL)
+		http.Error(w, "no", http.StatusBadGateway)
+	}))
+	t.Cleanup(proxy.Close)
+	for _, name := range []string{"HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"} {
+		t.Setenv(name, proxy.URL)
+	}
+	t.Setenv("NO_PROXY", "")
+	t.Setenv("no_proxy", "")
+}
+
+// does lets a script of the page have the test do something, at an address of its own.
+func does(page http.Handler, path string, do func()) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == path {
+			do()
+			return
+		}
+		page.ServeHTTP(w, r)
+	})
+}
+
+// comeBack is what the page sees when the user comes back to it.
+const comeBack = `const comeBack = () => f.contentWindow.dispatchEvent(new Event('focus'));
+	const line = () => $('#version').textContent, row = () => $('#versions').closest('section').querySelector('.con');
+`
+
+func TestVersionLineLeadsThroughAnUpdate(t *testing.T) {
+	wrong := browser.Play(t, comeBack+`
+		await until('the version', () => line() === 'Version 1.2.3');
+		check('it is just above Setup', $('#version').nextElementSibling === $('[data-to=setup]'));
+		check('the keyboard reaches it', $('#version').tagName === 'BUTTON' && $('#version').tabIndex === 0 && !$('#version').hidden);
+		$('#version').click();
+		await until('its part of Setup', () => f.contentDocument.activeElement === $('#versions') && $('#code-server'));
+		const at = $('#versions').getBoundingClientRect();
+		check('it is in view', at.top >= 0 && at.bottom <= f.contentWindow.innerHeight);
+		check('current: ' + row().textContent, row().textContent === 'App1.2.3 · Current' && row().querySelector('[aria-label=Ready] svg'));
+
+		await fetch('/test/break');
+		comeBack();
+		await wait(500);
+		check('a file that does not start is no update: ' + line(), line() === 'Version 1.2.3');
+
+		await fetch('/test/update');
+		comeBack();
+		const waits = '1.3.0 is installed. Click the qbs icon to finish updating.';
+		await until('the new one', () => line() === waits);
+		check('waits: ' + row().textContent, row().textContent === 'App' + waits && row().querySelector('[aria-label="Needs attention"] .tri'));
+
+		f.style.width = '420px';
+		const narrow = $('#version').getBoundingClientRect();
+		check('a narrow window shows all of it', narrow.left >= 0 && narrow.right <= f.contentWindow.innerWidth && f.contentDocument.elementFromPoint(narrow.x + narrow.width / 2, narrow.y + narrow.height / 2) === $('#version'));
+		f.style.width = '';
+
+		await fetch('/test/click');
+		f.contentWindow.location.reload();
+		await wait(50);
+		await until('the new version', () => line() === 'Version 1.3.0' && row().textContent === 'App1.3.0 · Current');`, func() http.Handler {
+		c := newComputer(t)
+		offline(t)
+		standInWSL(t, "nat")
+		t.Setenv("WSL_DISTRO_NAME", "")
+		opened := machine.Program(t, c.Path("bin"), "google-chrome", "", "")
+		qbs := install(t, "1.2.3")
+		var page atomic.Pointer[http.Handler]
+		clicks := 0
+		click := func() {
+			clicks++
+			_, kill := inBackground(t, qbs.bin, "app", "--from-icon", c.Path("repos"))
+			t.Cleanup(kill)
+			lines := strings.Fields(machine.Eventually(t, opened, clicks))
+			at, err := url.Parse(strings.TrimPrefix(lines[len(lines)-1], "--app="))
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			a := &app{T: t, Address: net.JoinHostPort("127.0.0.1", at.Port()), Opened: at.String()}
+			h, err := a.letIn()
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			page.Store(&h)
+		}
+		click()
+		h := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { (*page.Load()).ServeHTTP(w, r) }))
+		h = does(h, "/test/click", click)
+		h = does(h, "/test/update", func() { qbs.update("1.3.0") })
+		return does(h, "/test/break", func() {
+			broken := filepath.Join(t.TempDir(), "qbs")
+			if err := os.WriteFile(broken, []byte("not a program"), 0o755); err != nil {
+				t.Error(err)
+			}
+			qbs.replace(broken)
+		})
+	})
+	if wrong != "" {
+		t.Error("wrong:", wrong)
+	}
+}
+
+func TestVersionLineOfOneBuiltFromSourceInATerminal(t *testing.T) {
+	const source = "1.2.4-0.20261229120000-abcdef123456"
+	wrong := browser.Play(t, comeBack+`
+		await until('the version', () => line() === 'Version `+source+`');
+		$('#version').click();
+		await until('its part of Setup', () => row());
+		check('source: ' + row().textContent, row().textContent === 'AppBuilt from source' && row().querySelector('[aria-label="Not from a release"] .ring'));
+		await fetch('/test/update');
+		comeBack();
+		const waits = '1.3.0 is installed. Stop qbs in its terminal and start it again to finish updating.';
+		await until('the new one', () => line() === waits && row().textContent === 'App' + waits);`, func() http.Handler {
+		c := newComputer(t)
+		offline(t)
+		qbs := install(t, source)
+		if said, err := exec.Command(qbs.path, "--version").Output(); err != nil || string(said) != "qbs "+source+"\n" {
+			t.Errorf("qbs --version says %q, %v", said, err)
+		}
+		return does(page(t, qbs.bin, c.Path("repos")), "/test/update", func() { qbs.update("1.3.0") })
+	})
+	if wrong != "" {
+		t.Error("wrong:", wrong)
+	}
+}

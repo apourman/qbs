@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -16,6 +15,7 @@ import (
 
 // Instances finds the apps that share Key with this one.
 type Instances struct {
+	Program
 	Key func() (overview.Key, error)
 }
 
@@ -65,19 +65,6 @@ func (i Instances) ask(port, method, path string) (*http.Response, error) {
 		return nil, errors.New("what answers at " + address(port) + " is not this user's qbs")
 	}
 	return res, nil
-}
-
-// Built returns when this program's file last changed.
-func (Instances) Built() time.Time {
-	path, err := os.Executable()
-	if err != nil {
-		return time.Time{}
-	}
-	info, err := os.Stat(path)
-	if err != nil {
-		return time.Time{}
-	}
-	return info.ModTime()
 }
 
 // Stop returns once the port is free, at ::1 too, where an app listens as well and may

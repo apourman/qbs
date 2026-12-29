@@ -15,6 +15,9 @@ type Running struct {
 	// Folder holds the projects it shows.
 	Folder  string
 	Started time.Time
+	// InTerminal says that it was started in a terminal, not from an icon or a window. Only
+	// that qbs itself knows it.
+	InTerminal bool
 }
 
 // Outdated reports whether qbs was built after r started, as after an update.
