@@ -29,7 +29,7 @@
     const a = e.button < 2 && e.target.closest?.('a[href]');
     if (!a) return;
     if (leaves(a.href)) e.preventDefault();
-    else if (!a.pathname.endsWith('.html')) a.target = ''; // an artifact page keeps its own window
+    else if (!/\.html$/i.test(a.pathname)) a.target = ''; // an artifact page keeps its own window
   }, true);
   const open = window.open;
   window.open = (to, ...rest) => leaves(to) ? null : open.call(window, to, ...rest);
