@@ -24,10 +24,12 @@ leave that window to the browser.
 
 Wails v3 is young. `window/go.mod` therefore names one exact version, and little
 depends on it: another shell could take its place without a change to the page or
-the contract. Two things reach into Wails itself, for what it has no option for, and
+the contract. Three things reach into Wails itself, for what it has no option for, and
 a new version that breaks one fails a test. It turns off the browser's own keys, find
-on the page included, so `page/presentation/keys.go` turns them on again. And it lets
-the window go anywhere, so `links/presentation/links.go` keeps it on qbs.
+on the page included, so `page/presentation/keys.go` turns them on again. It says that
+a page's load ended but not whether it succeeded, so `page/presentation/wails.go`
+asks the web view. And it lets the window go anywhere, so
+`links/presentation/links.go` keeps it on qbs.
 
 ## Why only on Windows
 
