@@ -26,7 +26,7 @@ func main() {
 	if words := os.Args[1:]; len(words) == 3 {
 		place = domain.Place{Distribution: words[0], Program: words[1], Folder: words[2]}
 	}
-	oneWindow := presentation.NewOneWindow(place.ID())
+	oneWindow := presentation.NewOneWindow(place)
 	if !oneWindow.Claim() {
 		return
 	}
@@ -36,7 +36,11 @@ func main() {
 	}
 	links := linkspresentation.NewLinks(linksusecases.NewOpenLinkUseCase(linksdata.Browser{}))
 	app := application.New(links.Options(application.Options{Name: "qbs", Windows: oneWindow.Options(filepath.Join(local, "qbs", "webview"))}))
-	links.Watch(presentation.NewWindow(app, usecases.NewOpenPageUseCase(data.WSL{})).Show(place))
+	openPage := usecases.NewOpenPageUseCase(data.WSL{})
+	if presentation.InBrowser(app, openPage, place) {
+		return // this PC has no WebView2 to show it in
+	}
+	links.Watch(presentation.NewWindow(app, openPage, oneWindow.Later()).Show(place))
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}

@@ -14,8 +14,7 @@ flowchart LR
 
 Each release holds it for x86-64 and ARM64, as
 `qbs-window_<version>_windows_<amd64|arm64>.exe` (the version without its `v`),
-listed in `SHA256SUMS`. It is not signed, and nothing installs it yet. A failure to
-reach qbs shows only a short sentence.
+listed in `SHA256SUMS`. It is not signed, and nothing installs it yet.
 
 ## Use
 
@@ -27,6 +26,12 @@ It takes the WSL distribution, the path of qbs in it, and the folder of projects
 starts qbs when none runs for that folder, as
 [contracts/app-address.md](../contracts/app-address.md) describes. Starts for one
 folder share a window; another folder gets its own.
+
+Every start asks qbs again. While the same qbs runs, the window only comes to the
+front and leaves the page as it is; after qbs was restarted or updated, it opens the
+new one. When qbs or WSL does not start, or qbs says the page will not open here, the
+window shows their words instead, and the next start tries again. On a PC without
+WebView2, the page opens in the usual browser.
 
 The window stays on qbs. A link to another site opens in the usual browser when its
 address is `http` or `https`; any other is refused. Artifact pages open in a plain

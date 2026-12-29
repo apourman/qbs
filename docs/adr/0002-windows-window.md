@@ -54,6 +54,12 @@ works well enough.
   program that was clicked, not to the one that runs. Handing that right over
   worked in two of four real clicks. So the second start raises the window itself,
   looks whether it stays in front, and tries again for a moment when it does not.
+- **Every start asks qbs again.** A browser's pass is good for one run of qbs, so
+  a later start hands its path of qbs to the open window, which asks for a new
+  address and opens it unless the window already shows that run's page.
+- **WebView2 is looked for first.** Without it, Wails 3.2.0 ends the program
+  without a word as it opens a window, so the program opens the page in the usual
+  browser instead.
 - **Nothing else runs.** There is no tray icon. Closing the window ends the program
   and its web view, and qbs goes on in WSL. A `wsl.exe` stays with a qbs that the
   window started, because WSL may stop a distribution that nothing in Windows uses.
