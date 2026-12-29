@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.75.0](https://github.com/apourman/qbs/compare/v0.74.0...v0.75.0) (2026-12-29)
+
+
+### Features
+
+* **app:** give another program one address that opens qbs ([#354](https://github.com/apourman/qbs/issues/354)) ([0f03926](https://github.com/apourman/qbs/commit/0f039268425df7ae4f84b724b6c8fb53fc78d99e))
+* **app:** install the Windows window with qbs app --icon ([#361](https://github.com/apourman/qbs/issues/361)) ([59e3c1f](https://github.com/apourman/qbs/commit/59e3c1feb1ec8aa475c8a8867f0b6a13dab983be))
+* **release:** hold the Windows window in every release ([#356](https://github.com/apourman/qbs/issues/356)) ([5eeb5e7](https://github.com/apourman/qbs/commit/5eeb5e7d5905a0267db669501686c8b41a6962aa))
+* **window:** end every click in a working page or a sentence that says why ([#358](https://github.com/apourman/qbs/issues/358)) ([d6f3c32](https://github.com/apourman/qbs/commit/d6f3c32f973875918c55efd5fb6bb274f6a13454))
+* **window:** open links to other sites in the usual browser ([#357](https://github.com/apourman/qbs/issues/357)) ([119cb84](https://github.com/apourman/qbs/commit/119cb841f21b3d0464eb8a0677c4059e5c64e319))
+* **window:** show qbs in one Windows window of its own ([#355](https://github.com/apourman/qbs/issues/355)) ([d53ed10](https://github.com/apourman/qbs/commit/d53ed1082f0aa7196aa6266db6c843c1ae88ee9e))
+
+
+### Bug Fixes
+
+* **ci:** run the Windows check when contracts/window-start.md changes ([#362](https://github.com/apourman/qbs/issues/362)) ([7f562f0](https://github.com/apourman/qbs/commit/7f562f00fc83d356d9a30fb750a0a7e863b07337))
+* **window:** ask a hung start again and reopen a page that failed to load ([#359](https://github.com/apourman/qbs/issues/359)) ([4b77750](https://github.com/apourman/qbs/commit/4b777507d9d929bbe71116bf2d140e1d78867326))
+* **window:** follow links in the Windows window as a browser does ([#363](https://github.com/apourman/qbs/issues/363)) ([78c0f5f](https://github.com/apourman/qbs/commit/78c0f5fc7fa16806fe27253045aafcdcb68b0a0a))
+* **window:** open any folder name alike in sh, bash, zsh and fish ([#360](https://github.com/apourman/qbs/issues/360)) ([63e47d4](https://github.com/apourman/qbs/commit/63e47d454fa1a538510c50a72e59b7cd023e671d))
+
 ## [0.74.0](https://github.com/apourman/qbs/compare/v0.73.0...v0.74.0) (2026-12-28)
 
 
