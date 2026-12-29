@@ -12,6 +12,9 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	linksdata "github.com/apourman/qbs/window/links/data"
+	linkspresentation "github.com/apourman/qbs/window/links/presentation"
+	linksusecases "github.com/apourman/qbs/window/links/usecases"
 	"github.com/apourman/qbs/window/page/data"
 	"github.com/apourman/qbs/window/page/domain"
 	"github.com/apourman/qbs/window/page/presentation"
@@ -31,8 +34,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	app := application.New(application.Options{Name: "qbs", Windows: oneWindow.Options(filepath.Join(local, "qbs", "webview"))})
-	presentation.NewWindow(app, usecases.NewOpenPageUseCase(data.WSL{})).Show(place)
+	links := linkspresentation.NewLinks(linksusecases.NewOpenLinkUseCase(linksdata.Browser{}))
+	app := application.New(links.Options(application.Options{Name: "qbs", Windows: oneWindow.Options(filepath.Join(local, "qbs", "webview"))}))
+	links.Watch(presentation.NewWindow(app, usecases.NewOpenPageUseCase(data.WSL{})).Show(place))
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}
