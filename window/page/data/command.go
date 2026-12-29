@@ -13,4 +13,8 @@ func Command(place domain.Place) string {
 	return "wsl.exe -d " + place.Distribution + " --cd ~ --shell-type login -- " + quoted(place.Program) + " app --address " + quoted(place.Folder)
 }
 
-func quoted(word string) string { return "'" + strings.ReplaceAll(word, "'", `'\''`) + "'" }
+// inQuotes puts a quote and a backslash outside the quotes, each behind a backslash. Inside
+// them fish, unlike sh, bash and zsh, takes a backslash for more than itself.
+var inQuotes = strings.NewReplacer(`'`, `'\''`, `\`, `'\\'`)
+
+func quoted(word string) string { return "'" + inQuotes.Replace(word) + "'" }
