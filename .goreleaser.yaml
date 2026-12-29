@@ -4,6 +4,9 @@ before:
   hooks:
     - go mod tidy
     - ./tools/check-release-version.sh {{ .Version }}
+    # The Windows window: a file of its own for each processor, built as window.yml tests it.
+    - sh tools/build-window.sh amd64 bin/release/qbs-window_{{ .Version }}_windows_amd64.exe {{ .Version }}
+    - sh tools/build-window.sh arm64 bin/release/qbs-window_{{ .Version }}_windows_arm64.exe {{ .Version }}
 
 builds:
   - id: qbs
@@ -38,12 +41,15 @@ archives:
 
 checksum:
   name_template: SHA256SUMS
+  extra_files: &window_files
+    - glob: bin/release/qbs-window_{{ .Version }}_*.exe
 
 release:
   github:
     owner: apourman
     name: qbs
   use_existing_draft: true
+  extra_files: *window_files
 
 changelog:
   use: github-native

@@ -18,6 +18,8 @@ import (
 type Desktop struct {
 	// Icon is a square PNG of 256 pixels.
 	Icon []byte
+	// Notices are the licences of what qbs's own window is built from.
+	Notices []byte
 }
 
 // These browsers show a page as an app, with --app=<address>. Firefox has no such thing.
@@ -25,8 +27,8 @@ const chrome, edge = "Google/Chrome/Application/chrome.exe", "Microsoft/Edge/App
 
 var windowed = []string{"google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "brave-browser"}
 
-// browserStarts is ample time for a browser to start.
-const browserStarts = 5 * time.Second
+// windowStarts is ample time for a browser, or qbs's own window, to start.
+const windowStarts = 5 * time.Second
 
 // Window starts the first of those browsers that is here.
 func (Desktop) Window(url string) bool {
@@ -37,24 +39,32 @@ func (Desktop) Window(url string) bool {
 		}
 	}
 	for _, program := range found {
-		cmd := exec.Command(program, "--app="+url)
-		if cmd.Start() == nil {
-			done := make(chan struct{})
-			go func() {
-				_ = cmd.Wait()
-				close(done)
-			}()
-			// Windows drops the request when a qbs started from an icon ends before
-			// the browser has it. One that already runs hands it on and ends; one that
-			// did not stays, so waiting stops after a while.
-			select {
-			case <-done:
-			case <-time.After(browserStarts):
-			}
+		if started(program, "--app="+url) {
 			return true
 		}
 	}
 	return false
+}
+
+// started starts program, which shows a window, and reports whether it could.
+func started(program string, args ...string) bool {
+	cmd := exec.Command(program, args...)
+	if cmd.Start() != nil {
+		return false
+	}
+	done := make(chan struct{})
+	go func() {
+		_ = cmd.Wait()
+		close(done)
+	}()
+	// Windows drops the request when a qbs started from an icon ends before the program
+	// has it. One that already runs hands it on and ends; one that did not stays, so
+	// waiting stops after a while.
+	select {
+	case <-done:
+	case <-time.After(windowStarts):
+	}
+	return true
 }
 
 // windowedOnWindows returns where those browsers are in Windows, when this runs there or
@@ -111,14 +121,16 @@ func localAppData() (string, error) {
 var readable = regexp.MustCompile(`^[\pL\pN /._~@+=:,-]+$`)
 
 // addIcon is given everything through the environment, so nothing in it is taken
-// for PowerShell. wslg.exe is WSL's own way to start a program without a terminal.
+// for PowerShell. Without a program for Windows, the icon starts one in WSL: wslg.exe is
+// WSL's own way to do that without a terminal.
 const addIcon = `$ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
-$wslg = "$env:ProgramFiles\WSL\wslg.exe", "$env:SystemRoot\System32\wslg.exe" | Where-Object { Test-Path $_ } | Select-Object -First 1
-if (-not $wslg) { throw "This WSL cannot start programs from Windows. Update it with: wsl --update" }
+$program = $env:QBS_PROGRAM
+if (-not $program) { $program = "$env:ProgramFiles\WSL\wslg.exe", "$env:SystemRoot\System32\wslg.exe" | Where-Object { Test-Path $_ } | Select-Object -First 1 }
+if (-not $program) { throw "This WSL cannot start programs from Windows. Update it with: wsl --update" }
 $path = Join-Path ([Environment]::GetFolderPath("Programs")) "qbs.lnk"
 $link = (New-Object -ComObject WScript.Shell).CreateShortcut($path)
-$link.TargetPath = $wslg
+$link.TargetPath = $program
 $link.Arguments = $env:QBS_ARGUMENTS
 $link.IconLocation = "$env:QBS_ICON,0"
 $link.Description = "Every project's work and notes"
@@ -138,6 +150,22 @@ func (Desktop) Tell(message string) error {
 // AddIcon adds the icon to the Windows Start menu from WSL, and to the menu of the
 // desktop on Linux.
 func (d Desktop) AddIcon(args ...string) (string, error) {
+	command, err := iconCommand(args...)
+	if err != nil {
+		return "", err
+	}
+	switch distro := os.Getenv("WSL_DISTRO_NAME"); {
+	case distro != "":
+		// wslg.exe takes quotes around the distribution as part of its name.
+		return startMenu, d.addToWindows("", "-d "+distro+` --cd "~" --shell-type login -- `+command)
+	case runtime.GOOS == "linux":
+		return "the menu of your desktop", d.addToLinux(command)
+	}
+	return "", errors.New("qbs can add an icon only on Linux and from WSL; elsewhere, qbs app --window opens the same window")
+}
+
+// iconCommand is this program and args as an icon starts them, each in quotes.
+func iconCommand(args ...string) (string, error) {
 	program, err := os.Executable()
 	if err != nil {
 		return "", err
@@ -149,14 +177,7 @@ func (d Desktop) AddIcon(args ...string) (string, error) {
 		}
 		command = append(command, `"`+word+`"`)
 	}
-	switch distro := os.Getenv("WSL_DISTRO_NAME"); {
-	case distro != "":
-		// wslg.exe takes quotes around the distribution as part of its name.
-		return "the Windows Start menu", d.addToWindows("-d " + distro + ` --cd "~" --shell-type login -- ` + strings.Join(command, " "))
-	case runtime.GOOS == "linux":
-		return "the menu of your desktop", d.addToLinux(strings.Join(command, " "))
-	}
-	return "", errors.New("qbs can add an icon only on Linux and from WSL; elsewhere, qbs app --window opens the same window")
+	return strings.Join(command, " "), nil
 }
 
 // addToLinux writes the two files every Linux desktop looks for.
@@ -182,8 +203,12 @@ func write(path string, data []byte) error {
 	return os.WriteFile(path, data, 0o644)
 }
 
-// addToWindows adds a shortcut that runs wslg.exe with arguments.
-func (d Desktop) addToWindows(arguments string) error {
+// startMenu is where addToWindows adds its shortcut.
+const startMenu = "the Windows Start menu"
+
+// addToWindows adds a shortcut that runs program, a path in Windows, or wslg.exe when it is
+// "", with arguments.
+func (d Desktop) addToWindows(program, arguments string) error {
 	local, err := localAppData()
 	if err != nil {
 		return err
@@ -197,7 +222,7 @@ func (d Desktop) addToWindows(arguments string) error {
 	if icon, err = said("wslpath", "-w", icon); err != nil {
 		return err
 	}
-	_, err = powershell(addIcon, "QBS_ARGUMENTS="+arguments, "QBS_ICON="+icon)
+	_, err = powershell(addIcon, "QBS_PROGRAM="+program, "QBS_ARGUMENTS="+arguments, "QBS_ICON="+icon)
 	return err
 }
 

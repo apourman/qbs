@@ -1,3 +1,4 @@
+// Package data reaches the installed executable.
 package data
 
 import (

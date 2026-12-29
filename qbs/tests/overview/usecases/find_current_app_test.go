@@ -26,8 +26,8 @@ func TestFindCurrentAppSkipsAnOlderOneAndStopsNone(t *testing.T) {
 		if c.recorded != "" {
 			r["/repos"] = c.recorded
 		}
-		port, ok := app.NewFindCurrentAppUseCase(i, r, usual).Execute("/repos")
-		if port != c.port || ok != (c.port != "") || len(i.stopped) > 0 {
+		port, started, ok := app.NewFindCurrentAppUseCase(i, r, usual).Execute("/repos")
+		if port != c.port || ok != (c.port != "") || started != c.running[c.port].Started || len(i.stopped) > 0 {
 			t.Errorf("%s: found %q, %v and stopped %v, want %q", name, port, ok, i.stopped, c.port)
 		}
 	}

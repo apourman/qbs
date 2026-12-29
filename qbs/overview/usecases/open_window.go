@@ -13,9 +13,17 @@ func NewOpenWindowUseCase(desktop overview.Desktop, browser overview.Browser) Op
 	return OpenWindowUseCase{desktop, browser}
 }
 
-// Execute opens url, in the ordinary browser when nothing here makes such windows.
-func (u OpenWindowUseCase) Execute(url string) {
-	if !u.desktop.Window(url) {
-		u.browser.Open(url)
+// OpenWindowInput is the address of the page, and the folder it is for when qbs's own
+// window may show it, or "".
+type OpenWindowInput struct{ URL, Folder string }
+
+// Execute opens the page in qbs's own window when that is wanted and installed, else in
+// one of a browser, and in the ordinary browser when nothing here makes such windows.
+func (u OpenWindowUseCase) Execute(in OpenWindowInput) {
+	if in.Folder != "" && u.desktop.OwnWindow(in.Folder) {
+		return
+	}
+	if !u.desktop.Window(in.URL) {
+		u.browser.Open(in.URL)
 	}
 }

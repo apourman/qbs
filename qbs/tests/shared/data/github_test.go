@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apourman/qbs/qbs/selfupdate/data"
+	"github.com/apourman/qbs/qbs/shared/data"
 )
 
 // pages is a transport that serves each URL's page, and 404 for the rest.

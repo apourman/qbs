@@ -4,6 +4,7 @@ package presentation
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -11,9 +12,11 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	overview "github.com/apourman/qbs/qbs/overview/domain"
@@ -31,14 +34,14 @@ type (
 	// OpenPage opens the page in the browser.
 	OpenPage interface{ Execute(url string) }
 	// OpenWindow opens it in a window of its own.
-	OpenWindow interface{ Execute(url string) }
+	OpenWindow interface{ Execute(in app.OpenWindowInput) }
 	// HoldFolder makes the starts for one folder take turns.
 	HoldFolder interface {
 		Execute(folder string) (release func())
 	}
 	// FindApp looks for an app to use again instead of starting another.
 	FindApp interface {
-		Execute(folder string) (port string, ok bool)
+		Execute(folder string) (port string, started time.Time, ok bool)
 	}
 	// RecordApp records where an app listens, for FindApp.
 	RecordApp interface {
@@ -46,7 +49,7 @@ type (
 	}
 	// AddIcon adds an icon that starts the app.
 	AddIcon interface {
-		Execute(folder string) (where string, err error)
+		Execute(folder string) (app.AddIconOutput, error)
 	}
 	// ReadKey reads the key that keeps others on this computer out.
 	ReadKey interface{ Execute() (overview.Key, error) }
@@ -102,12 +105,35 @@ func windowsRefused(mode overview.NetworkingMode) string {
 	return fmt.Sprintf("Browsers in Windows cannot connect under WSL's %s networking: set networkingMode=mirrored in .wslconfig (Windows 11 22H2 or later), then restart WSL.", mode)
 }
 
+// addressContract numbers the line of --address, which contracts/app-address.md
+// describes. Other programs read it.
+const addressContract = 1
+
+// addressLine is that line.
+type addressLine struct {
+	Contract int       `json:"contract"`
+	Address  string    `json:"address"`
+	Started  time.Time `json:"started"`
+	Problem  string    `json:"problem"`
+}
+
+// folderWindow opens the page of folder in a window, in qbs's own when that is installed.
+type folderWindow struct {
+	c      Commands
+	folder string
+}
+
+func (w folderWindow) Execute(url string) {
+	w.c.OpenWindow.Execute(app.OpenWindowInput{URL: url, Folder: w.folder})
+}
+
 // iconWindow opens the window an icon asks for, and then says in a box why a window in
-// Windows stays empty, if it does.
+// Windows stays empty, if it does. It is one of a browser: the icon starts qbs's own window
+// without qbs, so one that starts qbs was made because that window could not be.
 type iconWindow struct{ c Commands }
 
 func (w iconWindow) Execute(url string) {
-	w.c.OpenWindow.Execute(url)
+	w.c.OpenWindow.Execute(app.OpenWindowInput{URL: url})
 	if mode, refused := w.c.CheckWindowsBrowser.Execute(); refused {
 		_ = w.c.ShowMessage.Execute("If the window is empty, this is why. " + windowsRefused(mode)) // there is nowhere else to say it
 	}
@@ -118,7 +144,7 @@ func (w iconWindow) Execute(url string) {
 func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Writer) error {
 	option := ""
 	if len(args) > 0 && strings.HasPrefix(args[0], "--") {
-		if option, args = args[0], args[1:]; option != "--window" && option != "--icon" && option != fromIcon {
+		if option, args = args[0], args[1:]; option != "--address" && option != "--window" && option != "--icon" && option != fromIcon {
 			return fmt.Errorf("app has no option %s, only --window and --icon", option)
 		}
 	}
@@ -144,21 +170,27 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 	}
 
 	if option == "--icon" {
-		where, err := c.AddIcon.Execute(folder)
-		if err == nil {
-			_, err = fmt.Fprintf(stdout, "Added qbs to %s. It opens the projects in %s.\n", where, web.Printable(folder))
+		added, err := c.AddIcon.Execute(folder)
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(stdout, "Added qbs to %s. It opens the projects in %s.\n", added.Where, web.Printable(folder))
+		if err == nil && added.NoWindow != nil {
+			_, err = fmt.Fprintf(stdout, "It opens them in a browser window, because qbs's own window was not installed: %v.\n", added.NoWindow)
 		}
 		return err
 	}
 
 	openPage, findApp := c.OpenPage, FindApp(nil)
 	switch option {
+	case "--address":
+		return c.printAddress(stdout, folder)
 	case "--window":
-		openPage, findApp = c.OpenWindow, c.FindApp
+		openPage, findApp = folderWindow{c, folder}, c.FindApp
 	case fromIcon:
 		openPage, findApp = iconWindow{c}, c.FindApp
 	}
-	return c.show(stdout, folder, "/", openPage, findApp, func(address string, reused bool) error {
+	return c.show(stdout, folder, "/", openPage, findApp, func(address string, _ time.Time, _ string, reused bool) error {
 		if reused {
 			return nil // the window says enough
 		}
@@ -167,11 +199,26 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 	})
 }
 
+// printAddress prints the line that gives another program a way into the app for folder,
+// and opens nothing. It serves that app when none runs already.
+func (c Commands) printAddress(stdout io.Writer, folder string) error {
+	// The program that asked may go, and what qbs writes to it then must not end qbs.
+	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
+	// The problem is in the line, so show has nothing else to print.
+	return c.show(io.Discard, folder, "/", nil, c.FindApp, func(address string, started time.Time, problem string, _ bool) error {
+		err := json.NewEncoder(stdout).Encode(addressLine{addressContract, address, started.UTC(), problem})
+		if errors.Is(err, syscall.EPIPE) {
+			return nil // it left before the line came, and qbs goes on all the same
+		}
+		return err
+	})
+}
+
 // Board opens the board of the project at root, in the app that runs already for the
 // folder around it or else in this one.
 func (c Commands) Board(root string, stdout io.Writer) error {
 	name := filepath.Base(root)
-	return c.show(stdout, filepath.Dir(root), "/p/"+url.PathEscape(name)+"/", c.OpenPage, c.FindCurrentApp, func(address string, reused bool) error {
+	return c.show(stdout, filepath.Dir(root), "/p/"+url.PathEscape(name)+"/", c.OpenPage, c.FindCurrentApp, func(address string, _ time.Time, _ string, reused bool) error {
 		ends := "Press Ctrl+C to stop."
 		if reused {
 			ends = "It stops when the qbs that is already running stops."
@@ -183,10 +230,10 @@ func (c Commands) Board(root string, stdout io.Writer) error {
 
 // show opens the page at path of the app for folder: one that findApp finds, or else this
 // one, which it then serves until it is stopped. It first tells say an address that lets
-// one browser in, and whether the app ran already, then on stdout why a browser in Windows
-// would be refused. OpenPage and findApp may be nil.
-func (c Commands) show(stdout io.Writer, folder, path string, openPage OpenPage, findApp FindApp, say func(address string, reused bool) error) error {
-	started := time.Now()
+// one browser in, when that app started, why a browser in Windows would be refused, or
+// "", and whether the app ran already. Then it writes that reason on stdout. OpenPage and
+// findApp may be nil.
+func (c Commands) show(stdout io.Writer, folder, path string, openPage OpenPage, findApp FindApp, say func(address string, started time.Time, problem string, reused bool) error) error {
 	key, err := c.ReadKey.Execute()
 	if err != nil {
 		return fmt.Errorf("keep others on this computer out: %w", err)
@@ -195,19 +242,24 @@ func (c Commands) show(stdout io.Writer, folder, path string, openPage OpenPage,
 	page := func(port string) string {
 		return "http://" + net.JoinHostPort(host, port) + path + "?ticket=" + key.Ticket(port, time.Now())
 	}
-	port, listeners, err := c.place(folder, findApp)
+	port, started, listeners, err := c.place(folder, findApp)
 	if err != nil {
 		return err
 	}
-	if err := say(page(port), listeners == nil); err != nil {
+	reused := listeners == nil
+	problem := ""
+	if mode, refused := c.CheckWindowsBrowser.Execute(); refused {
+		problem = windowsRefused(mode)
+	}
+	if err := say(page(port), started, problem, reused); err != nil {
 		return err
 	}
-	if mode, refused := c.CheckWindowsBrowser.Execute(); refused {
-		if _, err := fmt.Fprintln(stdout, windowsRefused(mode)); err != nil {
+	if problem != "" {
+		if _, err := fmt.Fprintln(stdout, problem); err != nil {
 			return err
 		}
 	}
-	if listeners == nil {
+	if reused {
 		if openPage != nil {
 			openPage.Execute(page(port))
 		}
@@ -223,29 +275,29 @@ func (c Commands) show(stdout io.Writer, folder, path string, openPage OpenPage,
 }
 
 // place returns the port of the app for folder: one that findApp finds, unless it is nil,
-// or else this one, with what it listens on. Another start for folder waits
-// meanwhile, so that two clicks at once end up with one app.
-func (c Commands) place(folder string, findApp FindApp) (port string, listeners []net.Listener, err error) {
+// with when it started, or else this one, with what it listens on. Another start for
+// folder waits meanwhile, so that two clicks at once end up with one app.
+func (c Commands) place(folder string, findApp FindApp) (port string, started time.Time, listeners []net.Listener, err error) {
 	// One folder can have several names.
 	if folder, err = filepath.EvalSymlinks(folder); err != nil {
-		return "", nil, err
+		return "", started, nil, err
 	}
 	defer c.HoldFolder.Execute(folder)()
 	if findApp != nil {
-		if port, ok := findApp.Execute(folder); ok {
-			return port, nil, nil
+		if port, started, ok := findApp.Execute(folder); ok {
+			return port, started, nil, nil
 		}
 	}
 	listeners, err = listen(c.Address)
 	for try := 0; err != nil; try++ {
 		if listeners, err = listen("127.0.0.1:0"); err != nil && try == 9 {
-			return "", nil, err
+			return "", started, nil, err
 		}
 	}
 	port = strconv.Itoa(listeners[0].Addr().(*net.TCPAddr).Port)
 	// Without a record the page works as well; the icon may start another app later.
 	_ = c.RecordApp.Execute(app.RecordAppInput{Folder: folder, Port: port})
-	return port, listeners, nil
+	return port, time.Now(), listeners, nil
 }
 
 // listen takes the port of address, one of 127.0.0.1, there and at ::1. A browser takes

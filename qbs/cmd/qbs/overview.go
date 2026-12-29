@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/apourman/qbs"
 	backlogfiles "github.com/apourman/qbs/qbs/backlog/data"
 	backlogcli "github.com/apourman/qbs/qbs/backlog/presentation"
 	backlog "github.com/apourman/qbs/qbs/backlog/usecases"
@@ -21,6 +22,7 @@ import (
 	overview "github.com/apourman/qbs/qbs/overview/usecases"
 	projectfiles "github.com/apourman/qbs/qbs/projects/data"
 	making "github.com/apourman/qbs/qbs/projects/usecases"
+	releasefiles "github.com/apourman/qbs/qbs/shared/data"
 	web "github.com/apourman/qbs/qbs/shared/presentation"
 	workflows "github.com/apourman/qbs/qbs/workflows/usecases"
 )
@@ -35,7 +37,7 @@ var usualForgejo = "http://localhost:3000"
 
 // overviewCommands wires qbs app, which serves its page at address.
 func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overviewcli.FindBacklog, address string) overviewcli.Commands {
-	desktop := overviewfiles.Desktop{Icon: web.Icon}
+	desktop := overviewfiles.Desktop{Icon: web.Icon, Notices: qbs.Notices}
 	_, usual, _ := net.SplitHostPort(address)
 	home, _ := os.UserHomeDir()
 	instances, records := overviewfiles.Instances{Key: appKey}, overviewfiles.Records{Dir: filepath.Join(home, ".config", "qbs", "apps")}
@@ -50,7 +52,7 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 		FindApp:             overview.NewFindAppUseCase(instances, records, usual),
 		FindCurrentApp:      overview.NewFindCurrentAppUseCase(instances, records, usual),
 		RecordApp:           overview.NewRecordAppUseCase(instances, records),
-		AddIcon:             overview.NewAddIconUseCase(desktop),
+		AddIcon:             overview.NewAddIconUseCase(desktop, releasefiles.GitHub{Client: http.DefaultClient}, version),
 		Address:             address,
 		ReadKey:             overview.NewReadKeyUseCase(overviewfiles.UserKey{}),
 		CheckConnection:     overview.NewCheckConnectionUseCase(overviewfiles.Connections{}),

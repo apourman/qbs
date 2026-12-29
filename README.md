@@ -110,8 +110,8 @@ skill. The original source directory is not changed.
 | --- | --- |
 | `qbs init` | Prepare the current Git repository for local AI work. |
 | `qbs app [folder]` | Open Home: what waits for you in every project in the folder, with each one's work, notes and repositories, and New project and Setup screens. Without a folder, the projects beside the current one. |
-| `qbs app --window [folder]` | The same in a window of its own, through Chrome, Edge or Chromium. |
-| `qbs app --icon [folder]` | Add its icon to a Linux desktop's menu or, from WSL, the Windows Start menu. |
+| `qbs app --window [folder]` | The same in its own window, or a browser's. |
+| `qbs app --icon [folder]` | Add its icon to a Linux desktop's menu or, from WSL, the Windows Start menu, with [its own window](INSTALL.md#the-icon-on-windows). |
 | `qbs backlog` | Browse and edit `.backlog/items/` at the address it prints. |
 | `qbs backlog new <title>` | Create a backlog item with the next free number and print its path. |
 | `qbs clean` | List what old sessions left of this repository: worktrees, build output and Claude Code's temp folders under `/tmp`, with sizes and why each stays or goes. Deletes nothing. Linux and WSL only. |
@@ -170,11 +170,11 @@ Forgejo and GitHub. [What each one needs](qbs/README.md#what-a-new-project-uses)
 | Module | What it is for |
 | --- | --- |
 | [`qbs/`](qbs/README.md) | The `qbs` command-line program. |
+| [`window/`](window/README.md) | Shows `qbs app` in its own window on Windows. |
 
 ## Build from source
 
-QBS is a small Go program with no runtime dependencies beyond Git for project
-commands.
+QBS is a small Go program that needs only Git at run time.
 
 ```sh
 git clone https://github.com/apourman/qbs.git
@@ -184,9 +184,8 @@ make build
 bin/qbs --version
 ```
 
-`make test` runs the layout check in `tools/check-structure.sh`, the README check in `tools/check-readmes.sh`, the Go tests,
-the reddit-research and backlog-dispatch script tests, and the 3d-asset-pipeline camera and crop checks, which need Python with numpy and
-OpenImageIO, or [uv](https://docs.astral.sh/uv/) to fetch them. The repository layout is recorded in
+`make test` runs the layout and README checks, the Go tests, and the skills' script tests, which need Python with
+numpy and OpenImageIO, or [uv](https://docs.astral.sh/uv/) to fetch them. The layout is recorded in
 [docs/adr/0001-project-structure.md](docs/adr/0001-project-structure.md).
 
 For local release artifacts and an end-to-end smoke test:

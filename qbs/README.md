@@ -19,8 +19,8 @@ Its features sit directly in this directory: `workspace/`, `skills/`,
 `projects/` (making a new project, and the setup it needs), `leftovers/`,
 `usage/` (the tokens each project used, for `qbs usage`) and `selfupdate/`, beside
 `shared/`, which holds what the two web pages have in common, how a printed name is kept
-from steering the terminal, how features start Git and the limit on reading a project's
-files, and `workflows/`,
+from steering the terminal, how features start Git, the limit on reading a project's
+files, and how a file of a qbs release is downloaded and checked, and `workflows/`,
 which runs several features in order to make a project. Each holds `domain/`, `usecases/`, `data/` and
 `presentation/`, leaving out a layer with no code. `cmd/qbs/` is the composition
 root and routes each command to its feature. Tests are in `tests/`, at the path
@@ -54,6 +54,16 @@ is left out, and the page names it. Of an HTML page only the start is read, what
 Each `qbs app` records its port in `~/.config/qbs/apps/`, in a file for its folder, so that
 the icon opens the one that runs already. A record counts only when what answers there proves
 that it has the same key and shows the same folder. Closing a window leaves `qbs app` running.
+
+## A page for another program
+
+A program on this computer that shows the page itself asks for it with
+`qbs app --address <folder>`, as [contracts/app-address.md](../contracts/app-address.md) describes.
+
+In WSL, `qbs app --icon` installs such a program, [`window/`](../window/README.md), from the
+release of its own version. On Windows that is the folder `%LOCALAPPDATA%\qbs` and the entry `qbs`
+in the Start menu; delete both to remove it. [INSTALL.md](../INSTALL.md#the-icon-on-windows) lists
+each file.
 
 ## What `qbs usage` counts
 

@@ -1,19 +1,23 @@
 # Project structure
 
-qbs adopts the QBS project structure (the `project-structure` skill): one
-package at the root, with features first inside it.
+qbs adopts the QBS project structure (the `project-structure` skill): packages
+at the root, with features first inside them.
 
 ## Map
 
-The repository holds one owned package, `qbs/`, which builds the `qbs`
-command. `qbs/` is a directory of the Go module `github.com/apourman/qbs`,
-whose `go.mod` is at the root.
+The repository holds two owned packages. `qbs/` builds the `qbs` command. It is
+a directory of the Go module `github.com/apourman/qbs`, whose `go.mod` is at
+the root. `window/` builds the Windows window, and is a Go module of its own
+([ADR 0002](0002-windows-window.md)). Neither imports the other: they meet in
+`contracts/`.
 
 | Directory | Kind or role |
 | --- | --- |
-| `qbs/` | The package. Its features sit directly in it. They are `workspace/`, `skills/`, `agents/`, `backlog/`, `overview/` (Home, with every project's work and notes, for `qbs app`), `projects/` (making a new project: its folders, its Forgejo and GitHub repositories, and what the user sets up for them), `leftovers/` (what old sessions left, for `qbs clean`), `usage/` (the tokens Claude Code and Codex used, from their logs, for `qbs usage`) and `selfupdate/`, beside `workflows/`, the integration layer (see below). `workspace/data/templates/canonical/instructions.md` is the QBS standard that `qbs sync` installs. Each feature holds `domain/`, `usecases/`, `data/` and `presentation/`, leaving out a layer with no code. Repository interfaces sit in each feature's `domain/`, implemented by `data/`. `qbs/cmd/qbs/` is the composition root. `main.go` wires the data layer into the features' use cases and commands, and holds the release version stamped with `-X main.version`. `run.go` routes each command to its feature's `presentation/`. Features never import each other outside `presentation/` and `workflows/`. `presentation/` reaches another feature's use case through an interface it declares (`backlog/presentation`'s `FindBacklog`, `skills/presentation`'s `InstallAgents` and `SyncInstructions`). `overview/` reads backlog items through a port in its own `domain/`, and shows a project's board through a function its `presentation/` declares; `cmd/qbs/overview.go` wires both to `backlog/`. The other way, `qbs backlog` opens that board in `qbs app` through a function `backlog/presentation` declares (`OpenBoard`), which `cmd/qbs/main.go` wires to `overview/presentation`. `shared/presentation/` holds the styles, Markdown renderer and local-only guard the two web pages share, and the filter that keeps printed names from steering the terminal, and `shared/data/` the environment features start Git in and the limit on how much of a project's items and notes is read. `projects/` has no `presentation/`: its screens, New project and Setup, are in `overview/`'s page. Every feature has the standard use case shape: one `...UseCase` per file, held by `presentation/` through an interface. `qbs/tests/` is the test directory. |
+| `qbs/` | The package. Its features sit directly in it. They are `workspace/`, `skills/`, `agents/`, `backlog/`, `overview/` (Home, with every project's work and notes, for `qbs app`), `projects/` (making a new project: its folders, its Forgejo and GitHub repositories, and what the user sets up for them), `leftovers/` (what old sessions left, for `qbs clean`), `usage/` (the tokens Claude Code and Codex used, from their logs, for `qbs usage`) and `selfupdate/`, beside `workflows/`, the integration layer (see below). `workspace/data/templates/canonical/instructions.md` is the QBS standard that `qbs sync` installs. Each feature holds `domain/`, `usecases/`, `data/` and `presentation/`, leaving out a layer with no code. Repository interfaces sit in each feature's `domain/`, implemented by `data/`. `qbs/cmd/qbs/` is the composition root. `main.go` wires the data layer into the features' use cases and commands, and holds the release version stamped with `-X main.version`. `run.go` routes each command to its feature's `presentation/`. Features never import each other outside `presentation/` and `workflows/`. `presentation/` reaches another feature's use case through an interface it declares (`backlog/presentation`'s `FindBacklog`, `skills/presentation`'s `InstallAgents` and `SyncInstructions`). `overview/` reads backlog items through a port in its own `domain/`, and shows a project's board through a function its `presentation/` declares; `cmd/qbs/overview.go` wires both to `backlog/`. The other way, `qbs backlog` opens that board in `qbs app` through a function `backlog/presentation` declares (`OpenBoard`), which `cmd/qbs/main.go` wires to `overview/presentation`. `shared/presentation/` holds the styles, Markdown renderer and local-only guard the two web pages share, and the filter that keeps printed names from steering the terminal, and `shared/data/` the environment features start Git in and the limit on how much of a project's items and notes is read. `selfupdate/` and `overview/` both take files from qbs's own releases, so the interface to those and the check on what they hold are in `shared/domain/`, and GitHub behind it in `shared/data/`. `projects/` has no `presentation/`: its screens, New project and Setup, are in `overview/`'s page. Every feature has the standard use case shape: one `...UseCase` per file, held by `presentation/` through an interface. `qbs/tests/` is the test directory. |
+| `window/` | The package of the Windows window. It has two features. `page/` is the page of qbs that it shows: `domain/` says what may be shown, `usecases/` opens it, `data/` asks the qbs in WSL for its address, and `presentation/` is the Wails window and keeps it to one. `links/` keeps the window on qbs and opens links to other sites in the user's browser. `window/cmd/qbs-window/` is the composition root, with the icon and the words in the file's properties. `window/tests/` is the test directory; `window/tests/cmd/qbs-window/` holds the tests of the built program, and of its links in a window of the test's own, which run on Windows. |
+| `contracts/` | Reserved: what programs say to each other. `contracts/app-address.md` is the line `qbs app --address` prints for another program, and `contracts/window-start.md` how qbs starts the Windows window. |
 | `docs/` | Reserved: repo-wide docs and these ADRs |
-| `tools/` | Reserved: `tools/check-structure.sh`, `tools/check-readmes.sh`, plus the release and local-update scripts |
+| `tools/` | Reserved: `tools/check-structure.sh`, `tools/check-readmes.sh`, plus the release, window-build and local-update scripts |
 | `.agents/` | The skill catalog, embedded into the binary by the root `builtin_skills.go` |
 | `.github/` | CI workflows |
 
@@ -26,11 +30,15 @@ whose `go.mod` is at the root.
   GoReleaser and the release scripts. The root Go package also stays,
   because `go:embed` reaches only its own directory and below. The catalog
   in `.agents/skills` is therefore embedded from the root, and the root
-  package imports no other module package.
+  package imports no other module package. `THIRD_PARTY_NOTICES.md` is embedded
+  there too, since qbs puts it beside the window it installs.
 - **The layer guard is a Go test**, `qbs/tests/structure_test.go`, not
   `go-arch-lint` or depguard. It needs only the standard library and runs in
   `go test ./...`, so `make test` needs no new tool. It sits beside the
   conventions check, `qbs/tests/conventions_test.go`.
+- **`window/` has a guard and a conventions check of its own**,
+  `window/tests/structure_test.go` and `window/tests/conventions_test.go`, much
+  like those of `qbs/`: a test of one module cannot import from the other.
 - **The integration layer, `qbs/workflows/`, holds one sequence:** making a
   project. `CreateProjectUseCase` runs `projects/`'s steps, `workspace/`'s init
   and `backlog/`'s create in the order each needs the one before, and holds no
@@ -60,13 +68,13 @@ whose `go.mod` is at the root.
 
 ## Exceptions
 
-None. The layer guard checks every import, and the conventions check every file in
-`usecases/`; neither excuses a file.
+None. The layer guards check every import, and the conventions check every file in
+`usecases/`; none excuses a file.
 
 ## Structure block
 
-The root check reads this block. `qbs/` is the one package, with its
-features directly in it. Every file outside a feature's layer needs an
+The root check reads this block. Both packages have their features directly in
+them. Every file outside a feature's layer needs an
 `allow` line with its reason; hidden paths (`.agents/`, `.github/`) and the
 reserved directories need none.
 
@@ -76,6 +84,12 @@ integration qbs/workflows/ making a project runs projects, workspace and backlog
 allow qbs/cmd/** the composition root
 allow qbs/README.md the package README
 allow qbs/tests/** the tests
+package window/
+allow window/cmd/** the composition root, with its icon and its file properties
+allow window/README.md the package README
+allow window/go.mod the window's own Go module
+allow window/go.sum module checksums, beside go.mod
+allow window/tests/** the tests
 allow *.md repository docs: README, CHANGELOG, CONTRIBUTING, INSTALL, THIRD_PARTY_NOTICES
 allow LICENSE qbs's MIT licence
 allow Makefile the build, test and release commands
@@ -83,10 +97,11 @@ allow VERSION the release version, stamped into the binary
 allow release-please-config.json release-please configuration
 allow go.mod the Go module root stays at the repository root (see Deviations)
 allow go.sum module checksums, beside go.mod
-allow builtin_skills.go the root package embeds .agents/skills (see Deviations)
+allow builtin_skills.go the root package embeds .agents/skills and the notices (see Deviations)
 allow structure_test.go repo-wide test: shared context is untracked
 allow check_structure_test.go repo-wide test: the root check
 allow check_readmes_test.go repo-wide test: the README check
+allow build_window_test.go repo-wide test: the script in tools/ that builds the window
 allow forgejo_api_test.go repo-wide test: the ship-staged Forgejo helper
-allow licence_test.go repo-wide test: borrowed skills carry their authors' licence
+allow licence_test.go repo-wide test: borrowed skills and the released window carry their licences
 ```

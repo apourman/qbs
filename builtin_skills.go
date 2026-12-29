@@ -5,6 +5,11 @@ import (
 	"io/fs"
 )
 
+// Notices is THIRD_PARTY_NOTICES.md, which goes with the programs qbs installs.
+//
+//go:embed THIRD_PARTY_NOTICES.md
+var Notices []byte
+
 //go:embed all:.agents/skills
 var builtinSkillFiles embed.FS
 

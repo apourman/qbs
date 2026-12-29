@@ -6,12 +6,13 @@ DIST_DIR ?= dist
 PICTURE := .agents/skills/3d-asset-pipeline/scripts/picture.py
 COMPARE := .agents/skills/3d-asset-pipeline/scripts/compare.py
 
-.PHONY: test build install update-local enable-local-updates release release-artifacts smoke-release check-release-version clean
+.PHONY: test build window install update-local enable-local-updates release release-artifacts smoke-release check-release-version clean
 
 test:
 	sh tools/check-structure.sh
 	sh tools/check-readmes.sh
 	go test ./...
+	cd window && go test ./... && GOOS=windows go vet -tags production ./...
 	python3 .agents/skills/reddit-research/scripts/test_reddit.py
 	python3 .agents/skills/backlog-dispatch/scripts/test_dispatch.py
 	python3 .agents/skills/backlog-dispatch/scripts/test_restart.py
@@ -20,6 +21,11 @@ test:
 
 build:
 	go build -ldflags "-X main.version=$(VERSION)" -o bin/qbs ./qbs/cmd/qbs
+
+# The Windows window, and its test, which runs on Windows: see window/README.md.
+window:
+	tools/build-window.sh amd64 bin/qbs-window.exe
+	cd window && CGO_ENABLED=0 GOOS=windows go test -c -tags production -o ../bin/window-test.exe ./tests/cmd/qbs-window
 
 PREFIX ?= /usr/local
 
