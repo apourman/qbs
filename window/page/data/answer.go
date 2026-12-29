@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"strings"
-	"sync"
 
 	"github.com/apourman/qbs/window/page/domain"
 )
@@ -28,7 +27,7 @@ func Answer(out io.Reader, said io.Writer) (domain.Answer, error) {
 		}
 		_, _ = said.Write(text)
 		if err != nil {
-			return domain.Answer{}, errors.New("qbs gave no address.")
+			return domain.Answer{}, errors.New(domain.NoAddress)
 		}
 	}
 }
@@ -44,22 +43,17 @@ func Failure(output, errorOutput string) error {
 		}
 	}
 	if words == nil {
-		return errors.New("qbs gave no address.")
+		return errors.New(domain.NoAddress)
 	}
 	return errors.New(strings.Join(words, "\n"))
 }
 
 // Tail keeps the end of what is written to it, since qbs may write for as long as it runs.
-type Tail struct {
-	lock sync.Mutex
-	kept []byte
-}
+type Tail struct{ kept []byte }
 
 const tail = 4096
 
 func (t *Tail) Write(p []byte) (int, error) {
-	t.lock.Lock()
-	defer t.lock.Unlock()
 	t.kept = append(t.kept, p...)
 	if over := len(t.kept) - tail; over > 0 {
 		t.kept = append(t.kept[:0], t.kept[over:]...)
@@ -67,8 +61,4 @@ func (t *Tail) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func (t *Tail) String() string {
-	t.lock.Lock()
-	defer t.lock.Unlock()
-	return string(t.kept)
-}
+func (t *Tail) String() string { return string(t.kept) }

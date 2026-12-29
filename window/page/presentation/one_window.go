@@ -4,7 +4,6 @@ package presentation
 
 import (
 	"runtime"
-	"strings"
 	"time"
 	"unsafe"
 
@@ -43,7 +42,7 @@ func (o OneWindow) Options(profile string) application.WindowsOptions {
 			if sent.DwData != laterStart {
 				return 0, false
 			}
-			program := strings.Clone(unsafe.String(*(**byte)(unsafe.Pointer(&sent.LpData)), sent.CbData))
+			program := string(unsafe.Slice(*(**byte)(unsafe.Pointer(&sent.LpData)), sent.CbData))
 			select { // only this, the main thread, sends
 			case <-o.later:
 			default:

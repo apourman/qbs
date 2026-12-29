@@ -5,6 +5,9 @@ import "strings"
 // Contract is the number of the agreement in contracts/app-address.md that the window knows.
 const Contract = 1
 
+// NoAddress is what is said when qbs, asked for an address, gave none and nothing else said why.
+const NoAddress = "qbs gave no address."
+
 // Answer is what qbs says when asked for an address, as that agreement describes.
 type Answer struct {
 	Contract int
@@ -31,7 +34,7 @@ func (a Answer) Page(shown string) Page {
 		return Page{Says: "This window does not know how that qbs answers. Run qbs app --icon again."}
 	// Only a web address is opened: the usual browser would start a program by its path.
 	case !strings.HasPrefix(a.Address, "http://") && !strings.HasPrefix(a.Address, "https://"):
-		return Page{Says: "qbs gave no address."}
+		return Page{Says: NoAddress}
 	case a.Started != "" && a.Started == shown:
 		return Page{Started: shown}
 	}
