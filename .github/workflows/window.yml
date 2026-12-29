@@ -8,6 +8,7 @@ on:
     paths:
       - window/**
       - contracts/app-address.md
+      - contracts/window-start.md
       - tools/build-window.sh
       - Makefile
       - .github/workflows/window.yml
