@@ -12,8 +12,8 @@ flowchart LR
     Q -->|its page| W
 ```
 
-No release has it yet, and nothing installs it. A failure to reach qbs shows only
-a short sentence, and links to other sites open in a bare window.
+No release has it yet, and nothing installs it. Links to other sites open in a bare
+window.
 
 ## Use
 
@@ -25,6 +25,12 @@ It takes the WSL distribution, the path of qbs in it, and the folder of projects
 starts qbs when none runs for that folder, as
 [contracts/app-address.md](../contracts/app-address.md) describes. Starts for one
 folder share a window; another folder gets its own.
+
+Every start asks qbs again. While the same qbs runs, the window only comes to the
+front and leaves the page as it is; after qbs was restarted or updated, it opens the
+new one. When qbs or WSL does not start, or qbs says the page will not open here, the
+window shows their words instead, and the next start tries again. On a PC without
+WebView2, the page opens in the usual browser.
 
 WebView2 keeps its files in `%LOCALAPPDATA%\qbs\webview`, which may be deleted while
 the window is closed.
