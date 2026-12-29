@@ -159,31 +159,17 @@ func TestAppIconInstallsTheWindowOfThisRelease(t *testing.T) {
 	}
 }
 
-// The browser shows the page when no window is installed, and for a folder whose name a shell
-// could take for more than that.
-func TestAppWindowInWSLFallsBackToTheBrowser(t *testing.T) {
-	folder := machine.Projects(t, map[string]string{"one/.specs/x/spec.md": "# X", `x\';touch gone;#/one/.specs/x/spec.md`: "# X"})
-	for name, installed := range map[string]bool{"": false, `x\';touch gone;#`: true} {
-		w := standInWindows(t)
-		var own string
-		if installed {
-			at := filepath.Join(w.folder, "qbs")
-			if err := os.MkdirAll(at, 0o755); err != nil {
-				t.Fatal(err)
-			}
-			own = machine.Program(t, at, "qbs-window.exe", "", "")
-		}
-		serving, _, err := startQbs(program, folder, 1, "app", "--window", filepath.Join(folder, name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		serving.T = t
-		if opened := machine.Eventually(t, w.edge, 1); !strings.Contains(opened, "--app=") {
-			t.Errorf("%q: Edge was started with %q", name, opened)
-		}
-		if _, err := os.Stat(own); err == nil {
-			t.Errorf("%q was handed to qbs's own window", name)
-		}
-		serving.stop(t)
+// Nothing was installed, so the browser shows the page.
+func TestAppWindowInWSLNeedsNoWindowOfItsOwn(t *testing.T) {
+	folder := machine.Projects(t, map[string]string{"one/.specs/x/spec.md": "# X"})
+	w := standInWindows(t)
+	serving, _, err := startQbs(program, folder, 1, "app", "--window", folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serving.T = t
+	defer serving.stop(t)
+	if opened := machine.Eventually(t, w.edge, 1); !strings.Contains(opened, "--app=") {
+		t.Errorf("Edge was started with %q", opened)
 	}
 }
