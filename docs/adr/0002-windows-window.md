@@ -44,10 +44,11 @@ works well enough.
   window, so the window runs a script before each page's own, which passes on such a
   link. The program opens it in the usual browser, if it is `http` or `https`.
 - **Only qbs's page is heard.** An artifact page comes from the same address, but in a
-  sandbox, which gives it an origin of its own. The script stops there, and it alone
-  knows the word that the program wants before a link.
-- **Wails does not answer pages.** Any page in the window could otherwise have it open
-  an address or read the clipboard.
+  sandbox, which gives it an origin of its own. The script asks the program by a request,
+  and WebView2 itself writes which page asks, so a page cannot claim to be qbs's.
+- **Wails answers no page.** Any page in the window could otherwise have it open an
+  address or read the clipboard. The window's own address takes links and nothing else,
+  and Wails is given no page's messages.
 
 ## How it gets to Windows
 
