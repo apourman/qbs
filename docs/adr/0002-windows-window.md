@@ -46,6 +46,20 @@ works well enough.
 - **Wails does not answer pages.** Any page in the window could otherwise have it open
   an address or read the clipboard.
 
+## How it gets to Windows
+
+- **qbs puts it there.** `qbs app --icon` in WSL downloads the window of its own version,
+  so the user runs one command and needs no installer. A file that WSL writes is not marked
+  as downloaded, as a browser would mark it, so Windows does not ask before it starts.
+- **Checked like an update.** `qbs update` and the icon share the download and the
+  check against `SHA256SUMS`. A file that fails it changes nothing, not even the icon.
+- **The browser window is the way out.** Any other failure, such as being offline, leaves
+  an icon that starts qbs, which opens a browser window, and the command says why. That
+  holds although an older window is installed: someone may run the command because that one
+  no longer works.
+- **An open window makes way.** Windows lets a program that runs be renamed, but not
+  replaced. So the old one gets another name, and is deleted once it no longer runs.
+
 ## How there is one window
 
 - **One per folder.** Starts for the same distribution and folder share a window.

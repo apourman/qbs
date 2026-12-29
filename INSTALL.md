@@ -92,6 +92,43 @@ unset; set `QBS_UPDATE_BRANCH` to watch a different branch. After pulling a
 change to `tools/post-commit-local`, rerun `make enable-local-updates` to
 refresh the installed hook.
 
+## The icon on Windows
+
+With qbs in WSL, one command puts its icon in the Start menu:
+
+```text
+qbs app --icon /path/to/your/projects
+```
+
+It downloads the [Windows window](window/README.md) of the release you run, checks it
+against the release's `SHA256SUMS`, and installs it for your Windows user only. A click
+opens your projects in that window, or brings it to the front. Run the command again after
+an update to get the newer window, even while the window is open. The older one goes on
+working until then, and says so when it cannot.
+
+The icon opens a window of Chrome or Edge instead, and the command says why, when the window
+cannot be installed: offline, with a qbs that is not from a release, or with one from before
+releases held the window. When the download does not match its checksum, nothing changes.
+
+This is all it puts on Windows:
+
+| Where | What |
+| --- | --- |
+| `%LOCALAPPDATA%\qbs\qbs-window.exe` | The window. |
+| `%LOCALAPPDATA%\qbs\qbs-window-*.old` | An earlier window that was open when it was replaced. The next `qbs app --icon` deletes it. |
+| `%LOCALAPPDATA%\qbs\THIRD_PARTY_NOTICES.md` | The licences of what the window is built from. |
+| `%LOCALAPPDATA%\qbs\qbs.ico` | The icon's picture. |
+| `%LOCALAPPDATA%\qbs\webview\` | What the window's browser, WebView2, keeps. |
+| `%APPDATA%\Microsoft\Windows\Start Menu\Programs\qbs.lnk` | The icon. |
+
+To remove it, close the window and run this in PowerShell. qbs in WSL and your projects stay
+as they are:
+
+```powershell
+Remove-Item -Recurse "$env:LOCALAPPDATA\qbs"
+Remove-Item "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\qbs.lnk"
+```
+
 ## Project initialization
 
 Initialize the current repository with specifications, research storage,
