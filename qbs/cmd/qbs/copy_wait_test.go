@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	overviewcli "github.com/apourman/qbs/qbs/overview/presentation"
+	overviewpage "github.com/apourman/qbs/qbs/overview/presentation/page"
 	"github.com/apourman/qbs/qbs/tests/machine"
 )
 
@@ -25,7 +25,8 @@ func newComputer(t *testing.T) *machine.Computer {
 	wait, usual := beforeLookingAgain, usualForgejo
 	beforeLookingAgain, usualForgejo = 0, c.URL
 	t.Cleanup(func() { beforeLookingAgain, usualForgejo = wait, usual })
-	c.Page = overviewcli.Handler(commands().Overview.Open(c.Path("repos")))
+	qbs := commands()
+	c.Page = overviewpage.Handler(overviewPage(qbs.InitWorkspace, qbs.Backlog.FindBacklog, c.Path("repos")))
 	return c
 }
 

@@ -1,4 +1,4 @@
-package presentation
+package page
 
 import (
 	"io/fs"
@@ -13,7 +13,7 @@ type (
 	ListItems interface {
 		Execute() ([]backlog.Item, error)
 	}
-	// CreateItem is the use case behind New item and qbs backlog new.
+	// CreateItem is the use case behind New item.
 	CreateItem interface {
 		Execute(item backlog.Item) (app.CreateItemResult, error)
 	}

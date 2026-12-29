@@ -1,4 +1,4 @@
-package presentation_test
+package page_test
 
 import (
 	"net/http/httptest"

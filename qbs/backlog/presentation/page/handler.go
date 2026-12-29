@@ -1,6 +1,5 @@
-// Package presentation serves a project's backlog as a small local web app
-// and runs the qbs backlog commands.
-package presentation
+// Package page serves a project's backlog as a small local web app.
+package page
 
 import (
 	"bytes"
@@ -17,7 +16,7 @@ import (
 )
 
 //go:embed index.html
-var page []byte
+var index []byte
 
 // Handler serves the backlog UI and its JSON API, headed with the project's name. base is
 // the path the page is reached at, ending in a slash; whoever mounts the handler below /
@@ -25,7 +24,7 @@ var page []byte
 func (b Board) Handler(project, base, home string) http.Handler {
 	mux := http.NewServeMux()
 	web.Assets(mux)
-	rendered := bytes.ReplaceAll(page, []byte("__PROJECT__"), []byte(html.EscapeString(project)))
+	rendered := bytes.ReplaceAll(index, []byte("__PROJECT__"), []byte(html.EscapeString(project)))
 	rendered = bytes.ReplaceAll(rendered, []byte("__BASE__"), []byte(html.EscapeString(base)))
 	link := "" // which leaves the name without one
 	if home != "" {

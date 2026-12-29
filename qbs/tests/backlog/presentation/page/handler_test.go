@@ -1,4 +1,4 @@
-package presentation_test
+package page_test
 
 import (
 	"encoding/json"
@@ -11,7 +11,7 @@ import (
 
 	backlogfiles "github.com/apourman/qbs/qbs/backlog/data"
 	backlog "github.com/apourman/qbs/qbs/backlog/domain"
-	backlogweb "github.com/apourman/qbs/qbs/backlog/presentation"
+	backlogweb "github.com/apourman/qbs/qbs/backlog/presentation/page"
 	app "github.com/apourman/qbs/qbs/backlog/usecases"
 )
 
