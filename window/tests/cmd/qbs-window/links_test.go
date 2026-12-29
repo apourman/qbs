@@ -72,11 +72,12 @@ type linked struct {
 const (
 	telling = `<!doctype html><title>stand-in</title><script>
 const tell = what => fetch('/tell?' + what, {method: 'POST', mode: 'no-cors'});
+alert = what => tell('says=' + encodeURIComponent(what));
 const follow = (to, rest = {}) => { const a = Object.assign(document.createElement('a'), {href: to, ...rest}); document.body.append(a); a.click(); };
 </script><body>`
-	// It asks the window as qbs's page would, and Wails for a new title.
+	// It asks for a link as qbs's page does, and Wails for a new title.
 	artifact = telling + `<img src="/files/picture.svg" onload="tell('picture=' + naturalWidth)"><script>
-for (const word of ['', 'open ']) try { chrome.webview.postMessage(word + 'OTHER/asks'); } catch {}
+for (const mode of ['cors', 'no-cors']) fetch('http://wails.localhost/', {method: 'POST', mode, body: 'OTHER/asks'}).catch(() => {});
 fetch('http://wails.localhost/wails/runtime', {method: 'POST', mode: 'no-cors', body: JSON.stringify({object: 6, method: 34, args: {title: 'taken'}})})
   .catch(() => {}).finally(() => tell('tried'));
 if (location.search) { window.open('OTHER/opens', '_self'); follow('OTHER/link'); }
@@ -94,6 +95,7 @@ func newLinked(t *testing.T, home string) *linked {
 	pages := map[string]string{
 		"/":                  telling + home,
 		"/board":             telling + `<script>tell('board')</script>`,
+		"/files/note":        telling + `A note<script>addEventListener('load', () => { tell('note=' + history.length); document.querySelector('button')?.click(); })</script>`,
 		"/files/page.html":   artifact,
 		"/files/picture.svg": `<svg xmlns="http://www.w3.org/2000/svg" width="7" height="7"/>`,
 	}
@@ -103,6 +105,10 @@ func newLinked(t *testing.T, home string) *linked {
 		m.lock.Unlock()
 		if strings.HasPrefix(r.URL.Path, "/files/") { // as qbs serves the user's own files
 			w.Header().Set("Content-Security-Policy", "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox")
+		}
+		if r.URL.Path == "/leads" {
+			http.Redirect(w, r, other.URL+"/led", http.StatusSeeOther)
+			return
 		}
 		kind := "text/html"
 		if strings.HasSuffix(r.URL.Path, ".svg") {
@@ -168,25 +174,48 @@ window.open('OTHER/code', '_blank', 'noopener');
 follow('file:///C:/Windows/System32/calc.exe', {target: '_blank'});
 follow('mailto:me@example.com');
 window.open('ms-settings:privacy');
-follow('/board');
+follow('https://not a site/', {target: '_blank'});
+follow('OTHER/50%', {target: '_blank'});
+setTimeout(() => follow('/board'), 1000);
 </script>`)
 	m.startNoting()
 	m.shows("board")
 	m.staysAway()
-	if got, want := m.noted(), []string{"/code", "/link?a=1&b=2", "/plain", "/plain"}; !slices.Equal(got, want) {
+	if got, want := m.noted(), []string{"/50%", "/code", "/link?a=1&b=2", "/plain", "/plain"}; !slices.Equal(got, want) {
 		t.Errorf("the browser was given %q, not %q", got, want)
+	}
+	for _, refused := range []string{"calc.exe", "me%40example.com", "ms-settings", "not%2520a%2520site"} {
+		if told := m.told(); !slices.ContainsFunc(told, func(one string) bool { return strings.Contains(one, "says=") && strings.Contains(one, refused) }) {
+			t.Errorf("nobody was told that %s was refused: %q", refused, told)
+		}
 	}
 }
 
-func TestTheWindowStaysOnQbs(t *testing.T) {
-	m := newLinked(t, `<form action="OTHER/sends"></form><script>
-location.href = 'OTHER/goes';
-setTimeout(() => document.forms[0].submit(), 500);
-setTimeout(() => { location.href = '/board'; }, 1000);
+func TestLinksWithinQbsStayInTheWindow(t *testing.T) {
+	m := newLinked(t, `<script>
+addEventListener('pageshow', e => {
+  if (e.persisted || sessionStorage.left) return tell('came-back');
+  sessionStorage.left = 'yes';
+  setTimeout(() => follow('/files/note', {target: '_blank', rel: 'noopener'}));
+});
 </script>`)
-	m.start()
+	m.startNoting()
+	m.shows("note=")
+	m.shows("came-back") // by the button that the window adds
+}
+
+func TestTheWindowStaysOnQbs(t *testing.T) {
+	m := newLinked(t, `<form action="OTHER/sends"></form><form action="OTHER/posts" method="post"></form><script>
+const steps = [() => { location.href = 'OTHER/goes'; }, () => document.forms[0].submit(), () => document.forms[1].submit(),
+  () => { location.href = '/leads'; }, () => { location.href = '/board'; }];
+steps.forEach((step, i) => setTimeout(step, 500 * i));
+</script>`)
+	m.startNoting()
 	m.shows("board")
 	m.staysAway()
+	if got, want := m.noted(), []string{"/goes", "/sends?"}; !slices.Equal(got, want) {
+		t.Errorf("the browser was given %q, not %q", got, want)
+	}
 }
 
 func TestAnArtifactPageShowsItsPicturesAndOpensNothing(t *testing.T) {

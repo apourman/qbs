@@ -11,12 +11,13 @@ type Link string
 
 // Refusal says why the link is not opened; "" when it is.
 func (l Link) Refusal() string {
-	at, err := url.Parse(string(l))
+	// A browser leaves a stray % as it is, which url.Parse refuses.
+	at, err := url.Parse(strings.ReplaceAll(string(l), "%", "%25"))
 	switch {
-	case err != nil || at.Hostname() == "" || strings.ContainsAny(string(l), "\" "): // a browser writes those two as %22 and %20
-		return "This is not the address of a site."
-	case at.Scheme != "https" && at.Scheme != "http":
+	case err == nil && at.Scheme != "https" && at.Scheme != "http":
 		return "Only http and https addresses are opened."
+	case err != nil || at.Hostname() == "" || strings.Contains(at.Host, "%") || strings.ContainsAny(string(l), "\" "): // a browser writes those two as %22 and %20
+		return "This is not the address of a site."
 	}
 	return ""
 }
