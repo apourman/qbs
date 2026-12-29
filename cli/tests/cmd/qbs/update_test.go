@@ -455,17 +455,29 @@ func TestUpdateWithSudoReplacesOnlyQbs(t *testing.T) {
 		t.Skipf("no root to run as: %v: %s", err, said)
 	}
 	c := newComputer(t)
+	standInWSL(t, "nat")
+	own := standInWindows(t).ownWindow(t)
+	own.put("an earlier window")
 	s := newSynced(t, c.Path("."))
 	s.sync("")
 	publishNewest(t)
 	qbs, before := install(t, version), s.files()
-	cmd := exec.Command("unshare", "--map-root-user", qbs.path, "update")
-	cmd.Env = append(environment(), "SUDO_UID=1000")
-	said, err := cmd.CombinedOutput()
-	if want := "updated qbs to 1.3.0\nTo update the skills, agents and shared instructions, run qbs update again without sudo.\n"; err != nil || string(said) != want {
+	withSudo := func(args ...string) (string, error) {
+		cmd := exec.Command("unshare", append([]string{"--map-root-user", qbs.path, "update"}, args...)...)
+		cmd.Env = append(environment(), "SUDO_UID=1000")
+		said, err := cmd.CombinedOutput()
+		return string(said), err
+	}
+	said, err := withSudo()
+	if want := "updated qbs to 1.3.0\nTo update the skills, agents, shared instructions and Windows window, run qbs update again without sudo.\n"; err != nil || said != want {
 		t.Errorf("it says %q, %v, want %q", said, err, want)
 	}
 	qbs.is(newest)
+	said, err = withSudo(newest)
+	if err != nil || !strings.Contains(said, "qbs sync for") || !strings.Contains(said, "qbs app --icon <folder>") {
+		t.Errorf("with a version it says %q, %v", said, err)
+	}
+	own.holds("an earlier window")
 	if !maps.Equal(before, s.files()) {
 		t.Error("it changed more than qbs")
 	}

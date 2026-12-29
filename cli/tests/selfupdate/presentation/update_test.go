@@ -118,18 +118,22 @@ func TestRunSaysHowFarTheUpdateCame(t *testing.T) {
 		args   []string
 		qbs    updateQbs
 		rest   handOver
+		window window
 		says   string
 		refuse string
 	}{
-		"all of it":           {nil, replaced, handOver{Lines: lines}, "updated qbs to 1.2.3\n" + lines, ""},
-		"the latest already":  {nil, latest, handOver{Lines: lines}, "qbs 1.2.3 is the latest version already\n" + lines, ""},
-		"a part failed":       {nil, replaced, handOver{lines, selfupdate.FinishedInPart}, "updated qbs to 1.2.3\n" + lines, "run qbs update again to finish"},
-		"with sudo":           {nil, replaced, handOver{Finish: selfupdate.NotAsRoot}, "updated qbs to 1.2.3\nTo update the skills, agents and shared instructions, run qbs update again without sudo.\n", ""},
-		"a version with sudo": {[]string{"1.2.3"}, replaced, handOver{Finish: selfupdate.NotAsRoot}, "updated qbs to 1.2.3\nTo update the skills, agents and shared instructions, run qbs sync without sudo.\n", ""},
-		"needs sudo":          {nil, unwritable, handOver{Lines: lines}, "", "run it again with sudo"},
+		"all of it":                        {nil, replaced, handOver{Lines: lines}, window{}, "updated qbs to 1.2.3\n" + lines, ""},
+		"the latest already":               {nil, latest, handOver{Lines: lines}, window{}, "qbs 1.2.3 is the latest version already\n" + lines, ""},
+		"a part failed":                    {nil, replaced, handOver{lines, selfupdate.FinishedInPart}, window{}, "updated qbs to 1.2.3\n" + lines, "run qbs update again to finish"},
+		"with sudo":                        {nil, replaced, handOver{Finish: selfupdate.NotAsRoot}, window{}, "updated qbs to 1.2.3\nTo update the skills, agents and shared instructions, run qbs update again without sudo.\n", ""},
+		"a version with sudo":              {[]string{"1.2.3"}, replaced, handOver{Finish: selfupdate.NotAsRoot}, window{}, "updated qbs to 1.2.3\nTo update the skills, agents and shared instructions, run qbs sync without sudo.\n", ""},
+		"sudo and a window":                {nil, replaced, handOver{Finish: selfupdate.NotAsRoot}, window{installed: true}, "updated qbs to 1.2.3\nTo update the skills, agents, shared instructions and Windows window, run qbs update again without sudo.\n", ""},
+		"a version with sudo and a window": {[]string{"1.2.3"}, replaced, handOver{Finish: selfupdate.NotAsRoot}, window{installed: true}, "updated qbs to 1.2.3\nTo finish updating without sudo, run qbs sync for the skills, agents and shared instructions, and qbs app --icon <folder> for the Windows window, with the folder that your icon opens.\n", ""},
+		"sudo and a silent Windows":        {[]string{"1.2.3"}, replaced, handOver{Finish: selfupdate.NotAsRoot}, window{installed: true, err: errors.New("unreadable")}, "updated qbs to 1.2.3\nTo update the skills, agents and shared instructions, run qbs sync without sudo.\n", ""},
+		"needs sudo":                       {nil, unwritable, handOver{Lines: lines}, window{}, "", "run it again with sudo"},
 	} {
 		var out bytes.Buffer
-		err := presentation.Commands{UpdateQbs: c.qbs, HandOverUpdate: c.rest}.Run(c.args, &out)
+		err := presentation.Commands{UpdateQbs: c.qbs, HandOverUpdate: c.rest, ShowWindow: c.window}.Run(c.args, &out)
 		if out.String() != c.says || (err == nil) != (c.refuse == "") || err != nil && !strings.HasSuffix(err.Error(), c.refuse) {
 			t.Errorf("%s: it says %q and %v, want %q and %q", name, out.String(), err, c.says, c.refuse)
 		}
