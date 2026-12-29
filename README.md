@@ -76,9 +76,9 @@ qbs skills import /path/to/skill-collection
 QBS keeps the canonical catalog at `~/.qbs/skills/` and synchronizes managed
 copies to the global discovery locations for Codex, Claude, and OpenCode.
 Each QBS release ships the skills tracked in its repository. `qbs sync` and
-`qbs skills sync` refresh those built-in skills in the canonical catalog, sync
+`qbs skills sync` refresh those built-in skills in the catalog, sync
 them to each harness, and preserve separately imported skills. Built-in
-skills a newer release drops leave the catalog and harnesses. `qbs sync` also
+skills a release drops leave the catalog and harnesses. `qbs sync` also
 installs QBS's built-in agents, and deletes the files it generated for agents
 qbs no longer ships.
 Imported skills take precedence when their names match bundled
