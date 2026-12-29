@@ -15,7 +15,7 @@ qbs-window.exe <distribution> <path of qbs> <folder>
 
 The window then asks that qbs for its page, as [app-address.md](app-address.md) describes.
 
-An icon and the window it starts can be of different versions, since the window is replaced
-only by `qbs app --icon`, which also makes the icon anew, while `qbs app --window` of a newer
-qbs starts the window that is there. So these three words keep their order and meaning. A
-later window may take more words, but has to work without them.
+An icon and the window it starts can be of different versions, since `qbs update` replaces the
+window and leaves the icon as it is, and `qbs app --window` of a newer qbs starts the window
+that is there. So these three words keep their order and meaning. A later window may take more
+words, but has to work without them.

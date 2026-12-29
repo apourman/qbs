@@ -53,10 +53,11 @@ version and says how to finish: a click on the icon, or a new start in the termi
 how this one was started. It looks again whenever you come back to the page, and asks nothing of
 the internet.
 
-In WSL, the [Windows window](windows/README.md) has a row there too. `qbs app --icon` writes down
-beside the window which release it came from. While that is older than the qbs that runs, or was
-never written, the line says "Update unfinished" and the row shows the command that updates it. A
-window that is not installed gets no warning, and a qbs built from source compares no window.
+In WSL, the [Windows window](windows/README.md) has a row there too. `qbs app --icon` and
+`qbs update` write down beside the window which release it came from. While that is older than the
+qbs that runs, or was never written, the line says "Update unfinished" and the row names
+`qbs update`. A window that is not installed gets no warning, and a qbs built from source compares
+no window.
 
 The **Skills** row stands for all that `qbs sync` installs: skills, agents and shared
 instructions. It says "Older than qbs", and the line "Update unfinished", when `qbs sync` would

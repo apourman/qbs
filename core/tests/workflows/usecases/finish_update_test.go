@@ -21,6 +21,7 @@ type installedPart struct {
 }
 
 type (
+	updatesWindow   struct{ installedPart }
 	compared        struct{ installedPart }
 	syncsSkills     struct{ installedPart }
 	installsAgents  struct{ installedPart }
@@ -30,6 +31,14 @@ type (
 func (p installedPart) update() error { *p.did = append(*p.did, p.name); return p.fail }
 
 func (c compared) Execute() (shared.Part, error) { return c.was, c.unread }
+
+// The window's use case compares and replaces in one.
+func (u updatesWindow) Execute() (shared.Part, error) {
+	if u.unread != nil || !u.was.Behind {
+		return u.was, u.unread
+	}
+	return u.was, u.update()
+}
 
 func (s syncsSkills) Execute(confirm skills.ConfirmReplacement) (syncing.SyncSkillsResult, error) {
 	if replace, err := confirm("ponytail", "claude"); replace || err != nil {
@@ -45,32 +54,38 @@ func TestFinishUpdateGoesOnPastAPartThatFails(t *testing.T) {
 	behind, current := shared.Part{Installed: true, Behind: true}, shared.Part{Installed: true}
 	changed := shared.Part{Installed: true, Behind: true, Changed: []string{"ponytail"}}
 	for name, c := range map[string]struct {
-		skills, agents, instructions installedPart
-		did                          []string
-		want                         []workflows.FinishedPart
+		window, skills, agents, instructions installedPart
+		did                                  []string
+		want                                 []workflows.FinishedPart
 	}{
 		"everything": {
-			installedPart{was: changed}, installedPart{was: behind}, installedPart{was: behind},
-			[]string{"skills", "agents", "instructions"},
-			[]workflows.FinishedPart{{Name: "skills", Updated: true, Changed: []string{"ponytail"}}, {Name: "agents", Updated: true}, {Name: "shared instructions", Updated: true}},
+			installedPart{was: behind}, installedPart{was: changed}, installedPart{was: behind}, installedPart{was: behind},
+			[]string{"window", "skills", "agents", "instructions"},
+			[]workflows.FinishedPart{{Name: "Windows window", Updated: true}, {Name: "skills", Updated: true, Changed: []string{"ponytail"}}, {Name: "agents", Updated: true}, {Name: "shared instructions", Updated: true}},
 		},
 		"only what is older": {
-			installedPart{was: current}, installedPart{}, installedPart{was: behind},
+			installedPart{was: current}, installedPart{was: current}, installedPart{}, installedPart{was: behind},
 			[]string{"instructions"},
-			[]workflows.FinishedPart{{Name: "skills"}, {Name: "shared instructions", Updated: true}},
+			[]workflows.FinishedPart{{Name: "Windows window"}, {Name: "skills"}, {Name: "shared instructions", Updated: true}},
 		},
 		"one fails": {
-			installedPart{was: behind, fail: broken}, installedPart{unread: broken}, installedPart{was: behind},
+			installedPart{}, installedPart{was: behind, fail: broken}, installedPart{unread: broken}, installedPart{was: behind},
 			[]string{"skills", "instructions"},
 			[]workflows.FinishedPart{{Name: "skills", Err: broken}, {Name: "agents", Err: broken}, {Name: "shared instructions", Updated: true}},
+		},
+		"the window fails": {
+			installedPart{was: behind, fail: broken}, installedPart{was: behind}, installedPart{}, installedPart{},
+			[]string{"window", "skills"},
+			[]workflows.FinishedPart{{Name: "Windows window", Err: broken}, {Name: "skills", Updated: true}},
 		},
 		"nothing installed": {},
 	} {
 		var did []string
-		for part, called := range map[*installedPart]string{&c.skills: "skills", &c.agents: "agents", &c.instructions: "instructions"} {
+		for part, called := range map[*installedPart]string{&c.window: "window", &c.skills: "skills", &c.agents: "agents", &c.instructions: "instructions"} {
 			part.name, part.did = called, &did
 		}
 		got := workflows.NewFinishUpdateUseCase(
+			updatesWindow{c.window},
 			compared{c.skills}, syncsSkills{c.skills},
 			compared{c.agents}, installsAgents{c.agents},
 			compared{c.instructions}, syncsGuidelines{c.instructions},

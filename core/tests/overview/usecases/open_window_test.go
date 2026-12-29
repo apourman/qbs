@@ -15,6 +15,7 @@ func (d desktop) OwnWindow(string) bool                              { return d.
 func (desktop) OwnWindowRuns() (string, bool)                        { return "", false }
 func (desktop) AddIcon(...string) (string, error)                    { return "", nil }
 func (desktop) AddWindowIcon([]byte, string, string) (string, error) { return "", nil }
+func (desktop) ReplaceWindow([]byte, string) error                   { return nil }
 func (desktop) Tell(string) error                                    { return nil }
 
 type browser struct{ opened []string }

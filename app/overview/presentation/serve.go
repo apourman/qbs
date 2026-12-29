@@ -8,7 +8,6 @@ import (
 	"net"
 	"net/http"
 	"runtime"
-	"strings"
 	"time"
 
 	web "github.com/apourman/qbs/app/shared/presentation"
@@ -64,12 +63,11 @@ type windowView struct {
 	Command string `json:"command"`
 }
 
-// viewWindow is the window beside the app of folder.
-func viewWindow(shown app.ShownWindow, folder string) *windowView {
+// viewWindow is the row of the window that shown is.
+func viewWindow(shown app.ShownWindow) *windowView {
 	view := windowView{Installed: shown.Installed, Version: shown.Version}
 	if shown.Behind {
-		// In single quotes a shell takes every character as it is, but for that quote.
-		view.Command = "qbs app --icon '" + strings.ReplaceAll(folder, "'", `'\''`) + "'"
+		view.Command = "qbs update"
 	}
 	return &view
 }
@@ -109,12 +107,12 @@ func (a App) skills(running overview.Running) *skillsView {
 // window is the row of the window, or nil when there is none, or Windows does not say in
 // time what is installed: the running version is not held back for it, and a later look
 // gets the row.
-func (a App) window(folder string) *windowView {
+func (a App) window() *windowView {
 	answered := make(chan *windowView, 1)
 	go func() {
 		// A window that Windows says nothing about gets no row, rather than a wrong one.
 		if shown, err := a.ShowWindow.Execute(); err == nil && shown.Here {
-			answered <- viewWindow(shown, folder)
+			answered <- viewWindow(shown)
 			return
 		}
 		answered <- nil
@@ -140,7 +138,7 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	mux.HandleFunc("GET /api/versions", func(w http.ResponseWriter, _ *http.Request) {
 		qbs := a.ShowVersion.Execute(running)
 		view := versionsView{Version: qbs.Running, Released: qbs.Released, Installed: qbs.Installed, InTerminal: running.InTerminal}
-		view.Window = a.window(running.Folder)
+		view.Window = a.window()
 		web.Send(w, http.StatusOK, view)
 	})
 	// It has an address of its own, so that no other part waits while it reads every skill.

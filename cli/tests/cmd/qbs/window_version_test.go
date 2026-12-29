@@ -72,7 +72,7 @@ func TestTheWindowsWindowRowFollowsWhatIsInstalled(t *testing.T) {
 		const bad = $('#version .bad');
 		check('the line has a triangle, in the colour of text', bad && f.contentWindow.getComputedStyle(bad, '::before').borderBottomStyle === 'solid' && f.contentWindow.getComputedStyle(bad).color === f.contentWindow.getComputedStyle(f.contentDocument.body).color);
 		const command = win().querySelector('code').textContent;
-		check('the command: ' + command, /^qbs app --icon '.*\/my repos'$/.test(command) && win().querySelector('button').dataset.copy === command);
+		check('the command: ' + command, command === 'qbs update' && win().querySelector('button').dataset.copy === command);
 		$('#version').click();
 		await until('its part of Setup', () => f.contentDocument.activeElement === $('#versions'));
 
@@ -155,15 +155,22 @@ func TestAQbsBuiltFromSourceComparesNoWindow(t *testing.T) {
 	}
 }
 
-func TestTheWindowCommandTakesTheFolderAsItIs(t *testing.T) {
+// No folder is in the row's command, so it updates the window also of an app on a folder
+// that no icon can open.
+func TestTheWindowOfAnAppOnAnyFolderIsUpdatedByTheRowsCommand(t *testing.T) {
 	c := newComputer(t)
 	standInWSL(t, "nat")
-	standInWindows(t).ownWindow(t).put("an earlier window")
-	folder := c.Path("it's $HOME (mine)")
+	own := standInWindows(t).ownWindow(t)
+	own.put("an earlier window")
+	name := "qbs-window_" + version + "_windows_" + runtime.GOARCH + ".exe"
+	release := machine.Releases(t, version, map[string]string{name: "this release's"})
+	release.Files["SHA256SUMS"] = sums(release.Files)
+	folder := c.Path("it's $HOME repos (work)")
 	if err := os.Mkdir(folder, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	serving, _, err := startQbs(program, folder, 1, "app", folder)
+	qbs := install(t, version)
+	serving, _, err := startQbs(qbs.bin, folder, 1, "app", folder)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,14 +178,29 @@ func TestTheWindowCommandTakesTheFolderAsItIs(t *testing.T) {
 	defer serving.stop(t)
 	b := serving.Browser()
 	serving.Get(b, serving.Opened)
-	_, said, _ := serving.Get(b, "/api/versions")
-	var versions struct{ Window struct{ Command string } }
-	if err := json.Unmarshal([]byte(said), &versions); err != nil {
-		t.Fatal(err, said)
+	row := func() (command, window string) {
+		t.Helper()
+		_, said, _ := serving.Get(b, "/api/versions")
+		var versions struct {
+			Window struct{ Command, Version string }
+		}
+		if err := json.Unmarshal([]byte(said), &versions); err != nil {
+			t.Fatal(err, said)
+		}
+		return versions.Window.Command, versions.Window.Version
 	}
-	words, ok := strings.CutPrefix(versions.Window.Command, "qbs app --icon ")
-	got, err := exec.Command("sh", "-c", "printf %s "+words).Output()
-	if !ok || err != nil || string(got) != folder {
-		t.Errorf("a shell takes %q for %q, %v; want %q", versions.Window.Command, got, err, folder)
+
+	command, _ := row()
+	// As pasted into a shell that finds this qbs.
+	shell := exec.Command("sh", "-c", command)
+	shell.Env = append(environment(), "PATH="+filepath.Dir(qbs.path)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if said, err := shell.CombinedOutput(); err != nil {
+		t.Fatalf("the command %q: %v: %s", command, err, said)
+	}
+	if program, err := os.ReadFile(own.exe); err != nil || string(program) != "this release's" {
+		t.Errorf("after %q the window is %q, %v", command, program, err)
+	}
+	if command, window := row(); command != "" || window != version {
+		t.Errorf("the row still says %q for %q", command, window)
 	}
 }

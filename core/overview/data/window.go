@@ -63,7 +63,8 @@ func (w *InstalledWindow) Read() (overview.Window, bool, error) {
 		return overview.Window{}, true, nil
 	}
 	if err != nil {
-		return overview.Window{}, true, err
+		// Something is there, which is more than a Windows that says nothing tells.
+		return overview.Window{Installed: true}, true, err
 	}
 	window := overview.Window{Installed: true}
 	// A note that cannot be read says nothing, like none.
@@ -100,23 +101,38 @@ func (d Desktop) AddWindowIcon(program []byte, version, folder string) (string, 
 	if err != nil {
 		return "", err
 	}
-	window, err := ownWindow()
+	// The window is in place also without its note. It counts as older then, so the app goes
+	// on asking for the command that writes it.
+	window, _, err := d.putWindow(program, version)
 	if err != nil {
 		return "", err
 	}
-	if err := write(filepath.Join(filepath.Dir(window), "THIRD_PARTY_NOTICES.md"), d.Notices); err != nil {
-		return "", err
-	}
-	if err := install(program, window); err != nil {
-		return "", err
-	}
-	// The window is in place whether or not this works. Without its note it counts as older,
-	// so the app goes on asking for the command that writes it.
-	_ = write(versionNote(window), fmt.Appendf(nil, "%s %x\n", version, sha256.Sum256(program)))
 	if window, err = said("wslpath", "-w", window); err != nil {
 		return "", err
 	}
 	return startMenu, d.addToWindows(window, os.Getenv("WSL_DISTRO_NAME")+" "+command)
+}
+
+// ReplaceWindow puts the window and its licences in Windows, over an earlier one. Without
+// its note the window counts as older, so this fails then, for another run to write it.
+func (d Desktop) ReplaceWindow(program []byte, version string) error {
+	_, unnoted, err := d.putWindow(program, version)
+	return errors.Join(err, unnoted)
+}
+
+// putWindow puts program and the licences in Windows, writes down beside it that it is of
+// release version, and returns where it is. unnoted says why that could not be written.
+func (d Desktop) putWindow(program []byte, version string) (window string, unnoted, err error) {
+	if window, err = ownWindow(); err != nil {
+		return "", nil, err
+	}
+	if err = write(filepath.Join(filepath.Dir(window), "THIRD_PARTY_NOTICES.md"), d.Notices); err != nil {
+		return "", nil, err
+	}
+	if err = install(program, window); err != nil {
+		return "", nil, err
+	}
+	return window, write(versionNote(window), fmt.Appendf(nil, "%s %x\n", version, sha256.Sum256(program))), nil
 }
 
 // install puts program in path, whose folder is there. Windows lets a program that runs be

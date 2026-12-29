@@ -48,11 +48,7 @@ func (u AddIconUseCase) Execute(folder string) (AddIconOutput, error) {
 }
 
 func (u AddIconUseCase) addWindowIcon(processor, folder string) (string, error) {
-	file, err := overview.WindowFile(u.version, processor)
-	if err != nil {
-		return "", err
-	}
-	program, err := shared.DownloadChecked(u.releases, u.version, file)
+	program, err := overview.DownloadWindow(u.releases, u.version, processor)
 	if err != nil {
 		return "", err
 	}

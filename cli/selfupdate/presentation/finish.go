@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	printed "github.com/apourman/qbs/cli/shared/presentation"
 	workflows "github.com/apourman/qbs/core/workflows/usecases"
@@ -28,12 +29,6 @@ func (c Commands) Finish(args []string, stdout io.Writer) error {
 			return err
 		}
 	}
-	// One that cannot be read is left out: the app says whether it is older.
-	if window, err := c.ShowWindow.Execute(); err == nil && window.Behind {
-		if _, err := fmt.Fprintln(stdout, "the Windows window is older than qbs; to update it, run qbs app --icon <folder> with the folder that your icon opens"); err != nil {
-			return err
-		}
-	}
 	return failed
 }
 
@@ -42,7 +37,11 @@ func line(part workflows.FinishedPart) string {
 	if part.Err != nil {
 		return fmt.Sprintf("could not update the %s: %v", part.Name, part.Err)
 	}
-	said := "the " + part.Name + " were up to date"
+	were := "was"
+	if strings.HasSuffix(part.Name, "s") { // a part of many
+		were = "were"
+	}
+	said := fmt.Sprintf("the %s %s up to date", part.Name, were)
 	if part.Updated {
 		said = "updated the " + part.Name
 	}

@@ -90,6 +90,8 @@ func commands() Commands {
 	installAgents := agents.NewInstallAgentsUseCase(agentfiles.BuiltinCatalog{}, agentfiles.HarnessDirs{}, agentfiles.Store{})
 	syncInstructions := workspace.NewSyncInstructionsUseCase(canonical, workspacefiles.Harnesses{}, disk)
 	executable := executablefiles.Executable{Path: os.Executable}
+	window, releases := &overviewfiles.InstalledWindow{}, releasefiles.GitHub{Client: http.DefaultClient}
+	updateWindow := overviewcases.NewUpdateWindowUseCase(window, overviewfiles.Desktop{Notices: qbs.Notices}, releases, version)
 	overview := overviewCommands(initWorkspace, findBacklog, usualAddress, []overviewpage.ComparePart{compareSkills, compareAgents, compareInstructions})
 	return Commands{
 		Version:       version,
@@ -119,11 +121,11 @@ func commands() Commands {
 		},
 		Usage: usagecli.Commands{ReportUsage: usagereport.NewReportUsageUseCase(usagelogs.Logs{})},
 		Update: updatecli.Commands{
-			UpdateQbs:      selfupdate.NewUpdateQbsUseCase(releasefiles.GitHub{Client: http.DefaultClient}, executable, version),
+			UpdateQbs:      selfupdate.NewUpdateQbsUseCase(releases, executable, version),
 			HandOverUpdate: selfupdate.NewHandOverUpdateUseCase(executable),
-			FinishUpdate:   workflows.NewFinishUpdateUseCase(compareSkills, syncSkills, compareAgents, installAgents, compareInstructions, syncInstructions),
+			FinishUpdate:   workflows.NewFinishUpdateUseCase(updateWindow, compareSkills, syncSkills, compareAgents, installAgents, compareInstructions, syncInstructions),
 			Synced:         []updatecli.ComparePart{compareSkills, compareAgents, compareInstructions},
-			ShowWindow:     overviewcases.NewShowWindowUseCase(&overviewfiles.InstalledWindow{}, version),
+			ShowWindow:     overviewcases.NewShowWindowUseCase(window, version),
 		},
 	}
 }

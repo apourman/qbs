@@ -86,6 +86,9 @@ type Desktop interface {
 	// one, which may be open, keeps that version beside it for InstalledWindow, and adds the
 	// icon like AddIcon, to show folder in that window.
 	AddWindowIcon(program []byte, version, folder string) (where string, err error)
+	// ReplaceWindow installs program like AddWindowIcon, and leaves the icon as it is. It
+	// also fails when the version could not be kept.
+	ReplaceWindow(program []byte, version string) error
 	// Tell shows message in a box of Windows, and returns once it is closed. It fails
 	// where there is no Windows.
 	Tell(message string) error
