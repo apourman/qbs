@@ -1,6 +1,8 @@
 # QBS shared instructions
 
 These instructions are installed globally by `qbs sync`; rerun it to update them.
+Edits here are replaced: keep your own in another file in `~/.claude/rules/`, or
+outside the qbs marks in `AGENTS.md`.
 
 Follow the repository's documented conventions. Verify changes with focused
 checks and tests that protect meaningful behavior; avoid redundant tests of

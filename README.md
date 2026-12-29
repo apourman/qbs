@@ -140,13 +140,12 @@ your-repository/
 └── .specs/            # local specifications
 ```
 
-Shared agent instructions are global, not per repository. `qbs sync` writes
-them to `~/.claude/rules/qbs.md` for Claude and to a marked QBS block in
-`~/.codex/AGENTS.md` (or `$CODEX_HOME/AGENTS.md`) and
-`~/.config/opencode/AGENTS.md`, leaving the rest of those files untouched. A
-repository's own `AGENTS.md` and `CLAUDE.md` are left to its owners; `qbs init`
-removes only unedited copies that older QBS versions generated, along with
-their Git excludes.
+Shared agent instructions are global. `qbs sync` writes `~/.claude/rules/qbs.md`
+and a marked block in `~/.codex/AGENTS.md` (or `$CODEX_HOME/AGENTS.md`) and
+`~/.config/opencode/AGENTS.md`. Edits to that file or block are replaced without
+asking: keep yours in another rules file, or outside the block. A repository's
+own `AGENTS.md` and `CLAUDE.md` stay its owners'; `qbs init` removes only
+unedited copies from older QBS versions, with their Git excludes.
 
 Curated skills remain global. QBS does not create or modify project-local
 harness skill directories during initialization.
