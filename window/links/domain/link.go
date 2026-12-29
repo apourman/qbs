@@ -1,0 +1,22 @@
+// Package domain says what the page of qbs may open, and which pages are qbs's.
+package domain
+
+import (
+	"net/url"
+	"strings"
+)
+
+// Link is the address of another site, which a page asks to open.
+type Link string
+
+// Refusal says why the link is not opened; "" when it is.
+func (l Link) Refusal() string {
+	at, err := url.Parse(string(l))
+	switch {
+	case err != nil || at.Hostname() == "" || strings.ContainsAny(string(l), "\" "): // a browser writes those two as %22 and %20
+		return "This is not the address of a site."
+	case at.Scheme != "https" && at.Scheme != "http":
+		return "Only http and https addresses are opened."
+	}
+	return ""
+}

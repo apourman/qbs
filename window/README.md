@@ -14,8 +14,7 @@ flowchart LR
 
 Each release holds it for x86-64 and ARM64, as
 `qbs-window_<version>_windows_<amd64|arm64>.exe` (the version without its `v`),
-listed in `SHA256SUMS`. It is not signed, and nothing installs it yet. Links to other
-sites open in a bare window.
+listed in `SHA256SUMS`. It is not signed, and nothing installs it yet.
 
 ## Use
 
@@ -33,6 +32,10 @@ front and leaves the page as it is; after qbs was restarted or updated, it opens
 new one. When qbs or WSL does not start, or qbs says the page will not open here, the
 window shows their words instead, and the next start tries again. On a PC without
 WebView2, the page opens in the usual browser.
+
+The window stays on qbs. A link to another site opens in the usual browser when its
+address is `http` or `https`; any other is refused. Artifact pages open in a plain
+window of WebView2's own.
 
 WebView2 keeps its files in `%LOCALAPPDATA%\qbs\webview`, which may be deleted while
 the window is closed.
