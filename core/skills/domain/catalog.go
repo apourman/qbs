@@ -174,7 +174,8 @@ func shippedNames(from Builtins) ([]string, error) {
 // and CopyToTargets would change any without a question. It changes no file.
 //
 // Only the user's own copies, changed or imported, may differ. Where the catalog's is one of
-// those, the targets get that one, so theirs are not compared.
+// those, the targets get that one, so theirs are not compared. A target's copy of any catalog
+// skill that the user changed is named all the same.
 func (c Catalog) Compare(from Builtins) (shared.Part, error) {
 	names, err := shippedNames(from)
 	if err != nil {
@@ -182,6 +183,12 @@ func (c Catalog) Compare(from Builtins) (shared.Part, error) {
 	}
 	var part shared.Part
 	differs := false
+	var uncompared []string // skills whose copies in the targets are not compared
+	namedIfChanged := func(name string, entry Entry) {
+		if entry.Changed && !slices.Contains(part.Changed, name) {
+			part.Changed = append(part.Changed, name)
+		}
+	}
 	for _, name := range names {
 		shipped, err := c.Store.Shipped(from, name)
 		if err != nil {
@@ -196,14 +203,13 @@ func (c Catalog) Compare(from Builtins) (shared.Part, error) {
 			if err != nil {
 				return shared.Part{}, fmt.Errorf("inspect skill %s: %w", filepath.Join(dir, name), err)
 			}
-			if entry.Changed && !slices.Contains(part.Changed, name) {
-				part.Changed = append(part.Changed, name)
-			}
+			namedIfChanged(name, entry)
 			// InstallBuiltins replaces only a builtin: a copy that was imported from a
 			// harness still has the mark of a managed one.
 			if entry.Owner == User || dir == c.Root && entry.Owner != Builtin {
 				part.Installed = part.Installed || entry.Changed
 				if dir == c.Root {
+					uncompared = append(uncompared, name)
 					break
 				}
 				continue
@@ -226,8 +232,20 @@ func (c Catalog) Compare(from Builtins) (shared.Part, error) {
 		if slices.Contains(names, name) {
 			continue
 		}
+		uncompared = append(uncompared, name)
 		if entry, err := c.Inspect(c.Root, name); err == nil && entry.Owner == Builtin {
 			part.Installed, differs = true, true // one to retire
+		}
+	}
+	// qbs sync copies the whole catalog to the targets, imported skills included. A change
+	// there is only named: it says nothing about installed or behind.
+	for _, name := range uncompared {
+		for _, target := range c.Targets {
+			entry, err := c.Inspect(target, name)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return shared.Part{}, fmt.Errorf("inspect skill %s: %w", filepath.Join(target, name), err)
+			}
+			namedIfChanged(name, entry)
 		}
 	}
 	part.Behind = part.Installed && differs

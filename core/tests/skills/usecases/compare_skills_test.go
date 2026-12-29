@@ -9,6 +9,14 @@ import (
 	app "github.com/apourman/qbs/core/skills/usecases"
 )
 
+// importMine leaves the skill mine as qbs skills import does.
+func importMine(s store) {
+	s.put("catalog", "mine", skills.User)
+	for _, tool := range []string{"claude", "codex"} {
+		s.put(tool, "mine", skills.Managed)
+	}
+}
+
 func TestCompareSkills(t *testing.T) {
 	current := shared.Part{Installed: true}
 	behind := shared.Part{Installed: true, Behind: true}
@@ -34,18 +42,31 @@ func TestCompareSkills(t *testing.T) {
 		"missing from the catalog": {change: func(s store) { delete(s["catalog"], "beta") }, want: behind},
 		"missing from a tool":      {change: func(s store) { delete(s["codex"], "beta") }, want: behind},
 		"one to retire":            {change: func(s store) { s.put("catalog", "retired", skills.Builtin) }, want: behind},
-		"changed in a tool":        {edited: []string{"codex/beta"}, want: shared.Part{Installed: true, Changed: []string{"beta"}}},
+		"one to retire, changed in a tool": {change: func(s store) {
+			s.put("catalog", "retired", skills.Builtin)
+			s.put("claude", "retired", skills.Managed)
+		}, edited: []string{"claude/retired"}, want: shared.Part{Installed: true, Behind: true, Changed: []string{"retired"}}},
+		"changed in a tool": {edited: []string{"codex/beta"}, want: shared.Part{Installed: true, Changed: []string{"beta"}}},
 		"changed in both tools": {edited: []string{"claude/beta", "codex/beta"}, newer: true,
 			want: shared.Part{Installed: true, Behind: true, Changed: []string{"beta"}}},
 		"all changed in the catalog": {edited: []string{"catalog/alpha", "catalog/beta"}, newer: true,
 			want: shared.Part{Installed: true, Changed: []string{"alpha", "beta"}}},
 		"the user's own in a tool": {change: func(s store) { s.put("codex", "beta", skills.User) }, want: current},
+		// qbs sync put a copy of each in the tools' folders, so a change there is named. The one
+		// in the catalog is the user's own.
 		"the user's own imported": {change: func(s store) {
 			s.put("catalog", "beta", skills.User)
 			delete(s["codex"], "beta")
-		}, edited: []string{"claude/beta"}, want: current},
+		}, edited: []string{"catalog/beta", "claude/beta"}, want: shared.Part{Installed: true, Changed: []string{"beta"}}},
 		// It came from a tool's folder, and still has the mark of a copy there.
-		"a copy imported again": {change: func(s store) { s.put("catalog", "beta", skills.Managed) }, edited: []string{"claude/beta"}, want: current},
+		"a copy imported again": {change: func(s store) { s.put("catalog", "beta", skills.Managed) }, edited: []string{"claude/beta"},
+			want: shared.Part{Installed: true, Changed: []string{"beta"}}},
+		"an imported one changed in both tools": {change: importMine, edited: []string{"claude/mine", "codex/mine"}, newer: true,
+			want: shared.Part{Installed: true, Behind: true, Changed: []string{"mine"}}},
+		"an imported one changed, and no other": {change: func(s store) {
+			clear(s)
+			importMine(s)
+		}, edited: []string{"claude/mine"}, newer: true, want: shared.Part{Changed: []string{"mine"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			files := store{}
