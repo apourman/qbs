@@ -69,8 +69,8 @@ const patience = 30 * time.Second
 func (w *Window) follow(window *application.WebviewWindow, place domain.Place, ready <-chan struct{}) {
 	var opened loads
 	for shown := ""; ; place.Program = <-w.later {
-		if !opened.loaded.Load() {
-			shown = "" // the page never loaded, so it is opened again
+		if opened.failed.Load() {
+			shown = "" // the page did not load, so it is opened again
 		}
 		page := w.ask(window, &place, shown, ready)
 		shown = page.Started

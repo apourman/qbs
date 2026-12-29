@@ -164,6 +164,20 @@ func TestAPageThatFailedToLoadIsOpenedAtTheNextStart(t *testing.T) {
 	m.shows("dark=")
 }
 
+func TestAStartWhileThePageLoadsLeavesItToLoad(t *testing.T) {
+	m := newMachine(t)
+	m.slow = 5 * time.Second
+	m.start()
+	m.shows("GET /?ticket=1")
+	m.answer("1", m.page.URL+"/?ticket=2", "") // the same qbs
+	ends(t, m.start())
+	m.shows("dark=")
+	time.Sleep(time.Second)
+	if asked, told := len(m.asked()), m.told(); asked != 2 || len(told) != 2 {
+		t.Errorf("asked %d times, got %q", asked, told)
+	}
+}
+
 // asked returns the command line of each time the stand-in was asked and answered.
 func (m *machine) asked() (lines []string) {
 	files, _ := filepath.Glob(filepath.Join(m.folder, "asked-*"))

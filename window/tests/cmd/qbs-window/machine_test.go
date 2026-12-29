@@ -54,6 +54,7 @@ type machine struct {
 	folder string
 	place  domain.Place
 	page   *httptest.Server
+	slow   time.Duration // how long the page takes to come, set before the window starts
 
 	lock sync.Mutex
 	seen []string // what the page was asked for and what it told, in order
@@ -85,6 +86,7 @@ func newMachine(t *testing.T) *machine {
 		m.seen = append(m.seen, r.Method+" "+r.URL.String())
 		m.lock.Unlock()
 		if r.Method == http.MethodGet {
+			time.Sleep(m.slow)
 			w.Header().Set("Content-Type", "text/html")
 			_, _ = io.WriteString(w, page)
 		}
