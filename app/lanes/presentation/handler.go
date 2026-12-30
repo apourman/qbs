@@ -139,6 +139,7 @@ type laneView struct {
 
 // itemView is what an item shows. Worker is null when there was none.
 type itemView struct {
+	Closing bool        `json:"closing"`
 	Limits  []string    `json:"limits"`
 	Refusal string      `json:"refusal"`
 	Worker  *workerView `json:"worker"`
@@ -303,7 +304,7 @@ func (l Lanes) Handler() http.Handler {
 		return l.lane(r.Context(), project)
 	})
 	one := func(shown workers.ShownItem) itemView {
-		view := itemView{Limits: texts(shown.Lane.Limits), Refusal: shown.Lane.Refusal()}
+		view := itemView{Closing: shown.Closing, Limits: texts(shown.Lane.Limits), Refusal: shown.Lane.Refusal()}
 		if shown.Worker.ID != "" {
 			worker := viewWorker(shown.Worker)
 			view.Worker = &worker
