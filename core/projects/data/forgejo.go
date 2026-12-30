@@ -2,6 +2,7 @@ package data
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
@@ -12,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -26,8 +28,11 @@ type Forgejo struct {
 	TokenFile string
 	// Usual is where a Forgejo on this computer answers unless it was told otherwise.
 	Usual string
+	// SignsIn has a project reach its repository at the web address and sign in there
+	// with the token, for a computer that may have no SSH key for Forgejo.
+	SignsIn bool
 	// WithoutSSH reports whether the one at address takes Git only at its web address, as the
-	// one that comes with qbs does.
+	// one that comes with qbs does. It is nil where there is none.
 	WithoutSSH func(address string) bool
 	// Absent reports whether the one at address is the one that comes with qbs and does not
 	// answer, when another program may be listening there. It is nil where there is none.
@@ -263,10 +268,19 @@ type repository struct {
 	Web      string `json:"clone_url"`
 }
 
+// withoutSSH reports whether the Forgejo at address is the one that comes with qbs.
+func (f Forgejo) withoutSSH(address string) bool {
+	return f.WithoutSSH != nil && f.WithoutSSH(address)
+}
+
+// repository is r as the projects on this computer reach it.
 func (f Forgejo) repository(r repository) projects.Repository {
-	address := r.SSH
-	if f.WithoutSSH(f.Address()) {
+	address, at := r.SSH, f.Address()
+	switch {
+	case f.withoutSSH(at):
 		address = r.Web
+	case f.SignsIn: // at the address that the project's sign-in is set for
+		address = at + "/" + r.FullName + ".git"
 	}
 	return projects.Repository{Name: r.FullName, Private: r.Private, Empty: r.Empty, Address: address}
 }
@@ -301,7 +315,9 @@ func (f Forgejo) Head(of projects.Repository, branch string) (string, error) {
 
 // Push signs in with the token over the web address, since the user's SSH key
 // may be locked while qbs runs in the background. Git gets the token through its
-// environment, for that address alone, and keeps none of it.
+// environment, for that address alone, and keeps none of it. With SignsIn, Git in
+// dir also signs in by itself from then on, though not to the Forgejo that comes
+// with qbs: that one may be sent the token only while it runs, which Git cannot know.
 func (f Forgejo) Push(dir string, to projects.Repository) error {
 	login, err := f.login()
 	if err != nil {
@@ -322,10 +338,44 @@ func (f Forgejo) Push(dir string, to projects.Repository) error {
 	}
 	err = publish(dir, env, to.Address, address+"/"+to.Name+".git")
 	if err != nil { // what Git repeats from the server could hold them
-		err = errors.New(strings.NewReplacer(sign, "(token)", token, "(token)").Replace(err.Error()))
+		return errors.New(strings.NewReplacer(sign, "(token)", token, "(token)").Replace(err.Error()))
 	}
+	if !f.SignsIn || f.withoutSSH(login.Address) {
+		return nil
+	}
+	return f.keepSignedIn(dir, login.Address, owner, to.Address)
+}
+
+// keepSignedIn has Git in dir send the token by itself to the Forgejo at web. The
+// project's settings name the token's file and never hold the token, and the user's
+// own settings stay as they are. Git sends it only while web is the Forgejo that is
+// connected, since the file holds that one's token.
+func (f Forgejo) keepSignedIn(dir, web, owner, address string) error {
+	// Without a token, after Disconnect, it answers nothing, so that Git asks.
+	helper := fmt.Sprintf(`!f() { test "$1" = get || return 0; u=$(git config --global --get forgejo.url); test "${u%%/}" = %s || return 0; `+
+		`t=$(tr -d '[:space:]' < %s) && test -n "$t" || return 0; printf 'username=%%s\npassword=%%s\n' %s "$t"; }; f`,
+		quoted(web), quoted(filepath.ToSlash(f.TokenFile)), quoted(owner))
+	if err := signsIn(dir, web, helper, address); err != nil {
+		return err
+	}
+	at, err := url.Parse(web)
+	if err != nil || at.Scheme != "http" {
+		return err
+	}
+	// The same as for Push: no proxy may read the token, and localhost is 127.0.0.1.
+	if _, err := git(dir, nil, "config", "http."+web+"/.proxy", ""); err != nil {
+		return err
+	}
+	if at.Hostname() != "localhost" {
+		return nil
+	}
+	port := cmp.Or(at.Port(), "80")
+	_, err = git(dir, nil, "config", "--replace-all", "http.curloptResolve", "localhost:"+port+":127.0.0.1", "^localhost:"+port+":")
 	return err
 }
+
+// quoted is word as one word of a shell.
+func quoted(word string) string { return "'" + strings.ReplaceAll(word, "'", `'\''`) + "'" }
 
 type mirror struct {
 	Address string `json:"remote_address"`

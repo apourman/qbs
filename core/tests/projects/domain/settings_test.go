@@ -1,7 +1,9 @@
 package domain_test
 
 import (
+	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	projects "github.com/apourman/qbs/core/projects/domain"
@@ -42,6 +44,17 @@ func TestNotesRefusal(t *testing.T) {
 		if got := projects.NotesRefusal(path, machine.Rooted("/repos")); (got == "") != ok {
 			t.Errorf("%q: refusal %q, want ok=%v", path, got, ok)
 		}
+	}
+}
+
+// A whole path starts differently on Windows, and the refusal says how.
+func TestNotesRefusalNamesAWholePathOfThisSystem(t *testing.T) {
+	want := "starting with ~ or /."
+	if runtime.GOOS == "windows" {
+		want = `starting with ~ or a drive, such as C:\.`
+	}
+	if got := projects.NotesRefusal("notes", machine.Rooted("/repos")); !strings.HasSuffix(got, want) {
+		t.Errorf("refusal %q, want it to end %q", got, want)
 	}
 }
 

@@ -108,9 +108,10 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 	saving := overviewfiles.SavingNotes(settings.NotesFolders)
 	disk, checkout := projectfiles.Disk{Folder: folder, Settings: settings}, projectfiles.Checkout{}
 	ours := sandboxes.Forgejo
-	forgejo := projectfiles.Forgejo{TokenFile: filepath.Join(home, ".config", "qbs", "forgejo-token"), Usual: usualForgejo, WithoutSSH: ours.At, Absent: func(address string) bool {
-		return ours.Absent(context.Background(), address)
-	}}
+	forgejo := projectfiles.Forgejo{TokenFile: filepath.Join(home, ".config", "qbs", "forgejo-token"), Usual: usualForgejo,
+		SignsIn: runtime.GOOS == "windows", WithoutSSH: ours.At, Absent: func(address string) bool {
+			return ours.Absent(context.Background(), address)
+		}}
 	github := projectfiles.GitHub{Settings: settings}
 	connectForgejo, restForgejo := making.NewConnectForgejoUseCase(forgejo), forgejocases.NewRestForgejoUseCase(ours, forgejo)
 	changing, writing := &sync.Mutex{}, &sync.Mutex{}
