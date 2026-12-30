@@ -113,7 +113,7 @@ When only the window or the skills are older, qbs itself is neither downloaded n
   one ended. Pressing twice, also in two windows, starts one update. A click on the icon meanwhile
   shows that page and starts no other qbs. A qbs told to stop ends the update first.
 - When every part is done and a page shows it, qbs finishes what else it was asked, and the new one
-  takes its place at the same address, and on Linux and macOS in the same process. The page comes back where you are,
+  takes its place at the same address. The page comes back where you are,
   and says so once. With no page open, the next click on the icon starts the new one.
   Other tabs and windows may have to be opened again.
   With only the window or the skills older, nothing restarts.
