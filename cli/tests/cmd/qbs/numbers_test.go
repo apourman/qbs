@@ -78,7 +78,9 @@ func TestAChatShowsItsNumbersAndKeepsThemRightThroughARestart(t *testing.T) {
 		say(4);
 		await until('the worker at work again and done', () => card('Add a crane').textContent.includes('30k tokens'));
 		card('Add a crane').click();
-		await until('its tokens in full', () => $('dialog')?.textContent.includes('Claude Haiku 5.5: 3.6k in · 1.5k out · 24k cache read · 900 cache written'));`,
+		await until('its tokens in full', () => $('dialog')?.textContent.includes('Claude Haiku 5.5: 3.6k in · 1.5k out · 24k cache read · 900 cache written'));
+		// The chat hears of the worker once more. What is counted next must stand still.
+		await until('the tokens of all of it', () => today().includes('Claude Sonnet 5.550k') && today().includes('Claude Haiku 5.540k'));`,
 		starts("Add a crane", "!run echo crane >crane.txt", itsThere)+"\n!on Worker 1 ended! !say All done.",
 		starts("Wait for ever", "!run true", "!wait"),
 		"!say Sonnet now.", "!say Harder.",
@@ -92,7 +94,9 @@ func TestAChatShowsItsNumbersAndKeepsThemRightThroughARestart(t *testing.T) {
 	}
 	chatOn(t, way, numbers+`await until('the numbers as they were', () => shown(model()) === 'Claude Sonnet 5.5' && shown(effort()) === 'High effort' && plan().includes('18% used') && card('Add a crane')?.textContent.includes('30k tokens'));
 		say(0);
-		await until('the answer, with the model that was chosen', () => says('Still here.'));`, "!say Still here.")
+		await until('the answer, with the model that was chosen', () => says('Still here.'));
+		// The words show before the turn ends, and its tokens are counted as it does.
+		await until('its tokens', () => today().includes('Claude Sonnet 5.560k'));`, "!say Still here.")
 	before["claude-sonnet-5-5"] += 10_000 // one call more, and nothing of the earlier ones again
 	chatOn(t, way, numbers+`await until('the box', () => shown(model()) === 'Claude Sonnet 5.5');`)
 	if after := used(); !maps.Equal(before, after) {
@@ -101,7 +105,10 @@ func TestAChatShowsItsNumbersAndKeepsThemRightThroughARestart(t *testing.T) {
 
 	// The project's page holds the same chat.
 	if wrong := browser.Play(t, `f.src = '/?project=harbor&page=chat'; await new Promise(r => { f.onload = r; });
-		await until('the numbers on the page of the project', () => $('qbs-model select[name=model]') && $('qbs-plan').textContent.includes('18% used') && $('qbs-tokens').textContent.includes('Claude Opus 5.5'));`,
+		await until('the numbers on the page of the project', () => $('qbs-model select[name=model]') && $('qbs-plan').textContent.includes('18% used') && $('qbs-tokens').textContent.includes('Claude Opus 5.5'));
+		const list = $('qbs-model select[name=model]'); list.focus();
+		list.dispatchEvent(new f.contentWindow.KeyboardEvent('keydown', { key:'/', bubbles:true }));
+		check('a slash on a list of the chat goes to the search', f.contentDocument.activeElement === list);`,
 		func() http.Handler { return way }); wrong != "" {
 		t.Error(wrong)
 	}
