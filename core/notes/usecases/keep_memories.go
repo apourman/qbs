@@ -1,0 +1,85 @@
+package usecases
+
+import (
+	notes "github.com/apourman/qbs/core/notes/domain"
+	shared "github.com/apourman/qbs/core/shared/domain"
+)
+
+// KeptMemories is how keeping a project's memories with its notes went.
+type KeptMemories struct {
+	// Home is the folder they are in now.
+	Home string
+	// Compared counts the files that are the same in both places.
+	Compared int
+	// Settings are the lines that were put in Claude's settings.
+	Settings []notes.Setting
+	// Refusal says why nothing was changed, or "".
+	Refusal string
+}
+
+// KeepMemoriesUseCase has Claude keep what it remembers about a project with the project's
+// notes.
+type KeepMemoriesUseCase struct {
+	disk   notes.Disk
+	moves  notes.Moves
+	claude notes.ClaudeSettings
+}
+
+// NewKeepMemoriesUseCase returns the use case over disk, claude and moves, which are those of
+// memories.
+func NewKeepMemoriesUseCase(disk notes.Disk, moves notes.Moves, claude notes.ClaudeSettings) KeepMemoriesUseCase {
+	return KeepMemoriesUseCase{disk, moves, claude}
+}
+
+// Execute copies the memories of the project whose code is in the folder project, compares them,
+// and only then has Claude's settings name the new folder, so that one that is cut off leaves the
+// old place in use. The old folder stays. Done again, it brings what a session that ran meanwhile
+// still wrote there, and changes the settings of worktrees that came later.
+func (u KeepMemoriesUseCase) Execute(project string) (KeptMemories, error) {
+	defer u.moves.Hold(project)()
+	plan, err := planMemories(u.disk, u.moves, u.claude, project)
+	if err != nil || plan.refusal != "" {
+		return KeptMemories{Refusal: plan.refusal}, err
+	}
+	if plan.state == notes.NoPlace {
+		return KeptMemories{Refusal: "The project's notes are with its code. Move them to the notes folder first."}, nil
+	}
+	kept := KeptMemories{Home: plan.home, Settings: plan.settings}
+	first := plan.state == notes.InOwnFolder
+	way := plan.move.Way("", false)
+	copies := len(way.From) > 0
+	if copies {
+		if first {
+			refusal, err := MoveNotesUseCase{u.disk, u.moves}.clash(way, plan.move.Files)
+			if why, err := refused(err); refusal+why != "" || err != nil {
+				return KeptMemories{Refusal: refusal + why}, err
+			}
+		}
+		if !plan.known {
+			if err := u.moves.Begin(project, plan.move); err != nil {
+				return KeptMemories{}, err
+			}
+		}
+		old, _, err := bring(u.moves, project, way, plan.move.Files, false, first)
+		if refusal, err := refused(err); refusal != "" || err != nil {
+			return KeptMemories{Refusal: refusal}, err
+		}
+		kept.Compared = len(old.Files)
+		if err := u.moves.MakeFolders(way.To, old.Folders); err != nil {
+			return KeptMemories{}, err
+		}
+	}
+	if err := u.moves.MakeFolders(notes.Folders{shared.Memory: plan.home}, []string{shared.Memory}); err != nil {
+		return KeptMemories{}, err
+	}
+	err = u.claude.Point(project, plan.home)
+	if refusal, err := refused(err); refusal != "" || err != nil {
+		return KeptMemories{Refusal: refusal}, err
+	}
+	if copies && first {
+		// What was written while the settings were, comes too. What this misses, and anything
+		// later, comes when the old folder goes.
+		_, _, _ = bring(u.moves, project, way, plan.move.Files, false, false)
+	}
+	return kept, nil
+}
