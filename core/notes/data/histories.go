@@ -16,12 +16,15 @@ import (
 	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
-// Histories has the versions of the notes of the projects directly inside Folder.
+// Histories has the versions of the notes of the projects directly inside Folder, and of
+// those of no project.
 type Histories struct {
 	// Dir holds a repository for each project, <name>-<hash>.git.
 	Dir, Folder string
 	// FindNotes says where the notes of the project in a folder are.
 	FindNotes notes.Finder
+	// Disk has the notes of no project.
+	Disk Disk
 
 	mu   sync.Mutex
 	open map[string]*History
@@ -30,25 +33,55 @@ type Histories struct {
 // at returns the versions of the notes of the project whose code is in the folder project.
 // They stay with that folder when its notes move.
 func (h *Histories) at(project string) *History {
-	real := project
-	if at, err := filepath.EvalSymlinks(project); err == nil { // one folder can have several names
-		real = at
+	real := resolved(project)
+	return h.in(filepath.Base(real), real, &History{find: func() (map[string]shared.NoteFolder, error) {
+		found, err := h.FindNotes.Execute(project)
+		return found.Folders, err
+	}})
+}
+
+// Loose returns the versions of the notes of no project, which stay with the notes folder.
+// In them a path begins with notes.Loose.
+func (h *Histories) Loose() (*History, error) {
+	folders, err := h.Disk.NotesFolders()
+	if err != nil {
+		return nil, err
 	}
-	hash := sha256.Sum256([]byte(real))
-	name := []rune(filepath.Base(real))
-	repository := filepath.Join(h.Dir, string(name[:min(len(name), 60)])+"-"+hex.EncodeToString(hash[:6])+".git")
+	folder := folders[0]
+	return h.in(notes.Loose, resolved(folder)+"\x00"+notes.Loose, &History{
+		find: func() (map[string]shared.NoteFolder, error) { return looseFolder(folder), nil },
+		takes: func(name string, dir bool) bool {
+			if dir {
+				return searched(folder, name, "")
+			}
+			return notes.IsLoose(name)
+		},
+	}), nil
+}
+
+// resolved is path without links, since one folder can have several names.
+func resolved(path string) string {
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return real
+	}
+	return path
+}
+
+// in returns the History that is kept for of, which is fresh when nobody asked for it yet.
+// The name of its repository begins with name.
+func (h *Histories) in(name, of string, fresh *History) *History {
+	hash := sha256.Sum256([]byte(of))
+	start := []rune(name)
+	fresh.repository = filepath.Join(h.Dir, string(start[:min(len(start), 60)])+"-"+hex.EncodeToString(hash[:6])+".git")
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.open == nil {
 		h.open = map[string]*History{}
 	}
-	if h.open[repository] == nil {
-		h.open[repository] = &History{repository: repository, find: func() (map[string]shared.NoteFolder, error) {
-			found, err := h.FindNotes.Execute(project)
-			return found.Folders, err
-		}}
+	if h.open[fresh.repository] == nil {
+		h.open[fresh.repository] = fresh
 	}
-	return h.open[repository]
+	return h.open[fresh.repository]
 }
 
 // hasNotes reports whether the project in the folder project has any, and not only what
@@ -105,7 +138,11 @@ func (h *Histories) All() ([]notes.History, error) {
 			all = append(all, history)
 		}
 	})
-	return all, err
+	loose, failed := h.Loose()
+	if failed == nil {
+		all = append(all, loose)
+	}
+	return all, errors.Join(err, failed)
 }
 
 // Kept implements notes.Histories.

@@ -21,6 +21,7 @@ const (
 	PastNotText  Refusal = "This is not text, so there is nothing to read here. It can still be brought back."
 	NotKeptNow   Refusal = "The note as it is now is too big for qbs to keep, so qbs does not replace it. Move it away first."
 	ChangedNow   Refusal = "This note changed just now. Try again."
+	NoWayBack    Refusal = "The folder of this note is a project's now, so qbs does not put it back there."
 )
 
 // ErrTooBig says that a file is too big to keep a version of it.
@@ -64,8 +65,9 @@ const (
 	Skipped ChangeKind = "skipped"
 )
 
-// History holds what the notes of one project were. It takes in every file in their
-// folders, whoever changes it, except those that Keepable and Keeps leave out.
+// History holds what the notes of one project were, or those of no project. It takes in every
+// file in a project's note folders, and every one that IsLoose for no project, whoever
+// changes it, except those that Keepable and Keeps leave out.
 type History interface {
 	// KeepAll takes in what changed in any note since it last looked, and returns the
 	// files that are too big.
@@ -90,9 +92,10 @@ type Finder interface {
 	Execute(project string) (shared.Notes, error)
 }
 
-// Histories holds the History of each project that qbs shows.
+// Histories holds the History of each project that qbs shows, and that of no project.
 type Histories interface {
-	// All returns that of every project with notes, or with only versions of them left.
+	// All returns that of every project with notes, or with only versions of them left, and
+	// that of no project.
 	All() ([]History, error)
 	// Kept names the projects that have versions, whether or not they still have notes.
 	Kept() ([]string, error)

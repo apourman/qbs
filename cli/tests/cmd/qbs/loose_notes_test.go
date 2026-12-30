@@ -51,13 +51,6 @@ func TestNotesOfNoProjectAreOnHomeAndCanBeHandedToOne(t *testing.T) {
 		check('the report of the save is no note', !row('Saving status'));
 		type($('#q'), 'bicycle');
 		await until('search to find one', () => $('#results mark')?.textContent === 'bicycle' && $('#results').textContent.includes('Your notes'));
-		// Nothing of them leads to versions, from a project's notes or by an address.
-		await visit('/?project=app&page=notes');
-		type($('#q'), 'Clipping');
-		await until('search to find the page', () => $('#results mark')?.textContent === 'Clipping');
-		check('search offers no versions of it', !$('#results .pair'));
-		await visit('/?open=:notes/before.md&versions=1');
-		await until('the note itself', () => $('#move-note') && !$('.when'));
 		await visit('/');
 
 		(await until('the button', () => $('#new-loose'))).click();
@@ -72,9 +65,8 @@ func TestNotesOfNoProjectAreOnHomeAndCanBeHandedToOne(t *testing.T) {
 		check('it is a plain file', await file('vault/Loose notes/cheaper-shipping.md') === '# Cheaper shipping\n\nTwo boxes in one.');
 		key($('.cm-content'), 'Escape');
 		await until('reading', () => $('#move-note'));
-		check('qbs keeps no versions of it yet', !$('#show-versions'));
 		$('#delete-note').click();
-		await until('the question to say so', () => $('#ask').textContent.includes('cannot bring it back'));
+		await until('the question to say so', () => $('#ask').textContent.includes('You can bring it back later, under Deleted in your notes'));
 		$('#ask-cancel').click();
 
 		$('#rename-note').click();
@@ -102,6 +94,46 @@ func TestNotesOfNoProjectAreOnHomeAndCanBeHandedToOne(t *testing.T) {
 		check('with its text', $('#drawer .md').textContent.includes('Ask the carrier'));
 		check('the note is gone', await file('vault/before.md') === 'no file');
 		check('the others stay', await file('vault/Ideas/later.md') === 'Deliver by bicycle.\n');
+
+		// The item has no frontmatter and the note may be wanted after all.
+		await visit('/');
+		(await until('the way to what is deleted', () => $$('#lists h2 a.more').find(a => a.textContent === 'Deleted'))).click();
+		await until('both notes that went', () => $('[data-back="before.md"]') && $('[data-back="Loose notes/cheaper-shipping.md"]'));
+		$('[data-back="before.md"]').click();
+		await until('one to be back', () => $('#undo-back') && !$('[data-back="before.md"]'));
+		check('it is what it was', (await file('vault/before.md')).startsWith('# From before\n\nAsk the carrier'));
+	`, looseNotes(t))
+	if wrong != "" {
+		t.Error(wrong)
+	}
+}
+
+func TestAnEarlierVersionOfANoteOfYourOwnComesBack(t *testing.T) {
+	wrong := browser.Play(t, lister+`
+		await visit('/?open=:notes/Ideas/later.md');
+		(await until('the button', () => $('#show-versions'))).click();
+		await listed(1);
+		check('it says whose note it is', $('#drawer .dhead').textContent.includes('Your notes'));
+		$('#stop-versions').click();
+		(await until('reading', () => $('#edit-note'))).click(); await editor();
+		write('Or on foot.'); save();
+		await until('Saved', () => said() === 'Saved');
+		await visit('/?open=:notes/Ideas/later.md&versions=1');
+		await listed(2);
+		check('the last change shows', $('.diff ins').textContent.includes('Or on foot.'));
+		check('under the name that people see', !$('.when').textContent.includes('when it was'));
+		$('[data-version="1"]').click();
+		(await until('the way back', () => $('#bring-back'))).click();
+		await until('the way forth', () => $('#undo-version'));
+		check('it is in the file', await file('vault/Ideas/later.md') === 'Deliver by bicycle.\n');
+		$('#undo-version').click();
+		await listed(4);
+		check('it is taken back', (await file('vault/Ideas/later.md')).includes('Or on foot.'));
+
+		// A page opens by itself, so its versions are beside its row.
+		await visit('/?project=:notes&page=notes');
+		(await until('the page', () => $('.pair a[aria-label="Versions of Clipping"]'))).click();
+		await until('its version', () => versions().length === 1);
 	`, looseNotes(t))
 	if wrong != "" {
 		t.Error(wrong)

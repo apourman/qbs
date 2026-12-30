@@ -25,13 +25,17 @@ import (
 	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
-// History keeps the versions of one project's notes in a Git repository of qbs's own, which
-// has no files checked out (docs/adr/0004-note-versions.md). Several qbs may add to one.
+// History keeps the versions of one project's notes, or of those of no project, in a Git
+// repository of qbs's own, which has no files checked out (docs/adr/0004-note-versions.md).
+// Several qbs may add to one.
 type History struct {
 	// repository is its folder, which the first version makes.
 	repository string
 	// find says where the notes are now.
 	find func() (map[string]shared.NoteFolder, error)
+	// takes reports whether versions are kept of the file at name below its note folder, or
+	// of what is in it if it is a folder. When it is nil, they are of all.
+	takes func(name string, folder bool) bool
 
 	mu sync.Mutex
 	// head is the latest commit that this qbs knows, and kept the ID of each file in it.
@@ -195,7 +199,7 @@ func (h *History) look(paths ...string) (there, error) {
 			case err != nil:
 				now.unread = append(now.unread, path)
 			case name == ".":
-			case !notes.Keepable(entry.Name()):
+			case !notes.Keepable(entry.Name()) || h.takes != nil && !h.takes(name, entry.IsDir()):
 				if entry.IsDir() {
 					return fs.SkipDir
 				}
@@ -211,7 +215,7 @@ func (h *History) look(paths ...string) (there, error) {
 	for _, path := range paths {
 		folder, name, _ := strings.Cut(path, "/")
 		root := now.roots[folder]
-		if root == nil || !fs.ValidPath(path) || slices.ContainsFunc(strings.Split(name, "/"), func(part string) bool { return !notes.Keepable(part) }) {
+		if root == nil || !fs.ValidPath(path) || !h.takesAt(name) || slices.ContainsFunc(strings.Split(name, "/"), func(part string) bool { return !notes.Keepable(part) }) {
 			continue
 		}
 		info, err := root.Lstat(filepath.FromSlash(name))
@@ -222,6 +226,12 @@ func (h *History) look(paths ...string) (there, error) {
 		}
 	}
 	return now, nil
+}
+
+// takesAt is takes for a file that no walk came to.
+func (h *History) takesAt(name string) bool {
+	top, _, in := strings.Cut(name, "/")
+	return h.takes == nil || h.takes(name, false) && (!in || h.takes(top, true))
 }
 
 // stands reports whether there is a file at path now, whatever the look found.
@@ -336,6 +346,9 @@ func (h *History) keep(now there, paths []string) (more bool, err error) {
 		}
 		// Another qbs may have kept a note that came after the look.
 		return slices.DeleteFunc(of, func(path string) bool { return h.kept[path] == "" || !now.gone(path) || now.stands(path) })
+	}
+	if len(now.files) == 0 && !h.exists() {
+		return false, nil // so nothing is made for a folder without notes
 	}
 	same := true
 	for path, info := range now.files {

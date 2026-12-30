@@ -15,6 +15,7 @@ import (
 
 	files "github.com/apourman/qbs/core/notes/data"
 	notes "github.com/apourman/qbs/core/notes/domain"
+	app "github.com/apourman/qbs/core/notes/usecases"
 	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
@@ -42,9 +43,14 @@ type finder func(project string) (shared.Notes, error)
 
 func (f finder) Execute(project string) (shared.Notes, error) { return f(project) }
 
+// disk has the notes folder beside the projects' one.
+func (k kept) disk() files.Disk {
+	return files.Disk{NotesFolders: func() ([]string, error) { return []string{k.versions + "-of"}, nil }}
+}
+
 // open is another qbs that knows nothing yet.
 func (k kept) open() *files.Histories {
-	return &files.Histories{Dir: k.versions, Folder: filepath.Dir(k.dir), FindNotes: finder(k.find)}
+	return &files.Histories{Dir: k.versions, Folder: filepath.Dir(k.dir), FindNotes: finder(k.find), Disk: k.disk()}
 }
 
 func (k kept) history(of *files.Histories) *files.History {
@@ -202,7 +208,7 @@ func TestNotesThatAreAllGoneCanBeFound(t *testing.T) {
 	if kept, err := of.Kept(); err != nil || !slices.Equal(kept, []string{"shop"}) {
 		t.Errorf("%q %v", kept, err)
 	}
-	if all, err := of.All(); err != nil || len(all) != 1 {
+	if all, err := of.All(); err != nil || len(all) != 2 { // that of no project too
 		t.Errorf("%d %v", len(all), err)
 	}
 	h := k.history(of)
@@ -403,5 +409,81 @@ func TestWithoutGitThereAreNoVersionsAndNotesStillChange(t *testing.T) {
 	}
 	if text, _ := changed.Read("research/a.md"); string(text) != "two" {
 		t.Errorf("%s", text)
+	}
+}
+
+func TestLooseNotesHaveVersionsAndNothingElseOfTheirFolderDoes(t *testing.T) {
+	k := keeps(t)
+	folder := k.versions + "-of"
+	put := func(path, text string) {
+		t.Helper()
+		path = filepath.Join(folder, filepath.FromSlash(path))
+		if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, []byte(text), 0o644)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	loose := func() *files.History {
+		t.Helper()
+		h, err := k.open().Loose()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h
+	}
+	h := loose()
+	k.all(h) // before there is a notes folder
+	if made, _ := filepath.Glob(filepath.Join(k.versions, "*")); len(made) > 0 {
+		t.Errorf("made %q for no notes", made)
+	}
+	for path, text := range map[string]string{
+		"idea.md": "one", "Ideas/deep/page.html": "page", "Saving status.md": "report", "keys.txt": "secret", "Ideas/a.png": "p",
+		".obsidian/x.md": "x", "app/project.md": "card", "app/research/a.md": "of a project", "other/specs/b.md": "of another",
+	} {
+		put(path, text)
+	}
+	k.all(h)
+	put("idea.md", "two")
+	k.all(h)
+	k.same("a note", k.was(h, "loose/idea.md"), "two", "one")
+	if id, err := h.Keep("loose/app/research/a.md"); id != "" || err != nil {
+		t.Errorf("a note of a project: %q %v", id, err)
+	}
+	// Another qbs finds what this one kept.
+	h = loose()
+	put("Ideas/deep/project.md", "a card below the top makes no project")
+	if err := errors.Join(os.Remove(filepath.Join(folder, "idea.md")), os.RemoveAll(filepath.Join(folder, "app"))); err != nil {
+		t.Fatal(err)
+	}
+	k.all(h)
+	k.same("deleted", k.deleted(h), "loose/idea.md=two")
+
+	// A folder that becomes a project's keeps its notes, so they are not deleted.
+	put("Ideas/project.md", "card")
+	k.all(h)
+	k.same("still deleted", k.deleted(h), "loose/idea.md=two")
+	if err := os.Remove(filepath.Join(folder, "Ideas", "deep", "page.html")); err != nil {
+		t.Fatal(err)
+	}
+	k.all(h)
+	loosened, err := k.disk().LooseFiles(new(nothing))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bringBack := app.NewBringBackNoteUseCase(files.KeptFiles{Files: loosened, History: h}, h)
+	list, err := h.Deleted()
+	if err != nil || len(list) != 2 {
+		t.Fatal(list, err)
+	}
+	for _, note := range list {
+		want := notes.Refusal("")
+		if note.Path != "loose/idea.md" {
+			want = notes.NoWayBack
+		}
+		if brought, err := bringBack.Execute(app.BringBackNoteInput{Path: note.Path, Version: note.ID}); err != nil || brought.Refusal != want {
+			t.Errorf("%s: %+v %v", note.Path, brought, err)
+		}
+	}
+	if text, _ := os.ReadFile(filepath.Join(folder, "idea.md")); string(text) != "two" {
+		t.Errorf("%q", text)
 	}
 }
