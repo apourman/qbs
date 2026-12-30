@@ -13,24 +13,22 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/w32"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
-
-	"github.com/apourman/qbs/app/windows/page/data"
 )
 
 func TestItShowsThePageAndLeavesOnlyQbsWhenClosed(t *testing.T) {
-	m := newMachine(t)
+	atEachPlace(t, showsThePageAndLeavesOnlyQbs)
+}
+
+func showsThePageAndLeavesOnlyQbs(m *machine) {
+	t := m.T
 	program := m.start()
 	m.shows("dark=")
 
 	if told := m.told(); told[0] != "GET /?ticket=1" || len(told) != 2 {
 		t.Errorf("the address was opened as %q", told)
 	}
-	asked, _ := filepath.Glob(filepath.Join(m.folder, "asked-*"))
-	if len(asked) != 1 {
-		t.Fatalf("qbs was asked %d times", len(asked))
-	}
-	if line, _ := os.ReadFile(asked[0]); string(line) != data.Command(m.place) {
-		t.Errorf("wsl.exe was started as %q", line)
+	if asked := m.asked(); !slices.Equal(asked, []string{m.question()}) {
+		t.Errorf("qbs was asked with %q", asked)
 	}
 	shown := m.windows()
 	if len(shown) != 1 || w32.GetWindowText(shown[0]) != "qbs" {
@@ -40,7 +38,11 @@ func TestItShowsThePageAndLeavesOnlyQbsWhenClosed(t *testing.T) {
 	w32.PostMessage(shown[0], w32.WM_CLOSE, 0, 0)
 	ends(t, program)
 	within(t, 15*time.Second, "WebView2 to end", func() bool { return os.RemoveAll(filepath.Join(m.folder, "qbs")) == nil })
-	if os.Remove(filepath.Join(m.folder, "wsl.exe")) == nil {
+	asked := "wsl.exe"
+	if m.place.Beside {
+		asked = "qbs.exe"
+	}
+	if os.Remove(filepath.Join(m.folder, asked)) == nil {
 		t.Error("the qbs it started ended with it") // Windows keeps the file of a program that runs
 	}
 }
@@ -64,8 +66,10 @@ func TestItsFrameAndPageFollowDarkMode(t *testing.T) {
 	}
 }
 
-func TestASecondStartLeavesOneWindow(t *testing.T) {
-	m := newMachine(t)
+func TestASecondStartLeavesOneWindow(t *testing.T) { atEachPlace(t, leavesOneWindow) }
+
+func leavesOneWindow(m *machine) {
+	t := m.T
 	m.start()
 	m.shows("dark=")
 	first := m.windows()

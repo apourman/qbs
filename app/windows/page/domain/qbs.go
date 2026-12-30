@@ -41,9 +41,9 @@ func (a Answer) Page(shown string) Page {
 	return Page{Started: a.Started, Address: a.Address}
 }
 
-// Qbs is the qbs in the user's distribution.
+// Qbs is the qbs at a place.
 type Qbs interface {
 	// Ask asks for a way into the page. It starts qbs when none runs for the place's folder.
-	// An error says in the words of qbs or WSL why there is none.
+	// An error says why there is none, in the words of qbs or WSL where they said so.
 	Ask(Place) (Answer, error)
 }

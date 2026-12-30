@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"strings"
 
@@ -53,6 +54,11 @@ var version = "dev"
 var usualAddress = "127.0.0.1:4318"
 
 func init() {
+	// WSL passes 4318 on to the qbs in it, unless a program in Windows has that port: then a
+	// browser there would find the qbs of Windows, which does not let it in.
+	if runtime.GOOS == "windows" && usualAddress == "127.0.0.1:4318" {
+		usualAddress = "127.0.0.1:4319"
+	}
 	if version != "dev" {
 		return
 	}
