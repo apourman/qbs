@@ -34,6 +34,9 @@ func TestTellPassesTheMessageBesideTheScript(t *testing.T) {
 }
 
 func TestAppWindowStartsNoProgramOfAnotherUser(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no wslpath: this stands in for Windows from WSL, with drives that are folders")
+	}
 	bin, drive := t.TempDir(), t.TempDir()
 	machine.Program(t, bin, "wslpath", "", `case $2 in 'C:\') echo '`+drive+`' ;; 'C:\Users\me\Local') echo '`+drive+`/Users/me/AppData/Local' ;; *) echo . ;; esac`)
 	windows := machine.Program(t, bin, "powershell.exe", "", `printf 'C:\\Users\\me\\Local\r\n'`)

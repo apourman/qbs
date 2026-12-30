@@ -171,9 +171,9 @@ func TestCheckStructureWarnsOnCrossings(t *testing.T) {
 		{name: "namespaces in each language's spelling", files: map[string]string{
 			"app/Orders/UseCases/Place.cs":      "using App.Billing.Domain;\n",
 			"app/Billing/Domain/Money.cs":       "x\n",
-			"app/orders/data/store.rs":          "use crate::order_history::domain::Entry;\n",
+			"app/carts/data/store.rs":           "use crate::order_history::domain::Entry;\n",
 			"app/order-history/domain/entry.rs": "x\n",
-		}, warned: []string{"app/Orders/UseCases/Place.cs -> billing/domain", "app/orders/data/store.rs -> orderhistory/domain"}},
+		}, warned: []string{"app/Orders/UseCases/Place.cs -> billing/domain", "app/carts/data/store.rs -> orderhistory/domain"}},
 		{name: "Rust braces and Python from-imports", files: map[string]string{
 			"app/orders/usecases/place.rs": "use crate::billing::{domain::Money, usecases::charge::Charge};\n",
 			"app/orders/data/store.py":     "from app.billing import data\n",

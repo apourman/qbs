@@ -1,6 +1,8 @@
 package domain_test
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -35,26 +37,26 @@ func TestAuthorRefusal(t *testing.T) {
 
 func TestNotesRefusal(t *testing.T) {
 	for path, ok := range map[string]bool{
-		"/home/me/notes": true, "/repos/notes": true, "": false, "notes": false, "../notes": false, "~someone/notes": false,
-		"/repos": false, "/x/../repos/": false, "/a\nb": false,
+		rooted("/home/me/notes"): true, rooted("/repos/notes"): true, "": false, "notes": false, "../notes": false, "~someone/notes": false,
+		rooted("/repos"): false, rooted("/x/../repos/"): false, rooted("/a\nb"): false,
 	} {
-		if got := projects.NotesRefusal(path, "/repos"); (got == "") != ok {
+		if got := projects.NotesRefusal(path, rooted("/repos")); (got == "") != ok {
 			t.Errorf("%q: refusal %q, want ok=%v", path, got, ok)
 		}
 	}
 }
 
 func TestMovingTheNotesRemembersWhereTheyWere(t *testing.T) {
-	s := projects.Settings{Code: projects.OnServer, Notes: "/a", NoGitHub: true}
+	s := projects.Settings{Code: projects.OnServer, Notes: rooted("/a"), NoGitHub: true}
 	for _, c := range []struct {
 		to      string
 		earlier []string
 	}{
-		{"/a", nil},
-		{"/b", []string{"/a"}},
-		{"/c", []string{"/a", "/b"}},
-		{"/a", []string{"/b", "/c"}}, // never the current one
-		{"/c", []string{"/b", "/a"}}, // and each only once
+		{rooted("/a"), nil},
+		{rooted("/b"), []string{rooted("/a")}},
+		{rooted("/c"), []string{rooted("/a"), rooted("/b")}},
+		{rooted("/a"), []string{rooted("/b"), rooted("/c")}}, // never the current one
+		{rooted("/c"), []string{rooted("/b"), rooted("/a")}}, // and each only once
 	} {
 		s = s.WithNotes(c.to)
 		if s.Notes != c.to || !slices.Equal(s.EarlierNotes, c.earlier) || s.Code != projects.OnServer || !s.NoGitHub {
@@ -62,8 +64,14 @@ func TestMovingTheNotesRemembersWhereTheyWere(t *testing.T) {
 		}
 	}
 	// A folder written by hand with a slash at the end is the same folder.
-	got := projects.Settings{Notes: "/a/", EarlierNotes: []string{"/b/", "/b"}}.WithNotes("/a")
-	if got.Notes != "/a" || !slices.Equal(got.EarlierNotes, []string{"/b"}) {
+	got := projects.Settings{Notes: rooted("/a/"), EarlierNotes: []string{rooted("/b/"), rooted("/b")}}.WithNotes(rooted("/a"))
+	if got.Notes != rooted("/a") || !slices.Equal(got.EarlierNotes, []string{rooted("/b")}) {
 		t.Errorf("by hand: %+v", got)
 	}
+}
+
+// rooted is path, written with slashes from the root, as a whole path of this system:
+// Windows wants a drive before it, and \ between its names.
+func rooted(path string) string {
+	return filepath.FromSlash(filepath.VolumeName(os.TempDir()) + path)
 }

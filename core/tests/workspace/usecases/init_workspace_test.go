@@ -1,6 +1,7 @@
 package usecases_test
 
 import (
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -21,7 +22,7 @@ func TestInitWorkspaceExcludesAndProvisionsKeepingWhatIsThere(t *testing.T) {
 	if err != nil || root != "/linked" {
 		t.Fatalf("got %q, %v", root, err)
 	}
-	if want := []string{"preserving existing local file /linked/docs/agents/domain.md"}; !slices.Equal(warnings, want) {
+	if want := []string{filepath.FromSlash("preserving existing local file /linked/docs/agents/domain.md")}; !slices.Equal(warnings, want) {
 		t.Errorf("warnings = %q, want %q", warnings, want)
 	}
 	exclude := files.text("/repo/.git/info/exclude")
@@ -71,7 +72,7 @@ func TestInitWorkspaceRemovesOnlyExactCopiesOfOldInstructions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(warnings) != 1 || !strings.HasPrefix(warnings[0], "preserving edited QBS file /linked/CLAUDE.md;") {
+	if len(warnings) != 1 || !strings.HasPrefix(filepath.ToSlash(warnings[0]), "preserving edited QBS file /linked/CLAUDE.md;") {
 		t.Errorf("warnings = %q", warnings)
 	}
 	if got := files.text("/linked/AGENTS.md"); got != "(none)" {
@@ -91,7 +92,7 @@ func TestInitWorkspaceChangesNothingWhenGitTracksALocalPath(t *testing.T) {
 
 	_, _, err := initWorkspace.Execute("/linked")
 
-	if err == nil || !strings.Contains(err.Error(), "Git already tracks: .backlog") {
+	if err == nil || !strings.Contains(filepath.ToSlash(err.Error()), "Git already tracks: .backlog") {
 		t.Errorf("err = %v", err)
 	}
 	if len(files.files) != 0 {
@@ -124,7 +125,7 @@ func TestInitWorkspaceFollowsADocsLinkOnlyWithinTheRepository(t *testing.T) {
 			"/documentation/agents/issue-tracker.md\n/documentation/agents/triage.md\n") {
 			t.Errorf("docs -> %s: excludes = %q", target, exclude)
 		}
-		if !inside && (err == nil || !strings.Contains(err.Error(), "/linked/docs leads out of the repository, to "+target) || len(files.files) != 2) {
+		if !inside && (err == nil || !strings.Contains(filepath.ToSlash(err.Error()), "/linked/docs leads out of the repository, to "+target) || len(files.files) != 2) {
 			t.Errorf("docs -> %s: err = %v, files = %v", target, err, files.files)
 		}
 	}
@@ -148,7 +149,7 @@ func TestInitWorkspaceRefusesADocsLinkThatOpensAnotherFolder(t *testing.T) {
 
 		_, _, err := initWorkspace.Execute("/linked")
 
-		if err == nil || !strings.Contains(err.Error(), "/linked/docs leads out of the repository; make docs a folder") || len(files.files) != 2 {
+		if err == nil || !strings.Contains(filepath.ToSlash(err.Error()), "/linked/docs leads out of the repository; make docs a folder") || len(files.files) != 2 {
 			t.Errorf("junction = %v: err = %v, files = %v", junction, err, files.files)
 		}
 	}
@@ -164,7 +165,7 @@ func TestInitWorkspaceRefusesADocsLinkToAFolderItCannotExclude(t *testing.T) {
 
 	_, _, err := initWorkspace.Execute("/linked")
 
-	if err == nil || !strings.Contains(err.Error(), "line break") || len(files.files) != 1 {
+	if err == nil || !strings.Contains(filepath.ToSlash(err.Error()), "line break") || len(files.files) != 1 {
 		t.Errorf("err = %v, files = %v", err, files.files)
 	}
 }
@@ -181,7 +182,7 @@ func TestInitWorkspaceTakesAJunctionAsAContextFolderThatLeadsToOne(t *testing.T)
 			if isFolder && err != nil {
 				t.Errorf("%s -> %s: %v", dir, target, err)
 			}
-			if !isFolder && (err == nil || !strings.Contains(err.Error(), "/linked/"+dir+" links to a file") || len(files.files) != 1) {
+			if !isFolder && (err == nil || !strings.Contains(filepath.ToSlash(err.Error()), "/linked/"+dir+" links to a file") || len(files.files) != 1) {
 				t.Errorf("%s -> %s: err = %v, files = %v", dir, target, err, files.files)
 			}
 		}
@@ -216,7 +217,7 @@ func TestInitWorkspaceRefusesAJunctionWhereItWritesOrChecks(t *testing.T) {
 
 		_, _, err := initWorkspace.Execute("/linked")
 
-		if err == nil || !strings.Contains(err.Error(), test.junction+" is not a") || len(files.files) != 2 {
+		if err == nil || !strings.Contains(filepath.ToSlash(err.Error()), test.junction+" is not a") || len(files.files) != 2 {
 			t.Errorf("%+v: err = %v, files = %v", test, err, files.files)
 		}
 	}
@@ -264,7 +265,7 @@ func TestInitWorkspaceExcludesTheGuidesInASubmoduleOnlyWithinTheRepository(t *te
 			_, _, err := initWorkspace.Execute("/linked")
 
 			stops := inside && tracked != nil
-			if stops != (err != nil) || stops && !strings.Contains(err.Error(), "Git already tracks: docs/agents/domain.md") {
+			if stops != (err != nil) || stops && !strings.Contains(filepath.ToSlash(err.Error()), "Git already tracks: docs/agents/domain.md") {
 				t.Errorf("%s, tracking %v: err = %v", gitDir, tracked, err)
 			}
 			want := "(none)"

@@ -133,7 +133,7 @@ func addressCommand(t *testing.T, folder string) *exec.Cmd {
 
 func TestAppAddressGivesAProgramAWayIntoTheOneQbs(t *testing.T) {
 	folder := machine.Projects(t, map[string]string{"one/.specs/x/spec.md": "# X"})
-	t.Setenv("HOME", t.TempDir())
+	machine.Home(t, t.TempDir())
 	standInWSL(t, "nat")
 
 	first, line, stop := asking(t, addressCommand(t, folder))
@@ -164,7 +164,7 @@ func TestAppAddressGivesAProgramAWayIntoTheOneQbs(t *testing.T) {
 
 func TestAppAddressSaysWhyAWindowsWindowStaysEmpty(t *testing.T) {
 	folder := machine.Projects(t, map[string]string{"one/.specs/x/spec.md": "# X"})
-	t.Setenv("HOME", t.TempDir())
+	machine.Home(t, t.TempDir())
 	standInWSL(t, "consomme")
 
 	_, line, _ := asking(t, addressCommand(t, folder))
@@ -181,7 +181,7 @@ func TestAppAddressSaysWhyAWindowsWindowStaysEmpty(t *testing.T) {
 func TestAppAddressPrintsNoLineWhenQbsCannotStart(t *testing.T) {
 	folder := machine.Projects(t, map[string]string{"one/.specs/x/spec.md": "# X"})
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	machine.Home(t, home)
 	// A file where its settings go, so it cannot keep its key.
 	if err := os.WriteFile(filepath.Join(home, ".config"), nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -201,7 +201,7 @@ func TestAppAddressGoesOnWhenItsAskerIsGoneBeforeTheLine(t *testing.T) {
 	}
 	folder := machine.Projects(t, map[string]string{"one/.specs/x/spec.md": "# X"})
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	machine.Home(t, home)
 	standInWSL(t, "nat")
 	read, write, err := os.Pipe()
 	if err != nil {
@@ -241,7 +241,7 @@ func TestAppAddressOutlivesTheProgramThatAsked(t *testing.T) {
 		t.Skip("needs ulimit and SIGPIPE")
 	}
 	folder := machine.Projects(t, map[string]string{"one/.specs/x/spec.md": "# X"})
-	t.Setenv("HOME", t.TempDir())
+	machine.Home(t, t.TempDir())
 	standInWSL(t, "nat")
 	path, err := program()
 	if err != nil {

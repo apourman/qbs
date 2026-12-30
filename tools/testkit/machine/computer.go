@@ -115,7 +115,6 @@ func New(t *testing.T, serve func(forgejo http.Handler) (url string)) *Computer 
 	c.URL = serve(c)
 	proxy := c.serveGitHub()
 	for name, content := range map[string]string{
-		"bin/gh":                    ghStandIn,
 		".config/qbs/forgejo-token": ForgejoToken + "\n",
 		".gitconfig":                "[user]\n\tname = me\n\temail = me@example.com\n[forgejo]\n\turl = " + c.URL + "\n[http \"https://github.com/\"]\n\tproxy = " + proxy + "\n\tsslVerify = false\n",
 	} {
@@ -123,7 +122,8 @@ func New(t *testing.T, serve func(forgejo http.Handler) (url string)) *Computer 
 			t.Fatal(err)
 		}
 	}
-	t.Setenv("HOME", home)
+	Script(t, filepath.Join(home, "bin", "gh"), ghStandIn)
+	Home(t, home)
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(home, ".gitconfig"))
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")

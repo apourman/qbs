@@ -13,6 +13,7 @@ import (
 	"github.com/apourman/qbs/cli/usage/presentation"
 	"github.com/apourman/qbs/core/usage/data"
 	"github.com/apourman/qbs/core/usage/usecases"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // secret stands for a private conversation. It must never show.
@@ -73,8 +74,7 @@ func home(t *testing.T) (dir, claude, codex string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("HOME", dir)
-	t.Setenv("USERPROFILE", dir)
+	machine.Home(t, dir)
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	t.Setenv("CODEX_HOME", "")
 	return dir, filepath.Join(dir, ".claude", "projects"), filepath.Join(dir, ".codex", "sessions")

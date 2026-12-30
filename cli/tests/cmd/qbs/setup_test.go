@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -306,7 +305,7 @@ func (c *computer) waiting(want int) int {
 		ids, _ := os.ReadFile(c.Path("github", "waiting"))
 		for _, id := range strings.Fields(string(ids)) {
 			pid, _ := strconv.Atoi(id)
-			if syscall.Kill(pid, 0) == nil {
+			if machine.Running(pid) {
 				left++
 			}
 		}

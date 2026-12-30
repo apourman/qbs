@@ -3,6 +3,7 @@ package usecases_test
 import (
 	"errors"
 	"io/fs"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -146,7 +147,7 @@ func (disk) Places() (projects.Places, error) {
 	return projects.Places{Folder: "/repos", Notes: "/notes"}, nil
 }
 func (disk) MakeNotes(path string) error {
-	if path == "/locked" {
+	if filepath.ToSlash(path) == filepath.VolumeName(path)+"/locked" {
 		return errors.New("qbs cannot write there")
 	}
 	return nil

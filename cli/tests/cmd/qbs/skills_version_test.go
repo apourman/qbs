@@ -13,6 +13,7 @@ import (
 
 	skillfiles "github.com/apourman/qbs/core/skills/data"
 	"github.com/apourman/qbs/tools/testkit/browser"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // skillsRow finds the row of the skills, which is not there until qbs has said.
@@ -30,7 +31,7 @@ type synced struct {
 // newSynced points everything that qbs sync writes into home.
 func newSynced(t *testing.T, home string) synced {
 	t.Helper()
-	t.Setenv("HOME", home)
+	machine.Home(t, home)
 	for _, name := range []string{"QBS_HOME", "QBS_SKILL_TARGETS", "CODEX_HOME"} {
 		t.Setenv(name, "")
 	}

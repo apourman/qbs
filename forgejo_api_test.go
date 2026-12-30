@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -17,6 +18,9 @@ import (
 // forgejo.url is url, and git to run in that repository.
 func forgejoAPIDirs(t *testing.T, url string) (home, repo string, git func(...string)) {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no file permission bits, which forgejo-api reads to see that the token's file is private")
+	}
 	home, repo = t.TempDir(), t.TempDir()
 	if err := os.MkdirAll(filepath.Join(home, ".config/qbs"), 0o755); err != nil {
 		t.Fatal(err)

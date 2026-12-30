@@ -90,7 +90,7 @@ type icon struct {
 func newIcon(t *testing.T) *icon {
 	t.Helper()
 	bin := t.TempDir()
-	t.Setenv("HOME", t.TempDir())
+	machine.Home(t, t.TempDir())
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("WSL_DISTRO_NAME", "")
 	i := &icon{t: t, address: taken, opened: machine.Program(t, bin, "google-chrome", "", ""), ended: make(chan error, 10)}
@@ -163,7 +163,7 @@ func TestAppLetsInOnlyTheBrowserItOpened(t *testing.T) {
 		"one/.artifacts/ui/with space/x.txt": "text",
 	})
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	machine.Home(t, home)
 	// Its usual address is free, so that it can start again at the same one.
 	bin, address := atUsualAddress(t)
 	app := startServing(t, bin, folder)
@@ -286,7 +286,7 @@ func TestAppLetsInOnlyTheBrowserItOpened(t *testing.T) {
 // user's program at the one qbs does not hold would be sent the ticket.
 func TestAppHoldsBothAddressesOfItsPort(t *testing.T) {
 	folder := machine.Projects(t, map[string]string{"one/.specs/x/spec.md": "# X"})
-	t.Setenv("HOME", t.TempDir())
+	machine.Home(t, t.TempDir())
 	var bin func() (string, error)
 	address, port := "", ""
 	for range 20 { // until one is free at both
@@ -413,7 +413,7 @@ func TestBacklogLeavesAnOlderAppAtTheUsualAddressRunning(t *testing.T) {
 	folder := machine.Projects(t, map[string]string{"one/.backlog/items/001-a.md": "---\ntitle: A\nstatus: open\n---\n"})
 	project := filepath.Join(folder, "one")
 	machine.Git(t, project, "init", "-q")
-	t.Setenv("HOME", t.TempDir())
+	machine.Home(t, t.TempDir())
 	bin, address := atUsualAddress(t)
 	app := startServing(t, bin, folder)
 	if app.Address != address {
@@ -443,7 +443,7 @@ func TestBacklogLeavesAnOlderAppAtTheUsualAddressRunning(t *testing.T) {
 
 func TestAppWindowReusesTheAppThatRuns(t *testing.T) {
 	folder, programs := machine.Projects(t, map[string]string{"one/.specs/x/spec.md": "# X"}), t.TempDir()
-	t.Setenv("HOME", t.TempDir())
+	machine.Home(t, t.TempDir())
 	opened := machine.Program(t, programs, "google-chrome", "", "")
 	t.Setenv("PATH", programs+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("WSL_DISTRO_NAME", "")

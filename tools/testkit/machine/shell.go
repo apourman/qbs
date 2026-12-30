@@ -57,9 +57,7 @@ func Program(t *testing.T, bin, name, show, does string) string {
 	log := filepath.Join(bin, name+".log")
 	// It takes a moment to start, as programs do.
 	script := "#!/bin/sh\nsleep 0.2\n{ printf '%s\\n' \"$@\"; for v in " + show + "; do eval \"echo $v=\\$$v\"; done; } >>'" + log + "'\n" + does + "\n"
-	if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	Script(t, filepath.Join(bin, name), script)
 	return log
 }
 
