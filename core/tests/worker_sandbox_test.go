@@ -1,0 +1,121 @@
+package tests
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	lanefiles "github.com/apourman/qbs/core/lanes/data"
+	lanes "github.com/apourman/qbs/core/lanes/domain"
+	workers "github.com/apourman/qbs/core/lanes/usecases"
+	shared "github.com/apourman/qbs/core/shared/domain"
+	standins "github.com/apourman/qbs/tools/testkit/sandboxes"
+)
+
+// aWorkerInARealSandbox gives a made-up project to workers in sandboxes. They are the stand-in
+// for Claude, which needs no sign-in, so what is tried is everything around it.
+func aWorkerInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.Sandboxes, size shared.SandboxSize) {
+	dir := t.TempDir()
+	project := lanes.Project{Name: "Harbor", Code: filepath.Join(dir, "Harbor")}
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "user.name=Sam", "-c", "user.email=sam@example.com"}, args...)...)
+		cmd.Dir = project.Code
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	if err := os.MkdirAll(project.Code, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git("init", "-q", "-b", "next")
+	for name, text := range map[string]string{"main.txt": "one\n", "check.sh": "#!/bin/sh\ngrep -q crane main.txt\n"} {
+		if err := os.WriteFile(filepath.Join(project.Code, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git("add", "-A")
+	git("commit", "-qm", "Start")
+
+	signIns := lanefiles.SignIns{Dir: filepath.Join(dir, "sign-ins")}
+	kept, shift := &lanefiles.Folder{Dir: filepath.Join(dir, "lanes")}, &lanefiles.Shift{}
+	code := &lanefiles.Code{Folder: kept}
+	rooms := lanefiles.Rooms{Sandboxes: sandboxes, SignIns: signIns, Size: func() (shared.SandboxSize, error) { return size, nil }}
+	agent := lanefiles.Claude{Sandboxes: sandboxes, SignIns: signIns}
+	name := project.Sandbox(1)
+	// The sandbox that the first worker finds has the stand-in in place of the real one.
+	if err := rooms.Open(ctx, name); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := rooms.Remove(context.Background(), name); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := sandboxes.Run(ctx, name, shared.SandboxCommand{Administrator: true, In: bytes.NewReader(standins.Build(t, "claude", "linux")),
+		Args: []string{"sh", "-c", "rm -f /usr/local/bin/claude; cat >/usr/local/bin/claude; chmod 755 /usr/local/bin/claude"}}); err != nil {
+		t.Fatal(err)
+	}
+	work := func(item string, task ...string) (string, lanes.Worker) {
+		t.Helper()
+		started, err := workers.NewStartWorkerUseCase(kept, shift, agent).Execute(workers.StartWorkerInput{Project: project, Item: item, Title: "Add a crane", Task: strings.Join(task, "\n")})
+		if err != nil || started.Refusal != "" {
+			t.Fatal(started.Refusal, err)
+		}
+		began := time.Now()
+		if _, err := workers.NewRunWorkerUseCase(kept, shift, code, rooms, agent).Execute(workers.RunWorkerInput{Project: project, ID: started.Worker.ID}); err != nil {
+			t.Fatal(err)
+		}
+		shown, err := workers.NewShowItemUseCase(kept, shift).Execute(workers.ShowItemInput{Project: project, Item: item})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("the worker on %s took %.1f s", item, time.Since(began).Seconds())
+		return started.Worker.ID, shown.Worker
+	}
+	const checked = `!report {"summary": "Built.", "checked": ["check.sh passes"], "left": []}`
+
+	if _, worker := work("001-crane", checked); worker.Trouble.Help != lanes.SignIn {
+		t.Errorf("one that is not signed in: %+v", worker)
+	}
+	// The user signs in on a terminal, which a test has not. This is the mark the stand-in leaves.
+	if err := os.WriteFile(filepath.Join(signIns.Dir, "claude", "signed-in"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	id, worker := work("001-crane",
+		"!run echo crane >>main.txt && sh check.sh && sudo touch /installed && mkdir -p node_modules && touch node_modules/kept",
+		// Nothing of this computer is here but the sign-in.
+		"!run test -z \"$(findmnt -rno TARGET -t virtiofs | grep -vx -e /sign-in/claude -e /.msb)\"",
+		// Reserving space fills the disk at once, and more comes while the worker is at it.
+		"!run fallocate -l 3G /home/worker/big && for i in $(seq 60); do [ \"$(df -m --output=size / | tail -1)\" -gt 12000 ] && break; sleep 1; done; df -m --output=size / | tail -1 | awk '{ exit $1 < 12000 }' && rm /home/worker/big",
+		// So does more memory.
+		"!run python3 -c 'import time; held = bytearray(830 << 20); [time.sleep(1) for _ in range(60) if int(open(\"/proc/meminfo\").readline().split()[1]) < 1700000]; assert int(open(\"/proc/meminfo\").readline().split()[1]) > 1700000'",
+		checked)
+	if worker.State != lanes.Finished || len(worker.Changes) != 1 || worker.Changes[0] != (lanes.Change{Path: "main.txt", Kind: lanes.Changed, Added: 1}) {
+		t.Fatalf("it ended as %+v", worker)
+	}
+	brought, err := workers.NewBringInWorkUseCase(kept, code).Execute(ctx, workers.BringInWorkInput{Project: project, ID: id})
+	if err != nil || brought.Done == nil {
+		t.Fatalf("bringing it in: %+v, %v", brought, err)
+	}
+	if got, err := os.ReadFile(filepath.Join(project.Code, "main.txt")); err != nil || strings.ReplaceAll(string(got), "\r\n", "\n") != "one\ncrane\n" {
+		t.Errorf("the project's file says %q, %v", got, err)
+	}
+	if said := git("status", "--porcelain"); said != "" {
+		t.Errorf("the folder is not what its history says: %s", said)
+	}
+	// The next one has the tools of the first, and starts from what came in.
+	if _, worker := work("002-rope", "!run test -f /installed && test -f node_modules/kept && sh check.sh", checked); worker.State != lanes.Finished || worker.Made != "" {
+		t.Errorf("the next one: %+v", worker)
+	}
+	if all, err := rooms.Kept(ctx); err != nil || all[name] {
+		t.Errorf("a sandbox whose worker ended still runs: %v, %v", all, err)
+	}
+}

@@ -119,6 +119,11 @@ type Page struct {
 	// KeepVersions runs again and again while the page is served.
 	KeepVersions  KeepVersions
 	ListLostNotes ListLostNotes
+	// Lanes serves /lanes.js, /lanes.css and /api/lanes/, what the pages show of workers.
+	Lanes http.Handler
+	// OpenLanes runs when the page is served, and CloseLanes before qbs ends or makes way for
+	// a newer one. It ends the workers, which run in this process.
+	OpenLanes, CloseLanes func()
 	// Board serves the backlog board of project under base, a path ending in a
 	// slash that is already stripped from its requests, and links to home unless
 	// that is "". It is where items are added and edited.
@@ -300,6 +305,11 @@ func Handler(page Page) http.Handler {
 	addMove(mux, page)
 	addForgejo(mux, page.Forgejo, addSandboxes(mux, page.Sandboxes))
 	addVersions(mux, page.Versions)
+	if page.Lanes != nil {
+		for _, path := range []string{"GET /lanes.js", "GET /lanes.css", "/api/lanes/"} {
+			mux.Handle(path, page.Lanes)
+		}
+	}
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("content-type", "text/html; charset=utf-8")
 		_, _ = w.Write(index)

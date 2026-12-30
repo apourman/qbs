@@ -1,7 +1,7 @@
 # Sandboxes
 
 Sandboxes are small Linux virtual machines for agents to work in, apart from your files and your
-home network. Starting agents in them comes later. Setup makes them ready with one press, and
+home network. [Workers](workers.md) are agents that build backlog items in them. Setup makes them ready with one press, and
 `qbs sandboxes setup` does the same.
 
 - **It needs** Windows 10 or 11 with Windows Hypervisor Platform switched on, or Linux with KVM.

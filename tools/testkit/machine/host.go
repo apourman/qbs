@@ -120,7 +120,7 @@ func init() {
 	if head, err := os.ReadFile(script); err != nil || !strings.HasPrefix(string(head), "#!/bin/sh") {
 		return
 	}
-	endWithMe()
+	EndWithMe()
 	sh := os.Getenv(shell)
 	cmd := exec.Command(sh, append([]string{script}, os.Args[1:]...)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
