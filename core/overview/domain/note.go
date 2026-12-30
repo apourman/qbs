@@ -55,10 +55,12 @@ var (
 
 // Shows reports whether a note of no project may show the file at path below the notes
 // folder, such as a picture: one that is not hidden, and not in a folder of left, which
-// names those at the top that hold no such note.
+// names those at the top that hold no such note. Some disks take App for app, so case makes
+// no difference.
 func Shows(path string, left []string) bool {
 	parts := strings.Split(path, "/")
-	return !slices.ContainsFunc(parts, Hidden) && (len(parts) == 1 || !slices.Contains(left, parts[0]))
+	out := func(folder string) bool { return strings.EqualFold(folder, parts[0]) }
+	return !slices.ContainsFunc(parts, Hidden) && (len(parts) == 1 || !slices.ContainsFunc(left, out))
 }
 
 // IsNote reports whether the file at path, as in Note.Path, is a note.

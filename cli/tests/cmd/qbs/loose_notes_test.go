@@ -24,6 +24,7 @@ func looseNotes(t *testing.T) func() http.Handler {
 			"vault/Ideas/later.md":              "Deliver by bicycle.\n",
 			"vault/Ideas/shape.png":             "not really a picture",
 			"vault/Saving status.md":            "**No problems.**\n",
+			"vault/Ideas/clip.html":             "<title>Clipping</title>",
 		})
 		t.Setenv("HOME", home)
 		h := page(t, program, filepath.Join(home, "repos"))
@@ -50,6 +51,13 @@ func TestNotesOfNoProjectAreOnHomeAndCanBeHandedToOne(t *testing.T) {
 		check('the report of the save is no note', !row('Saving status'));
 		type($('#q'), 'bicycle');
 		await until('search to find one', () => $('#results mark')?.textContent === 'bicycle' && $('#results').textContent.includes('Your notes'));
+		// Nothing of them leads to versions, from a project's notes or by an address.
+		await visit('/?project=app&page=notes');
+		type($('#q'), 'Clipping');
+		await until('search to find the page', () => $('#results mark')?.textContent === 'Clipping');
+		check('search offers no versions of it', !$('#results .pair'));
+		await visit('/?open=:notes/before.md&versions=1');
+		await until('the note itself', () => $('#move-note') && !$('.when'));
 		await visit('/');
 
 		(await until('the button', () => $('#new-loose'))).click();
