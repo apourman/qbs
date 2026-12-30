@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"sync"
 
 	lanespage "github.com/apourman/qbs/app/lanes/presentation"
 	backlogfiles "github.com/apourman/qbs/core/backlog/data"
@@ -97,8 +98,21 @@ func projectIn(store overviewfiles.Store) func(name string) (lanes.Project, erro
 	}
 }
 
-// items wires what needs the backlog of a project of store.
-func (l laneCases) items(store overviewfiles.Store) func(project lanes.Project) (lanespage.Items, error) {
+// tidied has the sandboxes that an earlier qbs left looked after, and says when that is over.
+// Until then no worker or chat gets one: it could be stopped under them.
+type tidied struct {
+	workers.TidyLanesUseCase
+	over chan struct{}
+	once *sync.Once
+}
+
+func (t tidied) Execute(ctx context.Context, folder string) error {
+	defer t.once.Do(func() { close(t.over) })
+	return t.TidyLanesUseCase.Execute(ctx, folder)
+}
+
+// items wires what needs the backlog of a project of store. later runs what goes on by itself.
+func (l laneCases) items(store overviewfiles.Store, later func(run func() error)) func(project lanes.Project) (lanespage.Items, error) {
 	return func(project lanes.Project) (lanespage.Items, error) {
 		found, err := store.Project(project.Name)
 		if err != nil {
@@ -113,9 +127,9 @@ func (l laneCases) items(store overviewfiles.Store) func(project lanes.Project) 
 		buildItem := workflows.NewBuildItemUseCase(workers.NewRunWorkerUseCase(l.kept, l.shift, l.calls, l.code, l.rooms, l.agent), listItems, updateItem)
 		return lanespage.Items{
 			ListItems: listItems, CreateItem: backlog.NewCreateItemUseCase(kept), AddToItem: backlog.NewAddToItemUseCase(kept),
-			GiveItemToWorker: workflows.NewGiveItemToWorkerUseCase(listItems, startWorker, updateItem, buildItem, inBackground),
-			GiveTaskToWorker: workflows.NewGiveTaskToWorkerUseCase(startWorker, buildItem, inBackground),
-			PassOnToWorker:   workflows.NewPassOnToWorkerUseCase(workers.NewTellWorkerUseCase(l.kept, l.shift), listItems, updateItem, buildItem, inBackground),
+			GiveItemToWorker: workflows.NewGiveItemToWorkerUseCase(listItems, startWorker, updateItem, buildItem, later),
+			GiveTaskToWorker: workflows.NewGiveTaskToWorkerUseCase(startWorker, buildItem, later),
+			PassOnToWorker:   workflows.NewPassOnToWorkerUseCase(workers.NewTellWorkerUseCase(l.kept, l.shift), listItems, updateItem, buildItem, later),
 			BringInItem:      workflows.NewBringInItemUseCase(workers.NewBringInWorkUseCase(l.kept, l.shift, l.code), updateItem),
 			CheckItem:        workflows.NewCheckItemUseCase(workers.NewConfirmCheckUseCase(l.kept), updateItem),
 		}, nil
@@ -134,8 +148,10 @@ func (noItems) Put(backlogdomain.Item) (backlogdomain.Item, error) { return nil,
 // those chats can do. A program serves one page at a time.
 func (l laneCases) page(store overviewfiles.Store) lanespage.Lanes {
 	booths := lanefiles.Booths{Rooms: l.rooms}
+	tidy := tidied{workers.NewTidyLanesUseCase(l.kept, l.shift, l.calls, l.rooms, booths), make(chan struct{}), &sync.Once{}}
+	later := func(run func() error) { inBackground(func() error { <-tidy.over; return run() }) }
 	page := lanespage.Lanes{
-		Folder: realFolder(store.Folder), Find: projectIn(store), Items: l.items(store),
+		Folder: realFolder(store.Folder), Find: projectIn(store), Items: l.items(store, later),
 		ShowLane:        workers.NewShowLaneUseCase(l.kept, l.shift, l.rooms),
 		ShowItem:        workers.NewShowItemUseCase(l.kept, l.shift),
 		ShowWorker:      workers.NewShowWorkerUseCase(l.kept, l.shift),
@@ -148,13 +164,18 @@ func (l laneCases) page(store overviewfiles.Store) lanespage.Lanes {
 		StopWorker:      workers.NewStopWorkerUseCase(l.shift),
 		TryProjectAgain: workers.NewTryProjectAgainUseCase(l.kept),
 		ClearLane:       l.clearLane(),
-		TidyLanes:       workers.NewTidyLanesUseCase(l.kept, l.shift, l.calls, l.rooms, booths),
+		TidyLanes:       tidy,
 	}
 	runChat := workers.NewRunChatUseCase(l.kept, l.calls, booths, l.talker, lanespage.Tools{
 		Items: page.Items, Models: l.agent.Models(), ShowLane: page.ShowLane, ShowWorker: page.ShowWorker, StopWorker: page.StopWorker,
 		OutlineProject: workers.NewOutlineProjectUseCase(l.code), TryWork: workers.NewTryWorkUseCase(l.kept, l.shift, l.code, l.rooms), AskUser: workers.NewAskUserUseCase(l.kept),
 	})
 	l.calls.Run = func(ctx context.Context, project lanes.Project, rung <-chan struct{}) error {
+		select {
+		case <-tidy.over:
+		case <-ctx.Done():
+			return nil
+		}
 		return runChat.Execute(ctx, workers.RunChatInput{Project: project, Rung: rung})
 	}
 	return page

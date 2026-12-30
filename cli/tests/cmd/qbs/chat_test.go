@@ -55,7 +55,7 @@ func chat(t *testing.T, folder, script string, messages ...string) {
 	const say = i => send(messages[i]);
 	f.contentWindow.confirm = () => true;
 	await open();
-	`+script, func() http.Handler { return page(t, program, folder) })
+	try { `+script+` } catch (e) { throw new Error(e.message + '. The page says: ' + $('.ct')?.textContent); }`, func() http.Handler { return page(t, program, folder) })
 	if wrong != "" {
 		t.Error(wrong)
 	}
