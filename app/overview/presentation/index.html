@@ -655,10 +655,13 @@ function showSetup() {
   if (setup && !edit && !setup.gitProblem && !named()) edit = { what:'author', values:{ ...setup.author }, must:true };
   const html = setupPage(), at = document.activeElement, id = box.contains(at) && at.id, caret = at?.selectionStart;
   if (box.shown === html) return;
+  const was = id && at.getBoundingClientRect().top;
   box.innerHTML = box.shown = html;
   if ($('edit-token')) $('edit-token').value = edit.values.token;
   if (!id) return;
   $(id)?.focus({ preventScroll:true });
+  // What arrives above it must not push it from where the user sees it.
+  if ($(id)) $('scroll').scrollTop += $(id).getBoundingClientRect().top - was;
   if (caret != null && $(id)?.type === 'text') $(id).setSelectionRange(caret, caret);
 }
 

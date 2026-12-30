@@ -222,6 +222,30 @@ func TestVersionLineLeadsThroughAnUpdate(t *testing.T) {
 	}
 }
 
+// Setup's parts arrive one by one. One that arrives above the part the user went to leaves it there.
+func TestVersionPartStaysPutWhenMoreArrivesAboveIt(t *testing.T) {
+	wrong := browser.Play(t, comeBack+`
+		await until('the version', () => line().startsWith('Version'));
+		const real = f.contentWindow.fetch;
+		let arrive;
+		const held = new Promise(go => { arrive = go; });
+		f.contentWindow.fetch = async (to, how) => {
+			if (to === '/api/sandboxes') await held;
+			return real.call(f.contentWindow, to, how);
+		};
+		$('#version').click();
+		await until('its part of Setup', () => f.contentDocument.activeElement === $('#versions') && $('#code-server'));
+		const top = () => Math.round($('#versions').getBoundingClientRect().top), was = top(), height = $('#scroll').scrollHeight;
+		arrive();
+		await until('the sandboxes above it', () => $('#scroll').scrollHeight > height);
+		check('it was at ' + was + ' and is at ' + top(), Math.abs(top() - was) < 2);`, func() http.Handler {
+		return newComputer(t).Page
+	})
+	if wrong != "" {
+		t.Error("wrong:", wrong)
+	}
+}
+
 func TestVersionLineOfOneBuiltFromSourceInATerminal(t *testing.T) {
 	const source = "1.2.4-0.20261229120000-abcdef123456"
 	wrong := browser.Play(t, comeBack+`
