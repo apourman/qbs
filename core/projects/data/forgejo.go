@@ -502,7 +502,9 @@ func (f Forgejo) Send(dir string, to projects.Repository, branches []string) err
 			return err
 		}
 		env, clean := signing(login, to.Name)
-		args := slices.Concat(shared.Still, hooks, asOrigin(to.Address, direct(login.Address)+"/"+to.Name+".git"),
+		// A server that stops answering must not hold up the end of qbs, which waits for this.
+		args := slices.Concat(shared.Still, hooks, []string{"-c", "http.lowSpeedLimit=1", "-c", "http.lowSpeedTime=120"},
+			asOrigin(to.Address, direct(login.Address)+"/"+to.Name+".git"),
 			[]string{"push", "-q", "-u", "--follow-tags", "--recurse-submodules=no", "origin"})
 		for _, branch := range branches {
 			args = append(args, "refs/heads/"+branch+":refs/heads/"+branch)
