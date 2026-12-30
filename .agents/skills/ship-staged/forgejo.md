@@ -7,7 +7,7 @@ in this skill's directory, written `F` below:
 ```bash
 F="sh <this skill's directory>/forgejo-api.sh"
 $F GET /pulls/12                 # paths are relative to /api/v1/repos/<owner>/<repo>
-jq -n '{...}' | $F POST /pulls   # POST reads the JSON body from stdin
+jq -n '{...}' | $F POST /pulls   # POST and PATCH read the JSON body from stdin
 $F GET /api/v1/version           # a path under /api/v1/ is used as is, even with no origin yet
 ```
 
@@ -92,6 +92,10 @@ Done when `$F GET '' | jq -r .default_branch` prints the default branch.
 | `gh pr checks <n> --watch` | **Checks** below |
 | Ship's `gh pr merge <n> --squash …` | `$F GET /pulls/<n> \| jq --arg sha <head that passed Ship step 6> '{Do: "squash", MergeTitleField: "\(.title) (#\(.number))", MergeMessageField: .body, head_commit_id: $sha, delete_branch_after_merge: true}' \| $F POST /pulls/<n>/merge` |
 | Promote's `gh pr merge <n> --merge` | `jq -n --arg sha <audited staging SHA> '{Do: "merge", head_commit_id: $sha, delete_branch_after_merge: false}' \| $F POST /pulls/<n>/merge` |
+| `gh pr view <n> --json mergeCommit …` | `$F GET /pulls/<n> \| jq -r .merge_commit_sha` |
+| `gh release view <tag> --json isDraft …` | `$F GET /releases/tags/<tag> \| jq .draft`; 404 means it has none yet |
+| `gh release view <tag> --json body …` | `json=$($F GET /releases/tags/<tag>) && printf '%s\n' "$json" \| jq -r .body`, so a failed call stops the edit |
+| `gh release edit <tag> --notes-file <file>` | `id=$($F GET /releases/tags/<tag> \| jq .id) && jq -n --rawfile body <file> '{body: $body}' \| $F PATCH "/releases/$id" \| jq -r .html_url` |
 
 `head_commit_id` makes Forgejo refuse a merge whose head moved, on top of
 Ship step 6's check. Always set `delete_branch_after_merge`: left out, it

@@ -37,7 +37,7 @@ work to a hosted service.
 With Go installed:
 
 ```sh
-go install github.com/apourman/qbs/qbs/cmd/qbs@latest
+go install github.com/apourman/qbs/cli/cmd/qbs@latest
 ```
 
 Or download a release archive from [GitHub Releases](https://github.com/apourman/qbs/releases).
@@ -76,15 +76,15 @@ qbs skills import /path/to/skill-collection
 QBS keeps the canonical catalog at `~/.qbs/skills/` and synchronizes managed
 copies to the global discovery locations for Codex, Claude, and OpenCode.
 Each QBS release ships the skills tracked in its repository. `qbs sync` and
-`qbs skills sync` refresh those built-in skills in the canonical catalog, sync
+`qbs skills sync` refresh those built-in skills in the catalog, sync
 them to each harness, and preserve separately imported skills. Built-in
-skills a newer release drops are removed from the catalog and their managed
-copies. `qbs sync` also
+skills a release drops leave the catalog and harnesses. `qbs sync` also
 installs QBS's built-in agents, and deletes the files it generated for agents
 qbs no longer ships.
-Separately imported skills take precedence when their names match bundled
+Imported skills take precedence when their names match bundled
 skills, except an unchanged copy of a bundled skill imported before v0.12.0,
 when releases began marking the skills they install: it counts as built-in.
+Syncing asks about [a skill you changed](cli/README.md#a-skill-you-changed).
 
 ## The skill lifecycle
 
@@ -116,13 +116,13 @@ skill. The original source directory is not changed.
 | `qbs backlog new <title>` | Create a backlog item with the next free number and print its path. |
 | `qbs clean` | List what old sessions left of this repository: worktrees, build output and Claude Code's temp folders under `/tmp`, with sizes and why each stays or goes. Deletes nothing. Linux and WSL only. |
 | `qbs clean --apply` | Remove those that may go. Branches and uncommitted work stay. Everything in ignored build output goes, even files you edited, and everything in temp folders unchanged for 3 days, even clones. |
-| `qbs usage` | Show the [tokens each project used](qbs/README.md#what-qbs-usage-counts) this week. |
+| `qbs usage` | Show the [tokens each project used](cli/README.md#what-qbs-usage-counts) this week. |
 | `qbs sync` | Refresh skills shipped with this release, sync cataloged skills, and install generated agents and shared instructions globally. |
 | `qbs skills import <path>` | Add a skill or collection to the catalog and sync it. |
 | `qbs skills list` | Show the catalog and configured global targets. |
 | `qbs skills sync` | Refresh release skills and re-sync every cataloged skill. |
 | `qbs skills remove <name>` | Remove a cataloged skill and its managed copies. |
-| `qbs update` | Update an installed QBS release on supported platforms. |
+| `qbs update` | Update an installed QBS and [what it installed](cli/README.md#what-qbs-update-does). |
 
 Add `--force` to `qbs skills import` to replace an existing catalog entry. QBS
 never silently replaces a skill it does not manage.
@@ -140,21 +140,19 @@ your-repository/
 └── .specs/            # local specifications
 ```
 
-Shared agent instructions are global, not per repository. `qbs sync` writes
-them to `~/.claude/rules/qbs.md` for Claude and to a marked QBS block in
-`~/.codex/AGENTS.md` (or `$CODEX_HOME/AGENTS.md`) and
-`~/.config/opencode/AGENTS.md`, leaving the rest of those files untouched. A
-repository's own `AGENTS.md` and `CLAUDE.md` are left to its owners; `qbs init`
-removes only unedited copies that older QBS versions generated, along with
-their Git excludes.
+Shared agent instructions are global. `qbs sync` writes `~/.claude/rules/qbs.md`
+and a marked block in `~/.codex/AGENTS.md` (or `$CODEX_HOME/AGENTS.md`) and
+`~/.config/opencode/AGENTS.md`. Edits to that file or block are replaced without
+asking: keep yours in another rules file, or outside the block. A repository's
+own `AGENTS.md` and `CLAUDE.md` stay its owners'; `qbs init` removes only
+unedited copies from older QBS versions, with their Git excludes.
 
 Curated skills remain global. QBS does not create or modify project-local
 harness skill directories during initialization.
 
 ## Configuration
 
-QBS works out of the box, but these environment variables are useful when a
-machine has non-standard locations:
+These environment variables help when a machine has non-standard locations:
 
 | Variable | Purpose |
 | --- | --- |
@@ -163,14 +161,15 @@ machine has non-standard locations:
 | `QBS_UPDATE_BRANCH` | Tell the local update hook which branch to watch (default: the branch `origin/HEAD` names, else `master`). |
 
 The Setup page of `qbs app` shows what new projects use, such as your notes folder,
-Forgejo and GitHub. [What each one needs](qbs/README.md#what-a-new-project-uses).
+Forgejo and GitHub. [What each one needs](app/README.md#what-a-new-project-uses).
 
 ## Modules
 
 | Module | What it is for |
 | --- | --- |
-| [`qbs/`](qbs/README.md) | The `qbs` command-line program. |
-| [`window/`](window/README.md) | Shows `qbs app` in its own window on Windows. |
+| [`core/`](core/README.md) | The rules, use cases and stored data. |
+| [`cli/`](cli/README.md) | The commands and the `qbs` program. |
+| [`app/`](app/README.md) | The page of `qbs app` and its Windows window. |
 
 ## Build from source
 

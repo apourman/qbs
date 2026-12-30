@@ -35,24 +35,15 @@ qbs --version
 With Go installed, the simplest global installation is:
 
 ```text
-go install github.com/apourman/qbs/qbs/cmd/qbs@latest
+go install github.com/apourman/qbs/cli/cmd/qbs@latest
 ```
 
 Go places the executable in your Go binary directory (`GOBIN`, or otherwise
-`GOPATH/bin`). Add that directory to `PATH` if `qbs` is not found. To update
-an existing installation to the newest release, run:
+`GOPATH/bin`). Add that directory to `PATH` if `qbs` is not found. To update an
+existing installation, see [Update](#update).
 
-```text
-qbs update
-```
-
-QBS downloads the matching release, verifies its checksum, and replaces the
-installed executable. This self-update command currently supports Linux and
-macOS. On Windows, download the new release archive and replace `qbs.exe`
-after closing QBS.
-
-To install a specific release, replace `latest` with its tag, for example
-`@v0.0.1`.
+To install a specific release, replace `latest` with its tag. Releases v0.50.0 to
+v0.75.0 have `qbs/cmd/qbs` in place of `cli/cmd/qbs`, and older ones `cmd/qbs`.
 
 The installed executable reports the release selected by Go:
 
@@ -92,6 +83,38 @@ unset; set `QBS_UPDATE_BRANCH` to watch a different branch. After pulling a
 change to `tools/post-commit-local`, rerun `make enable-local-updates` to
 refresh the installed hook.
 
+## Update
+
+One command updates everything that you installed:
+
+```text
+qbs update
+```
+
+It prints a line for each part:
+
+| Part | What the update does |
+| --- | --- |
+| qbs itself | Installs the newest release over itself, once it matches the release's checksum and starts. |
+| The Windows window, in WSL | Replaces an older one with that release's, checked the same way, also while it is open. The icon goes on opening the same folder. A newer window stays. |
+| Skills, agents and shared instructions | Installs that release's. A skill you changed is kept and named. |
+
+A part you never installed stays out. When a part fails, its line says why, the others are
+updated all the same, and the command fails: run `qbs update` again to finish. Then click
+the qbs icon, or start `qbs app` in its terminal again, to see the new version's page.
+
+Without a terminal, press **Check for updates** in Setup in `qbs app`, and then **Update**. That
+[does the same](cli/README.md#the-update-button) for the release that the page shows, and then brings
+you back to the same page on the new version. qbs asks GitHub for the latest release only when you
+check or run `qbs update`, never by itself.
+
+Where qbs may not write to its own folder, run `sudo qbs update` first and then
+`qbs update`. [What `qbs update` does](cli/README.md#what-qbs-update-does) has the details,
+and how to install a certain version.
+
+The command works on Linux and macOS. On Windows, download the new release archive,
+replace `qbs.exe` after closing QBS, and run `qbs sync`.
+
 ## The icon on Windows
 
 With qbs in WSL, one command puts its icon in the Start menu:
@@ -100,11 +123,11 @@ With qbs in WSL, one command puts its icon in the Start menu:
 qbs app --icon /path/to/your/projects
 ```
 
-It downloads the [Windows window](window/README.md) of the release you run, checks it
+It downloads the [Windows window](app/windows/README.md) of the release you run, checks it
 against the release's `SHA256SUMS`, and installs it for your Windows user only. A click
-opens your projects in that window, or brings it to the front. Run the command again after
-an update to get the newer window, even while the window is open. The older one goes on
-working until then, and says so when it cannot.
+opens your projects in that window, or brings it to the front. [`qbs update`](#update)
+replaces the window from then on; an older one goes on working until then, and says so when
+it cannot.
 
 The icon opens a window of Chrome or Edge instead, and the command says why, when the window
 cannot be installed: offline, with a qbs that is not from a release, or with one from before
@@ -115,7 +138,8 @@ This is all it puts on Windows:
 | Where | What |
 | --- | --- |
 | `%LOCALAPPDATA%\qbs\qbs-window.exe` | The window. |
-| `%LOCALAPPDATA%\qbs\qbs-window-*.old` | An earlier window that was open when it was replaced. The next `qbs app --icon` deletes it. |
+| `%LOCALAPPDATA%\qbs\qbs-window.version` | Which release the window came from, so that the app can say when it is older than qbs. |
+| `%LOCALAPPDATA%\qbs\qbs-window-*.old` | An earlier window that was open when it was replaced. It is deleted the next time qbs puts a window there. |
 | `%LOCALAPPDATA%\qbs\THIRD_PARTY_NOTICES.md` | The licences of what the window is built from. |
 | `%LOCALAPPDATA%\qbs\qbs.ico` | The icon's picture. |
 | `%LOCALAPPDATA%\qbs\webview\` | What the window's browser, WebView2, keeps. |
@@ -192,12 +216,17 @@ Each QBS release bundles the skills tracked in the repository. `qbs sync` and
 all catalog entries to the configured global targets. Other imported skills
 remain in the catalog and take precedence when their names match bundled
 skills, except an unchanged copy of a bundled skill imported before v0.12.0,
-which counts as bundled. `qbs sync` also generates QBS's built-in agents for all
+which counts as bundled. Both ask before they replace
+[a skill you changed](cli/README.md#a-skill-you-changed). `qbs sync` also generates QBS's built-in agents for all
 supported harnesses. Agent files are installed globally under
 `~/.codex/agents/`, `~/.claude/agents/`, and
 `~/.config/opencode/agents/`. QBS refreshes files marked as generated by QBS,
 deletes the ones it generated for agents it no longer ships, and preserves
-unmanaged agent files with conflicting names.
+unmanaged agent files with conflicting names. An edit to a file that QBS
+generated is replaced without a question, or deleted with its agent. To keep a
+changed agent, save it as your own under another name: the file's, and the
+`name` inside it where it has one. QBS leaves it alone, and its skills go on
+calling the original.
 
 Set `QBS_HOME` to relocate the catalog. Set `QBS_SKILL_TARGETS` to an
 OS-path-list of global directories when harness discovery paths differ from the
@@ -212,7 +241,7 @@ releases. Merges to `master` are analyzed to maintain a release PR, which is
 automatically merged into `master` after updating `VERSION` and
 `CHANGELOG.md`. The follow-up workflow creates a `v<version>` tag with a draft
 release. GoReleaser then builds the tagged binaries for Linux, macOS, and
-Windows on amd64 and arm64, and the [Windows window](window/README.md) as a
+Windows on amd64 and arm64, and the [Windows window](app/windows/README.md) as a
 file of its own for each of the two, and publishes the release after uploading
 them.
 

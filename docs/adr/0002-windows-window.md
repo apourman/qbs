@@ -3,7 +3,7 @@
 On Windows, `qbs app` runs in WSL and its page opens in a window borrowed from
 Chrome or Edge. Clicking the icon again opens a second window, because only the
 program that owns a window may bring it to the front. So qbs has a second
-program, `window/`, that shows the page in one window and brings it to the front
+program, `app/windows/`, that shows the page in one window and brings it to the front
 at every click. qbs itself stays one program in WSL, and the page stays a plain
 web page that does not know which window shows it.
 
@@ -23,7 +23,7 @@ plain `go build` and no C compiler, so one release machine is enough. Electron
 would bring a browser of its own. PowerShell driving a browser window would still
 leave that window to the browser.
 
-Wails v3 is young. `window/go.mod` therefore names one exact version, and little
+Wails v3 is young. `app/windows/go.mod` therefore names one exact version, and little
 depends on it: another shell could take its place without a change to the page or
 the contract. Three things reach into Wails itself, for what it has no option for, and
 a new version that breaks one fails a test. It turns off the browser's own keys, find
@@ -53,8 +53,9 @@ works well enough.
 ## How it gets to Windows
 
 - **qbs puts it there.** `qbs app --icon` in WSL downloads the window of its own version,
-  so the user runs one command and needs no installer. A file that WSL writes is not marked
-  as downloaded, as a browser would mark it, so Windows does not ask before it starts.
+  so the user runs one command and needs no installer. `qbs update` later replaces an older
+  one and leaves the icon as it is. A file that WSL writes is not marked as downloaded, as a
+  browser would mark it, so Windows does not ask before it starts.
 - **Checked like an update.** `qbs update` and the icon share the download and the
   check against `SHA256SUMS`. A file that fails it changes nothing, not even the icon.
 - **The browser window is the way out.** Any other failure, such as being offline, leaves

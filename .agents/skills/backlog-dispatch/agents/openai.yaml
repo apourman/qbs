@@ -1,5 +1,5 @@
 interface:
   display_name: "Backlog Dispatch"
-  short_description: "Work backlog items to completion from one session"
+  short_description: "Prepare a goal for backlog items, then work it"
 policy:
   allow_implicit_invocation: true

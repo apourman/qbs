@@ -10,7 +10,7 @@ before:
 
 builds:
   - id: qbs
-    main: ./qbs/cmd/qbs
+    main: ./cli/cmd/qbs
     binary: qbs
     env:
       - CGO_ENABLED=0

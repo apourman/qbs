@@ -1,0 +1,29 @@
+# The core of qbs
+
+What qbs does, without a way in: the rules, use cases and stored data of every feature. The
+[commands](../cli/README.md) and the [page](../app/README.md) call its use cases, so both
+follow the same rules. It is a library in the repository's Go module.
+
+```mermaid
+flowchart LR
+    C[cli and app] -->|use cases| Q[core]
+    Q <-->|work and notes| P[Project folders and notes folder]
+    L[Claude Code and Codex logs] -->|token counts| Q
+    Q -->|new repository and first commit| F[Forgejo]
+    Q -->|new repository with its first commit, or a deploy key for the copy| G[GitHub]
+    F -->|keeps the copy| G
+```
+
+Each directory is a feature: `workspace/`, `skills/`, `agents/`, `backlog/`, `overview/` (every
+project on one page), `projects/` (making a new project, and the setup it needs),
+`leftovers/`, `usage/` and `selfupdate/`. `shared/` holds how features start Git, the limit on
+reading a project's files, how a file of a qbs release is downloaded and checked, which of two
+releases is older, how a qbs says which version it is, and how a feature says whether what it
+installed is older than qbs.
+`workflows/` runs several features in order to make a project, to update from the page and to finish an update. The
+layer rules are in
+[docs/adr/0001-project-structure.md](../docs/adr/0001-project-structure.md).
+
+## Tests
+
+`make test` at the repository root runs them.
