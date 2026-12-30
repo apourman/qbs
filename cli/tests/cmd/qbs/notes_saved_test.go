@@ -66,6 +66,7 @@ type savedNotes struct {
 		Project, Online string
 		LeftOut         []struct {
 			Path, ID string
+			Behind   bool
 			Found    []struct {
 				What string
 				Line int
@@ -391,4 +392,21 @@ func TestHomeSaysWhenSavingFailsAndAsksAboutNewProjects(t *testing.T) {
 	if wrong != "" {
 		t.Error("wrong:", wrong)
 	}
+}
+
+// The user's yes for such a file counts for the whole folder, so the page has to know it also
+// when something else was found in the file.
+func TestThePageKnowsThatAFileWithAKeyIsBehindALink(t *testing.T) {
+	c := kitchen(t)
+	c.put("elsewhere/plan.md", "Password: hunter2!\n")
+	machine.Link(t, c.Path("elsewhere"), c.Path("repos", "recipes", ".artifacts"))
+	c.asks("now", "{}")
+	for _, p := range c.savedNotes().Projects {
+		for _, l := range p.LeftOut {
+			if strings.HasSuffix(l.Path, "plan.md") && l.Behind && len(l.Found) == 2 {
+				return
+			}
+		}
+	}
+	t.Errorf("it shows %+v", c.savedNotes().Projects)
 }

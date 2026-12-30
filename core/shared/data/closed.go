@@ -25,7 +25,7 @@ func (c Closed) open(folders []shared.SharedFolder) ([]shared.SharedFolder, erro
 	for i, folder := range folders {
 		asked := folder.Here
 		refused := func(why string) error { return fmt.Errorf("a sandbox cannot be given the folder %s: %s", asked, why) }
-		here, err := realPath(folder.Here)
+		here, err := RealPath(folder.Here)
 		if err != nil {
 			return nil, refused(err.Error())
 		}
@@ -50,7 +50,7 @@ func (c Closed) open(folders []shared.SharedFolder) ([]shared.SharedFolder, erro
 
 // realPlace is realPath, also for a folder that is not there yet.
 func realPlace(path string) (string, error) {
-	real, err := realPath(path)
+	real, err := RealPath(path)
 	if parent := filepath.Dir(path); errors.Is(err, fs.ErrNotExist) && parent != path {
 		real, err = realPlace(parent)
 		return filepath.Join(real, filepath.Base(path)), err

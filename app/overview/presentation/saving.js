@@ -113,7 +113,7 @@ function savingPage() {
   const keys = of(seemKeys), chosen = of(c => c.leftOut.filter(l => l.chosen)), large = of(c => c.large);
   const said = l => l.closed ? 'qbs cannot look into this kind of file' : l.found.map(f => `${capital(f.what)}${f.line ? `, line ${f.line}` : ''}`).slice(0, 3).join('; ') + (l.found.length > 3 ? `, and ${l.found.length - 3} more` : '');
   const file = (l, text, end) => `<div class="r">${square(l.project)}<a class="b" ${link({ project:l.project, path:l.path })}><span class="t">${esc(l.path)}</span><span class="s">${esc(text)}</span></a><span class="w"></span>${end}</div>`;
-  const settle = (l, save, label) => `<button class="btn" data-settle="${save}" data-of="${esc(l.project)}" data-path="${esc(l.path)}" data-id="${esc(l.id)}">${label}</button>`;
+  const settle = (l, save, label) => `<button class="btn" data-settle="${save}" data-behind="${save && l.behind ? 'yes' : ''}" data-of="${esc(l.project)}" data-path="${esc(l.path)}" data-id="${esc(l.id)}">${label}</button>`;
   const project = c => {
     const sent = c.sent.map(s => `<a class="more" href="${esc(s.url)}" target="_blank" rel="noopener">${SAVED[s.place][1]}</a>`).join(''), off = c.online === 'no';
     return `<div class="tg">${square(c.project)}<span><b>${esc(calls(c.project))}</b><small>${off ? c.sent.some(s => !savingAt(s.place).here) ? 'Stays on this computer from now on. What was saved before is still there, and you can delete it there.' : 'Stays on this computer' : c.online ? 'May be saved online' : 'Stays on this computer until you choose'}</small></span><span class="where">${sent}</span><input class="sw" type="checkbox" role="switch" aria-label="Save the notes of ${esc(calls(c.project))} online" name="online" data-of="${esc(c.project)}" ${c.online === 'yes' ? 'checked' : ''}></div>`;
@@ -121,7 +121,7 @@ function savingPage() {
   return `${top}${saving.problem ? `<div class="banner flat" role="alert">${esc(saving.problem)}</div>` : ''}<div class="banner flat" id="saving-refusal" role="alert" hidden></div>
     ${section('Where they are saved', '', `<div class="cons">${places.join('')}</div>`)}
     ${keys.length ? section('May hold a key or a password', keys.length, `<p class="aside">qbs did not save these, so they are only on this computer. Take the key out, and the file is saved from then on. The versions that had it never leave this computer.</p>
-      <div class="rows">${keys.map(l => file(l, said(l), settle(l, true, l.closed || l.behind ? 'Save it' : 'No key in it') + settle(l, false, 'Keep it here'))).join('')}</div>`) : ''}
+      <div class="rows">${keys.map(l => file(l, said(l), settle(l, true, l.behind ? 'Save the folder' : l.closed ? 'Save it' : 'No key in it') + settle(l, false, 'Keep it here'))).join('')}</div>`) : ''}
     ${section('Which projects may be saved online', '', `<p class="aside">${offers() ? 'Of a project that stays here, qbs sends nothing, not even its name.' : 'Nothing is saved online now. This counts once you turn it on in Setup.'}</p><div class="cons">${saving.projects.map(project).join('')}</div>`)}
     ${large.length ? section('Too large to be saved', large.length, `<p class="aside">qbs does not save these as they are now, which is only in your notes folders on this computer. It saves text up to 4 MB and other files up to 1 MB, so what one held while it was smaller may still be saved.</p><div class="rows">${(more.has('large') ? large : large.slice(0, 40)).map(l => `<div class="r">${square(l.project)}<span class="b"><span class="t">${esc(l.path)}</span><span class="s">Only in ${esc(l.folder)}</span></span><span class="w">${megabytes(l.size)}</span></div>`).join('')}</div>${large.length > 40 ? `<button class="more" data-more="large">${more.has('large') ? 'Show fewer' : `Show ${large.length - 40} more`}</button>` : ''}`) : ''}
     ${chosen.length ? section('Kept here because you said so', chosen.length, `<div class="rows">${chosen.map(l => file(l, l.found.length ? said(l) : '', settle(l, true, 'Save it after all'))).join('')}</div>`) : ''}
@@ -130,7 +130,7 @@ function savingPage() {
 
 // savingClick does what the button b says about saving, and reports whether it was one.
 function savingClick(b) {
-  const { online, settle, of, path, id, saving:does, place } = b?.dataset ?? {};
+  const { online, settle, behind, of, path, id, saving:does, place } = b?.dataset ?? {};
   if (!online && !settle && !does) return false;
   const send = async (to, body) => {
     b.disabled = true;
@@ -143,6 +143,7 @@ function savingClick(b) {
   };
   if (online) send('project', { project:of, online: online === 'yes' });
   else if (settle === 'false') send('file', { project:of, path, id, save:false });
+  else if (behind) asking('Save every file behind this link?', `<p>${esc(path)} is in a folder that is a link out of the project. qbs then saves all files in that folder, those that come later too, wherever the notes of ${esc(of === LOOSE ? 'your own' : of)} are. Say yes only if they may go there, and this one holds no key or password. What was once sent cannot be taken back.</p>`, 'Save them', () => send('file', { project:of, path, id, save:true }));
   else if (settle) asking('Is there no key or password in it?', `<p>${esc(path)} is then saved wherever the notes of ${esc(of === LOOSE ? 'your own' : of)} are, as it is now. What was once sent cannot be taken back.</p>`, 'There is none, save it', () => send('file', { project:of, path, id, save:true }));
   else if (does === 'again') asking(`Begin again ${SAVED[place][0]}?`, '<p>qbs makes what is missing there anew, private as before, and saves all notes that may go there. If somebody changed what was saved, that stays as it is, and your notes go beside it.</p>', 'Begin again', async () => { const refusal = await send('again', { place }); if (!refusal) await send('now', {}); return refusal; });
   else send(does, {});

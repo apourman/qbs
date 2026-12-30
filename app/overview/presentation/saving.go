@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -208,7 +209,7 @@ func viewSaving(shown saving.ShownSaving) savingView {
 				one := leftOutView{Path: onPage(project, l.Path), ID: l.ID, Chosen: l.Chosen}
 				one.Found = views(l.Found, func(f notes.Finding) findingView { return findingView{f.What, f.Line} })
 				one.Closed = len(l.Found) == 1 && l.Found[0].What == notes.Closed
-				one.Behind = len(l.Found) == 1 && l.Found[0].What == notes.Behind
+				one.Behind = slices.ContainsFunc(l.Found, func(f notes.Finding) bool { return f.What == notes.Behind })
 				return one
 			})
 			for _, place := range notes.SavingPlaces {

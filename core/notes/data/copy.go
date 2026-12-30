@@ -416,15 +416,22 @@ func (c *Copy) away() map[string]string {
 		own = append(own, filepath.Dir(card))
 	}
 	for kind, folder := range found.Folders {
-		real, err := filepath.EvalSymlinks(folder.Path)
-		in, _ := filepath.EvalSymlinks(filepath.Dir(folder.Path))
-		if !folder.There || err != nil || real == filepath.Join(in, filepath.Base(folder.Path)) {
+		if !folder.There {
+			continue
+		}
+		// Not filepath.EvalSymlinks, which does not follow a junction of Windows.
+		real, err := cards.RealPath(folder.Path)
+		if err != nil { // it cannot be told where it leads
+			away[kind] = folder.Path
+			continue
+		}
+		if in, err := cards.RealPath(filepath.Dir(folder.Path)); err == nil && real == filepath.Join(in, filepath.Base(folder.Path)) {
 			continue
 		}
 		if !slices.ContainsFunc(own, func(at string) bool {
-			at, err := filepath.EvalSymlinks(at)
-			below, outside := filepath.Rel(at, real)
-			return err == nil && outside == nil && below != "." && filepath.IsLocal(below)
+			at, err := cards.RealPath(at)
+			below, _ := filepath.Rel(at, real)
+			return err == nil && below != "." && filepath.IsLocal(below)
 		}) {
 			away[kind] = real
 		}
