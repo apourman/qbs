@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/apourman/qbs/tools/testkit/browser"
 )
 
 // numbers are what the page of a chat shows of the model, the tokens and the plan.
@@ -95,6 +97,13 @@ func TestAChatShowsItsNumbersAndKeepsThemRightThroughARestart(t *testing.T) {
 	chatOn(t, way, numbers+`await until('the box', () => shown(model()) === 'Claude Sonnet 5.5');`)
 	if after := used(); !maps.Equal(before, after) {
 		t.Errorf("after a restart it counts %v, not %v", after, before)
+	}
+
+	// The project's page holds the same chat.
+	if wrong := browser.Play(t, `f.src = '/?project=harbor&page=chat'; await new Promise(r => { f.onload = r; });
+		await until('the numbers on the page of the project', () => $('qbs-model select[name=model]') && $('qbs-plan').textContent.includes('18% used') && $('qbs-tokens').textContent.includes('Claude Opus 5.5'));`,
+		func() http.Handler { return way }); wrong != "" {
+		t.Error(wrong)
 	}
 
 	// Where Claude gives no limits, or in a form that qbs does not know, the page says so.

@@ -19,7 +19,7 @@ async function loadSaving() {
   if (view.page === 'new') showPlan();
   // Drawing the lists anew would take a button from under somebody, so only where they differ.
   if (view.page === 'saving' || !view.page && !view.project && JSON.stringify(savingHome()) !== was) render();
-  else if ($('saved')) $('saved').innerHTML = savedLine();
+  else showSaved();
 }
 const SAVED = { forgejo:['in Forgejo', 'Forgejo'], github:['on GitHub', 'GitHub'] };
 const savingAt = name => saving?.places.find(p => p.place === name);
@@ -33,6 +33,14 @@ const lastSaved = p => p.saved ? `Last saved ${ago(p.saved)}.` : 'Nothing was sa
 // newestSave is when anything was last saved, by qbs or by a script of the user's.
 const newestSave = () => [currentSave()?.at, ...savedIn().map(p => p.saved)].filter(Boolean).sort((a, b) => new Date(b) - new Date(a))[0];
 const savedLine = () => data.saved.some(failing) || savedIn().some(p => p.attention) ? `<a class="more" style="padding:0" href="${lookAt}">Saving needs attention</a>` : newestSave() ? `<a class="more" style="padding:0" href="${lookAt}">Notes saved ${ago(newestSave())}</a>` : '';
+// showSaved brings the line in the header up to date, on a page that stays as it is.
+function showSaved() {
+  const box = $('saved'), line = savedLine();
+  if (!box || box.innerHTML === line) return;
+  const held = box.contains(document.activeElement);
+  box.innerHTML = line;
+  if (held) box.querySelector('a')?.focus({ preventScroll:true });
+}
 // folded has one line for a folder that is not the project's own, whose answer counts for all in it.
 const folded = list => list.filter((l, i) => !l.away || list.findIndex(o => o.away && o.path.split('/')[0] === l.path.split('/')[0]) === i)
   .map(l => l.away ? { ...l, files:list.filter(o => o.away && o.path.split('/')[0] === l.path.split('/')[0]).length } : l);

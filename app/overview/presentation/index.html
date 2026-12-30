@@ -9,6 +9,9 @@
 <meta name="theme-color" content="#14171b" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="ui.css">
 <link rel="stylesheet" href="lanes.css">
+<link rel="stylesheet" href="chat.css">
+<link rel="stylesheet" href="numbers.css">
+<link rel="stylesheet" href="workshop.css">
 <style>
   :focus-visible { outline:2px solid var(--link); outline-offset:-2px; }
   .i { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; flex:none; color:var(--muted); }
@@ -32,12 +35,7 @@
   h1 { font:700 30px/1.2 "Segoe UI Variable Display", var(--sans); letter-spacing:-.02em; margin:0; overflow-wrap:anywhere; }
   .title p { margin:6px 0 0; font-size:15px; color:var(--muted); max-width:64ch; }
   h2.sec { font-size:15px; font-weight:650; margin:0 0 10px; display:flex; gap:8px 16px; align-items:baseline; flex-wrap:wrap; } h2.sec .c { font-weight:400; font-size:13px; color:var(--faint); margin-left:-8px; }
-  .projects { display:grid; grid-template-columns:repeat(auto-fill, minmax(270px,1fr)); gap:14px; }
-  .p { border:1px solid var(--line); border-radius:10px; background:var(--panel); padding:15px 16px; display:flex; flex-direction:column; gap:9px; min-height:142px; text-align:left; cursor:pointer; }
-  .p:hover { border-color:var(--line-strong); }
-  .p .n { display:flex; gap:9px; align-items:center; font-weight:650; font-size:15px; }
-  .p .d { color:var(--muted); font-size:13.5px; line-height:1.45; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
-  .p .f { margin-top:auto; display:flex; gap:10px; font-size:12.5px; color:var(--muted); width:100%; } .p .f b { font-weight:600; color:var(--ink); } .p .f .w { margin-left:auto; color:var(--faint); } .p .f .w.bad, .bad { color:var(--ink); font-weight:600; }
+  .bad { color:var(--ink); font-weight:600; }
   .bad::before { content:""; display:inline-block; width:0; margin-right:6px; border:5px solid transparent; border-top:0; border-bottom:9px solid #e39b00; }
   .strip { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px,1fr)); gap:12px; } .strip .card { align-content:start; }
   .strip .card .t { font-size:13.5px; } .strip .o { font-size:12px; color:var(--muted); display:flex; align-items:center; gap:6px; } .strip .o .sq { margin:0; } .strip .m { font-size:12px; color:var(--faint); }
@@ -116,14 +114,39 @@
   div.tg { cursor:default; } div.tg .sw { cursor:pointer; margin-left:0; } .tg .where { margin-left:auto; display:flex; gap:14px; } .tg .where .more { padding:0; }
   .do li > .mark { place-items:start; margin-top:3px; } .do .mark .i { margin-top:-2px; } .do .no, .do .no small { color:var(--faint); } .do p .more { padding:0; }
 
-  @media (max-width: 1100px) { .two, #results .two, .proj, .form { grid-template-columns:minmax(0,1fr); gap:28px; } .do { border-left:0; padding-left:0; } }
+  .in.workshop { padding:18px 24px 32px; max-width:none; gap:14px; } #home-rest { display:grid; gap:34px; padding-top:14px; max-width:1240px; }
+  .head { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; } .head h1 { font-size:26px; } .head p { margin:0; display:flex; flex-wrap:wrap; gap:2px 14px; color:var(--muted); } .head #saved { color:var(--muted); font-size:13px; }
+  .jump { border:0; background:none; padding:0; cursor:pointer; color:var(--ink); font-weight:600; display:inline-flex; gap:6px; align-items:center; } .jump:hover { text-decoration:underline; text-underline-offset:3px; }
+  .jump .tri, .marks .tri { border-width:5px; border-bottom-width:9px; border-top:0; margin:0; } .box { width:11px; height:11px; border:2px solid var(--bug); border-radius:2px; flex:none; display:inline-block; }
+  .side .marks { margin-left:auto; display:flex; gap:5px; } .side .marks > span { display:flex; } .side .marks + .c { margin-left:0; min-width:16px; text-align:right; }
+  .head .seg { border-color:var(--line-strong); } .head .seg button { font-size:13px; padding:5px 12px; color:var(--ink); } .head .seg [aria-pressed=true] { background:var(--accent); color:var(--on-accent); font-weight:600; }
+  #lanes { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(262px,1fr); gap:12px; height:max(430px, calc(100vh - 150px)); overflow-x:auto; padding-bottom:4px; }
+  .lane { background:var(--column); border:1px solid var(--line); border-radius:12px; display:flex; flex-direction:column; min-height:0; min-width:0; }
+  .lane > header { border:0; background:none; gap:0 9px; padding:12px 12px 8px; } .lane h2 { margin:0; font-size:16px; font-weight:650; min-width:0; overflow-wrap:anywhere; } .lane h2 a { color:inherit; text-decoration:none; } .lane h2 a:hover { text-decoration:underline; text-underline-offset:3px; } .at-work { margin-left:auto; font-size:12.5px; color:var(--muted); white-space:nowrap; }
+  .sq.md { width:26px; height:26px; border-radius:7px; font-size:14px; }
+  .in-lane { flex:1; min-height:0; overflow-y:auto; padding:0 12px 4px; display:flex; flex-direction:column; gap:14px; } .upnext { display:grid; gap:8px; }
+  .upnext h3 { margin:0; font-size:13px; font-weight:600; color:var(--muted); display:flex; justify-content:space-between; } .upnext .t { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:9px 11px; line-height:1.4; color:inherit; text-decoration:none; overflow-wrap:anywhere; } .upnext .t:hover { border-color:var(--line-strong); } .upnext .none { margin:0; padding:0; }
+  .lane footer { padding:10px 12px 12px; display:grid; gap:9px; } .hosts { display:flex; flex-wrap:wrap; gap:3px 14px; font-size:12.5px; color:var(--muted); } .hosts:empty { display:none; }
+  .host { display:flex; align-items:center; gap:6px; } .host.ok::before { content:"✓"; font-weight:700; } .host.no::before { content:""; width:9px; height:9px; border:2px solid var(--muted); border-radius:50%; } .host.bad::before { margin:0; }
+  #lanes:has(> .empty) { height:auto !important; padding:8px 0 20px; } .empty { max-width:46ch; } .empty p { color:var(--muted); font-size:15px; }
+  #lanes.stacked { grid-auto-flow:row; grid-auto-columns:auto; height:auto; overflow:visible; } .stacked .lane { display:grid; grid-template-columns:200px minmax(0,1fr) 270px; align-items:start; } .stacked .lane > header { flex-wrap:wrap; padding:14px 12px; } .stacked .at-work { margin-left:35px; flex-basis:100%; }
+  .stacked .in-lane { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; padding:12px 0; } .stacked qbs-now:empty + .upnext { grid-column:2; }
+  #project-head, #releases { display:grid; gap:34px; } .named { display:flex; flex-wrap:wrap; gap:2px 14px; align-items:baseline; } #lane-doing { color:var(--muted); } .jump.other { font-weight:400; color:inherit; }
+  .in.talking { height:100%; padding-bottom:18px; max-width:none; gap:0; grid-template-rows:auto auto minmax(0,1fr); } .talking .top { margin-bottom:0; } .talking #project-head { gap:26px; } .title.low { align-items:center; } .low .sq.xl { width:26px; height:26px; border-radius:7px; font-size:14px; } .low h1 { font-size:26px; }
+  .talking .ct { padding:0; } .views .c { color:var(--faint); font-weight:400; } .talking .views { margin-bottom:0; }
+
+  @media (max-width: 1100px) { .two, #results .two, .proj, .form { grid-template-columns:minmax(0,1fr); gap:28px; } .do { border-left:0; padding-left:0; }
+    .stacked .lane { grid-template-columns:minmax(0,1fr); } .stacked .in-lane { padding:0 12px; } .stacked .at-work { margin-left:auto; flex-basis:auto; }
+    /* Below the chat, the workers leave it its room, and the page scrolls. */
+    .in.talking, .talking qbs-chat { height:auto; } .talking .ct { height:auto; grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto; } .talking .talk { height:max(420px, 68vh); } .talking .ct aside { grid-row:2; max-height:none; border:0; } }
   @media (max-width: 800px) {
     .page { display:flex; flex-direction:column; }
     .side { position:relative; border-right:0; border-bottom:1px solid var(--line); padding:8px 12px; } .side .h, .side kbd { display:none; } .side .logo { padding-bottom:4px; }
     #nav { flex-direction:row; overflow-x:auto; } #nav button { width:auto; white-space:nowrap; } #nav .foot { margin-top:0; display:flex; } #nav #version { position:absolute; top:6px; right:12px; max-width:calc(100% - 90px); justify-content:flex-end; white-space:normal; text-align:right; }
     .choices { grid-template-columns:minmax(0,1fr); } .edit, .ways { margin-left:0; } .con > div:first-child { flex-wrap:wrap; } .con > div > span:nth-child(2) { flex-basis:180px; }
     .cols, .write .split, .past { grid-template-columns:minmax(0,1fr); } .past { grid-template-rows:minmax(0,1fr) minmax(0,2fr); } .when { border-right:0; border-bottom:1px solid var(--line); } .write .split { grid-template-rows:minmax(0,1fr) minmax(0,1fr); } .write .split > :first-child { border-right:0; border-bottom:1px solid var(--line); } .write .keys { display:none; }
-    .in { padding:0 16px 32px; } #results { padding:14px 16px 20px; } #problem { margin-inline:16px; }
+    #lanes:not(.stacked) { grid-auto-columns:88%; scroll-snap-type:x mandatory; height:max(430px, calc(100vh - 270px)); } .lane { scroll-snap-align:start; } .stacked .in-lane { grid-template-columns:minmax(0,1fr); } .stacked qbs-now:empty + .upnext { grid-column:1; } .head .seg { margin:0; }
+    .in { padding:0 16px 32px; } .in.workshop { padding:14px 16px 32px; } .in.talking { padding-bottom:12px; } #results { padding:14px 16px 20px; } #problem { margin-inline:16px; }
   }
 </style>
 </head>
@@ -153,6 +176,10 @@
 <script src="versions.js"></script>
 <script src="saving.js"></script>
 <script src="lanes.js"></script>
+<script src="numbers.js"></script>
+<script src="chat.js"></script>
+<script src="workshop.js"></script>
+<script src="home.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const FOLDERS = ['backlog', 'specs', 'research', 'artifacts', 'memory'];
@@ -161,8 +188,9 @@ const LOOSE = ':notes'; // stands in place of a project for the notes that belon
 const calls = project => project === LOOSE ? 'Your notes' : project;
 const PAGE = 6; // rows shown before "Show more"
 // The URL's query holds the view, so links, reload and Back restore it:
-// project (or LOOSE), page (notes, new for a new project, bring to bring one in, setup, saving for
-// what is saved of the notes, or none for the overview), tab
+// project (or LOOSE), page (chat, notes or releases of a project, none for its backlog; new for a
+// new project, bring to bring one in, setup, saving for what is saved of the notes, or none for the
+// workshop), tab
 // (ready, waiting or finished), notes (a kind), made (1 when the project is just
 // made), first (1 when Setup opened by itself), open (project/path, where the project may
 // be LOOSE), edit (1 while the open note is being changed) and versions (1 while what it was
@@ -218,8 +246,6 @@ const card = i => `<a class="card ${view.open === key(i) ? 'sel' : ''}" ${link(i
 const rows = (id, list, size = PAGE) => `<div class="rows">${(more.has(id) ? list : list.slice(0, size)).map(d => row(d)).join('') || '<div class="none">Nothing here</div>'}</div>${list.length > size ? `<button class="more" data-more="${esc(id)}">${more.has(id) ? 'Show fewer' : `Show ${list.length - size} more`}</button>` : ''}`;
 const tabs = (name, now, options) => `<span class="tabs" role="group">${options.map(([v, label]) => `<button data-set="${name}" data-value="${v}" aria-pressed="${now === v}" class="${now === v ? 'on' : ''}">${label}</button>`).join('')}</span>`;
 
-const codeAt = p => p.onlyHere ? '<span class="w bad">Only on this computer</span>' : p.copyHost ? `<span class="w">On ${esc(p.copyHost === 'github.com' ? 'GitHub' : p.copyHost)}</span>` : '';
-
 const capital = word => word[0].toUpperCase() + word.slice(1);
 const section = (title, count, body) => `<section><h2 class="sec">${title}${count === '' ? '' : ` <span class="c">${count}</span>`}</h2>${body}</section>`;
 const isMemory = n => n.kind === 'memory';
@@ -247,7 +273,7 @@ function waiting() {
     list.push(...data.projects.filter(p => p.onlyHere).map(p => say(p.name, `The code of ${p.name} is only on this computer`, 'It has no copy anywhere else')));
   }
   list.unshift(...lostRows(), ...unsavedRows());
-  return list.length ? section('Waiting for you', list.length, `<div class="rows">${list.join('')}</div>`) : '';
+  return list.length ? `<div class="waiting">${section('Waiting for you', list.length, `<div class="rows">${list.join('')}</div>`)}</div>` : '';
 }
 
 // work splits the items in view by what can happen to them next.
@@ -257,13 +283,10 @@ function work() {
 }
 const kinds = { '':'All', spec:'Specs', research:'Research', page:'Pages' };
 
-function home(bySize, count) {
-  const w = work(), lists = { ready: w.ready, waiting: w.waiting, finished: w.finished }, tab = lists[view.tab] ? view.tab : 'ready', kind = view.notes ?? '';
-  return `<div class="title"><h1>${new Date().toLocaleDateString(undefined, { weekday:'long', day:'numeric', month:'long' })}</h1></div>
-    ${waiting()}
-    ${section('Projects', '', `<div class="projects">${bySize.map(p => { const doing = count(p.name, 'doing'); return `<button class="p" data-set="project" data-value="${esc(p.name)}"><span class="n">${square(p.name, '')}${esc(p.name)}</span><span class="d">${esc(p.about)}</span><span class="f"><span>${doing ? `<b>${doing} in progress</b>, ` : ''}${count(p.name)} to do</span>${codeAt(p)}</span></button>`; }).join('')}</div>`)}
-    ${section('In progress', w.doing.length, w.doing.length ? `<div class="strip">${w.doing.map(card).join('')}</div>` : '<div class="rows"><div class="none">Nothing in progress</div></div>')}
-    <section><h2 class="sec">Your notes${data.loose.length ? ` <span class="c">${data.loose.length}</span>` : ''}<span class="spacer"></span><a class="more" href="${esc(url({ ...HOME, project:LOOSE, page:'notes', notes:'deleted' }))}">Deleted</a><button class="btn" id="new-loose">New note</button></h2>${data.loose.length ? rows('loose', data.loose) : '<div class="rows"><div class="none">Nothing yet. Write down an idea that belongs to no project.</div></div>'}</section>
+// homeRest is what Home shows below the lanes and the work in progress, w.
+function homeRest(w) {
+  const lists = { ready: w.ready, waiting: w.waiting, finished: w.finished }, tab = lists[view.tab] ? view.tab : 'ready', kind = view.notes ?? '';
+  return `<section><h2 class="sec">Your notes${data.loose.length ? ` <span class="c">${data.loose.length}</span>` : ''}<span class="spacer"></span><a class="more" href="${esc(url({ ...HOME, project:LOOSE, page:'notes', notes:'deleted' }))}">Deleted</a><button class="btn" id="new-loose">New note</button></h2>${data.loose.length ? rows('loose', data.loose) : '<div class="rows"><div class="none">Nothing yet. Write down an idea that belongs to no project.</div></div>'}</section>
     <div class="two">
       ${section(`Up next ${tabs('tab', tab, Object.entries(lists).map(([k, l]) => [k, `${capital(k)} ${l.length}`]))}`, '', rows(`tab-${tab}`, lists[tab]))}
       ${section(`Latest notes ${tabs('notes', kind, Object.entries(kinds))}`, '', rows(`notes-${kind}`, data.notes.filter(n => kind ? n.kind === kind : !isMemory(n))))}
@@ -281,6 +304,14 @@ function ready(p) {
     ${first && first.status === 'open' ? `<div class="next"><div><b>Next, start the first item</b><small>Agents run in Claude for now. Start a session there in ${esc(p.dir)} and paste this message.</small></div><button class="btn primary" data-copy="/backlog-session 001">Copy for Claude</button></div>` : ''}`;
 }
 
+// projectHead stays the same on every tab of a project's page. The chat needs the room, so what
+// the project is about stands on the others.
+function projectHead(p) {
+  const board = `/p/${encodeURIComponent(p.name)}/`, left = here(data.items).filter(i => !finished(i) && i.status !== 'doing').length;
+  const tab = (page, label) => { const on = (view.page ?? '') === page; return `<button data-set="page" data-value="${page}" class="${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''}>${label}</button>`; };
+  return `<div class="title ${view.page === 'chat' ? 'low' : ''}">${square(p.name, 'xl')}<div><div class="named"><h1>${esc(p.name)}${view.made ? ' is ready' : ''}</h1><span id="lane-doing"></span></div>${view.page === 'chat' || !p.about ? '' : `<p>${esc(p.about)}</p>`}</div><button class="btn" id="new-note">New note</button>${p.board ? `<a class="btn" href="${board}">Board</a><a class="btn primary" href="${board}new">New item</a>` : ''}</div>
+    <div class="views">${tab('chat', 'Chat')}${tab('', p.board ? `Backlog <span class="c">${left}</span>` : 'Overview')}${tab('notes', 'Notes')}${tab('releases', 'Releases')}</div>`;
+}
 const COLUMN = 5, SHORT = 4; // cards in each column of a project's overview, and notes beside them
 function project(p) {
   const w = work(), notes = here(data.notes), written = notes.filter(n => !isMemory(n)), remembered = notes.filter(isMemory), board = `/p/${encodeURIComponent(p.name)}/`;
@@ -288,15 +319,12 @@ function project(p) {
   const place = (name, text, action = '') => `<dt>${esc(name)}</dt><dd>${text}</dd><span>${action}</span>`, copy = path => `<button class="more" data-copy="${esc(path)}">Copy</button>`;
   const short = (list, kind) => list.length ? rows('', list.slice(0, SHORT), SHORT) + (list.length > SHORT ? `<button class="more" data-set="page" data-value="notes" data-kind="${kind}">See all ${list.length}</button>` : '') : '<div class="rows"><div class="none">Nothing yet</div></div>';
   const kind = view.notes ?? '', shown = notes.filter(n => kind ? n.kind === kind : !isMemory(n));
-  return `<div class="title">${square(p.name, 'xl')}<div><h1>${esc(p.name)}${view.made ? ' is ready' : ''}</h1>${p.about ? `<p>${esc(p.about)}</p>` : ''}</div><button class="btn" id="new-note">New note</button>${p.board ? `<a class="btn primary" href="${board}new">New item</a>` : ''}</div>
-    ${view.made ? ready(p) : ''}
-    <div class="views"><button data-set="page" data-value="" class="${view.page ? '' : 'on'}">Overview</button>${p.board ? `<a href="${board}">Board</a>` : ''}<button data-set="page" data-value="notes" class="${view.page ? 'on' : ''}">Notes</button></div>
-    ${view.page === 'notes' ? section(tabs('notes', kind, Object.entries({ ...kinds, memory: 'What Claude remembers' }).map(([k, label]) => [k, `${label} ${k ? notes.filter(n => n.kind === k).length : written.length}`]).concat([['deleted', 'Deleted']])), '', kind === 'deleted' ? deletedNotes(p.name) : rows(`all-${kind}`, shown, 40))
+  return `${view.made ? ready(p) : ''}${view.page === 'chat' ? chatPage(p) : view.page === 'releases' ? releasesPage() : view.page === 'notes' ? section(tabs('notes', kind, Object.entries({ ...kinds, memory: 'What Claude remembers' }).map(([k, label]) => [k, `${label} ${k ? notes.filter(n => n.kind === k).length : written.length}`]).concat([['deleted', 'Deleted']])), '', kind === 'deleted' ? deletedNotes(p.name) : rows(`all-${kind}`, shown, 40))
     : `${waiting()}<div class="proj">${!p.board ? section('Latest notes', '', rows('all-', written, 12)) : `<div class="cols">${column('open', 'To do', [...w.ready, ...(view.made ? w.waiting.toReversed() : w.waiting)], 'Nothing to do')}${column('doing', 'In progress', w.doing, 'Nothing in progress')}${column('done', 'Done', w.done, 'Nothing done yet')}</div>`}
       <div><qbs-lane project="${esc(p.name)}"></qbs-lane><div id="copies">${copiesNotice(p.name)}</div>${section('Where everything is', '', `<dl class="kv">${place('Code', esc(p.dir), copy(p.dir))}${p.places.map(at => place(at.host, esc(at.name), at.url ? `<a class="more" href="${esc(at.url)}" target="_blank" rel="noopener">Open</a>` : '')).join('')}${p.onlyHere ? place('Backup', '<span class="bad">None off this computer</span>') : ''}${p.notesDir && p.notesDir !== p.dir ? place('Notes', esc(p.notesDir), `<span id="move-way">${moveButton(p)}</span> ${copy(p.notesDir)}`) : place('Notes', 'With the code', `<span id="move-way">${moveButton(p)}</span>`)}</dl><div id="move-notice">${moveNotice(p)}</div>`)}
         ${p.board ? section('Latest notes', '', short(written, '')) : ''}
         ${section('What Claude remembers', '', `${short(remembered, 'memory')}<div id="memory-notice">${memoryNotice(p)}</div>`)}
-        <details class="leave"><summary class="more">Remove from qbs</summary><p>It leaves Home and search. Its code, notes and online repositories stay as they are, and you can bring it back from Home. Sandboxes that are kept for its workers are deleted.</p>${relisting('remove', p.name, 'Remove')}</details></div></div>`}`;
+        <details class="leave"><summary class="more">Remove from qbs</summary><p>It leaves the workshop and search. Its code, notes and online repositories stay as they are, and you can bring it back in the workshop. Sandboxes that are kept for its workers are deleted.</p>${relisting('remove', p.name, 'Remove')}</details></div></div>`}`;
 }
 
 // The New project form. The draft and the steps of a run outlive the form, so
@@ -800,23 +828,27 @@ function stop(text) {
 
 function render() {
   // Rebuilding a list drops the focus inside it, so put it back on the same control.
-  const f = document.activeElement?.dataset ?? {}, focus = ['open', 'more', 'to'].filter(k => f[k]).map(k => `[data-${k}="${CSS.escape(f[k])}"]`)[0] ?? (f.set && `[data-set="${f.set}"][data-value="${CSS.escape(f.value)}"]`);
+  const at = document.activeElement, inRest = !!at?.closest('#home-rest'), f = at?.dataset ?? {}, focus = ['open', 'more', 'to'].filter(k => f[k]).map(k => `[data-${k}="${CSS.escape(f[k])}"]`)[0] ?? (f.set && `[data-set="${f.set}"][data-value="${CSS.escape(f.value)}"]`);
   const count = (name, status) => data.items.filter(i => i.project === name && (status ? i.status === status : !finished(i) && i.status !== 'doing')).length;
   const bySize = [...data.projects].sort((a, b) => count(b.name) - count(a.name)), p = data.projects.find(p => p.name === view.project);
 
-  const nav = (name, icon, label) => { const on = (view.project ?? '') === name && !['new', 'bring', 'setup', 'saving'].includes(view.page); return `<button data-set="project" data-value="${esc(name)}" class="${on ? 'on' : ''}" ${on ? 'aria-current="true"' : ''}>${icon}${esc(label)}${name ? `<span class="c" title="to do">${count(name) || ''}</span>` : ''}</button>`; };
-  $('nav').innerHTML = nav('', '<svg class="i" viewBox="0 0 16 16"><path d="M2.5 7 8 2.5 13.5 7v6.5h-11z"/></svg>', 'Home') + '<div class="h">Projects</div>' + bySize.map(p => nav(p.name, square(p.name), p.name)).join('') +
+  const nav = (name, icon, label) => { const on = (view.project ?? '') === name && !['new', 'bring', 'setup', 'saving'].includes(view.page); return `<button data-set="project" data-value="${esc(name)}" class="${on ? 'on' : ''}" ${on ? 'aria-current="true"' : ''}>${icon}${esc(label)}${name ? `<span class="marks" data-marks="${esc(name)}"></span><span class="c" title="to do">${count(name) || ''}</span>` : ''}</button>`; };
+  $('nav').innerHTML = nav('', '<svg class="i" viewBox="0 0 16 16"><path d="M2.5 7 8 2.5 13.5 7v6.5h-11z"/></svg>', 'Workshop') + '<div class="h">Projects</div>' + bySize.map(p => nav(p.name, square(p.name), p.name)).join('') +
     `<button id="new" class="${view.page === 'new' ? 'on' : ''}" ${view.page === 'new' ? 'aria-current="true"' : ''}><svg class="i" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>New project</button><button id="bring" class="${view.page === 'bring' ? 'on' : ''}" ${view.page === 'bring' ? 'aria-current="true"' : ''}><svg class="i" viewBox="0 0 16 16"><path d="M8 2.5v7M4.8 6.5 8 9.7l3.2-3.2M2.5 10v3.5h11V10"/></svg>Bring one in</button><div class="foot"><button id="version" data-to="versions" hidden></button><button data-to="setup" class="${view.page === 'setup' ? 'on' : ''}" ${view.page === 'setup' ? 'aria-current="true"' : ''}><svg class="i" viewBox="0 0 16 16"><path d="M2 4.5h7M13 4.5h1M2 11.5h1M7 11.5h7"/><circle cx="11" cy="4.5" r="1.7"/><circle cx="5" cy="11.5" r="1.7"/></svg>Setup<span class="tri" id="attention" role="img" aria-label="needs attention" ${broken() ? '' : 'hidden'}></span></button></div>`;
-  // A form being filled in stays as it is.
-  if (!$({ new:'form', bring:'bring-page', setup:'setup' }[view.page])) $('lists').innerHTML = `
-    <div class="top">${view.page === 'new' ? '<span>Projects</span><span>/</span><b>New</b>' : view.page === 'bring' ? '<span>Projects</span><span>/</span><b>Bring one in</b>' : view.page === 'setup' ? '<b>Setup</b>' : view.page === 'saving' ? '<b>Saved notes</b>' : view.project === LOOSE ? '<b>Your notes</b>' : view.project ? `<span>Projects</span><span>/</span><b>${esc(view.project)}</b>` : '<b>Home</b>'}<span class="spacer"></span><span id="saved">${savedLine()}</span></div>
-    ${view.page === 'new' ? newProject() : view.page === 'bring' ? '<div id="bring-page"></div>' : view.page === 'setup' ? '<div id="setup"></div>' : view.page === 'saving' ? savingPage() : !view.project ? home(bySize, count) : view.project === LOOSE ? looseNotes() : p ? project(p) : data.removed.includes(view.project) ? `<div class="title"><div><h1>You removed ${esc(view.project)}</h1><p>It is not in qbs any more. Its code, notes and online repositories are as they were.</p></div>${relisting('restore', view.project, 'Bring back')}</div>` : data.lost?.includes(view.project) ? lostProject(view.project) : loaded ? '<div class="title"><div><h1>No such project</h1><p>It may have been renamed or have no notes yet.</p></div></div>' : ''}`;
-  showPlan(); showBring(); showSetup();
+  // A form being filled in stays as it is, and so do the lanes and a chat.
+  const isHome = !view.page && !view.project, chatting = view.page === 'chat' && !!p;
+  $('lists').className = `in ${isHome ? 'workshop' : chatting ? 'talking' : ''}`;
+  if (!$(isHome ? 'lanes' : chatting ? `chat-of-${p.name}` : { new:'form', bring:'bring-page', setup:'setup' }[view.page])) $('lists').innerHTML = `
+    ${isHome ? '' : `<div class="top">${view.page === 'new' ? '<span>Projects</span><span>/</span><b>New</b>' : view.page === 'bring' ? '<span>Projects</span><span>/</span><b>Bring one in</b>' : view.page === 'setup' ? '<b>Setup</b>' : view.page === 'saving' ? '<b>Saved notes</b>' : view.project === LOOSE ? '<b>Your notes</b>' : view.project ? `<span>Projects</span><span>/</span><b>${esc(view.project)}</b>` : ''}<span class="spacer"></span><span id="saved">${savedLine()}</span></div>`}
+    ${view.page === 'new' ? newProject() : view.page === 'bring' ? '<div id="bring-page"></div>' : view.page === 'setup' ? '<div id="setup"></div>' : view.page === 'saving' ? savingPage() : !view.project ? home() : view.project === LOOSE ? looseNotes() : p ? `<div id="project-head"></div>${project(p)}` : data.removed.includes(view.project) ? `<div class="title"><div><h1>You removed ${esc(view.project)}</h1><p>It is not in qbs any more. Its code, notes and online repositories are as they were.</p></div>${relisting('restore', view.project, 'Bring back')}</div>` : data.lost?.includes(view.project) ? lostProject(view.project) : loaded ? '<div class="title"><div><h1>No such project</h1><p>It may have been renamed or have no notes yet.</p></div></div>' : ''}`;
+  if (isHome) showHome(bySize, count); else showSaved();
+  if (p) { fill($('project-head'), projectHead(p)); if (chatting) fill($('chat-hosts'), hosts(p) || NO_HOST); if (view.page === 'releases') fill($('releases'), releasesOf(p)); }
+  showLanes(); showPlan(); showBring(); showSetup();
   document.title = view.page === 'new' ? 'New project · qbs' : view.page === 'bring' ? 'Bring in a project · qbs' : view.page === 'setup' ? 'Setup · qbs' : view.page === 'saving' ? 'Saved notes · qbs' : view.project ? `${calls(view.project)} · qbs` : 'qbs';
   $('problem').hidden = !data.problem;
   $('problem').textContent = data.problem ? `Some files could not be read:\n${data.problem}` : '';
   renderReader();
-  if (focus) document.querySelector(focus)?.focus({ preventScroll: true });
+  if (focus && !at.isConnected) again(focus, inRest)?.focus({ preventScroll: true });
 }
 
 // resolve maps a link or picture in the open document to where it leads: a note
@@ -890,23 +922,28 @@ async function load() {
   } catch (e) { data.problem = navigator.onLine === false || e instanceof TypeError ? 'qbs app is not running. Start it again to refresh this page.' : e.message; loaded = ''; }
   const was = JSON.stringify(opened);
   await read();
-  loadSetup(); loadSaving(); loadVersions(); loadSkills(); loadUpdate(); loadUpdating(); loadPlace(); loadMemories(); if (view.page === 'setup') loadParts();
+  loadSetup(); loadSaving(); loadVersions(); loadSkills(); loadUpdate(); loadUpdating(); loadPlace(); loadMemories(); loadReleases(); if (view.page === 'setup') loadParts();
   if (loaded !== load.shown || was !== JSON.stringify(opened)) { load.shown = loaded; render(); }
 }
+
+// again finds a control anew. A lane may have the same item as the list below the lanes.
+const again = (selector, inRest) => (inRest && $('home-rest')?.querySelector(selector)) || document.querySelector(selector);
+let openedInRest = false; // where the open item was opened from
 
 const fromUrl = () => { view = Object.fromEntries(new URLSearchParams(location.search)); };
 // go changes the view and adds it to the browser's history.
 async function go(change) {
   const from = view.open, edited = view.edit;
   $('back').hidden = true;
+  if (!from) openedInRest = !!document.activeElement?.closest('#home-rest');
   history.pushState(null, '', url(change)); fromUrl();
   if (view.open !== from) { more.delete('about'); await read(); }
   render();
-  loadSetup(); loadSaving(); loadPlace(); loadMemories(); if (view.page === 'setup') loadParts();
+  loadSetup(); loadSaving(); loadPlace(); loadMemories(); loadReleases(); if (view.page === 'setup') loadParts();
   if (from === view.open) loadCopies();
   if (view.open && view.open !== from) $('drawer').focus();
   else if (edited && !view.edit && view.open) ($('edit-note') ?? $('drawer')).focus();
-  else if (from && !view.open) document.querySelector(`[data-open="${CSS.escape(from)}"]`)?.focus({ preventScroll: true });
+  else if (from && !view.open) again(`[data-open="${CSS.escape(from)}"]`, openedInRest)?.focus({ preventScroll: true });
 }
 
 let typed = 0;
@@ -933,8 +970,9 @@ document.addEventListener('click', e => {
     const to = new URL(a.href, location.href);
     if (a.getAttribute('href') === '#outside') { e.preventDefault(); a.replaceWith(...a.childNodes, ' (outside your notes)'); return; }
     if (to.origin === location.origin && to.pathname === '/' && to.searchParams.has('open')) { e.preventDefault(); endSearch(); go({ open: to.searchParams.get('open'), edit: to.searchParams.get('edit'), versions: to.searchParams.get('versions') }); return; }
+    if (to.origin === location.origin && to.pathname === '/' && a.closest('.lane')) { e.preventDefault(); go({ ...HOME, ...Object.fromEntries(to.searchParams) }); $('scroll').scrollTop = 0; return; }
   }
-  if (bringClick(b) || noteClick(b) || moveClick(b) || memoryClick(b) || pastClick(b) || copyClick(b) || savingClick(b)) return;
+  if (homeClick(b) || bringClick(b) || noteClick(b) || moveClick(b) || memoryClick(b) || pastClick(b) || copyClick(b) || savingClick(b)) return;
   if (b?.id === 'close') go({ open: '' });
   else if (b?.id === 'new') { go({ ...HOME, page: 'new' }).then(() => $('form').elements.name.focus()); $('scroll').scrollTop = 0; }
   else if (b?.dataset.to) { stopEdit(); refused = ''; go({ ...HOME, page:'setup' }).then(() => { if (b.dataset.to === 'versions') openVersions(); }); $('scroll').scrollTop = 0; }
@@ -960,7 +998,7 @@ document.addEventListener('click', e => {
   else if (b?.id === 'go-on') { comeBack(updating); $('update')?.focus(); }
   else if (b?.id === 'done') choose(setup.code).then(() => { if (!refused) go(HOME); });
   else if (b?.dataset.more) { more.has(b.dataset.more) ? more.delete(b.dataset.more) : more.add(b.dataset.more); render(); }
-  else if (b?.dataset.set) { go({ ...{ project: HOME, page: { made: '', notes: b.dataset.kind ?? '' } }[b.dataset.set], [b.dataset.set]: b.dataset.value }); if (b.dataset.set !== 'tab' && b.dataset.set !== 'notes') $('scroll').scrollTop = 0; }
+  else if (b?.dataset.set) { go({ ...{ project: { ...HOME, page: b.dataset.value && 'chat' }, page: { made: '', notes: b.dataset.kind ?? '' } }[b.dataset.set], [b.dataset.set]: b.dataset.value }); if (b.dataset.set !== 'tab' && b.dataset.set !== 'notes') $('scroll').scrollTop = 0; }
   else if (b?.dataset.copy) {
     const was = b.dataset.label ??= b.textContent;
     navigator.clipboard.writeText(b.dataset.copy).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = was; }, 3000); }, () => prompt('Your browser did not let qbs copy this. Copy it here:', b.dataset.copy));
@@ -973,6 +1011,7 @@ $('lists').oninput = e => {
   if (e.target.id === 'github-copy') { copySwitch(e.target); return; }
   if (view.page === 'saving') { if (name === 'online') savingSwitch(e.target); return; }
   if (view.page === 'setup') { if (name === 'code') choose(value); else edit.values[name] = type === 'checkbox' ? checked : value; if (name === 'address') $('found').hidden = !isNear(value); return; }
+  if (!e.target.closest('#form')) return; // a chat's box, in a lane or on its page
   if (name === 'first') {
     draft.first = tasks.map(t => t.value);
     // There is always an empty line to add one more.
@@ -983,7 +1022,7 @@ $('lists').oninput = e => {
   if (name === 'code') for (const [step, { state }] of Object.entries(current()?.steps ?? {})) if (state === 'failed') delete run.steps[step];
   showPlan();
 };
-$('lists').onsubmit = e => { e.preventDefault(); if (bringSubmit(e.target)) return; if (e.target.id === 'edit') saveEdit(); else create(); };
+$('lists').onsubmit = e => { e.preventDefault(); if (bringSubmit(e.target)) return; if (e.target.id === 'edit') saveEdit(); else if (e.target.id === 'form') create(); };
 $('q').oninput = search;
 $('q').onfocus = search;
 document.onkeydown = e => {
@@ -997,14 +1036,16 @@ document.onkeydown = e => {
   else if (e.key === 'Escape' && view.open) go({ open: '' });
   else if (e.key === 'Enter' && typing) document.querySelector('#results .r')?.click();
 };
-window.onpopstate = async () => { fromUrl(); await read(); render(); loadCopies(); };
+window.onpopstate = async () => { fromUrl(); await read(); render(); loadReleases(); loadCopies(); };
 // Agents change these files all day, so catch up whenever the user comes back.
 window.onfocus = load;
 document.addEventListener('lanes', load);
+document.addEventListener('workshop', showLanes);
 setInterval(catchUp, 3000);
 
 fromUrl();
 load().then(loadCopies);
+workshop.load();
 </script>
 </body>
 </html>

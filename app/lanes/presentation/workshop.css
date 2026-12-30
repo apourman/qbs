@@ -1,0 +1,23 @@
+/* The parts of a lane that stands beside others, <qbs-now> and <qbs-say>. They use the colours of
+   ui.css and the cards of lanes.css. */
+qbs-now, qbs-say { display:block; min-width:0; }
+qbs-now.wk { display:grid; gap:8px; max-width:none; grid-template-columns:minmax(0,1fr); align-content:start; }
+qbs-now:empty { display:none; }
+qbs-now.wk h3 { font-size:13px; font-weight:600; color:var(--muted); margin:8px 0 0; justify-content:space-between; }
+qbs-now > :first-child { margin-top:0; }
+qbs-now .ask, qbs-now .halt { background:var(--bug-soft); border:1px solid #e39b00; border-radius:8px; padding:10px 11px; display:grid; gap:9px; justify-items:start; overflow-wrap:anywhere; }
+qbs-now .halt { background:var(--panel); }
+qbs-now .ask > b, qbs-now .halt > b { display:flex; gap:7px; font-weight:600; line-height:1.4; }
+qbs-now .ask > b::before, qbs-now .halt > b::before { content:""; flex:none; margin-top:5px; align-self:flex-start; border:6px solid transparent; border-top:0; border-bottom:10px solid #e39b00; }
+qbs-now .ask .btn { white-space:normal; text-align:left; }
+qbs-now .cannot { border:1px dashed var(--line-strong); border-radius:8px; padding:10px 11px; display:grid; gap:9px; font-size:13px; overflow-wrap:anywhere; }
+/* A click counts for the card, whatever changes inside it meanwhile. */
+qbs-now .card-w > * { pointer-events:none; }
+/* A step is one line, which ends in an ellipsis when it is longer. */
+qbs-now .card-w.on .how > span { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+qbs-now .last { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; color:var(--muted); font-size:13px; line-height:1.45; text-decoration:none; overflow-wrap:anywhere; padding:2px 1px; }
+qbs-now .last:hover { color:var(--ink); } qbs-now .last b { font-weight:600; }
+qbs-now .wrong, qbs-say .wrong { color:var(--bug); font-weight:600; font-size:13px; margin:0; overflow-wrap:anywhere; } qbs-now .wrong::before, qbs-say .wrong::before { content:"▲ "; } qbs-say .wrong { margin-top:7px; }
+.say { display:flex; align-items:flex-end; border:1px solid var(--line-strong); border-radius:9px; background:var(--panel); } .say:focus-within { border-color:var(--link); }
+.say textarea { flex:1; min-width:0; border:0; background:none; padding:8px 10px; resize:none; outline:0; font-size:14px; line-height:20px; height:36px; max-height:136px; field-sizing:content; }
+.say button { border:0; background:none; padding:8px 11px; color:var(--link); font-weight:600; cursor:pointer; line-height:20px; }

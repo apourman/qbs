@@ -139,6 +139,14 @@ func TestARemovedProjectIsOnlyNamedUntilItIsRestored(t *testing.T) {
 		for _, project := range all.Projects {
 			projects = append(projects, project.Name)
 		}
+		on, err := uc.NewListProjectsUseCase(store).Execute()
+		named := ""
+		for _, p := range on {
+			named += p.Name + " "
+		}
+		if err != nil || named != listed+" empty " {
+			t.Errorf("%s: the list has %q, %v", when, named, err)
+		}
 		items, _ := names(uc.Found{Items: all.Items, Notes: all.Notes})
 		matched, _ := names(found)
 		if got := strings.Join(projects, " "); got != listed || strings.Join(all.Removed, " ") != removed || strings.ReplaceAll(items, "1", "") != listed || strings.ReplaceAll(matched, "1", "") != listed || len(all.Notes) != len(projects) || len(found.Notes) != len(projects) {

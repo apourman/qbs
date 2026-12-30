@@ -1,6 +1,6 @@
 // What the pages show of a project's workers, as two elements that any page of qbs can hold:
 // <qbs-worker project item status> on a backlog item, or <qbs-worker project worker> for one worker
-// whatever it is for, and <qbs-lane project> on a project, with inchat on the page of its chat.
+// whatever it is for, and <qbs-lane project> on a project.
 // They use esc of markdown.js. When something changed that the backlog shows too, they send
 // the page a "lanes" event.
 
@@ -34,6 +34,10 @@ function showWorker(project, id) {
   const state = w => w.state === 'working' ? STATES.working : w.waits ? 'Waiting for your check' : w.brought ? 'In the project' : w.made ? 'Ready to bring in' : STATES[w.state];
   const limits = l => `<p class="quiet">Part of this project can't be checked in a sandbox: ${esc(sentence(l))} Workers do the rest, then list what's left for you to check.</p>`;
   const sentence = l => l.map(x => x.replace(/\.$/, '')).join('; ') + '.';
+
+  // workerCard is a button with one worker of a list, and cannotBuild why a project has none.
+  window.workerCard = w => `<button class="card-w ${w.state === 'working' ? 'on' : w.waits ? 'waits' : ''}" data-do="open" data-id="${esc(w.id)}"><b>${esc(w.title)}</b><span class="how ${w.state === 'working' ? 'on' : w.brought && !w.waits ? 'ok' : ''}"><span>${esc(w.state === 'working' ? w.steps.at(-1)?.text ?? STATES.working : state(w))}</span></span><small>${facts(w)}</small></button>`;
+  window.cannotBuild = missing => `<p>This project can't be built in a sandbox: ${esc(sentence([missing]))} So it has no workers. Chat, notes and backlog still work.</p><div class="acts"><button class="btn" data-do="try-again">Try again</button></div>`;
 
   class Lane extends HTMLElement {
     static observedAttributes = ['project', 'item', 'worker', 'status'];
@@ -158,16 +162,14 @@ function showWorker(project, id) {
     get source() { return this.at; }
     busy(got) { return got?.workers?.some(w => w.state === 'working'); }
     html(got) {
-      const problem = this.said ? `<p class="bad" role="alert">${esc(this.said)}</p>` : '', inchat = this.hasAttribute('inchat'), of = this.getAttribute('project');
-      const kind = got.missing ? `<p>This project can't be built in a sandbox: ${esc(sentence([got.missing]))} So it has no workers. Chat, notes and backlog still work.</p><div class="acts"><button class="btn" data-do="try-again">Try again</button></div>`
+      const problem = this.said ? `<p class="bad" role="alert">${esc(this.said)}</p>` : '';
+      const kind = got.missing ? cannotBuild(got.missing)
         : got.limits.length ? `<p>Part of this project can't be checked in a sandbox: ${esc(sentence(got.limits))} Workers do the rest, then list what's left for you to check.</p><p><button class="link" data-do="try-again">That is not so any more</button></p>`
         : got.known ? '<p class="quiet">Workers met nothing here that they could not build and test in a sandbox.</p>'
         : '<p class="quiet">No worker has reported on this project yet, so qbs does not know if all of it can be built and tested in a sandbox. The first one finds out, and it then says so here.</p>';
-      const card = w => `<button class="card-w ${w.state === 'working' ? 'on' : w.waits ? 'waits' : ''}" data-do="open" data-id="${esc(w.id)}"><b>${esc(w.title)}</b><span class="how ${w.state === 'working' ? 'on' : w.brought && !w.waits ? 'ok' : ''}">${esc(w.state === 'working' ? w.steps.at(-1)?.text ?? STATES.working : state(w))}</span><small>${facts(w)}</small></button>`;
-      const rows = got.workers.length ? `<div class="cards">${got.workers.slice(0, inchat ? 12 : 6).map(card).join('')}</div>` : '';
+      const rows = got.workers.length ? `<div class="cards">${got.workers.slice(0, 12).map(workerCard).join('')}</div>` : '';
       const kept = got.sandboxes ? `<p class="quiet">${got.sandboxes === 1 ? 'A sandbox is' : `${got.sandboxes} sandboxes are`} kept for the next worker, with the tools that were fetched. <button class="link" data-do="clear">Clear ${got.sandboxes === 1 ? 'it' : 'them'}</button></p>` : '';
-      const chat = inchat ? '' : `<div class="acts"><a class="btn" href="/chat/${encodeURIComponent(of)}">Open the chat</a></div>`;
-      return `<section><h2 class="sec">Workers</h2><div class="wk">${chat}${kind}${rows}${kept}${problem}</div></section>`;
+      return `<section><h2 class="sec">Workers</h2><div class="wk">${kind}${rows}${kept}${problem}</div></section>`;
     }
     async act(what, button) {
       if (what === 'open') { showWorker(this.getAttribute('project'), button.dataset.id); return; }

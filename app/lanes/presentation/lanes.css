@@ -39,7 +39,8 @@ qbs-worker { border-bottom:1px solid var(--line); padding:16px 22px; }
 .wk .how { display:flex; align-items:center; gap:7px; font-size:13px; }
 .wk .how::before { content:""; width:9px; height:9px; border-radius:50%; border:2px solid var(--muted); flex:none; }
 .wk .how.on::before { background:var(--doing); border-color:var(--doing); } .wk .how.ok::before { content:"✓"; border:0; width:auto; height:auto; font-weight:700; }
-.wk .waits .how::before { width:0; height:0; border-radius:0; border:5px solid transparent; border-top:0; border-bottom:9px solid var(--bug); }
+/* An empty box to tick says that a check waits, and a triangle that a question does. */
+.wk .waits .how::before { border-radius:2px; border-color:var(--bug); }
 .worker-box { width:min(780px, calc(100vw - 24px)); max-height:min(860px, calc(100vh - 24px)); padding:0; border:1px solid var(--line-strong); border-radius:12px; background:var(--panel); color:var(--ink); box-shadow:var(--shadow-lg); }
 .worker-box::backdrop { background:rgba(10,13,17,.45); } .worker-box .top { display:flex; justify-content:flex-end; padding:8px 8px 0; } .worker-box qbs-worker { border:0; padding-top:0; }
 .wk .what { margin:0; font-size:19px; line-height:1.3; overflow-wrap:anywhere; }
