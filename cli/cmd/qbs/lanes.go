@@ -105,6 +105,7 @@ func (noItems) Put(backlogdomain.Item) (backlogdomain.Item, error) { return nil,
 // page wires what the pages show of the workers and chats of the projects in store, and what
 // those chats can do. A program serves one page at a time.
 func (l laneCases) page(store overviewfiles.Store) lanespage.Lanes {
+	booths := lanefiles.Booths{Rooms: l.rooms}
 	page := lanespage.Lanes{
 		Folder: store.Folder, Find: projectIn(store), Items: l.items(store),
 		ShowLane:        workers.NewShowLaneUseCase(l.kept, l.shift, l.rooms),
@@ -119,9 +120,9 @@ func (l laneCases) page(store overviewfiles.Store) lanespage.Lanes {
 		StopWorker:      workers.NewStopWorkerUseCase(l.shift),
 		TryProjectAgain: workers.NewTryProjectAgainUseCase(l.kept),
 		ClearLane:       l.clearLane(),
-		TidyLanes:       workers.NewTidyLanesUseCase(l.kept, l.shift, l.calls, l.rooms),
+		TidyLanes:       workers.NewTidyLanesUseCase(l.kept, l.shift, l.calls, l.rooms, booths),
 	}
-	runChat := workers.NewRunChatUseCase(l.kept, l.calls, lanefiles.Booths{Rooms: l.rooms}, l.talker, lanespage.Tools{
+	runChat := workers.NewRunChatUseCase(l.kept, l.calls, booths, l.talker, lanespage.Tools{
 		Items: page.Items, Models: l.agent.Models(), ShowLane: page.ShowLane, ShowWorker: page.ShowWorker, StopWorker: page.StopWorker,
 		OutlineProject: workers.NewOutlineProjectUseCase(l.code), TryWork: workers.NewTryWorkUseCase(l.kept, l.shift, l.code, l.rooms), AskUser: workers.NewAskUserUseCase(l.kept),
 	})

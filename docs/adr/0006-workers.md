@@ -1,6 +1,6 @@
 # Workers
 
-A worker is an AI agent that builds one backlog item in a sandbox ([ADR 0005](0005-sandboxes.md)),
+A worker is an AI agent that builds one thing, such as a backlog item, in a sandbox ([ADR 0005](0005-sandboxes.md)),
 on its own copy of the project. The user sees what it did and brings it in, or not.
 [docs/workers.md](../workers.md) is the guide for users.
 
@@ -36,12 +36,15 @@ fetches it.
 
 | Part | What it does |
 | --- | --- |
-| `Agent` in `core/lanes/domain/` | An AI that can be a worker. `data/claude.go` is Claude. Another one implements the same four methods. |
+| `Agent` in `core/lanes/domain/` | An AI that can be a worker. `data/claude.go` is Claude. Another one implements the same five methods. |
 | `Rooms` | The sandboxes of workers: open, put the project in, take the work out, watch, grow, close. |
 | `Code` | Everything about Git on the computer. |
-| `Lanes`, `Shift` | What is kept of each worker, and which ones this process runs. |
+| `Lanes`, `Shift` | What is kept of each worker, and which ones this process runs, three at a time. |
 | `core/workflows/` | What a worker means for its backlog item. Lanes return events and know no backlog. |
 | `app/lanes/` | `<qbs-worker>` and `<qbs-lane>`, two elements that any page of qbs can hold. |
+
+The [chat of the project](0008-chat.md) starts workers too, and tells one more while it works or
+once it ended. Then it carries on its conversation, on a copy of what it had made.
 
 `~/.local/share/qbs/lanes/` holds a folder for each project: its workers, `made.git` and copies.
 

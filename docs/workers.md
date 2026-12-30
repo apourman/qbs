@@ -2,7 +2,7 @@
 
 A worker is Claude in a [sandbox](sandboxes.md) of its own. You give it an item of a project's
 backlog, it builds that on its own copy of the project, and you decide what happens with the
-result. It cannot touch your files, your network or another project.
+result. The project's [chat](chat.md) starts workers too, and decides that for you. A worker cannot touch your files, your network or another project.
 
 ## Before the first one
 
@@ -45,4 +45,7 @@ A project that cannot be built in a sandbox gets no workers until you press **Tr
 
 A worker's sandbox takes the memory you chose in Setup, 4 GB unless you changed it, while it works.
 It is kept for the project's next worker, with the tools it fetched, and takes 1.7 GB of disk or more.
-**Clear it** on the project's page deletes it. So does removing the project from qbs.
+**Clear it** on the project's page deletes it, and the smaller one of the chat, which takes 1 GB of
+memory while it is open and 1.7 GB of disk. So does removing the project from qbs.
+
+Three workers work at once, of all projects together. The next ones wait their turn.

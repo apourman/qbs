@@ -2,6 +2,7 @@ package data
 
 import (
 	"context"
+	"errors"
 
 	lanes "github.com/apourman/qbs/core/lanes/domain"
 	shared "github.com/apourman/qbs/core/shared/domain"
@@ -20,7 +21,16 @@ func (b Booths) Open(ctx context.Context, project lanes.Project) error {
 	if err != nil {
 		return err
 	}
-	return b.Rooms.open(ctx, shared.Sandbox{Name: project.ChatSandbox(), Size: booth, Folders: folders})
+	sandbox := shared.Sandbox{Name: project.ChatSandbox(), Size: booth, Folders: folders}
+	err = b.Rooms.open(ctx, sandbox)
+	if trouble, ok := errors.AsType[lanes.Trouble](err); ok && trouble.Help == "" {
+		// It does not start any more. Nothing in it is worth keeping, so a new one takes its place.
+		if err := b.Rooms.Remove(ctx, sandbox.Name); err != nil {
+			return err
+		}
+		return b.Rooms.open(ctx, sandbox)
+	}
+	return err
 }
 
 // Close implements lanes.Booths.

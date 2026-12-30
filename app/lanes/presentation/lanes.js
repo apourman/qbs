@@ -46,11 +46,11 @@ function showWorker(project, id) {
     draw() {
       const got = known.get(this.source), html = !got || got.error === '' ? '' : got.error ? `<div class="wk"><p class="bad">${esc(got.error)}</p></div>` : this.html(got);
       const steps = this.querySelector('.steps'), end = !steps || steps.scrollTop + steps.clientHeight > steps.scrollHeight - 8, top = steps?.scrollTop ?? 0;
-      const focus = this.contains(document.activeElement) && document.activeElement.dataset.do;
+      const at = this.contains(document.activeElement) && document.activeElement.dataset, focus = at?.do && `[data-do="${at.do}"]${at.id ? `[data-id="${at.id}"]` : ''}`;
       this.innerHTML = html;
       const now = this.querySelector('.steps');
       if (now) now.scrollTop = end ? now.scrollHeight : top;
-      if (focus) this.querySelector(`[data-do="${focus}"]`)?.focus({ preventScroll: true });
+      if (focus) this.querySelector(focus)?.focus({ preventScroll: true });
       this.querySelectorAll('details[data-open]').forEach(d => d.ontoggle = () => { const key = this.source + d.dataset.open; d.open ? opened.set(key, opened.get(key) ?? '') : opened.delete(key); if (d.open && d.dataset.path) this.change(d); });
     }
     open(key) { return opened.has(this.source + key) ? 'open' : ''; }

@@ -26,6 +26,9 @@ func NewShowChatUseCase(kept lanes.Lanes, calls lanes.Calls) ShowChatUseCase {
 }
 
 // Execute reads it.
+//
+// ponytail: the page asks twice a second while a chat is busy, and this reads every worker the
+// project ever had. Keep what waits beside the chat once somebody has hundreds.
 func (u ShowChatUseCase) Execute(project lanes.Project) (ShownChat, error) {
 	now := u.calls.Now(project) // first, so that what it was typing shows at least once
 	chat, err := u.lanes.Chat(project)

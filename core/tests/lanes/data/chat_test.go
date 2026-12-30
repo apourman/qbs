@@ -77,3 +77,22 @@ func TestAChatWithAnotherToolIsEnded(t *testing.T) {
 		}
 	}
 }
+
+// stuck are sandboxes that do not start again once they were stopped.
+type stuck struct{ shared.Sandboxes }
+
+func (stuck) Resume(context.Context, string) error { return errors.New("its disk is broken") }
+
+func TestAChatWhoseSandboxIsBrokenGetsANewOne(t *testing.T) {
+	l := newLane(t)
+	l.rooms.Sandboxes = stuck{l.rooms.Sandboxes}
+	booths := data.Booths{Rooms: l.rooms}
+	for range 2 {
+		if err := errors.Join(booths.Open(t.Context(), l.project), booths.Close(t.Context(), l.project)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if all, err := l.rooms.Kept(t.Context()); err != nil || len(all) != 1 {
+		t.Errorf("there are %v, %v", all, err)
+	}
+}

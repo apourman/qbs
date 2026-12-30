@@ -167,16 +167,18 @@ func TestTidyingStopsWhatNobodyUsesAndRemovesWhatHasNoProject(t *testing.T) {
 	for name, c := range map[string]struct {
 		folder string
 		on     []string
+		talks  bool
 		gone   bool
 		left   map[string]bool
 	}{
 		"left running":        {folder: "/work", left: map[string]bool{harbor.Sandbox(1): false}},
 		"at work":             {folder: "/work", on: []string{"1"}, left: map[string]bool{harbor.Sandbox(1): true}},
+		"its chat is open":    {folder: "/work", talks: true, left: map[string]bool{harbor.Sandbox(1): true}},
 		"of another folder":   {folder: "/other", left: map[string]bool{harbor.Sandbox(1): true}},
 		"its project is gone": {folder: "/work", gone: true, left: map[string]bool{}},
 	} {
 		there := oneRoom()
-		if err := usecases.NewTidyLanesUseCase(&shelf{gone: c.gone}, &crew{on: c.on}, &bells{}, there).Execute(t.Context(), c.folder); err != nil {
+		if err := usecases.NewTidyLanesUseCase(&shelf{gone: c.gone}, &crew{on: c.on}, &bells{open: c.talks}, there, &booth{}).Execute(t.Context(), c.folder); err != nil {
 			t.Fatal(err)
 		}
 		if len(there.kept) != len(c.left) || there.kept[harbor.Sandbox(1)] != c.left[harbor.Sandbox(1)] {
