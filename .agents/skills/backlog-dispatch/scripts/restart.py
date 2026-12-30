@@ -115,8 +115,7 @@ def start(agent, names, root):
     return bool(LIMIT.search(text[-500:]))
 
 
-def watch(root, wanted, agent, every, quiet, after_limit, tries):
-    folder = root / ".backlog/dispatch"
+def watch(root, folder, wanted, agent, every, quiet, after_limit, tries):
     had, starts, ended, said = {}, {}, {}, None
     while True:
         lists = unfinished(folder, wanted)
@@ -137,8 +136,8 @@ def watch(root, wanted, agent, every, quiet, after_limit, tries):
             trees = [Path(line[9:]).resolve() for line in subprocess.run(
                 ["git", "worktree", "list", "--porcelain"], cwd=root, check=True, capture_output=True, text=True,
             ).stdout.splitlines() if line.startswith("worktree ")]
-            # A list's own file or its brief. The old .backlog/dispatch.md is not among the lists.
-            tracked = {path.stem for path in dispatch.tracked(root) if len(path.parts) > 2}
+            # A list's own file or its brief. The old dispatch.md beside their folder is not among the lists.
+            tracked = {path.stem for path in dispatch.tracked(root) if path.parent.name in ("dispatch", "briefs")}
         except (OSError, ValueError, subprocess.SubprocessError, dispatch.Refused) as why:
             news, free = f"cannot tell who is working, so nothing starts: {why}", []
         else:
@@ -191,7 +190,7 @@ def main(argv):
     if not shutil.which(agent[0]):
         options.error(f"no command {agent[0]}")
     root = dispatch.primary()
-    folder = root / ".backlog/dispatch"
+    folder = dispatch.notes(root, "backlog") / "dispatch"
     missing = [name for name in got.lists if not NAME.fullmatch(name) or not (folder / f"{name}.md").is_file()]
     if missing or not folder.is_dir():
         options.error(f"no such list: {', '.join(missing) or folder}")
@@ -202,7 +201,7 @@ def main(argv):
         sys.exit("another restart.py watches this project already")
     for number in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, lambda n, _: sys.exit(128 + n))
-    return watch(root, got.lists, agent, got.every * 60, got.quiet * 60, got.after_limit * 60, got.tries)
+    return watch(root, folder, got.lists, agent, got.every * 60, got.quiet * 60, got.after_limit * 60, got.tries)
 
 
 if __name__ == "__main__":

@@ -171,6 +171,7 @@ allow builtin_skills.go the root package embeds .agents/skills and the notices (
 allow layers_test.go repo-wide test: the layer guard
 allow conventions_test.go repo-wide test: the conventions check
 allow structure_test.go repo-wide test: shared context is untracked
+allow notes_folders_test.go repo-wide test: the skills and shared instructions ask qbs where the notes are
 allow check_structure_test.go repo-wide test: the root check
 allow check_readmes_test.go repo-wide test: the README check
 allow build_window_test.go repo-wide test: the script in tools/ that builds the window

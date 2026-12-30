@@ -1,8 +1,10 @@
 # Issue tracker
 
-Backlog items in `.backlog/items/` are the authoritative tickets for project
+Backlog items in `<backlog>/items/` are the authoritative tickets for project
 work, regardless of which repository remotes are configured. A spec's tickets
-are the items whose `area` is the spec's `.specs/` directory name.
+are the items whose `area` is the name of the spec's directory in `<specs>`.
+`<backlog>`, `<specs>` and `<research>` stand for the folders that
+`qbs notes backlog`, `qbs notes specs` and `qbs notes research` print.
 `docs/agents/backlog.md` owns the item format, `blocked-by` ordering, and
 numbering.
 
@@ -23,17 +25,17 @@ numbering.
 
 ## Repository workflow
 
-Keep research in `.research/<domain-or-feature>/`, specs in the matching
-`.specs/<domain-or-feature>/` directory, and their tickets as items with that
+Keep research in `<research>/<domain-or-feature>/`, specs in the matching
+`<specs>/<domain-or-feature>/` directory, and their tickets as items with that
 `area`. Use the same stable domain-or-feature name across those artifacts.
 This local workflow performs no remote publishing and provides no remote
 comments, labels, assignees, or notifications.
 
 ## Spec future-work backlogs
 
-Each specification may have one companion backlog beside it, named by adding
-`.backlog.md` to the spec filename. For example, `workflow.md` may have
-`workflow.backlog.md` in the same `.specs/<domain-or-feature>/` directory.
+Each specification may have one companion backlog beside it, named
+`<spec name>.backlog.md`. For example, `workflow.md` may have
+`workflow.backlog.md` in the same `<specs>/<domain-or-feature>/` directory.
 Keep backlog entries as ordinary unchecked Markdown tasks. They record deferred
 or possible future work and are not implementation tickets or automatic
 `ready-for-agent` work.

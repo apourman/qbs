@@ -2,8 +2,8 @@
 # Fails when a tracked README breaks the update-readmes standard:
 # - a section over SECTION_WORDS words, or a README over TOTAL_WORDS;
 # - a section naming more than TOUR_FILES distinct source files (a file tour);
-# - a link into .backlog/, .research/, .specs/ or .artifacts/, or a cited
-#   backlog item number (plain mentions pass: a backlog tool's README names them);
+# - a link into the project's notes, beside the code or outside the repository, or
+#   a cited backlog item number (plain mentions pass: a backlog tool's README names them);
 # - a table cell that is only a file or directory name, unlinked, though the
 #   path exists;
 # - a relative link to a missing file, or a #anchor with no matching heading.
@@ -58,7 +58,7 @@ for readme in $(git -c core.quotePath=false ls-files -co --exclude-standard | gr
     }
     {
       words += NF; total += NF
-      if ($0 ~ /\]\([^)]*\.(backlog|research|specs|artifacts)\//) bad("line " NR " links into a Git-ignored directory (.backlog/, .research/, .specs/, .artifacts/)")
+      if ($0 ~ /\]\([^)]*\.(backlog|research|specs|artifacts)\//) bad("line " NR " links into the notes of the project, which are Git-ignored")
       if (tolower($0) ~ /(backlog (item )?|ticket |issue )#?[0-9]+/ ) bad("line " NR " cites a backlog item or ticket number")
       line = $0
       while (match(line, /`[A-Za-z0-9_.\/-]+\.(go|ts|tsx|js|jsx|py|rs|sh|java|kt|cs|rb|swift|c|cpp|h)`/)) {
@@ -82,6 +82,9 @@ for readme in $(git -c core.quotePath=false ls-files -co --exclude-standard | gr
         a = ""; i = index(t, "#")
         if (i) { a = substr(t, i + 1); t = substr(t, 1, i - 1) }
         path = (t == "" ? F : (dir == "." ? "" : dir "/") t)
+        depth = 0; parts = split(path, part, "/")
+        for (k = 1; k <= parts && depth >= 0; k++) depth += part[k] == ".." ? -1 : part[k] != "" && part[k] != "."
+        if (depth < 0) { bad("line " NR " links out of the repository, to " t); continue }
         if (t != "" && test(path, "e") != 0) { bad("line " NR " links to missing " t); continue }
         if (a != "" && path ~ /\.md$/ && test(path, "f") == 0 && !has_anchor(path, a)) bad("line " NR " links to missing anchor #" a " in " path)
       }

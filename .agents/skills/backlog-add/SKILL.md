@@ -1,14 +1,16 @@
 ---
 name: backlog-add
-description: Add one or more items to `.backlog/` as structured Markdown, with any screenshots or images saved beside them and embedded so they show in the rendered file. Use when the user reports a bug, idea, or play-test note to log, or asks to add something to the backlog.
+description: Add one or more items to a project's backlog as structured Markdown, with any screenshots or images saved beside them and embedded so they show in the rendered file. Use when the user reports a bug, idea, or play-test note to log, or asks to add something to the backlog.
 ---
 
 # backlog-add
 
-Turn what the user said (and any images they gave) into backlog items in the
-primary checkout's `.backlog/items/`, following the format in
-`docs/agents/backlog.md`, which owns the naming, field, and image rules.
-Capture, then stop at the report.
+Turn what the user said (and any images they gave) into backlog items in
+`<backlog>/items/`, following the format in `docs/agents/backlog.md`, which
+owns the naming, field, and image rules. Capture, then stop at the report.
+
+`<backlog>` and `<specs>` stand for the folders that `qbs notes backlog` and
+`qbs notes specs` print.
 
 ## 1. Split
 
@@ -32,8 +34,9 @@ number and prints the file's path, then fill that file in. Fill every
 frontmatter field: a plain-language `title`, `status: open`, and a `source`
 naming who or what reported it and when (`user idea, <date>` for something the
 user just thought of). Add `tags` only when they fit, and `blocked-by` only
-when the user names items that must finish first. When `.specs/<area>/spec.md` exists, link it under Notes. Structure the body under these headings, leaving out any
-with nothing to say:
+when the user names items that must finish first. When `<specs>/<area>/spec.md` exists, name it
+under Notes as `specs/<area>/spec.md`. Structure the body under these headings,
+leaving out any with nothing to say:
 
 ```markdown
 ## What happened

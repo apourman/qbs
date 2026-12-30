@@ -14,6 +14,8 @@ leaves implementation ticket creation to a later, explicit `to-tickets` run.
 Use the repository's local Markdown tracker convention and canonical triage
 statuses when no repository-specific tracker configuration is present.
 
+`<specs>` below stands for the folder that `qbs notes specs` prints.
+
 ## Process
 
 1. Explore the repo to understand the current state of the codebase, if you haven't already. Use the project's domain glossary vocabulary throughout the spec, and respect any ADRs in the area you're touching.
@@ -22,14 +24,14 @@ statuses when no repository-specific tracker configuration is present.
 
 Check with the user that these seams match their expectations.
 
-3. Resolve the specification directory before writing. Search `.specs/` for
+3. Resolve the specification directory before writing. Search `<specs>/` for
    an existing `spec.md` whose subject matches the current request. If one
    matches, update that spec in place. If an existing directory contains one
    legacy top-level specification file but no `spec.md`, migrate that file to
    `spec.md` before updating it. If no matching specification exists, create a
    new stable, lowercase kebab-case feature directory.
 
-   Write exactly one spec at `.specs/<domain-or-feature>/spec.md`, then publish
+   Write exactly one spec at `<specs>/<domain-or-feature>/spec.md`, then publish
    that spec record to the project issue tracker. Never create a second
    top-level specification file in an existing spec directory. Other files
    such as `validation/`, research notes, handoffs, and explicitly
@@ -38,7 +40,7 @@ Check with the user that these seams match their expectations.
    need for additional triage. The completion output is the spec itself; do
    not create, derive, or publish implementation tickets during this workflow.
    If tickets are wanted, stop after the spec and ask the user to run
-   `to-tickets` separately. When `.specs/roadmap.md` has the milestone this
+   `to-tickets` separately. When `<specs>/roadmap.md` has the milestone this
    spec serves, add the spec's directory name to its `Specs:` line.
 
 4. Compare every original requirement with the finished spec, fix what is
@@ -48,9 +50,9 @@ Check with the user that these seams match their expectations.
 
 ## Spec paths
 
-`.specs/` is the canonical home for specifications. Every spec has one
+`<specs>` is the canonical home for specifications. Every spec has one
 domain-or-feature directory and exactly one canonical file: `spec.md`. Do not
-put new specs directly in `.specs/`, and do not use a slugged filename for the
+put new specs directly in `<specs>`, and do not use a slugged filename for the
 canonical spec. The directory name is part of the spec's identity and groups
 related research, specifications, and implementation tickets.
 
