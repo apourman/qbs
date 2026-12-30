@@ -54,7 +54,8 @@ func TestForgejoProjectPushesLaterWithoutAPassword(t *testing.T) {
 
 	push := func(message string) (string, error) {
 		machine.Git(t, dir, "commit", "-q", "--allow-empty", "-m", message)
-		return gitTries(dir, "push", "origin", "main")
+		out, err := exec.Command("git", "-C", dir, "push", "origin", "main").CombinedOutput()
+		return string(out), err
 	}
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Errorf("the proxy was sent %s %s", r.Method, r.URL)
@@ -97,11 +98,6 @@ func TestForgejoProjectPushesLaterWithoutAPassword(t *testing.T) {
 	}
 }
 
-// gitTries is machine.Git for what may fail.
-func gitTries(dir string, args ...string) (string, error) {
-	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
-	return string(out), err
-}
 
 // The Forgejo that comes with qbs may be sent the token only while it runs, which Git
 // cannot know, so a project's settings get no sign-in for it.
