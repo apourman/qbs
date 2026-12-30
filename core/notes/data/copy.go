@@ -31,6 +31,8 @@ type Copy struct {
 	name    string
 	// cards are the files that may say whether the notes may be saved online.
 	cards func() []string
+	// memory is where Claude keeps what it remembers about the project by itself.
+	memory string
 
 	// building is held by each Build, and choosing by each change of what the user chose.
 	building, choosing sync.Mutex
@@ -53,7 +55,7 @@ func (h *Histories) Copies() ([]notes.Copy, error) {
 			h.copies = map[*History]*Copy{}
 		}
 		if h.copies[history] == nil {
-			h.copies[history] = &Copy{history: history, name: name, cards: cards, built: map[notes.SavingPlace]string{}, looked: map[string][]notes.Finding{}}
+			h.copies[history] = &Copy{history: history, name: name, cards: cards, memory: filepath.Join(h.Disk.sessions(history.folder), "memory"), built: map[notes.SavingPlace]string{}, looked: map[string][]notes.Finding{}}
 		}
 		all = append(all, h.copies[history])
 	}
@@ -313,9 +315,9 @@ func (c *Copy) Settle(path, id string, save bool) error {
 		return notes.ErrChanged
 	}
 	err := c.choose(func(is *chosen) {
-		is.Here = slices.DeleteFunc(is.Here, func(at string) bool { return at == path })
+		is.Here = slices.DeleteFunc(is.Here, func(at string) bool { return notes.StaysBy(at, path) })
 		if !save {
-			is.Here = append(is.Here, path)
+			is.Here = append(is.Here, left[i].Settles())
 			return
 		}
 		for _, found := range left[i].Found {
@@ -327,8 +329,12 @@ func (c *Copy) Settle(path, id string, save bool) error {
 	if err != nil {
 		return err
 	}
-	if left[i].Chosen = true; save {
-		left = slices.Delete(left, i, i+1)
+	about := left[i].Settles()
+	for j := range left {
+		left[j].Chosen = left[j].Chosen || notes.StaysBy(about, left[j].Path)
+	}
+	if save { // those of which something else was found come back with the next Build
+		left = slices.DeleteFunc(left, func(l notes.LeftOut) bool { return notes.StaysBy(about, l.Path) })
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -364,7 +370,7 @@ func (c *Copy) Build(place notes.SavingPlace, arrived notes.Sent) (notes.Made, e
 	copying := notes.Copying{Here: is.Here, Found: func(path, id string) []notes.Finding {
 		found := c.found(is, path, id)
 		kind, _, _ := strings.Cut(path, "/")
-		if one := notes.BehindLink(away[kind]); away[kind] != "" && !slices.Contains(is.None, one.Mark) {
+		if one := notes.AwayIn(away[kind]); away[kind] != "" && !slices.Contains(is.None, one.Mark) {
 			found = append(found, one)
 		}
 		return found
@@ -402,9 +408,10 @@ func (c *Copy) Build(place notes.SavingPlace, arrived notes.Sent) (notes.Made, e
 	return next, nil
 }
 
-// away returns where the note folders lead that are links out of the project: not to its own
-// folder in the notes folder either. A link can come with the code, from somebody else or an
-// agent, and lead to the notes of a project that is to stay here.
+// away returns where the note folders really are that are not the project's own: neither in the
+// folder of its code nor in its folder in the notes folder. A link can come with the code, from
+// somebody else or an agent, and lead to the notes of a project that is to stay here. Claude's
+// settings can name one folder for the memories of all projects.
 func (c *Copy) away() map[string]string {
 	away := map[string]string{}
 	found, err := c.history.find()
@@ -415,17 +422,18 @@ func (c *Copy) away() map[string]string {
 	for _, card := range c.cards() {
 		own = append(own, filepath.Dir(card))
 	}
+	// Claude's own folder about the project is outside of both.
+	claude, unknown := cards.RealPath(filepath.Dir(c.memory))
 	for kind, folder := range found.Folders {
 		if !folder.There {
 			continue
 		}
-		// Not filepath.EvalSymlinks, which does not follow a junction of Windows.
-		real, err := cards.RealPath(folder.Path)
-		if err != nil { // it cannot be told where it leads
+		real, err := cards.RealPath(folder.Path) // which follows a junction of Windows too
+		if err != nil {                          // it cannot be told where it leads
 			away[kind] = folder.Path
 			continue
 		}
-		if in, err := cards.RealPath(filepath.Dir(folder.Path)); err == nil && real == filepath.Join(in, filepath.Base(folder.Path)) {
+		if kind == shared.Memory && unknown == nil && real == filepath.Join(claude, filepath.Base(c.memory)) {
 			continue
 		}
 		if !slices.ContainsFunc(own, func(at string) bool {

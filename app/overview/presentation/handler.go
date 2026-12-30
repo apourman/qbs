@@ -107,6 +107,8 @@ type Page struct {
 	Changing sync.Locker
 	// MoveNotes returns where the code of project is, and what moves its notes.
 	MoveNotes func(project string) (code string, mover NoteMover, err error)
+	// Memories returns where the code of project is, and what is about Claude's memories of it.
+	Memories func(project string) (code string, keeper MemoryKeeper, err error)
 	// Sandboxes is their part of Setup.
 	Sandboxes SandboxSetup
 	// Forgejo is the part about the one that comes with qbs.
@@ -305,6 +307,7 @@ func Handler(page Page) http.Handler {
 	web.Assets(mux)
 	addNotes(mux, page.EditNotes)
 	addMove(mux, page)
+	addMemories(mux, page)
 	addForgejo(mux, page.Forgejo, addSandboxes(mux, page.Sandboxes))
 	addVersions(mux, page.Versions)
 	addSaving(mux, page.Saving)

@@ -17,7 +17,7 @@ import (
 // The parts of the page that change notes, move them and show what they were, and the editor,
 // which tools/build-editor.sh makes.
 //
-//go:embed notes.js move.js versions.js codemirror.js
+//go:embed notes.js move.js memories.js versions.js codemirror.js
 var scripts embed.FS
 
 // The use cases that change notes.

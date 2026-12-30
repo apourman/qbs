@@ -30,7 +30,8 @@ type Copying struct {
 	At         time.Time
 	// Since are the versions since then, the oldest first.
 	Since []CopyVersion
-	// Here are the paths that the user wants to stay on this computer.
+	// Here are the paths that the user wants to stay on this computer. One that ends with a slash
+	// is a folder with all in it.
 	Here []string
 	// Found returns what seems to be a key in the content id at path, unless the user said
 	// that it is none.
@@ -54,7 +55,14 @@ func (c Copying) since() []CopyVersion {
 	return slices.DeleteFunc(slices.Clone(c.Since), func(v CopyVersion) bool { return v.ID == "" || c.Now[v.Path] == "" || c.stays(v.Path) })
 }
 
-func (c Copying) stays(path string) bool { return slices.Contains(c.Here, path) }
+func (c Copying) stays(path string) bool {
+	return slices.ContainsFunc(c.Here, func(at string) bool { return StaysBy(at, path) })
+}
+
+// StaysBy reports whether at, one of Copying.Here, has the file at path stay here.
+func StaysBy(at, path string) bool {
+	return at == path || strings.HasSuffix(at, "/") && strings.HasPrefix(path, at)
+}
 
 // Steps returns what brings the place up to date, and what is left out.
 //

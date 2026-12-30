@@ -13,6 +13,7 @@ import (
 
 	files "github.com/apourman/qbs/core/notes/data"
 	notes "github.com/apourman/qbs/core/notes/domain"
+	names "github.com/apourman/qbs/core/shared/domain"
 	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
@@ -495,12 +496,60 @@ func TestALinkToAnotherProjectsNotesTakesNoneAlong(t *testing.T) {
 		t.Error("the client's notes went along")
 	}
 	left := c.LeftOut()
-	if len(left) != 1 || left[0].Path != "research/plan.md" || left[0].Found[0].What != notes.Behind {
+	if len(left) != 1 || left[0].Path != "research/plan.md" || left[0].Found[0].What != notes.Away {
 		t.Fatalf("left out %+v", left)
 	}
-	if err := c.Settle("research/plan.md", left[0].ID, true); err != nil {
+	// The answer counts for all in that folder, those that come later too.
+	if err := c.Settle("research/plan.md", left[0].ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(other, "later.md"), []byte("Later.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	k.build(c)
+	if left = c.LeftOut(); len(left) != 2 || !left[0].Chosen || !left[1].Chosen {
+		t.Errorf("kept here: %+v", left)
+	}
+	if err := c.Settle("research/plan.md", left[1].ID, true); err != nil {
 		t.Fatal(err)
 	}
 	_, paths = k.arrives(c, k.build(c))
-	k.same("once the user says so", paths, "backlog/items/001-a.md", "research/plan.md", "specs/a.md")
+	k.same("once the user says so", paths, "backlog/items/001-a.md", "research/later.md", "research/plan.md", "specs/a.md")
+}
+
+// Claude's settings can name one folder for the memories of all projects, which has those of
+// projects that are to stay here too.
+func TestMemoriesOfAllProjectsInOneFolderStayHere(t *testing.T) {
+	k := keeps(t)
+	k.write("research/a.md", "One.\n")
+	home := t.TempDir()
+	shared := filepath.Join(home, "memories")
+	project, err := filepath.EvalSymlinks(k.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	disk := k.disk()
+	disk.Home = home
+	usual := disk.ClaudeMemory(project)
+	for _, at := range []string{usual, shared} {
+		if err := errors.Join(os.MkdirAll(at, 0o755), os.WriteFile(filepath.Join(at, "client.md"), []byte("The client pays late.\n"), 0o644)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		at   string
+		want []string
+	}{{shared, []string{"research/a.md"}}, {usual, []string{"memory/client.md", "research/a.md"}}} {
+		of := &files.Histories{Dir: t.TempDir(), Folder: filepath.Dir(project), Disk: disk, FindNotes: finder(func(project string) (names.Notes, error) {
+			found, err := k.find(project)
+			found.Folders[names.Memory] = names.NoteFolder{Path: c.at, There: true}
+			return found, err
+		})}
+		copied := k.copyOf(of, "shop")
+		all, paths := k.arrives(copied, k.build(copied))
+		k.same("with memories in "+c.at, paths, c.want...)
+		if strings.Contains(all, "pays late") != (c.at == usual) {
+			t.Errorf("with memories in %s they went, or did not", c.at)
+		}
+	}
 }

@@ -25,11 +25,11 @@ type Finding struct {
 	Mark string
 }
 
-// BehindLink is the Finding of each file whose note folder leads to target. The user's word for
-// one counts for all of them, until the link leads elsewhere.
-func BehindLink(target string) Finding {
-	sum := sha256.Sum256([]byte(Behind + "\x00" + target))
-	return Finding{Behind, 0, hex.EncodeToString(sum[:])}
+// AwayIn is the Finding of each file whose note folder really is folder. The user's word for one
+// counts for all of them, until it is another folder.
+func AwayIn(folder string) Finding {
+	sum := sha256.Sum256([]byte(Away + "\x00" + folder))
+	return Finding{Away, 0, hex.EncodeToString(sum[:])}
 }
 
 // SecretRule tells one kind of key or password.
@@ -61,8 +61,9 @@ const (
 	aKey      = "a private key"
 	// Closed is what a Finding says of a file that qbs cannot look into.
 	Closed = "nothing qbs can look into"
-	// Behind is what it says of a file whose note folder is a link that leads out of the project.
-	Behind = "a file behind a link that leads out of the project"
+	// Away is what it says of a file in a note folder that is not the project's own, by a link
+	// or by Claude's settings.
+	Away = "a file in a folder that is not the project's own"
 )
 
 // passwords matches what people write beside one, such as "Password: x", "**PIN**: `x`" and

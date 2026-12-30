@@ -70,7 +70,7 @@ type savedNotes struct {
 		Project, Online string
 		LeftOut         []struct {
 			Path, ID string
-			Behind   bool
+			Away     bool
 			Found    []struct {
 				What string
 				Line int
@@ -419,7 +419,7 @@ func TestThePageKnowsThatAFileWithAKeyIsBehindALink(t *testing.T) {
 	c.asks("now", "{}")
 	for _, p := range c.savedNotes().Projects {
 		for _, l := range p.LeftOut {
-			if strings.HasSuffix(l.Path, "plan.md") && l.Behind && len(l.Found) == 2 {
+			if strings.HasSuffix(l.Path, "plan.md") && l.Away && len(l.Found) == 2 {
 				return
 			}
 		}

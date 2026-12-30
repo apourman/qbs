@@ -40,9 +40,10 @@ it does not hear whether that arrived, asks before it goes on.
 - what people write beside or below a password, such as `Password: …`, a column of a table, a PIN, or an
   address with one in it, which gitleaks mostly lets through;
 - files that programs keep keys in, such as `.env`, `id_ed25519` and `.pem`;
-- files in a note folder that is a link out of the project, unless it leads to the project's own folder in
-  the notes folder. Such a link can come with the code, and lead to the notes of a project that stays here. The user's yes
-  for one of them counts for all behind that link, which the page says;
+- files in a note folder that is not the project's own: neither with its code, nor in its folder in the
+  notes folder, nor where Claude keeps its memories by itself. A link can come with the code and lead to
+  the notes of a project that stays here, and Claude's settings can name one folder for the memories of
+  all projects. The user's yes for one of them counts for all in that folder, which the page says;
 - files that it cannot look into, such as an archive or a PDF. Pictures go, and qbs looks through
   the text in them but does not see what they show.
 

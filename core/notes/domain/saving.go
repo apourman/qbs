@@ -185,6 +185,16 @@ type LeftOut struct {
 	Chosen bool
 }
 
+// Settles returns what a no of the user's about l counts for, as Copying.Here has it: the file or,
+// when its folder is not the project's own, all in that folder.
+func (l LeftOut) Settles() string {
+	if slices.ContainsFunc(l.Found, func(f Finding) bool { return f.What == Away }) {
+		kind, _, _ := strings.Cut(l.Path, "/")
+		return kind + "/"
+	}
+	return l.Path
+}
+
 // Sent is what one SavingPlace has of a project's notes.
 type Sent struct {
 	Server, Repository, Branch string

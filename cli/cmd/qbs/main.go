@@ -99,7 +99,7 @@ func main() {
 func commands() Commands {
 	skillDirs, skillStore := skillfiles.SkillDirs{}, skillfiles.Store{}
 	repositories, canonical, disk := git.CLI{}, templates.Canonical{}, workspacefiles.Store{}
-	findNotes := notes.NewFindNotesUseCase(notesDisk())
+	findNotes, claude := notes.NewFindNotesUseCase(notesDisk()), claudeSettings()
 	initWorkspace := workspace.NewInitWorkspaceUseCase(repositories, canonical, skillDirs, disk, findNotes)
 	findBacklog := workspace.NewFindBacklogUseCase(repositories, disk, findNotes)
 	compareSkills := skills.NewCompareSkillsUseCase(skillDirs, skillStore, qbs.BuiltinSkills())
@@ -141,6 +141,12 @@ func commands() Commands {
 			MoveNotes:     notes.NewMoveNotesUseCase(notesDisk(), noteMoves()),
 			MoveNotesBack: notes.NewMoveNotesBackUseCase(notesDisk(), noteMoves()),
 			LetOldNotesGo: notes.NewLetOldNotesGoUseCase(notesDisk(), noteMoves()),
+			Memories: notescli.Memories{
+				ShowMemories:     notes.NewShowMemoriesUseCase(notesDisk(), claude.Moves, claude, time.Now),
+				KeepMemories:     notes.NewKeepMemoriesUseCase(notesDisk(), claude.Moves, claude),
+				UseOldMemories:   notes.NewUseOldMemoriesUseCase(notesDisk(), claude.Moves, claude),
+				LetOldMemoriesGo: notes.NewLetOldMemoriesGoUseCase(notesDisk(), claude.Moves, claude),
+			},
 		},
 		Sandboxes: sandboxescli.Commands{ShowSandboxes: sandboxes.ShowSandboxes, SetUpSandboxes: sandboxes.SetUpSandboxes, RemoveSandboxes: sandboxes.RemoveSandboxes},
 		Workers:   lanescli.Commands{SignInToAgent: lanes.signIn(), Terminal: lanesdomain.Terminal{In: os.Stdin, Out: os.Stdout, Err: os.Stderr}},
@@ -180,6 +186,14 @@ func notesDisk() notesfiles.Disk {
 func noteMoves() notesfiles.Moves {
 	disk := notesDisk()
 	return notesfiles.Moves{Disk: disk, Dir: filepath.Join(disk.Home, ".config", "qbs", "moves")}
+}
+
+// claudeSettings has Claude keep a project's memories elsewhere, and remembers there what it
+// changed and copied.
+func claudeSettings() notesfiles.ClaudeSettings {
+	disk := notesDisk()
+	moves := notesfiles.Moves{Disk: disk, Dir: filepath.Join(disk.Home, ".config", "qbs", "memories")}
+	return notesfiles.ClaudeSettings{Moves: moves, EachTree: runtime.GOOS == "windows"}
 }
 
 // sessionTemp is where Claude Code keeps the temp files of its sessions.

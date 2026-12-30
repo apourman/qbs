@@ -208,9 +208,9 @@ type leftOutView struct {
 	ID     string `json:"id"`
 	Chosen bool   `json:"chosen"`
 	Closed bool   `json:"closed"`
-	// Behind says that the file is not the project's own, by a link.
-	Behind bool          `json:"behind"`
-	Found  []findingView `json:"found"`
+	// Away says that it is in a folder that is not the project's own.
+	Away  bool          `json:"away"`
+	Found []findingView `json:"found"`
 }
 
 type findingView struct {
@@ -270,7 +270,7 @@ func viewSaving(shown saving.ShownSaving) savingView {
 				one := leftOutView{Path: onPage(project, l.Path), ID: l.ID, Chosen: l.Chosen}
 				one.Found = views(l.Found, func(f notes.Finding) findingView { return findingView{f.What, f.Line} })
 				one.Closed = len(l.Found) == 1 && l.Found[0].What == notes.Closed
-				one.Behind = slices.ContainsFunc(l.Found, func(f notes.Finding) bool { return f.What == notes.Behind })
+				one.Away = slices.ContainsFunc(l.Found, func(f notes.Finding) bool { return f.What == notes.Away })
 				return one
 			})
 			for _, place := range notes.SavingPlaces {
