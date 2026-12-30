@@ -115,7 +115,7 @@ const worktreeMark = "/.claude/worktrees/"
 // project of its own.
 func (Logs) Project(folder string) string {
 	outside := folder
-	if before, _, removed := strings.Cut(filepath.ToSlash(folder), worktreeMark); removed {
+	if before, _, removed := strings.Cut(folder, worktreeMark); removed {
 		outside = filepath.FromSlash(before)
 	}
 	if _, err := os.Stat(folder); err != nil {

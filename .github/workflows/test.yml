@@ -24,6 +24,7 @@ jobs:
       # The shells a WSL user may log in to, which the window's tests run and skip when missing.
       - run: sudo apt-get update && sudo apt-get install -y zsh fish
       - run: make test
+      - run: command -v chrome-headless-shell || echo "no chrome-headless-shell on this machine"
   # qbs on plain Windows. The window's own program is tested by window.yml.
   windows:
     runs-on: windows-latest
