@@ -26,7 +26,7 @@ type installed struct {
 // install puts release version in a folder of its own.
 func install(t *testing.T, version string) installed {
 	t.Helper()
-	i := installed{t, filepath.Join(t.TempDir(), "qbs")}
+	i := installed{t, filepath.Join(t.TempDir(), machine.Exe("qbs"))}
 	i.update(version)
 	return i
 }
@@ -155,7 +155,7 @@ func TestVersionLineLeadsThroughAnUpdate(t *testing.T) {
 		h = does(h, "/test/click", click)
 		h = does(h, "/test/update", func() { qbs.update("1.3.0") })
 		return does(h, "/test/break", func() {
-			broken := filepath.Join(t.TempDir(), "qbs")
+			broken := filepath.Join(t.TempDir(), machine.Exe("qbs"))
 			if err := os.WriteFile(broken, []byte("not a program"), 0o755); err != nil {
 				t.Error(err)
 			}

@@ -66,7 +66,7 @@ func TestAppIconStartsThisProgramInWSL(t *testing.T) {
 
 func TestAppIconIsInTheMenuOfALinuxDesktop(t *testing.T) {
 	if runtime.GOOS != "linux" {
-		t.Skip("only Linux desktops read these files")
+		t.Skip("Windows has no Linux desktop, whose menu reads these files")
 	}
 	home := machine.Projects(t, map[string]string{"my repos/one/.specs/x/spec.md": "# X"})
 	repos := filepath.Join(home, "my repos")

@@ -33,7 +33,7 @@ if [ -f "$at/fail" ]; then
 fi
 case "$1 $2" in
 "api user")
-  echo $$ >>"$at/waiting"
+  echo ${QBS_TEST_PID:-$$} >>"$at/waiting"
   while [ -f "$at/slow" ]; do sleep 0.02; done
   [ ! -f "$at/signed-out" ] || { echo "To get started with GitHub CLI, please run:  gh auth login" >&2; exit 4; }
   [ ! -f "$at/expired" ] || { echo "gh: Bad credentials (HTTP 401)" >&2; exit 1; }
@@ -42,7 +42,7 @@ case "$1 $2" in
 "auth login")
   [ "$*" = "auth login --hostname github.com --web --scopes workflow" ] || { echo "unexpected: gh $*" >&2; exit 1; }
   rm -f "$at/answer"
-  echo $$ >>"$at/waiting"
+  echo ${QBS_TEST_PID:-$$} >>"$at/waiting"
   while [ -f "$at/slow-code" ]; do sleep 0.02; done
   printf '\n! First copy your one-time code: 4F7C-21AB\nOpen this URL to continue in your web browser: https://github.com/login/device\n' >&2
   until [ -f "$at/answer" ]; do sleep 0.02; done

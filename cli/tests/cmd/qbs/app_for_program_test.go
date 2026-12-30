@@ -55,7 +55,7 @@ func fitsContract(t *testing.T, text string) addressLine {
 func standInWSL(t *testing.T, mode string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
-		t.Skip("wslinfo is stood in for by a shell script")
+		t.Skip("Windows has no wslinfo: this is what qbs does in WSL")
 	}
 	bin := t.TempDir()
 	machine.Program(t, bin, "wslinfo", "", "echo "+mode)
@@ -197,7 +197,7 @@ func TestAppAddressPrintsNoLineWhenQbsCannotStart(t *testing.T) {
 
 func TestAppAddressGoesOnWhenItsAskerIsGoneBeforeTheLine(t *testing.T) {
 	if runtime.GOOS != "linux" {
-		t.Skip("needs SIGPIPE")
+		t.Skip("Windows has no SIGPIPE")
 	}
 	folder := machine.Projects(t, map[string]string{"one/.specs/x/spec.md": "# X"})
 	home := t.TempDir()
@@ -238,7 +238,7 @@ func TestAppAddressGoesOnWhenItsAskerIsGoneBeforeTheLine(t *testing.T) {
 // The Windows window ends once it is closed, and with it what qbs's output leads to.
 func TestAppAddressOutlivesTheProgramThatAsked(t *testing.T) {
 	if runtime.GOOS != "linux" {
-		t.Skip("needs ulimit and SIGPIPE")
+		t.Skip("Windows has no ulimit and no SIGPIPE")
 	}
 	folder := machine.Projects(t, map[string]string{"one/.specs/x/spec.md": "# X"})
 	machine.Home(t, t.TempDir())

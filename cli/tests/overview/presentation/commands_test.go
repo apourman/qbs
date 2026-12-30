@@ -45,7 +45,7 @@ func (noWindow) Execute(app.OpenWindowInput) {}
 
 func TestStartSaysWhenTheWindowsBrowserIsRefused(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("wslinfo is stood in for by a shell script")
+		t.Skip("Windows has no wslinfo: this is what qbs does in WSL")
 	}
 	commands := presentation.Commands{
 		FindBacklog:         noProject{},
@@ -166,7 +166,7 @@ func (noRecord) Execute(app.RecordAppInput) error { return nil }
 func TestAppKeepsAFolderNameToItsLine(t *testing.T) {
 	folder := filepath.Join(t.TempDir(), "a\x1b[2J\nb")
 	if err := os.Mkdir(folder, 0o700); err != nil {
-		t.Skip("this system has no such folder names:", err)
+		t.Skip("this system has no such folder names, as Windows has no control characters in them:", err)
 	}
 	commands := presentation.Commands{
 		FindBacklog:    noProject{},

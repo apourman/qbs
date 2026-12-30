@@ -2,6 +2,7 @@ package qbs_test
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -425,6 +426,26 @@ func TestInitAcceptsLinkedContextDirectories(t *testing.T) {
 
 // docsRepository is a new repository, in a folder of its own, that commits docs
 // as a link to target.
+// resolved is dir by the name qbs says it by, which on Windows may not be the one it
+// has in the environment.
+func resolved(t *testing.T, dir string) string {
+	t.Helper()
+	long, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return long
+}
+
+// inside makes the folder that docs is going to link to, since Windows makes a link to
+// a folder only when the folder is there.
+func inside(t *testing.T, repo, target string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(repo, target), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func docsRepository(t *testing.T, repo, target string) {
 	t.Helper()
 	machine.Git(t, filepath.Dir(repo), "init", "-q", repo)
@@ -447,7 +468,7 @@ func TestInitStopsBeforeChangingAnythingWhenDocsLeadsOutOfTheRepository(t *testi
 		{"through a link inside", func(string) string { return "hop" }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			parent := t.TempDir()
+			parent := resolved(t, t.TempDir())
 			repo := filepath.Join(parent, "repo")
 			outside := []string{filepath.Join(parent, "elsewhere"), filepath.Join(parent, "repo-docs")}
 			for _, dir := range outside {
@@ -490,6 +511,7 @@ func TestInitStopsBeforeChangingAnythingWhenDocsLeadsOutOfTheRepository(t *testi
 func TestInitFollowsADocsLinkThatStaysInsideTheRepository(t *testing.T) {
 	parent := t.TempDir()
 	repo := filepath.Join(parent, "repo")
+	inside(t, repo, "documentation")
 	docsRepository(t, repo, "documentation")
 	worktree := filepath.Join(parent, "worktree")
 	machine.Git(t, repo, "worktree", "add", "-q", "-b", "linked", worktree)
@@ -498,8 +520,12 @@ func TestInitFollowsADocsLinkThatStaysInsideTheRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, root := range []string{repo, worktree} {
-		if err := os.Mkdir(filepath.Join(root, "documentation"), 0o755); err != nil {
-			t.Fatal(err)
+		inside(t, root, "documentation")
+		if runtime.GOOS == "windows" { // Git checked the link out before its folder was there
+			docs := filepath.Join(root, "docs")
+			if err := errors.Join(os.Remove(docs), os.Symlink("documentation", docs)); err != nil {
+				t.Fatal(err)
+			}
 		}
 		if err := runQbs(root, []string{"init"}, nil, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
 			t.Fatal(err)
@@ -532,7 +558,11 @@ func TestInitHidesTheGuidesWhereADocsLinkPutsThem(t *testing.T) {
 		{"the root", ".", "other"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			if runtime.GOOS == "windows" && strings.ContainsAny(test.docs, "*?") {
+				t.Skip("Windows allows no * or ? in the name of a folder")
+			}
 			repo := filepath.Join(t.TempDir(), "repo")
+			inside(t, repo, test.docs)
 			docsRepository(t, repo, test.docs)
 			mine := []string{
 				filepath.Join(test.docs, "notes.md"),
@@ -586,6 +616,7 @@ func TestInitHidesTheGuidesWhereADocsLinkPutsThem(t *testing.T) {
 
 func TestInitStopsWhenGitTracksAGuideWhereADocsLinkPutsIt(t *testing.T) {
 	repo := filepath.Join(t.TempDir(), "repo")
+	inside(t, repo, "documentation")
 	docsRepository(t, repo, "documentation")
 	guide := filepath.Join(repo, "documentation", "agents", "domain.md")
 	if err := os.MkdirAll(filepath.Dir(guide), 0o755); err != nil {

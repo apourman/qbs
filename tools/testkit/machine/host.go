@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -32,11 +33,12 @@ func init() {
 	if head, err := os.ReadFile(script); err != nil || !strings.HasPrefix(string(head), "#!/bin/sh") {
 		return
 	}
+	endWithMe()
 	sh := os.Getenv(shell)
 	cmd := exec.Command(sh, append([]string{script}, os.Args[1:]...)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	// sh finds sleep, cat and the rest beside itself.
-	cmd.Env = append(os.Environ(), "PATH="+os.Getenv("PATH")+string(os.PathListSeparator)+filepath.Dir(sh))
+	cmd.Env = append(os.Environ(), "PATH="+os.Getenv("PATH")+string(os.PathListSeparator)+filepath.Dir(sh), "QBS_TEST_PID="+strconv.Itoa(os.Getpid()))
 	var ended *exec.ExitError
 	if err := cmd.Run(); errors.As(err, &ended) {
 		os.Exit(ended.ExitCode())
@@ -71,11 +73,9 @@ func Script(t *testing.T, path, script string) string {
 		t.Fatal(err)
 	}
 	program := path + ".exe"
-	_ = os.Remove(program)
-	if os.Link(self, program) != nil {
-		if err := copyFile(program, self); err != nil {
-			t.Fatal(err)
-		}
+	// A copy, not a link: Windows keeps the file of a program that runs, as the test does.
+	if err := copyFile(program, self); err != nil {
+		t.Fatal(err)
 	}
 	return program
 }

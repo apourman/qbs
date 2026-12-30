@@ -144,7 +144,7 @@ type disk struct {
 }
 
 func (disk) Places() (projects.Places, error) {
-	return projects.Places{Folder: "/repos", Notes: "/notes"}, nil
+	return projects.Places{Folder: rooted("/repos"), Notes: rooted("/notes")}, nil
 }
 func (disk) MakeNotes(path string) error {
 	if filepath.ToSlash(path) == filepath.VolumeName(path)+"/locked" {

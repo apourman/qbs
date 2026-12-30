@@ -31,7 +31,7 @@ func realForgejo(t *testing.T) (url string, token func(user, scopes string) stri
 	t.Helper()
 	program, err := exec.LookPath("podman")
 	if err != nil {
-		t.Skip("no podman to run a Forgejo with")
+		t.Skip("no podman to run a Forgejo with; a plain Windows has no Linux containers")
 	}
 	env := os.Environ() // the test changes HOME, where podman keeps its images
 	podman := func(args ...string) (string, error) {

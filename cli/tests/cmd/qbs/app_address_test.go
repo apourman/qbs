@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -247,9 +248,17 @@ func TestAppLetsInOnlyTheBrowserItOpened(t *testing.T) {
 		t.Fatal(err)
 	}
 	key, _ := os.ReadFile(path)
-	if info.Mode().Perm() != 0o600 || len(strings.TrimSpace(string(key))) < 32 || strings.Contains(app.Opened, strings.TrimSpace(string(key))) {
-		t.Errorf("the key file is %v with %d bytes", info.Mode(), len(key))
+	if len(strings.TrimSpace(string(key))) < 32 || strings.Contains(app.Opened, strings.TrimSpace(string(key))) {
+		t.Errorf("the key has %d bytes", len(key))
 	}
+	t.Run("the key file is the user's to read", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows has no permission bits that say who may read a file")
+		}
+		if info.Mode().Perm() != 0o600 {
+			t.Errorf("the key file is %v", info.Mode())
+		}
+	})
 
 	// What was handed out is no use once qbs starts again: while it was away,
 	// another program could have taken its port and been sent it.
@@ -268,18 +277,22 @@ func TestAppLetsInOnlyTheBrowserItOpened(t *testing.T) {
 	}
 	again.stop(t)
 
-	// A key others could read is not one any more.
-	if err := os.Chmod(path, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	third := startServing(t, bin, folder)
-	stolen := overviewdomain.Key(strings.TrimSpace(string(key))).Ticket(port, time.Now())
-	if status, _, _ := third.Get(third.Browser(), "/?ticket="+stolen); status != http.StatusForbidden {
-		t.Errorf("a ticket signed with a key others could read = %d", status)
-	}
-	if now, _ := os.ReadFile(path); string(now) == string(key) {
-		t.Error("the key others could read is still in use")
-	}
+	t.Run("a key others could read is not one any more", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows has no permission bits that would let others read the key")
+		}
+		if err := os.Chmod(path, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		third := startServing(t, bin, folder)
+		stolen := overviewdomain.Key(strings.TrimSpace(string(key))).Ticket(port, time.Now())
+		if status, _, _ := third.Get(third.Browser(), "/?ticket="+stolen); status != http.StatusForbidden {
+			t.Errorf("a ticket signed with a key others could read = %d", status)
+		}
+		if now, _ := os.ReadFile(path); string(now) == string(key) {
+			t.Error("the key others could read is still in use")
+		}
+	})
 }
 
 // A browser takes a name under localhost for ::1 as well as 127.0.0.1, so another

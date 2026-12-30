@@ -31,13 +31,13 @@ type git struct{ author, folder projects.Author }
 
 func (g *git) Author(folder string) (projects.Author, error) {
 	author := g.author
-	if folder == "/repos" {
+	if folder == rooted("/repos") {
 		author.Name, author.Email = cmp.Or(g.folder.Name, author.Name), cmp.Or(g.folder.Email, author.Email)
 	}
 	return author, nil
 }
 func (g *git) FolderAuthor(folder string) (projects.Author, error) {
-	if folder == "/repos" {
+	if folder == rooted("/repos") {
 		return g.folder, nil
 	}
 	return projects.Author{}, nil

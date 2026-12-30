@@ -232,14 +232,14 @@ type withSubmodule struct {
 }
 
 func (g withSubmodule) Detect(dir string) (workspace.Repository, error) {
-	if dir == g.folder {
+	if filepath.ToSlash(dir) == g.folder {
 		return g.sub, nil
 	}
 	return g.git.Detect(dir)
 }
 
 func (g withSubmodule) Tracked(root string, paths ...string) ([]string, error) {
-	if root == g.folder {
+	if filepath.ToSlash(root) == g.folder {
 		return git{tracked: g.tracked}.Tracked(root, paths...)
 	}
 	return g.git.Tracked(root, paths...)
