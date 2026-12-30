@@ -141,6 +141,9 @@ your-repository/
 └── .specs/            # local specifications
 ```
 
+When the project's [notes are in the notes folder](cli/README.md#where-the-notes-are),
+the four note folders are made there instead.
+
 Shared agent instructions are global. `qbs sync` writes `~/.claude/rules/qbs.md`
 and a marked block in `~/.codex/AGENTS.md` (or `$CODEX_HOME/AGENTS.md`) and
 `~/.config/opencode/AGENTS.md`. Edits to that file or block are replaced without
