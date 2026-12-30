@@ -12,6 +12,7 @@ import (
 
 	overviewfiles "github.com/apourman/qbs/core/overview/data"
 	overview "github.com/apourman/qbs/core/overview/domain"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // The real Start menu, registry and PowerShell, under a name of the run's own.
@@ -19,7 +20,7 @@ func TestInstallationPutsQbsOnWindowsAndTakesItAllAway(t *testing.T) {
 	if runtime.GOOS != "windows" || os.Getenv("GITHUB_ACTIONS") == "" {
 		t.Skip("it changes the Start menu and PATH of a Windows account, so it runs on GitHub's Windows machine only")
 	}
-	local := t.TempDir()
+	local := machine.Resolved(t, t.TempDir()) // the icon names folders by their long names
 	t.Setenv("LOCALAPPDATA", local)
 	installation := overviewfiles.Installation{
 		Name:     "qbs-test-" + strconv.Itoa(os.Getpid()),

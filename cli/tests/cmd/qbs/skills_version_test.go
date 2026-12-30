@@ -8,11 +8,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
 	skillfiles "github.com/apourman/qbs/core/skills/data"
 	"github.com/apourman/qbs/tools/testkit/browser"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // skillsRow finds the row of the skills, which is not there until qbs has said.
@@ -30,7 +33,7 @@ type synced struct {
 // newSynced points everything that qbs sync writes into home.
 func newSynced(t *testing.T, home string) synced {
 	t.Helper()
-	t.Setenv("HOME", home)
+	machine.Home(t, home)
 	for _, name := range []string{"QBS_HOME", "QBS_SKILL_TARGETS", "CODEX_HOME"} {
 		t.Setenv(name, "")
 	}
@@ -84,7 +87,8 @@ func (s synced) files() map[string]string {
 			if err != nil {
 				return err
 			}
-			info, err := entry.Info()
+			// Not entry.Info(): Windows lists a folder's time of change late.
+			info, err := os.Lstat(path)
 			if err != nil {
 				return err
 			}
@@ -104,7 +108,10 @@ func (s synced) files() map[string]string {
 }
 
 func TestTheSkillsRowFollowsWhatQbsSyncInstalled(t *testing.T) {
+	// qbs does not replace itself on Windows before Backlog 219, so the row has a command there
+	// where it has the button elsewhere.
 	wrong := browser.Play(t, skillsRow+`
+		const replaces = `+strconv.FormatBool(runtime.GOOS != "windows")+`;
 		await until('the row', () => says() === 'Not installed');
 		check('not installed has no triangle', marked('Not installed').querySelector('.ring') && !skills().querySelector('.tri') && !skills().querySelector('button'));
 		check('and no complaint: ' + line(), line() === fine);
@@ -119,7 +126,9 @@ func TestTheSkillsRowFollowsWhatQbsSyncInstalled(t *testing.T) {
 			await fetch('/test/' + path);
 			comeBack();
 			await until(path, () => says() === 'Older than qbs' + notes && line() === 'Update unfinished');
-			check(path + ' has a triangle and the button', marked('Needs attention').querySelector('.tri') && !skills().querySelector('code') && $('#update').textContent === 'Update');
+			check(path + ' has a triangle and the button', marked('Needs attention').querySelector('.tri') && (replaces
+				? !skills().querySelector('code') && $('#update').textContent === 'Update'
+				: skills().querySelector('code')?.textContent === 'qbs sync' && !$('#update')));
 		};
 		await current('the first sync');
 		for (const path of ['earlier', 'missing', 'agent', 'instructions', 'rules']) {
@@ -206,18 +215,31 @@ func TestLookingAtTheSkillsChangesNoFile(t *testing.T) {
 	serving := startServing(t, program, c.Path("repos"))
 	b := serving.Browser()
 	serving.Get(b, serving.Opened)
-	if _, said, _ := serving.Get(b, "/api/skills"); strings.TrimSpace(said) != `{"installed":true,"changed":["ponytail"],"command":"qbs update"}` {
+	command := "qbs update"
+	if runtime.GOOS == "windows" { // qbs does not replace itself there before Backlog 219
+		command = "qbs sync"
+	}
+	if _, said, _ := serving.Get(b, "/api/skills"); strings.TrimSpace(said) != `{"installed":true,"changed":["ponytail"],"command":"`+command+`"}` {
 		t.Errorf("it says %s", said)
 	}
 	if said, err := asksAboutSkills(t, c, "1.2.4-0.20261229120000-abcdef123456"); err != nil || !strings.Contains(said, `"command":"qbs sync"`) {
 		t.Errorf("one built from source, which qbs update would replace with a release, says %s, %v", said, err)
 	}
 	if after := s.files(); len(before) < 100 || !maps.Equal(before, after) {
-		t.Errorf("a look changed a file: %d before, %d after", len(before), len(after))
+		differ := []string{}
+		for path, was := range before {
+			if after[path] != was {
+				differ = append(differ, path)
+			}
+		}
+		t.Errorf("a look changed a file: %d before, %d after, %q", len(before), len(after), differ)
 	}
 }
 
 func TestSlowSkillsHoldNothingElseBack(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no named pipes among its files, which this holds a read up with")
+	}
 	wrong := browser.Play(t, skillsRow+`
 		await until('the version', () => line() === fine);
 		$('#version').click();

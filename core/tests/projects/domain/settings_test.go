@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	projects "github.com/apourman/qbs/core/projects/domain"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 func TestAuthorRefusal(t *testing.T) {
@@ -35,26 +36,26 @@ func TestAuthorRefusal(t *testing.T) {
 
 func TestNotesRefusal(t *testing.T) {
 	for path, ok := range map[string]bool{
-		"/home/me/notes": true, "/repos/notes": true, "": false, "notes": false, "../notes": false, "~someone/notes": false,
-		"/repos": false, "/x/../repos/": false, "/a\nb": false,
+		machine.Rooted("/home/me/notes"): true, machine.Rooted("/repos/notes"): true, "": false, "notes": false, "../notes": false, "~someone/notes": false,
+		machine.Rooted("/repos"): false, machine.Rooted("/x/../repos/"): false, machine.Rooted("/a\nb"): false,
 	} {
-		if got := projects.NotesRefusal(path, "/repos"); (got == "") != ok {
+		if got := projects.NotesRefusal(path, machine.Rooted("/repos")); (got == "") != ok {
 			t.Errorf("%q: refusal %q, want ok=%v", path, got, ok)
 		}
 	}
 }
 
 func TestMovingTheNotesRemembersWhereTheyWere(t *testing.T) {
-	s := projects.Settings{Code: projects.OnServer, Notes: "/a", NoGitHub: true}
+	s := projects.Settings{Code: projects.OnServer, Notes: machine.Rooted("/a"), NoGitHub: true}
 	for _, c := range []struct {
 		to      string
 		earlier []string
 	}{
-		{"/a", nil},
-		{"/b", []string{"/a"}},
-		{"/c", []string{"/a", "/b"}},
-		{"/a", []string{"/b", "/c"}}, // never the current one
-		{"/c", []string{"/b", "/a"}}, // and each only once
+		{machine.Rooted("/a"), nil},
+		{machine.Rooted("/b"), []string{machine.Rooted("/a")}},
+		{machine.Rooted("/c"), []string{machine.Rooted("/a"), machine.Rooted("/b")}},
+		{machine.Rooted("/a"), []string{machine.Rooted("/b"), machine.Rooted("/c")}}, // never the current one
+		{machine.Rooted("/c"), []string{machine.Rooted("/b"), machine.Rooted("/a")}}, // and each only once
 	} {
 		s = s.WithNotes(c.to)
 		if s.Notes != c.to || !slices.Equal(s.EarlierNotes, c.earlier) || s.Code != projects.OnServer || !s.NoGitHub {
@@ -62,8 +63,8 @@ func TestMovingTheNotesRemembersWhereTheyWere(t *testing.T) {
 		}
 	}
 	// A folder written by hand with a slash at the end is the same folder.
-	got := projects.Settings{Notes: "/a/", EarlierNotes: []string{"/b/", "/b"}}.WithNotes("/a")
-	if got.Notes != "/a" || !slices.Equal(got.EarlierNotes, []string{"/b"}) {
+	got := projects.Settings{Notes: machine.Rooted("/a/"), EarlierNotes: []string{machine.Rooted("/b/"), machine.Rooted("/b")}}.WithNotes(machine.Rooted("/a"))
+	if got.Notes != machine.Rooted("/a") || !slices.Equal(got.EarlierNotes, []string{machine.Rooted("/b")}) {
 		t.Errorf("by hand: %+v", got)
 	}
 }

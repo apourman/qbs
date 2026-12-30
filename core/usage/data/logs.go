@@ -114,7 +114,10 @@ const worktreeMark = "/.claude/worktrees/"
 // worktree counts towards the project it was in, and any other folder is a
 // project of its own.
 func (Logs) Project(folder string) string {
-	outside, _, _ := strings.Cut(folder, worktreeMark)
+	outside := folder
+	if before, _, removed := strings.Cut(filepath.ToSlash(folder), worktreeMark); removed {
+		outside = filepath.FromSlash(before)
+	}
 	if _, err := os.Stat(folder); err != nil {
 		folder = outside
 	}
