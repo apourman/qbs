@@ -493,6 +493,8 @@ function checks() {
 const restart = ({ inTerminal }) => inTerminal ? 'Stop qbs in its terminal and start it again' : 'Click the qbs icon';
 // finishing says what finishes an update of the app itself, or is ''.
 const finishing = v => updating?.busy ? '' : v.installed && `${v.installed} is installed. ${restart(v)} to finish updating.`;
+// appWaits is the same for the App row, which names the button that goes on to that version, if there is one.
+const appWaits = v => finishing(v) && updating?.restart === v.installed ? `${v.installed} is installed. Press "Go on to ${v.installed}" to start it.` : finishing(v);
 // older is the row of a part that the button updates, or the command where there is none.
 const older = (con, name, command, id, notes = []) => con('bad', name, ['Older than qbs', ...notes], '', !updating || updating.busy || updating.button ? '' : `<div class="edit"><div class="codeline"><code class="command">${esc(command)}</code><button class="btn" id="${id}" data-copy="${esc(command)}">Copy</button></div></div>`);
 // windowRow is the Windows window's row, or '' where there is no such window.
@@ -532,7 +534,7 @@ function setupPage() {
   const top = `<div class="title"><div><h1>${title[0]}</h1><p>${title[1]}</p></div></div>`;
   const con = (state, name, text, end = '', open = '') => `<div class="con"><div>${mark(state)}<span><b>${name}</b>${[text].flat().map(t => `<small>${esc(t)}</small>`).join('')}</span>${end}</div>${open}</div>`, cons = (title, list) => section(title, '', `<div class="cons">${list.join('')}</div>`);
   const parts = versions ? cons('<span id="versions" tabindex="-1">Version and updates</span>', [
-    finishing(versions) ? con('bad', 'App', finishing(versions)) : versions.released ? con('ok', 'App', `${versions.version} · Current`) : con('source', 'App', 'Built from source'),
+    appWaits(versions) ? con('bad', 'App', appWaits(versions)) : versions.released ? con('ok', 'App', `${versions.version} · Current`) : con('source', 'App', 'Built from source'),
     windowRow(con, versions), skillsRow(con), updates()]) : '';
   if (!setup) return `${top}<p class="none">${checked ? 'qbs could not check this computer. Start it again.' : 'Checking this computer…'}</p>${parts}`;
   const button = (what, text, look = '') => edit?.what === what ? '' : `<button class="btn ${look}" id="change-${what}" data-edit="${what}">${text}</button>`;

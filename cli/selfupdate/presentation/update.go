@@ -43,7 +43,7 @@ type ComparePart interface {
 
 // ShowWindow says whether qbs's own window is installed, and older.
 type ShowWindow interface {
-	Execute() (overview.ShownWindow, error)
+	Execute(waits string) (overview.ShownWindow, error)
 }
 
 // Commands holds the use cases of qbs update, and of qbs finish-update.
@@ -116,7 +116,7 @@ func (c Commands) withoutSudo(version string) string {
 // hasWindow says whether the Windows window is installed. Where Windows does not say, it is
 // taken not to be.
 func (c Commands) hasWindow() bool {
-	window, err := c.ShowWindow.Execute()
+	window, err := c.ShowWindow.Execute("")
 	return err == nil && window.Installed
 }
 

@@ -43,7 +43,7 @@ type window struct {
 	err               error
 }
 
-func (w window) Execute() (overview.ShownWindow, error) {
+func (w window) Execute(string) (overview.ShownWindow, error) {
 	shown := overview.ShownWindow{Here: true}
 	shown.Installed, shown.Behind = w.installed, w.behind
 	return shown, w.err
