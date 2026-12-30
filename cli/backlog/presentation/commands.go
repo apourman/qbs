@@ -83,7 +83,7 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 		return c.write(dir, args[1], args[2], args[0] == "add", stdout)
 	}
 	if len(args) > 1 {
-		return fmt.Errorf("backlog has no command %q, only new, write and add", args[0])
+		return errors.New("backlog takes nothing but new and a quoted title")
 	}
 	if len(args) == 1 {
 		// It used to take a port.
