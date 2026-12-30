@@ -16,6 +16,9 @@ import (
 
 // Without its own window, qbs is started by the icon and opens one of a browser.
 func TestAppIconStartsThisProgramInWSL(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no wslpath: this is what qbs does in WSL")
+	}
 	machine.Releases(t, version, nil).Offline = true
 	folder, bin, windows := machine.Projects(t, map[string]string{"my repos/one/.specs/x/spec.md": "# X"}), t.TempDir(), t.TempDir()
 	repos := filepath.Join(folder, "my repos")

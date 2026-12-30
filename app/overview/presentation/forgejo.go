@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -45,6 +46,8 @@ type (
 	LeaveForgejo interface {
 		Execute(ctx context.Context) error
 	}
+	// HandOverForgejo leaves it to the qbs that takes the place of this one.
+	HandOverForgejo interface{ Execute() }
 )
 
 // ForgejoSetup is what the part of Setup about that Forgejo is wired to.
@@ -55,6 +58,7 @@ type ForgejoSetup struct {
 	ChangeForgejoPassword ChangeForgejoPassword
 	KeepForgejo           KeepForgejo
 	LeaveForgejo          LeaveForgejo
+	HandOverForgejo       HandOverForgejo
 	// kept is how it runs, or nil while no page is served.
 	kept *keptForgejo
 }
@@ -149,7 +153,10 @@ func addForgejo(mux *http.ServeMux, setup ForgejoSetup, sandboxes *sandboxing) {
 
 // keptForgejo is the Forgejo that comes with qbs, as it runs beside this qbs.
 type keptForgejo struct {
-	leaveForgejo LeaveForgejo
+	leaveForgejo    LeaveForgejo
+	handOverForgejo HandOverForgejo
+	// replaced says that another qbs is in the place of this one, and has Forgejo.
+	replaced *atomic.Bool
 	// first is closed after the first look, and ended after the last.
 	first, ended chan struct{}
 	// running ends with stop, which leave calls.
@@ -160,27 +167,37 @@ type keptForgejo struct {
 	starts  sync.RWMutex
 	mu      sync.Mutex
 	said    string
+	// giveUp ends the look that runs.
+	giveUp context.CancelFunc
 }
 
-// keep has it running until leave. A look finds one that ended by itself, too.
-func (f ForgejoSetup) keep() *keptForgejo {
+// keep has it running until leave, but not while this qbs is replaced. A look finds one that
+// ended by itself, too.
+func (f ForgejoSetup) keep(replaced *atomic.Bool) *keptForgejo {
 	ctx, stop := context.WithCancel(context.Background())
-	k := &keptForgejo{leaveForgejo: f.LeaveForgejo, first: make(chan struct{}), ended: make(chan struct{}), running: ctx, stop: stop}
+	k := &keptForgejo{leaveForgejo: f.LeaveForgejo, handOverForgejo: f.HandOverForgejo, replaced: replaced, first: make(chan struct{}), ended: make(chan struct{}), running: ctx, stop: stop, giveUp: func() {}}
 	go func() {
 		defer close(k.ended)
 		for look := 0; ctx.Err() == nil; look++ {
 			problem := ""
+			thisLook, giveUp := context.WithCancel(ctx)
+			k.mu.Lock()
+			k.giveUp = giveUp
+			k.mu.Unlock()
 			k.looking.Lock()
-			if err := f.KeepForgejo.Execute(ctx); err != nil {
-				problem = err.Error()
+			if !replaced.Load() {
+				if err := f.KeepForgejo.Execute(thisLook); err != nil {
+					problem = err.Error()
+				}
 			}
 			k.looking.Unlock()
 			k.mu.Lock()
-			if problem != "" && problem != k.said && ctx.Err() == nil {
+			if problem != "" && problem != k.said && thisLook.Err() == nil {
 				log.Print("Forgejo does not run: ", problem)
 			}
 			k.said = problem
 			k.mu.Unlock()
+			giveUp()
 			if look == 0 {
 				close(k.first)
 			}
@@ -211,6 +228,17 @@ func (k *keptForgejo) wait(next http.Handler) http.HandlerFunc {
 	}
 }
 
+// handOver lets go of Forgejo, which goes on running, once this qbs is replaced. If the other
+// one cannot be started, the next look takes it back.
+func (k *keptForgejo) handOver() {
+	k.mu.Lock()
+	k.giveUp()
+	k.mu.Unlock()
+	k.looking.Lock() // until a look that ran has cleaned up
+	defer k.looking.Unlock()
+	k.handOverForgejo.Execute()
+}
+
 // leave ends Forgejo with this qbs.
 func (k *keptForgejo) leave() {
 	k.stop()
@@ -225,8 +253,9 @@ func (k *keptForgejo) leave() {
 }
 
 // leaveOnSignal leaves too when somebody ends qbs from outside, such as with Ctrl+C. A second
-// time ends qbs at once.
-func (k *keptForgejo) leaveOnSignal() {
+// time ends qbs at once. before runs first. A qbs that is replaced leaves it to the other one,
+// which hears of it too, and ends after that one.
+func (k *keptForgejo) leaveOnSignal(before func()) {
 	ends := []os.Signal{os.Interrupt, syscall.SIGTERM}
 	if !signal.Ignored(syscall.SIGHUP) { // nohup has a program go on
 		ends = append(ends, syscall.SIGHUP)
@@ -235,7 +264,11 @@ func (k *keptForgejo) leaveOnSignal() {
 	signal.Notify(told, ends...)
 	go func() {
 		why := <-told
+		for k.replaced.Load() {
+			why = <-told
+		}
 		signal.Reset(ends...)
+		before()
 		k.leave()
 		code := 1
 		if number, ok := why.(syscall.Signal); ok {

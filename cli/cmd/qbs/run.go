@@ -7,6 +7,7 @@ import (
 	"os"
 
 	backlogcli "github.com/apourman/qbs/cli/backlog/presentation"
+	lanescli "github.com/apourman/qbs/cli/lanes/presentation"
 	leftoverscli "github.com/apourman/qbs/cli/leftovers/presentation"
 	notescli "github.com/apourman/qbs/cli/notes/presentation"
 	overviewcli "github.com/apourman/qbs/cli/overview/presentation"
@@ -30,6 +31,7 @@ Usage:
   qbs notes [kind]
   qbs notes move [--apply | --back | --delete-old [--with-missing]]
   qbs sandboxes [setup | remove]
+  qbs workers sign-in
   qbs clean [--apply]
   qbs usage [--days N]
   qbs skills import <path> [--force]
@@ -61,6 +63,8 @@ Commands:
   sandboxes        say how the small virtual machines that agents work in are on
                    this computer; setup makes them ready, and remove takes
                    everything about them away
+  workers sign-in  sign in to Claude once, for the workers of every project, with
+                   Claude's own command
   clean            list the worktrees, build output and temp folders old
                    sessions left; --apply removes those that may go
   usage            show the tokens Claude Code and Codex used in the last 7 days,
@@ -69,10 +73,15 @@ Commands:
                    the skills, agents and shared instructions that are installed
 `
 
+// ClearReplacedQbs deletes what earlier updates could not.
+type ClearReplacedQbs interface{ Execute() }
+
 // Commands routes qbs invocations to the features' commands main wires in.
 type Commands struct {
 	// Version is the release this binary reports for --version.
 	Version string
+	// ClearReplacedQbs runs at each start.
+	ClearReplacedQbs ClearReplacedQbs
 	// InitWorkspace provisions a repository's local AI workspace for qbs init.
 	InitWorkspace workspacecli.InitWorkspace
 	// Skills runs the qbs skills commands.
@@ -85,6 +94,8 @@ type Commands struct {
 	Notes notescli.Commands
 	// Sandboxes runs the qbs sandboxes command.
 	Sandboxes sandboxescli.Commands
+	// Workers runs the qbs workers command.
+	Workers lanescli.Commands
 	// Leftovers runs the qbs clean command.
 	Leftovers leftoverscli.Commands
 	// Usage runs the qbs usage command.
@@ -96,6 +107,7 @@ type Commands struct {
 // Run dispatches a qbs invocation, reading input for interactive prompts. It
 // returns an error suitable for display by the executable entry point.
 func (c Commands) Run(args []string, input io.Reader, stdout, stderr io.Writer) error {
+	c.ClearReplacedQbs.Execute()
 	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
 		_, err := io.WriteString(stdout, usage)
 		return err
@@ -127,6 +139,8 @@ func (c Commands) Run(args []string, input io.Reader, stdout, stderr io.Writer) 
 		return c.Notes.Notes(args[1:], currentDirectory, stdout)
 	case "sandboxes":
 		return c.Sandboxes.Sandboxes(args[1:], input, stdout)
+	case "workers":
+		return c.Workers.Workers(args[1:], stdout)
 	case "clean":
 		return c.Leftovers.Clean(args[1:], currentDirectory, stdout)
 	case "usage":

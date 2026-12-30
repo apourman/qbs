@@ -3,6 +3,7 @@ package presentation
 import (
 	"log"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	notes "github.com/apourman/qbs/core/notes/domain"
@@ -55,11 +56,15 @@ const (
 	eachLook  = time.Minute
 )
 
-// watchNotes keeps versions of what anybody changes in the notes, for as long as qbs runs.
-func watchNotes(keepVersions KeepVersions) {
+// watchNotes keeps versions of what anybody changes in the notes, for as long as qbs runs, but
+// not while another qbs is in its place.
+func watchNotes(keepVersions KeepVersions, replaced *atomic.Bool) {
 	said := ""
 	for wait := firstLook; ; {
 		time.Sleep(wait)
+		if replaced.Load() {
+			continue
+		}
 		since := time.Now()
 		problem := ""
 		if err := keepVersions.Execute(); err != nil {

@@ -56,6 +56,12 @@ func (i Item) Change(changes Item) Refusal {
 	return ""
 }
 
+// Closed reports whether i is over with, so that nobody is to work on it.
+func (i Item) Closed() bool { return i["status"] == "done" || i["status"] == "dropped" }
+
+// BeingBuilt reports whether i is marked as being worked on.
+func (i Item) BeingBuilt() bool { return i["status"] == "doing" }
+
 // MarkWaiting sets "waits-on" on each unfinished item to the numbers in its
 // blocked-by that are not done in items, which are all of one project's.
 func MarkWaiting(items []Item) {
