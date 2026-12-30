@@ -240,6 +240,8 @@ func (l laneCases) page(store overviewfiles.Store) lanespage.Lanes {
 		ShowItem:        workers.NewShowItemUseCase(l.kept, l.shift),
 		ShowWorker:      workers.NewShowWorkerUseCase(l.kept, l.shift),
 		ShowChat:        workers.NewShowChatUseCase(l.kept, l.calls),
+		ShowNumbers:     workers.NewShowNumbersUseCase(l.kept, l.talker),
+		ChooseModel:     workers.NewChooseModelUseCase(l.kept, l.talker),
 		SayToChat:       workers.NewSayToChatUseCase(l.kept, l.calls),
 		TryChatAgain:    workers.NewTryChatAgainUseCase(l.calls),
 		CloseChats:      workers.NewCloseChatsUseCase(l.calls),

@@ -18,6 +18,11 @@
 //	!obey               does from now on whatever it reads, like a model that was misled
 //	!recall             says how many messages it had in this conversation
 //	!die                ends without a word
+//
+// It answers qbs's questions about itself as Claude does: the model and effort, how full the
+// conversation is, the tokens of the conversation, which it keeps across runs, and made-up
+// limits of a plan. A file called plan next to the sign-in changes what it says of those: none
+// for a sign-in without limits, or else the JSON to say for rate_limits.
 package main
 
 import (
@@ -55,13 +60,14 @@ func took(told string) {
 	say(object{"type": "user", "message": object{"role": "user", "content": told}, "isReplay": true})
 }
 
-func result(text string, bad bool) {
-	say(object{"type": "result", "subtype": "success", "is_error": bad, "result": text, "num_turns": 1})
+// result ends a turn, with the tokens of the conversation so far.
+func result(text string, bad bool, used map[string]tokens) {
+	say(object{"type": "result", "subtype": "success", "is_error": bad, "result": text, "num_turns": 1, "modelUsage": used})
 }
 
 // end is for what Claude does not go on after.
 func end(text string) {
-	result(text, true)
+	result(text, true, nil)
 	os.Exit(1)
 }
 
@@ -107,7 +113,7 @@ func main() {
 		if !signedIn {
 			end("Not logged in · Please run /login")
 		}
-		c := conversation{model: flag("--model"), tools: []string{"Bash", "Edit"}, wait: map[string]chan json.RawMessage{}, heard: make(chan string, 100), on: map[string][]string{}}
+		c := conversation{model: flag("--model"), effort: flag("--effort"), tools: []string{"Bash", "Edit"}, wait: map[string]chan json.RawMessage{}, heard: make(chan string, 100), on: map[string][]string{}}
 		if flag("--mcp-config") != "" {
 			c.chat, c.tools = true, strings.Split(flag("--tools"), ",")
 			if flag("--permission-mode") != "dontAsk" || !strings.Contains(flag("--append-system-prompt"), "You are the chat") {
@@ -122,8 +128,39 @@ func main() {
 	}
 }
 
+// offered are the models that it says it can be set to.
+var offered = []struct{ value, model string }{
+	{"default", "claude-opus-5-5"}, {"opus", "claude-opus-5-5"}, {"sonnet", "claude-sonnet-5-5"}, {"haiku", "claude-haiku-5-5"},
+}
+
+func named(value string) string {
+	for _, offer := range offered {
+		if offer.value == value {
+			return offer.model
+		}
+	}
+	return value
+}
+
+type tokens struct {
+	InputTokens              int `json:"inputTokens"`
+	OutputTokens             int `json:"outputTokens"`
+	CacheReadInputTokens     int `json:"cacheReadInputTokens"`
+	CacheCreationInputTokens int `json:"cacheCreationInputTokens"`
+	// Claude says money too, which qbs must not show.
+	CostUSD float64 `json:"costUSD"`
+}
+
+// state is what Claude keeps of a conversation beside what was said.
+type state struct {
+	Model string
+	Used  map[string]tokens
+}
+
 type conversation struct {
-	model string
+	model, effort string
+	// state is read and written with turn.
+	state state
 	chat  bool
 	tools []string
 	// kept is the file of the conversation.
@@ -152,6 +189,21 @@ func (c *conversation) begin(resume string) {
 		say(object{"type": "result", "subtype": "error_during_execution", "is_error": true, "num_turns": 0, "errors": []string{"No conversation found"}, "startup_failure_reason": "resume_target_not_found"})
 		os.Exit(1)
 	}
+	if data, err := os.ReadFile(c.kept + ".state"); err == nil {
+		_ = json.Unmarshal(data, &c.state)
+	}
+	// It goes on with the model it had, unless it is told another.
+	if c.model != "" {
+		c.state.Model = named(c.model)
+	} else if c.state.Model == "" {
+		c.state.Model = named("default")
+	}
+	if c.effort == "" {
+		c.effort = "medium"
+	}
+	if c.state.Used == nil {
+		c.state.Used = map[string]tokens{}
+	}
 	go c.read()
 	for told := range c.heard {
 		c.do(told)
@@ -166,8 +218,14 @@ func (c *conversation) read() {
 		var line struct {
 			Type      string
 			RequestID string `json:"request_id"`
-			Message   struct{ Content string }
-			Response  struct {
+			Request   struct {
+				Subtype, Model string
+				Settings       struct {
+					Effort string `json:"effortLevel"`
+				}
+			}
+			Message  struct{ Content string }
+			Response struct {
 				RequestID string `json:"request_id"`
 				Response  struct {
 					Answer json.RawMessage `json:"mcp_response"`
@@ -181,7 +239,42 @@ func (c *conversation) read() {
 		case "user":
 			c.heard <- line.Message.Content
 		case "control_request":
-			say(object{"type": "control_response", "response": object{"subtype": "success", "request_id": line.RequestID, "response": object{}}})
+			answer := object{}
+			c.turn.Lock()
+			switch line.Request.Subtype {
+			case "get_usage":
+				answer = c.usage()
+			case "get_settings":
+				answer = object{"applied": object{"model": c.state.Model, "effort": c.effort}}
+			case "get_context_usage":
+				full := 0
+				for _, t := range c.state.Used {
+					full += t.OutputTokens * 8 // 4000 for each call
+				}
+				answer = object{"totalTokens": min(full, 200_000), "maxTokens": 200_000}
+			case "list_models":
+				var models []object
+				for _, offer := range offered {
+					model := object{"value": offer.value, "resolvedModel": offer.model, "displayName": offer.value, "description": "$1 per Mtok", "supportsEffort": offer.value != "haiku"}
+					if offer.value != "haiku" {
+						model["supportedEffortLevels"] = []string{"low", "medium", "high"}
+					}
+					models = append(models, model)
+				}
+				answer = object{"models": models}
+			case "set_model":
+				c.state.Model = named(line.Request.Model)
+				c.save()
+				answer = object{"model": c.state.Model}
+				say(object{"type": "user", "message": object{"role": "user", "content": "<local-command-stdout>Set model</local-command-stdout>"}, "isReplay": true, "local_command_run": object{"command": "model"}})
+			case "apply_flag_settings":
+				c.effort = line.Request.Settings.Effort
+			}
+			c.turn.Unlock()
+			say(object{"type": "control_response", "response": object{"subtype": "success", "request_id": line.RequestID, "response": answer}})
+			if line.Request.Subtype != "initialize" {
+				continue
+			}
 			go func() {
 				var listed struct {
 					Result struct{ Tools []struct{ Name string } }
@@ -200,6 +293,56 @@ func (c *conversation) read() {
 		}
 	}
 	close(c.heard)
+}
+
+// usage is what get_usage answers. The caller holds turn.
+func (c *conversation) usage() object {
+	var total float64
+	for _, t := range c.state.Used {
+		total += t.CostUSD
+	}
+	answer := object{"session": object{"total_cost_usd": total, "model_usage": c.state.Used}, "subscription_type": "max", "rate_limits_available": true}
+	window := func(kind string, percent int, resets time.Duration) object {
+		return object{"kind": kind, "percent": percent, "resets_at": time.Now().Add(resets).Format(time.RFC3339)}
+	}
+	answer["rate_limits"] = object{
+		"limits":      []object{window("session", 18, 2*time.Hour), window("weekly_all", 54, 70*time.Hour)},
+		"extra_usage": object{"is_enabled": true, "monthly_limit": 5000, "used_credits": 1234, "currency": "USD"},
+	}
+	switch data, err := os.ReadFile(filepath.Join(os.Getenv("CLAUDE_SECURESTORAGE_CONFIG_DIR"), "plan")); {
+	case err != nil:
+	case strings.TrimSpace(string(data)) == "none":
+		answer["subscription_type"], answer["rate_limits_available"], answer["rate_limits"] = nil, false, nil
+	default:
+		answer["rate_limits"] = json.RawMessage(data)
+	}
+	return answer
+}
+
+// save keeps what outlives this run. The caller holds turn.
+func (c *conversation) save() {
+	data, err := json.Marshal(c.state)
+	if err == nil {
+		err = os.WriteFile(c.kept+".state", data, 0o600)
+	}
+	if err != nil {
+		end(err.Error())
+	}
+}
+
+// used counts one call to the model, always with the same numbers.
+func (c *conversation) used() {
+	c.turn.Lock()
+	defer c.turn.Unlock()
+	t := c.state.Used[c.state.Model]
+	c.state.Used[c.state.Model] = tokens{t.InputTokens + 1200, t.OutputTokens + 500, t.CacheReadInputTokens + 8000, t.CacheCreationInputTokens + 300, t.CostUSD + 0.01}
+	c.save()
+}
+
+// called says that a tool gave its result, which is when Claude has asked its model again.
+func (c *conversation) called() {
+	c.used()
+	say(object{"type": "user", "message": object{"role": "user", "content": []object{{"type": "tool_result", "content": "ok"}}}, "parent_tool_use_id": nil})
 }
 
 // ask asks qbs something, as Claude asks a server with tools.
@@ -246,7 +389,8 @@ func (c *conversation) do(told string) {
 			return
 		}
 	}
-	result("Done.", false)
+	c.used()
+	result("Done.", false, c.state.Used)
 }
 
 func (c *conversation) remember(told string) {
@@ -272,6 +416,7 @@ func (c *conversation) line(line string) bool {
 		if said, err := exec.Command("sh", "-c", rest).CombinedOutput(); err != nil {
 			end(fmt.Sprintf("%s: %v: %s", rest, err, said))
 		}
+		c.called()
 	case "!say":
 		c.says(rest)
 	case "!report":
@@ -297,7 +442,7 @@ func (c *conversation) line(line string) bool {
 		}
 		end("Nobody ended it.")
 	case "!fail":
-		result(rest, true)
+		result(rest, true, c.state.Used)
 		return false
 	case "!die":
 		fmt.Fprintln(os.Stderr, "it broke")
@@ -344,6 +489,7 @@ func (c *conversation) use(tool, input string) {
 		}
 	}
 	_ = json.Unmarshal(c.ask("tools/call", object{"name": tool, "arguments": json.RawMessage(input)}), &answered)
+	c.called()
 	c.answer = answered.Result.Content[0].Text
 	if answered.Result.IsError {
 		c.answer = "Refused: " + c.answer

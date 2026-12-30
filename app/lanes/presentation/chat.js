@@ -1,6 +1,6 @@
 // The chat of a project, as an element that any page of qbs can hold: <qbs-chat project>. It
-// uses md and esc of markdown.js, and <qbs-lane> and showWorker of lanes.js. What a page puts
-// inside it stands beside the chat, below the workers.
+// uses md and esc of markdown.js, <qbs-lane> and showWorker of lanes.js, and the elements of
+// numbers.js. What a page puts inside it stands beside the chat, below the workers.
 {
   // An AI writes this, which may have read what somebody else wrote. A picture would be fetched
   // from wherever that says as soon as it shows, so each one that md made becomes a link.
@@ -15,9 +15,9 @@
       this.last = 0; this.question = 0;
       const beside = [...this.children].filter(child => !child.matches('.ct'));
       this.innerHTML = `<div class="ct"><section class="talk" aria-label="Chat"><div class="log" tabindex="0" role="log" aria-label="Conversation"></div><div class="now"></div>
-        <form><textarea aria-label="Message for ${esc(this.name)}" placeholder="Tell ${esc(this.name)} what to do"></textarea><div><span class="said" role="status">Enter sends, Shift and Enter starts a line</span><button class="btn primary">Send</button></div></form></section>
-        <aside><qbs-lane project="${esc(this.name)}"></qbs-lane></aside></div>`;
-      this.querySelector('aside').append(...beside);
+        <form><textarea aria-label="Message for ${esc(this.name)}" placeholder="Tell ${esc(this.name)} what to do"></textarea><div><qbs-model project="${esc(this.name)}"></qbs-model><span class="said" role="status">Enter sends, Shift and Enter starts a line</span><button class="btn primary">Send</button></div></form></section>
+        <aside><qbs-lane project="${esc(this.name)}"></qbs-lane><qbs-plan project="${esc(this.name)}"></qbs-plan><qbs-tokens project="${esc(this.name)}"></qbs-tokens></aside></div>`;
+      this.querySelector('qbs-lane').after(...beside);
       this.log = this.querySelector('.log'); this.box = this.querySelector('textarea');
       // What was typed and not sent is there again when the page is.
       this.box.value = localStorage.getItem(this.draft) ?? '';

@@ -25,7 +25,7 @@ qbs-chat { display:block; height:100%; container-type:inline-size; }
 @media (prefers-reduced-motion: reduce) { .ct .at::before { animation:none; } }
 .ct form { border:1px solid var(--line-strong); border-radius:11px; background:var(--panel); margin-top:8px; } .ct form:focus-within { border-color:var(--link); }
 .ct textarea { display:block; width:100%; border:0; background:none; resize:none; height:66px; padding:11px 13px; outline:0; font-size:15px; }
-.ct form div { display:flex; gap:10px; align-items:center; padding:0 9px 9px 13px; font-size:12.5px; color:var(--muted); } .ct form .btn { margin-left:auto; }
+.ct form > div { display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center; padding:0 9px 9px; font-size:12.5px; color:var(--muted); } .ct form .btn { margin-left:auto; }
 .ct aside { overflow-y:auto; padding-top:18px; }
 .ct aside h2.sec { margin:0 0 8px; font-size:14px; } .ct aside > * + * { margin-top:20px; }
 @container (max-width: 760px) {

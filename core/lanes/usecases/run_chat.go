@@ -128,6 +128,10 @@ func (u RunChatUseCase) converse(ctx context.Context, in RunChatInput) (again bo
 		}
 	}
 	heard := func(what lanes.Heard) {
+		if what.Measure != nil {
+			u.measured(in, *what.Measure)
+			return
+		}
 		session = cmp.Or(what.Session, session)
 		if what.Took {
 			what.Session = session // the conversation is worth carrying on now
@@ -156,7 +160,13 @@ func (u RunChatUseCase) converse(ctx context.Context, in RunChatInput) (again bo
 		Use: func(ctx context.Context, name string, input []byte) (string, error) {
 			return u.tools.Use(ctx, in.Project, name, input)
 		},
-		Talk: lanes.Talk{Session: chat.Session, Listen: listen, Heard: heard},
+		Talk: lanes.Talk{
+			Session: chat.Session, Model: chat.Chosen.Model, Effort: chat.Chosen.Effort, Listen: listen, Heard: heard,
+			Chosen: func() lanes.Choice {
+				chat, _ := u.lanes.Chat(in.Project) // which keeps the earlier choice when it cannot be read
+				return chat.Chosen
+			},
+		},
 	})
 	over()
 	turn.Lock()
@@ -177,6 +187,33 @@ func (u RunChatUseCase) converse(ctx context.Context, in RunChatInput) (again bo
 		return ctx.Err() == nil, problem
 	}
 	return false, errors.Join(err, problem)
+}
+
+// measured keeps what the agent's command said about the chat.
+func (u RunChatUseCase) measured(in RunChatInput, measure lanes.Measure) {
+	if measure.Running != (lanes.Running{}) {
+		_, _ = u.lanes.UpdateChat(in.Project, func(c *lanes.Chat) { c.Running.Learn(measure.Running) })
+	}
+	count(u.lanes, in.Project, u.talker.Name(), measure)
+}
+
+// count keeps what a measure says of the project's use, and of the user's account with agent.
+// A number that cannot be written is left out of the page, and stops no work.
+func count(kept lanes.Lanes, project lanes.Project, agent string, measure lanes.Measure) {
+	if len(measure.Used) > 0 {
+		_ = kept.Count(project, func(c *lanes.Counts) { c.Add(time.Now(), measure.Used) })
+	}
+	if measure.Plan == nil && len(measure.Offers) == 0 {
+		return
+	}
+	_ = kept.UpdateAccount(agent, func(a *lanes.Account) {
+		if measure.Plan != nil {
+			a.Plan = *measure.Plan
+		}
+		if len(measure.Offers) > 0 {
+			a.Offers = measure.Offers
+		}
+	})
 }
 
 // keep adds what the agent did to the conversation.

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -143,6 +144,9 @@ func (c Claude) talk(ctx context.Context, sandbox string, command shared.Sandbox
 	if talk.Model != "" {
 		command.Args = append(command.Args, "--model", talk.Model)
 	}
+	if talk.Effort != "" {
+		command.Args = append(command.Args, "--effort", talk.Effort)
+	}
 	if talk.Session != "" {
 		command.Args = append(command.Args, "--resume", talk.Session)
 	}
@@ -159,16 +163,51 @@ func (c Claude) talk(ctx context.Context, sandbox string, command shared.Sandbox
 		_, err = writer.Write(append(data, '\n'))
 		return err
 	}
+	// What it is asked about itself after each answer.
+	asked, numbers := &asker{}, []string{"get_usage", "get_settings"}
+	if chat != nil {
+		numbers = append(numbers, "get_context_usage")
+	}
+	ask := func(subtype string, more object) error { return send(asked.question(subtype, more)) }
 	go func() {
 		// It finishes what it was told, and leaves.
 		defer writer.Close()
 		if chat != nil && send(object{"type": "control_request", "request_id": "qbs", "request": object{"subtype": "initialize", "sdkMcpServers": []string{tools}}}) != nil {
 			return
 		}
+		// Before the first message, so that what an earlier run counted is known.
+		first := numbers
+		if chat != nil {
+			first = append([]string{"list_models"}, numbers...)
+		}
+		for _, what := range first {
+			if ask(what, nil) != nil {
+				return
+			}
+		}
+		running := lanes.Choice{Model: talk.Model, Effort: talk.Effort}
 		for {
 			text, more := talk.Listen()
 			done.Store(!more)
-			if !more || send(object{"type": "user", "message": object{"role": "user", "content": text}, "parent_tool_use_id": nil}) != nil {
+			if !more {
+				asked.wait(ctx)
+				return
+			}
+			if talk.Chosen != nil {
+				choice, changed := talk.Chosen(), false
+				if choice.Model != "" && choice.Model != running.Model {
+					running.Model, changed = choice.Model, true
+					_ = ask("set_model", object{"model": choice.Model})
+				}
+				if choice.Effort != "" && choice.Effort != running.Effort {
+					running.Effort, changed = choice.Effort, true
+					_ = ask("apply_flag_settings", object{"settings": object{"effortLevel": choice.Effort}})
+				}
+				if changed {
+					_ = ask("get_settings", nil)
+				}
+			}
+			if send(object{"type": "user", "message": object{"role": "user", "content": text}, "parent_tool_use_id": nil}) != nil {
 				return
 			}
 		}
@@ -177,10 +216,36 @@ func (c Claude) talk(ctx context.Context, sandbox string, command shared.Sandbox
 	defer using.Wait()
 	defer stop(nil) // before it waits
 	last, forgotten := tail{}, false
+	// later asks without holding up what Claude says.
+	later := func(subtype string) {
+		question := asked.question(subtype, nil)
+		using.Go(func() { _ = send(question) })
+	}
+	var counted time.Time
 	command.In, command.Err = reader, &last
 	command.Out = &lines{each: func(line []byte) {
 		said := parse(line)
 		forgotten = forgotten || said.forgotten
+		if answer := said.answer; answer != nil {
+			measure, done := asked.answered(answer.id, answer.ok, answer.response)
+			if measure != nil {
+				talk.Heard(lanes.Heard{Measure: measure})
+			}
+			done()
+			return
+		}
+		switch {
+		case said.ended: // before it is passed on, so that the connection stays open for the answers
+			if used := asked.turned(said.spent); len(used) > 0 {
+				talk.Heard(lanes.Heard{Measure: &lanes.Measure{Used: used}})
+			}
+			for _, what := range numbers {
+				later(what)
+			}
+		case said.used && time.Since(counted) > 5*time.Second && !asked.open("get_usage"):
+			counted = time.Now()
+			later("get_usage")
+		}
 		if chat != nil {
 			for _, tool := range said.tools {
 				if tool != webSearch && !strings.HasPrefix(tool, "mcp__"+tools+"__") {
@@ -259,6 +324,18 @@ type said struct {
 	asks *asks
 	// forgotten says that the conversation to carry on is not there.
 	forgotten bool
+	// used says that a call to the model ended, and ended that a turn did. spent are then the
+	// totals of the conversation, if Claude says them.
+	used, ended bool
+	spent       lanes.Spent
+	// answer is to a question of qbs's.
+	answer *reply
+}
+
+type reply struct {
+	id       string
+	ok       bool
+	response json.RawMessage
 }
 
 type asks struct {
@@ -274,7 +351,16 @@ func parse(line []byte) said {
 		Parent  *string `json:"parent_tool_use_id"`
 		IsError bool    `json:"is_error"`
 		// Replay is on a message of qbs's that Claude says again as it takes it.
-		Replay    bool `json:"isReplay"`
+		Replay bool `json:"isReplay"`
+		// Local is on what Claude says of a command that it did itself, such as a change of
+		// model. No message was taken then.
+		Local    json.RawMessage `json:"local_command_run"`
+		Response struct {
+			Subtype  string
+			ID       string `json:"request_id"`
+			Response json.RawMessage
+		}
+		Models    json.RawMessage `json:"modelUsage"`
 		Errors    []string
 		Failure   string `json:"startup_failure_reason"`
 		Message   struct{ Content json.RawMessage }
@@ -293,6 +379,8 @@ func parse(line []byte) said {
 		return said{}
 	}
 	switch event.Type {
+	case "control_response":
+		return said{answer: &reply{event.Response.ID, event.Response.Subtype == "success", event.Response.Response}}
 	case "control_request":
 		if event.Request.Subtype == "mcp_message" {
 			return said{asks: &asks{event.RequestID, event.Request.Message}}
@@ -302,9 +390,12 @@ func parse(line []byte) said {
 			return said{tools: event.Tools, heard: []lanes.Heard{{Session: event.Session}}}
 		}
 	case "user":
-		if event.Replay {
+		if event.Replay && event.Local == nil {
 			return said{heard: []lanes.Heard{{Took: true}}}
 		}
+		var parts []struct{ Type string }
+		_ = json.Unmarshal(event.Message.Content, &parts)
+		return said{used: slices.ContainsFunc(parts, func(part struct{ Type string }) bool { return part.Type == "tool_result" })}
 	case "stream_event":
 		if event.Parent == nil && event.Event.Type == "content_block_delta" && event.Event.Delta.Type == "text_delta" {
 			return said{heard: []lanes.Heard{{Typing: event.Event.Delta.Text}}}
@@ -337,7 +428,7 @@ func parse(line []byte) said {
 		if event.IsError {
 			ended.Wrong = cmp.Or(event.Result, strings.Join(event.Errors, ". "), strings.ReplaceAll(event.Subtype, "_", " "))
 		}
-		return said{heard: []lanes.Heard{ended}}
+		return said{ended: true, spent: totals(event.Models), heard: []lanes.Heard{ended}}
 	}
 	return said{}
 }

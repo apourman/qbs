@@ -133,8 +133,8 @@ type Page struct {
 	// KeepVersions runs again and again while the page is served.
 	KeepVersions  KeepVersions
 	ListLostNotes ListLostNotes
-	// Lanes serves what the pages show of workers and chats, with /api/lanes and all below it, and
-	// the page of each project's chat at /chat/<project>.
+	// Lanes serves what the pages show of workers, chats and their numbers, with /api/lanes and all
+	// below it, and the page of each project's chat at /chat/<project>.
 	Lanes http.Handler
 	// OpenLanes runs when the page is served, and CloseLanes before qbs ends or makes way for
 	// a newer one. It ends the workers and chats, which run in this process.
@@ -338,7 +338,7 @@ func Handler(page Page) http.Handler {
 	addVersions(mux, page.Versions)
 	addSaving(mux, page.Saving)
 	if page.Lanes != nil {
-		for _, path := range []string{"GET /lanes.js", "GET /lanes.css", "GET /chat.js", "GET /chat.css", "GET /workshop.js", "GET /workshop.css", "GET /chat/", "GET /api/lanes", "/api/lanes/"} {
+		for _, path := range []string{"GET /lanes.js", "GET /lanes.css", "GET /chat.js", "GET /chat.css", "GET /numbers.js", "GET /numbers.css", "GET /workshop.js", "GET /workshop.css", "GET /chat/", "GET /api/lanes", "/api/lanes/"} {
 			mux.Handle(path, page.Lanes)
 		}
 	}
