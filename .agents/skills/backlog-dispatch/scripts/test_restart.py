@@ -24,6 +24,9 @@ LIST = """# Backlog dispatch: {0}
 AGENT = '#!/bin/sh\nprintf "%s\\n" "$#|$*" >> "$RUNS"\neval "$DO"\n'
 CLAUDE = '#!/bin/sh\n[ "$*" = "agents --json" ] || exit 9\ncat "$SESSIONS"\n'
 
+# Stand in for qbs: from before `qbs notes`, or with $NOTES one that knows them there.
+QBS = '#!/bin/sh\n[ -n "$NOTES" ] && echo "$NOTES/$2" && exit\necho "qbs: unknown command \\"notes\\"" >&2\nexit 1\n'
+
 
 class Project:
     def __init__(self, folder):
@@ -35,7 +38,7 @@ class Project:
         self.working()
         tools = self.root.parent / "bin"
         tools.mkdir()
-        for name, text in (("agent", AGENT), ("claude", CLAUDE)):
+        for name, text in (("agent", AGENT), ("claude", CLAUDE), ("qbs", QBS)):
             (tools / name).write_text(text)
             (tools / name).chmod(0o755)
         # Its own claude comes first, so the real one is never asked. No GIT_DIR from a hook either.
@@ -182,6 +185,17 @@ def test_leaves_a_list_git_tracks(p):
     assert p.started() == ["3|--mode mine /backlog-dispatch resume crash"], p.started()
     code, out = p.run("theirs", do=FINISH)  # named, too
     assert code == 1 and "theirs: Git tracks it" in out and len(p.started()) == 1, out
+
+
+def test_lists_outside_the_code(p):
+    notes = p.root.parent / "notes"
+    notes.mkdir()
+    (p.root / ".backlog").rename(notes / "backlog")
+    p.dispatch, p.env["NOTES"] = notes / "backlog/dispatch", str(notes)
+    p.list()
+    code, out = p.run(do=FINISH.replace(".backlog", '"$NOTES"/backlog'))
+    assert code == 0 and p.started() == ["3|--mode mine /backlog-dispatch resume crash"], out
+    assert p.run("nope")[0] == 2
 
 
 def test_a_list_with_ids_alone(p):

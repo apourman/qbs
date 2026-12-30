@@ -19,6 +19,8 @@ import (
 	overviewcli "github.com/apourman/qbs/cli/overview/presentation"
 	backlogfiles "github.com/apourman/qbs/core/backlog/data"
 	backlog "github.com/apourman/qbs/core/backlog/usecases"
+	notefiles "github.com/apourman/qbs/core/notes/data"
+	notes "github.com/apourman/qbs/core/notes/usecases"
 	overviewfiles "github.com/apourman/qbs/core/overview/data"
 	overviewdomain "github.com/apourman/qbs/core/overview/domain"
 	overview "github.com/apourman/qbs/core/overview/usecases"
@@ -94,7 +96,7 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 	saving := overviewfiles.SavingNotes(settings.NotesFolders)
 	disk, checkout := projectfiles.Disk{Folder: folder, Settings: settings}, projectfiles.Checkout{}
 	forgejo, github := projectfiles.Forgejo{TokenFile: filepath.Join(home, ".config", "qbs", "forgejo-token"), Usual: usualForgejo}, projectfiles.GitHub{Settings: settings}
-	changing := &sync.Mutex{}
+	changing, writing := &sync.Mutex{}, &sync.Mutex{}
 	return overviewpage.Page{
 		Changing:          changing,
 		ShowSetup:         making.NewShowSetupUseCase(disk, settings, projectfiles.Git{}, forgejo, github),
@@ -126,6 +128,24 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 		OpenFile:         overview.NewOpenFileUseCase(store),
 		RemoveProject:    overview.NewRemoveProjectUseCase(store),
 		RestoreProject:   overview.NewRestoreProjectUseCase(store),
+		EditNotes: func(name string) (overviewpage.NoteEditor, error) {
+			project, err := store.Project(name)
+			if err != nil {
+				return overviewpage.NoteEditor{}, err
+			}
+			found, err := findNotes.Execute(project.Dir)
+			if err != nil {
+				return overviewpage.NoteEditor{}, err
+			}
+			files := notefiles.Files{Folders: found.Folders, Writing: writing}
+			return overviewpage.NoteEditor{
+				OpenNote:   notes.NewOpenNoteUseCase(files),
+				SaveNote:   notes.NewSaveNoteUseCase(files),
+				CreateNote: notes.NewCreateNoteUseCase(files),
+				RenameNote: notes.NewRenameNoteUseCase(files),
+				DeleteNote: notes.NewDeleteNoteUseCase(files),
+			}, nil
+		},
 		Board: func(name, base, home string) (http.Handler, error) {
 			project, err := store.Project(name)
 			if err != nil {

@@ -115,5 +115,6 @@ holds, or `forgejo.mirror` is `no`.
 
 Log each first feature from the interview as a backlog item with
 `backlog-add`, then invoke `backlog-session` (with the Skill tool), naming the
-first item so it works that one. Done when `.backlog/items/` holds one item per
-feature and `backlog-session` has started.
+first item so it works that one. Done when the `items/` folder in the one that
+`qbs notes backlog` prints holds one item per feature and `backlog-session` has
+started.
