@@ -80,13 +80,14 @@ func heard(t *testing.T, claude *answering, chosen domain.Choice, messages ...st
 	if messages == nil {
 		messages = []string{"hi"}
 	}
-	said, ended := 0, make(chan struct{}, len(messages))
+	said, over, ready := 0, false, make(chan struct{}, len(messages))
 	err := data.Claude{Sandboxes: claude}.Converse(t.Context(), "chat", domain.Conversation{Talk: domain.Talk{
 		Chosen: func() domain.Choice { return chosen },
-		// As qbs does, it says the next or that there is no more once a turn ended.
+		// As qbs does, it says the next or that there is no more once a turn ended. Here it also
+		// waits for the counts asked after that turn, so that the answers come in one order.
 		Listen: func() (string, bool) {
 			if said > 0 && !claude.late {
-				<-ended
+				<-ready
 			}
 			if said == len(messages) {
 				return "", false
@@ -98,13 +99,15 @@ func heard(t *testing.T, claude *answering, chosen domain.Choice, messages ...st
 			if what.Took {
 				took++
 			}
-			if what.Ended {
-				ended <- struct{}{}
-			}
+			over = over || what.Ended
 			if measure := what.Measure; measure != nil {
 				used = used.Add(measure.Used)
 				if measure.Plan != nil {
 					plan = *measure.Plan
+					if over {
+						over = false
+						ready <- struct{}{}
+					}
 				}
 			}
 		},
@@ -182,6 +185,14 @@ func TestAnOlderTotalCountsNothingTwice(t *testing.T) {
 	}
 	_, used, _ := heard(t, claude, domain.Choice{}, "hi", "again")
 	if used["claude-opus-5-5"] != (domain.Tokens{In: 500}) {
+		t.Errorf("it counted %v", used)
+	}
+}
+
+func TestNothingIsCountedBeforeTheFirstAnswer(t *testing.T) {
+	// Without the counts from before the first message, a total may be all of an earlier run's.
+	claude := &answering{usage: []string{`{}`}, result: `{"type":"result","subtype":"success","modelUsage":{"claude-opus-5-5":{"inputTokens":1500}}}`}
+	if _, used, _ := heard(t, claude, domain.Choice{}); len(used) != 0 {
 		t.Errorf("it counted %v", used)
 	}
 }
