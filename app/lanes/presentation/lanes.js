@@ -73,7 +73,7 @@
       const r = w.report, brought = w.brought ? `<p class="ok">In the project, on the branch ${esc(w.brought)}, as one step in its history. Nothing was sent anywhere.</p>` : '';
       const trouble = w.trouble ? `<p class="bad">${esc(w.trouble)}</p>` : '';
       const help = { 'sign-in': `<p class="quiet">Run this in a terminal. Claude's own command then lets you sign in, once for every project, and qbs sees nothing of it.</p><div class="acts"><code class="command">qbs workers sign-in</code><button class="btn" data-do="copy-command">Copy</button></div>`, setup: '<div class="acts"><a class="btn" href="/?page=setup">Open Setup</a></div>' }[w.help] ?? '';
-      const head = `<h3>${esc(state(w))} <span class="n">${esc(w.agent)}, ${lasted(w.seconds)}</span></h3>`;
+      const head = `<h3>${esc(w.waits ? STATES[w.state] : state(w))} <span class="n">${esc(w.agent)}, ${lasted(w.seconds)}</span></h3>`;
       const did = `<details data-open="steps" ${this.open('steps')}><summary class="quiet">What it did</summary>${steps}</details>`;
       if (!w.made) return `<div class="wk">${head}${trouble}${help}${w.state === 'finished' ? `<p>It changed nothing.${r.summary ? ` ${esc(r.summary)}` : ''}</p>${r.left.length ? `<p>What is missing:</p>${list(r.left)}` : ''}` : ''}${did}${refused}<div class="acts">${give('Give it to a worker again', 'primary')}</div>${problem}</div>`;
       const runs = w.changes.some(c => c.runs);

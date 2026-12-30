@@ -807,7 +807,7 @@ function renderReader() {
         ${item ? `<a class="btn" href="/p/${encodeURIComponent(d.project)}/items/${encodeURIComponent(d.id)}/edit">Edit</a>` : noteButtons(d)}<button class="btn ghost" id="close">Close ✕</button></div>
       <h2>${esc(d.title)}</h2>
       <div class="props">${item ? status(d) + pill(d.kind, d.kind) + waits(d) : `<span>${NOTE[d.kind] ?? ''}</span>${d.changed ? `<span><span class="k">changed</span>${day(d.changed)}</span>` : ''}`}${d.area ? `<span><span class="k">area</span>${esc(d.area)}</span>` : ''}${noteChanges(d)}${item ? '<div class="spacer"></div>' : ''}${versionsButton(d)}</div></div>
-    ${unsavedBanner(d)}<div class="doc"><div class="md">${d.error ? `<p class="blank">${esc(d.error)}</p>` : d.text ? md(d.text, resolve) : '<p class="blank">No text yet.</p>'}</div>
+    ${item && !d.error ? `<qbs-worker project="${esc(d.project)}" item="${esc(d.id)}" status="${esc(d.status)}"></qbs-worker>` : ''}${unsavedBanner(d)}<div class="doc"><div class="md">${d.error ? `<p class="blank">${esc(d.error)}</p>` : d.text ? md(d.text, resolve) : '<p class="blank">No text yet.</p>'}</div>
       ${related.length ? `<div class="rel"><h2 class="sec">${item ? 'Notes about' : 'Unfinished work on'} ${esc(d.area)}</h2>${rows('about', related)}</div>` : ''}</div></div>`;
   $('drawer').querySelectorAll('.md input').forEach(box => { box.disabled = true; });
   $('drawer').firstElementChild.scrollTop = top ?? 0;
