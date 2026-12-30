@@ -1,6 +1,7 @@
 package data
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -19,6 +20,12 @@ type Card struct {
 
 // NotesHere is the line of a card that says so.
 const NotesHere = "notes: here"
+
+// What a card says to people about it.
+const (
+	MeansHere   = "All of the project's notes are here: while `notes` is `here`, qbs looks for none beside its code."
+	MeansBeside = "The project's notes are beside its code."
+)
 
 var (
 	codeField  = regexp.MustCompile(`(?m)^code:[ \t]*(.+?)[ \t\r]*$`)
@@ -45,6 +52,51 @@ func ReadCard(path, home string) (card Card, ok bool) {
 	field := notesField.FindSubmatch(text)
 	card.NotesHere = field != nil && value(string(field[1])) == "here"
 	return card, true
+}
+
+// PutNotes returns the text of a card, which is "" for a new one, that says that the notes of
+// the project whose code is in the folder code are there or, without here, no longer says so.
+// The rest of it stays as it is.
+func PutNotes(text, code, home string, here bool) string {
+	if text == "" && here {
+		return fmt.Sprintf("---\nname: %q\ncode: %q\n%s\nsave-online: false\nsave-online-asked: false\n---\n\nqbs made this card. %s\n\n"+
+			"Nobody was asked yet whether a backup may save these notes, so they stay on this computer. To let one, change `save-online` to true.\n",
+			filepath.Base(code), ShortCode(code, home), NotesHere, MeansHere)
+	}
+	front, rest := "", text
+	if strings.HasPrefix(text, "---\n") || strings.HasPrefix(text, "---\r\n") {
+		if end := strings.Index(text, "\n---"); end >= 0 {
+			front, rest = text[:end+1], text[end+1:]
+		}
+	}
+	if !here {
+		if at := notesField.FindStringIndex(front); at != nil {
+			front = front[:at[0]] + strings.TrimPrefix(front[at[1]:], "\n")
+		}
+		return front + strings.Replace(rest, MeansHere, MeansBeside, 1)
+	}
+	if front == "" {
+		front, rest = "---\n", "---\n\n"+rest
+	}
+	for _, field := range []struct {
+		is   *regexp.Regexp
+		line string
+	}{{codeField, fmt.Sprintf("code: %q", ShortCode(code, home))}, {notesField, NotesHere}} {
+		if at := field.is.FindStringIndex(front); at != nil {
+			front = front[:at[0]] + field.line + front[at[1]:]
+		} else {
+			front += field.line + "\n"
+		}
+	}
+	return front + strings.Replace(rest, MeansBeside, MeansHere, 1)
+}
+
+// ShortCode returns the folder code as a card names it, with ~ for the home directory.
+func ShortCode(code, home string) string {
+	if rest, ok := strings.CutPrefix(code, home+string(filepath.Separator)); ok && home != "" {
+		return "~/" + filepath.ToSlash(rest)
+	}
+	return code
 }
 
 var (

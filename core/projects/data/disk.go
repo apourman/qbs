@@ -176,15 +176,12 @@ func (d Disk) MakeHome(about projects.Card) (string, error) {
 			return "", err
 		}
 	}
-	here, means := shared.NotesHere+"\n", "All of the project's notes are here: while `notes` is `here`, qbs looks for none beside its code."
+	here, means := shared.NotesHere+"\n", shared.MeansHere
 	if _, kept := beside(code, home); kept && !settled {
-		here, means = "", "The project's notes are beside its code."
+		here, means = "", shared.MeansBeside
 	}
-	if user, err := os.UserHomeDir(); err == nil {
-		if rest, ok := strings.CutPrefix(code, user+string(filepath.Separator)); ok {
-			code = "~/" + filepath.ToSlash(rest)
-		}
-	}
+	user, _ := os.UserHomeDir()
+	code = shared.ShortCode(code, user)
 	asked, online := "", "While `save-online` is false, the automatic save keeps these notes on this computer."
 	if about.SaveOnlineNotOffered {
 		// The mark tells a later backup that it may ask. Without it, false is a choice.

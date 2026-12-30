@@ -8,6 +8,7 @@
 <meta name="theme-color" content="#ffffff">
 <meta name="theme-color" content="#14171b" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="ui.css">
+<link rel="stylesheet" href="lanes.css">
 <style>
   :focus-visible { outline:2px solid var(--link); outline-offset:-2px; }
   .i { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; flex:none; color:var(--muted); }
@@ -52,6 +53,7 @@
   .r .sq { align-self:flex-start; margin-top:3px; } a.r:hover .t { text-decoration:underline; text-underline-offset:3px; text-decoration-color:var(--line-strong); } .r.sel .t { font-weight:700; }
   .r .b { min-width:0; } .r .t { font-weight:500; overflow-wrap:anywhere; } .r .s { color:var(--muted); font-size:13px; margin-left:8px; }
   .leave { font-size:13px; } .leave p { margin:0 0 10px; color:var(--muted); }
+  .moved { font-size:13px; margin-top:14px; display:grid; gap:10px; background:var(--sunk); border-radius:10px; padding:13px 14px 14px; overflow-wrap:anywhere; } .moved p { margin:0; } .moved > div { display:flex; gap:8px; flex-wrap:wrap; }
   .r .ex { display:block; font-size:12.5px; color:var(--muted); overflow-wrap:anywhere; }
   .r .w { margin-left:auto; color:var(--faint); font-size:13px; white-space:nowrap; flex:none; } .r .btn { margin:-4px 0; color:var(--ink); } .r [data-list] { margin-left:auto; }
   .proj > div:last-child .s { margin-left:0; } .proj > div:last-child .t { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
@@ -101,7 +103,7 @@
   .both { flex:1; min-height:0; display:flex; flex-direction:column; overflow-x:auto; } .both > * { min-width:640px; } .both .heads { display:grid; grid-template-columns:minmax(0,1fr) 30px minmax(0,1fr); border-block:1px solid var(--line); font-weight:600; } .both .heads span { padding:8px 22px; } .both .heads :first-child { box-shadow:inset 0 -3px var(--bug); } .both .heads :last-child { box-shadow:inset 0 -3px var(--doing); }
   .both .cm-mergeView { flex:1; min-height:0; } .both .cm-merge-revert { width:30px; background:var(--sunk); } .props .more { padding:0; font-size:inherit; } .both .cm-merge-revert button { margin-top:18px; color:var(--ink); font-weight:700; cursor:pointer; }
   #ask { width:min(520px, calc(100% - 32px)); border:1px solid var(--line-strong); border-radius:12px; background:var(--panel); color:var(--ink); box-shadow:var(--shadow-lg); padding:22px 24px; } #ask::backdrop { background:rgba(12,16,20,.45); } #ask h2 { margin:0 0 14px; font-size:19px; } #ask p { margin:0 0 16px; color:var(--muted); } #ask .fl { margin:0 0 16px; } #ask .fl small { margin:6px 0 0; overflow-wrap:anywhere; } #ask .end { display:flex; gap:10px; justify-content:flex-end; }
-  #ask .kinds { display:flex; gap:20px; } #ask .kinds label { display:flex; gap:7px; align-items:center; font-weight:400; margin:0; cursor:pointer; } #ask .kinds input { width:auto; accent-color:var(--accent); }
+  #ask .kv { margin:0 0 16px; } #ask p.bad { color:var(--ink); } #ask .kinds { display:flex; gap:20px; } #ask .kinds label { display:flex; gap:7px; align-items:center; font-weight:400; margin:0; cursor:pointer; } #ask .kinds input { width:auto; accent-color:var(--accent); }
   .past { flex:1; min-height:0; display:grid; grid-template-columns:270px minmax(0,1fr); border-top:1px solid var(--line); } .banner:not([hidden]) + .past { margin-top:12px; } .past > .blank { padding:18px 22px; margin:0; } .banner.flat { margin:0 0 14px; } .banner.calm { background:var(--doing-soft); color:var(--ink); }
   .when { list-style:none; margin:0; padding:8px; border-right:1px solid var(--line); } .when button { display:block; width:100%; text-align:left; border:0; background:none; border-radius:6px; padding:7px 10px; cursor:pointer; } .when button:hover { background:var(--sunk); } .when [aria-pressed=true] { background:var(--accent-soft); box-shadow:inset 3px 0 var(--ink); } .when b { font-weight:500; font-variant-numeric:tabular-nums; } .when [aria-pressed=true] b { font-weight:700; } .when small { display:block; color:var(--muted); font-size:12.5px; overflow-wrap:anywhere; }
   .then { display:flex; flex-direction:column; min-height:0; min-width:0; } .then .bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding:10px 22px; border-bottom:1px solid var(--line); } .then .as { color:var(--muted); font-size:13px; } #part { flex:1; padding:18px 22px 40px; }
@@ -137,9 +139,11 @@
 <dialog id="ask" aria-labelledby="ask-title"></dialog>
 <script src="markdown.js"></script>
 <script src="notes.js"></script>
+<script src="move.js"></script>
 <script src="sandboxes.js"></script>
 <script src="forgejo.js"></script>
 <script src="versions.js"></script>
+<script src="lanes.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const FOLDERS = ['backlog', 'specs', 'research', 'artifacts', 'memory'];
@@ -277,10 +281,10 @@ function project(p) {
     <div class="views"><button data-set="page" data-value="" class="${view.page ? '' : 'on'}">Overview</button>${p.board ? `<a href="${board}">Board</a>` : ''}<button data-set="page" data-value="notes" class="${view.page ? 'on' : ''}">Notes</button></div>
     ${view.page === 'notes' ? section(tabs('notes', kind, Object.entries({ ...kinds, memory: 'What Claude remembers' }).map(([k, label]) => [k, `${label} ${k ? notes.filter(n => n.kind === k).length : written.length}`]).concat([['deleted', 'Deleted']])), '', kind === 'deleted' ? deletedNotes(p.name) : rows(`all-${kind}`, shown, 40))
     : `${waiting()}<div class="proj">${!p.board ? section('Latest notes', '', rows('all-', written, 12)) : `<div class="cols">${column('open', 'To do', [...w.ready, ...(view.made ? w.waiting.toReversed() : w.waiting)], 'Nothing to do')}${column('doing', 'In progress', w.doing, 'Nothing in progress')}${column('done', 'Done', w.done, 'Nothing done yet')}</div>`}
-      <div>${section('Where everything is', '', `<dl class="kv">${place('Code', esc(p.dir), copy(p.dir))}${p.places.map(at => place(at.host, esc(at.name), at.url ? `<a class="more" href="${esc(at.url)}" target="_blank" rel="noopener">Open</a>` : '')).join('')}${p.onlyHere ? place('Backup', '<span class="bad">None off this computer</span>') : ''}${p.notesDir && p.notesDir !== p.dir ? place('Notes', esc(p.notesDir), copy(p.notesDir)) : place('Notes', 'With the code')}</dl>`)}
+      <div>${p.board ? `<qbs-lane project="${esc(p.name)}"></qbs-lane>` : ''}${section('Where everything is', '', `<dl class="kv">${place('Code', esc(p.dir), copy(p.dir))}${p.places.map(at => place(at.host, esc(at.name), at.url ? `<a class="more" href="${esc(at.url)}" target="_blank" rel="noopener">Open</a>` : '')).join('')}${p.onlyHere ? place('Backup', '<span class="bad">None off this computer</span>') : ''}${p.notesDir && p.notesDir !== p.dir ? place('Notes', esc(p.notesDir), `<span id="move-way">${moveButton(p)}</span> ${copy(p.notesDir)}`) : place('Notes', 'With the code', `<span id="move-way">${moveButton(p)}</span>`)}</dl><div id="move-notice">${moveNotice(p)}</div>`)}
         ${p.board ? section('Latest notes', '', short(written, '')) : ''}
         ${section('What Claude remembers', '', short(remembered, 'memory'))}
-        <details class="leave"><summary class="more">Remove from qbs</summary><p>It leaves Home and search. Its code, notes and online repositories stay as they are, and you can bring it back from Home.</p>${relisting('remove', p.name, 'Remove')}</details></div></div>`}`;
+        <details class="leave"><summary class="more">Remove from qbs</summary><p>It leaves Home and search. Its code, notes and online repositories stay as they are, and you can bring it back from Home. Sandboxes that are kept for its workers are deleted.</p>${relisting('remove', p.name, 'Remove')}</details></div></div>`}`;
 }
 
 // The New project form. The draft and the steps of a run outlive the form, so
@@ -823,7 +827,7 @@ function renderReader() {
         ${item ? `<a class="btn" href="/p/${encodeURIComponent(d.project)}/items/${encodeURIComponent(d.id)}/edit">Edit</a>` : noteButtons(d)}<button class="btn ghost" id="close">Close ✕</button></div>
       <h2>${esc(d.title)}</h2>
       <div class="props">${item ? status(d) + pill(d.kind, d.kind) + waits(d) : `${NOTE[d.kind] ? `<span>${NOTE[d.kind]}</span>` : ''}${d.changed ? `<span><span class="k">changed</span>${day(d.changed)}</span>` : ''}`}${d.area ? `<span><span class="k">${d.project === LOOSE ? 'folder' : 'area'}</span>${esc(d.area)}</span>` : ''}${noteChanges(d)}${item ? '<div class="spacer"></div>' : ''}${versionsButton(d)}</div></div>
-    ${unsavedBanner(d)}<div class="doc"><div class="md">${d.error ? `<p class="blank">${esc(d.error)}</p>` : d.text ? md(d.text, resolve) : '<p class="blank">No text yet.</p>'}</div>
+    ${item && !d.error ? `<qbs-worker project="${esc(d.project)}" item="${esc(d.id)}" status="${esc(d.status)}"></qbs-worker>` : ''}${unsavedBanner(d)}<div class="doc"><div class="md">${d.error ? `<p class="blank">${esc(d.error)}</p>` : d.text ? md(d.text, resolve) : '<p class="blank">No text yet.</p>'}</div>
       ${related.length ? `<div class="rel"><h2 class="sec">${item ? 'Notes about' : 'Unfinished work on'} ${esc(d.area)}</h2>${rows('about', related)}</div>` : ''}</div></div>`;
   $('drawer').querySelectorAll('.md input').forEach(box => { box.disabled = true; });
   $('drawer').firstElementChild.scrollTop = top ?? 0;
@@ -855,7 +859,7 @@ async function load() {
   } catch (e) { data.problem = navigator.onLine === false || e instanceof TypeError ? 'qbs app is not running. Start it again to refresh this page.' : e.message; loaded = ''; }
   const was = JSON.stringify(opened);
   await read();
-  loadSetup(); loadVersions(); loadSkills(); loadUpdate(); loadUpdating(); if (view.page === 'setup') loadParts();
+  loadSetup(); loadVersions(); loadSkills(); loadUpdate(); loadUpdating(); loadPlace(); if (view.page === 'setup') loadParts();
   if (loaded !== load.shown || was !== JSON.stringify(opened)) { load.shown = loaded; render(); }
 }
 
@@ -867,7 +871,7 @@ async function go(change) {
   history.pushState(null, '', url(change)); fromUrl();
   if (view.open !== from) { more.delete('about'); await read(); }
   render();
-  loadSetup(); if (view.page === 'setup') loadParts();
+  loadSetup(); loadPlace(); if (view.page === 'setup') loadParts();
   if (view.open && view.open !== from) $('drawer').focus();
   else if (edited && !view.edit && view.open) ($('edit-note') ?? $('drawer')).focus();
   else if (from && !view.open) document.querySelector(`[data-open="${CSS.escape(from)}"]`)?.focus({ preventScroll: true });
@@ -898,7 +902,7 @@ document.addEventListener('click', e => {
     if (a.getAttribute('href') === '#outside') { e.preventDefault(); a.replaceWith(...a.childNodes, ' (outside your notes)'); return; }
     if (to.origin === location.origin && to.pathname === '/' && to.searchParams.has('open')) { e.preventDefault(); endSearch(); go({ open: to.searchParams.get('open'), edit: to.searchParams.get('edit'), versions: to.searchParams.get('versions') }); return; }
   }
-  if (noteClick(b) || pastClick(b)) return;
+  if (noteClick(b) || moveClick(b) || pastClick(b)) return;
   if (b?.id === 'close') go({ open: '' });
   else if (b?.id === 'new') { go({ ...HOME, page: 'new' }).then(() => $('form').elements.name.focus()); $('scroll').scrollTop = 0; }
   else if (b?.dataset.to) { stopEdit(); refused = ''; go({ ...HOME, page:'setup' }).then(() => { if (b.dataset.to === 'versions') openVersions(); }); $('scroll').scrollTop = 0; }
@@ -960,6 +964,7 @@ document.onkeydown = e => {
 window.onpopstate = async () => { fromUrl(); await read(); render(); };
 // Agents change these files all day, so catch up whenever the user comes back.
 window.onfocus = load;
+document.addEventListener('lanes', load);
 setInterval(catchUp, 3000);
 
 fromUrl();

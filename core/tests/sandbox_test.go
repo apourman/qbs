@@ -196,6 +196,10 @@ func TestARealSandbox(t *testing.T) {
 			t.Errorf("%q, %v", said.String(), err)
 		}
 	})
+	if err := sandboxes.Stop(ctx, "second"); err != nil {
+		t.Error(err)
+	}
+	t.Run("a worker builds an item", func(t *testing.T) { aWorkerInARealSandbox(ctx, t, sandboxes, small) })
 	disk, err := maker.Disk()
 	if err != nil || disk < 1<<30 || disk > 12<<30 {
 		t.Errorf("two sandboxes and their image take %d bytes, %v", disk, err)

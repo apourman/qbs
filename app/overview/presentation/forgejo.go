@@ -225,8 +225,8 @@ func (k *keptForgejo) leave() {
 }
 
 // leaveOnSignal leaves too when somebody ends qbs from outside, such as with Ctrl+C. A second
-// time ends qbs at once.
-func (k *keptForgejo) leaveOnSignal() {
+// time ends qbs at once. before runs first.
+func (k *keptForgejo) leaveOnSignal(before func()) {
 	ends := []os.Signal{os.Interrupt, syscall.SIGTERM}
 	if !signal.Ignored(syscall.SIGHUP) { // nohup has a program go on
 		ends = append(ends, syscall.SIGHUP)
@@ -236,6 +236,7 @@ func (k *keptForgejo) leaveOnSignal() {
 	go func() {
 		why := <-told
 		signal.Reset(ends...)
+		before()
 		k.leave()
 		code := 1
 		if number, ok := why.(syscall.Signal); ok {

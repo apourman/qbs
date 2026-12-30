@@ -33,8 +33,9 @@ that runs already, unless that is older than itself; then it starts another besi
 
 The pages show only what is in a project's own folders: a link in them that leads elsewhere
 does not open. A project's note folders may be links, or
-[in the notes folder](../cli/README.md#where-the-notes-are). An item or note over 4 MB, and what
-comes after the first 64 MB of a project's items or of its notes, is left out, and the page
+[in the notes folder](../cli/README.md#where-the-notes-are); **Move…** [does that](../docs/moving-notes.md).
+An item or note over 4 MB, and
+what comes after 64 MB of a project's items or notes, is left out, and the page
 names it. Of an HTML page only the start is read, whatever its size.
 
 Each `qbs app` records its port in `~/.config/qbs/apps/`, in a file for its folder, so that
@@ -44,8 +45,9 @@ that it has the same key and shows the same folder. Closing a window leaves `qbs
 ## Removing a project
 
 **Remove from qbs**, at the end of a project's page, only takes it off the list, by a file in
-`~/.config/qbs/removed/`. **Removed projects** on Home brings it back, as New project with its
-name does. `qbs backlog` still opens its board.
+`~/.config/qbs/removed/`, and deletes the sandboxes kept for its
+[workers](../docs/workers.md). **Removed projects** on Home brings it back, as New project with
+its name does. `qbs backlog` still opens its board.
 
 ## The version
 
@@ -82,7 +84,7 @@ Windows, and how to remove it.
 
 ## What a new project uses
 
-The Setup page of `qbs app` shows which of these are there, and changes them.
+Setup shows which of these are there, and changes them.
 
 | Setting | What it is for |
 | --- | --- |

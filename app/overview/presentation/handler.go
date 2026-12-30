@@ -105,6 +105,8 @@ type Page struct {
 	// second click finds what the first one made, and the notes folder stays the same
 	// while a project is made. ConnectGitHub holds it too.
 	Changing sync.Locker
+	// MoveNotes returns where the code of project is, and what moves its notes.
+	MoveNotes func(project string) (code string, mover NoteMover, err error)
 	// Sandboxes is their part of Setup.
 	Sandboxes SandboxSetup
 	// Forgejo is the part about the one that comes with qbs.
@@ -117,6 +119,11 @@ type Page struct {
 	// KeepVersions runs again and again while the page is served.
 	KeepVersions  KeepVersions
 	ListLostNotes ListLostNotes
+	// Lanes serves /lanes.js, /lanes.css and /api/lanes/, what the pages show of workers.
+	Lanes http.Handler
+	// OpenLanes runs when the page is served, and CloseLanes before qbs ends or makes way for
+	// a newer one. It ends the workers, which run in this process.
+	OpenLanes, CloseLanes func()
 	// Board serves the backlog board of project under base, a path ending in a
 	// slash that is already stripped from its requests, and links to home unless
 	// that is "". It is where items are added and edited.
@@ -290,13 +297,19 @@ func views[T, V any](list []T, view func(T) V) []V {
 
 // Handler serves the page, its JSON API and, under /p/<project>/, each
 // project's board. All the page itself can change is the setup, the list of
-// projects, which it can add to, and their notes.
+// projects, which it can add to, and their notes, and where those are.
 func Handler(page Page) http.Handler {
 	mux := http.NewServeMux()
 	web.Assets(mux)
 	addNotes(mux, page.EditNotes)
+	addMove(mux, page)
 	addForgejo(mux, page.Forgejo, addSandboxes(mux, page.Sandboxes))
 	addVersions(mux, page.Versions)
+	if page.Lanes != nil {
+		for _, path := range []string{"GET /lanes.js", "GET /lanes.css", "/api/lanes/"} {
+			mux.Handle(path, page.Lanes)
+		}
+	}
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("content-type", "text/html; charset=utf-8")
 		_, _ = w.Write(index)
