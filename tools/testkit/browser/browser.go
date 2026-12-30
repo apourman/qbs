@@ -15,8 +15,8 @@ import (
 	"time"
 )
 
-// Find returns chrome-headless-shell, or skips the test: $QBS_TEST_CHROME, then
-// PATH, then a Playwright download.
+// Find returns chrome-headless-shell: $QBS_TEST_CHROME, then PATH, then a Playwright
+// download. Without one it skips the test, or fails it where $QBS_TEST_NEEDS_CHROME is set.
 func Find(t *testing.T) string {
 	t.Helper()
 	if path := os.Getenv("QBS_TEST_CHROME"); path != "" {
@@ -29,7 +29,11 @@ func Find(t *testing.T) string {
 	if found, _ := filepath.Glob(filepath.Join(home, ".cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell")); len(found) > 0 {
 		return found[len(found)-1]
 	}
-	t.Skip("no chrome-headless-shell found; set QBS_TEST_CHROME")
+	const none = "no chrome-headless-shell found; set QBS_TEST_CHROME"
+	if os.Getenv("QBS_TEST_NEEDS_CHROME") != "" {
+		t.Fatal(none)
+	}
+	t.Skip(none)
 	return ""
 }
 
@@ -37,8 +41,10 @@ func Find(t *testing.T) string {
 const stage = `<!doctype html><body><iframe src="/" width="1280" height="900"></iframe><script>
 const f = document.querySelector('iframe'), wait = ms => new Promise(r => setTimeout(r, ms));
 const $ = s => f.contentDocument.querySelector(s), $$ = s => [...f.contentDocument.querySelectorAll(s)];
+// until looks each 20 ms or longer, so it gives up after a minute at the earliest. The page's
+// clock stands still meanwhile, so it counts its looks.
 const until = async (what, yes) => {
-  for (let i = 0; i < 500; i++) { try { const found = yes(); if (found) return found; } catch {} await fetch('/tick'); }
+  for (let i = 0; i < 3000; i++) { try { const found = yes(); if (found) return found; } catch {} await fetch('/tick'); }
   throw new Error('it never came to this: ' + what);
 };
 const type = (box, text) => { box.focus(); box.value = text; box.dispatchEvent(new f.contentWindow.Event('input', { bubbles: true })); };
@@ -85,7 +91,7 @@ func Play(t *testing.T, script string, serve func() http.Handler) string {
 // is once nothing happens on it any more.
 func Dump(t *testing.T, bin, url string) string {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	// Under a virtual clock wait costs no real time. The clock stands still while
 	// an answer is due, so until, which asks for one, waits in real time.

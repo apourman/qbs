@@ -61,14 +61,14 @@ func Program(t *testing.T, bin, name, show, does string) string {
 	return log
 }
 
-// Eventually waits for a file to hold n lines, since programs start on their own.
+// Eventually waits for a file to hold n lines, since programs start on their own. On a busy
+// computer that takes many times longer than on an idle one, so it gives up only after a minute.
 func Eventually(t *testing.T, path string, n int) string {
 	t.Helper()
-	for range 200 {
+	for began := time.Now(); time.Since(began) < time.Minute; time.Sleep(10 * time.Millisecond) {
 		if data, _ := os.ReadFile(path); bytes.Count(data, []byte("\n")) >= n {
 			return string(data)
 		}
-		time.Sleep(10 * time.Millisecond)
 	}
 	data, _ := os.ReadFile(path)
 	t.Fatalf("%s has %q, want %d lines", path, data, n)
