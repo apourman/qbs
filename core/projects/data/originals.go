@@ -42,7 +42,7 @@ const longest = 1 << 30
 
 // plain are the settings of the original that its stand-in needs to read it right. None names
 // a program.
-var plain = []string{"core.filemode", "core.ignorecase", "core.symlinks", "core.autocrlf", "core.eol", "core.precomposeunicode", "core.longpaths", "core.excludesfile", "core.sparsecheckout", "core.sparsecheckoutcone", "index.sparse", "extensions.objectformat", "extensions.refstorage"}
+var plain = []string{"core.filemode", "core.ignorecase", "core.symlinks", "core.autocrlf", "core.eol", "core.precomposeunicode", "core.longpaths", "core.sparsecheckout", "core.sparsecheckoutcone", "index.sparse", "extensions.objectformat", "extensions.refstorage"}
 
 // open makes the stand-in for the project in place.
 func open(place names.Place) (*standIn, error) {
@@ -119,6 +119,9 @@ func (s *standIn) make() error {
 		}
 	}
 	s.files = map[string][]byte{}
+	if at, err := s.Real(s.Join(s.repository, "objects", "info", "alternates")); err == nil && at[0].Path != "" {
+		needs = append(needs, "objects/info/alternates")
+	}
 	err = s.Send(s.repository, needs, func(at string, content io.Reader) (err error) {
 		s.files[at], err = io.ReadAll(io.LimitReader(content, longest))
 		return err
@@ -138,6 +141,12 @@ func (s *standIn) make() error {
 	for at := range s.files {
 		if tree, ok := strings.CutSuffix(at, "/gitdir"); ok {
 			put[tree+"/commondir"] = []byte("../..\n")
+		}
+	}
+	// The commits can be in another repository too, and Git would go there wherever that is.
+	for line := range strings.Lines(string(s.files["objects/info/alternates"])) {
+		if at, err := s.Real(s.from(s.Join(s.repository, "objects"), strings.TrimSpace(line))); err != nil || !at[0].Dir {
+			return projects.NoOriginal(fmt.Sprintf("Some of the commits of %s are in %s, which is not there.", s.folder, strings.TrimSpace(line)))
 		}
 	}
 	if put["refs/heads/.keep"] = nil; s.files["HEAD"] == nil {

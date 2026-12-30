@@ -66,24 +66,34 @@ func OpenOriginal(place shared.Place) Original {
 	if place.WSL {
 		return linux{place.Distro}
 	}
-	return here{}
+	return here{filepath.VolumeName(place.Folder)}
 }
 
 // quiet is what keeps Git there from writing in a repository that it only looks at, and from
 // asking.
 var quiet = []string{"GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1", "GIT_TERMINAL_PROMPT=0", "LC_ALL=C"}
 
-// here is this computer.
-type here struct{}
+// here is this computer. A project can name folders of another one, where Windows would sign the
+// user in, so qbs goes to none but the one that the user named, volume.
+type here struct{ volume string }
+
+// far reports whether path is on another computer than the project.
+func (h here) far(path string) bool {
+	volume := filepath.VolumeName(path)
+	return len(volume) > 2 && !strings.EqualFold(volume, h.volume)
+}
 
 func (here) Home() (string, error)       { return os.UserHomeDir() }
 func (here) Join(parts ...string) string { return filepath.Join(parts...) }
 func (here) Dir(path string) string      { return filepath.Dir(path) }
 func (here) Base(path string) string     { return filepath.Base(path) }
 
-func (here) Real(paths ...string) ([]Real, error) {
+func (h here) Real(paths ...string) ([]Real, error) {
 	found := make([]Real, len(paths))
 	for i, path := range paths {
+		if h.far(path) {
+			continue
+		}
 		if info, err := os.Stat(path); err == nil {
 			// One that cannot be followed by name, such as a drive that stands for a folder, is itself.
 			found[i] = Real{path, info.IsDir()}
@@ -95,7 +105,10 @@ func (here) Real(paths ...string) ([]Real, error) {
 	return found, nil
 }
 
-func (here) Read(path string, limit int64) ([]byte, error) {
+func (h here) Read(path string, limit int64) ([]byte, error) {
+	if h.far(path) {
+		return nil, fmt.Errorf("%s: %w", path, fs.ErrNotExist)
+	}
 	// Reading anything but a file, such as a pipe, could take forever.
 	if info, err := os.Stat(path); err != nil {
 		return nil, err
@@ -147,7 +160,7 @@ func (here) List(dir string, in, skip []string) ([]Entry, error) {
 			switch kind := info.Mode().Type(); {
 			case kind&(fs.ModeSymlink|fs.ModeIrregular) != 0: // Go calls a Windows junction irregular
 				if one.Link, err = os.Readlink(path); err != nil {
-					return err
+					one.Link = "something that cannot be read" // Windows has other kinds too
 				}
 			case kind != 0 && !one.Dir:
 				return nil // a pipe or a socket, which holds nothing to copy

@@ -528,3 +528,20 @@ func TestASessionThatStillWorksInTheProjectIsNoticed(t *testing.T) {
 		}
 	}
 }
+
+func TestAProjectWhoseCommitsAreInAnotherRepository(t *testing.T) {
+	h := newHouse(t, false)
+	plain(t, h.Path("old", "box"), map[string]string{"a.txt": "a"})
+	machine.Git(t, h.Home, "clone", "-q", "--shared", h.Path("old", "box"), h.Path("old", "shared"))
+	h.bring(h.Path("old", "shared"), "")
+	if err := os.Rename(h.Path("old", "box"), h.Path("old", "gone")); err != nil {
+		t.Fatal(err)
+	}
+	if got := machine.Git(t, h.Path("repos", "shared"), "show", "HEAD:a.txt"); got != "a" {
+		t.Errorf("the copy lacks commits: %q", got)
+	}
+	found, err := h.look.Execute(making.LookAtOriginalInput{From: h.Path("old", "shared"), Name: "again"})
+	if err != nil || !strings.Contains(found.Refusal, "which is not there") {
+		t.Errorf("%q, %v", found.Refusal, err)
+	}
+}
