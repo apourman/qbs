@@ -112,7 +112,8 @@ func Dump(t *testing.T, bin, url string) string {
 	defer cancel()
 	// Under a virtual clock wait costs no real time. The clock stands still while
 	// an answer is due, so until, which asks for one, waits in real time.
-	cmd := exec.CommandContext(ctx, bin, "--disable-gpu", "--no-sandbox", "--user-data-dir="+t.TempDir(),
+	// On Windows it says why it failed only when told to log.
+	cmd := exec.CommandContext(ctx, bin, "--disable-gpu", "--no-sandbox", "--enable-logging=stderr", "--user-data-dir="+t.TempDir(),
 		"--dump-dom", "--virtual-time-budget=60000", url)
 	var said bytes.Buffer
 	cmd.Stderr = &said
