@@ -1,0 +1,165 @@
+package qbs_test
+
+import (
+	"bytes"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/apourman/qbs/tools/testkit/browser"
+	"github.com/apourman/qbs/tools/testkit/machine"
+	"github.com/apourman/qbs/tools/testkit/sandboxes"
+)
+
+// harbor is a folder with one project, whose items tell the stand-in for Claude what to do.
+func harbor(t *testing.T, items map[string]string) (folder string) {
+	t.Helper()
+	t.Setenv("QBS_TEST_CHROME", browser.Find(t)) // before HOME changes
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	machine.Home(t, home)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(home, ".gitconfig"))
+	sandboxes.StandIn(t, filepath.Join(home, ".qbs", "sandboxes"))
+	files := map[string]string{"harbor/main.txt": "one\n", "harbor/.gitignore": ".backlog/\n"}
+	for name, body := range items {
+		files["harbor/.backlog/items/"+name+".md"] = "---\ntitle: Add a crane\nstatus: open\n---\n\n" + body + "\n"
+	}
+	folder = machine.Projects(t, files)
+	code := filepath.Join(folder, "harbor")
+	machine.Git(t, code, "init", "-q", "-b", "next")
+	machine.Git(t, code, "add", "-A")
+	machine.Git(t, code, "-c", "user.name=Sam", "-c", "user.email=sam@example.com", "commit", "-qm", "Start")
+	return folder
+}
+
+const worker = `const box = () => $('qbs-worker'), says = text => box().textContent.includes(text), press = text => [...box().querySelectorAll('button')].find(b => b.textContent === text).click();
+	const status = () => $('#rProps .status').textContent;
+	f.contentWindow.confirm = () => true;
+	`
+
+func open(t *testing.T, folder, item, script string) {
+	t.Helper()
+	wrong := browser.Play(t, `f.src = '/p/harbor/items/`+item+`'; await new Promise(r => { f.onload = r; });`+worker+script, func() http.Handler { return page(t, program, folder) })
+	if wrong != "" {
+		t.Error(wrong)
+	}
+}
+
+func TestAWorkerBuildsAnItemFromItsPage(t *testing.T) {
+	folder := harbor(t, map[string]string{
+		"001-crane": "!say Looking around.\n!run echo crane >>main.txt; mkdir -p tests; echo t >tests/crane.sh\n" + `!report {"summary": "There is a crane.", "checked": ["It lifts"], "left": ["The crane on Windows"], "look": ["Its colour"], "limits": ["Anything on Windows"]}`,
+		"002-rope":  "!run echo rope >rope.txt\n" + `!report {"summary": "There is a rope.", "checked": ["It holds"], "left": []}`,
+		"003-boat":  `!report {"summary": "", "left": [], "missing": "it needs .NET Framework, which is for Windows only"}`,
+	})
+	code := filepath.Join(folder, "harbor")
+	// Nobody is signed in, and the page says how.
+	open(t, folder, "001-crane", `
+		await until('a button', () => says('Give it to a worker'));
+		press('Give it to a worker');
+		await until('that nobody is signed in', () => says('Claude is not signed in yet.') && says('qbs workers sign-in'));
+		await until('the item to be open again', () => status() === 'open');`)
+	var said bytes.Buffer
+	if err := runQbs("", []string{"workers", "sign-in"}, strings.NewReader("wrong\n"), &said, &said); err == nil || strings.Contains(said.String(), "You are signed in") {
+		t.Errorf("a wrong code: %v, %s", err, &said)
+	}
+	if err := runQbs("", []string{"workers", "sign-in"}, strings.NewReader("right\n"), &said, &said); err != nil || !strings.Contains(said.String(), "You are signed in") {
+		t.Fatalf("signing in: %v, %s", err, &said)
+	}
+	open(t, folder, "001-crane", `
+		await until('a button', () => says('Give it to a worker again'));
+		press('Give it to a worker again');
+		await until('the work', () => says('What it changed'));
+		check('it does not say what it changed: ' + box().textContent, says('main.txt') && says('tests/crane.sh') && says('There is a crane.') && says('Its colour') && says('It lifts') && says('Looking around.'));
+		check('a test script is not marked', [...$$('.runs')].length === 1);
+		check('it does not say what waits', says('Waiting for your check') && says('Not done yet. Check these yourself:') && says('The crane on Windows') && says('This runs code a worker wrote on your computer, outside the sandbox. Look at what changed first.'));
+		check('the item is ' + status(), status() === 'doing');
+		$('.files details').open = true;
+		await until('what changed in the file', () => says('+crane'));
+		press('Put a copy in a folder');
+		await until('the copy', () => /copies[\\/]001-crane/.test(box().textContent));
+		press('Bring it into the project');
+		await until('it in the project', () => says('In the project, on the branch next'));
+		await wait(50);
+		check('it is done before the user checked it', status() === 'doing' && says('Waiting for your check'));
+		$('.close').click(); await until('the board', () => $('.card[data-id="001-crane"]'));
+		check('the board does not say that it waits', $('.card[data-id="001-crane"]').textContent.includes('waiting for your check'));
+		$('.card[data-id="001-crane"]').click(); await until('the item', () => says('I checked it'));
+		press('I checked it');
+		await until('it to be done', () => status() === 'done');`)
+	if got, err := os.ReadFile(filepath.Join(code, "main.txt")); err != nil || string(got) != "one\ncrane\n" {
+		t.Errorf("main.txt says %q, %v", got, err)
+	}
+	// Nothing is left to check, so bringing it in is all. The page knows the limit by now.
+	open(t, folder, "002-rope", `
+		await until('the limit', () => says("Part of this project can't be checked in a sandbox: Anything on Windows."));
+		press('Give it to a worker');
+		await until('the work', () => says('Ready to bring in'));
+		press('Bring it into the project');
+		await until('it to be done', () => status() === 'done');`)
+	open(t, folder, "003-boat", `
+		await until('a button', () => says('Give it to a worker'));
+		press('Give it to a worker');
+		await until('why not', () => says('.NET Framework') && says("No worker can take this: the project can't be built in a sandbox."));
+		await until('the item to be open again', () => status() === 'open');
+		check('it can be given again', !says('Give it to a worker again'));
+		f.src = '/?project=harbor'; await new Promise(r => { f.onload = r; });
+		const lane = () => $('qbs-lane').textContent;
+		await until('the project to say so', () => lane().includes("This project can't be built in a sandbox: it needs .NET Framework, which is for Windows only. So it has no workers. Chat, notes and backlog still work."));
+		[...$$('qbs-lane button')].find(b => b.textContent === 'Try again').click();
+		f.src = '/?project=harbor&open=harbor/backlog/items/003-boat.md'; await new Promise(r => { f.onload = r; });
+		await until('the item to offer a worker beside the project too', () => says('Give it to a worker again'));
+		await until('it to try again', () => lane().includes('No worker has reported on this project yet'));
+		f.contentWindow.confirm = () => true;
+		[...$$('qbs-lane button')].find(b => b.textContent === 'Clear it').click();
+		await until('the sandbox to be gone', () => !lane().includes('kept for the next worker'));`)
+	if left, _ := os.ReadDir(filepath.Join(os.Getenv("HOME"), ".qbs", "sandboxes", "boxes")); len(left) != 0 {
+		t.Errorf("there is still %v", left)
+	}
+}
+
+func TestClosingQbsEndsItsWorkers(t *testing.T) {
+	t.Run("told to stop", func(t *testing.T) { closing(t, func(a *app) { a.stop(t) }) })
+	t.Run("with Ctrl+C", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("no program can press Ctrl+C for another one on Windows")
+		}
+		closing(t, func(a *app) {
+			a.ended = true
+			if err := a.cmd.Process.Signal(os.Interrupt); err != nil {
+				t.Fatal(err)
+			}
+			if err := a.cmd.Wait(); a.cmd.ProcessState.ExitCode() != 130 {
+				t.Errorf("it ended with %v", err)
+			}
+		})
+	})
+}
+
+// closing closes a qbs with a worker that waits, and wants to find what that had made.
+func closing(t *testing.T, end func(*app)) {
+	folder := harbor(t, map[string]string{"001-crane": "!run echo half >half.txt\n!say Now I wait.\n!wait"})
+	if err := runQbs("", []string{"workers", "sign-in"}, strings.NewReader("right\n"), &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	a := startServing(t, program, folder)
+	pages, err := a.letIn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrong := browser.Play(t, `f.src = '/p/harbor/items/001-crane'; await new Promise(r => { f.onload = r; });`+worker+`
+		await until('a button', () => says('Give it to a worker'));
+		press('Give it to a worker');
+		await until('it to work', () => says('Now I wait.') && says('A worker is at this') && status() === 'doing');`, func() http.Handler { return pages })
+	if wrong != "" {
+		t.Fatal(wrong)
+	}
+	end(a)
+	open(t, folder, "001-crane", `
+		await until('what it made', () => says('Waiting for your check') && says('half.txt') && says('Now I wait.'));`)
+}
