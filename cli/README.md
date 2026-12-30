@@ -22,6 +22,27 @@ rules are in [docs/adr/0001-project-structure.md](../docs/adr/0001-project-struc
 go install github.com/apourman/qbs/cli/cmd/qbs@latest
 ```
 
+## Where the notes are
+
+`qbs notes` prints the folder that this project's notes are in, and `qbs notes specs` that of one
+kind: `backlog`, `specs`, `research`, `artifacts` or `memory`, which is what Claude remembers.
+
+```console
+$ qbs notes specs
+/home/sam/qbs-notes/recipe-box/specs
+```
+
+- It prints one whole path on one line. Ask for each kind by name rather than adding it to
+  the first answer, since beside the code the names start with a dot.
+- It works in any folder of the project. A linked worktree gets the notes of its primary checkout.
+- A kind the project does not have yet gets the path where it belongs, so make the folder before
+  you write there.
+- Without notes, or outside a Git repository, it says so in one sentence and fails.
+
+Notes beside the code, as folders or links, count first. Otherwise they are in the notes folder,
+in the folder with the project's name and its `project.md`, unless that names the code of another
+project.
+
 ## A skill you changed
 
 It is yours. qbs keeps a fingerprint in each copy it installs, so it can tell a changed

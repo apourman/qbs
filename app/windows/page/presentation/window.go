@@ -104,10 +104,10 @@ func (w *Window) ask(window *application.WebviewWindow, place *domain.Place, sho
 			case page := <-answered:
 				return page
 			case <-soon:
-				wait("Waiting for qbs in " + place.Distribution + "…")
+				wait("Waiting for " + place.Qbs() + "…")
 			case <-late:
 				later = w.later
-				wait("Still waiting for qbs in " + place.Distribution + ". Click the qbs icon again to try anew.")
+				wait("Still waiting for " + place.Qbs() + ". Click the qbs icon again to try anew.")
 			case place.Program = <-later:
 				again = true
 			}

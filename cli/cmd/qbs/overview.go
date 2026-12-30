@@ -39,7 +39,7 @@ var beforeLookingAgain = 3 * time.Second
 var usualForgejo = "http://localhost:3000"
 
 // overviewCommands wires qbs app, which serves its page at address.
-func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overviewcli.FindBacklog, address string, synced []overviewpage.ComparePart, executable executablefiles.Executable) overviewcli.Commands {
+func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overviewcli.FindBacklog, findNotes overviewdomain.FindNotes, address string, synced []overviewpage.ComparePart, executable executablefiles.Executable) overviewcli.Commands {
 	desktop := overviewfiles.Desktop{Icon: web.Icon, Notices: qbs.Notices}
 	_, usual, _ := net.SplitHostPort(address)
 	home, _ := os.UserHomeDir()
@@ -52,7 +52,9 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 		ShowMessage:         overview.NewShowMessageUseCase(desktop),
 		FindBacklog:         findBacklog,
 		ServePage: overviewpage.App{
-			Open:        func(folder string) overviewpage.Page { return overviewPage(initWorkspace, findBacklog, folder) },
+			Open: func(folder string) overviewpage.Page {
+				return overviewPage(initWorkspace, findBacklog, findNotes, folder)
+			},
 			ShowVersion: overview.NewShowVersionUseCase(overviewfiles.Program{}, version),
 			ShowWindow:  overview.NewShowWindowUseCase(&overviewfiles.InstalledWindow{}, version),
 			WindowWait:  5 * time.Second,
@@ -84,9 +86,9 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 var appKey = overviewfiles.UserKey{}.Key
 
 // overviewPage wires the Overview page to the projects in folder.
-func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.FindBacklog, folder string) overviewpage.Page {
+func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.FindBacklog, findNotes overviewdomain.FindNotes, folder string) overviewpage.Page {
 	home, _ := os.UserHomeDir()
-	store := overviewfiles.Store{Folder: folder, Memories: filepath.Join(home, ".claude", "projects"), Removed: filepath.Join(home, ".config", "qbs", "removed")}
+	store := overviewfiles.Store{Folder: folder, FindNotes: findNotes, Removed: filepath.Join(home, ".config", "qbs", "removed")}
 	settings := projectfiles.Settings{Home: home}
 	// The automatic save keeps its note in the folder it saves.
 	saving := overviewfiles.SavingNotes(settings.NotesFolders)

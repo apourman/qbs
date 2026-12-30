@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing/fstest"
 
+	shared "github.com/apourman/qbs/core/shared/domain"
 	workspace "github.com/apourman/qbs/core/workspace/domain"
 )
 
@@ -141,3 +142,22 @@ func (instructionFiles) InstructionFiles() (string, []string, error) {
 // linked is a linked worktree of the repository whose primary checkout is
 // /repo.
 var linked = workspace.Repository{Root: "/linked", CommonDir: "/repo/.git"}
+
+// notes finds a project's notes in the folder home, or beside its code without one.
+type notes struct {
+	disk disk
+	home string
+}
+
+func (n notes) Execute(root string) (shared.Notes, error) {
+	found := shared.Notes{Dir: n.home, Apart: n.home != "", Folders: map[string]shared.NoteFolder{}}
+	for _, name := range shared.NoteFolders {
+		path := root + "/." + name
+		if found.Apart {
+			path = n.home + "/" + name
+		}
+		info, err := n.disk.Stat(path)
+		found.Folders[name] = shared.NoteFolder{Path: path, There: err == nil && info.IsDir()}
+	}
+	return found, nil
+}

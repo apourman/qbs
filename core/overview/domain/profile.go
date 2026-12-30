@@ -11,9 +11,6 @@ import (
 type Profile struct {
 	// About is the first paragraph of its README, or "".
 	About string
-	// NotesDir is the directory its note folders are really in, which is not
-	// the project's own when they are links.
-	NotesDir string
 	// Remotes are the addresses its Git repository is copied to. They may hold
 	// a password, so only Places are shown.
 	Remotes []string

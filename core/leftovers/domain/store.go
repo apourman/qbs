@@ -1,5 +1,13 @@
 package domain
 
+import shared "github.com/apourman/qbs/core/shared/domain"
+
+// FindNotes says where the notes of the project whose primary checkout is at root are,
+// which another feature decides.
+type FindNotes interface {
+	Execute(root string) (shared.Notes, error)
+}
+
 // Store reaches the folders sessions left in one Git repository.
 type Store interface {
 	// Folders returns the paths of the repository's linked worktrees, of the

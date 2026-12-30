@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
 // Kind says what a note is.
@@ -48,7 +50,7 @@ var (
 func IsNote(path string) bool {
 	folder, name, _ := strings.Cut(path, "/")
 	switch {
-	case folder == "backlog" || path == "artifacts/index.md" || path == Memory+"/MEMORY.md":
+	case folder == "backlog" || path == "artifacts/index.md" || path == shared.Memory+"/MEMORY.md":
 		return false
 	case strings.HasSuffix(name, ".md"):
 		return true
@@ -72,7 +74,7 @@ func NewNote(project, path string, changed time.Time, content string) Note {
 		}
 	case "research":
 		note.Kind = Research
-	case Memory:
+	case shared.Memory:
 		note.Kind = Remembered
 	default:
 		note.Kind = Page
