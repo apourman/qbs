@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	overview "github.com/apourman/qbs/core/overview/domain"
 	app "github.com/apourman/qbs/core/overview/usecases"
 )
 
@@ -13,6 +14,7 @@ type desktop struct{ window, own bool }
 func (d desktop) Window(string) bool                                 { return d.window }
 func (d desktop) OwnWindow(string) bool                              { return d.own }
 func (desktop) OwnWindowRuns() (string, bool)                        { return "", false }
+func (desktop) StartMenuIcon() (overview.Icon, bool, error)          { return overview.Icon{}, false, nil }
 func (desktop) AddIcon(...string) (string, error)                    { return "", nil }
 func (desktop) AddWindowIcon([]byte, string, string) (string, error) { return "", nil }
 func (desktop) ReplaceWindow([]byte, string) error                   { return nil }

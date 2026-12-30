@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	overview "github.com/apourman/qbs/core/overview/domain"
 	app "github.com/apourman/qbs/core/overview/usecases"
 )
 
@@ -16,8 +17,11 @@ type menu struct {
 	desktop
 	processor string
 	full      bool // whether nothing more can be installed
+	icon      overview.Icon
 	added     []string
 }
+
+func (m *menu) StartMenuIcon() (overview.Icon, bool, error) { return m.icon, m.icon.Target != "", nil }
 
 func (m *menu) OwnWindowRuns() (string, bool) { return m.processor, m.processor != "" }
 
@@ -65,12 +69,51 @@ func TestAddIconFallsBackToTheBrowserUnlessTheWindowIsWrong(t *testing.T) {
 		"another checksum": {menu{processor: "arm64"}, published{file: "changed", "SHA256SUMS": listed("window")}, "1.2.3", "", "checksum"},
 		"not listed":       {menu{processor: "arm64"}, published{file: "window", "SHA256SUMS": ""}, "1.2.3", "", "checksum"},
 	} {
-		out, err := app.NewAddIconUseCase(&c.menu, c.releases, c.version).Execute("/folder")
+		out, err := app.NewAddIconUseCase(&c.menu, c.releases, c.version).Execute(app.AddIconInput{Folder: "/folder"})
 		if added := strings.Join(c.menu.added, ", "); added != c.added {
 			t.Errorf("%s: added %q, want %q", name, added, c.added)
 		}
 		if (err != nil) != (c.added == "") {
 			t.Errorf("%s: %v", name, err)
+		}
+		said := errors.Join(err, out.NoWindow)
+		if (said == nil) != (c.why == "") || said != nil && !strings.Contains(said.Error(), c.why) {
+			t.Errorf("%s: said %v, want %q", name, said, c.why)
+		}
+	}
+}
+
+func TestAddIconLeavesTheIconOfQbsOnWindowsUntilTheAnswerIsYes(t *testing.T) {
+	const file = "qbs-window_1.2.3_windows_amd64.exe"
+	listed := published{file: "window", "SHA256SUMS": fmt.Sprintf("%x  %s\n", sha256.Sum256([]byte("window")), file)}
+	changed := published{file: "changed", "SHA256SUMS": listed["SHA256SUMS"]}
+	windows := overview.Icon{Target: installedIn + `\qbs-window.exe`, Arguments: `"C:\code"`}
+	const icon, window = "window 1.2.3 for /folder", "window 1.2.3"
+	for name, c := range map[string]struct {
+		icon     overview.Icon
+		releases published
+		choice   app.IconChoice
+		added    string
+		asks     bool
+		kept     bool
+		why      string // part of what is said of the missing window, or of the error
+	}{
+		"asked":                {windows, listed, app.AskWhichQbs, "", true, false, ""},
+		"taken":                {windows, listed, app.IconOpensThisQbs, icon, false, false, ""},
+		"taken, offline":       {windows, nil, app.IconOpensThisQbs, "app --from-icon /folder", false, false, "offline"},
+		"left":                 {windows, listed, app.IconStays, window, false, true, ""},
+		"left, offline":        {windows, nil, app.IconStays, "", false, true, "offline"},
+		"left, changed window": {windows, changed, app.IconStays, "", false, false, "checksum"},
+		"an icon of its own":   {wslIcon, listed, app.AskWhichQbs, icon, false, false, ""},
+		"nothing to leave":     {overview.Icon{}, listed, app.IconStays, icon, false, false, ""},
+	} {
+		m := menu{processor: "amd64", icon: c.icon}
+		out, err := app.NewAddIconUseCase(&m, c.releases, "1.2.3").Execute(app.AddIconInput{Folder: "/folder", Icon: c.choice})
+		if added := strings.Join(m.added, ", "); added != c.added {
+			t.Errorf("%s: added %q, want %q", name, added, c.added)
+		}
+		if out.Asks != c.asks || out.Kept != c.kept {
+			t.Errorf("%s: asks %v, kept %v", name, out.Asks, out.Kept)
 		}
 		said := errors.Join(err, out.NoWindow)
 		if (said == nil) != (c.why == "") || said != nil && !strings.Contains(said.Error(), c.why) {

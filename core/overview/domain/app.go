@@ -91,6 +91,9 @@ type Desktop interface {
 	// OwnWindowRuns returns the processor, as Go names it, that qbs's own window has to be
 	// built for, or false where there is no such window: anywhere but in WSL.
 	OwnWindowRuns() (processor string, ok bool)
+	// StartMenuIcon returns the qbs icon of the Windows Start menu, or false when there is
+	// none, and anywhere but in WSL.
+	StartMenuIcon() (Icon, bool, error)
 	// AddIcon adds an icon called qbs that runs this program with args where the
 	// user starts programs, and says where that is. It replaces an earlier one.
 	AddIcon(args ...string) (where string, err error)

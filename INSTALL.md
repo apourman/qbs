@@ -136,10 +136,10 @@ Unpack the release's `.zip`, and run this in PowerShell in that folder:
 .\qbs.exe app --icon C:\path\to\your\projects
 ```
 
-It installs qbs too, with no administrator and no WSL. In a new terminal, `qbs` runs it.
-Where the icon opens a qbs in WSL, the command asks whether it should open this one instead,
-and leaves it unless you answer `y`. `qbs app --icon` run in WSL later points the icon at
-the qbs in WSL again, without asking.
+It installs qbs too, with no administrator and no WSL. In a new terminal, `qbs` runs it, and
+`qbs app --window` opens the same window as the icon. Where the icon opens a qbs in WSL, the
+command asks whether it should open this one instead, and leaves it unless you answer `y`.
+`qbs app --icon` run in WSL later asks the same way before it takes the icon back.
 
 Where the icon opens a browser window, qbs's own terminal window stays minimised in the
 taskbar, and closing it stops qbs.
@@ -165,6 +165,10 @@ Run this in WSL:
 ```text
 qbs app --icon /path/to/your/projects
 ```
+
+Where the icon opens a qbs on Windows itself, the command asks whether it should open this one
+instead, and leaves it unless you answer `y`. It installs the window either way, so that
+`qbs app --window` in WSL opens it.
 
 [`qbs update`](#update) replaces the window from then on; an older one goes on working until
 then, and says so when it cannot.
