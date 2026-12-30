@@ -1,6 +1,10 @@
 package usecases
 
-import lanes "github.com/apourman/qbs/core/lanes/domain"
+import (
+	"cmp"
+
+	lanes "github.com/apourman/qbs/core/lanes/domain"
+)
 
 // TellWorkerInput is a message for a worker.
 type TellWorkerInput struct {
@@ -35,10 +39,14 @@ func (u TellWorkerUseCase) Execute(in TellWorkerInput) (ToldWorker, error) {
 		return ToldWorker{}, err
 	}
 	defer u.shift.Hold(in.Project, in.ID)()
+	workers, err := u.lanes.Workers(in.Project)
+	if err != nil {
+		return ToldWorker{}, err
+	}
 	var told ToldWorker
 	told.Worker, err = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool {
 		on := w.State == lanes.Working && u.shift.On(in.Project, w.ID)
-		if told.Refusal = lane.Refusal(); on || told.Refusal == "" {
+		if told.Refusal = cmp.Or(lane.Refusal(), w.TakenOver(workers)); on || told.Refusal == "" {
 			told.Again, told.Refusal = w.Tell(in.Message, on)
 		}
 		return told.Refusal == ""

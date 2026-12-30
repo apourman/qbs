@@ -1,6 +1,7 @@
 package usecases
 
 import (
+	"cmp"
 	"context"
 
 	lanes "github.com/apourman/qbs/core/lanes/domain"
@@ -44,11 +45,15 @@ func (u BringInWorkUseCase) Execute(ctx context.Context, in BringInWorkInput) (B
 	if err != nil {
 		return BroughtInWork{}, err
 	}
+	workers, err := u.lanes.Workers(in.Project)
+	if err != nil {
+		return BroughtInWork{}, err
+	}
 	refusal := worker.Refusal()
 	if in.ByChat {
 		refusal = worker.ChatRefusal()
 	}
-	if refusal != "" {
+	if refusal = cmp.Or(refusal, worker.TakenOver(workers)); refusal != "" {
 		return BroughtInWork{Merged: lanes.Merged{Refusal: refusal}}, nil
 	}
 	merged, err := u.code.BringIn(ctx, in.Project, worker)

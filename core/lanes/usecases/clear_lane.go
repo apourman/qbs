@@ -21,8 +21,8 @@ func NewClearLaneUseCase(kept lanes.Lanes, shift lanes.Shift, calls lanes.Calls,
 }
 
 // Execute ends the workers of project and closes its chat, and removes their sandboxes and the
-// copies made for the user. What the workers made can still be brought in, and the chat goes on
-// with the next message.
+// copies made for the user. What the workers made can still be brought in, but
+// they do not carry on. The chat goes on with the next message.
 func (u ClearLaneUseCase) Execute(ctx context.Context, project lanes.Project) error {
 	u.calls.End(project) // first, so that it starts no other worker
 	u.shift.End(project, "")
@@ -45,5 +45,5 @@ func (u ClearLaneUseCase) Execute(ctx context.Context, project lanes.Project) er
 	for _, name := range project.Sandboxes(kept) {
 		err = errors.Join(err, u.rooms.Remove(ctx, name))
 	}
-	return err
+	return errors.Join(err, u.rooms.Forget(project))
 }

@@ -83,6 +83,7 @@ type rooms struct {
 func (r rooms) Kept(context.Context) (map[string]bool, error) { return r.kept, nil }
 func (r rooms) Remove(_ context.Context, name string) error   { delete(r.kept, name); return nil }
 func (r rooms) Close(_ context.Context, name string) error    { r.kept[name] = false; return nil }
+func (r rooms) Forget(lanes.Project) error                    { return nil }
 func oneRoom() rooms                                          { return rooms{kept: map[string]bool{harbor.Sandbox(1): true}} }
 func ready(id string, left ...string) lanes.Worker {
 	return lanes.Worker{ID: id, Item: "001-crane", State: lanes.Finished, Made: "abc", Report: lanes.Report{Left: left}}

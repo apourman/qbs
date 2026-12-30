@@ -140,3 +140,18 @@ func TestAnItemWithWorkToCheckGetsNoSecondWorker(t *testing.T) {
 		t.Errorf("work without an item: %s", refusal)
 	}
 }
+
+func TestOnlyTheNewestWorkerOfAnItemGoesOn(t *testing.T) {
+	older, newer, other := ready("1", "Windows"), ready("2"), ready("3")
+	older.Tried, newer.Tried, other.Item = true, true, "002-rope"
+	kept := &shelf{workers: []lanes.Worker{older, newer, other}}
+	for id, refused := range map[string]bool{"1": true, "2": false, "3": false} {
+		brought, err := usecases.NewBringInWorkUseCase(kept, &crew{}, merges{}).Execute(t.Context(), usecases.BringInWorkInput{Project: harbor, ID: id})
+		if err != nil || (brought.Merged.Refusal != "") != refused {
+			t.Errorf("bringing in worker %s: %+v, %v", id, brought, err)
+		}
+	}
+	if told, err := usecases.NewTellWorkerUseCase(kept, &crew{}).Execute(usecases.TellWorkerInput{Project: harbor, ID: "1", Message: "Go on"}); err != nil || told.Refusal == "" {
+		t.Errorf("telling the older one: %+v, %v", told, err)
+	}
+}

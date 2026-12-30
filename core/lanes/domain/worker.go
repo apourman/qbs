@@ -233,6 +233,18 @@ func (w *Worker) Done() bool { return w.Brought.Commit != "" && !w.WaitsForCheck
 // user's check.
 func (w *Worker) BroughtUnchecked() bool { return w.Brought.Commit != "" && w.WaitsForCheck() }
 
+// TakenOver says why nothing more is done with w, or "": a newer one of workers, which are its
+// lane's, the oldest first, builds the same item. Otherwise the item could be done with that one's
+// work while w's still waits for the user's check.
+func (w *Worker) TakenOver(workers []Worker) string {
+	for i := len(workers) - 1; i >= 0 && w.Item != "" && workers[i].ID != w.ID; i-- {
+		if workers[i].Item == w.Item {
+			return "Worker " + workers[i].ID + " took this item over since. Go on with that one."
+		}
+	}
+	return ""
+}
+
 // Refusal says why the work of w cannot be brought in, or "".
 func (w *Worker) Refusal() string {
 	switch {

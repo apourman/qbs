@@ -91,6 +91,9 @@ type Rooms interface {
 	Close(ctx context.Context, name string) error
 	// Remove ends it with all that is in it. That there is none is no error.
 	Remove(ctx context.Context, name string) error
+	// Forget deletes what the agents kept for the workers of project, such as conversations. The
+	// sandboxes that shared it are gone.
+	Forget(project Project) error
 	// Kept returns the names of those there are, and whether each runs.
 	Kept(ctx context.Context) (map[string]bool, error)
 }

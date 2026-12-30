@@ -215,6 +215,9 @@ func (r Rooms) Remove(ctx context.Context, name string) error {
 	return r.Sandboxes.Remove(ctx, name)
 }
 
+// Forget implements lanes.Rooms.
+func (r Rooms) Forget(project lanes.Project) error { return r.SignIns.forget(project.Workers()) }
+
 // Kept implements lanes.Rooms.
 func (r Rooms) Kept(ctx context.Context) (map[string]bool, error) {
 	made, err := r.Sandboxes.List(ctx)

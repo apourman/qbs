@@ -47,5 +47,6 @@ A worker's sandbox takes the memory you chose in Setup, 4 GB unless you changed 
 It is kept for the project's next worker, with the tools it fetched, and takes 1.7 GB of disk or more.
 **Clear it** on the project's page deletes it, and the smaller one of the chat, which takes 1 GB of
 memory while it is open and 1.7 GB of disk. So does removing the project from qbs.
+What Claude kept for the project's workers goes too, so the chat cannot send earlier work back to them.
 
 Three workers work at once, of all projects together. The next ones wait their turn.

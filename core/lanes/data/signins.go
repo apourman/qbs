@@ -31,7 +31,7 @@ func (s SignIns) folders(own string) ([]shared.SharedFolder, error) {
 	here := filepath.Join(s.Dir, claudeSignIn)
 	folders := []shared.SharedFolder{{Here: here, Inside: signInInside, Write: true}}
 	if own != "" {
-		folders = append(folders, shared.SharedFolder{Here: filepath.Join(s.Dir, claudeSignIn+"-own", own), Inside: ownInside, Write: true})
+		folders = append(folders, shared.SharedFolder{Here: s.own(own), Inside: ownInside, Write: true})
 	}
 	var err error
 	for _, folder := range folders {
@@ -39,3 +39,8 @@ func (s SignIns) folders(own string) ([]shared.SharedFolder, error) {
 	}
 	return folders, err
 }
+
+func (s SignIns) own(own string) string { return filepath.Join(s.Dir, claudeSignIn+"-own", own) }
+
+// forget deletes what is kept for own.
+func (s SignIns) forget(own string) error { return os.RemoveAll(s.own(own)) }
