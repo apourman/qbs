@@ -3,6 +3,7 @@
 package presentation
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -56,6 +57,14 @@ type (
 	AddIcon interface {
 		Execute(folder string) (app.AddIconOutput, error)
 	}
+	// InstallQbs installs qbs on Windows.
+	InstallQbs interface {
+		Execute(in app.InstallQbsInput) (app.InstalledQbs, error)
+	}
+	// UninstallQbs takes that installation away.
+	UninstallQbs interface {
+		Execute() (app.UninstalledQbs, error)
+	}
 	// ReadKey reads the key that keeps others on this computer out.
 	ReadKey interface{ Execute() (overview.Key, error) }
 	// CheckConnection reports whether a connection comes from this user.
@@ -94,8 +103,14 @@ type Commands struct {
 	TakePlace TakePlace
 	// RecordApp records where this one listens.
 	RecordApp RecordApp
-	// AddIcon adds the icon of --icon.
+	// AddIcon adds the icon of --icon, anywhere but on Windows.
 	AddIcon AddIcon
+	// InstallQbs does that on Windows, where the icon comes with an installation. It and
+	// UninstallQbs are nil elsewhere.
+	InstallQbs   InstallQbs
+	UninstallQbs UninstallQbs
+	// Input is where the answer to a question of InstallQbs is read.
+	Input io.Reader
 	// Address is where the page is served, unless something else uses it.
 	Address string
 	// ReadKey reads the key that keeps others on this computer out.
@@ -183,6 +198,9 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 		return fmt.Errorf("%s is not a folder", folder)
 	}
 
+	if option == "--icon" && c.InstallQbs != nil {
+		return c.install(folder, stdout)
+	}
 	if option == "--icon" {
 		added, err := c.AddIcon.Execute(folder)
 		if err != nil {
@@ -211,6 +229,75 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 		_, err := fmt.Fprintf(stdout, "All projects in %s: %s\nThis address works once, within %v. Press Ctrl+C to stop.\n", shared.Printable(folder), address, overview.TicketLasts)
 		return err
 	})
+}
+
+// install installs qbs on Windows, with an icon for the projects in folder. Where the icon
+// there is opens a qbs in WSL, it asks first, and leaves it unless the answer is yes.
+func (c Commands) install(folder string, stdout io.Writer) error {
+	in := app.InstallQbsInput{Projects: folder}
+	done, err := c.InstallQbs.Execute(in)
+	if err == nil && done.Asks {
+		if _, err := fmt.Fprintf(stdout, "The qbs icon in your Start menu opens qbs in %s. Should it open this qbs on Windows instead? [y/N] ", shared.Printable(done.WSL)); err != nil {
+			return err
+		}
+		answer, _ := bufio.NewReader(c.Input).ReadString('\n') // no answer is a no
+		if !strings.HasSuffix(answer, "\n") {
+			fmt.Fprintln(stdout)
+		}
+		in.Icon = app.IconStaysWithWSL
+		if word := strings.ToLower(strings.TrimSpace(answer)); word == "y" || word == "yes" {
+			in.Icon = app.IconOpensThisQbs
+		}
+		done, err = c.InstallQbs.Execute(in)
+	}
+	if err != nil {
+		return err
+	}
+	said := []string{fmt.Sprintf("Installed qbs in %s. In a new terminal, qbs runs it.", shared.Printable(done.Folder))}
+	if done.Kept {
+		said = append(said, fmt.Sprintf("The icon in your Start menu still opens qbs in %s. This qbs opens with: qbs app --window \"%s\"", shared.Printable(done.WSL), shared.Printable(folder)))
+		if done.NoWindow != nil {
+			said = append(said, fmt.Sprintf("qbs's own window was not installed: %s.", strings.TrimSuffix(done.NoWindow.Error(), ".")))
+		}
+	} else {
+		said = append(said, fmt.Sprintf("Added qbs to the Windows Start menu. It opens the projects in %s.", shared.Printable(folder)))
+		if done.NoWindow != nil {
+			said = append(said, fmt.Sprintf("It opens them in a browser window, because qbs's own window was not installed: %s.", strings.TrimSuffix(done.NoWindow.Error(), ".")))
+		}
+		if done.WSL != "" {
+			said = append(said, fmt.Sprintf("qbs in %s still opens with: qbs app --window", shared.Printable(done.WSL)))
+		}
+	}
+	said = append(said, "To take this qbs away again, run: qbs uninstall")
+	_, err = fmt.Fprintln(stdout, strings.Join(said, "\n"))
+	return err
+}
+
+// Uninstall runs qbs uninstall args.
+func (c Commands) Uninstall(args []string, stdout io.Writer) error {
+	if len(args) > 0 {
+		return errors.New("uninstall does not accept arguments")
+	}
+	if c.UninstallQbs == nil {
+		return errors.New("uninstall takes away what qbs app --icon installs on Windows, and this is not Windows")
+	}
+	done, err := c.UninstallQbs.Execute()
+	if err != nil {
+		return err
+	}
+	if !done.Installed {
+		_, err = fmt.Fprintln(stdout, "qbs is not installed for your Windows account, so there is nothing to take away.")
+		return err
+	}
+	said := "Took qbs away: the program, its window, its settings and its PATH entry.\n"
+	switch {
+	case done.Icon:
+		said = "Took qbs away: the program, its window, its settings, its PATH entry and its icon.\n"
+	case done.WSL != "":
+		said += fmt.Sprintf("The icon in your Start menu opens qbs in %s, so it stays.\n", shared.Printable(done.WSL))
+	}
+	_, err = fmt.Fprint(stdout, said+"Your projects and saved notes are where they were, and so is what qbs sync gave your agents.\n")
+	return err
 }
 
 // printAddress prints the line that gives another program a way into the app for folder,

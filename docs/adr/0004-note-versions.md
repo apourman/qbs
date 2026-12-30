@@ -8,8 +8,10 @@ note was, shows what changed, and brings any of it back.
 ## Where they are
 
 Each project has a bare Git repository of qbs's own,
-`~/.config/qbs/versions/<project>-<hash>.git`. The hash is of the path of the project's code
-folder, so the versions stay together when its notes move to another folder.
+`~/.local/share/qbs/versions/<project>-<hash>.git`, on Windows too. That is not the folder of
+qbs's settings, which `qbs uninstall` removes: versions stay, as notes do. The hash is of the
+path of the project's code folder, so the versions stay together when its notes move to another
+folder.
 
 - The branch `main` holds them, a commit for each time something changed. There are no other
   branches or tags, and commits are never rewritten.

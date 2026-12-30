@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"sync"
 	"time"
@@ -49,7 +50,8 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 	checks := executablefiles.Checks{Path: filepath.Join(home, ".config", "qbs", "update-check.json")}
 	showCheck := selfupdate.NewShowCheckUseCase(checks, executable, version)
 	successor := overviewfiles.NewSuccessor()
-	return overviewcli.Commands{
+	commands := overviewcli.Commands{
+		Input:               os.Stdin,
 		CheckWindowsBrowser: overview.NewCheckWindowsBrowserUseCase(overviewfiles.Networking{}),
 		ShowMessage:         overview.NewShowMessageUseCase(desktop),
 		FindBacklog:         findBacklog,
@@ -82,6 +84,12 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 		ReadKey:         overview.NewReadKeyUseCase(overviewfiles.UserKey{}),
 		CheckConnection: overview.NewCheckConnectionUseCase(overviewfiles.Connections{}),
 	}
+	if runtime.GOOS == "windows" {
+		installation := overviewfiles.Installation{Name: installName, Desktop: desktop, Settings: filepath.Join(home, ".config", "qbs")}
+		commands.InstallQbs = overview.NewInstallQbsUseCase(installation, releasefiles.GitHub{Client: http.DefaultClient}, version, runtime.GOARCH)
+		commands.UninstallQbs = overview.NewUninstallQbsUseCase(installation)
+	}
+	return commands
 }
 
 // appKey is the user's own, so it stays the same when qbs starts again.
@@ -97,7 +105,7 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 	disk, checkout := projectfiles.Disk{Folder: folder, Settings: settings}, projectfiles.Checkout{}
 	forgejo, github := projectfiles.Forgejo{TokenFile: filepath.Join(home, ".config", "qbs", "forgejo-token"), Usual: usualForgejo}, projectfiles.GitHub{Settings: settings}
 	changing, writing := &sync.Mutex{}, &sync.Mutex{}
-	versions := &notefiles.Histories{Dir: filepath.Join(home, ".config", "qbs", "versions"), Folder: folder, FindNotes: findNotes.Execute}
+	versions := &notefiles.Histories{Dir: filepath.Join(home, ".local", "share", "qbs", "versions"), Folder: folder, FindNotes: findNotes.Execute}
 	editable := func(name string) (notefiles.KeptFiles, error) {
 		history, err := versions.Of(name)
 		if err != nil {

@@ -108,7 +108,7 @@ func TestQbsKeepsVersionsWhileItRuns(t *testing.T) {
 	got(t, page(t, program, folder), "/api/app")
 	for range 300 {
 		time.Sleep(100 * time.Millisecond)
-		if found, _ := filepath.Glob(filepath.Join(home, ".config", "qbs", "versions", "app-*.git")); len(found) == 1 {
+		if found, _ := filepath.Glob(filepath.Join(home, ".local", "share", "qbs", "versions", "app-*.git")); len(found) == 1 {
 			if out, _ := exec.Command("git", "--git-dir", found[0], "show", "main:research/a.md").Output(); string(out) == "# A\n\nOne.\n" {
 				return
 			}

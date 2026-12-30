@@ -1,0 +1,84 @@
+package domain
+
+import (
+	"slices"
+	"strings"
+)
+
+// Icon is what the qbs icon of the Windows Start menu starts.
+type Icon struct{ Target, Arguments string }
+
+// Distribution returns the WSL distribution whose qbs the icon opens, or "" when it opens
+// none. An icon from WSL starts wslg.exe, or the window, which it tells the distribution
+// before the two paths. Beside qbs on Windows the window gets a path in quotes alone.
+func (i Icon) Distribution() string {
+	words := strings.Fields(i.Arguments)
+	switch program := strings.ToLower(i.Target[strings.LastIndex(i.Target, `\`)+1:]); {
+	case len(words) < 2:
+	case program == "wslg.exe" && words[0] == "-d":
+		return words[1]
+	case program == "qbs-window.exe" && !strings.HasPrefix(words[0], `"`):
+		return words[0]
+	}
+	return ""
+}
+
+// Starts reports whether the icon starts a program in folder.
+func (i Icon) Starts(folder string) bool {
+	return strings.HasPrefix(strings.ToLower(i.Target), strings.ToLower(folder)+`\`)
+}
+
+// SearchPath is where Windows looks for a program that is named without a folder, as it
+// keeps a user's PATH: folders with a semicolon between them.
+type SearchPath string
+
+// Has reports whether folder is one of them.
+func (p SearchPath) Has(folder string) bool {
+	return slices.ContainsFunc(strings.Split(string(p), ";"), func(one string) bool { return sameFolder(one, folder) })
+}
+
+// With returns the list with folder at its end, unless it is in it.
+func (p SearchPath) With(folder string) SearchPath {
+	switch {
+	case p.Has(folder):
+		return p
+	case p == "":
+		return SearchPath(folder)
+	case strings.HasSuffix(string(p), ";"):
+		return p + SearchPath(folder+";")
+	}
+	return p + SearchPath(";"+folder)
+}
+
+// Without returns the list without folder, and otherwise as it was, so that taking away
+// what With added gives the list from before.
+func (p SearchPath) Without(folder string) SearchPath {
+	kept := slices.DeleteFunc(strings.Split(string(p), ";"), func(one string) bool { return sameFolder(one, folder) })
+	return SearchPath(strings.Join(kept, ";"))
+}
+
+// sameFolder compares two folders of Windows, which takes no notice of capitals.
+func sameFolder(one, other string) bool {
+	return strings.EqualFold(strings.TrimRight(one, `\`), strings.TrimRight(other, `\`))
+}
+
+// Installation is qbs as it is installed on Windows for one user: a folder of their own with
+// the program and its window, an entry on their PATH and an icon in their Start menu.
+type Installation interface {
+	// Find returns the folder, and whether anything is installed there or on the PATH.
+	Find() (folder string, installed bool, err error)
+	// Icon returns the qbs icon of the Start menu, or false when there is none.
+	Icon() (Icon, bool, error)
+	// Put copies this program into the folder, and adds the folder to the user's PATH.
+	Put() (folder string, err error)
+	// PutWindow installs qbs's own window of release version beside it.
+	PutWindow(program []byte, version string) error
+	// AddWindowIcon points the icon at the window, to show the folder of projects.
+	AddWindowIcon(projects string) error
+	// AddBrowserIcon points the icon at the installed qbs, which it runs with args.
+	AddBrowserIcon(args ...string) error
+	// Remove closes qbs and its window, and takes away the folder, the PATH entry, what the
+	// window kept and the settings of qbs, but no project or note. It takes the icon too
+	// when icon says so.
+	Remove(icon bool) error
+}

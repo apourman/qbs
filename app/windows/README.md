@@ -15,7 +15,7 @@ flowchart LR
 Each release holds it for x86-64 and ARM64, as
 `qbs-window_<version>_windows_<amd64|arm64>.exe` (the version without its `v`),
 listed in `SHA256SUMS`. It is not signed. [`qbs app --icon`](../../INSTALL.md#the-icon-on-windows)
-installs it for a qbs in WSL.
+installs it, for a qbs in WSL or on Windows.
 
 ## Use
 
