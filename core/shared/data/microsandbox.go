@@ -3,6 +3,7 @@ package data
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -146,7 +148,7 @@ func (m Microsandbox) StartWith(ctx context.Context, use InUse, sandbox shared.S
 		}
 	}
 	gb := func(size int) string { return strconv.Itoa(size) + "G" }
-	args := []string{"create", "--quiet", "--name", sandbox.Name, "--from-snapshot", use.Image, "--user", Worker, "--workdir", "/home/" + Worker,
+	args := []string{"create", "--quiet", "--name", sandbox.Name,
 		"--cpus", strconv.Itoa(min(4, runtime.NumCPU())), "--memory", gb(sandbox.Size.Memory), "--max-memory", gb(sandbox.Size.MostMemory), "--root-disk", gb(sandbox.Size.Disk)}
 	if args, err = apart(args); err != nil {
 		return err
@@ -158,12 +160,40 @@ func (m Microsandbox) StartWith(ctx context.Context, use InUse, sandbox shared.S
 		}
 		args = append(args, "--mount-dir", folder.Here+":"+folder.Inside+":"+may+","+workerIDs)
 	}
+	for _, disk := range sandbox.Disks {
+		if err := m.makeDisk(ctx, use.Program, disk); err != nil {
+			return fmt.Errorf("make the disk %s: %w", disk.Here, err)
+		}
+		args = append(args, "--mount-disk", disk.Here+":"+disk.Inside+":format=raw,fstype=ext4")
+	}
+	for _, port := range sandbox.Ports {
+		args = append(args, "--port", fmt.Sprintf("127.0.0.1:%d:%d", port.Here, port.Inside))
+	}
+	if sandbox.Image == "" {
+		args = append(args, "--from-snapshot", use.Image, "--user", Worker, "--workdir", "/home/"+Worker)
+	} else {
+		args = append(args, sandbox.Image)
+	}
 	if _, err := m.Do(ctx, use.Program, args...); err != nil {
 		// What is left of it would keep its name and disk. ctx may be what ended it.
 		_ = m.RemoveWith(context.WithoutCancel(ctx), use.Program, sandbox.Name)
 		return fmt.Errorf("the sandbox %s did not start: %w", sandbox.Name, err)
 	}
 	return nil
+}
+
+// makeDisk makes disk unless it is there. msb makes disks only in its own folder, which goes
+// with the sandboxes, so it is moved from there.
+func (m Microsandbox) makeDisk(ctx context.Context, program string, disk shared.SandboxDisk) error {
+	if _, err := os.Stat(disk.Here); !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	name := "new-" + strings.ToLower(rand.Text())
+	if _, err := m.Do(ctx, program, "volume", "create", "--quiet", "--kind", "disk", "--size", strconv.Itoa(disk.GB)+"G", name); err != nil {
+		return err
+	}
+	defer func() { _, _ = m.Do(context.WithoutCancel(ctx), program, "volume", "remove", "--quiet", name) }()
+	return os.Rename(filepath.Join(m.Dir, "volumes", name, "disk.raw"), disk.Here)
 }
 
 // apart adds to args that a sandbox reaches the public internet and nothing near this
@@ -240,18 +270,37 @@ func (m Microsandbox) List(ctx context.Context) ([]shared.MadeSandbox, error) {
 	return m.ListWith(ctx, use.Program)
 }
 
-// ListWith asks msb of the folder program.
-func (m Microsandbox) ListWith(ctx context.Context, program string) ([]shared.MadeSandbox, error) {
+// Names returns the names of all, also when one of them is broken.
+func (m Microsandbox) Names(ctx context.Context, program string) ([]string, error) {
+	listed, err := m.listed(ctx, program)
+	names := make([]string, len(listed))
+	for i, one := range listed {
+		names[i] = one.Name
+	}
+	return names, err
+}
+
+type listedSandbox struct{ Name, Status string }
+
+func (m Microsandbox) listed(ctx context.Context, program string) (listed []listedSandbox, err error) {
 	said, err := m.Do(ctx, program, "list", "--format", "json")
 	if err != nil {
 		return nil, err
 	}
-	var listed []struct{ Name, Status string }
 	if err := json.Unmarshal([]byte(said), &listed); err != nil {
 		return nil, fmt.Errorf("read the list of sandboxes: %w", err)
 	}
-	made := make([]shared.MadeSandbox, len(listed))
-	for i, one := range listed {
+	return listed, nil
+}
+
+// ListWith asks msb of the folder program.
+func (m Microsandbox) ListWith(ctx context.Context, program string) ([]shared.MadeSandbox, error) {
+	listed, err := m.listed(ctx, program)
+	if err != nil {
+		return nil, err
+	}
+	made := make([]shared.MadeSandbox, 0, len(listed))
+	for _, one := range listed {
 		said, err := m.Do(ctx, program, "inspect", "--format", "json", one.Name)
 		var its struct {
 			Config struct {
@@ -264,11 +313,15 @@ func (m Microsandbox) ListWith(ctx context.Context, program string) ([]shared.Ma
 			err = json.Unmarshal([]byte(said), &its)
 		}
 		if err != nil {
+			// One that was removed since it was listed is no reason to say nothing of the others.
+			if now, again := m.listed(ctx, program); again == nil && !slices.ContainsFunc(now, func(other listedSandbox) bool { return other.Name == one.Name }) {
+				continue
+			}
 			return nil, fmt.Errorf("read what the sandbox %s has: %w", one.Name, err)
 		}
 		// Whatever else it says, such as Starting or Paused, has its memory.
 		ended := one.Status == "Stopped" || one.Status == "Crashed" || one.Status == "Created"
-		made[i] = shared.MadeSandbox{Name: one.Name, Running: !ended, MemoryMB: its.Config.Resources.MemoryMB}
+		made = append(made, shared.MadeSandbox{Name: one.Name, Running: !ended, MemoryMB: its.Config.Resources.MemoryMB})
 	}
 	return made, nil
 }

@@ -3,6 +3,7 @@ package presentation
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"net/http"
 	"sync"
 
@@ -60,6 +61,8 @@ type sandboxesView struct {
 	Doing string `json:"doing"`
 	// Failed is why the last setup did not work, or "".
 	Failed string `json:"failed"`
+	// Left says what the last removal could not end, or is "".
+	Left string `json:"left"`
 }
 
 type lacksView struct {
@@ -80,6 +83,11 @@ type sandboxing struct {
 	SandboxSetup
 	mu            sync.Mutex
 	doing, failed string
+	// left is of the last removal.
+	left string
+	// looking is held by each look after the Forgejo that comes with qbs, which would start it
+	// among sandboxes that are being removed. It is nil where nothing looks.
+	looking *sync.Mutex
 }
 
 // begin reports whether nothing else about sandboxes is being done.
@@ -89,7 +97,7 @@ func (s *sandboxing) begin(doing string) bool {
 	if s.doing != "" {
 		return false
 	}
-	s.doing, s.failed = doing, ""
+	s.doing, s.failed, s.left = doing, "", ""
 	return true
 }
 
@@ -105,13 +113,20 @@ func (s *sandboxing) end(failed string) {
 	s.doing, s.failed = "", failed
 }
 
-func (s *sandboxing) view(ctx context.Context) sandboxesView {
+func (s *sandboxing) now() (doing, failed string) {
 	s.mu.Lock()
-	view := sandboxesView{Doing: s.doing, Failed: s.failed}
-	s.mu.Unlock()
-	if view.Doing != "" {
+	defer s.mu.Unlock()
+	return s.doing, s.failed
+}
+
+func (s *sandboxing) view(ctx context.Context) sandboxesView {
+	view := sandboxesView{}
+	if view.Doing, view.Failed = s.now(); view.Doing != "" {
 		return view // what there is changes under it
 	}
+	s.mu.Lock()
+	view.Left = s.left
+	s.mu.Unlock()
 	shown, err := s.ShowSandboxes.Execute(ctx)
 	if err != nil {
 		view.Problem = err.Error()
@@ -124,8 +139,8 @@ func (s *sandboxing) view(ctx context.Context) sandboxesView {
 	return view
 }
 
-// addSandboxes adds the part of Setup about sandboxes to mux.
-func addSandboxes(mux *http.ServeMux, setup SandboxSetup) {
+// addSandboxes adds the part of Setup about sandboxes to mux, and returns what is done there.
+func addSandboxes(mux *http.ServeMux, setup SandboxSetup) *sandboxing {
 	doing := &sandboxing{SandboxSetup: setup}
 	mux.HandleFunc("GET /sandboxes.js", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("content-type", "text/javascript; charset=utf-8")
@@ -152,7 +167,18 @@ func addSandboxes(mux *http.ServeMux, setup SandboxSetup) {
 			return "Sandboxes are being made ready. Remove them when that is done.", nil
 		}
 		defer doing.end("")
-		if err := doing.RemoveSandboxes.Execute(context.Background()); err != nil {
+		if doing.looking != nil {
+			doing.looking.Lock()
+			defer doing.looking.Unlock()
+		}
+		err := doing.RemoveSandboxes.Execute(context.Background())
+		if left, ok := errors.AsType[sandboxes.Unended](err); ok {
+			doing.mu.Lock()
+			defer doing.mu.Unlock()
+			doing.left = left.Error()
+			return "", nil
+		}
+		if err != nil {
 			return err.Error(), nil
 		}
 		return "", nil
@@ -160,4 +186,5 @@ func addSandboxes(mux *http.ServeMux, setup SandboxSetup) {
 	mux.HandleFunc("POST /api/setup/sandbox-size", change(&sync.Mutex{}, func(size sizeView) (string, error) {
 		return doing.ChangeSandboxSize.Execute(shared.SandboxSize(size))
 	}))
+	return doing
 }

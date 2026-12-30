@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -20,6 +21,7 @@ import (
 	overviewcli "github.com/apourman/qbs/cli/overview/presentation"
 	backlogfiles "github.com/apourman/qbs/core/backlog/data"
 	backlog "github.com/apourman/qbs/core/backlog/usecases"
+	forgejocases "github.com/apourman/qbs/core/forgejo/usecases"
 	notefiles "github.com/apourman/qbs/core/notes/data"
 	notesdomain "github.com/apourman/qbs/core/notes/domain"
 	notes "github.com/apourman/qbs/core/notes/usecases"
@@ -105,7 +107,12 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 	// The automatic save keeps its note in the folder it saves.
 	saving := overviewfiles.SavingNotes(settings.NotesFolders)
 	disk, checkout := projectfiles.Disk{Folder: folder, Settings: settings}, projectfiles.Checkout{}
-	forgejo, github := projectfiles.Forgejo{TokenFile: filepath.Join(home, ".config", "qbs", "forgejo-token"), Usual: usualForgejo}, projectfiles.GitHub{Settings: settings}
+	ours := sandboxes.Forgejo
+	forgejo := projectfiles.Forgejo{TokenFile: filepath.Join(home, ".config", "qbs", "forgejo-token"), Usual: usualForgejo, WithoutSSH: ours.At, Absent: func(address string) bool {
+		return ours.Absent(context.Background(), address)
+	}}
+	github := projectfiles.GitHub{Settings: settings}
+	connectForgejo, restForgejo := making.NewConnectForgejoUseCase(forgejo), forgejocases.NewRestForgejoUseCase(ours, forgejo)
 	changing, writing := &sync.Mutex{}, &sync.Mutex{}
 	versions := &notefiles.Histories{Dir: shelf.Versions(), Folder: folder, FindNotes: findNotes, Disk: shelf}
 	looseNotes := func() (notefiles.KeptFiles, error) {
@@ -133,8 +140,8 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 		ChooseCodeHome:    making.NewChooseCodeHomeUseCase(settings),
 		ChangeNotesFolder: making.NewChangeNotesFolderUseCase(disk, settings),
 		NameAuthor:        making.NewNameAuthorUseCase(disk, projectfiles.Git{}),
-		ConnectForgejo:    making.NewConnectForgejoUseCase(forgejo),
-		DisconnectForgejo: making.NewDisconnectForgejoUseCase(forgejo),
+		ConnectForgejo:    workflows.NewUseOwnForgejoUseCase(connectForgejo, restForgejo),
+		DisconnectForgejo: workflows.NewStopUsingForgejoUseCase(making.NewDisconnectForgejoUseCase(forgejo), restForgejo),
 		ConnectGitHub:     making.NewConnectGitHubUseCase(github, settings, changing),
 		DisconnectGitHub:  making.NewDisconnectGitHubUseCase(settings),
 		CreateProject: workflows.NewCreateProjectUseCase(
@@ -163,6 +170,14 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 			SetUpSandboxes:    sandboxes.SetUpSandboxes,
 			RemoveSandboxes:   sandboxes.RemoveSandboxes,
 			ChangeSandboxSize: sandboxes.ChangeSandboxSize,
+		},
+		Forgejo: overviewpage.ForgejoSetup{
+			ShowForgejo:           forgejocases.NewShowForgejoUseCase(ours, forgejo),
+			StartForgejo:          workflows.NewStartForgejoUseCase(sandboxes.ShowSandboxes, sandboxes.SetUpSandboxes, forgejocases.NewSetUpForgejoUseCase(ours, forgejo), connectForgejo),
+			ReadForgejoPassword:   forgejocases.NewReadForgejoPasswordUseCase(ours),
+			ChangeForgejoPassword: forgejocases.NewChangeForgejoPasswordUseCase(ours),
+			KeepForgejo:           forgejocases.NewKeepForgejoUseCase(ours, forgejo),
+			LeaveForgejo:          forgejocases.NewLeaveForgejoUseCase(ours),
 		},
 		EditNotes: func(name string) (overviewpage.NoteEditor, error) {
 			if name == overviewdomain.Loose {

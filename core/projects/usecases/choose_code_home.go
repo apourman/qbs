@@ -12,7 +12,7 @@ func NewChooseCodeHomeUseCase(settings projects.SettingsStore) ChooseCodeHomeUse
 
 // Execute returns why home was refused, or "".
 func (u ChooseCodeHomeUseCase) Execute(home projects.CodeHome) (refusal string, err error) {
-	if refusal := home.Refusal(); refusal != "" {
+	if refusal := home.ChoiceRefusal(); refusal != "" {
 		return refusal, nil
 	}
 	settings, err := u.settings.Settings()

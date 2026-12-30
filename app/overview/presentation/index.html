@@ -81,7 +81,8 @@
   .next { display:flex; align-items:center; gap:12px 16px; flex-wrap:wrap; background:var(--sunk); border-radius:10px; padding:16px 20px; } .next > div { flex:1 1 300px; } .next small { display:block; color:var(--muted); font-size:13.5px; } .next .btn { padding:9px 16px; font-size:14px; }
 
   #setup { display:contents; } #nav { flex:1 0 auto; display:flex; flex-direction:column; gap:1px; } #nav .foot { margin-top:auto; } #version { color:var(--muted); font-size:12px; line-height:1.4; overflow-wrap:anywhere; }
-  .left { display:grid; gap:34px; } .choices { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+  .left { display:grid; gap:34px; } .choices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+  .ways { display:flex; flex-wrap:wrap; gap:10px; margin:0 0 14px 28px; }
   .choice { display:grid; grid-template-columns:18px minmax(0,1fr); gap:4px 10px; border:1px solid var(--line-strong); border-radius:10px; background:var(--panel); padding:14px 14px 15px; cursor:pointer; align-content:start; } .choice b { font-weight:650; line-height:1.35; } .choice span { grid-column:2; color:var(--muted); font-size:13px; line-height:1.45; }
   .choice input { appearance:none; width:16px; height:16px; margin:2px 0 0; padding:0; border:2px solid var(--faint); border-radius:50%; background:none; cursor:inherit; } .choice :checked { border:5px solid var(--accent); } .choice:has(:checked) { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
   .con { border-bottom:1px solid var(--line); } .cons { border-top:1px solid var(--line); } .con > div:first-child { display:flex; align-items:center; gap:12px; padding:12px 0; line-height:1.4; } .con b { font-weight:600; } .con small { display:block; color:var(--muted); font-size:13px; overflow-wrap:anywhere; } .con > div > span:nth-child(2) { flex:1; min-width:0; }
@@ -113,7 +114,7 @@
     .page { display:flex; flex-direction:column; }
     .side { position:relative; border-right:0; border-bottom:1px solid var(--line); padding:8px 12px; } .side .h, .side kbd { display:none; } .side .logo { padding-bottom:4px; }
     #nav { flex-direction:row; overflow-x:auto; } #nav button { width:auto; white-space:nowrap; } #nav .foot { margin-top:0; display:flex; } #nav #version { position:absolute; top:6px; right:12px; max-width:calc(100% - 90px); justify-content:flex-end; white-space:normal; text-align:right; }
-    .choices { grid-template-columns:minmax(0,1fr); } .edit { margin-left:0; } .con > div:first-child { flex-wrap:wrap; } .con > div > span:nth-child(2) { flex-basis:180px; }
+    .choices { grid-template-columns:minmax(0,1fr); } .edit, .ways { margin-left:0; } .con > div:first-child { flex-wrap:wrap; } .con > div > span:nth-child(2) { flex-basis:180px; }
     .cols, .write .split, .past { grid-template-columns:minmax(0,1fr); } .past { grid-template-rows:minmax(0,1fr) minmax(0,2fr); } .when { border-right:0; border-bottom:1px solid var(--line); } .write .split { grid-template-rows:minmax(0,1fr) minmax(0,1fr); } .write .split > :first-child { border-right:0; border-bottom:1px solid var(--line); } .write .keys { display:none; }
     .in { padding:0 16px 32px; } #results { padding:14px 16px 20px; } #problem { margin-inline:16px; }
   }
@@ -137,6 +138,7 @@
 <script src="markdown.js"></script>
 <script src="notes.js"></script>
 <script src="sandboxes.js"></script>
+<script src="forgejo.js"></script>
 <script src="versions.js"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -289,7 +291,7 @@ const EMPTY = { name:'', about:'', first:[''], builtWith:'', code:null, saveOnli
 let draft = structuredClone(EMPTY), setup = null, run = null;
 // slug shows the folder name to expect. The server has the rule and the last word.
 const slug = name => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-+|-+$/g, '');
-const wanted = () => { const code = draft.code ?? setup?.code, offered = !!currentSave(); return { ...draft, first: draft.first.filter(t => t.trim()), code: code === 'alone' ? 'server' : code, copy: code === 'server' && !!setup?.github.account, saveOnline: draft.saveOnline && offered, saveOnlineNotOffered: !offered }; };
+const wanted = () => { const at = draft.code ?? setup?.code, code = at === 'qbs' ? 'server' : at, offered = !!currentSave(); return { ...draft, first: draft.first.filter(t => t.trim()), code: code === 'alone' ? 'server' : code, copy: code === 'server' && !!setup?.github.account, saveOnline: draft.saveOnline && offered, saveOnlineNotOffered: !offered }; };
 
 function newProject() {
   const field = (name, label, input) => `<label class="fl"><b>${label}</b>${input}</label>`;
@@ -312,8 +314,8 @@ const away = code => { const host = { github:'github', server:'forgejo' }[code];
 // showCode offers the answers to where the code should live, and says what stands in the
 // way of the one picked.
 function showCode(want, busy) {
-  const { forgejo, github } = setup, done = step => current()?.steps[step]?.state === 'done', copies = forgejo.account && github.account;
-  const answers = [['github', `On GitHub${github.account ? `, under ${github.account}` : ''}`], ['server', `On my own server${copies ? ', with a GitHub copy' : forgejo.account ? `, under ${forgejo.account}` : ''}`], copies && ['alone', 'On my own server, without a copy'], ['here', 'Only on this computer']].filter(Boolean);
+  const { forgejo, github } = setup, done = step => current()?.steps[step]?.state === 'done', copies = forgejo.account && github.account, place = setup.code === 'qbs' ? 'In the Forgejo that comes with qbs' : 'On my own server';
+  const answers = [['github', `On GitHub${github.account ? `, under ${github.account}` : ''}`], ['server', `${place}${copies ? ', with a GitHub copy' : forgejo.account ? `, under ${forgejo.account}` : ''}`], copies && ['alone', `${place}, without a copy`], ['here', 'Only on this computer']].filter(Boolean);
   const picked = want.code === 'server' && copies && !want.copy ? 'alone' : want.code;
   // Code that has gone somewhere stays there. Only a copy can still be left out.
   const html = answers.map(([k, text]) => `<option value="${k}" ${done('forgejo') && !['server', 'alone'].includes(k) ? 'disabled' : ''}>${esc(text)}</option>`).join('');
@@ -322,7 +324,7 @@ function showCode(want, busy) {
   const link = text => `<button type="button" class="more" data-to="setup">${text}</button>`, host = away(want.code);
   const note = host ? `<span class="bad">${esc(setup[host].problem)}</span> ${link('Open Setup')}, or choose another place.`
     : want.code === 'server' && !github.account ? `<span class="${github.broken ? 'bad' : ''}">It gets no copy on GitHub.</span> ${esc(github.problem)} ${link('Open Setup')}`
-    : ({ here:'If this computer breaks, the code is gone. ', alone:'Your server has the only copy. ' }[picked] ?? '') + `New projects start with your answer in ${link('Setup')}. Change it here for this project only.`;
+    : ({ here:'If this computer breaks, the code is gone. ', alone:setup.code === 'qbs' ? 'This computer has the only copy. ' : 'Your server has the only copy. ' }[picked] ?? '') + `New projects start with your answer in ${link('Setup')}. Change it here for this project only.`;
   if ($('code-note').shown !== note) $('code-note').innerHTML = $('code-note').shown = note;
 }
 
@@ -537,11 +539,12 @@ const openVersions = () => { $('versions')?.focus({ preventScroll:true }); $('ve
 let edit = null, refused = '', checking = false;
 // stopEdit closes it. No sign-in to GitHub waits for nobody.
 const stopEdit = () => { edit?.stop?.abort(); edit = null; };
-const CODE = { github:['On GitHub', 'Private repositories in your GitHub account. The simplest choice.'],
+const CODE = { qbs:['In the Forgejo that comes with qbs', 'A code server on this computer, for you alone. One press sets it up. It can keep a private copy on GitHub up to date.'],
+  github:['On GitHub', 'Private repositories in your GitHub account. No server to look after.'],
   server:['On my own server', 'Your Forgejo holds the code. It can keep a private copy on GitHub up to date.'],
   here:['Only on this computer', 'No account needed. If this computer breaks, the code is gone.'] };
 const HOSTS = { forgejo:'Forgejo', github:'GitHub' };
-const needed = () => ({ server:['forgejo', 'github'], github:['github'] })[setup?.code] ?? [];
+const needed = () => ({ qbs:['forgejo', 'github'], server:['forgejo', 'github'], github:['github'] })[setup?.code] ?? [];
 const broken = () => needed().some(host => setup[host].broken);
 const named = () => !!setup.author.name && !!setup.author.email;
 // lacking names what no project can be made without, or is ''.
@@ -567,6 +570,7 @@ function setupPage() {
   // this one stays out of the page's text; showSetup puts it back.
   const connect = () => `${field('address', '1. Where is it?', `<span class="found" id="found" ${isNear(edit.values.address) ? '' : 'hidden'}>${CHECK}Found on this computer: Forgejo ${esc(setup.nearby.version)}</span>On another computer? Type its address. It must start with https.`)}
     <div class="fl"><b>2. Let qbs make repositories there</b><ol><li><button type="button" class="btn" id="token-page">Open the token page</button> on your Forgejo. Sign in if it asks.</li><li>It is filled in for you: <b>All</b> repositories, with <b>repository</b> and <b>user</b> set to <b>Read and write</b>. If the name qbs is taken, type another.</li><li>Press <b>Generate token</b> at the bottom. Copy the token it shows, and paste it here.</li></ol><input id="edit-token" name="token" aria-label="Token" required maxlength="400" autocomplete="off" spellcheck="false"></div>`;
+  const connectForm = () => form('forgejo', connect, 'Connect', 'Connecting…', '<small>Kept in a file only you can read. Sent only to that address, and never shown again.</small>');
   const disconnect = () => `<p><b>Disconnect Forgejo?</b><br><small>This deletes the saved token from this computer. New projects, and agents that send your work to Forgejo, cannot use it until you connect again. Nothing on Forgejo changes: the token stays in its list until you delete it there.</small></p>`;
   const codeBox = () => { const { code, refusal } = edit; return `<div class="edit" id="edit">
     ${refusal ? `<div role="alert"><span class="bad">${esc(refusal)}</span></div>` : code ? `<small>GitHub asks for this code at github.com/login/device, so you never give qbs your password.</small><div class="codeline"><span class="code" id="one-time">${esc(code)}</span><button class="btn primary" id="open-github" aria-describedby="one-time">Copy the code and open GitHub</button></div>` : ''}
@@ -575,18 +579,19 @@ function setupPage() {
   const install = command => `<div class="edit">${command ? `<small>Run this in a terminal, then come back here. On Windows, use the terminal of your Linux (WSL).</small><div class="codeline"><code class="command">${esc(command)}</code><button class="btn" data-copy="${esc(command)}">Copy</button></div>` : '<small>Install it, then come back here.</small>'}<small><a class="more" style="padding:0" href="https://github.com/cli/cli/blob/trunk/docs/install_linux.md" target="_blank" rel="noopener">${command ? 'Other ways to install it' : 'How to install it'}</a></small></div>`;
   const leave = () => `<p><b>Disconnect GitHub?</b><br><small>qbs stops using your GitHub account, and new projects cannot go there until you connect again. Copies you already have stay up to date. You stay signed in to gh, GitHub's own program, because other programs use it too.</small></p>`;
   const host = name => {
+    if (name === 'forgejo' && bundled?.connected) return con('no', HOSTS[name], 'qbs works with the Forgejo that comes with it now. Connect yours to use that instead. The one that comes with qbs is then turned off, and keeps what is saved in it.', button('forgejo', 'Connect', 'primary'), connectForm());
     const { account, problem, broken, newToken, address, missing, install: command } = setup[name], near = !address || isNear(address) ? setup.nearby.address : '', state = account ? 'ok' : broken ? 'bad' : 'no';
     const text = account ? `Connected as ${account}${address ? `, at ${address}` : ''}` : broken ? problem : name === 'forgejo' ? near ? `Found one on this computer, at ${near}` : problem
-      : setup.code === 'server' ? `Optional. Without it, your server has the only copy.${missing ? ` ${problem}` : ''}` : problem;
+      : setup.code !== 'github' ? `Optional. Without it, ${setup.code === 'qbs' ? 'this computer' : 'your server'} has the only copy.${missing ? ` ${problem}` : ''}` : problem;
     if (name === 'github') return con(state, HOSTS[name], text, (account || missing || broken && !newToken ? '' : button('github', newToken ? 'Sign in again' : 'Connect', newToken || setup.code === 'github' ? 'primary' : '')) + (account || broken ? button('disconnect-github', 'Disconnect') : ''),
       missing ? install(command) : edit?.what === 'github' ? codeBox() : form('disconnect-github', leave, 'Disconnect', 'Disconnecting…'));
     return con(state, HOSTS[name], text, (account ? '' : button('forgejo', newToken ? 'Make a new one' : broken ? 'Change' : 'Connect', newToken || !broken && near ? 'primary' : '')) + (account || broken ? button('disconnect-forgejo', 'Disconnect') : ''),
-      form('forgejo', connect, 'Connect', 'Connecting…', '<small>Kept in a file only you can read. Sent only to that address, and never shown again.</small>') + form('disconnect-forgejo', disconnect, 'Disconnect', 'Disconnecting…'));
+      connectForm() + form('disconnect-forgejo', disconnect, 'Disconnect', 'Disconnecting…'));
   };
   const { name, email } = setup.author;
   const left = [
     section('Where should your code live? <span class="c" style="margin:0">You can choose differently for one project</span>', '', `<div class="choices" role="radiogroup" aria-label="Where should your code live?">${Object.entries(CODE).map(([k, [t, x]]) => `<label class="choice"><input type="radio" name="code" id="code-${k}" value="${k}" ${k === setup.code ? 'checked' : ''}><b>${t}</b><span>${x}</span></label>`).join('')}</div><div role="alert" ${refused ? '' : 'hidden'} style="margin-top:10px"><span class="bad">${esc(refused)}</span></div>`),
-    needed().length ? cons('What to connect', needed().map(host)) : '',
+    needed().length ? cons('What to connect', needed().map(name => name === 'forgejo' && setup.code === 'qbs' ? forgejoRow(con, button, form) : host(name))) : '',
     cons('This computer', setup.gitProblem ? [con('bad', 'Git', `${capital(setup.gitProblem)}. Projects cannot be made without it.`)] : [con('ok', 'Git', 'Installed'),
       con(named() ? 'ok' : 'bad', 'Your name on your work', named() ? `${name}, ${email}` : 'Git writes it on every change. Projects cannot be made without it.', button('author', named() ? 'Change' : 'Add'),
         form('author', () => field('name', 'Name') + field('email', 'Email', 'Seen by anyone who can see the code.')))]),
@@ -616,15 +621,15 @@ function able(first) {
     return bad.length ? ['bad', what, hosts.length === 1 && setup[bad[0]].newToken ? { forgejo:'Needs a new token', github:'Needs you to sign in again' }[bad[0]] : `Waits for ${names(bad)}`] : missing.length ? ['no', what, `Needs ${names(missing)}`] : ['ok', what, `Private, under ${account}`];
   };
   const list = [['ok', 'Show every project and its notes', 'Nothing to set up'], lack ? ['bad', 'Make new projects', `Needs ${lack}`] : ['ok', 'Make new projects', 'Folders, notes and first tasks'],
-    ...{ server: [on(['forgejo'], 'Put their code on your Forgejo', forgejo.account), on(['forgejo', 'github'], 'Keep a private copy on GitHub', github.account)],
+    ...{ [code === 'qbs' ? 'qbs' : 'server']: [on(['forgejo'], 'Put their code on your Forgejo', forgejo.account), on(['forgejo', 'github'], 'Keep a private copy on GitHub', github.account)],
       github: [on(['github'], 'Put their code on GitHub', github.account)],
       here: [['bad', 'Keep a copy somewhere else', 'Your code is only on this computer']] }[code]];
   const save = currentSave();
   if (save) list.push([failing(save) ? 'bad' : 'ok', 'Save your notes online', 'By your own script']);
-  const none = code === 'server' && !forgejo.address && !forgejo.broken && !setup.nearby.address, connected = needed().filter(h => setup[h].account);
+  const none = code === 'server' && !forgejo.address && !forgejo.broken && !setup.nearby.address, connected = needed().filter(h => setup[h].account && !(h === 'forgejo' && code === 'qbs'));
   const calm = broken() ? ' Your projects and their code are not affected.' : connected.length ? ` Disconnecting changes nothing on ${connected.map(h => HOSTS[h]).join(' or ')}.` : '';
   return `<div class="do"><h2 class="sec">What qbs can do now</h2><ol>${list.map(([state, what, text]) => `<li class="${state === 'no' ? 'no' : ''}">${mark(state)}<span>${what}<small>${esc(text)}</small></span></li>`).join('')}</ol>
-    ${first ? '<button class="btn" id="done">Done</button><p>qbs works without any account. Connect one when you want it.</p>' : `<button class="btn" id="check" ${checking ? 'disabled' : ''}>${checking ? 'Checking…' : 'Check again'}</button><p>Checked ${ago(checked)}.${calm}</p>`}${none ? '<p>No Forgejo yet? <a class="more" href="https://forgejo.org/docs/latest/admin/installation/" target="_blank" rel="noopener">How to get one</a></p>' : ''}</div>`;
+    ${first ? '<button class="btn" id="done">Done</button><p>qbs works without any account. Connect one when you want it.</p>' : `<button class="btn" id="check" ${checking ? 'disabled' : ''}>${checking ? 'Checking…' : 'Check again'}</button><p>Checked ${ago(checked)}.${calm}</p>`}${none ? '<p>No Forgejo yet? Choose the one that comes with qbs.</p>' : ''}</div>`;
 }
 
 // showSetup brings the page in line, and keeps the user's place in it.
@@ -690,11 +695,14 @@ async function choose(code) {
 }
 function startEdit(what) {
   stopEdit();
-  edit = { what, values: { author:{ ...setup.author }, notes:{ folder: setup.notes }, forgejo:{ address: setup.forgejo.address || setup.nearby.address, token:'' } }[what] ?? sandboxValues(what) ?? {} };
+  edit = { what, values: { author:{ ...setup.author }, notes:{ folder: setup.notes }, forgejo:{ address: (bundled?.connected ? '' : setup.forgejo.address) || setup.nearby.address, token:'' }, 'forgejo-password':{ password:'' } }[what] ?? sandboxValues(what) ?? {} };
   showSetup();
   ($('edit').querySelector('input') ?? $('cancel')).focus();
   if (what === 'github') saveEdit();
+  if (what === 'forgejo-password') showPassword(edit);
 }
+// loadParts loads those parts of Setup that no other page needs.
+const loadParts = () => Promise.all([loadSandboxes(), loadForgejo()]);
 // opener is the button that opens what, or the one that took its place in the row.
 const opener = what => $(`change-${what}`) ?? document.querySelector(`[data-edit$=${what.split('-').pop()}]`);
 async function saveEdit() {
@@ -703,7 +711,7 @@ async function saveEdit() {
   now.busy = true; showSetup();
   now.refusal = await (now.what === 'github' ? signIn(now) : change(now.what, now.values));
   if (now.stop?.signal.aborted) return;
-  if (!now.refusal) await Promise.all([loadSetup(), loadSandboxes()]);
+  if (!now.refusal) await Promise.all([loadSetup(), loadSandboxes(), loadForgejo()]);
   if (now.what === 'notes') load(); // whether notes are backed up depends on their folder
   now.busy = false;
   if (!now.refusal && edit === now) edit = null;
@@ -846,7 +854,7 @@ async function load() {
   } catch (e) { data.problem = navigator.onLine === false || e instanceof TypeError ? 'qbs app is not running. Start it again to refresh this page.' : e.message; loaded = ''; }
   const was = JSON.stringify(opened);
   await read();
-  loadSetup(); loadVersions(); loadSkills(); loadUpdate(); loadUpdating(); if (view.page === 'setup') loadSandboxes();
+  loadSetup(); loadVersions(); loadSkills(); loadUpdate(); loadUpdating(); if (view.page === 'setup') loadParts();
   if (loaded !== load.shown || was !== JSON.stringify(opened)) { load.shown = loaded; render(); }
 }
 
@@ -858,7 +866,7 @@ async function go(change) {
   history.pushState(null, '', url(change)); fromUrl();
   if (view.open !== from) { more.delete('about'); await read(); }
   render();
-  loadSetup(); if (view.page === 'setup') loadSandboxes();
+  loadSetup(); if (view.page === 'setup') loadParts();
   if (view.open && view.open !== from) $('drawer').focus();
   else if (edited && !view.edit && view.open) ($('edit-note') ?? $('drawer')).focus();
   else if (from && !view.open) document.querySelector(`[data-open="${CSS.escape(from)}"]`)?.focus({ preventScroll: true });
@@ -907,8 +915,9 @@ document.addEventListener('click', e => {
     edit.refusal = page ? '' : 'Write where your Forgejo is first.'; showSetup();
     $(page ? 'edit-token' : 'edit-address').focus();
   }
-  else if (b?.id === 'check') { checking = true; showSetup(); Promise.all([loadSetup(), loadSandboxes()]).then(() => { checking = false; showSetup(); $('check')?.focus(); }); }
+  else if (b?.id === 'check') { checking = true; showSetup(); Promise.all([loadSetup(), loadParts()]).then(() => { checking = false; showSetup(); $('check')?.focus(); }); }
   else if (b?.id === 'set-up-sandboxes') setUpSandboxes();
+  else if (b?.id === 'start-forgejo') startForgejo();
   else if (b?.id === 'check-updates') checkForUpdates();
   else if (b?.id === 'update') startUpdate();
   else if (b?.id === 'go-on') { comeBack(updating); $('update')?.focus(); }

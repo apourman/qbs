@@ -4,6 +4,8 @@ package domain
 
 import (
 	"context"
+	"fmt"
+	"strings"
 
 	shared "github.com/apourman/qbs/core/shared/domain"
 )
@@ -34,10 +36,23 @@ type Maker interface {
 	// Try starts a sandbox from it and, when all that should be in it works, has every new
 	// one start from it.
 	Try(ctx context.Context) error
-	// Remove ends every sandbox and deletes all there is of them.
+	// Remove ends every sandbox and deletes all there is of them. It fails with an Unended when
+	// all is deleted and one may still run.
 	Remove(ctx context.Context) error
 	// Disk returns how many bytes everything takes now, not how many it may.
 	Disk() (int64, error)
+}
+
+// Unended names the sandboxes that could not be ended when everything about them was deleted.
+// It is empty when nobody could tell which there were.
+type Unended []string
+
+func (u Unended) Error() string {
+	const until = "may go on without its files until you restart the computer."
+	if len(u) == 0 {
+		return "Everything about sandboxes was deleted, but qbs could not ask which were running. One that was " + until
+	}
+	return fmt.Sprintf("Everything about sandboxes was deleted, but qbs could not end %s. What still runs %s", strings.Join(u, ", "), until)
 }
 
 // Sizes keeps what each new sandbox gets.
