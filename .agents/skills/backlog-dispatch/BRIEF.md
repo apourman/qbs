@@ -1,8 +1,9 @@
 # The shared brief
 
-`.backlog/dispatch/briefs/<list name>.md` holds, once, what every item session of
+`<backlog>/dispatch/briefs/<list name>.md` holds, once, what every item session of
 a list must know. Write it from the template below when the list's run starts,
-filling in each `<…>`. It sits one directory below the lists, so it is never
+filling in each `<…>`, the notes' folders as the whole paths that `qbs notes`
+prints. It sits one directory below the lists, so it is never
 taken for one, and it stays after the run for a session that starts later or on
 another account.
 
@@ -16,8 +17,9 @@ next `tell`.
 # Shared brief: <list name>
 
 For every session `/backlog-dispatch` starts for
-`.backlog/dispatch/<list name>.md`. Your own brief adds what belongs to your
-item. The primary checkout is `<path>`.
+`<backlog>/dispatch/<list name>.md`. Your own brief adds what belongs to your
+item. The primary checkout is `<path>`, and the project's notes are in `<the folder
+that qbs notes prints>`.
 
 ## The top session
 
@@ -46,13 +48,14 @@ item. The primary checkout is `<path>`.
 
 ## Backlog writes
 
-Write to the primary checkout's `.backlog/`, `.specs/`, `.research/` and
-`.artifacts/` as your skills say, with two exceptions that hold however you write:
-only the top session writes `.backlog/dispatch/`, where the user's rules are, and
+Write to the project's notes, in the folders that `qbs notes <kind>` prints, as
+your skills say, with two exceptions that hold however you write:
+only the top session writes `<backlog>/dispatch/`, where the user's rules are, and
 only a board meeting or the top session writes a meeting's file. What should
 change in either goes into your last message. If the harness refuses one, as an
-isolated-worktree guard does, leave it refused: another tool or the shell would
-be a way round it. Put every edit it refused into `.backlog/closing.md` at the
+isolated-worktree guard or a limit to your own folder does, leave it refused:
+another tool or the shell would
+be a way round it. Put every edit it refused into `.closing.md` at the
 top of your own worktree, which Git ignores, just before your turn ends, and end
 your last message with that file's path. The top session checks the merge, then
 applies the file. Where even that file is refused, put its text in your last
@@ -67,11 +70,11 @@ or, when one edit does not fit, none:
     ## Findings (2026-12-28)
 
     Shipped in <pull request>. The rest is Backlog <log:slow-start>.
-    === replace .specs/chat/spec.md
+    === replace specs/chat/spec.md
     the old lines, whole and there exactly once
     === with
     the new lines
-    === create .research/chat/arrow.md
+    === create research/chat/arrow.md
     a whole new file
     === log slow-start
     ---
@@ -85,7 +88,8 @@ or, when one edit does not fit, none:
 
     What was seen.
 
-`append` and `replace` take an item's number or a file's path. `log` adds a new
+`append` and `replace` take an item's number or a file's path, which starts with its
+kind: `backlog/`, `specs/`, `research/` or `artifacts/`, wherever that folder is. `log` adds a new
 item, which gets its number when it is applied; `<log:its-name>` stands for that
 number in any other text. `status` takes only your own items. Put a space before
 a line of your text that itself starts with `=== `.
@@ -93,7 +97,7 @@ a line of your text that itself starts with `=== `.
 ## Your Ship subagent
 
 Copy **Backlog writes** and **Merge in turn** into its brief. It hands you what
-was refused, and you write the one `closing.md`. It hands you every question and
+was refused, and you write the one `.closing.md`. It hands you every question and
 approval too, and takes your answer only as **Questions and approvals** lets you
 give it.
 
@@ -120,7 +124,7 @@ way:
   another; then say which.
 - These things take turns: <Take turns list>. Use only the ones your brief
   names. If you clash with another session over something new, add it under
-  **Take turns** in the primary checkout's `.backlog/side-by-side.md`, and if
+  **Take turns** in `<backlog>/side-by-side.md`, and if
   each run could have its own copy, log a backlog item for that and name it on
   the line.
 - When a test fails on time alone, rerun it by itself before you count it.

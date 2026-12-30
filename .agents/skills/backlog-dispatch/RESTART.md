@@ -42,6 +42,12 @@ do with nobody there. Name the choices and leave the pick to them:
   container or virtual machine that holds nothing they would mind losing or
   leaking, sign-ins and tokens included.
 
+When the folder that `qbs notes` prints is outside the primary checkout, start
+whichever they pick with `claude --add-dir <that folder> -p`, so the agent may write
+the lists. The folder goes before `-p`, since that option takes every word after it.
+The loop asks qbs for that folder once, as it starts: when a project's notes are to
+be moved, stop it first.
+
 Item sessions start in the mode of the user's settings, whatever the loop's command
 says. For another one, they set `permissions.defaultMode` in
 `~/.claude/settings.json`.
@@ -55,7 +61,7 @@ stop stops the loop first.
 this line and, on their yes, add it to their crontab:
 
 ```
-@reboot cd <primary checkout> && PATH="<folder of claude>:<folders of the project's other tools>:$PATH" python3 -B <script> -- <their agent command> >> <a log file outside the project> 2>&1
+@reboot cd <primary checkout> && PATH="<folder of claude>:<folder of qbs>:<folders of the project's other tools>:$PATH" python3 -B <script> -- <their agent command> >> <a log file outside the project> 2>&1
 ```
 
 Cron's own `PATH` is short, and the agents need those tools too.
@@ -91,7 +97,9 @@ This session's id, for `owner:`, is `$CLAUDE_CODE_SESSION_ID`.
 - **Start** one from the primary checkout. Write the brief to a file first, so that
   no text from an item or a list is read by the shell:
   `claude --bg --name "Backlog <NNN>" --model <model> "$(cat <brief file>)"`.
-  Add `--effort <effort>` when the row names one. It prints the session's id, for the row, and gives the session its own worktree
+  Add `--effort <effort>` when the row names one and, for notes outside the checkout,
+  begin with `claude --add-dir <folder> --bg`, since that option takes every word up to
+  the next one. It prints the session's id, for the row, and gives the session its own worktree
   before its first edit.
 - **See which work**: `claude agents --json --all`. `status` is `busy` while a turn
   runs, and `state` is `blocked` on a question.

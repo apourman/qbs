@@ -34,9 +34,9 @@ a decision, go on in [DECISION.md](DECISION.md).
 
 ## 2. Write the brief
 
-Start the meeting's file, `.research/<area>/board-meeting-<slug>.md`, in the
-primary checkout (the first path of `git worktree list`; outside a repository,
-the current folder). `<area>` is the domain or feature name in lowercase
+Start the meeting's file, `<research>/<area>/board-meeting-<slug>.md`, where
+`<research>`, like `<specs>` below, stands for the folder that `qbs notes research`
+prints (`qbs notes specs`). `<area>` is the domain or feature name in lowercase
 kebab-case, reused when the project already has one. Pick a new `<slug>` rather
 than write over an earlier meeting. The file opens with `## Brief`:
 
@@ -142,7 +142,7 @@ to "Decided by the user, <date>". A decision the user skips stays where it is,
 still open.
 
 A road map or milestone then goes into the project's road map,
-`.specs/roadmap.md` in the primary checkout, once the user accepts it. Ask, and
+`<specs>/roadmap.md`, once the user accepts it. Ask, and
 when that file exists, show which of its milestones would be added, changed or
 dropped:
 
@@ -152,7 +152,7 @@ dropped:
 - **No:** leave the road map as it is, and ask whether to delete the meeting's file.
 
 Done when each of the user's answers is in the file and an accepted road map or
-milestone is in `.specs/roadmap.md`.
+milestone is in `<specs>/roadmap.md`.
 
 End with the path of each file and one offer for what comes next: `to-spec` to
 write up a plan or the next milestone as a spec, or `to-tickets` to break it into

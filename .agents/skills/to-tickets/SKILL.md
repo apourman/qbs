@@ -72,7 +72,7 @@ no tracker configuration is present, use the local backlog convention below;
 the tickets are the same either way, only the shape of the blocking edges
 changes:
 
-- **Local backlog** → create one backlog item per ticket, in dependency order (blockers first), as `docs/agents/backlog.md` describes: run `qbs backlog new "<title>"` for each and fill in the file it prints. Set `area` to the source spec's `.specs/` directory name, `kind` to the kind of work, `source` to the spec, and `blocked-by` to the item numbers of its blockers (leave it out when none). Use the local ticket template below for the body: one item per ticket, never a single combined file. Link the spec from each item; the area alone links the items back to the spec.
+- **Local backlog** → create one backlog item per ticket, in dependency order (blockers first), as `docs/agents/backlog.md` describes: run `qbs backlog new "<title>"` for each and fill in the file it prints. Set `area` to the name of the source spec's directory, in the folder that `qbs notes specs` prints, `kind` to the kind of work, `source` to the spec, and `blocked-by` to the item numbers of its blockers (leave it out when none). Use the local ticket template below for the body: one item per ticket, never a single combined file. Link the spec from each item; the area alone links the items back to the spec.
 - **A real issue tracker (GitHub, Linear, …)** → publish one issue per ticket in dependency order (blockers first) so each ticket's blocking edges can reference real identifiers. Use the platform's native blocking / sub-issue relationship where it has one; otherwise set each ticket's "Blocked by" to the blocking issues. Apply the `ready-for-agent` triage label unless instructed otherwise; the tickets are agent-grabbable by construction.
 
 Work the **frontier**: any ticket whose blockers are all done. For a purely linear chain that means top to bottom.
@@ -92,7 +92,7 @@ The end-to-end behaviour this ticket makes work, from the user's perspective, no
 
 ## Notes
 
-Spec: `.specs/<area>/spec.md`.
+Spec: `specs/<area>/spec.md`.
 
 </local-ticket-template>
 

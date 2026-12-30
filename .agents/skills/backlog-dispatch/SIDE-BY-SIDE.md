@@ -1,6 +1,6 @@
 # Learn what runs side by side
 
-`.backlog/side-by-side.md` says what is safe to run in parallel in this project
+`<backlog>/side-by-side.md` says what is safe to run in parallel in this project
 and what must take turns. Check, then write it:
 
 1. Read how the tests and the app are set up for anything with one fixed name

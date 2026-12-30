@@ -52,7 +52,7 @@ both: continue every seat once with the test seams and the draft breakdown, and
 make each change that more than half of them want. Add the tickets' numbers to
 the `blocked-by` of the item they came from, if any.
 
-Done when the spec is in `.specs/<area>/spec.md` and everything it asks for is built
+Done when the spec is in `<specs>/<area>/spec.md` and everything it asks for is built
 or in an open item with that `area`.
 
 ## 4. The file

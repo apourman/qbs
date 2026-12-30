@@ -56,8 +56,8 @@ sentence of status: what works now and what is still missing.
 | A file-by-file tour of the source | doc comments in the code |
 | Notes for agents or developers working locally: hooks, test seams, gotchas, environment variables for one-off checks | an `AGENTS.md` beside the README, linked from one line at the README's end |
 
-A README links only to files a fresh clone has. `.backlog/`, `.research/`,
-`.specs/` and `.artifacts/` are Git-ignored, so they are not among them.
+A README links only to files a fresh clone has. The project's notes (backlog,
+research, specs and artifacts) stay out of Git, so they are not among them.
 
 **Tables link their files.** Every file or directory a table's file or
 directory column names links to it, as [`host.rs`](host.rs) does, when it
@@ -121,8 +121,8 @@ every diagram block stays under the character limit above.
 Copy [`check-readmes.sh`](./check-readmes.sh) to `tools/check-readmes.sh`,
 replacing an older copy, and run `sh tools/check-readmes.sh`. It fails a
 section over 350 words, a README over 1,200, a section naming more than five
-source files, a link into `.backlog/`, `.research/`, `.specs/` or
-`.artifacts/`, a cited backlog or ticket number, an unlinked file in a table
+source files, a link into the project's notes or anywhere else outside the
+repository, a cited backlog or ticket number, an unlinked file in a table
 cell, and a broken relative link or `#anchor`. Fix what it names; move the
 material out rather than trimming words to fit. Add the command to the
 repository's test command so the gate keeps READMEs within the standard.

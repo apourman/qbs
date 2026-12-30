@@ -2,6 +2,7 @@
 import sys
 sys.dont_write_bytecode = True  # keep __pycache__ out of the skill folder, which ships embedded
 import os
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -13,6 +14,15 @@ ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")} | {
     "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
     "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"}
 ITEM = "---\ntitle: {0}\nkind: bug\nstatus: {1}\ncreated: 2026-01-01\n---\n\n{0} text.\n"
+
+
+# Stands in for qbs: from before `qbs notes` or, with $NOTES, one that knows them there. $QBS is a failure's words.
+STAND_IN = '''#!/bin/sh
+[ "$1" = notes ] || exit 9
+[ -z "$QBS" ] || { echo "$QBS" >&2; exit 1; }
+[ -n "$NOTES" ] || { echo 'qbs: unknown command "notes"' >&2; exit 1; }
+echo "$NOTES/$2"
+'''
 
 
 def git(at, *args):
@@ -35,6 +45,11 @@ def apply(repo, edits, *own):
 
 
 def make(folder):
+    tools = Path(folder).resolve() / "bin"
+    tools.mkdir()
+    (tools / "qbs").write_text(STAND_IN)
+    (tools / "qbs").chmod(0o755)
+    ENV.update(PATH=f"{tools}{os.pathsep}{os.environ['PATH']}", NOTES="", QBS="")
     repo = Path(folder).resolve() / "repo"
     items = repo / ".backlog/items"
     items.mkdir(parents=True)
@@ -341,6 +356,73 @@ def test_tracked(repo, items, outside):
     (repo / ".backlog").unlink()
     (repo / ".backlog").symlink_to(outside / "notes")
     assert tracked() == []
+
+
+def test_notes_outside_the_code(repo, items, outside):
+    """Where the code has no notes, everything lands in the folder that qbs names, and is as safe there."""
+    home = outside / "home"
+    home.mkdir()
+    (repo / ".backlog").rename(home / "backlog")
+    ENV["NOTES"] = str(home)
+    lists = home / "backlog/dispatch"
+    (lists / "briefs").mkdir(parents=True)
+    (lists / "run.md").write_text("| item | session | outcome |\n| --- | --- | --- |\n| 001 | | |\n")
+    (lists / "briefs/run.md").write_text("- rule\n")
+
+    # Named by kind or, as an older brief has it, with a dot. A kind's folder can be made on the way.
+    closing = repo / ".closing.md"
+    closing.write_text("=== status 001 done\n=== create specs/chat/spec.md\n# Chat\n=== create .research/chat/a.md\n# A\n"
+                       "=== log next\n---\ntitle: Next\nstatus: open\n---\n")
+    code, out = run(repo, "apply", closing, "001")
+    assert code == 0 and not closing.exists(), out
+    assert "status: done" in (home / "backlog/items/001-first.md").read_text() and (home / "backlog/items/003-next.md").exists()
+    assert (home / "specs/chat/spec.md").read_text() == "# Chat\n" and (home / "research/chat/a.md").exists()
+    assert run(repo, "row", "run", "001", "outcome", "shipped")[0] == 0 and "| shipped |" in (lists / "run.md").read_text()
+
+    (home / "research/out").symlink_to(repo)
+    (home / "artifacts").symlink_to(lists)
+    for edit, why in (("append backlog/dispatch/run.md", "only the top session"), ("append artifacts/run.md", "only the top session"),
+                      ("create research/out/x.md", "goes through a link"), ("create research/../x.md", "not a plain path")):
+        before = files(home)
+        code, out = apply(repo, f"=== {edit}\nx\n", "001")
+        assert code == 1 and why in out and files(home) == before, (edit, out)
+
+    # Lists the user's own notes repository tracks are theirs. What the project's repository tracks came with it.
+    git(home, "init", "-q")
+    git(home, "add", "backlog")
+    assert run(repo, "tracked") == (0, "")
+    closing.write_text("=== append 001\nx\n")
+    git(repo, "add", "-f", ".closing.md")
+    code, out = run(repo, "apply", closing, "001")
+    assert code == 1 and "Git tracks it" in out, out
+    # A list the project brings makes qbs name the folder in the code, and one there is named as before.
+    (repo / ".backlog/dispatch").mkdir(parents=True)
+    (repo / ".backlog/dispatch/theirs.md").write_text("- rule\n")
+    git(repo, "add", "-f", ".backlog/dispatch/theirs.md")
+    ENV["NOTES"] = ""
+    assert run(repo, "tracked") == (0, ".backlog/dispatch/theirs.md\n")
+    # A notes folder inside the code is the project's when its Git says so.
+    (repo / ".backlog").rename(repo / "backlog")
+    git(repo, "add", "backlog")
+    ENV["NOTES"] = str(repo)
+    assert run(repo, "tracked") == (0, "backlog/dispatch/theirs.md\n")
+
+
+def test_nothing_is_guessed_without_an_answer(repo, items):
+    ENV["QBS"] = "qbs: no notes for here; run qbs init first"
+    for args in ("tracked",), ("row", "run", "001", "outcome", "x"):
+        code, out = run(repo, *args)
+        assert code == 1 and "run qbs init first" in out, out
+    ENV["QBS"] = ""
+    (repo / ".backlog").rename(repo.parent / "elsewhere")
+    code, out = run(repo, "tracked")
+    assert code == 1 and "qbs is missing or too old" in out, out
+    # A computer without qbs: the folder beside the code still counts.
+    (repo.parent / "elsewhere").rename(repo / ".backlog")
+    (repo.parent / "bin/qbs").unlink()
+    (repo.parent / "bin/git").symlink_to(shutil.which("git"))
+    ENV["PATH"] = str(repo.parent / "bin")
+    assert run(repo, "tracked") == (0, "")
 
 
 def test_remove(repo, items, outside):

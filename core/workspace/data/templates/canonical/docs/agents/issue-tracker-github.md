@@ -23,8 +23,9 @@ authentication and repository access before attempting a remote operation.
 
 ## Repository workflow
 
-Keep the related research note or spec under `.research/` or `.specs/`, and
-link that path from the issue body. Before publishing, make sure the title,
+Keep the related research note or spec in the folder that `qbs notes research`
+or `qbs notes specs` prints, and name it in the issue body by its kind and path,
+such as `specs/chat/spec.md`. Before publishing, make sure the title,
 scope, acceptance conditions, and requested labels are clear. When working on
 an existing issue, read it first, keep material decisions in comments, and
 update the issue when its status changes. Use the repository's existing labels;

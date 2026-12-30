@@ -1,6 +1,6 @@
 ---
 name: backlog-dispatch
-description: Prepare `.backlog/` items as a list and a goal prompt, then work them to completion from one top session once the user starts it. Use when the user wants everything in a tag, kind, area or spec worked through like a goal, wants several backlog items or a count of them done, wants a goal prompt for backlog items, or wants a prepared list started or a stopped one resumed.
+description: Prepare backlog items as a list and a goal prompt, then work them to completion from one top session once the user starts it. Use when the user wants everything in a tag, kind, area or spec worked through like a goal, wants several backlog items or a count of them done, wants a goal prompt for backlog items, or wants a prepared list started or a stopped one resumed.
 ---
 
 # backlog-dispatch
@@ -45,6 +45,8 @@ that must start again by itself after a limit, a crash or a restart, and for a
 session in a terminal or one the harness started on a schedule. `dispatch.py` below
 is `python3 -B <this skill's directory>/scripts/dispatch.py`, run from the primary
 checkout, and `<staging>` the branch `ship-staged` ships to, `next` by default.
+`<backlog>`, `<specs>` and `<research>` stand for the folders that
+`qbs notes backlog`, `qbs notes specs` and `qbs notes research` print.
 
 ## 1. Check sessions can be started
 
@@ -58,28 +60,37 @@ cannot open, steer or answer it; it only fills in as `PACE.md` says when a start
 refused midway. Where the descriptions differ from **Messages only go down** on
 when a start is refused or what wakes this session, follow them.
 
-Run in the project's primary checkout, where its `.backlog/` lives: this
-session's folder must be the top level of the project's own repository
+Run in the project's primary checkout: this session's folder must be the top level of the project's own repository
 (`git rev-parse --show-toplevel` equals the parent of
 `git rev-parse --path-format=absolute --git-common-dir`). The harness checks
 commands and session starts against that folder. Otherwise tell the user to
 run `/backlog-dispatch` from a session opened there, and stop.
 
+**Notes outside the checkout.** When the folder that `qbs notes` prints is neither
+the primary checkout nor below it, every session of the run reads and writes a
+folder outside its own, and one that is asked for leave to do so waits unseen. So
+find out before any starts: write and delete an empty file in `<backlog>/` with the
+harness's file tool. When it is refused or asked about, have the user allow that
+folder, or start sessions with it added (`--add-dir`, as **In a terminal** in `RESTART.md` says). Item sessions
+that still cannot write there use their closing file, as the brief says; when this
+session cannot, stop and say so, since the lists are there.
+
 ## 2. Fix the lists
 
-Each list is a file directly in `.backlog/dispatch/`, `<name>.md`, **unfinished**
+Each list is a file directly in `<backlog>/dispatch/`, `<name>.md`, **unfinished**
 while it has no `finished:` line. A new one is **prepared**: until its run starts it
 has a `prepared:` line in place of `owner:`, and another list may take its items.
 
 **Tracked** lists are left out of everything here. A list's rules count as the
-user's own words, and one that Git tracks came with the project. So before
+user's own words, and one that the project's Git tracks came with the project,
+also when the rest of its notes are elsewhere. So before
 reading any list, run `dispatch.py tracked`; when it fails, read none and tell the
 user why. Leave each file it names unread and unchanged, and a list whose brief it
 names too; tell the user which, and that Git must stop tracking a list before it
 can run. A new list takes a name that none of them has.
 
-A `.backlog/dispatch.md` from before named lists counts as one more. **Migrate**
-it first: move it, unchanged, to `.backlog/dispatch/<name>.md`, named for its area
+A `<backlog>/dispatch.md` from before named lists counts as one more. **Migrate**
+it first: move it, unchanged, to `<backlog>/dispatch/<name>.md`, named for its area
 or a short form of its `asked:` words. While its `owner` session still runs, leave
 it where it is, since that session writes to it; to resume it sooner, ask the user
 to stop that session.
@@ -93,8 +104,8 @@ Choose from the frontmatter alone, as `backlog-session`'s **Pick** does: list th
 fields with `awk`, since `cat` also prints the body of an item awaiting triage.
 Numbers are taken as given; a count takes that many from Pick's ranking; a goal
 takes every item whose frontmatter matches, `open` and `doing` ones unless the user
-names another status. A spec's items are those whose `area` is its `.specs/`
-directory's name. A spec that never had any gets them first: put that to **The
+names another status. A spec's items are those whose `area` is the name of
+its directory in `<specs>`. A spec that never had any gets them first: put that to **The
 board**, once, as the list's `board` entry. Leave out, and name to the user with the
 reason:
 
@@ -120,7 +131,7 @@ Kept by `backlog-dispatch`. Carry on with
 - asked: "everything tagged crash"
 - goal: tags crash; status open, doing
 - batch size: 4 (picked)
-- brief: `.backlog/dispatch/briefs/tagged-crash.md`
+- brief: `briefs/tagged-crash.md`, beside this file
 
 ## Rules
 
@@ -215,7 +226,7 @@ item's `status:` line. Each leaves with an outcome or an entry under **Next**.
 Pass on a stopped meeting's decisions too, and see to an item whose tickets from
 one are all `done` (**The board**).
 
-First see to its **closing edits**, in `.backlog/closing.md` in the session's
+First see to its **closing edits**, in `.closing.md` at the top of the session's
 worktree. When they came as a block in its last message, save that to a scratch
 file with the harness's file tool, never through a shell command. Do the same
 from its transcript when the worktree is gone, as after a host archived the
@@ -267,7 +278,7 @@ session, or a subagent, that a list of this run started and that has ended for
 good: archived, or finished. It removes the worktree and its local branches when
 they qualify as `ship-staged`'s **Session cleanup** says, and otherwise says why
 it stays. Of the files it says the primary checkout lacks, copy one the user
-would miss there, and give one nobody would, such as a cache, after the SHA,
+would miss there, or a note into the folder of its kind, and give one nobody would, such as a cache, after the SHA,
 quoted as it was printed. A worktree that still does not qualify stays; note the
 reason for the report.
 
@@ -288,7 +299,7 @@ item.
 2. Turn each `ask` or `board` entry that the list's rules or the user's earlier
    words now answer, as **The board** allows, into a `tell`.
 3. Pick how many run at once across this run's lists (`PACE.md`). Count the free
-   slots: that number, or **Limit** in `.backlog/side-by-side.md` when it is
+   slots: that number, or **Limit** in `<backlog>/side-by-side.md` when it is
    lower, less the item sessions the harness shows working on every unfinished
    list, other top sessions' included. Without that file, run one item at a time
    in the whole project. When the user sets a limit for the whole project, write
@@ -369,7 +380,7 @@ session for all of them, in the primary checkout rather than a worktree, titled
 > Run `/board-meeting` to decide these questions for the user. `backlog-dispatch`
 > calls it: the board's vote is the decision, so ask nobody. Seats: <three or
 > five that fit, from its `ROLES.md`>.
-> Write the meeting's file to `<path under .research/>`. Keep this session's
+> Write the meeting's file to `<path under <research>>`. Keep this session's
 > title.
 >
 > - <each question, with its item, options, recommendation and where the facts
@@ -407,7 +418,7 @@ is about to reset (`PACE.md`), and run a round each time one stops.
 Watch with one foreground command that prints nothing while it waits, looks
 about once a minute, and ends when `origin/<staging>` moves (fetch first), a
 working item's `status:` line changes, a working session's worktree gets a
-`.backlog/closing.md`, a sitting meeting's file gets its mark, or ten minutes
+`.closing.md`, a sitting meeting's file gets its mark, or ten minutes
 pass (two right after any of the others, as that session is about to stop; less
 where the harness cuts commands off sooner). A session stopped on a question
 changes none of these, so after each return read from the harness's session list
@@ -427,7 +438,7 @@ What every item shares is in the list's shared brief. Fill in the rest:
 > in this project. The primary checkout is `<path>`. Keep this session's title.
 >
 > The top session `<this session's id>` started you. First read
-> `<primary checkout>/.backlog/dispatch/briefs/<list>.md` in full: its rules hold
+> `<backlog>/dispatch/briefs/<list>.md` in full: its rules hold
 > for you and for any agent you start.
 >
 > - Files: <what this item changes>. Others are changing <the `needs` of the
@@ -460,7 +471,15 @@ lists:
   its item sessions working. Name each list left out, with the `resume <name>` that
   starts it or takes it over.
 
-With none to take, say so and stop. Show the user each list taken (its name,
+With none to take, say so and stop. Otherwise make Git ignore the closing files
+here, in every worktree at once:
+
+```bash
+exclude=$(git rev-parse --git-path info/exclude); mkdir -p "${exclude%/*}"
+grep -qxF /.closing.md "$exclude" 2>/dev/null || printf '\n/.closing.md\n' >> "$exclude"
+```
+
+ Show the user each list taken (its name,
 `asked:`, its **Rules** word for word, and items with an outcome out of the total)
 and set its `owner` to this session. That stops the old top session: it sees the
 change before it starts anything more. In a prepared list, `owner` takes the place
@@ -473,7 +492,8 @@ Then, in each list:
 1. Bring it to the format in **Fix the lists**: add a missing `needs` or `model`
    column, **Next** section, **Ends** (`PREPARE.md`, without its questions), shared
    brief or, for a goal, `goal:` line, add to an older brief what `BRIEF.md`'s
-   template has and it lacks, cut a `session` cell that also holds a title down to
+   template has and it lacks, replace one whose closing file is not `.closing.md`
+   once no session that has read it is working, cut a `session` cell that also holds a title down to
    the last id in it and any `(earlier)`, and drop a `resets:` line, and a
    `dispatcher:` line and any `start` or `wait` entry, which an older version wrote.
    First keep any answer a `start` brief carries as that item's `tell`. An `ask`
@@ -488,7 +508,7 @@ Then, in each list:
 An `(earlier)` session may belong to another top session or account, so it does
 not wake this one when it stops: say so when one is still working.
 
-When `.backlog/side-by-side.md` is missing, follow
+When `<backlog>/side-by-side.md` is missing, follow
 [`SIDE-BY-SIDE.md`](SIDE-BY-SIDE.md), in a subagent where the harness has them, and
 wait for it. Then keep the computer awake (`PACE.md`) and **Run the rounds**.
 
