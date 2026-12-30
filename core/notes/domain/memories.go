@@ -5,6 +5,9 @@ type Kept struct {
 	Dir string
 	// ForAll says that it is one folder for all of the user's projects, by a setting of theirs.
 	ForAll bool
+	// Unseen says that Claude's settings name a folder that qbs does not look at, so Dir is not
+	// the one.
+	Unseen bool
 }
 
 // Setting is a line that a file on this computer needs, so that Claude keeps the memories of a

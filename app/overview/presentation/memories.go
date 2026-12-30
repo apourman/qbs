@@ -54,6 +54,7 @@ type memoriesView struct {
 	Home     string            `json:"home"`
 	Old      string            `json:"old"`
 	ForAll   bool              `json:"forAll"`
+	Unseen   bool              `json:"unseen"`
 	Linked   bool              `json:"linked"`
 	Files    int               `json:"files"`
 	Bytes    int64             `json:"bytes"`
@@ -89,7 +90,7 @@ func addMemories(mux *http.ServeMux, page Page) {
 			return
 		}
 		web.Send(w, http.StatusOK, memoriesView{
-			m.State, short(m.Now), short(m.Home), short(m.Old), m.ForAll, m.Linked, m.Files, m.Bytes,
+			m.State, short(m.Now), short(m.Home), short(m.Old), m.ForAll, m.Unseen, m.Linked, m.Files, m.Bytes,
 			append([]string{}, m.Changed...), append([]string{}, m.Missing...),
 			views(m.Settings, func(s notes.Setting) settingView {
 				return settingView{short(s.File), s.New, s.Line, short(s.Was), s.ForGit}

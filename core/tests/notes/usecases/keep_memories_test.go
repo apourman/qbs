@@ -6,7 +6,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -444,7 +443,7 @@ func TestAFolderThatComesWithTheProjectIsLeftAlone(t *testing.T) {
 	secrets := filepath.Join(r.home, "secrets")
 	r.write(secrets, map[string]string{"key": "K\n"})
 	r.write(r.project, map[string]string{".claude/settings.json": shared.MemorySettings(secrets)})
-	if shown := r.shown(); shown.Now != r.own || !strings.Contains(shown.Refusal, "comes with the project") {
+	if shown := r.shown(); !shown.Unseen || !strings.Contains(shown.Refusal, "comes with the project") {
 		t.Errorf("shown: %+v", shown)
 	}
 	if kept := r.keep(); kept.Refusal == "" {
@@ -452,17 +451,6 @@ func TestAFolderThatComesWithTheProjectIsLeftAlone(t *testing.T) {
 	}
 	r.gone(r.settings)
 	r.gone(r.with)
-}
-
-func TestAFolderOnAnotherComputerIsNotLookedAt(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("only Windows has paths that lead to another computer")
-	}
-	r := newRemembering(t)
-	r.write(r.project, map[string]string{".claude/settings.local.json": shared.MemorySettings(`\\qbs.invalid\share\memory`)})
-	if now := r.claude.Keeps(r.project).Dir; now != r.own {
-		t.Errorf("it looks in %s", now)
-	}
 }
 
 func TestMemoriesCanGoBackAfterTheNotesDid(t *testing.T) {

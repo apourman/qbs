@@ -27,15 +27,15 @@ function memoryNotice(p) {
   const press = (id, label) => `<button class="btn" id="${id}">${label}</button>`, all = now.state === 'notes';
   const words = [
     said && `<p id="memory-said" role="status" ${failed ? 'class="bad"' : ''}>${esc(said)}</p>`,
-    now.state === 'own' && (now.linked ? '<p>Claude reaches these through a link. It reads them that way, but may refuse to write.</p>'
+    now.state === 'own' && !now.unseen && (now.linked ? '<p>Claude reaches these through a link. It reads them that way, but may refuse to write.</p>'
       : `<p>Claude keeps these in ${now.forAll ? 'one folder for all your projects' : 'a folder of its own'}, not with the notes: ${esc(now.now)}</p>`),
     all && `<p>Claude keeps these with the notes.${now.old ? ` The old ones are still there too, ${files(now.files)}: ${esc(now.old)}` : ''}</p>`,
     now.changed.length && `<p class="bad">Written in the old folder since: ${listed(now.changed)}</p>`,
     all && now.settings.length && '<p class="bad">Claude does not use them in every worktree yet.</p>',
-    all && now.refusal && `<p class="bad">${esc(now.refusal)}</p>`,
+    (all || now.unseen) && now.refusal && `<p class="bad">${esc(now.refusal)}</p>`,
   ].filter(Boolean).join('');
   const buttons = [
-    now.state === 'own' && press('keep-memories', now.linked ? 'Let Claude write them…' : 'Keep them with the notes…'),
+    now.state === 'own' && !now.unseen && press('keep-memories', now.linked ? 'Let Claude write them…' : 'Keep them with the notes…'),
     all && now.changed.length && press('bring-memories', 'Add those to the notes'),
     all && now.settings.length && press('keep-memories', 'Use them there too…'),
     now.back && press('old-memories', 'Go back…'),

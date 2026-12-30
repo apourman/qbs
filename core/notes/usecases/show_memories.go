@@ -18,6 +18,8 @@ type ShownMemories struct {
 	Now, Home string
 	// ForAll says that Now is one folder for all of the user's projects.
 	ForAll bool
+	// Unseen says that Now is not where they are: Refusal says which folder qbs leaves alone.
+	Unseen bool
 	// Linked says that Now leads to Home by a link, so there is nothing to copy.
 	Linked bool
 	// Old is the folder that they were copied from, while it is still there, or "".
@@ -57,7 +59,7 @@ func NewShowMemoriesUseCase(disk notes.Disk, moves notes.Moves, claude notes.Cla
 func (u ShowMemoriesUseCase) Execute(project string) (ShownMemories, error) {
 	plan, err := planMemories(u.disk, u.moves, u.claude, project)
 	shown := ShownMemories{
-		State: plan.state, Now: plan.now.Dir, ForAll: plan.now.ForAll, Home: plan.home, Linked: plan.linked,
+		State: plan.state, Now: plan.now.Dir, ForAll: plan.now.ForAll, Unseen: plan.now.Unseen, Home: plan.home, Linked: plan.linked,
 		Settings: plan.settings, Back: plan.back, Refusal: plan.refusal,
 	}
 	if err != nil || plan.state == notes.NoPlace {

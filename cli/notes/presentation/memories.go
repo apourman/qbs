@@ -75,7 +75,7 @@ func (m Memories) show(project string) (string, error) {
 				}
 			}
 		}
-	} else {
+	} else if !found.Unseen {
 		say("Claude keeps what it remembers about this project in %s, %s.", shared.Printable(found.Now), held)
 		if found.ForAll {
 			say("That is one folder for all your projects. qbs would copy all of it, and never delete it.")
@@ -169,13 +169,13 @@ func (m Memories) back(project string) (string, error) {
 
 func (m Memories) deleteOld(missing bool) func(string) (string, error) {
 	return func(project string) (string, error) {
-		return deleted(asNotes{m.LetOldMemoriesGo}, moveMemory, moving.LetOldNotesGoInput{Project: project, AllMissing: missing})
+		return deleted(asNotes{letOldMemoriesGo: m.LetOldMemoriesGo}, moveMemory, moving.LetOldNotesGoInput{Project: project, AllMissing: missing})
 	}
 }
 
 // asNotes has deleted say how deleting the old memories went, as it does for notes.
-type asNotes struct{ memories LetOldMemoriesGo }
+type asNotes struct{ letOldMemoriesGo LetOldMemoriesGo }
 
 func (a asNotes) Execute(in moving.LetOldNotesGoInput) (moving.LetGo, error) {
-	return a.memories.Execute(moving.LetOldMemoriesGoInput(in))
+	return a.letOldMemoriesGo.Execute(moving.LetOldMemoriesGoInput(in))
 }

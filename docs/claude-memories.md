@@ -39,8 +39,8 @@ alone:
 - Claude uses the line once you have said that you trust the project's folder, which it asks
   the first time you work there.
 - qbs leaves alone a project whose shared `.claude/settings.json` names a folder for memories: that
-  folder came with the code. Nor does it follow a project's settings to another computer, unless
-  the folder is in your notes folder.
+  folder came with the code. Nor does it follow a project's settings to another computer, or change
+  them there, unless the folder is in your notes folder.
 - When your own settings name one folder for all projects, qbs copies all of it and never deletes it.
 - The line has the folder's real path. Through a link Claude reads its memories and refuses to
   write them, so a link from its folder to the notes is not enough.

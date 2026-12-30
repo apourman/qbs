@@ -91,7 +91,8 @@ func settingsText(path string) ([]byte, error) {
 // not go there for a file that can have come with a project, since Windows would sign the user in
 // there.
 func (d Disk) elsewhere(dir string) bool {
-	if !strings.HasPrefix(filepath.VolumeName(dir), `\\`) {
+	// Only a drive's letter is surely here: another computer has more spellings than one.
+	if volume := filepath.VolumeName(dir); volume == "" || len(volume) == 2 && volume[1] == ':' {
 		return false
 	}
 	folders, _ := d.NotesFolders()
@@ -101,8 +102,8 @@ func (d Disk) elsewhere(dir string) bool {
 	})
 }
 
-// theirs is the settings file of project that everybody who has its code gets.
-func theirs(project string) string { return filepath.Join(project, ".claude", "settings.json") }
+// sharedSettings is the settings file of project that everybody who has its code gets.
+func sharedSettings(project string) string { return filepath.Join(project, ".claude", "settings.json") }
 
 // keeps returns where Claude keeps the memories of project when its settings for this computer
 // alone name the folder local. The narrower settings count first. A folder that the project's
@@ -112,10 +113,11 @@ func (d Disk) keeps(project, local string) notes.Kept {
 	if local != "" && !d.elsewhere(local) {
 		return notes.Kept{Dir: local}
 	}
+	unseen := local != "" || d.named(sharedSettings(project)) != ""
 	if dir := d.named(filepath.Join(d.Home, ".claude", "settings.json")); dir != "" {
-		return notes.Kept{Dir: dir, ForAll: true}
+		return notes.Kept{Dir: dir, ForAll: true, Unseen: unseen}
 	}
-	return notes.Kept{Dir: filepath.Join(d.sessions(project), "memory")}
+	return notes.Kept{Dir: filepath.Join(d.sessions(project), "memory"), Unseen: unseen}
 }
 
 // Keeps implements notes.ClaudeSettings.
@@ -180,8 +182,11 @@ func (c ClaudeSettings) Missing(project, dir string) ([]notes.Setting, error) {
 		if was == dir {
 			continue
 		}
-		if c.Moves.named(theirs(project)) != "" {
-			return nil, notes.Refused(fmt.Sprintf("%s, which comes with the project, names a folder for memories itself, so qbs leaves them alone. Nothing was changed.", theirs(project)))
+		if c.Moves.named(sharedSettings(project)) != "" {
+			return nil, notes.Refused(fmt.Sprintf("%s, which comes with the project, names a folder for memories itself, so qbs leaves them alone. Nothing was changed.", sharedSettings(project)))
+		}
+		if c.Moves.elsewhere(was) {
+			return nil, notes.Refused(fmt.Sprintf("%s names a folder for memories on another computer, so qbs leaves them alone. Nothing was changed.", file))
 		}
 		_, err := os.Lstat(file)
 		setting := notes.Setting{File: file, New: errors.Is(err, fs.ErrNotExist), Line: names.MemoryLine(dir), Was: was}
