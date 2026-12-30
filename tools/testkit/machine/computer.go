@@ -118,7 +118,10 @@ func New(t *testing.T, serve func(forgejo http.Handler) (url string)) *Computer 
 	proxy := c.serveGitHub()
 	for name, content := range map[string]string{
 		".config/qbs/forgejo-token": ForgejoToken + "\n",
-		".gitconfig":                "[user]\n\tname = me\n\temail = me@example.com\n[forgejo]\n\turl = " + c.URL + "\n[http \"https://github.com/\"]\n\tproxy = " + proxy + "\n\tsslVerify = false\n",
+		// qbs saves notes in a Forgejo by itself, a while after it starts. A slow test would find
+		// that among what it asked for, so one about saving deletes this file.
+		".config/qbs/saving.json": `{"forgejo":{"Off":true}}`,
+		".gitconfig":              "[user]\n\tname = me\n\temail = me@example.com\n[forgejo]\n\turl = " + c.URL + "\n[http \"https://github.com/\"]\n\tproxy = " + proxy + "\n\tsslVerify = false\n",
 	} {
 		if err := os.WriteFile(filepath.Join(home, name), []byte(content), 0o700); err != nil {
 			t.Fatal(err)

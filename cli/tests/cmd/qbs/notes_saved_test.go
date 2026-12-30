@@ -17,6 +17,9 @@ import (
 // client is not to leave it, and what looks like a password is made up.
 func kitchen(t *testing.T) *computer {
 	c := newComputer(t)
+	if err := os.Remove(c.Path(".config", "qbs", "saving.json")); err != nil {
+		t.Fatal(err)
+	}
 	for path, text := range map[string]string{
 		"repos/recipes/.research/oven.md":       "# Oven\n\nBakes at 220.\n",
 		"repos/recipes/.specs/shop/spec.md":     "# Shop\n\nSells bread.\n",
@@ -337,6 +340,9 @@ func TestSavingOnThePage(t *testing.T) {
 		check('what was ticked stays', !box('garden').checked && box('recipes').checked);
 		type($('#edit-repository'), 'my-notes');
 		$('#edit .btn.primary').click();
+		await until('it is on', () => $('#change-stop-github'));
+		// The first save takes a while, and this answers after it.
+		await fetch('/api/saving/now', { method:'POST', headers:{ 'content-type':'application/json' }, body:'{}' });
 		await until('it is saved', () => row('Your notes on GitHub')?.textContent.includes('In octo/my-notes, which is private. Last saved just now.'));
 		check('what qbs can do says so', text('.do').includes('Save your notes on GitHub'));
 
@@ -348,6 +354,8 @@ func TestSavingOnThePage(t *testing.T) {
 		const online = name => $('.sw[data-of="' + name + '"]');
 		check('the switches', online('recipes').checked && !online('garden').checked && !online('client-work').checked);
 		online('garden').click();
+		await until('it is chosen', () => online('garden').checked && !online('garden').closest('.tg').textContent.includes('Stays on'));
+		await fetch('/api/saving/now', { method:'POST', headers:{ 'content-type':'application/json' }, body:'{}' });
 		await until('it is saved too', () => online('garden').checked && online('garden').closest('.tg').textContent.includes('GitHub'));
 		button('No key in it').click();
 		await until('the question', () => $('#ask').open);
