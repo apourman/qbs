@@ -50,7 +50,10 @@ function showWorker(project, id) {
       const before = known.get(source);
       known.set(source, got);
       if (JSON.stringify(before) !== JSON.stringify(got)) this.draw();
-      if (this.busy(before) && !this.busy(got)) this.tell();
+      if (this.busy(before) && !this.busy(got)) {
+        this.tell();
+        setTimeout(() => this.tell(), 1000); // the item changes a moment after its worker
+      }
       if (this.busy(got)) this.next = setTimeout(() => this.load(), 1000);
     }
     draw() {
@@ -84,7 +87,7 @@ function showWorker(project, id) {
 
   class Worker extends Lane {
     get source() { const id = this.getAttribute('worker'); return id ? `${this.at}/workers/${encodeURIComponent(id)}` : `${this.at}/items/${encodeURIComponent(this.getAttribute('item'))}`; }
-    busy(got) { return got?.worker?.state === 'working'; }
+    busy(got) { return got?.worker?.state === 'working' || got?.closing; }
     html(got) {
       const w = got.worker, alone = this.hasAttribute('worker'), over = alone || ['done', 'dropped'].includes(this.getAttribute('status')), problem = this.said ? `<p class="bad" role="alert">${esc(this.said)}</p>` : '';
       const give = (text, look = '') => got.refusal || over ? '' : `<button class="btn ${look}" data-do="give">${text}</button>`;
@@ -95,7 +98,7 @@ function showWorker(project, id) {
       const behind = w.behind ? `<p class="quiet">${esc(w.behind)}</p>` : '';
       const used = w.tokens.length ? `<ul class="tokens">${w.tokens.map(t => `<li>${esc(modelName(t.model))}: ${esc(tokenSplit(t))}</li>`).join('')}</ul>` : '';
       if (w.state === 'working') return `<div class="wk">${what}<h3><span class="turning"></span>A worker is at this <span class="n">${facts(w)}</span></h3>${used}${behind}${steps}<div class="acts"><button class="btn" data-do="stop">Stop</button><span class="quiet">You can close this page.</span></div>${problem}</div>`;
-      const r = w.report, brought = w.brought ? `<p class="ok">In the project, on the branch ${esc(w.brought)}, as one step in its history. Nothing was sent anywhere.</p>` : '';
+      const r = w.report, brought = w.brought ? `<p class="ok">In the project, on the branch ${esc(w.brought)}, as one step in its history.</p>` : '';
       const trouble = w.trouble ? `<p class="bad">${esc(w.trouble)}</p>` : '';
       const help = { 'sign-in': `<p class="quiet">Run this in a terminal. Claude's own command then lets you sign in, once for every project, and qbs sees nothing of it.</p><div class="acts"><code class="command">qbs workers sign-in</code><button class="btn" data-do="copy-command">Copy</button></div>`, setup: '<div class="acts"><a class="btn" href="/?page=setup">Open Setup</a></div>' }[w.help] ?? '';
       const head = `${what}<h3>${esc(w.waits ? STATES[w.state] : state(w))} <span class="n">${facts(w)}</span></h3>${used}`;

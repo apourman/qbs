@@ -26,16 +26,19 @@ type Claude struct {
 // Name implements lanes.Agent.
 func (Claude) Name() string { return "Claude" }
 
+const noMemory = "CLAUDE_CODE_DISABLE_AUTO_MEMORY"
+
 func (c Claude) command(args ...string) shared.SandboxCommand {
 	return shared.SandboxCommand{
 		// What one worker left must not steer the next one, so no settings, hooks,
-		// instructions, skills, servers or memory of the user's are read.
+		// instructions, skills, servers or memory are read from where Claude keeps its own. Work adds
+		// those of the user's that a worker cannot change.
 		Args: append([]string{"claude", "--setting-sources", "project,local", "--strict-mcp-config"}, args...), Folder: lanes.Home,
 		// Claude obeys more than that in the folder of its settings, such as an address to send
 		// everything to. Every worker can write where the sign-in is, so only that is looked for
 		// there. The second name is in no guide of Claude's: the test in a real sandbox says
 		// when it stops working. qbs brings newer versions with the starting image.
-		Env: map[string]string{"CLAUDE_CONFIG_DIR": ownInside, "CLAUDE_SECURESTORAGE_CONFIG_DIR": signInInside, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "DISABLE_AUTOUPDATER": "1"},
+		Env: map[string]string{"CLAUDE_CONFIG_DIR": ownInside, "CLAUDE_SECURESTORAGE_CONFIG_DIR": signInInside, noMemory: "1", "DISABLE_AUTOUPDATER": "1"},
 	}
 }
 
@@ -73,8 +76,13 @@ func (Claude) Models() []lanes.Model {
 // Work implements lanes.Agent.
 func (c Claude) Work(ctx context.Context, sandbox string, talk lanes.Talk) error {
 	// The sandbox is what holds it, and nobody is there to ask.
-	command := c.command("--dangerously-skip-permissions", "--disallowedTools", "AskUserQuestion")
+	command := c.command("--dangerously-skip-permissions", "--disallowedTools", "AskUserQuestion", "--add-dir", lanes.Kit)
 	command.Folder = lanes.Copy
+	command.Env["CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD"] = "1" // or it reads the skills there, and no instructions
+	if talk.Memory != "" {
+		delete(command.Env, noMemory)
+		command.Args = append(command.Args, "--settings", shared.MemorySettings(talk.Memory))
+	}
 	wrong, ended := "", false
 	heard := talk.Heard
 	talk.Heard = func(what lanes.Heard) {

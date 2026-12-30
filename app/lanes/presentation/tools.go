@@ -104,7 +104,7 @@ func (t Tools) Tools() []lanes.Tool {
 		}, "worker", "message"),
 		tool("stop_worker", "Stop a worker. What it made so far is kept.", schema{"worker": words(which)}, "worker"),
 		tool("look_at_worker", "Read what a worker did: its report, the files it changed and what is left for the user to check.", schema{"worker": words(which)}, "worker"),
-		tool("run", "Check something with a shell command, on a copy in a sandbox, in the project's folder. Nothing that it changes is kept. With a worker that ended, the copy is its work, and `git show` shows the change. "+
+		tool("run", "Check something with a shell command, on a copy in a sandbox, in the project's folder. Nothing that it changes there is kept, but the project's notes are its real ones, so change none. With a worker that ended, the copy is its work, and `git show` shows the change. "+
 			"With one at work, it runs beside that worker. Without a worker, it is the project as it is now. It may take three minutes, and you get the end of what it says.", schema{
 			"worker": words(which + " Leave it out for the project."), "command": words("The command, for sh."),
 			"why": words("What you check, in three to eight plain words that the user reads, such as: Does the crane lift?"),
@@ -318,7 +318,7 @@ func broughtIn(brought workers.BroughtInWork) (string, error) {
 	case len(merged.Unsaved) > 0:
 		return "", errors.New("nothing changed in the project, since files on the user's computer are in the way. They changed them and did not commit that, or Git ignores them. Tell them which, and that they commit, undo or move them first." + quoted(bullets("Files:", merged.Unsaved)))
 	}
-	said := "It is in the project, on the branch " + brought.Merged.Brought.Branch + ", on the user's computer. Nothing was sent anywhere."
+	said := "It is in the project, on the branch " + brought.Merged.Brought.Branch + ", on the user's computer. Nothing was released."
 	if len(brought.Left) > 0 {
 		return said + " It is NOT done: the user has to check what no worker could. qbs shows them this list. Pass it on, and do not call the work done." + quoted(bullets("Left to check:", brought.Left)), nil
 	}
@@ -355,10 +355,8 @@ func (t Tools) startWorker(project lanes.Project, in asked) (string, error) {
 // find returns the item with that number, or with that id.
 func find(its Items, number string) (backlog.Item, error) {
 	list, err := its.ListItems.Execute()
-	for _, item := range list {
-		if n := backlog.Number(number); item["id"] == number || n > 0 && backlog.Number(item["id"]) == n {
-			return item, nil
-		}
+	if item := backlog.Numbered(list, number); item != nil {
+		return item, nil
 	}
 	return nil, cmp.Or(err, error(fs.ErrNotExist))
 }

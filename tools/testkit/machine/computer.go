@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -69,6 +70,12 @@ case "$1 $2" in
   *key=*) for a in "$@"; do case $a in key=*) echo "${a#key=}" >>"$at/$name/keys" ;; esac; done ;;
   *) [ ! -f "$at/$name/keys" ] || cut -d' ' -f1,2 "$at/$name/keys" ;;
   esac ;;
+"api repos/"*/branches)
+  name=${2#repos/} name=${name%/branches}
+  git -C "$at/$name" for-each-ref --format='%(refname:lstrip=2) %(objectname)' refs/heads ;;
+"api repos/"*/tags)
+  name=${2#repos/} name=${name%/tags}
+  git -C "$at/$name" for-each-ref --format='%(refname:lstrip=2) %(objectname)' refs/tags ;;
 "api repos/"*/commits/*)
   name=${2#repos/} branch=${name##*/} name=${name%/commits/*}
   git -C "$at/$name" rev-parse -q --verify "$branch" || { echo "gh: Git Repository is empty. (HTTP 409)" >&2; exit 1; } ;;
@@ -97,6 +104,8 @@ type Computer struct {
 	Version             string            // what the Forgejo says it is, or "" to hide it
 	Offline             bool              // whether Git cannot reach GitHub
 	Asked               []string
+	// Signed counts the requests that the Forgejo got with a key or a password.
+	Signed atomic.Int32
 }
 
 // New makes a computer and makes it the one of this test: HOME and the programs on
@@ -193,7 +202,13 @@ func wayToGitHub(t *testing.T, github *httptest.Server, offline func() bool) str
 
 // ServeHTTP is the Forgejo.
 func (c *Computer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/api/healthz" { // qbs asks its own whether it is well
+		return
+	}
 	c.Asked = append(c.Asked, r.Method+" "+r.URL.Path)
+	if r.Header.Get("Authorization") != "" {
+		c.Signed.Add(1)
+	}
 	for prefix, status := range c.Fail {
 		if strings.HasPrefix(r.Method+" "+r.URL.Path, prefix) {
 			http.Error(w, `{"message":"no: `+r.Header.Get("Authorization")+`"}`, status)
@@ -247,7 +262,31 @@ func (c *Computer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return fmt.Sprintf(`{"remote_name":"copy","remote_address":%q,"public_key":"ssh-ed25519 KEY","last_error":%q}`, address, problem)
 	}
 	name, rest, _ := strings.Cut(name, "/")
+	if commit, ok := strings.CutPrefix(rest, "git/commits/"); ok && r.Method == "GET" {
+		if exec.Command("git", "-C", filepath.Join(c.Forge, "me", name+".git"), "cat-file", "-e", commit+"^{commit}").Run() != nil {
+			http.Error(w, `{"message":"not found"}`, http.StatusNotFound)
+			return
+		}
+		fmt.Fprintf(w, `{"sha":%q}`, commit)
+		return
+	}
 	switch r.Method + " " + rest {
+	case "GET tags":
+		said, _ := exec.Command("git", "-C", filepath.Join(c.Forge, "me", name+".git"), "for-each-ref", "--format=%(refname:lstrip=2) %(objectname)", "refs/tags").Output()
+		list := []string{}
+		for line := range strings.Lines(string(said)) {
+			tag, commit, _ := strings.Cut(strings.TrimSpace(line), " ")
+			list = append(list, fmt.Sprintf(`{"name":%q,"commit":{"sha":%q}}`, tag, commit))
+		}
+		fmt.Fprintf(w, "[%s]", strings.Join(list, ","))
+	case "GET branches":
+		said, _ := exec.Command("git", "-C", filepath.Join(c.Forge, "me", name+".git"), "for-each-ref", "--format=%(refname:lstrip=2) %(objectname)", "refs/heads").Output()
+		list := []string{}
+		for line := range strings.Lines(string(said)) {
+			branch, head, _ := strings.Cut(strings.TrimSpace(line), " ")
+			list = append(list, fmt.Sprintf(`{"name":%q,"commit":{"id":%q}}`, branch, head))
+		}
+		fmt.Fprintf(w, "[%s]", strings.Join(list, ","))
 	case "GET ":
 		repository(name)
 	case "POST ":
@@ -333,4 +372,12 @@ func (c *Computer) Read(parts ...string) string {
 		c.T.Error(err)
 	}
 	return string(data)
+}
+
+// Push is a git push in dir as the user types it, with nobody there to answer.
+func Push(dir string) (string, error) {
+	cmd := exec.Command("git", "push")
+	cmd.Dir, cmd.Env = dir, append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=never")
+	said, err := cmd.CombinedOutput()
+	return string(said), err
 }

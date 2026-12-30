@@ -7,10 +7,12 @@ import (
 	"os"
 
 	backlogcli "github.com/apourman/qbs/cli/backlog/presentation"
+	forgejocli "github.com/apourman/qbs/cli/forgejo/presentation"
 	lanescli "github.com/apourman/qbs/cli/lanes/presentation"
 	leftoverscli "github.com/apourman/qbs/cli/leftovers/presentation"
 	notescli "github.com/apourman/qbs/cli/notes/presentation"
 	overviewcli "github.com/apourman/qbs/cli/overview/presentation"
+	projectscli "github.com/apourman/qbs/cli/projects/presentation"
 	sandboxescli "github.com/apourman/qbs/cli/sandboxes/presentation"
 	updatecli "github.com/apourman/qbs/cli/selfupdate/presentation"
 	skillscli "github.com/apourman/qbs/cli/skills/presentation"
@@ -26,10 +28,14 @@ Usage:
   qbs sync
   qbs app [--window | --icon] [folder]
   qbs uninstall
+  qbs bring <folder or address> [name] [--with <path>]... [--apply]
   qbs backlog
   qbs backlog new <title>
+  qbs backlog write <number> <file>
+  qbs backlog add <number> <file>
   qbs notes [kind]
   qbs notes move [memory] [--apply | --back | --delete-old [--with-missing]]
+  qbs save [name]
   qbs sandboxes [setup | remove]
   qbs workers sign-in
   qbs clean [--apply]
@@ -53,6 +59,15 @@ Commands:
                    puts it on your PATH
   uninstall        take away what app --icon installed on Windows; projects and
                    notes stay
+  backlog          open the board of this project; new adds an item and prints its
+                   file, write puts the text of a file in the place of an item, and
+                   add puts it at the end of one
+  bring            show what bringing in a project from another folder, from WSL or
+                   from its code server would copy, and what stays there; --apply
+                   copies its code with its whole history, its notes and what
+                   Claude remembers, to beside this project. --with <path> also
+                   takes a file or folder that Git leaves out. Nothing changes in
+                   the original
   notes [kind]     print the folder of this project's notes, or that of one kind:
                    backlog, specs, research, artifacts or memory
   notes move       show what moving this project's notes from its code folder to the
@@ -62,6 +77,9 @@ Commands:
                    --with-missing then deletes too.
                    move memory does the same with what Claude remembers about the
                    project, and changes Claude's own settings for it
+  save [name]      save this project's code in the Forgejo that qbs works with, as a
+                   new private repository when it has none. The main branches that
+                   are saved already are brought up to date
   sandboxes        say how the small virtual machines that agents work in are on
                    this computer; setup makes them ready, and remove takes
                    everything about them away
@@ -94,6 +112,10 @@ type Commands struct {
 	Overview overviewcli.Commands
 	// Notes runs the qbs notes command.
 	Notes notescli.Commands
+	// Projects runs the qbs save and qbs bring commands.
+	Projects projectscli.Commands
+	// Forgejo runs qbs git-credential, which Git runs.
+	Forgejo forgejocli.Commands
 	// Sandboxes runs the qbs sandboxes command.
 	Sandboxes sandboxescli.Commands
 	// Workers runs the qbs workers command.
@@ -135,10 +157,16 @@ func (c Commands) Run(args []string, input io.Reader, stdout, stderr io.Writer) 
 		return c.Overview.Run(args[1:], currentDirectory, stdout)
 	case "uninstall":
 		return c.Overview.Uninstall(args[1:], stdout)
+	case "bring":
+		return c.Projects.Bring(args[1:], currentDirectory, stdout)
 	case "backlog":
 		return c.Backlog.Run(args[1:], currentDirectory, stdout)
 	case "notes":
 		return c.Notes.Notes(args[1:], currentDirectory, stdout)
+	case "save":
+		return c.Projects.Save(args[1:], currentDirectory, stdout)
+	case "git-credential":
+		return c.Forgejo.GitCredential(args[1:], input, stdout)
 	case "sandboxes":
 		return c.Sandboxes.Sandboxes(args[1:], input, stdout)
 	case "workers":

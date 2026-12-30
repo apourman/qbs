@@ -144,6 +144,20 @@ func ghFor(t *testing.T, url, token string) http.Handler {
 			for _, key := range keys["list"].([]any) {
 				fmt.Fprintln(w, key.(map[string]any)["key"])
 			}
+		case strings.HasSuffix(args[1], "/tags"):
+			said, _ := api(t, url, token, "GET", "/"+args[1], nil)
+			list, _ := said["list"].([]any)
+			for _, one := range list {
+				tag := one.(map[string]any)
+				fmt.Fprintln(w, tag["name"], tag["commit"].(map[string]any)["sha"])
+			}
+		case strings.HasSuffix(args[1], "/branches"):
+			said, _ := api(t, url, token, "GET", "/"+args[1], nil)
+			list, _ := said["list"].([]any)
+			for _, one := range list {
+				branch := one.(map[string]any)
+				fmt.Fprintln(w, branch["name"], branch["commit"].(map[string]any)["id"])
+			}
 		case strings.Contains(args[1], "/commits/"):
 			branch, status := api(t, url, token, "GET", "/"+strings.Replace(args[1], "/commits/", "/branches/", 1), nil)
 			if status != http.StatusOK {

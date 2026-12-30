@@ -34,7 +34,7 @@ func aChatInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.San
 	project := lanes.Project{Name: "Harbor", Code: filepath.Join(dir, "Harbor")}
 	signIns := lanefiles.SignIns{Dir: filepath.Join(dir, "sign-ins")}
 	kept, calls := &lanefiles.Folder{Dir: filepath.Join(dir, "lanes")}, &lanefiles.Calls{}
-	rooms := lanefiles.Rooms{Sandboxes: sandboxes, SignIns: signIns, Size: func() (shared.SandboxSize, error) { return size, nil }}
+	rooms := roomsIn(dir, sandboxes, size, nil)
 	booths, agent := lanefiles.Booths{Rooms: rooms}, lanefiles.Claude{Sandboxes: sandboxes, SignIns: signIns}
 	chat, worker := project.ChatSandbox(), project.Sandbox(1)
 	t.Cleanup(func() {
@@ -117,7 +117,7 @@ func aChatInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.San
 
 	// A worker of the same project shares the sign-in, and neither sees nor changes what the
 	// chat was told.
-	if err := rooms.Open(ctx, project, worker); err != nil {
+	if _, err := rooms.Open(ctx, project, worker); err != nil {
 		t.Fatal(err)
 	}
 	const list = "find /sign-in/claude $HOME/.own-claude -type f -name '*.jsonl'"

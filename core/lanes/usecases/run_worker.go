@@ -25,12 +25,13 @@ type RunWorkerUseCase struct {
 	calls lanes.Calls
 	code  lanes.Code
 	rooms lanes.Rooms
+	desk  lanes.BacklogDesk
 	agent lanes.Agent
 }
 
-// NewRunWorkerUseCase returns the use case for workers that are agent.
-func NewRunWorkerUseCase(kept lanes.Lanes, shift lanes.Shift, calls lanes.Calls, code lanes.Code, rooms lanes.Rooms, agent lanes.Agent) RunWorkerUseCase {
-	return RunWorkerUseCase{kept, shift, calls, code, rooms, agent}
+// NewRunWorkerUseCase returns the use case for workers that are agent, whom desk answers.
+func NewRunWorkerUseCase(kept lanes.Lanes, shift lanes.Shift, calls lanes.Calls, code lanes.Code, rooms lanes.Rooms, desk lanes.BacklogDesk, agent lanes.Agent) RunWorkerUseCase {
+	return RunWorkerUseCase{kept, shift, calls, code, rooms, desk, agent}
 }
 
 // saving is how long what a worker made may take to be saved once it ended.
@@ -55,13 +56,14 @@ func (u RunWorkerUseCase) Execute(in RunWorkerInput) (*lanes.WorkerEnded, error)
 	watching, enough := context.WithCancel(context.WithoutCancel(ctx))
 	defer enough()
 	var started lanes.Start
+	var given lanes.Given
 	var trouble error
 	if ctx.Err() == nil {
-		started, trouble = u.prepare(ctx, watching, in, worker, turn.Sandbox, &full)
+		started, given, trouble = u.prepare(ctx, watching, in, worker, turn.Sandbox, &full)
 	}
 	for {
 		if started.Commit != "" && trouble == nil {
-			trouble = u.work(ctx, in, turn)
+			trouble = u.work(ctx, in, turn, given.Memory)
 		}
 		var again bool
 		if worker, again, err = u.end(ctx, in, turn.Sandbox, started, trouble, &full); err != nil || !again {
@@ -88,32 +90,38 @@ func (u RunWorkerUseCase) Execute(in RunWorkerInput) (*lanes.WorkerEnded, error)
 
 // prepare gets everything ready. started says from where, once there is a copy to save. A worker
 // that carries on gets what it made before.
-func (u RunWorkerUseCase) prepare(ctx, watching context.Context, in RunWorkerInput, worker lanes.Worker, sandbox string, full *atomic.Bool) (started lanes.Start, err error) {
+func (u RunWorkerUseCase) prepare(ctx, watching context.Context, in RunWorkerInput, worker lanes.Worker, sandbox string, full *atomic.Bool) (started lanes.Start, given lanes.Given, err error) {
 	start, copied := worker.From, cmp.Or(worker.Made, worker.From.Commit)
 	if start.Commit == "" {
 		u.did(in, "Looking for the newest version of the project")
 		var refusal string
 		if start, refusal, err = u.code.Newest(ctx, in.Project); err != nil {
-			return started, err
+			return started, given, err
 		}
 		if refusal != "" {
-			return started, lanes.Trouble{Text: refusal}
+			return started, given, lanes.Trouble{Text: refusal}
 		}
 		copied = start.Commit
 		if _, err := u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool { w.From = start; return true }); err != nil {
-			return started, err
+			return started, given, err
 		}
 	}
 	u.did(in, "Starting its sandbox")
-	if err := u.rooms.Open(ctx, in.Project, sandbox); err != nil {
-		return started, err
+	if given, err = u.rooms.Open(ctx, in.Project, sandbox); err != nil {
+		return started, given, err
+	}
+	for _, lacks := range given.Lacks {
+		u.did(in, lacks)
+	}
+	if given.Backlog {
+		go u.rooms.Answer(ctx, sandbox, u.desk.For(in.Project, worker))
 	}
 	signedIn, err := u.agent.SignedIn(ctx, sandbox)
 	if err != nil {
-		return started, err
+		return started, given, err
 	}
 	if !signedIn {
-		return started, lanes.Trouble{Text: u.agent.Name() + " is not signed in yet.", Help: lanes.SignIn}
+		return started, given, lanes.Trouble{Text: u.agent.Name() + " is not signed in yet.", Help: lanes.SignIn}
 	}
 	go u.rooms.Watch(watching, sandbox, u.growing(watching, sandbox, full))
 	u.did(in, "Copying the project into it, from "+start.Branch)
@@ -121,15 +129,15 @@ func (u RunWorkerUseCase) prepare(ctx, watching context.Context, in RunWorkerInp
 		func(bundle io.Writer) error { return u.code.Pack(ctx, in.Project, copied, bundle) },
 		func(bundle io.Reader) error { return u.rooms.Put(ctx, sandbox, bundle) },
 	); err != nil {
-		return started, err
+		return started, given, err
 	}
 	u.did(in, u.agent.Name()+" is at work")
-	return start, nil
+	return start, given, nil
 }
 
 // work lets the agent work until it has done what it was told, messages that came meanwhile
 // included.
-func (u RunWorkerUseCase) work(ctx context.Context, in RunWorkerInput, turn lanes.Turn) error {
+func (u RunWorkerUseCase) work(ctx context.Context, in RunWorkerInput, turn lanes.Turn, memory string) error {
 	worker, err := u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool { w.TellAgain(); return true })
 	if err != nil {
 		return err
@@ -165,7 +173,7 @@ func (u RunWorkerUseCase) work(ctx context.Context, in RunWorkerInput, turn lane
 			}
 		}
 	}
-	return u.agent.Work(ctx, turn.Sandbox, lanes.Talk{Session: worker.Session, Model: worker.Model, Listen: listen, Heard: func(heard lanes.Heard) {
+	return u.agent.Work(ctx, turn.Sandbox, lanes.Talk{Session: worker.Session, Model: worker.Model, Memory: memory, Listen: listen, Heard: func(heard lanes.Heard) {
 		if measure := heard.Measure; measure != nil {
 			_, _ = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool {
 				w.Running.Learn(measure.Running)

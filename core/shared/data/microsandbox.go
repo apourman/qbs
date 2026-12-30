@@ -318,6 +318,10 @@ func (m Microsandbox) ListWith(ctx context.Context, program string) ([]shared.Ma
 				Resources struct {
 					MemoryMB int `json:"memory_mib"`
 				}
+				Mounts []struct {
+					Type, Host, Guest string
+					Options           struct{ ReadOnly bool }
+				}
 			}
 		}
 		if err == nil {
@@ -332,7 +336,13 @@ func (m Microsandbox) ListWith(ctx context.Context, program string) ([]shared.Ma
 		}
 		// Whatever else it says, such as Starting or Paused, has its memory.
 		ended := one.Status == "Stopped" || one.Status == "Crashed" || one.Status == "Created"
-		made = append(made, shared.MadeSandbox{Name: one.Name, Running: !ended, MemoryMB: its.Config.Resources.MemoryMB})
+		found := shared.MadeSandbox{Name: one.Name, Running: !ended, MemoryMB: its.Config.Resources.MemoryMB}
+		for _, mount := range its.Config.Mounts {
+			if mount.Type == "Bind" {
+				found.Folders = append(found.Folders, shared.SharedFolder{Here: mount.Host, Inside: mount.Guest, Write: !mount.Options.ReadOnly})
+			}
+		}
+		made = append(made, found)
 	}
 	return made, nil
 }

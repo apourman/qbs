@@ -10,6 +10,8 @@ import (
 	"slices"
 
 	projects "github.com/apourman/qbs/core/projects/domain"
+	shared "github.com/apourman/qbs/core/shared/data"
+	names "github.com/apourman/qbs/core/shared/domain"
 )
 
 // Settings keeps the user's choices in a file below their home directory, Home.
@@ -99,4 +101,30 @@ func keep(path, text string) error {
 		return err
 	}
 	return os.Rename(file.Name(), path)
+}
+
+// NotesFoldersOf returns the notes folders of the qbs on the system that from is, that of new
+// projects first, by the same rules as here.
+func NotesFoldersOf(from shared.Original) ([]string, error) {
+	home, err := from.Home()
+	if err != nil {
+		return nil, err
+	}
+	var file settingsFile
+	text, err := from.Read(from.Join(home, ".config", "qbs", "settings.json"), names.MaxFile)
+	if err == nil {
+		err = json.Unmarshal(text, &file)
+	}
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("The choices of the qbs there cannot be read: %w", err)
+	}
+	own, vault := from.Join(home, "qbs-notes"), from.Join(home, "vault")
+	if file.Notes == "" {
+		there, err := from.Real(own, vault)
+		if err != nil {
+			return nil, err
+		}
+		file.Notes = projects.UsualNotes(own, vault, there[0].Path != "", there[1].Dir)
+	}
+	return append([]string{file.Notes}, file.EarlierNotes...), nil
 }

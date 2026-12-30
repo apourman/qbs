@@ -2,7 +2,8 @@
 
 A worker is Claude in a [sandbox](sandboxes.md) of its own. You give it an item of a project's
 backlog, it builds that on its own copy of the project, and you decide what happens with the
-result. The project's [chat](chat.md) starts workers too, and decides that for you. A worker cannot touch your files, your network or another project.
+result. The project's [chat](chat.md) starts workers too, and decides that for you. Of your files a worker
+sees only what [it works with](#what-it-has-to-work-with), and nothing of your network or another project.
 
 ## Before the first one
 
@@ -19,12 +20,58 @@ project needs a Git repository with at least one commit. Files that Git ignores 
 The item shows what the worker does while it does it. You can close the page. Closing qbs, and an
 update that starts it again, ends the worker and keeps what it had made.
 
+## What it has to work with
+
+| | A worker can |
+| --- | --- |
+| The project's code | change its own copy |
+| Specs, research and artifacts | read and write them, as you can |
+| The backlog | read it, log items, add to any item, and rewrite the one it builds and, until it ends, those it logged |
+| What Claude remembers of the project | read and write it, once it is [with the project's notes](claude-memories.md) |
+| Your skills, your helper agents and instructions for Claude, and qbs | read and use them |
+
+- **It cannot finish an item** or change its status in any other way. That is qbs's and yours. It writes with
+  `qbs backlog new <title>`, `write <number> <file>` and `add <number> <file>`, which work in your terminal too.
+- **What the chat runs to check work** has the same notes.
+- **What it spoils can come back.** qbs keeps [a version of every note](adr/0004-note-versions.md) before a
+  worker starts. A file that gets none, such as a large picture, comes back by itself when the worker
+  deletes it, and lies beside the new one when it was changed, also when you did that yourself meanwhile. Without versions, such as without Git,
+  a worker can only read the notes.
+- **Links in the notes lead nowhere** for it. A folder of notes that is itself a link out of the project counts only when the card beside its
+  end names this project. The worker's steps say when it did not get one.
+- **A Git repository among the notes** makes that folder one that it can only read. One that it makes there
+  gets the name `was-git`, as does a file called `HEAD`, since Git on your computer would run what its settings say.
+- **Skills** come from where agents on your computer have them, `~/.claude/skills/` among those, and from your catalog.
+  Helper agents and instructions come from `~/.claude/` (`agents/`, `rules/`, `CLAUDE.md`).
+  Hidden files, and links in a skill, stay out. So do your settings, hooks and servers for Claude.
+- **On Windows,** qbs fetches the qbs for Linux of its own version once, when the first worker starts.
+
+A shared file lags for up to five seconds: what you change in a note just now, a worker may still see as it was.
+
+These packaged skills do not fit a sandbox, so no worker has them:
+
+| Skill | Why |
+| --- | --- |
+| `backlog-dispatch` | It starts sessions of the Claude app on the user's computer and leads them. |
+| `backlog-session` | It ships its work to the code server. A worker leaves that to qbs, which takes what it changed. |
+| `concept-artist` | It needs a program that makes pictures or the user's browser, and the user's word on each picture. |
+| `grilling` | It asks the user one question after another, and nobody can answer a worker. |
+| `handoff` | It leaves its page in the computer's folder for temporary files. A worker's report does that work. |
+| `improve-codebase-architecture` | It opens a page on the user's screen and has them choose, one question after another. |
+| `new-project` | It makes folders on the user's computer and a repository on the code server. |
+| `ship-staged` | It pushes and merges on the code server, where a worker is not signed in. |
+| `triage` | It changes issues on the code server and decides on items, which is the user's part. |
+
+`3d-asset-pipeline` works without a graphics card, and slower.
+
 ## What it made
 
 - **What it changed** lists every file. Open one to see the change.
 - **Bring it into the project** adds the work to the staging branch on your computer, as one step in
-  its history. Nothing is sent to your code server. When newer work, changes that you did not
-  commit yet or files that Git ignores are in the way, nothing happens and qbs names the files.
+  its history. That step sends nothing. In a project saved in the Forgejo that qbs works with,
+  [its own](forgejo.md) or yours, qbs then sends the branch there by itself, within a minute, while
+  it runs. When newer work, changes that you did not commit yet or files that Git ignores are in the
+  way, nothing happens and qbs names the files.
 - **Put a copy in a folder** gives you the files to look at or try first.
 - **Give it to a worker again** starts anew, and leaves the earlier work behind.
 
@@ -45,7 +92,7 @@ A project that cannot be built in a sandbox gets no workers until you press **Tr
 ## What it takes
 
 A worker's sandbox takes the memory you chose in Setup, 4 GB unless you changed it, while it works.
-It is kept for the project's next worker, with the tools it fetched, and takes 1.7 GB of disk or more.
+It is kept for the project's next worker, with the tools it fetched, and takes 1.7 GB of disk or more. When its notes are moved, it is made anew.
 **Clear it** on the project's page deletes it, and the smaller one of the chat, which takes 1 GB of
 memory while it is open and 1.7 GB of disk. So does removing the project from qbs.
 What Claude kept for the project's workers goes too, so the chat cannot send earlier work back to them.

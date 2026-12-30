@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/apourman/qbs/core/projects/data"
-	projects "github.com/apourman/qbs/core/projects/domain"
 	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
@@ -98,9 +97,9 @@ func TestForgejoProjectPushesLaterWithoutAPassword(t *testing.T) {
 	}
 }
 
-// The Forgejo that comes with qbs may be sent the token only while it runs, which Git
-// cannot know, so a project's settings get no sign-in for it.
-func TestForgejoThatComesWithQbsIsNotSignedInTo(t *testing.T) {
+// The Forgejo that comes with qbs may be sent the key only while it runs, which Git cannot
+// know, so a project's settings have Git ask qbs for it and name neither the key nor its file.
+func TestForgejoThatComesWithQbsHasGitAskQbsForItsKey(t *testing.T) {
 	c := machine.New(t, func(forgejo http.Handler) string {
 		server := httptest.NewServer(forgejo)
 		t.Cleanup(server.Close)
@@ -109,15 +108,39 @@ func TestForgejoThatComesWithQbsIsNotSignedInTo(t *testing.T) {
 	dir := c.Path("repos", "box")
 	machine.Git(t, c.Home, "init", "-q", "-b", "main", dir)
 	machine.Git(t, dir, "commit", "-q", "--allow-empty", "-m", "chore: start the project")
-	forgejo := data.Forgejo{TokenFile: c.Path(".config", "qbs", "forgejo-token"), SignsIn: true,
+	forgejo := data.Forgejo{TokenFile: c.Path(".config", "qbs", "forgejo-token"), SignsIn: true, Program: c.Path("bin", "qbs"),
 		WithoutSSH: func(address string) bool { return address == c.URL }}
-	if _, err := forgejo.Create("box", "A box."); err != nil {
+	made, err := forgejo.Create("box", "A box.")
+	if err != nil || made.Address != c.URL+"/me/box.git" {
+		t.Fatal(made, err)
+	}
+	if err := forgejo.Push(dir, made); err != nil {
 		t.Fatal(err)
 	}
-	if err := forgejo.Push(dir, projects.Repository{Name: "me/box", Address: c.URL + "/me/box.git"}); err != nil {
-		t.Fatal(err)
+	config := c.Read("repos", "box", ".git", "config")
+	if !strings.Contains(config, "git-credential") || strings.Contains(config, "forgejo-token") || strings.Contains(config, machine.ForgejoToken) {
+		t.Errorf("Git would send the key whether or not it runs:\n%s", config)
 	}
-	if config := c.Read("repos", "box", ".git", "config"); strings.Contains(config, "credential") {
-		t.Errorf("Git would send the token whether or not it runs:\n%s", config)
+}
+
+// Its keys are nowhere, so a project that is brought in from there signs in like a new one, also on
+// the computer that it was on.
+func TestAProjectBroughtInFromTheForgejoOfQbsHasGitAskQbsForItsKey(t *testing.T) {
+	c := machine.New(t, func(forgejo http.Handler) string {
+		server := httptest.NewServer(forgejo)
+		t.Cleanup(server.Close)
+		return server.URL
+	})
+	dir := c.Path("repos", "box")
+	machine.Git(t, c.Home, "init", "-q", "-b", "main", dir)
+	machine.Git(t, c.Home, "init", "-q", "--bare", "-b", "main", c.Path("forge", "me", "box.git"))
+	machine.Script(t, c.Path("bin", "qbs"), "#!/bin/sh\n[ \"$*\" != 'git-credential get' ] || printf 'username=me\\npassword="+machine.ForgejoToken+"\\n'\n")
+	servers := data.CodeServers{Forgejo: data.Forgejo{TokenFile: c.Path(".config", "qbs", "forgejo-token"), Program: machine.Exe(c.Path("bin", "qbs")),
+		WithoutSSH: func(address string) bool { return address == c.URL }}}
+	if server, err := servers.Connect(dir, c.URL+"/me/box.git"); err != nil || server != "Forgejo" {
+		t.Errorf("%q, %v", server, err)
+	}
+	if config := c.Read("repos", "box", ".git", "config"); !strings.Contains(config, "git-credential") || strings.Contains(config, machine.ForgejoToken) {
+		t.Errorf("the settings:\n%s", config)
 	}
 }

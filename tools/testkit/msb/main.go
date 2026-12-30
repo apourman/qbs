@@ -24,7 +24,11 @@ type box struct {
 	Disk    int
 	// Folders maps a path inside to the one here.
 	Folders map[string]string
+	// ReadOnly are the paths inside that only say so: nothing here keeps a test from writing.
+	ReadOnly []string
 }
+
+type object = map[string]any
 
 var boxes = filepath.Join(os.Getenv("MSB_HOME"), "boxes")
 
@@ -74,6 +78,9 @@ func main() {
 		listed := []map[string]string{}
 		entries, _ := os.ReadDir(boxes)
 		for _, entry := range entries {
+			if _, err := os.Stat(filepath.Join(boxes, entry.Name(), "box.json")); err != nil {
+				continue // it is being made or removed at this moment
+			}
 			status := "Stopped"
 			if load(entry.Name()).Running {
 				status = "Running"
@@ -82,7 +89,12 @@ func main() {
 		}
 		check(json.NewEncoder(os.Stdout).Encode(listed))
 	case "inspect":
-		fmt.Printf(`{"config":{"resources":{"memory_mib":%d}}}`, load(args[len(args)-1]).Memory*1024)
+		b := load(args[len(args)-1])
+		mounts := []object{}
+		for inside, folder := range b.Folders {
+			mounts = append(mounts, object{"type": "Bind", "host": folder, "guest": inside, "options": object{"readonly": slices.Contains(b.ReadOnly, inside)}})
+		}
+		check(json.NewEncoder(os.Stdout).Encode(object{"config": object{"resources": object{"memory_mib": b.Memory * 1024}, "mounts": mounts}}))
 	case "create":
 		b := box{Name: flag("--name"), Running: true, Memory: gigabytes(flag("--memory")), Disk: gigabytes(flag("--root-disk")), Folders: map[string]string{}}
 		for i, arg := range args {
@@ -90,9 +102,21 @@ func main() {
 				// A path on Windows has a colon of its own, so the one inside is found from the end.
 				parts := strings.Split(args[i+1], ":")
 				b.Folders[parts[len(parts)-2]] = strings.Join(parts[:len(parts)-2], ":")
+				if strings.HasPrefix(parts[len(parts)-1], "ro,") {
+					b.ReadOnly = append(b.ReadOnly, parts[len(parts)-2])
+				}
 			}
 		}
-		check(os.MkdirAll(filepath.Join(boxes, b.Name, "home"), 0o700))
+		home := filepath.Join(boxes, b.Name, "home")
+		check(os.MkdirAll(home, 0o700))
+		for inside, folder := range b.Folders {
+			// What is told where it is by a file or a program finds it there. Windows may allow no link.
+			if name, in := strings.CutPrefix(inside, "/home/worker/qbs-notes/"); in {
+				at := filepath.Join(home, "qbs-notes", name)
+				check(os.MkdirAll(filepath.Dir(at), 0o700))
+				_ = os.Symlink(folder, at)
+			}
+		}
 		b.save()
 	case "start", "stop":
 		b := load(args[len(args)-1])
@@ -141,10 +165,14 @@ func run(args []string) {
 	// The stand-in for claude is beside this program, with a sudo that asks for nothing.
 	beside, err := os.Executable()
 	check(err)
-	check(os.Setenv("PATH", filepath.Dir(beside)+string(os.PathListSeparator)+os.Getenv("PATH")))
-	path, err := exec.LookPath(command[0])
+	path := []string{filepath.Dir(beside), os.Getenv("PATH")}
+	if kit := b.Folders["/qbs-kit"]; kit != "" {
+		path = append([]string{filepath.Join(kit, "bin")}, path...)
+	}
+	check(os.Setenv("PATH", strings.Join(path, string(os.PathListSeparator))))
+	program, err := exec.LookPath(command[0])
 	check(err)
-	cmd := exec.Command(path, command[1:]...)
+	cmd := exec.Command(program, command[1:]...)
 	cmd.Dir, cmd.Env = home, append(os.Environ(), "HOME="+home, "USERPROFILE="+home, "GIT_CONFIG_GLOBAL="+filepath.Join(home, ".gitconfig"))
 	for i, arg := range args[:split] {
 		switch arg {

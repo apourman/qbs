@@ -24,6 +24,15 @@ func (s *settings) Save(now projects.Settings) error {
 	return nil
 }
 
+// bundled is the Forgejo that comes with qbs.
+type bundled struct {
+	address  string
+	possible bool
+}
+
+func (b bundled) Address() string { return b.address }
+func (b bundled) Possible() bool  { return b.possible }
+
 // git has the user's own settings in author, and in folder those made for the code
 // folder of the fake disk.
 type git struct{ author, folder projects.Author }
@@ -48,20 +57,27 @@ func (g *git) SetAuthor(a projects.Author) error {
 
 func TestShowSetupGuessesWhereTheCodeLives(t *testing.T) {
 	missing, broken := projects.NotConnected("none"), errors.New("no answer")
+	own := "http://127.0.0.1:25000"
 	for name, c := range map[string]struct {
 		chosen projects.CodeHome
 		forge  host
+		qbs    bundled
 		want   projects.CodeHome
 		broken bool
 	}{
-		"nothing connected":       {"", host{away: missing}, projects.OnGitHub, false},
-		"a server":                {"", host{address: "https://forge"}, projects.OnServer, false},
-		"a server without token":  {"", host{away: missing, address: "https://forge"}, projects.OnServer, false},
-		"a server that went away": {"", host{away: broken}, projects.OnServer, true},
-		"what the user chose":     {projects.OnlyHere, host{address: "https://forge"}, projects.OnlyHere, false},
+		"nothing connected":                      {"", host{away: missing}, bundled{possible: true}, projects.WithQbs, false},
+		"a computer that cannot run qbs's":       {"", host{away: missing}, bundled{}, projects.OnGitHub, false},
+		"a server":                               {"", host{address: "https://forge"}, bundled{possible: true}, projects.OnServer, false},
+		"a server without token":                 {"", host{away: missing, address: "https://forge"}, bundled{possible: true}, projects.OnServer, false},
+		"a server that went away":                {"", host{away: broken}, bundled{possible: true}, projects.OnServer, true},
+		"the one with qbs, connected":            {"", host{address: own}, bundled{own, true}, projects.WithQbs, false},
+		"the one with qbs, turned off":           {"", host{away: missing, address: own}, bundled{own, true}, projects.WithQbs, false},
+		"the one with qbs, which does not start": {"", host{away: broken, address: own}, bundled{own, true}, projects.WithQbs, true},
+		"what the user chose":                    {projects.OnlyHere, host{address: "https://forge"}, bundled{possible: true}, projects.OnlyHere, false},
 	} {
-		got := making.NewShowSetupUseCase(&disk{}, &settings{now: projects.Settings{Code: c.chosen}}, &git{}, &c.forge, &host{}).Execute()
-		if got.Code != c.want || got.Chosen != (c.chosen != "") || got.Forgejo.Broken != c.broken {
+		got := making.NewShowSetupUseCase(&disk{}, &settings{now: projects.Settings{Code: c.chosen}}, &git{}, &c.forge, &host{}, c.qbs).Execute()
+		connected := c.qbs.address != "" && c.forge.away == nil
+		if got.Code != c.want || got.Chosen != (c.chosen != "") || got.Forgejo.Broken != c.broken || got.Bundled != (making.Bundled{Possible: c.qbs.possible, Connected: connected}) {
 			t.Errorf("%s: %+v", name, got)
 		}
 	}
@@ -100,7 +116,7 @@ func TestSetupKeepsWhatWasThereWhenItRefuses(t *testing.T) {
 
 func TestSetupLeavesWhatTheCodeFolderHasOfItsOwn(t *testing.T) {
 	own := &git{folder: projects.Author{Name: "Sam At Work"}}
-	setup := making.NewShowSetupUseCase(&disk{}, &settings{}, own, &host{}, &host{}).Execute()
+	setup := making.NewShowSetupUseCase(&disk{}, &settings{}, own, &host{}, &host{}, bundled{}).Execute()
 	if setup.Author.Name != "Sam At Work" {
 		t.Errorf("the name of a new project: %+v", setup.Author)
 	}
@@ -127,7 +143,7 @@ func TestShowSetupSaysWhatWouldMendForgejo(t *testing.T) {
 		"a token that died": {projects.NeedsToken("refused"), "here", true},
 		"no answer":         {errors.New("no answer"), "here", false},
 	} {
-		got := making.NewShowSetupUseCase(&disk{}, &settings{}, &git{}, &host{away: c.away}, &host{}).Execute()
+		got := making.NewShowSetupUseCase(&disk{}, &settings{}, &git{}, &host{away: c.away}, &host{}, bundled{}).Execute()
 		if got.Nearby.Address != c.nearby || got.Forgejo.NewToken != c.newToken {
 			t.Errorf("%s: %+v", name, got)
 		}

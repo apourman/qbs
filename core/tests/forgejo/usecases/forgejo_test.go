@@ -84,7 +84,7 @@ func TestSetUpForgejo(t *testing.T) {
 		"when its account cannot be read": {server{made: true, fails: "account"}, "", nil, false, true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			out, err := usecases.NewSetUpForgejoUseCase(&c.server, c.to).Execute(t.Context())
+			out, err := usecases.NewSetUpForgejoUseCase(&c.server, c.to).Execute(t.Context(), usecases.SetUpForgejoInput{})
 			if (err != nil) != c.fails || (out.Refusal != "") != c.refused || !slices.Equal(c.server.did, c.did) {
 				t.Errorf("%+v, %v, and it did %v", out, err, c.server.did)
 			}
@@ -92,6 +92,54 @@ func TestSetUpForgejo(t *testing.T) {
 				t.Errorf("to sign in there is %+v", out)
 			}
 		})
+	}
+}
+
+// A new project in it needs it to run, and no new key while qbs has one.
+func TestSetUpForgejoKeepsTheSignInItHas(t *testing.T) {
+	for name, c := range map[string]struct {
+		to  connected
+		key string
+	}{"signed in": {ours, ""}, "not yet": {"", "key"}} {
+		s := server{made: true}
+		out, err := usecases.NewSetUpForgejoUseCase(&s, c.to).Execute(t.Context(), usecases.SetUpForgejoInput{KeepSignIn: true})
+		if err != nil || out.Key != c.key || !s.running {
+			t.Errorf("%s: %+v, %v, and it did %v", name, out, err, s.did)
+		}
+	}
+}
+
+// keys holds the token of the Forgejo that is connected.
+type keys struct{}
+
+func (keys) ConnectedKey() (string, error) { return "the key", nil }
+
+// Git gets the key only for the address of the one that comes with qbs, while qbs works with it
+// and it runs: any program can answer there while it is off.
+func TestGitGetsTheKeyOnlyWhileForgejoRuns(t *testing.T) {
+	for name, c := range map[string]struct {
+		server server
+		to     connected
+		host   string
+		given  bool
+	}{
+		"while it runs":     {server{made: true, running: true}, ours, "127.0.0.1:20001", true},
+		"as localhost":      {server{made: true, running: true}, ours, "localhost:20001", true},
+		"while it is off":   {server{made: true}, ours, "127.0.0.1:20001", false},
+		"another port":      {server{made: true, running: true}, ours, "127.0.0.1:20002", false},
+		"another computer":  {server{made: true, running: true}, ours, "git.example.com", false},
+		"qbs works with no": {server{made: true, running: true}, "", "127.0.0.1:20001", false},
+		"a user's own":      {server{made: true, running: true}, owned, "127.0.0.1:20001", false},
+		"none was made":     {server{}, ours, "127.0.0.1:20001", false},
+	} {
+		key, err := usecases.NewReadForgejoKeyUseCase(&c.server, c.to, keys{}).Execute(t.Context(), c.host)
+		want := usecases.ForgejoKey{}
+		if c.given {
+			want = usecases.ForgejoKey{User: "me", Key: "the key"}
+		}
+		if err != nil || key != want {
+			t.Errorf("%s: %+v, %v", name, key, err)
+		}
 	}
 }
 

@@ -17,6 +17,13 @@ type SetUpForgejoOutput struct {
 	Address, Key string
 }
 
+// SetUpForgejoInput is what the start is for.
+type SetUpForgejoInput struct {
+	// KeepSignIn leaves qbs signed in as it is when it works with this Forgejo already, so
+	// that only a start is asked for.
+	KeepSignIn bool
+}
+
 // SetUpForgejoUseCase starts the Forgejo that comes with qbs, and makes it the first time.
 type SetUpForgejoUseCase struct {
 	server    domain.Server
@@ -28,9 +35,10 @@ func NewSetUpForgejoUseCase(server domain.Server, connected domain.Connected) Se
 	return SetUpForgejoUseCase{server, connected}
 }
 
-// Execute goes on with what is there, such as after the user went back to it. Each time it
-// makes a new key, since the last one is gone with the connection.
-func (u SetUpForgejoUseCase) Execute(ctx context.Context) (SetUpForgejoOutput, error) {
+// Execute goes on with what is there, such as after the user went back to it. It makes a new
+// key, since the last one is gone with the connection, and none when in says to keep the
+// one there is.
+func (u SetUpForgejoUseCase) Execute(ctx context.Context, in SetUpForgejoInput) (SetUpForgejoOutput, error) {
 	account, err := u.server.Account()
 	made := err == nil
 	if err != nil && !errors.Is(err, domain.ErrNone) {
@@ -46,6 +54,9 @@ func (u SetUpForgejoUseCase) Execute(ctx context.Context) (SetUpForgejoOutput, e
 	}
 	if err := u.server.Start(ctx); err != nil {
 		return SetUpForgejoOutput{}, err
+	}
+	if in.KeepSignIn && u.connected.ConnectedAddress() == account.Address() {
+		return SetUpForgejoOutput{Address: account.Address()}, nil
 	}
 	key, err := u.server.Key(ctx)
 	return SetUpForgejoOutput{Address: account.Address(), Key: key}, err
