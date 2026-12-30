@@ -1,6 +1,8 @@
 package qbs_test
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -115,4 +117,101 @@ func TestQbsKeepsVersionsWhileItRuns(t *testing.T) {
 		}
 	}
 	t.Error("there is no version of the note")
+}
+
+// sent is what h answers to a change that the page asks for.
+func sent(t *testing.T, h http.Handler, path string, body any) (int, string) {
+	t.Helper()
+	text, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, r := httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "http://localhost"+path, bytes.NewReader(text))
+	r.Header.Set("Content-Type", "application/json")
+	h.ServeHTTP(w, r)
+	return w.Code, w.Body.String()
+}
+
+// deletedIn is the ID of the deleted note at path that the page shows for project.
+func deletedIn(t *testing.T, h http.Handler, project, path string) string {
+	t.Helper()
+	var said struct{ Deleted []struct{ ID, Path string } }
+	text := got(t, h, "/api/deleted-notes/"+project)
+	if err := json.Unmarshal([]byte(text), &said); err != nil {
+		t.Fatal(err, text)
+	}
+	for _, note := range said.Deleted {
+		if note.Path == path {
+			return note.ID
+		}
+	}
+	t.Fatalf("%s is not among the deleted notes of %s: %s", path, project, text)
+	return ""
+}
+
+func TestNotesComeBackToTheNotesFolderAfterAllOfItsProjectWasDeleted(t *testing.T) {
+	home := twoProjects(t)
+	h := page(t, program, filepath.Join(home, "repos"))
+	got(t, h, "/api/deleted-notes/apart") // which takes in every note first
+	card, err := os.ReadFile(filepath.Join(home, "qbs-notes", "apart", "project.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(home, "qbs-notes", "apart")); err != nil {
+		t.Fatal(err)
+	}
+	if said := got(t, h, "/api/overview"); !strings.Contains(said, `"lost":["apart"]`) {
+		t.Error(said)
+	}
+	const spec = "specs/one/spec.md"
+	back := map[string]string{"version": deletedIn(t, h, "apart", spec)}
+
+	// The disk with the notes folder may not be connected.
+	if err := os.Rename(filepath.Join(home, "qbs-notes"), filepath.Join(home, "away")); err != nil {
+		t.Fatal(err)
+	}
+	if status, said := sent(t, h, "/api/bring-back/apart/"+spec, back); status == http.StatusOK || !strings.Contains(said, "is not there") {
+		t.Errorf("without the notes folder: %d %s", status, said)
+	}
+	if err := os.Rename(filepath.Join(home, "away"), filepath.Join(home, "qbs-notes")); err != nil {
+		t.Fatal(err)
+	}
+
+	if status, said := sent(t, h, "/api/bring-back/apart/"+spec, back); status != http.StatusOK {
+		t.Fatalf("%d %s", status, said)
+	}
+	for path, want := range map[string]string{spec: "# Spec apart\n", "project.md": string(card)} {
+		if text, err := os.ReadFile(filepath.Join(home, "qbs-notes", "apart", filepath.FromSlash(path))); string(text) != want {
+			t.Errorf("%s is %q, %v", path, text, err)
+		}
+	}
+	beside, _ := filepath.Glob(filepath.Join(home, "repos", "apart", ".[^g]*"))
+	if len(beside) > 0 {
+		t.Errorf("beside the code there is %q", beside)
+	}
+}
+
+func TestVersionsAndNotesAreFoundAfterTheCodeFolderIsRenamed(t *testing.T) {
+	home := twoProjects(t)
+	h := page(t, program, filepath.Join(home, "repos"))
+	for name, notes := range map[string]string{"beside": "repos/beside/.specs", "apart": "qbs-notes/apart/specs"} {
+		got(t, h, "/api/deleted-notes/"+name)
+		if err := os.Remove(filepath.Join(home, filepath.FromSlash(notes), "one", "spec.md")); err != nil {
+			t.Fatal(err)
+		}
+		got(t, h, "/api/deleted-notes/"+name)
+		if err := os.Rename(filepath.Join(home, "repos", name), filepath.Join(home, "repos", name+"-now")); err != nil {
+			t.Fatal(err)
+		}
+		deletedIn(t, h, name+"-now", "specs/one/spec.md")
+		if said := got(t, h, "/api/versions/"+name+"-now/backlog/items/001-a.md"); strings.Count(said, `"at"`) != 1 {
+			t.Errorf("%s: %s", name, said)
+		}
+	}
+	said := got(t, h, "/api/overview")
+	for _, want := range []string{`"lost":[]`, "Plan beside", "Plan apart", `"project":"apart-now"`} {
+		if !strings.Contains(said, want) {
+			t.Errorf("no %s in %s", want, said)
+		}
+	}
 }

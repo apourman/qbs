@@ -23,6 +23,9 @@ type Disk interface {
 	// Homes returns the folders called name in the notes folders, that of new projects
 	// first and then the earlier ones.
 	Homes(name string) ([]Home, error)
+	// Last returns the folder in a notes folder that had the project's notes when qbs last
+	// looked, or none. It may be gone, or have lost its card.
+	Last(project string) []Home
 	// Same reports whether path is the folder project, by whatever name.
 	Same(path, project string) bool
 	// Another reports whether path is a folder, and not project.
