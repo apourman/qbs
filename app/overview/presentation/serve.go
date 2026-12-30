@@ -195,6 +195,7 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	kept := page.Forgejo.keep(&replaced)
 	// What runs in this process ends before qbs does or makes way for a newer one.
 	end := func() {
+		watch.leaving.Store(true) // no project is begun while the workers are ended
 		page.CloseLanes()
 		watch.leave()
 	}
