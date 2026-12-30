@@ -132,6 +132,12 @@ func TestAChangeFromElsewhereIsShownAndNeverOverwritten(t *testing.T) {
 		check('nothing is overwritten', await file(A) === '# Refunds\n\nTheirs.\n');
 		key($('.cm-merge-b .cm-content'), 's', { ctrlKey: true }); await wait(1000);
 		check('a key does not choose', await file(A) === '# Refunds\n\nTheirs.\n');
+		$('.cm-merge-b .cm-content').focus();
+		await outside(A, '# Refunds\n\nNewer.\n');
+		await until('the newer file', () => $('.cm-merge-a').textContent.includes('Newer.'));
+		check('the focus is where it was', f.contentDocument.activeElement === $('.cm-merge-b .cm-content'));
+		await outside(A, '# Refunds\n\nTheirs.\n');
+		await until('the file as it was', () => $('.cm-merge-a').textContent.includes('Theirs.'));
 		$('.cm-merge-revert button').click();
 		await until('their part in mine', () => $('.cm-merge-b').textContent.includes('Theirs.'));
 
@@ -179,6 +185,22 @@ func TestUnsavedTextOutlivesItsWindow(t *testing.T) {
 		const slash = new f.contentWindow.KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true });
 		$('.cm-content').dispatchEvent(slash);
 		check('a slash can be typed', !slash.defaultPrevented && f.contentDocument.activeElement === $('.cm-content'));
+
+		// Another window of this browser keeps its text. This one has none, and leaves it.
+		const kept = 'qbs.note.app/research/shop/a.md';
+		f.contentWindow.localStorage.setItem(kept, JSON.stringify({ text:'Of another window', version:'x' }));
+		key($('.cm-content'), 'Escape');
+		await until('reading', () => !$('.cm-content') && $('#resume-note'));
+		check('the other text stays', f.contentWindow.localStorage.getItem(kept).includes('Of another window'));
+		f.contentWindow.localStorage.removeItem(kept);
+
+		// A browser that keeps nothing still has the text while the page is open.
+		f.contentWindow.Storage.prototype.setItem = () => { throw new Error('full'); };
+		$('#edit-note').click(); await editor();
+		write(' Held.');
+		key($('.cm-content'), 'Escape');
+		(await until('the banner', () => $('#resume-note'))).click(); await editor();
+		check('the text is still there', text().endsWith('Held.'));
 	`, notesPage(t, oneNote))
 	if wrong != "" {
 		t.Error(wrong)

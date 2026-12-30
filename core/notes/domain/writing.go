@@ -39,8 +39,8 @@ var (
 )
 
 // Files are the notes of one project. A path is as people see it, without a leading dot:
-// specs/auth/spec.md. None leads outside the project's note folders, not through a link
-// either.
+// specs/auth/spec.md. None leads outside its note folder, not through a link below that
+// folder either. The folder itself may be a link.
 type Files interface {
 	// Read returns what the note at path holds. It fails with an error matching
 	// fs.ErrNotExist or ErrLinked.

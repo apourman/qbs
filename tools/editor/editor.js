@@ -104,5 +104,7 @@ export function compare(parent, theirs, mine, labels, changed) {
   });
   // MergeView's arrows listen to the mouse only. A click without one comes from the keyboard.
   view.dom.addEventListener('click', e => { if (!e.detail && e.target.closest('.cm-merge-revert')) e.target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); });
-  return { text: () => view.b.state.doc.toString(), focus: () => view.b.focus(), destroy: () => view.destroy() };
+  // file shows the file as it is now, and leaves the user's text, place and undo as they are.
+  const file = now => view.a.dispatch({ changes: { from: 0, to: view.a.state.doc.length, insert: now } });
+  return { text: () => view.b.state.doc.toString(), file, focus: () => view.b.focus(), destroy: () => view.destroy() };
 }

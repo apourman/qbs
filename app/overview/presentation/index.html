@@ -789,7 +789,9 @@ function renderReader() {
   const item = !!d.id, related = d.area && !d.error ? (item ? data.notes : data.items.filter(i => !finished(i))).filter(x => x.project === d.project && x.area === d.area) : [];
   const top = $('drawer').dataset.key === view.open ? $('drawer').firstElementChild?.scrollTop : 0;
   $('drawer').dataset.key = view.open;
-  const held = $('drawer').contains(document.activeElement) && document.activeElement.id;
+  // What has the focus is found again by its id, by what it opens or by where it leads.
+  const at = document.activeElement, mark = ['id', 'data-open', 'href'].find(a => at.getAttribute(a));
+  const held = $('drawer').contains(at) && at !== $('drawer') && mark && `[${mark}="${CSS.escape(at.getAttribute(mark))}"]`;
   $('drawer').innerHTML = `<div class="scroll"><div class="dhead">
       <div class="row">${square(d.project)}<span>${esc(d.project)}</span><span class="num">${esc(item ? number(d) : d.path)}</span><div class="spacer"></div>
         ${item ? `<a class="btn" href="/p/${encodeURIComponent(d.project)}/items/${encodeURIComponent(d.id)}/edit">Edit</a>` : noteButtons(d)}<button class="btn ghost" id="close">Close ✕</button></div>
@@ -799,7 +801,7 @@ function renderReader() {
       ${related.length ? `<div class="rel"><h2 class="sec">${item ? 'Notes about' : 'Unfinished work on'} ${esc(d.area)}</h2>${rows('about', related)}</div>` : ''}</div></div>`;
   $('drawer').querySelectorAll('.md input').forEach(box => { box.disabled = true; });
   $('drawer').firstElementChild.scrollTop = top ?? 0;
-  if (held) $(held)?.focus({ preventScroll: true });
+  if (held) $('drawer').querySelector(held)?.focus({ preventScroll: true });
 }
 
 async function get(path) {

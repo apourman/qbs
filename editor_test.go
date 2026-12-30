@@ -1,4 +1,4 @@
-package presentation_test
+package qbs_test
 
 import (
 	"bytes"
@@ -17,7 +17,7 @@ import (
 func TestTheEditorIsBuiltFromWhatIsHereAndNamedInTheNotices(t *testing.T) {
 	read := func(path string) []byte {
 		t.Helper()
-		data, err := os.ReadFile(filepath.Join("../../../..", path))
+		data, err := os.ReadFile(filepath.FromSlash(path))
 		if err != nil {
 			t.Fatal(err)
 		}

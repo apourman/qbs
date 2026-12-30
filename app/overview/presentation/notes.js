@@ -8,16 +8,20 @@
 //   box       the editor, or both texts side by side
 //   other     the file, when somebody changed it and there is unsaved text
 //   comparing whether box shows both
+//   kept      the unsaved text this window last kept
 let writing = null;
 
 // Unsaved text is kept by this browser, so that it is there after a window was closed.
 const DRAFT = 'qbs.note.';
+// What the browser refuses to keep stays here, for as long as the page is open.
+const held = new Map();
+const stored = () => { try { return Object.keys(localStorage).filter(k => k.startsWith(DRAFT)).map(k => k.slice(DRAFT.length)); } catch { return []; } };
 const drafts = {
-  get(key) { try { return JSON.parse(localStorage.getItem(DRAFT + key)); } catch { return null; } },
-  // set returns whether it is kept.
-  set(key, draft) { try { localStorage.setItem(DRAFT + key, JSON.stringify(draft)); return true; } catch { return false; } },
-  drop(key) { try { localStorage.removeItem(DRAFT + key); } catch {} },
-  keys() { try { return Object.keys(localStorage).filter(k => k.startsWith(DRAFT)).map(k => k.slice(DRAFT.length)); } catch { return []; } },
+  get(key) { try { return held.get(key) ?? JSON.parse(localStorage.getItem(DRAFT + key)); } catch { return null; } },
+  // set returns whether the browser keeps it.
+  set(key, draft) { try { localStorage.setItem(DRAFT + key, JSON.stringify(draft)); held.delete(key); return true; } catch { held.set(key, draft); return false; } },
+  drop(key) { held.delete(key); try { localStorage.removeItem(DRAFT + key); } catch {} },
+  keys() { return [...new Set([...held.keys(), ...stored()])]; },
 };
 const titled = key => data.notes.find(n => `${n.project}/${n.path}` === key)?.title ?? key.split('/').slice(1).join('/');
 const pathOf = key => key.split('/').slice(1).join('/');
@@ -33,10 +37,10 @@ const noteButtons = d => isText(d) ? '<button class="btn" id="edit-note">Edit</b
 const noteChanges = d => isText(d) ? '<div class="spacer"></div><button class="more" id="rename-note">Rename</button><button class="more" id="delete-note">Delete</button>' : '';
 const unsavedBanner = d => {
   const draft = !d.id && drafts.get(`${d.project}/${d.path}`);
-  return draft ? `<div class="banner unsaved"><span>You wrote something here ${ago(draft.at)} that is not saved yet.</span><button class="btn" id="edit-note">Go on writing</button><button class="btn" id="drop-draft">Throw it away</button></div>` : '';
+  return draft ? `<div class="banner unsaved"><span>You wrote something here ${ago(draft.at)} that is not saved yet.</span><button class="btn" id="resume-note">Go on writing</button><button class="btn" id="drop-draft">Throw it away</button></div>` : '';
 };
 
-// ask sends a change, and answers with what qbs said and the status it said it with.
+// askQbs sends a change, and answers with what qbs said and the status it said it with.
 async function askQbs(method, path, body) {
   try {
     const res = await fetch(path, body && { method, headers:{ 'content-type':'application/json' }, body:JSON.stringify(body) });
@@ -82,6 +86,7 @@ async function startWriting(key) {
   // A text that somebody else has saved too is no longer unsaved.
   const own = draft && !(there && draft.text === file.text) ? draft : null;
   if (draft && !own) drafts.drop(key);
+  now.kept = own?.text;
   now.version = own ? own.version : file.version;
   now.saved = there && now.version === file.version ? file.text : null;
   if (own && there && now.version !== file.version) now.other = file;
@@ -93,10 +98,12 @@ async function startWriting(key) {
 
 // plain puts text in an editor with how it will read beside it.
 function plain(now, text) {
+  const had = $('write-body').contains(document.activeElement);
   now.box?.destroy();
   now.comparing = false;
   $('write-body').innerHTML = '<div class="split"><div id="write-text"></div><div class="md scroll" id="look" tabindex="0" role="region" aria-label="How it will read"></div></div>';
   now.box = now.made.edit($('write-text'), text, 'The text of this note, in Markdown', () => wrote(now));
+  if (had) now.box.focus();
   settle(now);
 }
 // both puts the file as somebody else left it beside text.
@@ -126,15 +133,20 @@ function settle(now) {
 }
 // keep has this browser keep unsaved text, and forget text that is saved.
 function keep(now) {
-  if (!dirty(now)) { drafts.drop(now.key); now.lost = false; }
-  else now.lost = !drafts.set(now.key, { text:now.box.text(), version:now.version, at:new Date().toISOString() });
+  const text = now.box.text();
+  if (dirty(now)) { now.lost = !drafts.set(now.key, { text, version:now.version, at:new Date().toISOString() }); now.kept = text; return; }
+  // Another window may keep its own text of this note, and that one stays.
+  const draft = drafts.get(now.key)?.text;
+  if (draft === text || draft === now.kept) drafts.drop(now.key);
+  now.lost = false;
 }
 
 // showWriting says how the note in the editor stands, and offers what can be done.
 function showWriting() {
   const now = writing, unsaved = now.box && dirty(now);
-  const note = now.problem ? `<span>${esc(now.problem)}</span>`
-    : now.comparing ? '<span>An agent or another program changed this note while you wrote. Keep yours, or use the file. An arrow brings one part of the file into yours.</span><button class="btn" id="keep-mine">Save mine</button><button class="btn" id="use-file">Use the file</button><button class="btn ghost" id="stop-comparing">Decide later</button>'
+  const problem = now.problem && `<span>${esc(now.problem)}</span>`;
+  const note = now.comparing ? `${problem || '<span>An agent or another program changed this note while you wrote. Keep yours, or use the file. An arrow brings one part of the file into yours.</span>'}<button class="btn" id="keep-mine">Save mine</button><button class="btn" id="use-file">Use the file</button><button class="btn ghost" id="stop-comparing">Decide later</button>`
+    : problem ? problem
     : now.other ? '<span>An agent or another program changed this note while you wrote. Nothing is overwritten.</span><button class="btn" id="see-both">See both</button>'
     : now.box && !now.version ? '<span>This note was deleted or renamed outside this page. Your text is still here, and Save writes it to a new file.</span>' : '';
   if ($('write-note').shown !== note) $('write-note').innerHTML = $('write-note').shown = note;
@@ -151,10 +163,10 @@ async function saveNote() {
   if (now.comparing) return;
   await send(now);
 }
-async function send(now) {
+async function send(now, version = now.version) {
   const text = now.box.text();
   now.busy = true; now.problem = ''; showWriting();
-  const said = await askQbs('PUT', textAt(now.key), { text, version:now.version });
+  const said = await askQbs('PUT', textAt(now.key), { text, version });
   now.busy = false;
   if (said.status === 200) {
     now.version = said.version; now.saved = text; now.other = null; now.said = 'Saved';
@@ -198,7 +210,7 @@ async function catchUp() {
     now.said = 'Changed outside this page just now';
   } else if (now.other?.version !== file.version) {
     now.other = file;
-    if (now.comparing) both(now, now.box.text());
+    if (now.comparing) now.box.file(file.text);
   } else return;
   clearTimeout(now.timer);
   settle(now);
@@ -253,13 +265,24 @@ function renameNote(key) {
     const renamed = await askQbs('POST', `/api/rename-note/${enc(key)}`, { name:name.value }), to = `${key.split('/')[0]}/${renamed.path}`;
     if (renamed.error) return renamed.error;
     const draft = drafts.get(key);
-    if (draft && to !== key && drafts.set(to, draft)) drafts.drop(key);
+    // Text kept under the new name, of a note that is gone, stays there.
+    if (draft && to !== key && !drafts.get(to)) { drafts.set(to, draft); drafts.drop(key); }
     await load();
     go({ open:to });
   });
 }
 function deleteNote(key) {
-  const version = askQbs('GET', textAt(key)); // of what the reader shows
+  const was = JSON.stringify(opened);
+  // What is deleted is what the reader shows, so a change the page has not seen yet shows first.
+  const version = askQbs('GET', textAt(key)).then(async file => {
+    await read();
+    if (view.open === key && !view.edit && was !== JSON.stringify(opened)) {
+      renderReader();
+      $('ask-refusal').textContent = 'This note changed just now. Read it again before you delete it.';
+      $('ask-refusal').hidden = false;
+    }
+    return file;
+  });
   asking('Delete this note?', `<p>“${esc(titled(key))}”${drafts.get(key) ? ', with what you wrote and did not save,' : ''} is deleted from this computer. qbs cannot bring it back.</p>`, 'Delete', async () => {
     const seen = await version, said = seen.error ? seen : await askQbs('DELETE', textAt(key), { version:seen.version });
     if (said.error && said.status !== 404) { await catchUp(); return said.status === 409 ? 'This note changed just now. Close this and read it again first.' : said.error; }
@@ -275,10 +298,10 @@ function dropDraft(key) {
 // noteClick does what the button b of a note says, and reports whether it was one.
 function noteClick(b) {
   const now = writing, does = {
-    'new-note': newNote, 'edit-note': () => go({ edit:'1' }), 'rename-note': () => renameNote(view.open), 'delete-note': () => deleteNote(view.open), 'drop-draft': () => dropDraft(view.open),
+    'new-note': newNote, 'edit-note': () => go({ edit:'1' }), 'resume-note': () => go({ edit:'1' }), 'rename-note': () => renameNote(view.open), 'delete-note': () => deleteNote(view.open), 'drop-draft': () => dropDraft(view.open),
     'ask-cancel': () => $('ask').close(), 'stop-writing': () => go({ edit:'' }), 'save-note': saveNote,
     'see-both': () => { both(now, now.box.text()); now.box.focus(); },
-    'keep-mine': () => { now.version = now.other.version; send(now); },
+    'keep-mine': () => { send(now, now.other.version); },
     'use-file': () => { const { text, version } = now.other; now.version = version; now.saved = text; now.other = null; now.said = 'This is the file as it is'; plain(now, text); now.box.focus(); },
     'stop-comparing': () => { plain(now, now.box.text()); now.box.focus(); },
   }[b?.id];
@@ -298,4 +321,4 @@ function noteKey(e) {
 }
 window.addEventListener('pagehide', () => { if (writing?.box) keep(writing); });
 // The browser asks only when it could not keep the text itself.
-window.addEventListener('beforeunload', e => { if (writing?.box) { keep(writing); if (writing.lost) e.preventDefault(); } });
+window.addEventListener('beforeunload', e => { if (writing?.box) keep(writing); if (held.size) e.preventDefault(); });
