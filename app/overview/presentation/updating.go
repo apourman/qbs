@@ -29,7 +29,7 @@ type updateView struct {
 // updating runs one update at a time, apart from the page that asked for it, which can be
 // closed meanwhile.
 type updating struct {
-	everything UpdateEverything
+	updateEverything UpdateEverything
 	// changing is held by whatever changes something, so an update waits for it.
 	changing sync.Locker
 	running  sync.WaitGroup
@@ -48,7 +48,7 @@ func (u *updating) start(version string) {
 	u.running.Go(func() {
 		u.changing.Lock()
 		defer u.changing.Unlock()
-		done := u.everything.Execute(workflows.UpdateEverythingInput{Version: version, Report: u.report})
+		done := u.updateEverything.Execute(workflows.UpdateEverythingInput{Version: version, Report: u.report})
 		ended := time.Now()
 		u.mu.Lock()
 		defer u.mu.Unlock()

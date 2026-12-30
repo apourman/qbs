@@ -20,6 +20,9 @@ type Checks interface {
 // Executable is the installed qbs that is running.
 type Executable interface {
 	Platform() Platform
+	// Installed is the version of the qbs in its place now, which may be another than the
+	// one that runs.
+	Installed() (string, error)
 	// Replace puts the qbs in a release archive in its place, with the same
 	// permissions, once that one has started. When it fails, the installed one is
 	// unchanged.

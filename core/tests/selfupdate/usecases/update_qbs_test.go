@@ -39,9 +39,12 @@ type installed struct {
 	locked      bool // whether the user may not replace it
 	status      int  // what it ends with when it is to finish an update
 	finished    int  // how often it was asked to
+	version     string
 }
 
 func (i *installed) BySudo() bool { return i.bySudo }
+
+func (i *installed) Installed() (string, error) { return i.version, nil }
 
 func (i *installed) Replaceable() bool { return !i.locked }
 

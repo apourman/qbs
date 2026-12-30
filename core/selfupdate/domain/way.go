@@ -11,3 +11,15 @@ const (
 	// ByHand says that qbs replaces no such qbs: one built from source, or on Windows.
 	ByHand
 )
+
+// WayOf is how the user updates a qbs. One who runs it with sudo gets no button, since the
+// other parts are then not theirs to update.
+func WayOf(released, supported, bySudo, replaceable bool) Way {
+	switch {
+	case !released || !supported:
+		return ByHand
+	case bySudo || !replaceable:
+		return WithSudo
+	}
+	return ByButton
+}

@@ -31,6 +31,15 @@ func (Executable) Platform() selfupdate.Platform {
 // BySudo reads who runs this process, and for whom.
 func (Executable) BySudo() bool { return selfupdate.BySudo(os.Geteuid(), os.Getenv("SUDO_UID")) }
 
+// Installed starts the installed qbs for the version it prints.
+func (e Executable) Installed() (string, error) {
+	path, err := e.Path()
+	if err != nil {
+		return "", err
+	}
+	return shared.VersionOf(path)
+}
+
 // Replaceable looks at the folder, since a new file takes the place of the installed one.
 func (e Executable) Replaceable() bool {
 	path, err := e.Path()
@@ -57,13 +66,16 @@ func (e Executable) Finish(report func(doing string)) (lines string, status int)
 	if err := cmd.Start(); err != nil {
 		return "", -1
 	}
-	for lines := bufio.NewScanner(doing); lines.Scan(); {
-		if strings.HasPrefix(lines.Text(), selfupdate.Doing) {
-			report(lines.Text())
+	for reader := bufio.NewReader(doing); ; {
+		line, err := reader.ReadString('\n')
+		if strings.HasPrefix(line, selfupdate.Doing) {
+			report(strings.TrimRight(line, "\r\n"))
+		}
+		if err != nil {
+			break
 		}
 	}
-	_, _ = io.Copy(io.Discard, doing) // what follows a line that is too long
-	_ = cmd.Wait()                    // the status says what an error would
+	_ = cmd.Wait() // the status says what an error would
 	return said.String(), cmd.ProcessState.ExitCode()
 }
 

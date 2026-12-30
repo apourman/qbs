@@ -59,7 +59,7 @@ func NewUpdateEverythingUseCase(showCheck ShowCheck, updateQbs UpdateQbs, handOv
 func (u UpdateEverythingUseCase) Execute(in UpdateEverythingInput) UpdatedEverything {
 	var done UpdatedEverything
 	if in.Version != "" {
-		if offered := u.showCheck.Execute(); !offered.Newer || offered.Latest != in.Version {
+		if offered := u.showCheck.Execute(); !offered.Offers(in.Version, offered.Newer) {
 			return UpdatedEverything{Refusal: "This is not the release that qbs found last. Look at what is new, then press Update again."}
 		}
 		in.Report("updating qbs to " + in.Version)

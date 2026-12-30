@@ -45,7 +45,7 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 	home, _ := os.UserHomeDir()
 	instances, records := overviewfiles.Instances{Key: appKey}, overviewfiles.Records{Dir: filepath.Join(home, ".config", "qbs", "apps")}
 	checks := executablefiles.Checks{Path: filepath.Join(home, ".config", "qbs", "update-check.json")}
-	showCheck := selfupdate.NewShowCheckUseCase(checks, version)
+	showCheck := selfupdate.NewShowCheckUseCase(checks, executable, version)
 	return overviewcli.Commands{
 		CheckWindowsBrowser: overview.NewCheckWindowsBrowserUseCase(overviewfiles.Networking{}),
 		ShowMessage:         overview.NewShowMessageUseCase(desktop),

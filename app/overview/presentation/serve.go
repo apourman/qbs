@@ -194,7 +194,7 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	mux.HandleFunc("POST /api/update-check", change(&sync.Mutex{}, func(struct{}) (string, error) {
 		return a.CheckForUpdates.Execute()
 	}))
-	update := updating{everything: a.UpdateEverything, changing: page.Changing, now: updateView{Lines: []string{}}}
+	update := updating{updateEverything: a.UpdateEverything, changing: page.Changing, now: updateView{Lines: []string{}}}
 	mux.HandleFunc("GET /api/update", func(w http.ResponseWriter, _ *http.Request) {
 		view := update.view()
 		view.Button = a.ShowUpdateWay.Execute() == selfupdate.ByButton

@@ -17,14 +17,8 @@ func NewShowUpdateWayUseCase(executable selfupdate.Executable, running string) S
 	return ShowUpdateWayUseCase{executable, running}
 }
 
-// Execute offers no button to a user who runs qbs with sudo, since the other parts are then
-// not theirs to update.
+// Execute says which way fits the installed qbs and who runs it.
 func (u ShowUpdateWayUseCase) Execute() selfupdate.Way {
-	switch {
-	case !shared.Released(u.running) || u.executable.Platform().CheckSupported() != nil:
-		return selfupdate.ByHand
-	case u.executable.BySudo() || !u.executable.Replaceable():
-		return selfupdate.WithSudo
-	}
-	return selfupdate.ByButton
+	supported := u.executable.Platform().CheckSupported() == nil
+	return selfupdate.WayOf(shared.Released(u.running), supported, u.executable.BySudo(), u.executable.Replaceable())
 }

@@ -409,12 +409,13 @@ async function startUpdate() {
   follows++;
   const version = offered() ? update.latest : '';
   updating = { ...updating, busy:true, starting:true, doing:'starting' }; showSetup();
+  say(doing()); // so that the same ending as last time is read again
   const problem = await post('/api/update', { version });
   updating.starting = false;
   if (problem) ended({ ...updating, busy:false, refusal:problem }); else await loadUpdating();
 }
 // offered says whether there is a release that is not installed yet.
-const offered = () => update?.newer && versions.installed !== update.latest;
+const offered = () => update?.newer;
 const doing = () => updating.doing ? `${capital(updating.doing)}…` : 'Waiting for qbs to finish something else, such as making a project…';
 const outcome = () => updating.refusal || (updating.failed ? 'Not everything is updated. Press Update again to finish.' : versions.installed ? `Almost done. ${restart(versions)} to finish.` : 'The update is done.');
 // updateNow is the button that updates, with what it does or how it went.

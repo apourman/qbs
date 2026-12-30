@@ -25,6 +25,10 @@ func (c Check) Newer(version string) bool {
 	return shared.Released(version) && shared.Released(c.Latest) && shared.Older(version, c.Latest)
 }
 
+// Offers reports whether a user who was shown version may install it: newer says whether
+// Latest still is something to install.
+func (c Check) Offers(version string, newer bool) bool { return newer && c.Latest == version }
+
 // Page is where people read about the release.
 func (c Check) Page() string {
 	return "https://github.com/" + shared.Repository + "/releases/tag/v" + c.Latest
