@@ -13,10 +13,13 @@ async function loadSaving() {
   let got = null;
   try { got = JSON.parse(await get('/api/saving')); } catch {}
   if (ask !== asksSaving || !got || JSON.stringify(got) === JSON.stringify(saving)) return;
+  const was = JSON.stringify(savingHome());
   saving = got;
   if (view.page === 'setup') showSetup();
   if (view.page === 'new') showPlan();
-  else if (view.page !== 'setup') render();
+  // Drawing the lists anew would take a button from under somebody, so only where they differ.
+  if (view.page === 'saving' || !view.page && !view.project && JSON.stringify(savingHome()) !== was) render();
+  else if ($('saved')) $('saved').innerHTML = savedLine();
 }
 const SAVED = { forgejo:['in Forgejo', 'Forgejo'], github:['on GitHub', 'GitHub'] };
 const placeOf = name => saving?.places.find(p => p.place === name);
@@ -29,6 +32,7 @@ const lookAt = '/?page=saving';
 const lastSaved = p => p.saved ? `Last saved ${ago(p.saved)}.` : 'Nothing was saved there yet.';
 // newestSave is when anything was last saved, by qbs or by a script of the user's.
 const newestSave = () => [currentSave()?.at, ...savedIn().map(p => p.saved)].filter(Boolean).sort((a, b) => new Date(b) - new Date(a))[0];
+const savedLine = () => data.saved.some(failing) || savedIn().some(p => p.attention) ? `<a class="more" style="padding:0" href="${lookAt}">Saving needs attention</a>` : newestSave() ? `<a class="more" style="padding:0" href="${lookAt}">Notes saved ${ago(newestSave())}</a>` : '';
 const seemKeys = c => c.leftOut.filter(l => !l.chosen);
 
 // savingHome are the lines about it that wait for the user on Home.
