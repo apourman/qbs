@@ -6,6 +6,8 @@ import (
 	"compress/gzip"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/apourman/qbs/core/selfupdate/data"
@@ -89,4 +91,53 @@ func TestReplacePutsANewQbsThatStartsWhereTheLinkPoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(next)
+}
+
+func TestReplaceableLooksAtTheFolderThatTheLinkPointsTo(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root may write everywhere")
+	}
+	dir := t.TempDir()
+	path, link := filepath.Join(dir, "bin", "qbs"), filepath.Join(dir, "qbs")
+	if err := os.Mkdir(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(path, link); err != nil {
+		t.Skip("no symbolic links here:", err)
+	}
+	executable := data.Executable{Path: func() (string, error) { return link, nil }}
+	for mode, want := range map[os.FileMode]bool{0o555: false, 0o755: true} {
+		if err := os.Chmod(filepath.Dir(path), mode); err != nil {
+			t.Fatal(err)
+		}
+		if got := executable.Replaceable(); got != want {
+			t.Errorf("in a folder of mode %o: %v, want %v", mode, got, want)
+		}
+	}
+	if err := os.Chmod(filepath.Dir(path), 0o755); err != nil { // or it cannot be removed
+		t.Fatal(err)
+	}
+}
+
+func TestFinishTellsWhatIsBeingDoneFromWhatWasDone(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "qbs")
+	long := strings.Repeat("x", 1<<20) // more than fits in a pipe
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n[ \"$*\" = finish-update ] || exit 9\necho updating the skills >&2\necho updated the skills\necho something else >&2\necho "+long+" >&2\nexit 3\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var doing []string
+	report := func(what string) { doing = append(doing, what) }
+	executable := data.Executable{Path: func() (string, error) { return path, nil }}
+	if lines, status := executable.Finish(report); lines != "updated the skills\n" || status != 3 || !slices.Equal(doing, []string{"updating the skills"}) {
+		t.Errorf("Finish = %q, %d and said that it was %q", lines, status, doing)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if lines, status := executable.Finish(report); lines != "" || status != -1 {
+		t.Errorf("one that is not there: %q, %d", lines, status)
+	}
 }

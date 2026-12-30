@@ -2,13 +2,15 @@ package domain
 
 import "strconv"
 
-// contracts/finish-update.md describes these two, which every later qbs keeps.
+// contracts/finish-update.md describes these, which every later qbs keeps.
 const (
 	// FinishCommand has a qbs that was just installed update the other parts.
 	FinishCommand = "finish-update"
 	// PartFailed is its exit status when it could not update one of them. One that does
 	// not know the command ends with another.
 	PartFailed = 3
+	// Doing begins each line on standard error with which it says what it is doing.
+	Doing = "updating "
 )
 
 // Finish is how far an update came after qbs itself.

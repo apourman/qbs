@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	printed "github.com/apourman/qbs/cli/shared/presentation"
+	selfupdate "github.com/apourman/qbs/core/selfupdate/domain"
 	workflows "github.com/apourman/qbs/core/workflows/usecases"
 )
 
@@ -16,12 +17,13 @@ var ErrPartFailed = errors.New("not everything is updated; run qbs update again 
 
 // Finish runs qbs finish-update args, with which an older qbs has this one finish an update:
 // see contracts/finish-update.md.
-func (c Commands) Finish(args []string, stdout io.Writer) error {
+func (c Commands) Finish(args []string, stdout, stderr io.Writer) error {
 	if len(args) > 0 {
 		return errors.New("finish-update does not accept arguments")
 	}
 	var failed error
-	for _, part := range c.FinishUpdate.Execute() {
+	report := func(part string) { fmt.Fprintf(stderr, "%sthe %s\n", selfupdate.Doing, part) }
+	for _, part := range c.FinishUpdate.Execute(report) {
 		if part.Err != nil {
 			failed = ErrPartFailed
 		}

@@ -29,6 +29,10 @@ when one fails, and can be run again.
 **Standard output** has a line of plain text for each of those parts, in UTF-8. Show them to
 the user as they are, and read nothing out of them. A part that was never installed has none.
 
+**Standard error** has a line of plain text before a part is changed, which starts with `updating `
+and names it, such as `updating the skills`. It can be shown as what happens now. A part that was
+up to date has none. Leave out any other line there.
+
 **The exit status** says how it went:
 
 | Status | Meaning |
@@ -43,5 +47,5 @@ Do not start it as root for a user who ran `sudo`: it would fill the home folder
 
 ## Later versions
 
-A part may be added, removed or named otherwise. The command, its lines and the meaning of 0
-and 3 stay.
+A part may be added, removed or named otherwise. The command, its lines, those that
+start with `updating `, and the meaning of 0 and 3 stay.

@@ -1,6 +1,7 @@
 package machine
 
 import (
+	"cmp"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -27,11 +28,14 @@ type Release struct {
 	Files   map[string]string
 	Version string // which release that is
 	Notes   string // its text
+	Later   string // one that came out since, without files, or ""
 	Offline bool   // whether GitHub cannot be reached
 	Refuses bool   // whether it turns away who asks which release is the latest
 	// Asked is each question for the latest release, whole, as it arrived, with the headers
 	// in the order of their names.
 	Asked []string
+	// Sending hears the name of each file before it is sent, and may hold it back.
+	Sending func(name string)
 	// Ways counts the connections that a program tried to make to anywhere else than this
 	// computer.
 	Ways int
@@ -59,10 +63,14 @@ func Releases(t *testing.T, version string, files map[string]string) *Release {
 				http.Error(w, `{"message":"API rate limit exceeded"}`, http.StatusForbidden)
 				return
 			}
-			_ = json.NewEncoder(w).Encode(map[string]string{"tag_name": "v" + r.Version, "body": r.Notes})
+			_ = json.NewEncoder(w).Encode(map[string]string{"tag_name": "v" + cmp.Or(r.Later, r.Version), "body": r.Notes})
 			return
 		}
-		file, ok := r.Files[strings.TrimPrefix(req.URL.Path, "/apourman/qbs/releases/download/v"+r.Version+"/")]
+		name := strings.TrimPrefix(req.URL.Path, "/apourman/qbs/releases/download/v"+r.Version+"/")
+		if r.Sending != nil {
+			r.Sending(name)
+		}
+		file, ok := r.Files[name]
 		if !ok {
 			http.NotFound(w, req)
 			return

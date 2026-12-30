@@ -39,12 +39,13 @@ var beforeLookingAgain = 3 * time.Second
 var usualForgejo = "http://localhost:3000"
 
 // overviewCommands wires qbs app, which serves its page at address.
-func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overviewcli.FindBacklog, address string, synced []overviewpage.ComparePart) overviewcli.Commands {
+func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overviewcli.FindBacklog, address string, synced []overviewpage.ComparePart, executable executablefiles.Executable) overviewcli.Commands {
 	desktop := overviewfiles.Desktop{Icon: web.Icon, Notices: qbs.Notices}
 	_, usual, _ := net.SplitHostPort(address)
 	home, _ := os.UserHomeDir()
 	instances, records := overviewfiles.Instances{Key: appKey}, overviewfiles.Records{Dir: filepath.Join(home, ".config", "qbs", "apps")}
 	checks := executablefiles.Checks{Path: filepath.Join(home, ".config", "qbs", "update-check.json")}
+	showCheck := selfupdate.NewShowCheckUseCase(checks, executable, version)
 	return overviewcli.Commands{
 		CheckWindowsBrowser: overview.NewCheckWindowsBrowserUseCase(overviewfiles.Networking{}),
 		ShowMessage:         overview.NewShowMessageUseCase(desktop),
@@ -55,9 +56,13 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 			ShowWindow:  overview.NewShowWindowUseCase(&overviewfiles.InstalledWindow{}, version),
 			WindowWait:  5 * time.Second,
 			Synced:      synced,
-			ShowCheck:   selfupdate.NewShowCheckUseCase(checks, version),
+			ShowCheck:   showCheck,
 			// Somebody waits for it on the page.
 			CheckForUpdates: selfupdate.NewCheckForUpdatesUseCase(releasefiles.GitHub{Client: &http.Client{Timeout: 20 * time.Second}}, checks),
+			ShowUpdateWay:   selfupdate.NewShowUpdateWayUseCase(executable, version),
+			UpdateEverything: workflows.NewUpdateEverythingUseCase(showCheck,
+				selfupdate.NewUpdateQbsUseCase(releasefiles.GitHub{Client: http.DefaultClient}, executable, version),
+				selfupdate.NewHandOverUpdateUseCase(executable)),
 		},
 		OpenPage:        openPage(),
 		OpenWindow:      overview.NewOpenWindowUseCase(desktop, overviewfiles.Browser{}),

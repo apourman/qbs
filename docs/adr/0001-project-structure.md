@@ -64,8 +64,8 @@ there: the guard that keeps others out, and the page. `qbs backlog` opens its bo
 - **`app/windows/` has a guard and a conventions check of its own**,
   `app/windows/tests/structure_test.go` and `app/windows/tests/conventions_test.go`, much
   like those at the root: a test of one module cannot import from the other.
-- **The integration layer, `core/workflows/`, holds two sequences:** making a
-  project and finishing an update. `CreateProjectUseCase` runs `projects/`'s steps, `workspace/`'s init,
+- **The integration layer, `core/workflows/`, holds three sequences:** making a
+  project, updating from the page and finishing an update. `CreateProjectUseCase` runs `projects/`'s steps, `workspace/`'s init,
   `overview/`'s restore (the name may be of a removed project) and `backlog/`'s
   create in the order each needs the one before, and holds no rules. `qbs sync`
   stays out of it: it installs the skills, the agents and the
@@ -77,8 +77,13 @@ there: the guard that keeps others out, and the page. `qbs backlog` opens its bo
   `agents/`, then `workspace/`'s shared instructions. Each feature decides whether
   its part is installed, behind or changed. The installed qbs runs it for the older one that replaced itself, as
   `contracts/finish-update.md` describes, which is `selfupdate/`'s part.
+  `UpdateEverythingUseCase` is what the page's Update button runs: `selfupdate/`'s
+  check says which release was offered, then it replaces qbs and hands over to the
+  installed one. A use case never calls another, so that order stands here. `qbs update`
+  runs the last two itself, since it takes any version and words each outcome for a terminal.
 - **`CreateProjectUseCase` takes a `Report` callback** and calls it as each
-  step starts and ends, because the page ticks the steps off while they run. A
+  step starts and ends, because the page ticks the steps off while they run. The two
+  that update take one too, for what they do at the moment. A
   failed step reaches the caller only that way. `ConnectGitHubUseCase` takes a
   `ShowCode` callback, because the user needs the code while it waits for them.
 - **Two tests of the composition root sit beside it.** The tests of
@@ -111,7 +116,7 @@ reserved directories need none.
 
 ```structure
 package core/
-integration core/workflows/ making a project runs projects, workspace, overview and backlog in order; finishing an update runs overview, skills, agents and workspace
+integration core/workflows/ making a project runs projects, workspace, overview and backlog in order; updating from the page runs selfupdate; finishing an update runs overview, skills, agents and workspace
 allow core/README.md the package README
 allow core/tests/** the tests
 package cli/

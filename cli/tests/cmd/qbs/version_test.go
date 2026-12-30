@@ -85,6 +85,37 @@ const comeBack = `const comeBack = () => f.contentWindow.dispatchEvent(new Event
 	const line = () => $('#version').textContent, row = () => $('#versions').closest('section').querySelector('.con');
 `
 
+// fromIcon is the page of qbs as a click on its icon opens it. Each click opens it anew.
+func fromIcon(t *testing.T, qbs installed, folder string) (h http.Handler, click func()) {
+	t.Helper()
+	standInWSL(t, "nat")
+	t.Setenv("WSL_DISTRO_NAME", "")
+	opened := machine.Program(t, t.TempDir(), "google-chrome", "", "")
+	t.Setenv("PATH", filepath.Dir(opened)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	var page atomic.Pointer[http.Handler]
+	clicks := 0
+	click = func() {
+		clicks++
+		_, kill := inBackground(t, qbs.bin, "app", "--from-icon", folder)
+		t.Cleanup(kill)
+		lines := strings.Fields(machine.Eventually(t, opened, clicks))
+		at, err := url.Parse(strings.TrimPrefix(lines[len(lines)-1], "--app="))
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		a := &app{T: t, Address: net.JoinHostPort("127.0.0.1", at.Port()), Opened: at.String()}
+		h, err := a.letIn()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		page.Store(&h)
+	}
+	click()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { (*page.Load()).ServeHTTP(w, r) }), click
+}
+
 func TestVersionLineLeadsThroughAnUpdate(t *testing.T) {
 	wrong := browser.Play(t, comeBack+`
 		await until('the version', () => line() === 'Version 1.2.3');
@@ -119,32 +150,8 @@ func TestVersionLineLeadsThroughAnUpdate(t *testing.T) {
 		await until('the new version', () => line() === 'Version 1.3.0' && row().textContent === 'App1.3.0 · Current');`, func() http.Handler {
 		c := newComputer(t)
 		offline(t)
-		standInWSL(t, "nat")
-		t.Setenv("WSL_DISTRO_NAME", "")
-		opened := machine.Program(t, c.Path("bin"), "google-chrome", "", "")
 		qbs := install(t, "1.2.3")
-		var page atomic.Pointer[http.Handler]
-		clicks := 0
-		click := func() {
-			clicks++
-			_, kill := inBackground(t, qbs.bin, "app", "--from-icon", c.Path("repos"))
-			t.Cleanup(kill)
-			lines := strings.Fields(machine.Eventually(t, opened, clicks))
-			at, err := url.Parse(strings.TrimPrefix(lines[len(lines)-1], "--app="))
-			if err != nil {
-				t.Error(err)
-				return
-			}
-			a := &app{T: t, Address: net.JoinHostPort("127.0.0.1", at.Port()), Opened: at.String()}
-			h, err := a.letIn()
-			if err != nil {
-				t.Error(err)
-				return
-			}
-			page.Store(&h)
-		}
-		click()
-		h := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { (*page.Load()).ServeHTTP(w, r) }))
+		h, click := fromIcon(t, qbs, c.Path("repos"))
 		h = does(h, "/test/click", click)
 		h = does(h, "/test/update", func() { qbs.update("1.3.0") })
 		return does(h, "/test/break", func() {

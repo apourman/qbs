@@ -20,13 +20,18 @@ type Checks interface {
 // Executable is the installed qbs that is running.
 type Executable interface {
 	Platform() Platform
+	// Installed is the version of the qbs in its place now, which may be another than the
+	// one that runs.
+	Installed() (string, error)
 	// Replace puts the qbs in a release archive in its place, with the same
 	// permissions, once that one has started. When it fails, the installed one is
 	// unchanged.
 	Replace(archive []byte) error
+	// Replaceable reports whether the user may replace it.
+	Replaceable() bool
 	// BySudo reports whether the user runs it as root with sudo.
 	BySudo() bool
 	// Finish starts the qbs that is installed now with FinishCommand, and returns
-	// what it printed and its exit status.
-	Finish() (lines string, status int)
+	// what it printed and its exit status. Report hears each thing that it is doing.
+	Finish(report func(doing string)) (lines string, status int)
 }

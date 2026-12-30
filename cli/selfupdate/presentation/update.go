@@ -28,12 +28,12 @@ type UpdateQbs interface {
 
 // HandOverUpdate has the installed qbs update the other parts.
 type HandOverUpdate interface {
-	Execute() app.HandedOver
+	Execute(report func(doing string)) app.HandedOver
 }
 
 // FinishUpdate updates the other parts to those of this qbs.
 type FinishUpdate interface {
-	Execute() []workflows.FinishedPart
+	Execute(report func(part string)) []workflows.FinishedPart
 }
 
 // ComparePart says whether something that qbs installs beside itself is installed.
@@ -80,7 +80,7 @@ func (c Commands) Run(args []string, stdout io.Writer) error {
 	if _, err := io.WriteString(stdout, said); err != nil {
 		return err
 	}
-	rest := c.HandOverUpdate.Execute()
+	rest := c.HandOverUpdate.Execute(func(string) {}) // each part gets a line soon enough
 	said = rest.Lines
 	switch rest.Finish {
 	case selfupdate.Unfinished:
