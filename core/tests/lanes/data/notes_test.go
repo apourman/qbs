@@ -1,6 +1,13 @@
 package data_test
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -192,6 +199,70 @@ func TestWhatAWorkerSpoilsInTheNotesComesBack(t *testing.T) {
 	if err := l.rooms.Close(t.Context(), l.project.Sandbox(1)); err != nil || l.read("repos/harbor/.specs/.git/config") != "mine" {
 		t.Errorf("the user's own repository was touched: %v", err)
 	}
+}
+
+// releases has one file, and says how often it was asked for.
+type releases struct {
+	shared.Releases
+	files map[string][]byte
+	asked int
+}
+
+func (r *releases) Download(_, name string) ([]byte, error) {
+	if r.files[name] == nil {
+		return nil, errors.New("there is no " + name)
+	}
+	r.asked++
+	return r.files[name], nil
+}
+
+func TestTheQbsForSandboxesIsTheOneOfThisVersion(t *testing.T) {
+	var packed bytes.Buffer
+	compressed := gzip.NewWriter(&packed)
+	archive := tar.NewWriter(compressed)
+	if err := errors.Join(archive.WriteHeader(&tar.Header{Name: "qbs", Mode: 0o755, Size: 5}), write(archive, "linux"), archive.Close(), compressed.Close()); err != nil {
+		t.Fatal(err)
+	}
+	const name = "qbs_1.2.3_linux_amd64.tar.gz"
+	from := &releases{files: map[string][]byte{name: packed.Bytes(), "SHA256SUMS": fmt.Appendf(nil, "%x  %s\n", sha256.Sum256(packed.Bytes()), name)}}
+	l := newLane(t)
+	lay := func(version string) string {
+		t.Helper()
+		l.rooms.Kit.Program = data.PackedProgram{Releases: from, Version: version, Processor: "amd64"}
+		_, given := l.opened(notesOf(l.home))
+		if err := l.rooms.Close(t.Context(), l.project.Sandbox(1)); err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(given.Lacks, "")
+	}
+	if lacks := lay("1.2.3"); lacks != "" || l.read("kit/bin/qbs") != "linux" {
+		t.Errorf("it lacks %q, and qbs is %q", lacks, l.read("kit/bin/qbs"))
+	}
+	asked := from.asked
+	if lacks := lay("1.2.3"); lacks != "" || from.asked != asked {
+		t.Errorf("the second time it lacks %q, and %d files were fetched", lacks, from.asked-asked)
+	}
+	if lacks := lay("1.2.4"); !strings.Contains(lacks, "The qbs in its sandbox is missing") {
+		t.Errorf("without one of its version it lacks %q", lacks)
+	}
+	// An installer puts it beside qbs.
+	program, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	beside := filepath.Join(filepath.Dir(program), "qbs-linux-1.2.4")
+	t.Cleanup(func() { os.Remove(beside) })
+	if err := os.WriteFile(beside, []byte("packed"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if lacks := lay("1.2.4"); lacks != "" || l.read("kit/bin/qbs") != "packed" {
+		t.Errorf("with one beside it, it lacks %q, and qbs is %q", lacks, l.read("kit/bin/qbs"))
+	}
+}
+
+func write(to io.Writer, text string) error {
+	_, err := io.WriteString(to, text)
+	return err
 }
 
 func TestTheKitHasTheUsersOwnAndWhatIsPackaged(t *testing.T) {

@@ -3,7 +3,6 @@ package usecases
 import (
 	"errors"
 	"io/fs"
-	"maps"
 	"strings"
 
 	backlog "github.com/apourman/qbs/core/backlog/domain"
@@ -28,20 +27,28 @@ func NewSaveForWorkerUseCase(store backlog.Store) SaveForWorkerUseCase {
 
 // Execute refuses what the rules for workers do, and changes made from a stale copy.
 func (u SaveForWorkerUseCase) Execute(in SaveForWorkerInput) (UpdateItemResult, error) {
-	if strings.TrimSpace(in.Item["title"]) == "" {
+	// The names of fields as a file has them, or one like "status " would not be seen for what it is.
+	to := backlog.Item{}
+	for field, value := range in.Item {
+		field = strings.TrimSpace(field)
+		if _, twice := to[field]; twice {
+			return UpdateItemResult{Refusal: backlog.BadField}, nil
+		}
+		to[field] = value
+	}
+	if strings.TrimSpace(to["title"]) == "" {
 		return UpdateItemResult{Refusal: backlog.NoTitle}, nil
 	}
-	if in.Item["id"] == "" {
-		return u.log(in.Item)
+	if to["id"] == "" {
+		return u.log(to)
 	}
-	item, err := u.store.Get(in.Item["id"])
+	item, err := u.store.Get(to["id"])
 	if errors.Is(err, fs.ErrNotExist) {
 		return UpdateItemResult{Refusal: backlog.Unknown}, nil
 	}
 	if err != nil {
 		return UpdateItemResult{}, err
 	}
-	to := maps.Clone(in.Item)
 	if strings.TrimSpace(to["status"]) == "" {
 		to["status"] = item["status"]
 	}

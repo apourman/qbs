@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// item is the text of a whole item, on one line for printf.
+// itemText is a whole item, on one line for printf.
 func itemText(title, status, body string) string {
 	return `---\ntitle: ` + title + `\nstatus: ` + status + `\n---\n\n` + body + `\n`
 }
@@ -92,6 +92,31 @@ func TestWorkersLogItemsAndNeverFinishOne(t *testing.T) {
 	}
 	if got := fileIn(t, folder, ".research/cranes/height.md"); got != "tall" {
 		t.Errorf("the research says %q", got)
+	}
+}
+
+// What was written since the last look is kept too, before a worker can touch it.
+func TestANoteThatAWorkerSpoiltComesBack(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the qbs for a sandbox is one for Linux, which the stand-in for a sandbox cannot start here")
+	}
+	folder := harbor(t, map[string]string{"001-crane": `!run echo spoilt >"$(qbs notes research)/plan.md"` + "\n" + `!report {"summary": "", "checked": ["All"], "left": []}`})
+	signedIn(t)
+	research := filepath.Join(folder, "harbor", ".research")
+	if err := os.MkdirAll(research, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(research, "plan.md"), []byte("the plan"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	open(t, folder, "001-crane", `
+		await until('a button', () => says('Give it to a worker'));
+		press('Give it to a worker');
+		await until('it to end', () => says('Give it to a worker again'));
+		const got = await (await f.contentWindow.fetch('/api/versions/harbor/research/plan.md')).json();
+		check('its versions are ' + JSON.stringify(got), JSON.stringify(got).match(/"at"/g)?.length === 2);`)
+	if got := fileIn(t, folder, ".research/plan.md"); got != "spoilt" {
+		t.Errorf("the note says %q", got)
 	}
 }
 

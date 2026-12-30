@@ -221,7 +221,7 @@ func aWorkersNotesInARealSandbox(ctx context.Context, t *testing.T, sandboxes sh
 	}
 	inside(`set -e; for script in $(find /qbs-kit/.claude/skills -name '*.sh'); do bash -n $script; done; for script in $(find /qbs-kit/.claude/skills -name '*.py'); do python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' $script; done`)
 	inside(`python3 /qbs-kit/.claude/skills/reddit-research/scripts/test_reddit.py`)
-	inside(`cd ~/project && mkdir -p docs/adr && printf '# Project structure\n\nReserved: docs/ and crane/.\n\n%sstructure\npackage crane/\nallow *.md docs\n%s\n' '` + "```" + `' '` + "```" + `' >docs/adr/0001-project-structure.md && sh /qbs-kit/.claude/skills/project-structure/check-structure.sh`)
+	inside(`cd ~/project && mkdir -p docs/adr && printf '# Project structure\n\nReserved: \x60docs/\x60.\n\n%sstructure\npackage crane/\nallow *.md docs\n%s\n' '` + "```" + `' '` + "```" + `' >docs/adr/0001-project-structure.md && sh /qbs-kit/.claude/skills/project-structure/check-structure.sh`)
 	if said := inside(`cd ~/project && touch stray.txt && sh /qbs-kit/.claude/skills/project-structure/check-structure.sh 2>&1; true`); !strings.Contains(said, "stray.txt") {
 		t.Errorf("the check of the structure says %q", said)
 	}
