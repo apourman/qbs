@@ -134,7 +134,8 @@ func Bring(from, to map[string]File, was map[string]Copied, back, whole bool) (s
 				steps = append(steps, step)
 			}
 		case known && here == file.Sum && !whole, known && here == file.Sum && back:
-		case !there, known && other.Sum == away, c.Coming != "" && other.Sum == c.Coming, other.Sum == file.Sum:
+		case !there, known && other.Sum == away, c.Coming != "" && other.Sum == c.Coming, other.Sum == file.Sum,
+			known && other.Size == 0: // what a power cut can leave of a copy
 			steps = append(steps, step)
 		default:
 			step.To, step.Over = aside(at, to, back), ""
@@ -217,6 +218,9 @@ type Moves interface {
 	// Copy copies one file with its date, or fails with ErrMoving and copies nothing when
 	// either place is not as step says.
 	Copy(way Way, step Step) error
+	// Flush waits until the files at paths below in are on the disk, so that a power cut
+	// cannot take them.
+	Flush(in Folders, paths []string) error
 	// MakeFolders makes the folders at paths below to.
 	MakeFolders(to Folders, paths []string) error
 	// Remove deletes those of files that are still as they were listed, and the folders

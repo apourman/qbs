@@ -464,6 +464,32 @@ func TestACutOffAnywhereLosesNothingAndCanBeStartedAgain(t *testing.T) {
 	}
 }
 
+// The disk may not have what a program wrote just before the power went.
+func TestAPowerCutThatLeavesAnEmptyCopyStopsNothing(t *testing.T) {
+	c := newComputer(t)
+	c.write(c.project, beside)
+	whole, left := c.moves, 9
+	c.moves = cutOff{whole, &left, false, nil}
+	if _, err := app.NewMoveNotesUseCase(c.disk, c.moves).Execute(c.project); !errors.Is(err, errCut) {
+		t.Fatal(err)
+	}
+	c.moves = whole
+	copies := c.read(c.notes)
+	if len(copies) == 0 {
+		t.Fatal("nothing was copied yet")
+	}
+	for name := range copies {
+		if err := os.Truncate(filepath.Join(c.notes, filepath.FromSlash(name)), 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !c.show().CutOff {
+		t.Error("it does not say that a move was cut off")
+	}
+	c.move()
+	c.is("moved", c.notes, apart)
+}
+
 func TestANoteThatChangesWhileItIsCopiedIsNotLost(t *testing.T) {
 	c := newComputer(t)
 	c.write(c.project, beside)

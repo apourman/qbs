@@ -110,12 +110,13 @@ func (c Commands) apply(project string) (string, error) {
 	if err != nil || moved.Refusal != "" {
 		return "", errors.Join(err, refused(moved.Refusal))
 	}
-	said := fmt.Sprintf("Compared %s, dates included: all are the same. The notes are now in %s\n", files(moved.Compared, "", ""), shared.Printable(moved.Home))
+	links := ""
+	if moved.Relinked > 0 {
+		links = fmt.Sprintf(" but for links in %s, which lead to the new place now", files(moved.Relinked, "", ""))
+	}
+	said := fmt.Sprintf("Compared %s, dates included: all are the same%s.\nThe notes are now in %s\n", files(moved.Compared, "", ""), links, shared.Printable(moved.Home))
 	if moved.Here > 0 {
 		said += files(moved.Here, "was", "were") + " there already.\n"
-	}
-	if moved.Relinked > 0 {
-		said += files(moved.Relinked, "has", "have") + " links that now lead to the new place.\n"
 	}
 	return said + "\nThe old folder is still there, and an agent with a qbs from before this, or with none, still uses it.\nTo use it again: qbs notes move --back\nTo delete it: qbs notes move --delete-old\n", nil
 }

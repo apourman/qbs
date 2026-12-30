@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	notes "github.com/apourman/qbs/core/notes/domain"
@@ -332,13 +333,48 @@ func (m Moves) copyFile(way notes.Way, step notes.Step, from, to *os.Root, name 
 	}
 	// Some file systems, such as a Windows disk in WSL, keep no mode.
 	_ = file.Chmod(info.Mode().Perm())
-	if err := errors.Join(err, file.Sync(), file.Close()); err != nil {
+	if step.Over != "" { // what it takes the place of may be the only one
+		err = errors.Join(err, file.Sync())
+	}
+	if err := errors.Join(err, file.Close()); err != nil {
 		return err
 	}
 	if sum != step.File.Sum {
 		return notes.ErrMoving
 	}
 	return to.Chtimes(half, info.ModTime(), info.ModTime())
+}
+
+// Flush implements notes.Moves. Many at once take the disk hardly longer than one.
+func (Moves) Flush(in notes.Folders, paths []string) error {
+	var group sync.WaitGroup
+	problems, turns := make([]error, len(paths)), make(chan struct{}, 32)
+	for i, at := range paths {
+		turns <- struct{}{}
+		group.Go(func() {
+			defer func() { <-turns }()
+			kind, rest, _ := strings.Cut(at, "/")
+			name := filepath.Join(in[kind], filepath.FromSlash(rest))
+			if info, err := os.Lstat(name); err != nil || !info.Mode().IsRegular() {
+				return // a link, or gone meanwhile
+			}
+			file, err := os.OpenFile(name, os.O_RDWR, 0) // Windows needs the right to write
+			if errors.Is(err, fs.ErrPermission) {
+				if file, err = os.Open(name); err == nil {
+					_ = file.Sync() // as far as it goes for a file that may only be read
+					problems[i] = file.Close()
+					return
+				}
+			}
+			if err != nil {
+				problems[i] = err
+				return
+			}
+			problems[i] = errors.Join(file.Sync(), file.Close())
+		})
+	}
+	group.Wait()
+	return errors.Join(problems...)
 }
 
 // MakeFolders implements notes.Moves.

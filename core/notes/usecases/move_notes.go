@@ -137,7 +137,7 @@ func bring(moves notes.Moves, project string, way notes.Way, was map[string]note
 		}
 		return moves.Keep(project, copied...)
 	}
-	var left []string
+	var left, copied []string
 	for range tries {
 		from, to, err := both(moves, way)
 		if err != nil {
@@ -155,7 +155,7 @@ func bring(moves notes.Moves, project string, way notes.Way, was map[string]note
 			}
 		}
 		if len(steps) == 0 {
-			return from, nil
+			return from, moves.Flush(way.To, copied)
 		}
 		left = nil
 		for _, step := range steps {
@@ -174,11 +174,12 @@ func bring(moves notes.Moves, project string, way notes.Way, was map[string]note
 			}
 			arrived := step.File
 			arrived.Sum = arrived.After
-			copied := []notes.Copied{notes.NewCopied(step.To, step.File, arrived, back)}
+			copied = append(copied, step.To)
+			now := []notes.Copied{notes.NewCopied(step.To, step.File, arrived, back)}
 			if step.To != step.Path { // both versions are there now
-				copied = append(copied, notes.NewCopied(step.Path, step.File, to.Files[step.Path], back))
+				now = append(now, notes.NewCopied(step.Path, step.File, to.Files[step.Path], back))
 			}
-			if err := keep(copied...); err != nil {
+			if err := keep(now...); err != nil {
 				return from, err
 			}
 		}

@@ -49,9 +49,12 @@ notes: here
 qbs looks in this order:
 
 1. The card's folder, when `code` is the project's own folder and `notes` is `here`. New project
-   writes such a card. Folders beside the code then count for nothing.
+   and [moving the notes](../docs/moving-notes.md) write such a card. Folders beside the code
+   then count for nothing.
 2. Beside the code, as folders or links. Projects from before that are there.
 3. The card's folder without that line, unless `code` names another project's folder.
+
+[Moving a project's notes](../docs/moving-notes.md) there is `qbs notes move`.
 
 ## A skill you changed
 

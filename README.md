@@ -114,7 +114,7 @@ skill. The original source directory is not changed.
 | `qbs app --icon [folder]` | Add its icon to a Linux desktop's menu or, from WSL, the Windows Start menu, with [its own window](INSTALL.md#the-icon-on-windows). |
 | `qbs backlog` | Browse and edit the backlog's items at the address it prints. |
 | `qbs backlog new <title>` | Create a backlog item with the next free number and print its path. |
-| `qbs notes [kind]` | Print [where this project's notes are](cli/README.md#where-the-notes-are). |
+| `qbs notes [kind]` | Print [where the notes are](cli/README.md#where-the-notes-are), or [move them](docs/moving-notes.md). |
 | `qbs clean` | List what old sessions left of this repository: worktrees, build output and Claude Code's temp folders under `/tmp`, with sizes and reasons. Deletes nothing. Linux and WSL only. |
 | `qbs clean --apply` | Remove those that may go. Branches and uncommitted work stay. All ignored build output goes, even files you edited, and temp folders unchanged for 3 days, even clones. |
 | `qbs usage` | Show the [tokens each project used](cli/README.md#what-qbs-usage-counts) this week. |

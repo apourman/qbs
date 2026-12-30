@@ -70,7 +70,7 @@ func TestNotesMoveOnTheProjectsPage(t *testing.T) {
 		await visit('/?project=beside');
 		(await until('the way to move', () => $('#move-notes'))).click();
 		const ask = $('#ask').textContent;
-		check('it says what, where from and where to', ['~/repos/beside/.backlog', '~/repos/beside/.specs', '~/qbs-notes/beside', '2 files, 0.1 KB'].every(t => ask.includes(t)));
+		check('it says what, where from and where to', ['~/repos/beside/.backlog', '~/repos/beside/.specs', '~/qbs-notes/beside', '2 files, less than 1 KB'].every(t => ask.includes(t)));
 		check('it says that a session works there', ask.includes('A session seems to work in this project now'));
 		$('#ask form').requestSubmit();
 		await until('Moved', () => !$('#ask').open && $('#delete-old') && said().includes('compared 2 files, dates included, and all are the same'));

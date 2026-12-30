@@ -17,7 +17,7 @@ async function loadPlace() {
 }
 
 const files = (n, one = '', more = one) => `${n} file${n === 1 ? '' : 's'}${n === 1 ? one : more}`;
-const size = bytes => bytes < 1024 ** 2 ? `${(bytes / 1024).toFixed(1)} KB` : bytes < 1024 ** 3 ? `${(bytes / 1024 ** 2).toFixed(1)} MB` : `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+const size = bytes => bytes < 1024 ? 'less than 1 KB' : bytes < 1024 ** 2 ? `${(bytes / 1024).toFixed(1)} KB` : bytes < 1024 ** 3 ? `${(bytes / 1024 ** 2).toFixed(1)} MB` : `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 const listed = paths => `${paths.slice(0, 3).map(esc).join(', ')}${paths.length > 3 ? ` and ${paths.length - 3} more` : ''}`;
 const placeOf = p => place.project === p.name ? place : { now:null };
 
@@ -54,14 +54,14 @@ function askMove() {
     <p>qbs copies the notes, compares every file, and then uses the new place. The old folder stays until you delete it, and until then you can go back.${now.links.length ? ` Links in the code folder are followed${now.here ? `, and ${files(now.here, ' that is', ' that are')} there already ${now.here === 1 ? 'stays' : 'stay'} as ${now.here === 1 ? 'it is' : 'they are'}` : ''}.` : ''}</p>
     ${now.tracked ? `<p>The project’s Git keeps ${files(now.tracked)} of these. Once you delete the old notes, Git shows them as deleted until that is committed.</p>` : ''}`, 'Move', () => {
     $('ask').querySelector('.primary').textContent = 'Copying and comparing…';
-    return changePlace('move', d => `Moved. qbs compared ${files(d.compared)}, dates included, and all are the same.${d.relinked ? ` Links in ${files(d.relinked)} now lead to the new place.` : ''}`)
+    return changePlace('move', d => `Moved. qbs compared ${files(d.compared)}, dates included, and all are the same${d.relinked ? ` but for links in ${files(d.relinked)}, which lead to the new place now` : ''}.`)
       .then(problem => { if (problem) $('ask').querySelector('.primary').textContent = 'Move'; return problem; });
   });
 }
 
 function askDeleteOld() {
   const now = place.now;
-  asking('Delete the old notes?', `<p>${files(now.files)}, ${size(now.bytes)}, with the code are deleted from this computer. Your notes stay in ${esc(now.home)}. After this you cannot go back.</p>
+  asking('Delete the old notes?', `<p>What is beside the code, ${files(now.files)}, ${size(now.bytes)}, is deleted from this computer. Your notes stay in ${esc(now.home)}. After this you cannot go back.</p>
     <dl class="kv"><dt>Deletes</dt><dd>${now.beside.map(at => esc(at) + (now.links.includes(at) ? ' (only the link)' : '')).join('<br>')}</dd><span></span></dl>
     ${now.changed.length ? `<p>Written there since the move, so it comes along first: ${listed(now.changed)}</p>` : ''}
     ${now.working ? `<p class="bad">A session seems to work in this project now: something was written ${ago(now.last)}. Best wait until it is done.</p>` : ''}`, 'Delete', () =>
