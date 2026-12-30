@@ -55,19 +55,25 @@ func (c Commands) show(ctx context.Context, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	takes := fmt.Sprintf("Everything about them takes %.1f GB on this computer.", float64(shown.Disk)/(1<<30))
 	if shown.Help.What != "" {
+		// What was set up before the computer lost what it needs still takes its space.
+		if shown.Disk > 0 {
+			if _, err := fmt.Fprintln(stdout, takes); err != nil {
+				return err
+			}
+		}
 		return lacks(shown.Help, stdout)
 	}
 	said := []string{"Sandboxes are not ready yet. To make them ready, run: qbs sandboxes setup"}
+	if shown.Ready == domain.No && shown.Disk > 0 {
+		said = append(said, takes)
+	}
 	if shown.Ready != domain.No {
-		memory := 0
-		for _, sandbox := range shown.Running {
-			memory += sandbox.MemoryMB
-		}
 		size := shown.Size
 		said = []string{"Sandboxes are ready.",
-			fmt.Sprintf("Everything about them takes %.1f GB on this computer.", float64(shown.Disk)/(1<<30)),
-			fmt.Sprintf("Running: %d of %d, with %.1f GB of memory.", len(shown.Running), shown.Kept, float64(memory)/1024),
+			takes,
+			fmt.Sprintf("Running: %d of %d, with %.1f GB of memory.", len(shown.Running), shown.Kept, float64(shown.RunningMB)/1024),
 			fmt.Sprintf("A new one gets %d GB of memory, up to %d GB while it runs, and at most %d GB of disk.", size.Memory, size.MostMemory, size.Disk)}
 	}
 	if shown.Ready == domain.Older {

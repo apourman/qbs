@@ -12,10 +12,10 @@ import (
 
 // sandboxCases are the use cases about sandboxes, which the commands and Setup share.
 type sandboxCases struct {
-	Show       sandboxes.ShowSandboxesUseCase
-	SetUp      sandboxes.SetUpSandboxesUseCase
-	Remove     sandboxes.RemoveSandboxesUseCase
-	ChangeSize sandboxes.ChangeSandboxSizeUseCase
+	ShowSandboxes     sandboxes.ShowSandboxesUseCase
+	SetUpSandboxes    sandboxes.SetUpSandboxesUseCase
+	RemoveSandboxes   sandboxes.RemoveSandboxesUseCase
+	ChangeSandboxSize sandboxes.ChangeSandboxSizeUseCase
 }
 
 // wireSandboxes keeps sandboxes beside the skills, in the user's own folder.
@@ -26,9 +26,9 @@ func wireSandboxes() sandboxCases {
 	sizes := sandboxfiles.Sizes{Path: filepath.Join(home, ".config", "qbs", "sandboxes.json")}
 	counted := &files.Counted{Sandboxes: made, Memory: files.MemoryHere, Size: sizes.Size}
 	return sandboxCases{
-		Show:       sandboxes.NewShowSandboxesUseCase(maker, counted, sizes),
-		SetUp:      sandboxes.NewSetUpSandboxesUseCase(maker, counted, computer),
-		Remove:     sandboxes.NewRemoveSandboxesUseCase(maker),
-		ChangeSize: sandboxes.NewChangeSandboxSizeUseCase(sizes, computer),
+		ShowSandboxes:     sandboxes.NewShowSandboxesUseCase(maker, counted, sizes),
+		SetUpSandboxes:    sandboxes.NewSetUpSandboxesUseCase(maker, counted, computer),
+		RemoveSandboxes:   sandboxes.NewRemoveSandboxesUseCase(maker),
+		ChangeSandboxSize: sandboxes.NewChangeSandboxSizeUseCase(sizes, computer),
 	}
 }

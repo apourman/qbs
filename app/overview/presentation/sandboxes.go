@@ -120,9 +120,7 @@ func (s *sandboxing) view(ctx context.Context) sandboxesView {
 		view.Lacks = &lacksView{shown.Help.What, append([]string{}, shown.Help.Steps...), shown.Help.Command}
 	}
 	view.Ready, view.Kept, view.Running, view.Disk, view.Size = shown.Ready, shown.Kept, len(shown.Running), shown.Disk, sizeView(shown.Size)
-	for _, sandbox := range shown.Running {
-		view.MemoryMB += sandbox.MemoryMB
-	}
+	view.MemoryMB = shown.RunningMB
 	return view
 }
 

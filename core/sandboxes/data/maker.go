@@ -3,6 +3,7 @@ package data
 
 import (
 	"archive/tar"
+	"bytes"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -248,10 +249,10 @@ func (m Maker) Prepare(ctx context.Context) error {
 		"--root-disk", fmt.Sprintf("%dG", shared.LeastSandboxDisk), "--net", "public", debian); err != nil {
 		return err
 	}
-	var said tail
+	var said bytes.Buffer
 	err = m.Sandboxes.RunWith(ctx, want.Program, base, shared.SandboxCommand{Args: []string{"bash", "-c", agents + image}, Administrator: true, Folder: "/", Out: &said, Err: &said})
 	if err != nil {
-		return fmt.Errorf("%w. It last said:\n%s", err, said)
+		return fmt.Errorf("%w. It last said:\n%s", err, end(said))
 	}
 	if _, err := m.Sandboxes.Do(ctx, want.Program, "stop", "--quiet", "--timeout", "60", base); err != nil {
 		return err
@@ -260,16 +261,10 @@ func (m Maker) Prepare(ctx context.Context) error {
 	return err
 }
 
-// tail keeps the end of what a command says.
-type tail []byte
-
-func (t *tail) Write(data []byte) (int, error) {
-	*t = append(*t, data...)
-	*t = (*t)[max(0, len(*t)-600):]
-	return len(data), nil
+// end is the end of what a command said.
+func end(said bytes.Buffer) string {
+	return strings.TrimSpace(strings.ToValidUTF8(string(said.Bytes()[max(0, said.Len()-600):]), ""))
 }
-
-func (t tail) String() string { return strings.TrimSpace(strings.ToValidUTF8(string(t), "")) }
 
 // images returns the starting images there are, by name.
 func (m Maker) images(ctx context.Context) (map[string]bool, error) {
@@ -294,9 +289,9 @@ func (m Maker) Try(ctx context.Context) error {
 	if err := m.Sandboxes.StartWith(ctx, want, shared.Sandbox{Name: trial, Size: shared.SandboxSize{Memory: 1, MostMemory: 1, Disk: shared.LeastSandboxDisk}}); err != nil {
 		return err
 	}
-	var said tail
+	var said bytes.Buffer
 	if err := m.Sandboxes.RunWith(ctx, want.Program, trial, shared.SandboxCommand{Args: []string{"bash", "-c", check}, Out: &said, Err: &said}); err != nil {
-		return fmt.Errorf("%w. It last said:\n%s", err, said)
+		return fmt.Errorf("%w. It last said:\n%s", err, end(said))
 	}
 	if err := m.Sandboxes.Use(want); err != nil {
 		return err

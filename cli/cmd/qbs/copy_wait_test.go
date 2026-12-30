@@ -26,7 +26,7 @@ func newComputer(t *testing.T) *machine.Computer {
 	beforeLookingAgain, usualForgejo = 0, c.URL
 	t.Cleanup(func() { beforeLookingAgain, usualForgejo = wait, usual })
 	qbs := commands()
-	c.Page = overviewpage.Handler(overviewPage(qbs.InitWorkspace, qbs.Backlog.FindBacklog, qbs.Notes.FindNotes, c.Path("repos")))
+	c.Page = overviewpage.Handler(overviewPage(qbs.InitWorkspace, qbs.Backlog.FindBacklog, qbs.Notes.FindNotes, c.Path("repos"), wireSandboxes()))
 	return c
 }
 

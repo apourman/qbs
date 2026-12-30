@@ -108,7 +108,7 @@ func reason(said string) string {
 		}
 	}
 	if said = strings.TrimSpace(said); said == "" {
-		return "microsandbox did not say why"
+		return "no reason was given"
 	}
 	return said[max(0, len(said)-300):]
 }

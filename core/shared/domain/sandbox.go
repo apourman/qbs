@@ -120,6 +120,11 @@ var UsualSandboxSize = SandboxSize{Memory: 4, MostMemory: 8, Disk: 32}
 // LeastSandboxDisk holds the starting image with room to work.
 const LeastSandboxDisk = 8
 
+// Possible reports whether any sandbox can have s, whatever the computer.
+func (s SandboxSize) Possible() bool {
+	return s.Memory >= 1 && s.MostMemory >= s.Memory && s.Disk >= LeastSandboxDisk
+}
+
 // Refusal says why no sandbox can have s on a computer with memory, or "".
 func (s SandboxSize) Refusal(memory ComputerMemory) string {
 	most := memory.forSandboxes() / 1024

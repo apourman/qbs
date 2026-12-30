@@ -32,7 +32,7 @@ type remove struct{ times int }
 func (r *remove) Execute(context.Context) error { r.times++; return nil }
 
 func TestSandboxes(t *testing.T) {
-	ready := show{Ready: domain.Older, Kept: 3, Running: []shared.MadeSandbox{{MemoryMB: 4096}, {MemoryMB: 2048}}, Disk: 5 << 29, Size: shared.UsualSandboxSize}
+	ready := show{Ready: domain.Older, Kept: 3, Running: []shared.MadeSandbox{{MemoryMB: 4096}, {MemoryMB: 2048}}, RunningMB: 6144, Disk: 5 << 29, Size: shared.UsualSandboxSize}
 	blocked := show{Help: domain.NoRight.Help()}
 	for name, c := range map[string]struct {
 		args, answer string
@@ -43,6 +43,8 @@ func TestSandboxes(t *testing.T) {
 		removed      int
 	}{
 		"not ready":           {"", "", show{}, "", []string{"qbs sandboxes setup"}, "", 0},
+		"a setup broken off":  {"", "", show{Disk: 3 << 29}, "", []string{"not ready", "takes 1.5 GB"}, "", 0},
+		"it cannot any more":  {"", "", show{Help: blocked.Help, Disk: 3 << 29}, "", []string{"takes 1.5 GB"}, "You may not use KVM yet", 0},
 		"ready":               {"", "", ready, "", []string{"take", "2.5 GB", "Running: 2 of 3, with 6.0 GB", "4 GB of memory, up to 8 GB", "32 GB of disk", "newer starting image"}, "", 0},
 		"it cannot":           {"", "", blocked, "", []string{"1. Run this command", `sudo usermod -aG kvm "$USER"`}, "You may not use KVM yet", 0},
 		"setting up":          {"setup", "", show{}, "", []string{"Step 1 of 3: downloading…\nStep 2 of 3: preparing…\nSandboxes are ready.\n"}, "", 0},

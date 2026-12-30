@@ -30,7 +30,7 @@ func (s Sizes) Size() (shared.SandboxSize, error) {
 	if err == nil {
 		err = json.Unmarshal(data, &file)
 	}
-	if err == nil && (file.Memory < 1 || file.MostMemory < file.Memory || file.Disk < shared.LeastSandboxDisk) {
+	if err == nil && !shared.SandboxSize(file).Possible() {
 		err = errors.New("no sandbox can have what it says")
 	}
 	if err != nil {

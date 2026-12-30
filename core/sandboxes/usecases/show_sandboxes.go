@@ -18,6 +18,8 @@ type ShownSandboxes struct {
 	// Kept counts the sandboxes there are, and Running holds those that run.
 	Kept    int
 	Running []shared.MadeSandbox
+	// RunningMB is what those have together.
+	RunningMB int
 	// Disk is how many bytes everything takes now.
 	Disk int64
 	// Size is what each new one gets.
@@ -53,5 +55,8 @@ func (u ShowSandboxesUseCase) Execute(ctx context.Context) (ShownSandboxes, erro
 	made, err := u.sandboxes.List(ctx)
 	shown.Kept = len(made)
 	shown.Running = slices.DeleteFunc(made, func(s shared.MadeSandbox) bool { return !s.Running })
+	for _, sandbox := range shown.Running {
+		shown.RunningMB += sandbox.MemoryMB
+	}
 	return shown, err
 }
