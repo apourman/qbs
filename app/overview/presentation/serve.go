@@ -188,9 +188,10 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	stop := make(chan struct{}, 1)
 	mux := http.NewServeMux()
 	page := a.Open(running.Folder)
-	go watchNotes(page.KeepVersions)
+	watch := &noteWatch{}
+	go watch.run(page.KeepVersions)
 	kept := page.Forgejo.keep()
-	kept.leaveOnSignal()
+	kept.leaveOnSignal(watch.leave)
 	page.Forgejo.kept = kept
 	update := updating{
 		updateEverything: a.UpdateEverything, changing: page.Changing, now: updateView{Lines: []string{}},
@@ -247,6 +248,7 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	handler := web.LocalOnly(newGuard(key, port, running.Started, update.counting(mux)))
 	for {
 		restart, err := serve(listeners, handler, stop, &update)
+		watch.leave()
 		if err != nil || !restart { // the qbs that takes over finds Forgejo running
 			kept.leave()
 			return err
@@ -255,6 +257,7 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 		for _, listener := range listeners {
 			_ = rest(listener, time.Time{})
 		}
+		watch.stays()
 		update.stays()
 	}
 }

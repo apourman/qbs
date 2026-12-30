@@ -3,6 +3,8 @@ package presentation
 import (
 	"log"
 	"net/http"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	notes "github.com/apourman/qbs/core/notes/domain"
@@ -12,7 +14,9 @@ import (
 // The use cases for what notes were.
 type (
 	// KeepVersions takes in what changed in the notes of every project.
-	KeepVersions interface{ Execute() error }
+	KeepVersions interface {
+		Execute(leaving func() bool) error
+	}
 	// ListLostNotes names the projects that are not shown, since all their notes are gone, and
 	// could come back.
 	ListLostNotes interface {
@@ -55,16 +59,37 @@ const (
 	eachLook  = time.Minute
 )
 
-// watchNotes keeps versions of what anybody changes in the notes, for as long as qbs runs.
-func watchNotes(keepVersions KeepVersions) {
+// noteWatch keeps versions of what anybody changes in the notes, for as long as qbs runs.
+// Git goes on writing when qbs ends under it, so qbs must leave the watch before it ends.
+type noteWatch struct {
+	// looking is held while versions are made, so whoever holds it cuts none off half-way.
+	looking sync.Mutex
+	leaving atomic.Bool
+}
+
+// leave returns once no version is being made, and none is begun after it.
+func (n *noteWatch) leave() {
+	n.leaving.Store(true)
+	n.looking.Lock()
+}
+
+// stays has the watch go on, after a leave that came to nothing.
+func (n *noteWatch) stays() {
+	n.leaving.Store(false)
+	n.looking.Unlock()
+}
+
+func (n *noteWatch) run(keepVersions KeepVersions) {
 	said := ""
 	for wait := firstLook; ; {
 		time.Sleep(wait)
+		n.looking.Lock()
 		since := time.Now()
 		problem := ""
-		if err := keepVersions.Execute(); err != nil {
+		if err := keepVersions.Execute(n.leaving.Load); err != nil {
 			problem = err.Error()
 		}
+		n.looking.Unlock()
 		if problem != "" && problem != said {
 			log.Print("qbs keeps no versions of some notes: ", problem)
 		}
