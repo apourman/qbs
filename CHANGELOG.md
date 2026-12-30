@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.76.0](https://github.com/apourman/qbs/compare/v0.75.0...v0.76.0) (2026-12-30)
+
+
+### Features
+
+* **app:** remove a project from the qbs app and bring it back ([#366](https://github.com/apourman/qbs/issues/366)) ([fd91ea4](https://github.com/apourman/qbs/commit/fd91ea4c57c74ebb8139b4cfa8dee6e6886196cb))
+* **app:** say when the skills are older than qbs ([#373](https://github.com/apourman/qbs/issues/373)) ([9b2ecbc](https://github.com/apourman/qbs/commit/9b2ecbc15239b6e1afd03e3f2bf6b9c5f7675d28))
+* **app:** say when the Windows window is older than qbs ([#372](https://github.com/apourman/qbs/issues/372)) ([357c26b](https://github.com/apourman/qbs/commit/357c26b98eeff733d4718b362460f4f818c84e26))
+* **app:** show the version that is running and an update that waits ([#370](https://github.com/apourman/qbs/issues/370)) ([a42dfed](https://github.com/apourman/qbs/commit/a42dfedcf8a2c2254a4677bb2456feb3a7d2499a))
+* **backlog-dispatch:** prepare a list and a goal prompt, and start on a paste or "go" ([#381](https://github.com/apourman/qbs/issues/381)) ([a9b2133](https://github.com/apourman/qbs/commit/a9b21337db86a55ac9f470bccbdc7379750db1dd))
+* **ship-staged:** begin each release with what is new in plain words ([#369](https://github.com/apourman/qbs/issues/369)) ([16c6051](https://github.com/apourman/qbs/commit/16c60512dc412b315efd204aa8fd8e4966258d73))
+* **update:** bring the page back by itself after an update ([#382](https://github.com/apourman/qbs/issues/382)) ([fbe3c52](https://github.com/apourman/qbs/commit/fbe3c521b4ef9a69da1949798bdd99a7704f4e03))
+* **update:** check for updates in the app ([#379](https://github.com/apourman/qbs/issues/379)) ([81f72c6](https://github.com/apourman/qbs/commit/81f72c6d8f4b90ebabafa8815b6e71e4afbabe72))
+* **update:** update qbs with one button in the app ([#380](https://github.com/apourman/qbs/issues/380)) ([6ed81a9](https://github.com/apourman/qbs/commit/6ed81a9689565dde125a1eebe5debd1283b21b06))
+* **update:** update the skills, agents and instructions with qbs ([#375](https://github.com/apourman/qbs/issues/375)) ([6e015f0](https://github.com/apourman/qbs/commit/6e015f0197e1faea22951666b8afbb29e5d5c548))
+* **update:** update the Windows window with qbs update ([#377](https://github.com/apourman/qbs/issues/377)) ([9888550](https://github.com/apourman/qbs/commit/98885504b587d90b5a0247e2a93b09da24ea40f2))
+
+
+### Bug Fixes
+
+* **app:** say what is left after an update that failed in part ([#383](https://github.com/apourman/qbs/issues/383)) ([8241f59](https://github.com/apourman/qbs/commit/8241f59117386c0f19d32afd15b3dbcdf42849e2))
+* **skills:** ask before qbs sync replaces a skill you changed ([#371](https://github.com/apourman/qbs/issues/371)) ([e9e3833](https://github.com/apourman/qbs/commit/e9e3833886cfe4b6e0c05ab5cab12bba1939416b))
+* **skills:** say that edits to agent files and shared instructions are replaced ([#374](https://github.com/apourman/qbs/issues/374)) ([9518d74](https://github.com/apourman/qbs/commit/9518d74cb4c11cd86408318284ccf25344c7b96f))
+* **update:** name the changed copies of imported skills ([#376](https://github.com/apourman/qbs/issues/376)) ([c8c026f](https://github.com/apourman/qbs/commit/c8c026f0a5c5e3537a8aa42d584493c84b41ba9b))
+* **update:** name the Windows window after an update with sudo ([#378](https://github.com/apourman/qbs/issues/378)) ([f6753fe](https://github.com/apourman/qbs/commit/f6753fe006b31b117f60e852b79d54657340eacd))
+
 ## [0.75.0](https://github.com/apourman/qbs/compare/v0.74.0...v0.75.0) (2026-12-29)
 
 
