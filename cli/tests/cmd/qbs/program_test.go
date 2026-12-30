@@ -447,9 +447,11 @@ func page(t *testing.T, bin func() (string, error), folder string) http.Handler 
 		env     []string
 		way     http.Handler
 	)
+	// It is asked to stop, not killed: the Git that it runs would write on while the test
+	// removes its home.
 	stop := func() {
 		if running != nil {
-			running.kill()
+			running.stop(t)
 			running = nil
 		}
 	}

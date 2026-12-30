@@ -143,3 +143,23 @@ func TestTheVersionBeingMadeIsFinishedBeforeTheNewQbsStarts(t *testing.T) {
 		t.Error("the version is not there")
 	}
 }
+
+// The tests of the pages remove their home once their qbs has ended, so no Git of that qbs
+// may still be writing there. A qbs that is killed leaves its Git to go on.
+func TestThePageOfATestEndsWithNoVersionHalfMade(t *testing.T) {
+	home := t.TempDir()
+	made := false
+	t.Run("a test with a page", func(t *testing.T) {
+		folder := machine.Projects(t, map[string]string{"app/.research/a.md": "# A\n"})
+		machine.Home(t, home)
+		asked, let := heldGit(t)
+		t.Cleanup(func() { made = versionMade(home) }) // once the page has ended its qbs
+		h := page(t, program, folder)
+		machine.Request(h, "GET", "/api/app", "") // which starts qbs
+		asked()
+		time.AfterFunc(time.Second, let)
+	})
+	if !made {
+		t.Error("its qbs ended while it made a version")
+	}
+}
