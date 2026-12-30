@@ -81,14 +81,14 @@ catalog's. In the catalog itself it counts as unchanged.
    latest already, it is not downloaded again.
 2. The new qbs then updates the Windows window, the skills, the agents and the shared
    instructions, with a line for each. What you never installed stays out.
-   - In WSL, an older window is replaced, also while it is open, once the download matches the
-     release's checksum. The icon stays as it is, and a newer window is left alone. When Windows
-     does not answer, the window gets no line.
+   - On Windows and in WSL, an older window is replaced, also while it is open, once the download matches the
+     release's checksum. The icon stays as it is, and a newer window is left alone. In WSL, when
+     Windows does not answer, the window gets no line.
    - [A skill you changed](#a-skill-you-changed) is kept and named; `qbs sync` asks before it
      replaces it.
 
 When a part fails, its line says why, the others are updated all the same, and the command fails.
-Run `qbs update` again to finish.
+Run `qbs update` again to finish, also after one that was [cut off](../INSTALL.md#update).
 
 After `qbs update <version>` to a version from before this, it names the commands for the other
 parts: `qbs sync`, and `qbs app --icon <folder>` for the window, with the folder your icon opens,
@@ -110,7 +110,7 @@ When only the window or the skills are older, qbs itself is neither downloaded n
   one ended. Pressing twice, also in two windows, starts one update. A click on the icon meanwhile
   shows that page and starts no other qbs. A qbs told to stop ends the update first.
 - When every part is done and a page shows it, qbs finishes what else it was asked, and the new one
-  takes its place, in the same process and at the same address. The page comes back where you are,
+  takes its place at the same address, and on Linux and macOS in the same process. The page comes back where you are,
   and says so once. With no page open, the next click on the icon starts the new one.
   Other tabs and windows may have to be opened again.
   With only the window or the skills older, nothing restarts.

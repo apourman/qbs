@@ -97,7 +97,7 @@ It prints a line for each part:
 | Part | What the update does |
 | --- | --- |
 | qbs itself | Installs the newest release over itself, once it matches the release's checksum and starts. |
-| The Windows window, in WSL | Replaces an older one with that release's, checked the same way, also while it is open. The icon goes on opening the same folder. A newer window stays. |
+| The Windows window, on Windows and in WSL | Replaces an older one with that release's, checked the same way, also while it is open. The icon goes on opening the same folder. A newer window stays. |
 | Skills, agents and shared instructions | Installs that release's. A skill you changed is kept and named. |
 
 A part you never installed stays out. When a part fails, its line says why, the others are
@@ -113,9 +113,15 @@ Where qbs may not write to its own folder, run `sudo qbs update` first and then
 `qbs update`. [What `qbs update` does](cli/README.md#what-qbs-update-does) has the details,
 and how to install a certain version.
 
-The command works on Linux and macOS. On Windows, download the new release archive and
-close QBS. For a qbs that [`qbs app --icon`](#with-qbs-on-windows) installed, run that command
-again from the new download; otherwise replace `qbs.exe`. Then run `qbs sync`.
+An update that is cut off, as when the computer is switched off, leaves a qbs that starts, the
+older or the newer one. Update again to finish it.
+
+On Windows, both ways work while qbs and its window are open. A window that is open goes on as
+it is, and the next one is new. Windows keeps the file of a program that runs, so the earlier one
+stays beside the new one, as `qbs-<number>.old`, until qbs starts again. A download that was cut
+off is `qbs-<number>.new.exe`, and goes at a start at least a minute later. Where qbs may not write to its own folder, such as in
+`Program Files`, open the terminal as administrator. A qbs from before it could update itself on
+Windows is updated once by hand: run `qbs app --icon` again from the new download.
 
 ## The icon on Windows
 
