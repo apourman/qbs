@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat · qbs</title>
+<link rel="icon" href="/icon.png">
+<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#14171b" media="(prefers-color-scheme: dark)">
+<link rel="stylesheet" href="/ui.css">
+<link rel="stylesheet" href="/lanes.css">
+<link rel="stylesheet" href="/chat.css">
+</head>
+<body>
+<header><a class="brand logo" href="/">qbs</a><a class="project" id="project"></a><span class="spacer"></span><a class="btn" id="board">Board</a></header>
+<main id="main"></main>
+<script src="/markdown.js"></script>
+<script src="/lanes.js"></script>
+<script src="/chat.js"></script>
+<script>
+{
+  // The page of one project's chat: all of it is the element, which another page can hold too.
+  const name = decodeURIComponent(location.pathname.split('/')[2]), home = document.getElementById('project');
+  document.title = `${name} · Chat · qbs`;
+  home.textContent = name; home.href = `/?project=${encodeURIComponent(name)}`;
+  document.getElementById('board').href = `/p/${encodeURIComponent(name)}/`;
+  const chat = document.createElement('qbs-chat');
+  chat.setAttribute('project', name);
+  document.getElementById('main').append(chat);
+}
+</script>
+</body>
+</html>

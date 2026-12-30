@@ -30,6 +30,10 @@ type (
 type GiveItemToWorkerInput struct {
 	Project lanes.Project
 	Item    string
+	// More is what the project's chat adds to the item, Model the one to use, and ByChat says
+	// that it is the chat that gives it.
+	More, Model string
+	ByChat      bool
 }
 
 // GivenItem is the worker's ID, or why there is none.
@@ -73,8 +77,11 @@ func (u GiveItemToWorkerUseCase) Execute(in GiveItemToWorkerInput) (GivenItem, e
 	}
 	number, _, _ := strings.Cut(item["id"], "-")
 	task := fmt.Sprintf("# %s\n\nItem %s of the project's backlog.\n\n%s", title, number, item["body"])
-	started, err := u.startWorker.Execute(workers.StartWorkerInput{Project: in.Project, Item: in.Item, Title: title, Task: task})
-	if err != nil || started.Refusal != "" {
+	if in.More != "" {
+		task += "\n\n## What the user said about it since\n\n" + in.More
+	}
+	started, err := u.startWorker.Execute(workers.StartWorkerInput{Project: in.Project, Item: in.Item, Title: title, Task: task, Model: in.Model, ByChat: in.ByChat})
+	if started.Worker.ID == "" {
 		return GivenItem{Refusal: started.Refusal}, err
 	}
 	// The worker is at it, whatever becomes of the mark.

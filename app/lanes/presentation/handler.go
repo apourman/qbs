@@ -1,5 +1,6 @@
-// Package presentation serves what the pages show of a project's workers: on an item what one
-// does and made, and on the project's page what workers cannot do for it.
+// Package presentation serves what the pages show of a project's workers and its chat: on an item
+// what a worker does and made, on the project's page what workers cannot do for it, and the page
+// of the chat. It also has the tools by which the chat itself comes in.
 package presentation
 
 import (
@@ -10,6 +11,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
@@ -19,8 +21,11 @@ import (
 	workflows "github.com/apourman/qbs/core/workflows/usecases"
 )
 
-//go:embed lanes.js lanes.css
+//go:embed lanes.js lanes.css chat.js chat.css
 var files embed.FS
+
+//go:embed chat.html
+var chatPage []byte
 
 // The use cases about a project's workers.
 type (
@@ -32,6 +37,22 @@ type (
 	ShowItem interface {
 		Execute(in workers.ShowItemInput) (workers.ShownItem, error)
 	}
+	// ShowWorker shows one worker.
+	ShowWorker interface {
+		Execute(in workers.ShowWorkerInput) (workers.ShownItem, error)
+	}
+	// ShowChat shows the conversation of a project.
+	ShowChat interface {
+		Execute(project lanes.Project) (workers.ShownChat, error)
+	}
+	// SayToChat takes what the user says or answers.
+	SayToChat interface {
+		Execute(in workers.SayToChatInput) (refusal string, err error)
+	}
+	// TryChatAgain has a chat that could not go on try once more.
+	TryChatAgain interface{ Execute(project lanes.Project) }
+	// CloseChats closes every chat.
+	CloseChats interface{ Execute() }
 	// ShowChange shows what a worker changed in a file.
 	ShowChange interface {
 		Execute(ctx context.Context, in workers.ShowChangeInput) (string, error)
@@ -62,7 +83,7 @@ type (
 	}
 	// BringInItem puts what was made in the project.
 	BringInItem interface {
-		Execute(ctx context.Context, in workers.BringInWorkInput) (lanes.Merged, error)
+		Execute(ctx context.Context, in workers.BringInWorkInput) (workers.BroughtInWork, error)
 	}
 	// CheckItem takes the user's word that they checked it.
 	CheckItem interface {
@@ -70,9 +91,15 @@ type (
 	}
 )
 
-// Items are the use cases that change the backlog of one project too.
+// Items are the use cases that need the backlog of one project, or change it too. Those about
+// the backlog alone fail with an error matching fs.ErrNotExist when the project has none.
 type Items struct {
+	ListItems        ListItems
+	CreateItem       CreateItem
+	AddToItem        AddToItem
 	GiveItemToWorker GiveItemToWorker
+	GiveTaskToWorker GiveTaskToWorker
+	PassOnToWorker   PassOnToWorker
 	BringInItem      BringInItem
 	CheckItem        CheckItem
 }
@@ -87,6 +114,11 @@ type Lanes struct {
 	Items           func(project lanes.Project) (Items, error)
 	ShowLane        ShowLane
 	ShowItem        ShowItem
+	ShowWorker      ShowWorker
+	ShowChat        ShowChat
+	SayToChat       SayToChat
+	TryChatAgain    TryChatAgain
+	CloseChats      CloseChats
 	ShowChange      ShowChange
 	CopyWork        CopyWork
 	StopWorker      StopWorker
@@ -117,6 +149,7 @@ type workerView struct {
 	Item    string      `json:"item"`
 	Title   string      `json:"title"`
 	Agent   string      `json:"agent"`
+	Model   string      `json:"model"`
 	State   lanes.State `json:"state"`
 	Trouble string      `json:"trouble"`
 	Help    lanes.Help  `json:"help"`
@@ -173,7 +206,7 @@ func viewWorker(w lanes.Worker) workerView {
 		until = time.Now()
 	}
 	return workerView{
-		ID: w.ID, Item: w.Item, Title: w.Title, Agent: w.Agent, State: w.State, Trouble: w.Trouble.Text, Help: w.Trouble.Help,
+		ID: w.ID, Item: w.Item, Title: w.Title, Agent: w.Agent, Model: w.Model, State: w.State, Trouble: w.Trouble.Text, Help: w.Trouble.Help,
 		Started: w.Started, Seconds: int(max(until.Sub(w.Started), 0).Seconds()),
 		Steps:  views(w.Steps, func(s lanes.Step) stepView { return stepView{s.Said, s.Text} }),
 		Branch: w.From.Branch, Behind: w.From.Behind, Made: w.Made != "",
@@ -188,6 +221,27 @@ func viewWorker(w lanes.Worker) workerView {
 // chosen is what the page sends about one worker or item.
 type chosen struct{ Worker, Item string }
 
+// chatView is a chat as its page reads it, again and again.
+type chatView struct {
+	Busy    bool       `json:"busy"`
+	Typing  string     `json:"typing"`
+	Trouble string     `json:"trouble"`
+	Help    lanes.Help `json:"help"`
+	// Question is the number of the entry that waits for an answer, or 0.
+	Question int         `json:"question"`
+	Entries  []entryView `json:"entries"`
+	// Waits names the workers whose work waits for the user's check.
+	Waits []string `json:"waits"`
+}
+
+type entryView struct {
+	N      int             `json:"n"`
+	Kind   lanes.EntryKind `json:"kind"`
+	Text   string          `json:"text"`
+	List   []string        `json:"list"`
+	Worker string          `json:"worker"`
+}
+
 // Open looks after what an earlier qbs left, while the page is served already.
 func (l Lanes) Open() {
 	go func() {
@@ -197,15 +251,40 @@ func (l Lanes) Open() {
 	}()
 }
 
-// Close ends every worker, and saves what they made.
-func (l Lanes) Close() { l.StopWorker.Execute(workers.StopWorkerInput{}) }
+// Close closes every chat and ends every worker, and saves what they made.
+func (l Lanes) Close() {
+	l.CloseChats.Execute() // first, so that none starts another worker
+	l.StopWorker.Execute(workers.StopWorkerInput{})
+	l.CloseChats.Execute() // which a worker that just ended may have woken
+}
 
-// Handler serves /lanes.js, /lanes.css and what they ask for below /api/lanes/.
+// lane shows the workers of project.
+func (l Lanes) lane(ctx context.Context, project lanes.Project) (laneView, error) {
+	shown, err := l.ShowLane.Execute(ctx, project)
+	return laneView{shown.Lane.Known, texts(shown.Lane.Limits), shown.Lane.Missing, shown.Lane.Refusal(), views(shown.Workers, func(w lanes.Worker) workerView {
+		view := viewWorker(w)
+		// A list of workers shows neither all steps nor the changes.
+		view.Steps, view.Changes = view.Steps[max(0, len(view.Steps)-1):], []changeView{}
+		return view
+	}), shown.Sandboxes}, err
+}
+
+// Handler serves /lanes.js, /lanes.css and what they ask for below /api/lanes/, and the page of a
+// project's chat at /chat/<project> with /chat.js and /chat.css.
 func (l Lanes) Handler() http.Handler {
 	mux := http.NewServeMux()
 	served := http.FileServerFS(files)
-	mux.Handle("GET /lanes.js", served)
-	mux.Handle("GET /lanes.css", served)
+	for _, name := range []string{"lanes.js", "lanes.css", "chat.js", "chat.css"} {
+		mux.Handle("GET /"+name, served)
+	}
+	mux.HandleFunc("GET /chat/{project}", func(w http.ResponseWriter, r *http.Request) {
+		if _, err := l.Find(r.PathValue("project")); err != nil {
+			fail(w, err)
+			return
+		}
+		w.Header().Set("content-type", "text/html; charset=utf-8")
+		_, _ = w.Write(chatPage)
+	})
 	show := func(path string, of func(r *http.Request, project lanes.Project) (any, error)) {
 		mux.HandleFunc("GET /api/lanes/{project}"+path, func(w http.ResponseWriter, r *http.Request) {
 			project, err := l.Find(r.PathValue("project"))
@@ -221,21 +300,39 @@ func (l Lanes) Handler() http.Handler {
 		})
 	}
 	show("", func(r *http.Request, project lanes.Project) (any, error) {
-		shown, err := l.ShowLane.Execute(r.Context(), project)
-		return laneView{shown.Lane.Known, texts(shown.Lane.Limits), shown.Lane.Missing, shown.Lane.Refusal(), views(shown.Workers, func(w lanes.Worker) workerView {
-			view := viewWorker(w)
-			view.Steps, view.Changes = []stepView{}, []changeView{} // a list of workers shows neither
-			return view
-		}), shown.Sandboxes}, err
+		return l.lane(r.Context(), project)
 	})
-	show("/items/{item}", func(r *http.Request, project lanes.Project) (any, error) {
-		shown, err := l.ShowItem.Execute(workers.ShowItemInput{Project: project, Item: r.PathValue("item")})
+	one := func(shown workers.ShownItem) itemView {
 		view := itemView{Limits: texts(shown.Lane.Limits), Refusal: shown.Lane.Refusal()}
 		if shown.Worker.ID != "" {
 			worker := viewWorker(shown.Worker)
 			view.Worker = &worker
 		}
-		return view, err
+		return view
+	}
+	show("/workers/{worker}", func(r *http.Request, project lanes.Project) (any, error) {
+		shown, err := l.ShowWorker.Execute(workers.ShowWorkerInput{Project: project, ID: r.PathValue("worker")})
+		return one(shown), err
+	})
+	// after is the number of the last entry that the page has.
+	show("/chat", func(r *http.Request, project lanes.Project) (any, error) {
+		shown, err := l.ShowChat.Execute(project)
+		if err != nil {
+			return nil, err
+		}
+		after, _ := strconv.Atoi(r.URL.Query().Get("after"))
+		entries := shown.Chat.Entries
+		if n := len(entries); n > 0 {
+			entries = entries[min(max(after-entries[0].N+1, 0), n):]
+		}
+		return chatView{
+			Busy: shown.Now.Busy, Typing: shown.Now.Typing, Trouble: shown.Chat.Trouble.Text, Help: shown.Chat.Trouble.Help, Question: shown.Chat.Question,
+			Entries: views(entries, func(e lanes.Entry) entryView { return entryView{e.N, e.Kind, e.Text, texts(e.List), e.Worker} }), Waits: texts(shown.Waits),
+		}, nil
+	})
+	show("/items/{item}", func(r *http.Request, project lanes.Project) (any, error) {
+		shown, err := l.ShowItem.Execute(workers.ShowItemInput{Project: project, Item: r.PathValue("item")})
+		return one(shown), err
 	})
 	show("/workers/{worker}/change", func(r *http.Request, project lanes.Project) (any, error) {
 		text, err := l.ShowChange.Execute(r.Context(), workers.ShowChangeInput{Project: project, ID: r.PathValue("worker"), Path: r.URL.Query().Get("path")})
@@ -279,7 +376,8 @@ func (l Lanes) Handler() http.Handler {
 		if err != nil {
 			return nil, err
 		}
-		merged, err := items.BringInItem.Execute(ctx, workers.BringInWorkInput{Project: project, ID: what.Worker})
+		brought, err := items.BringInItem.Execute(ctx, workers.BringInWorkInput{Project: project, ID: what.Worker})
+		merged := brought.Merged
 		return map[string]any{"refusal": merged.Refusal, "clash": texts(merged.Clash), "unsaved": texts(merged.Unsaved)}, err
 	})
 	do("checked", func(_ context.Context, project lanes.Project, what chosen) (any, error) {
@@ -299,7 +397,32 @@ func (l Lanes) Handler() http.Handler {
 	do("clear", func(ctx context.Context, project lanes.Project, _ chosen) (any, error) {
 		return refused(""), l.ClearLane.Execute(ctx, project)
 	})
-	// Stopping waits for no other of them.
+	do("chat/try-again", func(_ context.Context, project lanes.Project, _ chosen) (any, error) {
+		l.TryChatAgain.Execute(project)
+		return refused(""), nil
+	})
+	// Neither what the user says nor stopping waits for the others.
+	mux.HandleFunc("POST /api/lanes/{project}/chat", func(w http.ResponseWriter, r *http.Request) {
+		var said struct {
+			Text     string
+			Question int
+		}
+		project, err := l.Find(r.PathValue("project"))
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if err := json.NewDecoder(r.Body).Decode(&said); err != nil {
+			web.Fail(w, http.StatusBadRequest, "this is not a message")
+			return
+		}
+		refusal, err := l.SayToChat.Execute(workers.SayToChatInput{Project: project, Text: said.Text, Question: said.Question})
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		web.Send(w, http.StatusOK, refused(refusal))
+	})
 	mux.HandleFunc("POST /api/lanes/{project}/stop", func(w http.ResponseWriter, r *http.Request) {
 		var what chosen
 		project, err := l.Find(r.PathValue("project"))

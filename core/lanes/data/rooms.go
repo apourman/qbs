@@ -2,6 +2,7 @@ package data
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -23,11 +24,25 @@ type Rooms struct {
 }
 
 // Open implements lanes.Rooms.
-func (r Rooms) Open(ctx context.Context, name string) error {
+func (r Rooms) Open(ctx context.Context, project lanes.Project, name string) error {
+	own := ""
+	if project != (lanes.Project{}) {
+		own = project.Workers()
+	}
+	folders, err := r.SignIns.folders(own)
+	if err != nil {
+		return err
+	}
+	return r.open(ctx, shared.Sandbox{Name: name, Folders: folders})
+}
+
+// open starts the sandbox, and makes it as given if there is none of its name.
+func (r Rooms) open(ctx context.Context, sandbox shared.Sandbox) error {
 	kept, err := r.Kept(ctx)
 	if err != nil {
 		return err
 	}
+	name := sandbox.Name
 	running, there := kept[name]
 	if running {
 		return nil
@@ -39,11 +54,7 @@ func (r Rooms) Open(ctx context.Context, name string) error {
 		}
 		return err
 	}
-	folders, err := r.SignIns.folders()
-	if err != nil {
-		return err
-	}
-	err = r.Sandboxes.Start(ctx, shared.Sandbox{Name: name, Folders: folders})
+	err = r.Sandboxes.Start(ctx, sandbox)
 	if errors.Is(err, shared.ErrNotSetUp) {
 		return lanes.Trouble{Text: "Sandboxes are not ready on this computer yet.", Help: lanes.SetUp}
 	}
@@ -153,6 +164,17 @@ func (r Rooms) Report(ctx context.Context, name string) (lanes.Report, bool, err
 	}, true, nil
 }
 
+// Try implements lanes.Rooms.
+func (r Rooms) Try(ctx context.Context, name, command string) (string, int, error) {
+	said := tail{most: 24 << 10}
+	err := r.Sandboxes.Run(ctx, name, shared.SandboxCommand{Args: []string{"sh", "-c", command}, Folder: lanes.Copy, Out: &said, Err: &said})
+	code, ended := errors.AsType[shared.ExitCode](err)
+	if ended {
+		err = nil
+	}
+	return said.String(), int(code), err
+}
+
 // Watch implements lanes.Rooms.
 func (r Rooms) Watch(ctx context.Context, name string, tell func(lanes.Space)) {
 	size, err := r.Size()
@@ -193,6 +215,9 @@ func (r Rooms) Remove(ctx context.Context, name string) error {
 	return r.Sandboxes.Remove(ctx, name)
 }
 
+// Forget implements lanes.Rooms.
+func (r Rooms) Forget(project lanes.Project) error { return r.SignIns.forget(project.Workers()) }
+
 // Kept implements lanes.Rooms.
 func (r Rooms) Kept(ctx context.Context) (map[string]bool, error) {
 	made, err := r.Sandboxes.List(ctx)
@@ -227,12 +252,16 @@ func (l *lines) Write(data []byte) (int, error) {
 	}
 }
 
-// tail keeps the end of what is written to it.
-type tail struct{ kept []byte }
+// tail keeps the end of what is written to it, 4 KB unless most says another size. Exec writes
+// Out and Err one after the other when both are the same.
+type tail struct {
+	most int
+	kept []byte
+}
 
 func (t *tail) Write(data []byte) (int, error) {
 	t.kept = append(t.kept, data...)
-	t.kept = t.kept[max(0, len(t.kept)-4096):]
+	t.kept = t.kept[max(0, len(t.kept)-cmp.Or(t.most, 4096)):]
 	return len(data), nil
 }
 
