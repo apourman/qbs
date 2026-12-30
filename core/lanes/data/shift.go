@@ -2,6 +2,7 @@ package data
 
 import (
 	"context"
+	"strconv"
 	"sync"
 
 	lanes "github.com/apourman/qbs/core/lanes/domain"
@@ -11,7 +12,14 @@ import (
 type Shift struct {
 	mu sync.Mutex
 	on map[place]*work
+	// visits counts those there ever were, to name them.
+	visits int
+	// changed is closed when a place may be free.
+	changed chan struct{}
 }
+
+// atOnce is how many workers work at a time, of all projects together.
+const atOnce = 3
 
 type place struct {
 	project lanes.Project
@@ -19,46 +27,132 @@ type place struct {
 }
 
 type work struct {
-	ctx   context.Context
-	stop  context.CancelFunc
-	n     int // of its sandbox
+	ctx  context.Context
+	stop context.CancelFunc
+	// n is of its sandbox, and 0 while it waits for its turn.
+	n     int
+	visit bool
+	rung  chan struct{}
 	ended chan struct{}
+}
+
+func (s *Shift) begin(ctx context.Context, at place) *work {
+	if s.on == nil {
+		s.on = map[place]*work{}
+	}
+	ctx, stop := context.WithCancel(ctx)
+	its := &work{ctx: ctx, stop: stop, rung: make(chan struct{}, 1), ended: make(chan struct{})}
+	s.on[at] = its
+	return its
+}
+
+// room gives its the first sandbox of the project that nobody has.
+func (s *Shift) room(at place, its *work) {
+	taken := map[int]bool{}
+	for other, theirs := range s.on {
+		if other.project == at.project {
+			taken[theirs.n] = true
+		}
+	}
+	its.n = 1
+	for taken[its.n] {
+		its.n++
+	}
+}
+
+func (s *Shift) turn(at place, its *work) lanes.Turn {
+	turn := lanes.Turn{Ctx: its.ctx, Rung: its.rung, End: func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		its.stop()
+		delete(s.on, at)
+		close(its.ended)
+		if s.changed != nil {
+			close(s.changed)
+			s.changed = nil
+		}
+	}}
+	if its.n > 0 {
+		turn.Sandbox = at.project.Sandbox(its.n)
+	}
+	return turn
 }
 
 // Begin implements lanes.Shift.
 func (s *Shift) Begin(project lanes.Project, id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.on == nil {
-		s.on = map[place]*work{}
-	}
-	taken := map[int]bool{}
-	for at, other := range s.on {
-		if at.project == project {
-			taken[other.n] = true
+	s.begin(context.Background(), place{project, id})
+}
+
+// busy counts the workers that have a sandbox.
+func (s *Shift) busy() (busy int) {
+	for _, its := range s.on {
+		if its.n > 0 && !its.visit {
+			busy++
 		}
 	}
-	n := 1
-	for taken[n] {
-		n++
-	}
-	ctx, stop := context.WithCancel(context.Background())
-	s.on[place{project, id}] = &work{ctx, stop, n, make(chan struct{})}
+	return busy
+}
+
+// Full implements lanes.Shift.
+func (s *Shift) Full() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.busy() >= atOnce
 }
 
 // Work implements lanes.Shift.
-func (s *Shift) Work(project lanes.Project, id string) (context.Context, string, func()) {
+func (s *Shift) Work(project lanes.Project, id string) lanes.Turn {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	at := place{project, id}
 	its := s.on[at]
-	return its.ctx, project.Sandbox(its.n), func() {
+	for s.busy() >= atOnce && its.ctx.Err() == nil {
+		if s.changed == nil {
+			s.changed = make(chan struct{})
+		}
+		changed := s.changed
+		s.mu.Unlock()
+		select {
+		case <-changed:
+		case <-its.ctx.Done():
+		}
 		s.mu.Lock()
-		defer s.mu.Unlock()
-		its.stop()
-		delete(s.on, at)
-		close(its.ended)
 	}
+	if its.ctx.Err() == nil {
+		s.room(at, its)
+	}
+	return s.turn(at, its)
+}
+
+// Visit implements lanes.Shift.
+func (s *Shift) Visit(ctx context.Context, project lanes.Project) lanes.Turn {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.visits++
+	at := place{project, "visit " + strconv.Itoa(s.visits)}
+	its := s.begin(ctx, at)
+	its.visit = true
+	s.room(at, its)
+	return s.turn(at, its)
+}
+
+// Ring implements lanes.Shift.
+func (s *Shift) Ring(project lanes.Project, id string) {
+	for _, its := range s.these(project, id) {
+		ring(its.rung)
+	}
+}
+
+// Sandbox implements lanes.Shift.
+func (s *Shift) Sandbox(project lanes.Project, id string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if its := s.on[place{project, id}]; its != nil && its.n > 0 {
+		return project.Sandbox(its.n)
+	}
+	return ""
 }
 
 // On implements lanes.Shift.

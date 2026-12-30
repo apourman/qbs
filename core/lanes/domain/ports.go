@@ -16,11 +16,46 @@ type Agent interface {
 	SignedIn(ctx context.Context, sandbox string) (bool, error)
 	// SignIn runs its command for that in sandbox, on the terminal.
 	SignIn(ctx context.Context, sandbox string, terminal Terminal) error
-	// Work has it do task in sandbox, on the copy of the project there, and tells heard each
-	// step. It returns when the agent ends, and a Trouble when that was before the end of its
-	// work.
-	Work(ctx context.Context, sandbox, task string, heard func(Step)) error
+	// Models are those it can use, the cheapest first.
+	Models() []Model
+	// Work has it do what it is told in sandbox, on the copy of the project there. It returns
+	// when Listen says that there is no more and the agent has ended, and a Trouble when that
+	// was before the end of its work.
+	Work(ctx context.Context, sandbox string, talk Talk) error
 }
+
+// Model is one that an agent can use.
+type Model struct {
+	// Name is what the agent's command takes, and For what it is good enough for.
+	Name, For string
+}
+
+// Talk is how qbs and an agent talk while it is at work.
+type Talk struct {
+	// Session is the conversation it carries on, or "" for a new one.
+	Session string
+	// Model is the one to use, or "" for the agent's usual one.
+	Model string
+	// Listen waits for what the agent is told next. One that is at work hears it as soon as it
+	// can. more is false when there is nothing more to say to it.
+	Listen func() (message string, more bool)
+	// Heard is told what the agent does, one thing after another.
+	Heard func(Heard)
+}
+
+// Heard is one thing that an agent did. Only what it is about is set.
+type Heard struct {
+	Session string
+	Step    Step
+	// Typing is the next bit of what it is saying. All of it follows as a Step.
+	Typing string
+	// Ended says that it did what it was told, and waits. Wrong is why it could not.
+	Ended bool
+	Wrong string
+}
+
+// ErrForgotten says that an agent does not have the conversation that it was to carry on.
+var ErrForgotten = Trouble{Text: "The agent does not have this conversation any more. Start a new worker."}
 
 // Terminal is the one that the user types on.
 type Terminal struct {
@@ -40,6 +75,9 @@ type Rooms interface {
 	Take(ctx context.Context, name, base string, bundle io.Writer) error
 	// Report reads the one that the worker left, and says whether there is one.
 	Report(ctx context.Context, name string) (Report, bool, error)
+	// Try runs command with sh on the copy in it, and returns how that ended. Of what it says
+	// the end is kept.
+	Try(ctx context.Context, name, command string) (said string, code int, err error)
 	// Watch tells the space it has every few seconds, until ctx ends.
 	Watch(ctx context.Context, name string, tell func(Space))
 	// Grow gives it the memory or the disk that is in size and not 0. It fails when this
@@ -59,6 +97,8 @@ type Code interface {
 	// Newest asks the project's code server for its staging branch. refusal says what the user
 	// has to do first, or is "".
 	Newest(ctx context.Context, project Project) (start Start, refusal string, err error)
+	// Outline says what is in the project, without asking its code server.
+	Outline(ctx context.Context, project Project) (Outline, error)
 	// Pack writes the history up to commit to bundle.
 	Pack(ctx context.Context, project Project, commit string, bundle io.Writer) error
 	// Keep keeps what a worker made as one commit on base, and returns that, or "" when it
@@ -70,6 +110,15 @@ type Code interface {
 	BringIn(ctx context.Context, project Project, w Worker) (Merged, error)
 	// Copy writes the files as w left them to a new folder, without any of Git's own.
 	Copy(ctx context.Context, project Project, w Worker) (folder string, err error)
+}
+
+// Outline is a project at a glance.
+type Outline struct {
+	// Branch is where finished work goes, or "" when there is no history yet.
+	Branch string
+	Files  []string
+	// Latest has the latest steps in its history, the newest first.
+	Latest []string
 }
 
 // Merged is what came of bringing work in. When Brought is empty, the project is as it was.
@@ -96,6 +145,10 @@ type Lanes interface {
 	// Update changes the worker called id, one change at a time, and returns it. When change
 	// returns false, it stays as it was.
 	Update(project Project, id string, change func(*Worker) bool) (Worker, error)
+	// Chat returns that of project, which is empty before the first message.
+	Chat(project Project) (Chat, error)
+	// UpdateChat changes it, one change at a time, and returns it.
+	UpdateChat(project Project, change func(*Chat)) (Chat, error)
 	// Projects returns those that have a lane.
 	Projects() ([]Project, error)
 	// Gone reports whether the folder of the project's code is not there any more.
@@ -106,15 +159,34 @@ type Lanes interface {
 
 // Shift knows which workers this qbs runs.
 type Shift interface {
-	// Begin says that the worker called id is at work from now on, in a sandbox of the project
-	// that no other worker has.
+	// Begin says that the worker called id is at work from now on.
 	Begin(project Project, id string)
-	// Work returns that sandbox, and how long the work may go on. The caller calls end when
-	// nothing of it runs any more.
-	Work(project Project, id string) (ctx context.Context, sandbox string, end func())
-	// On reports whether that worker is at work here.
+	// Full reports whether another worker would have to wait for its turn.
+	Full() bool
+	// Work waits for the worker's turn, and returns what it works with. The caller calls its
+	// End when nothing of it runs any more.
+	Work(project Project, id string) Turn
+	// Ring says that there is a message for that worker.
+	Ring(project Project, id string)
+	// Visit returns a sandbox of project that no worker has, to try something in, for as long
+	// as ctx goes on. It waits for no turn.
+	Visit(ctx context.Context, project Project) Turn
+	// Sandbox names the one that the worker has, or returns "" when it is not at work here.
+	Sandbox(project Project, id string) string
+	// On reports whether that worker is at work here, or anything of project when id is "".
 	On(project Project, id string) bool
 	// End ends the work of one worker, or of all of project when id is "", or of all there are
 	// when project is empty too, and waits until nothing of it runs any more.
 	End(project Project, id string)
+}
+
+// Turn is the work of one worker.
+type Turn struct {
+	// Ctx is how long it may go on.
+	Ctx context.Context
+	// Sandbox is one that nobody else has, or "" when the work ended before its turn came.
+	Sandbox string
+	// Rung says that there is a message.
+	Rung <-chan struct{}
+	End  func()
 }

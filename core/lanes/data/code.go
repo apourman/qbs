@@ -110,6 +110,25 @@ const staging = "next"
 
 // Newest implements lanes.Code.
 func (c *Code) Newest(ctx context.Context, project lanes.Project) (lanes.Start, string, error) {
+	return c.start(ctx, project, true)
+}
+
+// Outline implements lanes.Code.
+func (c *Code) Outline(ctx context.Context, project lanes.Project) (lanes.Outline, error) {
+	start, _, err := c.start(ctx, project, false)
+	if err != nil || start.Commit == "" {
+		return lanes.Outline{}, err
+	}
+	files, err := c.at(ctx, project.Code, "ls-tree", "-r", "--name-only", "-z", start.Commit)
+	if err != nil {
+		return lanes.Outline{}, err
+	}
+	latest, err := c.at(ctx, project.Code, "log", "-10", "--no-show-signature", "--format=%cs %s", start.Commit)
+	return lanes.Outline{Branch: start.Branch, Files: strings.FieldsFunc(files, func(r rune) bool { return r == 0 }), Latest: strings.Split(latest, "\n")}, err
+}
+
+// start finds the commit that the next worker starts from. ask says to ask the code server first.
+func (c *Code) start(ctx context.Context, project lanes.Project, ask bool) (lanes.Start, string, error) {
 	if inside, err := c.at(ctx, project.Code, "rev-parse", "--show-prefix"); err != nil || inside != "" {
 		if err != nil && code(err) != 128 {
 			return lanes.Start{}, "", err
@@ -122,7 +141,7 @@ func (c *Code) Newest(ctx context.Context, project lanes.Project) (lanes.Start, 
 	}
 	start := lanes.Start{}
 	// ponytail: the code server is the remote that is called origin, as Git and qbs name it.
-	if _, err := c.at(ctx, project.Code, "config", "--get", "remote.origin.url"); err == nil {
+	if _, err := c.at(ctx, project.Code, "config", "--get", "remote.origin.url"); err == nil && ask {
 		asking, enough := context.WithTimeout(ctx, 2*time.Minute)
 		_, err := c.at(asking, project.Code, "fetch", "--quiet", "--no-recurse-submodules", "origin")
 		enough()

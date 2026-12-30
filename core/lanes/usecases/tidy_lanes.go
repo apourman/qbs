@@ -12,16 +12,17 @@ import (
 type TidyLanesUseCase struct {
 	lanes lanes.Lanes
 	shift lanes.Shift
+	calls lanes.Calls
 	rooms lanes.Rooms
 }
 
 // NewTidyLanesUseCase returns the use case over rooms.
-func NewTidyLanesUseCase(kept lanes.Lanes, shift lanes.Shift, rooms lanes.Rooms) TidyLanesUseCase {
-	return TidyLanesUseCase{kept, shift, rooms}
+func NewTidyLanesUseCase(kept lanes.Lanes, shift lanes.Shift, calls lanes.Calls, rooms lanes.Rooms) TidyLanesUseCase {
+	return TidyLanesUseCase{kept, shift, calls, rooms}
 }
 
 // Execute removes those of projects in folder that are gone, and stops the others that run
-// with no worker in them. Another qbs may look after other folders.
+// with no worker or chat in them. Another qbs may look after other folders.
 func (u TidyLanesUseCase) Execute(ctx context.Context, folder string) error {
 	projects, err := u.lanes.Projects()
 	if err != nil || len(projects) == 0 {
@@ -32,7 +33,7 @@ func (u TidyLanesUseCase) Execute(ctx context.Context, folder string) error {
 		return err
 	}
 	for _, project := range projects {
-		if filepath.Dir(project.Code) != filepath.Clean(folder) || u.shift.On(project, "") {
+		if filepath.Dir(project.Code) != filepath.Clean(folder) || u.shift.On(project, "") || u.calls.Now(project).Open {
 			continue
 		}
 		gone := u.lanes.Gone(project)

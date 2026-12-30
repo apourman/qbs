@@ -1,6 +1,7 @@
 package usecases
 
 import (
+	"cmp"
 	"context"
 
 	lanes "github.com/apourman/qbs/core/lanes/domain"
@@ -9,7 +10,7 @@ import (
 // ShownLane is a project's lane.
 type ShownLane struct {
 	Lane lanes.Lane
-	// Workers has the latest for each item, the newest first.
+	// Workers has the latest for each item, and each that has none, the newest first.
 	Workers []lanes.Worker
 	// Sandboxes counts those that are kept for its workers.
 	Sandboxes int
@@ -40,12 +41,13 @@ func (u ShowLaneUseCase) Execute(ctx context.Context, project lanes.Project) (Sh
 	}
 	seen := map[string]bool{}
 	for i := len(workers) - 1; i >= 0; i-- {
-		if item := workers[i].Item; !seen[item] {
+		if item := cmp.Or(workers[i].Item, "worker "+workers[i].ID); !seen[item] {
 			seen[item], shown.Workers = true, append(shown.Workers, workers[i])
 		}
 	}
 	// A sandbox that cannot be counted is no reason to hide the rest.
 	kept, _ := u.rooms.Kept(ctx)
+	delete(kept, project.ChatSandbox())
 	shown.Sandboxes = len(project.Sandboxes(kept))
 	return shown, nil
 }

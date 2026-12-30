@@ -24,6 +24,7 @@ import (
 //
 //	lane.json         what qbs learned of the project
 //	workers/<id>.json one for each worker
+//	chat.json         the conversation with the user
 //	made.git          what they made (code.go)
 //	copies/           what the user took a look at
 type Folder struct {
@@ -44,6 +45,10 @@ type workerFile struct {
 	Title   string       `json:"title"`
 	Task    string       `json:"task"`
 	Agent   string       `json:"agent"`
+	Model   string       `json:"model"`
+	Session string       `json:"session"`
+	ByChat  bool         `json:"byChat"`
+	Unheard []string     `json:"unheard"`
 	State   lanes.State  `json:"state"`
 	Trouble troubleFile  `json:"trouble"`
 	Started time.Time    `json:"started"`
@@ -54,6 +59,7 @@ type workerFile struct {
 	Changes []changeFile `json:"changes"`
 	Report  reportFile   `json:"report"`
 	Brought broughtFile  `json:"brought"`
+	Tried   bool         `json:"tried"`
 	Checked bool         `json:"checked"`
 	Copy    string       `json:"copy"`
 }
@@ -106,16 +112,16 @@ func to[T, V any](list []T, change func(T) V) []V {
 
 func written(w lanes.Worker) workerFile {
 	return workerFile{
-		w.Item, w.Title, w.Task, w.Agent, w.State, troubleFile(w.Trouble), w.Started, w.Ended, to(w.Steps, func(s lanes.Step) stepFile { return stepFile(s) }),
-		startFile(w.From), w.Made, to(w.Changes, func(c lanes.Change) changeFile { return changeFile(c) }), reportFile(w.Report), broughtFile(w.Brought), w.Checked, w.Copy,
+		w.Item, w.Title, w.Task, w.Agent, w.Model, w.Session, w.ByChat, w.Unheard, w.State, troubleFile(w.Trouble), w.Started, w.Ended, to(w.Steps, func(s lanes.Step) stepFile { return stepFile(s) }),
+		startFile(w.From), w.Made, to(w.Changes, func(c lanes.Change) changeFile { return changeFile(c) }), reportFile(w.Report), broughtFile(w.Brought), w.Tried, w.Checked, w.Copy,
 	}
 }
 
 func (f workerFile) worker(id string) lanes.Worker {
 	return lanes.Worker{
-		ID: id, Item: f.Item, Title: f.Title, Task: f.Task, Agent: f.Agent, State: f.State, Trouble: lanes.Trouble(f.Trouble), Started: f.Started, Ended: f.Ended,
+		ID: id, Item: f.Item, Title: f.Title, Task: f.Task, Agent: f.Agent, Model: f.Model, Session: f.Session, ByChat: f.ByChat, Unheard: f.Unheard, State: f.State, Trouble: lanes.Trouble(f.Trouble), Started: f.Started, Ended: f.Ended,
 		Steps: to(f.Steps, func(s stepFile) lanes.Step { return lanes.Step(s) }), From: lanes.Start(f.From), Made: f.Made,
-		Changes: to(f.Changes, func(c changeFile) lanes.Change { return lanes.Change(c) }), Report: lanes.Report(f.Report), Brought: lanes.Brought(f.Brought), Checked: f.Checked, Copy: f.Copy,
+		Changes: to(f.Changes, func(c changeFile) lanes.Change { return lanes.Change(c) }), Report: lanes.Report(f.Report), Brought: lanes.Brought(f.Brought), Tried: f.Tried, Checked: f.Checked, Copy: f.Copy,
 	}
 }
 
@@ -193,6 +199,15 @@ func (f *Folder) workers(project lanes.Project) ([]lanes.Worker, error) {
 	return workers, nil
 }
 
+// listed makes sure that project has the file by which Projects finds it.
+func (f *Folder) listed(project lanes.Project) error {
+	lane, err := f.lane(project)
+	if err != nil {
+		return err
+	}
+	return f.saveLane(project, lane)
+}
+
 // Worker implements lanes.Lanes.
 func (f *Folder) Worker(project lanes.Project, id string) (lanes.Worker, error) {
 	return f.Update(project, id, func(*lanes.Worker) bool { return false })
@@ -210,9 +225,7 @@ func (f *Folder) Add(project lanes.Project, worker lanes.Worker) (lanes.Worker, 
 	if len(workers) > 0 {
 		last, _ := strconv.Atoi(workers[len(workers)-1].ID)
 		n = last + 1
-	} else if lane, err := f.lane(project); err != nil {
-		return worker, err
-	} else if err := f.saveLane(project, lane); err != nil { // Projects finds a lane by that file
+	} else if err := f.listed(project); err != nil {
 		return worker, err
 	}
 	worker.ID = strconv.Itoa(n)

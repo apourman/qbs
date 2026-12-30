@@ -10,12 +10,16 @@ import (
 type BringInWorkInput struct {
 	Project lanes.Project
 	ID      string
+	// ByChat says that it is the project's chat that wants it, and not the user.
+	ByChat bool
 }
 
 // BroughtInWork is what came of it.
 type BroughtInWork struct {
 	Merged lanes.Merged
-	// Done is there when nothing of the item is left.
+	// Left is what the user has to check before the work is done.
+	Left []string
+	// Done is there when nothing of an item is left.
 	Done *lanes.WorkDone
 }
 
@@ -37,19 +41,44 @@ func (u BringInWorkUseCase) Execute(ctx context.Context, in BringInWorkInput) (B
 	if err != nil {
 		return BroughtInWork{}, err
 	}
-	if refusal := worker.Refusal(); refusal != "" {
+	refusal := worker.Refusal()
+	if in.ByChat {
+		refusal = worker.ChatRefusal()
+	}
+	if refusal != "" {
 		return BroughtInWork{Merged: lanes.Merged{Refusal: refusal}}, nil
 	}
 	merged, err := u.code.BringIn(ctx, in.Project, worker)
 	if err != nil || merged.Brought.Commit == "" {
 		return BroughtInWork{Merged: merged}, err
 	}
-	worker, err = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool { w.Brought = merged.Brought; return true })
-	return BroughtInWork{Merged: merged, Done: done(worker)}, err
+	worker, err = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool {
+		w.Brought, w.ByChat = merged.Brought, w.ByChat || in.ByChat
+		return true
+	})
+	if err != nil {
+		return BroughtInWork{Merged: merged}, err
+	}
+	brought := BroughtInWork{Merged: merged, Done: done(worker)}
+	if worker.WaitsForCheck() {
+		brought.Left = worker.Report.Left
+	}
+	if worker.ByChat {
+		_, err = u.lanes.UpdateChat(in.Project, func(c *lanes.Chat) {
+			c.Note("Brought into the project: " + worker.Title)
+			if brought.Left != nil {
+				c.Left(worker)
+			}
+			if !in.ByChat {
+				c.Tell("The user brought in the work of worker " + worker.ID + ".")
+			}
+		})
+	}
+	return brought, err
 }
 
 func done(worker lanes.Worker) *lanes.WorkDone {
-	if !worker.Done() {
+	if !worker.Done() || worker.Item == "" {
 		return nil
 	}
 	return &lanes.WorkDone{Item: worker.Item}

@@ -1,6 +1,7 @@
 package usecases
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -21,25 +22,30 @@ type RunWorkerInput struct {
 type RunWorkerUseCase struct {
 	lanes lanes.Lanes
 	shift lanes.Shift
+	calls lanes.Calls
 	code  lanes.Code
 	rooms lanes.Rooms
 	agent lanes.Agent
 }
 
 // NewRunWorkerUseCase returns the use case for workers that are agent.
-func NewRunWorkerUseCase(kept lanes.Lanes, shift lanes.Shift, code lanes.Code, rooms lanes.Rooms, agent lanes.Agent) RunWorkerUseCase {
-	return RunWorkerUseCase{kept, shift, code, rooms, agent}
+func NewRunWorkerUseCase(kept lanes.Lanes, shift lanes.Shift, calls lanes.Calls, code lanes.Code, rooms lanes.Rooms, agent lanes.Agent) RunWorkerUseCase {
+	return RunWorkerUseCase{kept, shift, calls, code, rooms, agent}
 }
 
 // saving is how long what a worker made may take to be saved once it ended.
 const saving = 10 * time.Minute
 
-// Execute runs the worker. What it made is saved also when it was stopped or failed, apart
-// from the project, which stays as it is. The event is nil when there is something of it to
-// bring in.
+// Execute runs the worker once it is its turn. What it made is saved also when it was stopped or
+// failed, apart from the project, which stays as it is. The event is nil when there is something
+// of it to bring in, or no item that it is for.
 func (u RunWorkerUseCase) Execute(in RunWorkerInput) (*lanes.WorkerEnded, error) {
-	ctx, sandbox, end := u.shift.Work(in.Project, in.ID)
-	defer end()
+	if u.shift.Full() {
+		u.did(in, "Waiting for another worker to end")
+	}
+	turn := u.shift.Work(in.Project, in.ID)
+	defer turn.End()
+	ctx := turn.Ctx
 	worker, err := u.lanes.Worker(in.Project, in.ID)
 	if err != nil {
 		return nil, err
@@ -48,7 +54,135 @@ func (u RunWorkerUseCase) Execute(in RunWorkerInput) (*lanes.WorkerEnded, error)
 	// The sandbox grows also while what was made is saved, after a stop too.
 	watching, enough := context.WithCancel(context.WithoutCancel(ctx))
 	defer enough()
-	started, trouble := u.work(ctx, watching, in, worker, sandbox, &full)
+	var started lanes.Start
+	var trouble error
+	if ctx.Err() == nil {
+		started, trouble = u.prepare(ctx, watching, in, worker, turn.Sandbox, &full)
+	}
+	for {
+		if started.Commit != "" && trouble == nil {
+			trouble = u.work(ctx, in, turn)
+		}
+		var again bool
+		if worker, again, err = u.end(ctx, in, turn.Sandbox, started, trouble, &full); err != nil || !again {
+			break
+		}
+	}
+	enough()
+	// Its memory is free for others then. The tools that it installed stay for the next.
+	_ = u.rooms.Close(context.WithoutCancel(ctx), turn.Sandbox)
+	if err != nil {
+		return nil, err
+	}
+	if worker.ByChat {
+		_, err = u.lanes.UpdateChat(in.Project, func(c *lanes.Chat) { c.WorkerEnded(worker) })
+		if worker.State != lanes.Stopped { // whoever stopped it knows, and the chat hears it with the next message
+			u.calls.Wake(in.Project)
+		}
+	}
+	if err != nil || worker.Made != "" || worker.Item == "" {
+		return nil, err
+	}
+	return &lanes.WorkerEnded{Item: worker.Item}, nil
+}
+
+// prepare gets everything ready. started says from where, once there is a copy to save. A worker
+// that carries on gets what it made before.
+func (u RunWorkerUseCase) prepare(ctx, watching context.Context, in RunWorkerInput, worker lanes.Worker, sandbox string, full *atomic.Bool) (started lanes.Start, err error) {
+	start, copied := worker.From, cmp.Or(worker.Made, worker.From.Commit)
+	if start.Commit == "" {
+		u.did(in, "Looking for the newest version of the project")
+		var refusal string
+		if start, refusal, err = u.code.Newest(ctx, in.Project); err != nil {
+			return started, err
+		}
+		if refusal != "" {
+			return started, lanes.Trouble{Text: refusal}
+		}
+		copied = start.Commit
+		if _, err := u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool { w.From = start; return true }); err != nil {
+			return started, err
+		}
+	}
+	u.did(in, "Starting its sandbox")
+	if err := u.rooms.Open(ctx, sandbox); err != nil {
+		return started, err
+	}
+	signedIn, err := u.agent.SignedIn(ctx, sandbox)
+	if err != nil {
+		return started, err
+	}
+	if !signedIn {
+		return started, lanes.Trouble{Text: u.agent.Name() + " is not signed in yet.", Help: lanes.SignIn}
+	}
+	go u.rooms.Watch(watching, sandbox, u.growing(watching, sandbox, full))
+	u.did(in, "Copying the project into it, from "+start.Branch)
+	if err := through(
+		func(bundle io.Writer) error { return u.code.Pack(ctx, in.Project, copied, bundle) },
+		func(bundle io.Reader) error { return u.rooms.Put(ctx, sandbox, bundle) },
+	); err != nil {
+		return started, err
+	}
+	u.did(in, u.agent.Name()+" is at work")
+	return start, nil
+}
+
+// work lets the agent work until it has done what it was told, messages that came meanwhile
+// included.
+func (u RunWorkerUseCase) work(ctx context.Context, in RunWorkerInput, turn lanes.Turn) error {
+	worker, err := u.lanes.Worker(in.Project, in.ID)
+	if err != nil {
+		return err
+	}
+	ctx, over := context.WithCancel(ctx)
+	defer over()
+	ended := make(chan struct{}, 1)
+	first := ""
+	if worker.Session == "" {
+		first = lanes.Briefed(worker.Task)
+	}
+	listen := func() (string, bool) {
+		if first != "" {
+			task := first
+			first = ""
+			return task, true
+		}
+		for done := false; ; {
+			message := ""
+			if ctx.Err() == nil {
+				_, _ = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool { message = w.Next(); return message != "" })
+			}
+			if message != "" || done || ctx.Err() != nil {
+				return message, message != ""
+			}
+			select {
+			case <-turn.Rung:
+			case <-ended:
+				done = true
+			case <-ctx.Done():
+			}
+		}
+	}
+	return u.agent.Work(ctx, turn.Sandbox, lanes.Talk{Session: worker.Session, Model: worker.Model, Listen: listen, Heard: func(heard lanes.Heard) {
+		if heard.Session != "" || heard.Step.Text != "" {
+			_, _ = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool {
+				w.Session = cmp.Or(heard.Session, w.Session)
+				w.Did(heard.Step)
+				return true
+			})
+		}
+		if heard.Ended {
+			select {
+			case ended <- struct{}{}:
+			default:
+			}
+		}
+	}})
+}
+
+// end saves what the worker made and ends it, or says that it has to go on, since it was told
+// something that it did not hear.
+func (u RunWorkerUseCase) end(ctx context.Context, in RunWorkerInput, sandbox string, started lanes.Start, trouble error, full *atomic.Bool) (worker lanes.Worker, again bool, err error) {
 	stopped := ctx.Err() != nil
 	if stopped {
 		trouble = nil // it ended because the user said so
@@ -63,11 +197,15 @@ func (u RunWorkerUseCase) Execute(in RunWorkerInput) (*lanes.WorkerEnded, error)
 			trouble = errors.Join(trouble, problem)
 		}
 	}
-	enough()
-	// Its memory is free for others then. The tools that it installed stay for the next.
-	_ = u.rooms.Close(after, sandbox)
 	worker, err = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool {
-		w.Finish(report, made, changes, full.Load())
+		if again = len(w.Unheard) > 0 && !stopped && trouble == nil; again {
+			return false
+		}
+		if started.Commit == "" && w.Made != "" {
+			w.State = lanes.Finished // it did not get to go on, so what it made before still holds
+		} else {
+			w.Finish(report, made, changes, full.Load())
+		}
 		w.Ended = time.Now()
 		if stopped {
 			w.State = lanes.Stopped
@@ -85,49 +223,7 @@ func (u RunWorkerUseCase) Execute(in RunWorkerInput) (*lanes.WorkerEnded, error)
 		}
 		return true
 	})
-	if err != nil || made != "" {
-		return nil, err
-	}
-	return &lanes.WorkerEnded{Item: worker.Item}, nil
-}
-
-// work gets everything ready and lets the agent work. started says from where, once there is a
-// copy to save.
-func (u RunWorkerUseCase) work(ctx, watching context.Context, in RunWorkerInput, worker lanes.Worker, sandbox string, full *atomic.Bool) (started lanes.Start, err error) {
-	u.did(in, "Looking for the newest version of the project")
-	start, refusal, err := u.code.Newest(ctx, in.Project)
-	if err != nil {
-		return started, err
-	}
-	if refusal != "" {
-		return started, lanes.Trouble{Text: refusal}
-	}
-	if _, err := u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool { w.From = start; return true }); err != nil {
-		return started, err
-	}
-	u.did(in, "Starting its sandbox")
-	if err := u.rooms.Open(ctx, sandbox); err != nil {
-		return started, err
-	}
-	signedIn, err := u.agent.SignedIn(ctx, sandbox)
-	if err != nil {
-		return started, err
-	}
-	if !signedIn {
-		return started, lanes.Trouble{Text: u.agent.Name() + " is not signed in yet.", Help: lanes.SignIn}
-	}
-	go u.rooms.Watch(watching, sandbox, u.growing(watching, sandbox, full))
-	u.did(in, "Copying the project into it, from "+start.Branch)
-	if err := through(
-		func(bundle io.Writer) error { return u.code.Pack(ctx, in.Project, start.Commit, bundle) },
-		func(bundle io.Reader) error { return u.rooms.Put(ctx, sandbox, bundle) },
-	); err != nil {
-		return started, err
-	}
-	u.did(in, u.agent.Name()+" is at work")
-	return start, u.agent.Work(ctx, sandbox, lanes.Briefed(worker.Task), func(step lanes.Step) {
-		_, _ = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool { w.Did(step); return true })
-	})
+	return worker, again, err
 }
 
 // growing gives a sandbox more before something in it fails.

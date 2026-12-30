@@ -70,7 +70,7 @@ func aWorkerInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.S
 			t.Fatal(started.Refusal, err)
 		}
 		began := time.Now()
-		if _, err := workers.NewRunWorkerUseCase(kept, shift, code, rooms, agent).Execute(workers.RunWorkerInput{Project: project, ID: started.Worker.ID}); err != nil {
+		if _, err := workers.NewRunWorkerUseCase(kept, shift, &lanefiles.Calls{}, code, rooms, agent).Execute(workers.RunWorkerInput{Project: project, ID: started.Worker.ID}); err != nil {
 			t.Fatal(err)
 		}
 		shown, err := workers.NewShowItemUseCase(kept, shift).Execute(workers.ShowItemInput{Project: project, Item: item})

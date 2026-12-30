@@ -49,8 +49,14 @@ type Worker struct {
 	Item, Title string
 	// Task is what it is told to do.
 	Task string
-	// Agent is the name of the agent that it is.
-	Agent          string
+	// Agent is the name of the agent that it is, and Model the one it was given, or "".
+	Agent, Model string
+	// Session is what the agent calls its conversation, to carry it on.
+	Session string
+	// ByChat says that the project's chat has to do with it, and hears of it.
+	ByChat bool
+	// Unheard is what it was not told yet.
+	Unheard        []string
 	State          State
 	Trouble        Trouble
 	Started, Ended time.Time
@@ -63,6 +69,8 @@ type Worker struct {
 	Report  Report
 	// Brought says where its work is, once the user brought it in.
 	Brought Brought
+	// Tried says that the chat ran something on its work, which succeeded.
+	Tried bool
 	// Checked says that the user checked what it could not.
 	Checked bool
 	// Copy is a folder with its work for the user to look at, or "".
@@ -166,6 +174,37 @@ func (w *Worker) Finish(report Report, made string, changes []Change, diskFull b
 	w.State, w.Report, w.Made, w.Changes = Finished, report, made, changes
 }
 
+// Tell gives w a message of the project's chat. on says whether it is at work. If it is not, it carries on from where
+// it was, which again says. The refusal says why it cannot, or is "".
+func (w *Worker) Tell(message string, on bool) (again bool, refusal string) {
+	message = strings.TrimSpace(message)
+	switch {
+	case message == "":
+		return false, "There is nothing in this message."
+	case w.Brought.Commit != "":
+		return false, "Its work is in the project already. Start a new worker for what is to change."
+	case !on && w.From.Commit == "":
+		return false, "It never got to work. Start a new one."
+	}
+	w.Unheard, w.ByChat = append(w.Unheard, message), true
+	w.Did(Step{At: time.Now(), Text: "Was told: " + message})
+	if !on {
+		w.State, w.Trouble, w.Started, w.Ended = Working, Trouble{}, time.Now(), time.Time{}
+		w.Tried, w.Checked, w.Copy = false, false, ""
+	}
+	return !on, ""
+}
+
+// Next takes what w was not told yet, or "".
+func (w *Worker) Next() string {
+	if len(w.Unheard) == 0 {
+		return ""
+	}
+	text := strings.Join(w.Unheard, "\n\n") + "\n\n(This is about your task. When you are done, write " + Reported + " anew, about all of your work.)"
+	w.Unheard = nil
+	return text
+}
+
 // Lost ends w, whose qbs ended before it did.
 func (w *Worker) Lost() {
 	w.State, w.Trouble = Failed, Trouble{Text: "qbs was closed while this worker was at work."}
@@ -189,6 +228,20 @@ func (w *Worker) Refusal() string {
 		return "This is in the project already."
 	case w.Made == "":
 		return "The worker changed nothing."
+	}
+	return ""
+}
+
+// ChatRefusal says why the chat may not bring in the work of w, or "". It may less than the
+// user, since what a worker wrote can mislead it.
+func (w *Worker) ChatRefusal() string {
+	switch refusal := w.Refusal(); {
+	case refusal != "":
+		return refusal
+	case w.State != Finished:
+		return "It did not end its work. Tell it to go on, start another one, or leave it to the user."
+	case !w.Tried:
+		return "Nobody checked it yet. Run something on its work first, which has to succeed."
 	}
 	return ""
 }

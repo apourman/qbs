@@ -37,12 +37,13 @@ type always struct {
 	stop bool
 }
 
-func (a always) Work(project lanes.Project, _ string) (context.Context, string, func()) {
+func (always) Full() bool { return false }
+func (a always) Work(project lanes.Project, _ string) lanes.Turn {
 	ctx, stop := context.WithCancel(context.Background())
 	if a.stop {
 		time.AfterFunc(20*time.Millisecond, stop)
 	}
-	return ctx, project.Sandbox(1), stop
+	return lanes.Turn{Ctx: ctx, Sandbox: project.Sandbox(1), End: stop}
 }
 
 // room is a sandbox that has the spaces, one after another, while the agent works.
@@ -118,7 +119,7 @@ type agent struct {
 
 func (agent) Name() string                                   { return "Claude" }
 func (agent) SignedIn(context.Context, string) (bool, error) { return true, nil }
-func (a agent) Work(context.Context, string, string, func(lanes.Step)) error {
+func (a agent) Work(context.Context, string, lanes.Talk) error {
 	<-a.room.told
 	return a.ends
 }
@@ -127,7 +128,7 @@ func run(t *testing.T, r *room, ends error) *memory {
 	t.Helper()
 	r.told = make(chan struct{})
 	kept := &memory{worker: lanes.Worker{ID: "1", Item: "001-crane", State: lanes.Working}}
-	if _, err := usecases.NewRunWorkerUseCase(kept, always{}, gitless{}, r, agent{room: r, ends: ends}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
+	if _, err := usecases.NewRunWorkerUseCase(kept, always{}, &bells{}, gitless{}, r, agent{room: r, ends: ends}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
 		t.Fatal(err)
 	}
 	if !r.closed {
@@ -181,7 +182,7 @@ func TestAWorkersReportHoldsForItsProject(t *testing.T) {
 // stoppable works until somebody stops it.
 type stoppable struct{ agent }
 
-func (stoppable) Work(ctx context.Context, _, _ string, _ func(lanes.Step)) error {
+func (stoppable) Work(ctx context.Context, _ string, _ lanes.Talk) error {
 	<-ctx.Done()
 	return ctx.Err()
 }
@@ -194,7 +195,7 @@ func TestAStoppedWorkerSaysWhenItsWorkIsLost(t *testing.T) {
 	}{"saved": {nil, lanes.Stopped, ""}, "lost": {errors.New("no more room"), lanes.Failed, "no more room"}} {
 		r := &room{lost: c.lost, told: make(chan struct{})}
 		kept := &memory{worker: lanes.Worker{ID: "1", State: lanes.Working}}
-		if _, err := usecases.NewRunWorkerUseCase(kept, always{stop: true}, gitless{}, r, stoppable{agent{room: r}}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
+		if _, err := usecases.NewRunWorkerUseCase(kept, always{stop: true}, &bells{}, gitless{}, r, stoppable{agent{room: r}}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
 			t.Fatal(err)
 		}
 		if kept.worker.State != c.state || kept.worker.Trouble.Text != c.says {

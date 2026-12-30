@@ -1,0 +1,55 @@
+package usecases
+
+import lanes "github.com/apourman/qbs/core/lanes/domain"
+
+// TellWorkerInput is a message for a worker.
+type TellWorkerInput struct {
+	Project     lanes.Project
+	ID, Message string
+}
+
+// ToldWorker is what came of it.
+type ToldWorker struct {
+	Worker lanes.Worker
+	// Again says that the worker had ended and carries on, which RunWorkerUseCase has it do.
+	Again   bool
+	Refusal string
+}
+
+// TellWorkerUseCase gives a worker a message from the project's chat: a change of mind while it
+// works, or what is not right yet once it ended.
+type TellWorkerUseCase struct {
+	lanes lanes.Lanes
+	shift lanes.Shift
+}
+
+// NewTellWorkerUseCase returns the use case over kept.
+func NewTellWorkerUseCase(kept lanes.Lanes, shift lanes.Shift) TellWorkerUseCase {
+	return TellWorkerUseCase{kept, shift}
+}
+
+// Execute leaves the message where a worker that is just ending finds it too.
+func (u TellWorkerUseCase) Execute(in TellWorkerInput) (ToldWorker, error) {
+	lane, err := u.lanes.Lane(in.Project)
+	if err != nil {
+		return ToldWorker{}, err
+	}
+	var told ToldWorker
+	told.Worker, err = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool {
+		on := w.State == lanes.Working && u.shift.On(in.Project, w.ID)
+		if told.Refusal = lane.Refusal(); on || told.Refusal == "" {
+			told.Again, told.Refusal = w.Tell(in.Message, on)
+		}
+		return told.Refusal == ""
+	})
+	if err != nil || told.Refusal != "" {
+		return told, err
+	}
+	if told.Again {
+		u.shift.Begin(in.Project, in.ID)
+	} else {
+		u.shift.Ring(in.Project, in.ID)
+	}
+	_, err = u.lanes.UpdateChat(in.Project, func(c *lanes.Chat) { c.Note("Told the worker on “" + told.Worker.Title + "”: " + in.Message) })
+	return told, err
+}
