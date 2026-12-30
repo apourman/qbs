@@ -25,6 +25,9 @@ master ◄── merge-commit PR ── next ◄── squash PR ── feature 
 Each squash commit on staging becomes one changelog entry once staging is
 promoted, so its title is a conventional commit describing the whole feature.
 
+`<backlog>`, `<specs>` and `<artifacts>` below stand for the folders that
+`qbs notes backlog`, `qbs notes specs` and `qbs notes artifacts` print.
+
 Pick the action from the request: **Ship** a feature branch into staging,
 **Promote** staging to the default branch, **Hotfix** a branch straight to
 the default branch.
@@ -94,8 +97,8 @@ step 3's live test, since a subagent cannot wait on the user. It then hands
 Ship to the subagent, which runs every other step, from step 1 to the final
 report.
 
-**Brief.** The worktree path, the primary checkout's path (for the shared
-context), the branch, the base (`origin/<staging>`, or `origin/<default>`
+**Brief.** The worktree path, the primary checkout's path, the folder that
+`qbs notes` prints (for the shared context), the branch, the base (`origin/<staging>`, or `origin/<default>`
 for a Hotfix), the backlog items the branch works, whether a live test was
 approved, and the report it owes: the final report, or at a stop, what
 stopped it and where (step, command, file), the head SHA, the head the
@@ -129,7 +132,7 @@ what its live test started and tore down.
 
 1. Run the `update-docs` skill for the feature's work, so repository docs
    reach staging in the same pull request. Editing docs by hand does not
-   replace it: the skill also walks `.artifacts/index.md` and republishes
+   replace it: the skill also walks the project's artifacts and republishes
    stale pages, which hand edits miss. If it did not run `update-readmes`,
    run that too. Commit the doc changes to the feature branch without asking;
    the final report lists them.
@@ -221,10 +224,9 @@ what its live test started and tore down.
 7. Report the features now waiting on staging:
    `git log --oneline --no-merges origin/<default>..origin/<staging>`.
 8. Record the merge in shared context: invoke `update-docs` again, limited
-   to `.specs/`, `.backlog/`, `.research/`, and `.artifacts/`, so pages that
-   list what waits on staging pick up this pull request. Mark the feature's
-   backlog items `done` with the pull request link. Repository
-   docs already shipped in step 1.
+   to the project's notes, so pages that list what waits on staging pick up
+   this pull request. Mark the feature's backlog items `done` with the pull
+   request link. Repository docs already shipped in step 1.
 9. Clean up the ticket worktrees whose branches are merged into the feature
    branch (`git branch --merged <feature>`). For each that **qualifies**,
    save what removal would lose (Session cleanup step 1), then, without
@@ -258,12 +260,12 @@ the branch keeps the commits.
    ignored files without a warning, so read
    `git -C <worktree> status --porcelain --ignored`, looking inside each
    ignored directory that is not build output. Copy into the primary checkout
-   any file it lacks that the user would miss, such as a `.backlog/` note
-   written to the wrong place, and name each in the report. When such a file
-   differs from the primary checkout's copy, such as an edited `.env`,
-   overwrite neither: keep the worktree and say why. Leave a
-   `.backlog/closing.md` where it is, for the `backlog-dispatch` session that
-   applies it.
+   any file it lacks that the user would miss, and a note written to the
+   worktree by mistake into the folder that `qbs notes` prints for its kind.
+   Name each in the report. When such a file differs from the copy already
+   there, such as an edited `.env`, overwrite neither: keep the worktree and
+   say why. Leave a `.closing.md`, or the closing file this session's brief
+   names, where it is, for the `backlog-dispatch` session that applies it.
 2. Who made a worktree decides who removes it. Go through the feature branch's
    and, when it is another one, the one this session started in:
    - **This session added or entered it**, having started somewhere else: go
@@ -304,9 +306,9 @@ and the other two in subagents of their own: `ponytail-review` on Haiku and
 that runs each reliably).
 If a skill is unavailable, say so and continue with the others.
 
-Pass `code-review` its spec source with the fixed point: the
-`.backlog/items/` files the branch works (the session's items, or the item
-number in the branch name) and `.specs/<area>/spec.md` for their `area` when
+Pass `code-review` its spec source with the fixed point: the files in
+`<backlog>/items/` that the branch works (the session's items, or the item
+number in the branch name) and `<specs>/<area>/spec.md` for their `area` when
 it exists. When there are neither, pass "no spec: skip the Spec axis".
 
 Handle every finding in the three reports by the first row that fits:
@@ -388,8 +390,7 @@ Plain and short, with no diagrams the user did not ask for. It lists:
      `origin/<staging>`, as Ship step 3.1 does, its asks included.
    - Put Ship step 3.2's checklist in the merge ask, with what to try being
      every flagged feature's `## Not judged by a person` items, each
-     pointing to its backlog item's captures in the primary checkout's
-     `.backlog/items/assets/`.
+     pointing to its backlog item's captures in `<backlog>/items/assets/`.
    - Once the user answers, tear down as Ship step 3.4 says.
 
    When **What's new** (below) applies, the ask also shows the exact text
@@ -424,9 +425,8 @@ Promote only: a Ship into staging or a Hotfix writes none.
    `gh pr view <number> --json title,body` for the pull requests those
    commits name.
 3. Load `artifact-design`, then write
-   `.artifacts/releases/<YYYY-MM-DD>-<staging>-to-<default>.md` in the
-   primary checkout, for people who use the project rather than its
-   maintainers. A `# Patch notes` heading with the date, the range, and the
+   `<artifacts>/releases/<YYYY-MM-DD>-<staging>-to-<default>.md`,
+   for people who use the project rather than its maintainers. A `# Patch notes` heading with the date, the range, and the
    page version (`v1`, bumped on each edit), then `## New`, `## Improved`,
    and `## Fixed`, leaving out empty sections. One plain-language bullet per
    change, saying what users can now do or what no longer goes wrong, ending
@@ -436,7 +436,7 @@ Promote only: a Ship into staging or a Hotfix writes none.
    When **What's new** (below) applies, write that section too.
 4. Show the notes and ask for changes.
 5. Publish them as a Claude Artifact: this skill asks for a Markdown
-   artifact, so publish the `.md` file itself. When `.artifacts/index.md`
+   artifact, so publish the `.md` file itself. When `<artifacts>/index.md`
    already lists the file, read the live version first, keep the newer
    copy, and republish to its URL. Add or update its index line: title,
    path, "patch notes for this promotion", URL, owning account, and

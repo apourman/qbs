@@ -10,7 +10,7 @@
       Name each dispatch list and shared brief that Git tracks in this project, one a line.
 
   dispatch.py row <list> <NNN>... session|model|outcome <text>
-      Fill that cell in each item's row of .backlog/dispatch/<list>.md. Only a model
+      Fill that cell in each item's row of dispatch/<list>.md in the backlog. Only a model
       may replace what the cell holds. A session is its id alone. With - for the text,
       it is read from standard input.
 
@@ -18,7 +18,7 @@
       Remove the worktree, its local branch and the one its session started on, unless
       that would lose something.
 
-A failure changes nothing, and the lines printed say why.
+It asks `qbs notes` where the project's notes are. A failure changes nothing, and the lines printed say why.
 """
 import codecs
 import filecmp
@@ -30,7 +30,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-SHARED = (".backlog", ".specs", ".research", ".artifacts")
+NOTES = ("backlog", "specs", "research", "artifacts")
 BOARD = "Decided by the board for the user"  # what marks a decision that counts as the user's
 STATUSES = ("open", "doing", "done", "dropped")
 KINDS = ("status", "append", "replace", "with", "create", "log")
@@ -64,6 +64,23 @@ def primary():
     return Path(git("rev-parse", "--path-format=absolute", "--git-common-dir").rstrip("\n")).parent
 
 
+def notes(root, kind):
+    """The folder of the project's notes of this kind, as `qbs notes` prints it."""
+    try:
+        done = subprocess.run(["qbs", "notes", kind], cwd=root, capture_output=True, encoding="utf-8",
+                              errors="surrogateescape")
+    except FileNotFoundError:
+        done = None
+    if done and not done.returncode:
+        return Path(done.stdout.rstrip("\r\n"))
+    if done and 'unknown command "notes"' not in done.stderr:
+        raise Refused(f"qbs notes {kind}: {done.stderr.strip()}")
+    # A qbs from before `qbs notes` knows notes beside the code only.
+    if not (root / f".{kind}").is_dir():
+        raise Refused(f"no {kind} notes beside the code, and qbs is missing or too old to say where they are: `qbs update` updates it")
+    return root / f".{kind}"
+
+
 # --- apply -----------------------------------------------------------------
 
 
@@ -92,24 +109,26 @@ def parse(text):
 
 def lists(root):
     """Each dispatch list and shared brief there is. The user's rules are in them."""
-    folder = root / ".backlog/dispatch"
-    return [root / ".backlog/dispatch.md", *sorted(folder.glob("*.md")), *sorted(folder.glob("briefs/*.md"))]
+    backlog = notes(root, "backlog")
+    folder = backlog / "dispatch"
+    return [backlog / "dispatch.md", *sorted(folder.glob("*.md")), *sorted(folder.glob("briefs/*.md"))]
 
 
 def place(root, name):
     """The file a closing edit names, if edits may go there."""
     parts = name.split("/")
-    if parts[0] not in SHARED or len(parts) < 2:
-        raise Refused(f"{name}: not below {', '.join(SHARED)}")
+    parts[0] = parts[0].removeprefix(".")  # as an older brief has it
+    if parts[0] not in NOTES or len(parts) < 2:
+        raise Refused(f"{name}: not below {', '.join(NOTES)}")
     # No "..", no hidden file such as a .git, and no name Windows reads as another one.
     if not all(re.fullmatch(r"\w([\w .,+@()-]*[\w)])?", part) for part in parts[1:]):
         raise Refused(f"{name}: not a plain path")
-    if parts[0] == ".backlog" and parts[1].casefold() in ("dispatch", "dispatch.md"):
+    if parts[0] == "backlog" and parts[1].casefold() in ("dispatch", "dispatch.md"):
         raise Refused(f"{name}: a list holds the user's rules, so only the top session writes it")
-    if parts[0] == ".backlog" and parts[1].casefold() == "items" != parts[1]:
-        raise Refused(f"{name}: the folder is .backlog/items")  # the same one, on a Windows drive
+    if parts[0] == "backlog" and parts[1].casefold() == "items" != parts[1]:
+        raise Refused(f"{name}: the folder is backlog/items")  # the same one, on a Windows drive
     path = unlinked(root, parts)
-    folder = root / ".backlog/dispatch"  # it, the briefs or a list may be a link, so that a list has another name too
+    folder = notes(root, "backlog") / "dispatch"  # it, the briefs or a list may be a link, so that a list has another name too
     held = {str(p.resolve()).casefold() for p in (folder, folder / "briefs", *lists(root))}
     if any(str(p).casefold() in held for p in (path, *path.parents)):
         raise Refused(f"{name}: leads to the lists, which only the top session writes")
@@ -118,9 +137,9 @@ def place(root, name):
 
 def unlinked(root, parts):
     # The shared folder may itself be a link the user made, as to a notes vault. Nothing below it may.
-    folder = root / parts[0]
+    folder = notes(root, parts[0])
     if folder.is_symlink() and tracks(folder):
-        raise Refused(f"{'/'.join(parts)}: Git tracks the link {parts[0]}, so it may have come with the project")
+        raise Refused(f"{'/'.join(parts)}: Git tracks the link {folder.name}, so it may have come with the project")
     folder = folder.resolve()
     path = folder.joinpath(*parts[1:])
     if path.parent.resolve() != path.parent or path.is_symlink():
@@ -131,10 +150,10 @@ def unlinked(root, parts):
 
 
 def item(root, number):
-    found = sorted((root / ".backlog/items").glob(f"{number}-*.md")) if re.fullmatch(r"\d{3,}", number) else []
+    found = sorted((notes(root, "backlog") / "items").glob(f"{number}-*.md")) if re.fullmatch(r"\d{3,}", number) else []
     if len(found) != 1:
         raise Refused(f"item {number}: {len(found)} files have that number")
-    return unlinked(root, [".backlog", "items", found[0].name])
+    return unlinked(root, ["backlog", "items", found[0].name])
 
 
 def head(text):
@@ -156,6 +175,7 @@ def whole(lines):
 def plan(root, edits, own, numbers):
     """What the edits would write, {path: text}, with a line to print for each edit."""
     before, after, said, wrong = {}, {}, [], []
+    items = notes(root, "backlog").resolve() / "items"
 
     def number_of(label):
         if label[1] not in numbers:
@@ -179,12 +199,12 @@ def plan(root, edits, own, numbers):
             if not field(body, "title") or field(body, "status") not in ("open", "triage"):
                 raise Refused("a new item needs frontmatter with a title and `status: open`")
             slug = re.sub(r"[^a-z0-9]+", "-", field(body, "title").lower())[:50].strip("-") or "item"
-            path = unlinked(root, [".backlog", "items", f"{numbers[name]}-{slug}.md"])
+            path = unlinked(root, ["backlog", "items", f"{numbers[name]}-{slug}.md"])
             create(path, body)
             return f"{path.name}: logged"
         if kind == "create":
             path = place(root, name)
-            if path.parent == (root / ".backlog").resolve() / "items":
+            if path.parent == items:
                 raise Refused("a new item is a `log` edit, which gives it its number")
             create(path, body)
             return f"{name}: created"
@@ -222,7 +242,7 @@ def plan(root, edits, own, numbers):
             wrong.append(f"{kind} {name}: {why}")
     for path, text in after.items():
         old = before.get(path, "")
-        if path.parent == (root / ".backlog").resolve() / "items" and re.match(r"\d{3,}-.*\.md$", path.name):
+        if path.parent == items and re.match(r"\d{3,}-.*\.md$", path.name):
             if path in before and path.name.split("-")[0] not in own and head(text) != head(old):
                 wrong.append(f"{path.name}: its frontmatter would change, and this session did not work it")
         elif BOARD in old + text:
@@ -259,7 +279,7 @@ def apply(source, *own):
     if len(set(labels)) != len(labels) or not all(re.fullmatch(r"[\w-]+", name) for name in labels):
         raise Refused("each `log` needs a one-word name of its own")
     plan(root, edits, own, dict.fromkeys(labels, "000"))
-    items = unlinked(root, [".backlog", "items", "x"]).parent
+    items = unlinked(root, ["backlog", "items", "x"]).parent
     scratch, ready = [], []
     try:
         numbers = {name: claim(items, scratch) for name in labels}
@@ -293,10 +313,10 @@ def tracked(root):
     names = set(git("ls-files", "-z", at=root).casefold().split("\0"))
     found = []
     for path in lists(root):
-        real = path.resolve()  # the project may link .backlog to a folder it tracks, or track the link
+        real = path.resolve()  # the project may link its backlog to a folder it tracks, or track the link
         if any(root in p.parents and str(p.relative_to(root)).casefold() in names
                for p in (path, *path.parents, real, *real.parents)):
-            found.append(path.relative_to(root))
+            found.append(path.relative_to(root) if root in path.parents else path)
     return found
 
 
@@ -314,7 +334,7 @@ def row(name, *args):
         raise Refused("no text to fill in")
     if what == "session" and not re.fullmatch(r"[\w-]+", text):
         raise Refused("the session cell takes the session's id alone")
-    path = unlinked(primary(), [".backlog", "dispatch", name + ".md"])
+    path = unlinked(primary(), ["backlog", "dispatch", name + ".md"])
     lines = path.read_bytes().decode().split("\n")
     cells = [re.split(r"(?<!\\)\|", line) if line.startswith("|") else [] for line in lines]
     top = next((c for c in cells if c and c[1].strip() == "item"), [])
@@ -338,10 +358,18 @@ def row(name, *args):
 
 
 def unsaved(tree, root):
-    """The ignored files outside build output that the primary checkout lacks or has otherwise,
-    as (name, whether it has one)."""
+    """The ignored files outside build output that the primary checkout, or for a note the folder
+    of its kind, lacks or has otherwise, as (name, whether it has one)."""
     tracked = {str(d) for f in git("ls-files", "-z", at=tree).split("\0") for d in Path(f).parents}
-    built = {}
+    built, kinds = {}, {}
+
+    def kept(name):
+        kind, _, rest = name.partition("/")
+        if kind[:1] != "." or kind[1:] not in NOTES or not rest:
+            return root / name
+        if kind not in kinds:
+            kinds[kind] = notes(root, kind[1:])
+        return kinds[kind] / rest
 
     def output(folder):
         if folder not in built:
@@ -350,7 +378,7 @@ def unsaved(tree, root):
         return built[folder]
 
     for name in git("ls-files", "-zoi", "--exclude-standard", at=tree).split("\0"):
-        file, copy = tree / name, (root / name).resolve()
+        file, copy = tree / name, kept(name).resolve()
         if not name or any(output(d) for d in Path(name).parents) or file.is_symlink():
             continue
         # A name that is a folder is another repository, which Git does not look into.

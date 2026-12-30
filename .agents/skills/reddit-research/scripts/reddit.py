@@ -2,7 +2,7 @@
 """Search subreddits, list the threads, and save the ones you pick as Markdown.
 
   python3 reddit.py search "trading bot strategy" -s ai_trading -s algotrading --time year
-  python3 reddit.py download 1 3 5 --top 20 --out .research/<topic>/sources
+  python3 reddit.py download 1 3 5 --top 20 --out <folder>
 
 Everything comes from the Arctic Shift Reddit archive, so no Reddit login is needed.
 """

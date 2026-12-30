@@ -13,12 +13,10 @@ often busy: a search can take minutes, retries on its own, and prints any
 subreddit it could not fully read and how far back it got.
 
 1. **Topic.** Choose a lowercase kebab-case topic, reusing a directory under
-   `.research/` when one fits. Everything goes in the primary checkout
-   (`<primary>`): the path `git worktree list | head -1` starts with, or the
-   current directory outside a Git repository. Threads go in
-   `<primary>/.research/<topic>/sources/` and the write-up in
-   `<primary>/.research/<topic>/reddit-<question-slug>.md`. Done when the
-   topic is named and `<primary>` is an absolute path.
+   `<research>`, the folder that `qbs notes research` prints, when one fits.
+   Threads go in `<research>/<topic>/sources/` and the write-up in
+   `<research>/<topic>/reddit-<question-slug>.md`. Done when the topic is named
+   and `<research>` is an absolute path.
 2. **Subreddits.** List 3–6 subreddits where the topic is discussed: the
    topic's own communities plus the broader ones (for trading tools, also
    r/algotrading and r/quant). Done when every angle of the question has a
@@ -35,7 +33,7 @@ subreddit it could not fully read and how far back it got.
 
    ```bash
    python3 <skill-dir>/scripts/reddit.py search "backtest" -s Kalshi,Polymarket,algotrading --time year --sort top
-   python3 <skill-dir>/scripts/reddit.py download 2 5 7 --top 20 --out <primary>/.research/<topic>/sources
+   python3 <skill-dir>/scripts/reddit.py download 2 5 7 --top 20 --out "<research>/<topic>/sources"
    ```
 
    Done when each angle has saved threads, or a note that the archive came up
