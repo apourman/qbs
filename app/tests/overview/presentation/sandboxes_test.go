@@ -94,7 +94,7 @@ func (nothingSaved) Execute() (saving.ShownSaving, error) {
 func (c *computer) page() http.Handler {
 	c.goOn = make(chan struct{}, 10)
 	page := presentation.Handler(presentation.Page{
-		Changing: &sync.Mutex{}, ShowOverview: noProjects{}, ListLostNotes: noneLost{}, ShowSetup: simpleSetup{},
+		Lanes: noLanes{}.Handler(), Changing: &sync.Mutex{}, ShowOverview: noProjects{}, ListLostNotes: noneLost{}, ShowSetup: simpleSetup{},
 		Saving:    presentation.NoteSaving{ShowSaving: nothingSaved{}},
 		Sandboxes: presentation.SandboxSetup{ShowSandboxes: show{c}, SetUpSandboxes: setUp{c}, RemoveSandboxes: remove{c}, ChangeSandboxSize: resizes{c}},
 		Forgejo:   presentation.ForgejoSetup{ShowForgejo: showForgejo{&host{}}},

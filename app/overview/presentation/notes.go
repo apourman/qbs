@@ -17,7 +17,7 @@ import (
 // The parts of the page that change notes, move them and show what they were, and the editor,
 // which tools/build-editor.sh makes.
 //
-//go:embed notes.js move.js bring.js memories.js versions.js codemirror.js
+//go:embed home.js notes.js move.js bring.js memories.js versions.js codemirror.js
 var scripts embed.FS
 
 // The use cases that change notes.
@@ -104,6 +104,7 @@ type textView struct {
 // addNotes adds what changes notes to mux.
 func addNotes(mux *http.ServeMux, editor func(project string) (NoteEditor, error)) {
 	files := http.FileServerFS(scripts)
+	mux.Handle("GET /home.js", files)
 	mux.Handle("GET /notes.js", files)
 	mux.Handle("GET /move.js", files)
 	mux.Handle("GET /bring.js", files)

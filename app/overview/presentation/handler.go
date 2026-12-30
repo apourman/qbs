@@ -43,6 +43,10 @@ type (
 	ReadNote interface {
 		Execute(app.ReadNoteInput) (overview.Note, error)
 	}
+	// ListReleases says what of a project went out, and when.
+	ListReleases interface {
+		Execute(project string) ([]overview.Release, error)
+	}
 	// OpenFile opens one file as it is.
 	OpenFile interface {
 		Execute(app.OpenFileInput) (fs.File, error)
@@ -90,6 +94,7 @@ type Page struct {
 	SearchEverything  SearchEverything
 	ReadItem          ReadItem
 	ReadNote          ReadNote
+	ListReleases      ListReleases
 	OpenFile          OpenFile
 	RemoveProject     RemoveProject
 	RestoreProject    RestoreProject
@@ -128,8 +133,8 @@ type Page struct {
 	// KeepVersions runs again and again while the page is served.
 	KeepVersions  KeepVersions
 	ListLostNotes ListLostNotes
-	// Lanes serves /lanes.js, /lanes.css and /api/lanes/, what the pages show of workers, and the
-	// page of each project's chat at /chat/<project>.
+	// Lanes serves what the pages show of workers and chats, with /api/lanes and all below it, and
+	// the page of each project's chat at /chat/<project>.
 	Lanes http.Handler
 	// OpenLanes runs when the page is served, and CloseLanes before qbs ends or makes way for
 	// a newer one. It ends the workers and chats, which run in this process.
@@ -191,6 +196,12 @@ type noteView struct {
 	Area    string        `json:"area"`
 	Changed time.Time     `json:"changed"`
 	Text    string        `json:"text,omitempty"`
+}
+
+type releaseView struct {
+	Name  string    `json:"name"`
+	At    time.Time `json:"at"`
+	About string    `json:"about"`
 }
 
 type setupView struct {
@@ -327,7 +338,7 @@ func Handler(page Page) http.Handler {
 	addVersions(mux, page.Versions)
 	addSaving(mux, page.Saving)
 	if page.Lanes != nil {
-		for _, path := range []string{"GET /lanes.js", "GET /lanes.css", "GET /chat.js", "GET /chat.css", "GET /chat/", "/api/lanes/"} {
+		for _, path := range []string{"GET /lanes.js", "GET /lanes.css", "GET /chat.js", "GET /chat.css", "GET /workshop.js", "GET /workshop.css", "GET /chat/", "GET /api/lanes", "/api/lanes/"} {
 			mux.Handle(path, page.Lanes)
 		}
 	}
@@ -381,6 +392,14 @@ func Handler(page Page) http.Handler {
 			return
 		}
 		web.Send(w, http.StatusOK, viewNote(note))
+	})
+	mux.HandleFunc("GET /api/releases/{project}", func(w http.ResponseWriter, r *http.Request) {
+		releases, err := page.ListReleases.Execute(r.PathValue("project"))
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		web.Send(w, http.StatusOK, views(releases, func(r overview.Release) releaseView { return releaseView(r) }))
 	})
 	mux.HandleFunc("GET /api/setup", func(w http.ResponseWriter, r *http.Request) {
 		setup := page.ShowSetup.Execute()

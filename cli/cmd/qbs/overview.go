@@ -191,6 +191,7 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 		SearchEverything: overview.NewSearchEverythingUseCase(store, work{}),
 		ReadItem:         overview.NewReadItemUseCase(store, work{}),
 		ReadNote:         overview.NewReadNoteUseCase(store),
+		ListReleases:     overview.NewListReleasesUseCase(store, overviewfiles.Tags{}),
 		OpenFile:         overview.NewOpenFileUseCase(store),
 		RemoveProject:    lanes.removeProject(store),
 		RestoreProject:   overview.NewRestoreProjectUseCase(store),
