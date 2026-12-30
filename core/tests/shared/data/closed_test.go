@@ -71,3 +71,47 @@ func TestNoSandboxGetsAClosedFolder(t *testing.T) {
 		}
 	}
 }
+
+// What qbs itself keeps is closed, and so is a folder that a later version adds beside it.
+func TestWhatQbsKeepsIsClosed(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("LOCALAPPDATA", filepath.Join(home, "AppData", "Local"))
+	onWindows := runtime.GOOS == "windows"
+	there := &madeUp{}
+	sandboxes := &data.Counted{
+		Sandboxes: there,
+		Memory: func() (shared.ComputerMemory, error) {
+			return shared.ComputerMemory{TotalMB: 64 * 1024, FreeMB: 64 * 1024}, nil
+		},
+		Size:   func() (shared.SandboxSize, error) { return shared.UsualSandboxSize, nil },
+		Closed: data.ClosedHere(home, filepath.Join(home, ".qbs"), "qbs"),
+	}
+	for folder, ok := range map[string]bool{
+		"repos/harbor":                     true,
+		"AppData/Local/qbs/webview":        !onWindows,
+		"AppData/Local/Programs/qbs":       !onWindows,
+		"AppData/Local/harbor":             true,
+		".qbs/skills":                      true,
+		".qbs/skills/review":               true,
+		".local/share/qbs/sign-ins/claude": true,
+		".qbs":                             false,
+		".qbs/forgejo":                     false,
+		".qbs/sandboxes":                   false,
+		".qbs/new":                         false,
+		".config/qbs":                      false,
+		".config/qbs/moves":                false,
+		".local/share":                     false,
+		".local/share/qbs":                 false,
+		".local/share/qbs/lanes/harbor":    false,
+		".local/share/qbs/versions":        false,
+		".local/share/qbs/new":             false,
+	} {
+		path := filepath.Join(home, filepath.FromSlash(folder))
+		if err := os.MkdirAll(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := sandboxes.Start(t.Context(), shared.Sandbox{Name: "one", Folders: []shared.SharedFolder{{Here: path, Inside: "/project"}}}); (err == nil) != ok {
+			t.Errorf("%s: %v", folder, err)
+		}
+	}
+}
