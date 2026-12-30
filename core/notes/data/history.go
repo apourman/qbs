@@ -102,7 +102,7 @@ func (h *History) putHome() error {
 		return err
 	}
 	if err := os.Mkdir(found.Dir, 0o755); errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("the notes folder %s is not there. If it is on a disk that is not connected, connect it", filepath.Dir(found.Dir))
+		return notes.ErrNoFolder
 	} else if err != nil && !errors.Is(err, fs.ErrExist) {
 		return err
 	}

@@ -21,11 +21,15 @@ const (
 	PastNotText  Refusal = "This is not text, so there is nothing to read here. It can still be brought back."
 	NotKeptNow   Refusal = "The note as it is now is too big for qbs to keep, so qbs does not replace it. Move it away first."
 	ChangedNow   Refusal = "This note changed just now. Try again."
+	NoFolder     Refusal = "The notes folder is not there. If it is on a disk that is not connected, connect it."
 	NoWayBack    Refusal = "The folder of this note is a project's now, so qbs does not put it back there."
 )
 
 // ErrTooBig says that a file is too big to keep a version of it.
 var ErrTooBig = errors.New("the file is too big to keep versions of it")
+
+// ErrNoFolder says that the notes folder is not there, so nothing can be written in it.
+var ErrNoFolder = errors.New("the notes folder is not there, maybe since its disk is not connected")
 
 // Past is what a note was from At on, until the next one.
 type Past struct {

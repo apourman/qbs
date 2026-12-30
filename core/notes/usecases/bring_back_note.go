@@ -76,10 +76,12 @@ func (u BringBackNoteUseCase) Execute(input BringBackNoteInput) (BroughtBack, er
 		}
 		err = u.files.Write(input.Path, content, version)
 	}
-	if errors.Is(err, notes.ErrInProject) {
+	switch {
+	case errors.Is(err, notes.ErrNoFolder):
+		return refused(notes.NoFolder)
+	case errors.Is(err, notes.ErrInProject):
 		return refused(notes.NoWayBack)
-	}
-	if errors.Is(err, notes.ErrChanged) || errors.Is(err, fs.ErrNotExist) {
+	case errors.Is(err, notes.ErrChanged), errors.Is(err, fs.ErrNotExist):
 		return refused(notes.ChangedNow)
 	}
 	return BroughtBack{Was: was}, err
