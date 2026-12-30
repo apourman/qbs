@@ -189,6 +189,7 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	mux := http.NewServeMux()
 	page := a.Open(running.Folder)
 	go watchNotes(page.KeepVersions)
+	page.OpenLanes()
 	update := updating{
 		updateEverything: a.UpdateEverything, changing: page.Changing, now: updateView{Lines: []string{}},
 		waits: func() string {
@@ -242,6 +243,7 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	handler := web.LocalOnly(newGuard(key, port, running.Started, update.counting(mux)))
 	for {
 		restart, err := serve(listeners, handler, stop, &update)
+		page.CloseLanes()
 		if err != nil || !restart {
 			return err
 		}

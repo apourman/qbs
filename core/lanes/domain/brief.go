@@ -25,9 +25,9 @@ Before you end, write ` + Reported + `, a JSON file with these keys:
 {
   "summary": "What you did and the choices you made, in a few plain sentences for the user.",
   "checked": ["Each thing you built, tested or ran, with its result."],
-  "left": ["Each thing about your change that you could not build, test or run, and what it needs. Empty only when you checked all of it."],
+  "left": ["Each thing about your change that you could not build, test or run here, and what it needs. Code that you changed, or that uses what you changed, and that never ran here belongs in it, also when a test beside it passes. Empty only when you ran all of it."],
   "look": ["Each thing that works but only a person can judge, such as how a page looks or a game plays."],
-  "limits": ["What of this project no worker can build, test or run in a sandbox, whatever the task, and what it needs. Only what you saw yourself."],
+  "limits": ["What of this project no worker can build, test or run in a sandbox, whatever the task, and what it needs. Only what you met yourself. This is about the project: what it means for your change goes in left too."],
   "missing": "Why this project cannot be built in a sandbox at all, or an empty string. Tests that cannot run are no reason."
 }
 

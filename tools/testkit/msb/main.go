@@ -98,7 +98,15 @@ func main() {
 		b.save()
 	case "modify":
 		b := load(args[0])
-		b.Memory, b.Disk = gigabytes(flag("--memory")), gigabytes(flag("--root-disk"))
+		if memory := flag("--memory"); memory != "" {
+			b.Memory = gigabytes(memory)
+		}
+		if disk := flag("--root-disk"); disk != "" {
+			if gigabytes(disk) <= b.Disk {
+				fail("only grow is supported")
+			}
+			b.Disk = gigabytes(disk)
+		}
 		b.save()
 	case "remove":
 		load(args[len(args)-1])

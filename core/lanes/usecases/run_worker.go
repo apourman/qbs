@@ -127,27 +127,17 @@ func (u RunWorkerUseCase) work(ctx context.Context, in RunWorkerInput, worker la
 
 // growing gives a sandbox more before something in it fails.
 func (u RunWorkerUseCase) growing(ctx context.Context, sandbox string, full *atomic.Bool) func(lanes.Space) {
-	var refused shared.SandboxSize // asked for in vain
-	grow := func(size shared.SandboxSize) bool {
-		if size == refused {
-			return false
-		}
-		if u.rooms.Grow(ctx, sandbox, size) != nil {
-			refused = size
-			return false
-		}
-		return true
-	}
 	return func(space lanes.Space) {
 		if space.Full() {
 			full.Store(true)
 		}
-		size := space.Has()
-		if disk := space.WantsDisk(); disk != 0 && grow(shared.SandboxSize{Memory: size.Memory, Disk: disk}) {
-			size.Disk = disk
+		// Each by itself, since there may be room for one of them only. One that this computer
+		// refuses is asked for again a few seconds later.
+		if disk := space.WantsDisk(); disk != 0 {
+			_ = u.rooms.Grow(ctx, sandbox, shared.SandboxSize{Disk: disk})
 		}
 		if memory := space.WantsMemory(); memory != 0 {
-			grow(shared.SandboxSize{Memory: memory, Disk: size.Disk})
+			_ = u.rooms.Grow(ctx, sandbox, shared.SandboxSize{Memory: memory})
 		}
 	}
 }

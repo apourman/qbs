@@ -12,6 +12,8 @@ import (
 
 // sandboxCases are the use cases about sandboxes, which the commands and Setup share.
 type sandboxCases struct {
+	// counted is what whatever starts sandboxes gets.
+	counted           *files.Counted
 	ShowSandboxes     sandboxes.ShowSandboxesUseCase
 	SetUpSandboxes    sandboxes.SetUpSandboxesUseCase
 	RemoveSandboxes   sandboxes.RemoveSandboxesUseCase
@@ -28,6 +30,7 @@ func wireSandboxes() sandboxCases {
 		Home: home, Own: []string{filepath.Join(home, ".config", "qbs"), made.Dir, filepath.Join(home, ".local", "share", "qbs", "versions")},
 	}}
 	return sandboxCases{
+		counted:           counted,
 		ShowSandboxes:     sandboxes.NewShowSandboxesUseCase(maker, counted, sizes),
 		SetUpSandboxes:    sandboxes.NewSetUpSandboxesUseCase(maker, counted, computer),
 		RemoveSandboxes:   sandboxes.NewRemoveSandboxesUseCase(maker),

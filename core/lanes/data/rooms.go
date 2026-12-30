@@ -177,6 +177,10 @@ func (r Rooms) Close(ctx context.Context, name string) error {
 	if kept, err := r.Kept(ctx); err != nil || !kept[name] {
 		return err
 	}
+	if size, err := r.Size(); err == nil {
+		// Otherwise one that grew would need room for all of that to start again.
+		_ = r.Sandboxes.Resize(ctx, name, size.Memory, 0)
+	}
 	return r.Sandboxes.Stop(ctx, name)
 }
 

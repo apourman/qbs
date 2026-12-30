@@ -4,6 +4,7 @@ package domain
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -129,8 +130,13 @@ func NoReport() Report {
 // Finish ends w with its report and what it made, which is "" for nothing. diskFull says that
 // its sandbox had no space left at some time.
 func (w *Worker) Finish(report Report, made string, changes []Change, diskFull bool) {
-	if report.Missing != "" && len(report.Left) == 0 {
-		report.Left = []string{"Building the project, which is not possible in a sandbox: " + report.Missing}
+	if len(report.Left) == 0 {
+		// A worker that met a limit may forget that its own change is behind it. A trial with a
+		// real agent did.
+		report.Left = slices.Clone(report.Limits)
+		if report.Missing != "" {
+			report.Left = append(report.Left, "Building the project, which is not possible in a sandbox: "+report.Missing)
+		}
 	}
 	if diskFull {
 		report.Left = append(report.Left, "What it says that it checked: its sandbox's disk was full for a while, and some programs do not say so.")

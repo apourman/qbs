@@ -15,6 +15,7 @@ import (
 	"github.com/apourman/qbs"
 	overviewpage "github.com/apourman/qbs/app/overview/presentation"
 	backlogcli "github.com/apourman/qbs/cli/backlog/presentation"
+	lanescli "github.com/apourman/qbs/cli/lanes/presentation"
 	leftoverscli "github.com/apourman/qbs/cli/leftovers/presentation"
 	notescli "github.com/apourman/qbs/cli/notes/presentation"
 	sandboxescli "github.com/apourman/qbs/cli/sandboxes/presentation"
@@ -26,6 +27,7 @@ import (
 	agents "github.com/apourman/qbs/core/agents/usecases"
 	backlogfiles "github.com/apourman/qbs/core/backlog/data"
 	backlog "github.com/apourman/qbs/core/backlog/usecases"
+	lanesdomain "github.com/apourman/qbs/core/lanes/domain"
 	leftoverfiles "github.com/apourman/qbs/core/leftovers/data"
 	leftovers "github.com/apourman/qbs/core/leftovers/usecases"
 	notesfiles "github.com/apourman/qbs/core/notes/data"
@@ -109,7 +111,8 @@ func commands() Commands {
 	window, releases := &overviewfiles.InstalledWindow{}, releasefiles.GitHub{Client: http.DefaultClient}
 	updateWindow := overviewcases.NewUpdateWindowUseCase(window, overviewfiles.Desktop{Notices: qbs.Notices}, releases, version)
 	sandboxes := wireSandboxes()
-	overview := overviewCommands(initWorkspace, findBacklog, findNotes, usualAddress, []overviewpage.ComparePart{compareSkills, compareAgents, compareInstructions}, executable, sandboxes)
+	lanes := wireLanes(sandboxes)
+	overview := overviewCommands(initWorkspace, findBacklog, findNotes, usualAddress, []overviewpage.ComparePart{compareSkills, compareAgents, compareInstructions}, executable, sandboxes, lanes)
 	return Commands{
 		Version:       version,
 		InitWorkspace: initWorkspace,
@@ -131,6 +134,7 @@ func commands() Commands {
 		Overview:  overview,
 		Notes:     notescli.Commands{FindProject: workspace.NewFindProjectUseCase(repositories), FindNotes: findNotes},
 		Sandboxes: sandboxescli.Commands{ShowSandboxes: sandboxes.ShowSandboxes, SetUpSandboxes: sandboxes.SetUpSandboxes, RemoveSandboxes: sandboxes.RemoveSandboxes},
+		Workers:   lanescli.Commands{SignIn: lanes.signIn(), Terminal: lanesdomain.Terminal{In: os.Stdin, Out: os.Stdout, Err: os.Stderr}},
 		Leftovers: leftoverscli.Commands{
 			CleanLeftovers: func(dir string) (leftoverscli.CleanLeftovers, error) {
 				store, err := leftoverfiles.Open(dir, sessionTemp(), findNotes)

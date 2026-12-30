@@ -25,7 +25,7 @@ type Sandboxes interface {
 	// Remove ends one, also while it runs, and deletes everything in it. Shared folders stay.
 	Remove(ctx context.Context, name string) error
 	// Resize changes the memory and the disk of one that runs, without a restart. Memory
-	// goes up to the most it was started with, and a disk only grows.
+	// goes up to the most it was started with, and a disk only grows. A 0 leaves either as it is.
 	Resize(ctx context.Context, name string, memoryGB, diskGB int) error
 	// List returns every sandbox there is, those that were stopped included.
 	List(ctx context.Context) ([]MadeSandbox, error)

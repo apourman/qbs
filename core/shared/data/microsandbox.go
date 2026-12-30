@@ -227,7 +227,14 @@ func (m Microsandbox) RemoveWith(ctx context.Context, program, name string) erro
 
 // Resize changes one that runs.
 func (m Microsandbox) Resize(ctx context.Context, name string, memoryGB, diskGB int) error {
-	_, err := m.with(ctx, "modify", name, "--memory", strconv.Itoa(memoryGB)+"G", "--root-disk", strconv.Itoa(diskGB)+"G")
+	args := []string{"modify", name}
+	if memoryGB != 0 {
+		args = append(args, "--memory", strconv.Itoa(memoryGB)+"G")
+	}
+	if diskGB != 0 { // it refuses the size that a disk has
+		args = append(args, "--root-disk", strconv.Itoa(diskGB)+"G")
+	}
+	_, err := m.with(ctx, args...)
 	return err
 }
 

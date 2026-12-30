@@ -42,9 +42,10 @@ type Rooms interface {
 	Report(ctx context.Context, name string) (Report, bool, error)
 	// Watch tells the space it has every few seconds, until ctx ends.
 	Watch(ctx context.Context, name string, tell func(Space))
-	// Grow gives it more. It fails when this computer has no more.
+	// Grow gives it the memory or the disk that is in size and not 0. It fails when this
+	// computer has no more.
 	Grow(ctx context.Context, name string, size shared.SandboxSize) error
-	// Close stops it and keeps what is in it.
+	// Close stops it and keeps what is in it. It starts again with the memory it began with.
 	Close(ctx context.Context, name string) error
 	// Remove ends it with all that is in it. That there is none is no error.
 	Remove(ctx context.Context, name string) error
