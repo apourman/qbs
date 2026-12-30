@@ -32,9 +32,9 @@ $ qbs notes specs
 /home/sam/qbs-notes/recipe-box/specs
 ```
 
-- It prints one whole path on one line. Ask for each kind by name rather than adding it to
-  the first answer, since beside the code the names start with a dot.
-- It works in any folder of the project. A linked worktree gets the notes of its primary checkout.
+- It prints one whole path. Ask for each kind by name instead of adding it to
+  the first, since beside the code the names start with a dot.
+- It works in any folder of the project. A linked worktree gets its primary checkout's notes.
 - A kind the project does not have yet gets the path where it belongs, so make the folder before
   you write there.
 - Without notes, or outside a Git repository, it says so in one sentence and fails.
