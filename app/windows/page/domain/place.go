@@ -28,7 +28,7 @@ var whole = regexp.MustCompile(`^([A-Za-z]:[\\/]|\\\\)`)
 func (p Place) Refusal() string {
 	switch {
 	case p.Beside && !whole.MatchString(p.Folder):
-		return `The path of the folder has to start with a drive, such as C:\.`
+		return `The path of the folder has to start with a drive, such as C:\code.`
 	case p.Beside:
 		// Windows itself has no path with a line break.
 	case !distribution.MatchString(p.Distribution):
