@@ -21,11 +21,12 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/w32"
 	"golang.org/x/sys/windows"
 
+	"github.com/apourman/qbs/app/windows/page/data"
 	"github.com/apourman/qbs/app/windows/page/domain"
 )
 
 // The tests here start the built window, which QBS_WINDOW names, with this test program in
-// the place of wsl.exe. Each has a folder of its own for what the window keeps on Windows.
+// the place of wsl.exe, or of the qbs beside it. Each has a folder of its own for what the window keeps on Windows.
 
 func TestMain(m *testing.M) {
 	if folder := os.Getenv("QBS_STAND_IN"); folder != "" {
@@ -35,7 +36,8 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// standIn is wsl.exe with a login shell that greets and a qbs that then goes on running.
+// standIn is wsl.exe with a login shell that greets and a qbs that then goes on running, or
+// that qbs alone.
 func standIn(folder string) {
 	_ = os.WriteFile(filepath.Join(folder, fmt.Sprintf("asked-%d", os.Getpid())), []byte(windows.UTF16PtrToString(syscall.GetCommandLine())), 0o600)
 	line, _ := os.ReadFile(filepath.Join(folder, "line"))
@@ -48,10 +50,11 @@ func standIn(folder string) {
 	}
 }
 
-// machine is a Windows with a qbs in WSL.
+// machine is a Windows with a qbs in WSL, or with one beside the window.
 type machine struct {
 	*testing.T
 	folder string
+	window string // the program that shows it
 	place  domain.Place
 	page   *httptest.Server
 	slow   time.Duration // how long the page takes to come, set before the window starts
@@ -76,7 +79,7 @@ func newMachine(t *testing.T) *machine {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := &machine{T: t, folder: folder, place: domain.Place{Distribution: "Stand-in", Program: "/opt/my tools/qbs", Folder: "/home/me/" + filepath.Base(folder)}}
+	m := &machine{T: t, folder: folder, window: os.Getenv("QBS_WINDOW"), place: domain.Place{Distribution: "Stand-in", Program: "/opt/my tools/qbs", Folder: "/home/me/" + filepath.Base(folder)}}
 	m.page = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/favicon.ico" {
 			http.NotFound(w, r)
@@ -92,13 +95,7 @@ func newMachine(t *testing.T) *machine {
 		}
 	}))
 	m.answer("1", m.page.URL+"/?ticket=1", "")
-	self, err := os.ReadFile(os.Args[0])
-	if err == nil {
-		err = os.WriteFile(filepath.Join(folder, "wsl.exe"), self, 0o700)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
+	m.puts(os.Args[0], "wsl.exe")
 	t.Cleanup(func() {
 		_ = os.WriteFile(filepath.Join(folder, "stop"), nil, 0o600)
 		for _, window := range m.windows() {
@@ -106,14 +103,55 @@ func newMachine(t *testing.T) *machine {
 		}
 		m.page.Close()
 		// Windows keeps what a program runs from or writes to, so each goes once nothing does.
-		for _, one := range []string{"wsl.exe", "."} {
+		for _, one := range []string{"wsl.exe", "qbs.exe", "."} {
 			within(t, 20*time.Second, "everything on Windows to end", func() bool { return os.RemoveAll(filepath.Join(folder, one)) == nil })
 		}
 	})
 	return m
 }
 
-// answer makes the qbs in WSL print a line of the contract from now on.
+// newMachineBeside is a machine with the window, and its qbs beside it, in a folder of their
+// own. Its wsl.exe is there to be asked by mistake.
+func newMachineBeside(t *testing.T) *machine {
+	t.Helper()
+	m := newMachine(t)
+	m.puts(m.window, "qbs-window.exe")
+	m.puts(os.Args[0], "qbs.exe")
+	m.window = filepath.Join(m.folder, "qbs-window.exe")
+	m.place = domain.Place{Beside: true, Program: filepath.Join(m.folder, "qbs.exe"), Folder: filepath.Join(m.folder, "my code")}
+	if err := os.Mkdir(m.place.Folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// atEachPlace runs test with a qbs in WSL and with one beside the window.
+func atEachPlace(t *testing.T, test func(m *machine)) {
+	t.Run("in WSL", func(t *testing.T) { test(newMachine(t)) })
+	t.Run("beside it", func(t *testing.T) { test(newMachineBeside(t)) })
+}
+
+// puts copies the program at from into the machine's folder.
+func (m *machine) puts(from, name string) {
+	m.Helper()
+	program, err := os.ReadFile(from)
+	if err == nil {
+		err = os.WriteFile(filepath.Join(m.folder, name), program, 0o700)
+	}
+	if err != nil {
+		m.Fatal(err)
+	}
+}
+
+// question is the command line that asks the machine's qbs for an address.
+func (m *machine) question() string {
+	if m.place.Beside {
+		return syscall.EscapeArg(m.place.Program) + " app --address " + syscall.EscapeArg(m.place.Folder)
+	}
+	return data.Command(m.place)
+}
+
+// answer makes the qbs print a line of the contract from now on.
 func (m *machine) answer(started, address, problem string) {
 	m.Helper()
 	line, _ := json.Marshal(map[string]any{"contract": 1, "address": address, "started": started, "problem": problem})
@@ -125,8 +163,12 @@ func (m *machine) answer(started, address, problem string) {
 // start starts the window as the icon does. The channel gets how it ended.
 func (m *machine) start() chan error {
 	m.Helper()
-	cmd := exec.Command(os.Getenv("QBS_WINDOW"), m.place.Distribution, m.place.Program, m.place.Folder)
-	cmd.Env = append(os.Environ(), "QBS_STAND_IN="+m.folder, "LOCALAPPDATA="+m.folder, "PATH="+m.folder+";"+os.Getenv("PATH"))
+	words := []string{m.place.Distribution, m.place.Program, m.place.Folder}
+	if m.place.Beside {
+		words = words[2:]
+	}
+	cmd := exec.Command(m.window, words...)
+	cmd.Env = append(os.Environ(), "QBS_STAND_IN="+m.folder, "LOCALAPPDATA="+m.folder, "USERPROFILE="+m.folder, "PATH="+m.folder+";"+os.Getenv("PATH"))
 	if err := cmd.Start(); err != nil {
 		m.Fatal(err)
 	}

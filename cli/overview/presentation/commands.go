@@ -7,11 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -173,7 +175,9 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 	} else if root, _, err := c.FindBacklog.Execute(dir); err == nil {
 		folder = filepath.Dir(root)
 	}
-	if info, err := os.Stat(folder); err != nil {
+	if info, err := os.Stat(folder); errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("there is no folder %s", folder)
+	} else if err != nil {
 		return err
 	} else if !info.IsDir() {
 		return fmt.Errorf("%s is not a folder", folder)
@@ -217,11 +221,18 @@ func (c Commands) printAddress(stdout io.Writer, folder string) error {
 	// The problem is in the line, so show has nothing else to print.
 	return c.show(io.Discard, folder, "/", false, nil, c.FindApp, func(address string, started time.Time, problem string, _ bool) error {
 		err := json.NewEncoder(stdout).Encode(addressLine{addressContract, address, started.UTC(), problem})
-		if errors.Is(err, syscall.EPIPE) {
-			return nil // it left before the line came, and qbs goes on all the same
+		if left(err) {
+			return nil // before the line came, and qbs goes on all the same
 		}
 		return err
 	})
+}
+
+// left reports whether err says that whoever qbs writes to has gone. Windows has two errors of
+// its own for that, ERROR_BROKEN_PIPE and ERROR_NO_DATA.
+func left(err error) bool {
+	var code syscall.Errno
+	return errors.As(err, &code) && (code == syscall.EPIPE || runtime.GOOS == "windows" && (code == 109 || code == 232))
 }
 
 // Board opens the board of the project at root, in the app that runs already for the

@@ -1,7 +1,9 @@
 //go:build windows
 
-// qbs-window shows the page of the qbs that runs in WSL in one window of its own:
+// qbs-window shows the page of the qbs beside it, or of one that runs in WSL, in one window of
+// its own:
 //
+//	qbs-window.exe <folder>
 //	qbs-window.exe <distribution> <path of qbs> <folder>
 package main
 
@@ -22,8 +24,15 @@ import (
 )
 
 func main() {
-	var place domain.Place // without its three words, the window says what it needs
-	if words := os.Args[1:]; len(words) == 3 {
+	var place domain.Place // without its words, the window says what it needs
+	switch words := os.Args[1:]; len(words) {
+	case 1:
+		self, err := os.Executable()
+		if err != nil {
+			log.Fatal(err)
+		}
+		place = domain.Place{Beside: true, Program: filepath.Join(filepath.Dir(self), "qbs.exe"), Folder: words[0]}
+	case 3:
 		place = domain.Place{Distribution: words[0], Program: words[1], Folder: words[2]}
 	}
 	oneWindow := presentation.NewOneWindow(place)
@@ -36,7 +45,7 @@ func main() {
 	}
 	links := linkspresentation.NewLinks(linksusecases.NewOpenLinkUseCase(linksdata.Browser{}))
 	app := application.New(links.Options(application.Options{Name: "qbs", Windows: oneWindow.Options(filepath.Join(local, "qbs", "webview"))}))
-	openPage := usecases.NewOpenPageUseCase(data.WSL{})
+	openPage := usecases.NewOpenPageUseCase(data.Programs{})
 	if presentation.InBrowser(app, openPage, place) {
 		return // this PC has no WebView2 to show it in
 	}
