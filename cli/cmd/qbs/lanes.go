@@ -99,11 +99,11 @@ func projectIn(store overviewfiles.Store) func(name string) (lanes.Project, erro
 }
 
 // projectsOf hands the projects that are on the list, as list finds them, to the lanes.
-func projectsOf(list interface {
+func projectsOf(listProjects interface {
 	Execute() ([]overviewdomain.Project, error)
 }) func() ([]lanes.Project, error) {
 	return func() ([]lanes.Project, error) {
-		found, err := list.Execute()
+		found, err := listProjects.Execute()
 		var listed []lanes.Project
 		for _, project := range found {
 			listed = append(listed, laneOf(project))
