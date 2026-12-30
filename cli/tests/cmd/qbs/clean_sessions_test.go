@@ -229,7 +229,7 @@ func TestCleanReadsOnlyOrdinaryFilesAsGitPointers(t *testing.T) {
 		if l := line(t, out, session); !strings.HasSuffix(l, "(changed within 3 days)") {
 			t.Errorf("line = %q", l)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(machine.Patience):
 		t.Fatal("qbs clean is still reading the pipe")
 	}
 }

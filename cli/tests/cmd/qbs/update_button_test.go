@@ -388,14 +388,13 @@ func TestOnlyALetInBrowserCanInstallOnlyWhatWasFound(t *testing.T) {
 	// ended waits for an update, and returns what the page is told of it.
 	ended := func() (said string) {
 		t.Helper()
-		for range 500 {
-			if _, said, _ = serving.Get(b, "/api/update"); !strings.Contains(said, `"ended":null`) {
-				return said
-			}
-			time.Sleep(20 * time.Millisecond)
+		if !machine.Until(func() bool {
+			_, said, _ = serving.Get(b, "/api/update")
+			return !strings.Contains(said, `"ended":null`)
+		}) {
+			t.Fatalf("it does not end: %s", said)
 		}
-		t.Fatalf("it does not end: %s", said)
-		return ""
+		return said
 	}
 	const update, json, found = "/api/update", "application/json", `{"version":"1.3.0"}`
 	if status := post(b, update, json, found); status != http.StatusForbidden {
@@ -449,11 +448,8 @@ func TestAnUpdateIsFinishedBeforeQbsStops(t *testing.T) {
 		}
 		res.Body.Close()
 	}
-	for range 500 {
-		if sent.count(windowFile) > 0 {
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
+	if !machine.Until(func() bool { return sent.count(windowFile) > 0 }) {
+		t.Fatal("the update never came to the window")
 	}
 	qbs.is(newest)
 	if err := (overviewfiles.Instances{Key: serving.key}).Stop(serving.port()); err != nil {
@@ -490,13 +486,12 @@ func (m midUpdate) post(path, body string) (status int, said string) {
 func (m midUpdate) untilSays(want string) {
 	m.serving.T.Helper()
 	said := ""
-	for range 500 {
-		if _, said, _ = m.serving.Get(m.browser, "/api/update"); strings.Contains(said, want) {
-			return
-		}
-		time.Sleep(20 * time.Millisecond)
+	if !machine.Until(func() bool {
+		_, said, _ = m.serving.Get(m.browser, "/api/update")
+		return strings.Contains(said, want)
+	}) {
+		m.serving.T.Fatalf("it never says %s: %s", want, said)
 	}
-	m.serving.T.Fatalf("it never says %s: %s", want, said)
 }
 
 func newMidUpdate(t *testing.T, serve func(*computer) http.Handler) midUpdate {
@@ -594,12 +589,10 @@ func TestTheNewQbsHasThePortFromTheOldAndLetsInAnew(t *testing.T) {
 	if err := json.Unmarshal([]byte(said), &answer); err != nil || status != http.StatusOK || answer.Ticket == "" {
 		t.Fatalf("%d %s, %v", status, said, err)
 	}
-	for range 500 {
-		if status, said, _ = m.serving.Get(old, "/api/update"); status == http.StatusForbidden {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	machine.Until(func() bool {
+		status, said, _ = m.serving.Get(old, "/api/update")
+		return status == http.StatusForbidden
+	})
 	close(stop)
 	taking.Wait()
 	select {
@@ -647,7 +640,7 @@ func TestTheOldQbsAnswersWhoeverConnectedBeforeItMadeWay(t *testing.T) {
 	if status, said, _ := m.serving.Get(b, "/api/update"); status != http.StatusOK || !strings.Contains(said, `"restart":"1.3.0"`) {
 		t.Errorf("the old one answers %d %s", status, said)
 	}
-	m.browser.Timeout = 20 * time.Second
+	m.browser.Timeout = machine.Patience
 	if status, _, _ := m.serving.Get(m.browser, "/api/update"); status != http.StatusForbidden {
 		t.Errorf("the new one does not take over: %d", status)
 	}

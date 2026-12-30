@@ -44,15 +44,11 @@ func TestAnUpdateThatIsCutOffLeavesAQbsThatStartsAndASecondFinishesIt(t *testing
 			if err := cmd.Start(); err != nil {
 				t.Fatal(err)
 			}
-			for try := 0; ; try++ {
+			if !machine.Until(func() bool {
 				_, err := os.Stat(tried)
-				if m.slow && err == nil || !m.slow && sent.count(m.held) > 0 {
-					break
-				}
-				if try == 1000 {
-					t.Fatal("the update never came so far")
-				}
-				time.Sleep(20 * time.Millisecond)
+				return m.slow && err == nil || !m.slow && sent.count(m.held) > 0
+			}) {
+				t.Fatal("the update never came so far")
 			}
 			killAll(cmd)
 			_ = cmd.Wait()

@@ -364,7 +364,7 @@ func (c *computer) hears(said *bufio.Scanner, want string) {
 // waiting returns how many gh wait for the user, once that is want or it takes too long.
 func (c *computer) waiting(want int) int {
 	left := 0
-	for began := time.Now(); time.Since(began) < time.Minute; time.Sleep(20 * time.Millisecond) {
+	machine.Until(func() bool {
 		left = 0
 		ids, _ := os.ReadFile(c.Path("github", "waiting"))
 		for _, id := range strings.Fields(string(ids)) {
@@ -373,10 +373,8 @@ func (c *computer) waiting(want int) int {
 				left++
 			}
 		}
-		if left == want {
-			break
-		}
-	}
+		return left == want
+	})
 	return left
 }
 

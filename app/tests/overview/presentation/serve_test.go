@@ -17,6 +17,7 @@ import (
 	overview "github.com/apourman/qbs/core/overview/domain"
 	selfupdate "github.com/apourman/qbs/core/selfupdate/domain"
 	workflows "github.com/apourman/qbs/core/workflows/usecases"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // replaced is a qbs with a Forgejo, whose place another qbs takes.
@@ -104,7 +105,7 @@ func TestAReplacedQbsLetsGoOfForgejoAndTakesItBack(t *testing.T) {
 		ended <- qbs.Serve([]net.Listener{listener}, port, key, overview.Running{Started: time.Now().Add(-time.Second)})
 	}()
 	jar, _ := cookiejar.New(nil)
-	b := &http.Client{Jar: jar, Timeout: 20 * time.Second, Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+	b := &http.Client{Jar: jar, Timeout: machine.Patience, Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "tcp", listener.Addr().String())
 	}}}
 	ask := func(method, path string) string {
@@ -128,13 +129,9 @@ func TestAReplacedQbsLetsGoOfForgejoAndTakesItBack(t *testing.T) {
 	}
 	until := func(what string, yes func() bool) {
 		t.Helper()
-		for range 500 {
-			if yes() {
-				return
-			}
-			time.Sleep(20 * time.Millisecond)
+		if !machine.Until(yes) {
+			t.Fatal("it never came to this: ", what)
 		}
-		t.Fatal("it never came to this: ", what)
 	}
 	until("a look runs", func() bool { return r.running.Load() == 1 })
 	ask("GET", "/?ticket="+key.Ticket(port, time.Now()))
@@ -145,7 +142,7 @@ func TestAReplacedQbsLetsGoOfForgejoAndTakesItBack(t *testing.T) {
 	}
 	select {
 	case <-r.started:
-	case <-time.After(20 * time.Second):
+	case <-time.After(machine.Patience):
 		t.Fatal("the other one is not started")
 	}
 	if n := r.running.Load(); n != 0 {
@@ -165,7 +162,7 @@ func TestAReplacedQbsLetsGoOfForgejoAndTakesItBack(t *testing.T) {
 		if err != nil {
 			t.Error(err)
 		}
-	case <-time.After(20 * time.Second):
+	case <-time.After(machine.Patience):
 		t.Fatal("it does not stop")
 	}
 	if did := strings.Join(r.did, ", "); did != "let go, started, left" {

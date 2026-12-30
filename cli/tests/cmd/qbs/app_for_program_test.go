@@ -111,7 +111,7 @@ func askingAgain(t *testing.T, folder string) addressLine {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), machine.Patience)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, "app", "--address", folder)
 	var said, warned bytes.Buffer
@@ -222,13 +222,8 @@ func TestAppAddressGoesOnWhenItsAskerIsGoneBeforeTheLine(t *testing.T) {
 	// It records its port, in a file named by 64 characters, before it writes the line,
 	// and another start waits until then.
 	record := filepath.Join(home, ".config", "qbs", "apps", strings.Repeat("?", 64))
-	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		if found, _ := filepath.Glob(record); len(found) > 0 {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("qbs recorded no port")
-		}
+	if !machine.Until(func() bool { found, _ := filepath.Glob(record); return len(found) > 0 }) {
+		t.Fatal("qbs recorded no port")
 	}
 	at, _ := url.Parse(askingAgain(t, folder).Address)
 	a.Address = net.JoinHostPort("127.0.0.1", at.Port())
@@ -293,19 +288,18 @@ func TestAppAddressOutlivesTheProgramThatAsked(t *testing.T) {
 
 	// Until it has let go of them all, it has no file free to see whose a new connection is,
 	// and hangs up. That takes under a second, and a computer with much to do far longer.
-	const patience = 30 * time.Second
-	client := http.Client{Timeout: patience, Transport: &http.Transport{DisableKeepAlives: true}}
+	client := http.Client{Timeout: machine.Patience, Transport: &http.Transport{DisableKeepAlives: true}}
 	for host := range reached {
-		for end := time.Now().Add(patience); ; time.Sleep(50 * time.Millisecond) {
-			res, err := client.Get("http://" + net.JoinHostPort(host, at.Port()))
-			if err == nil {
+		var err error
+		if !machine.Until(func() bool {
+			var res *http.Response
+			if res, err = client.Get("http://" + net.JoinHostPort(host, at.Port())); err == nil {
 				res.Body.Close()
-				break
 			}
-			if time.Now().After(end) {
-				a.kill()
-				t.Fatal("it does not answer any more:", err)
-			}
+			return err == nil
+		}) {
+			a.kill()
+			t.Fatal("it does not answer any more:", err)
 		}
 	}
 	a.stop(t)

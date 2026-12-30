@@ -37,13 +37,9 @@ func heldGit(t *testing.T) (asked, let func()) {
 	t.Cleanup(let)
 	asked = func() {
 		t.Helper()
-		for range 1500 {
-			if _, err := os.Stat(began); err == nil {
-				return
-			}
-			time.Sleep(20 * time.Millisecond)
+		if !machine.Until(func() bool { _, err := os.Stat(began); return err == nil }) {
+			t.Fatal("qbs makes no version")
 		}
-		t.Fatal("qbs makes no version")
 	}
 	return asked, let
 }
@@ -93,7 +89,7 @@ func TestQbsFinishesTheVersionItIsMakingBeforeItEnds(t *testing.T) {
 			let()
 			select {
 			case <-ended:
-			case <-time.After(30 * time.Second):
+			case <-time.After(machine.Patience):
 				_ = qbs.cmd.Process.Kill()
 				t.Fatal("qbs is still running")
 			}
@@ -123,17 +119,25 @@ func TestTheVersionBeingMadeIsFinishedBeforeTheNewQbsStarts(t *testing.T) {
 	m.untilSays(`"restart":"1.3.0"`)
 	asked()
 	m.post("/api/restart", "{}")
-	time.Sleep(200 * time.Millisecond) // it is making way by now
-	m.browser.Timeout = 30 * time.Second
+	m.browser.Timeout = machine.Patience
+	// The old one may still answer, until it makes way. Then nobody does while it makes a version.
 	answered := make(chan int, 1)
-	go func() {
-		status, _, _ := m.serving.Get(m.browser, "/api/update")
-		answered <- status
-	}()
-	select {
-	case status := <-answered:
-		t.Fatalf("it answers %d while it makes a version", status)
-	case <-time.After(time.Second):
+	if !machine.Until(func() bool {
+		go func() {
+			status, _, _ := m.serving.Get(m.browser, "/api/update")
+			answered <- status
+		}()
+		select {
+		case status := <-answered:
+			if status != http.StatusOK {
+				t.Fatalf("it answers %d while it makes a version", status)
+			}
+			return false
+		case <-time.After(time.Second):
+			return true
+		}
+	}) {
+		t.Fatal("it never makes way")
 	}
 	let()
 	if status := <-answered; status != http.StatusForbidden {

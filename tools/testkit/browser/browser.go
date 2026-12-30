@@ -2,6 +2,7 @@
 package browser
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"html"
@@ -13,6 +14,8 @@ import (
 	"regexp"
 	"testing"
 	"time"
+
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // Find returns chrome-headless-shell: $QBS_TEST_CHROME, then PATH, then a Playwright
@@ -41,10 +44,10 @@ func Find(t *testing.T) string {
 const stage = `<!doctype html><body><iframe src="/" width="1280" height="900"></iframe><script>
 const f = document.querySelector('iframe'), wait = ms => new Promise(r => setTimeout(r, ms));
 const $ = s => f.contentDocument.querySelector(s), $$ = s => [...f.contentDocument.querySelectorAll(s)];
-// until looks each 20 ms or longer, so it gives up after a minute at the earliest. The page's
-// clock stands still meanwhile, so it counts its looks.
+// until looks each 20 ms or longer, so it gives up once Patience is over at the earliest. The
+// page's clock stands still meanwhile, so it counts its looks.
 const until = async (what, yes) => {
-  for (let i = 0; i < 3000; i++) { try { const found = yes(); if (found) return found; } catch {} await fetch('/tick'); }
+  for (let i = 0; i < %d; i++) { try { const found = yes(); if (found) return found; } catch {} await fetch('/tick'); }
   throw new Error('it never came to this: ' + what);
 };
 const type = (box, text) => { box.focus(); box.value = text; box.dispatchEvent(new f.contentWindow.Event('input', { bubbles: true })); };
@@ -55,6 +58,11 @@ f.onload = async () => {
   try { document.body.dataset.result = await play() ?? wrong.join('; '); } catch (e) { document.body.dataset.result = [...wrong, e.message].join('; '); }
 };
 </script>`
+
+const (
+	look = 20 * time.Millisecond // how long until waits before it looks again
+	slow = 5 * time.Second       // for an answer, so that a test that fails names it
+)
 
 var result = regexp.MustCompile(`data-result="([^"]*)"`)
 
@@ -71,11 +79,17 @@ func Play(t *testing.T, script string, serve func() http.Handler) string {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/drive":
-			fmt.Fprintf(w, stage, script)
+			fmt.Fprintf(w, stage, machine.Patience/look, script)
 		case "/tick":
-			time.Sleep(20 * time.Millisecond)
+			time.Sleep(look)
 		default:
+			// No timer of the page runs while one of its answers is due, so a slow one holds up
+			// more than what it brings.
+			began := time.Now()
 			h.ServeHTTP(w, r)
+			if took := time.Since(began); took > slow {
+				t.Logf("the answer to %s %s took %.1f s", r.Method, r.URL.Path, took.Seconds())
+			}
 		}
 	}))
 	defer srv.Close()
@@ -91,14 +105,18 @@ func Play(t *testing.T, script string, serve func() http.Handler) string {
 // is once nothing happens on it any more.
 func Dump(t *testing.T, bin, url string) string {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*machine.Patience)
 	defer cancel()
 	// Under a virtual clock wait costs no real time. The clock stands still while
 	// an answer is due, so until, which asks for one, waits in real time.
-	out, err := exec.CommandContext(ctx, bin, "--disable-gpu", "--no-sandbox", "--user-data-dir="+t.TempDir(),
-		"--dump-dom", "--virtual-time-budget=60000", url).Output()
+	cmd := exec.CommandContext(ctx, bin, "--disable-gpu", "--no-sandbox", "--user-data-dir="+t.TempDir(),
+		"--dump-dom", "--virtual-time-budget=60000", url)
+	var said bytes.Buffer
+	cmd.Stderr = &said
+	began := time.Now()
+	out, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("running %s: %v", bin, err)
+		t.Fatalf("running %s: %v after %.1f s: %s", bin, err, time.Since(began).Seconds(), said.String())
 	}
 	return string(out)
 }

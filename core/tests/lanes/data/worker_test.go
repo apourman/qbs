@@ -13,13 +13,13 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/apourman/qbs/core/lanes/data"
 	"github.com/apourman/qbs/core/lanes/domain"
 	"github.com/apourman/qbs/core/lanes/usecases"
 	files "github.com/apourman/qbs/core/shared/data"
 	shared "github.com/apourman/qbs/core/shared/domain"
+	"github.com/apourman/qbs/tools/testkit/machine"
 	"github.com/apourman/qbs/tools/testkit/sandboxes"
 )
 
@@ -387,13 +387,11 @@ func TestStoppingAWorkerKeepsWhatItMade(t *testing.T) {
 	id := l.start("012-crane", "!run echo half >half.txt", "!say Now I wait.", "!wait")
 	over := make(chan domain.Worker)
 	go func() { worker, _ := l.run(id); over <- worker }()
-	for began := time.Now(); ; time.Sleep(10 * time.Millisecond) {
-		if steps := l.worker(id).Steps; len(steps) > 0 && steps[len(steps)-1].Text == "Now I wait." {
-			break
-		}
-		if time.Since(began) > 20*time.Second {
-			t.Fatalf("it never waited: %+v", l.worker(id))
-		}
+	if !machine.Until(func() bool {
+		steps := l.worker(id).Steps
+		return len(steps) > 0 && steps[len(steps)-1].Text == "Now I wait."
+	}) {
+		t.Fatalf("it never waited: %+v", l.worker(id))
 	}
 	if again, err := usecases.NewStartWorkerUseCase(l.kept, l.shift, l.agent).Execute(usecases.StartWorkerInput{Project: l.project, Item: "012-crane"}); err != nil || again.Refusal == "" {
 		t.Errorf("a second worker got the item: %+v, %v", again, err)

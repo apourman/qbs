@@ -385,7 +385,7 @@ func (a *app) ends(t *testing.T) {
 		if err != nil {
 			t.Error(err)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(machine.Patience):
 		t.Error("qbs is still running")
 		_ = a.cmd.Process.Kill()
 		<-ended
@@ -398,7 +398,7 @@ func (a *app) pass() (*http.Cookie, error) { return a.passFor(a.Opened) }
 
 func (a *app) passFor(address string) (*http.Cookie, error) {
 	client := &http.Client{
-		Timeout:       10 * time.Second,
+		Timeout:       machine.Patience,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		Transport:     &http.Transport{DisableKeepAlives: true},
 	}
