@@ -1,6 +1,7 @@
 package presentation
 
 import (
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -28,7 +29,7 @@ type (
 	}
 	// LetOldNotesGo deletes the old folder.
 	LetOldNotesGo interface {
-		Execute(project string) (moving.LetGo, error)
+		Execute(moving.LetOldNotesGoInput) (moving.LetGo, error)
 	}
 )
 
@@ -87,21 +88,27 @@ func addMove(mux *http.ServeMux, page Page) {
 			m.Working, m.Last, m.CutOff, append([]string{}, m.Changed...), append([]string{}, m.Missing...), brief(m.Refusal),
 		})
 	})
-	for does, execute := range map[string]func(NoteMover, string) (doneView, error){
-		"move": func(mover NoteMover, code string) (doneView, error) {
+	for does, execute := range map[string]func(mover NoteMover, code string, missing []string) (doneView, error){
+		"move": func(mover NoteMover, code string, _ []string) (doneView, error) {
 			m, err := mover.MoveNotes.Execute(code)
 			return doneView{Refusal: m.Refusal, Compared: m.Compared, Here: m.Here, Relinked: m.Relinked}, err
 		},
-		"back": func(mover NoteMover, code string) (doneView, error) {
+		"back": func(mover NoteMover, code string, _ []string) (doneView, error) {
 			b, err := mover.MoveBack.Execute(code)
 			return doneView{Refusal: b.Refusal, Brought: b.Brought, Left: b.Left}, err
 		},
-		"delete-old": func(mover NoteMover, code string) (doneView, error) {
-			g, err := mover.LetOldNotesGo.Execute(code)
+		"delete-old": func(mover NoteMover, code string, missing []string) (doneView, error) {
+			g, err := mover.LetOldNotesGo.Execute(moving.LetOldNotesGoInput{Project: code, Missing: missing})
 			return doneView{Refusal: g.Refusal, Brought: g.Brought, Deleted: g.Deleted}, err
 		},
 	} {
 		mux.HandleFunc("POST /api/notes-place/{project}/"+does, func(w http.ResponseWriter, r *http.Request) {
+			// Missing are the notes that the user was shown as going for good.
+			var body struct{ Missing []string }
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				web.Fail(w, http.StatusBadRequest, "this is not a change")
+				return
+			}
 			// The notes folder stays the same meanwhile, and a second press waits.
 			page.Changing.Lock()
 			defer page.Changing.Unlock()
@@ -110,7 +117,7 @@ func addMove(mux *http.ServeMux, page Page) {
 				fail(w, err)
 				return
 			}
-			done, err := execute(mover, code)
+			done, err := execute(mover, code, body.Missing)
 			if err != nil {
 				web.Fail(w, http.StatusInternalServerError, brief(err.Error()))
 				return

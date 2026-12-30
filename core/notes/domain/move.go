@@ -62,9 +62,6 @@ type Copied struct {
 	// Aside says that Old and New are two versions, of which the one that a file comes from
 	// was put beside the other: in the notes folder, or beside the code.
 	Aside Place `json:",omitempty"`
-	// Going says that the one beside the code was about to be deleted, so that another one
-	// there may be a new note of the same name.
-	Going bool `json:",omitempty"`
 }
 
 // Place is one of the two places of notes.
@@ -94,7 +91,7 @@ type Move struct {
 	// so nothing in them was copied.
 	Beside Folders
 	Linked []string
-	// Leads says where those of the others that were links led.
+	// Leads says where those of the others that were links led and, for "", where Home did.
 	Leads map[string]string
 	Files map[string]Copied `json:"-"`
 }
@@ -127,59 +124,73 @@ type Step struct {
 	Path string
 	File File
 	// To is its path in the other place. It is another than Path when both places have a
-	// version of their own, so that neither is lost.
-	To string
+	// version of their own, so that neither is lost. Done says that it is there already.
+	To   string
+	Done bool
 	// Over is the sum of the file there that it takes the place of, or "".
 	Over string
 }
 
-// Bring says which files of from to copy to the place that holds to, so that nothing that was
-// written in from is missing there. A file that changed in to alone stays. was is what qbs
-// remembers.
+// Bring says which files of from to copy to the place that holds to, so that no version that
+// somebody wrote is only in from. was is what qbs remembers.
 //
-// whole says that from is the place in use, so that files missing in to are copied though
-// they are as they were, and dates must be the same too. Otherwise they were deleted in to,
-// and stay so. agree are the files that are the same in both and not remembered so.
+// whole says that from is the place in use: then it takes the place of what is as qbs knows it in
+// to, and dates must be the same too. When to is in use, nothing there is replaced, and a file
+// that is as it was in from and gone in to was deleted. In all other cases in which the two differ,
+// both are kept. A link never takes the place of a file, nor a file that of a link. agree are the
+// files that are the same in both and not remembered so.
 func Bring(from, to map[string]File, was map[string]Copied, back, whole bool) (steps []Step, agree []Copied) {
 	for _, at := range slices.Sorted(maps.Keys(from)) {
 		file := from[at]
 		other, there := to[at]
-		c, known := was[at]
+		c := was[at]
 		here, away := c.Old, c.New
 		if back {
 			here, away = c.New, c.Old
 		}
-		// What is beside one version is not beside the other.
-		known = known && here != "" && (c.Aside == "" || c.Aside == Towards(back))
-		old := file
-		if back {
-			old = other
-		}
-		known = known && !(c.Going && old.Sum != "" && old.Sum != c.Old)
+		known := here != ""
+		kept := c.Aside == Towards(back)
+		// Of two versions, one that was put beside the other on the way back is new on this one.
+		unchanged := known && here == file.Sum && (c.Aside == "" || kept)
 		comes := c.Coming != "" && c.Back == back && other.Sum == c.Coming
 		step := Step{Path: at, File: file, To: at, Over: other.Sum}
 		switch {
-		case there && other.Sum == file.After:
+		case !there:
+			// Without away, it was only ever here.
+			if !unchanged || whole && away != "" {
+				steps = append(steps, step)
+			}
+		case other.Sum == file.After:
 			if whole && !back && !file.Link && !near(file.Changed, other.Changed) {
 				steps = append(steps, step)
 			} else if !known || here != file.Sum || away != other.Sum || c.Coming != "" || c.Aside != "" {
 				agree = append(agree, NewCopied(at, file, other, back))
 			}
-		case known && here == file.Sum && !there:
-			// Without away, it was only ever here.
-			if whole && away != "" {
-				steps = append(steps, step)
-			}
-		case known && here == file.Sum && !whole, known && here == file.Sum && back:
-		case !there, known && other.Sum == away && c.Aside == "", comes, other.Sum == file.Sum,
-			known && other.Size == 0: // what a power cut can leave of a copy
+		case unchanged && kept, unchanged && !whole && (file.Link || !other.Link):
+		case file.Link == other.Link && (other.Sum == file.Sum ||
+			whole && !kept && (known && other.Sum == away || comes) ||
+			known && other.Size == 0): // what a power cut can leave of a copy
 			steps = append(steps, step)
 		default:
-			step.To, step.Over = aside(at, back, from, to), ""
+			step.To, step.Done = aside(at, file, back, from, to)
+			step.Over = ""
 			steps = append(steps, step)
 		}
 	}
 	return steps, agree
+}
+
+// MissingNotes returns the notes in old that are as they were moved and not in now, what is in the
+// notes folder, so that somebody deleted or renamed them there.
+func MissingNotes(old, now map[string]File, was map[string]Copied) []string {
+	var missing []string
+	for at, file := range old {
+		if _, there := now[at]; !there && was[at].Old != "" && file.Sum == was[at].Old {
+			missing = append(missing, at)
+		}
+	}
+	slices.Sort(missing)
+	return missing
 }
 
 // NewCopied remembers that the file at path is file in one place and other in the other. The
@@ -191,42 +202,26 @@ func NewCopied(path string, file, other File, back bool) Copied {
 	return Copied{Path: path, Old: file.Sum, New: other.Sum, Size: file.Size, Changed: file.Changed}
 }
 
-// aside returns a name beside at that is free in both places, for a second version of that file.
-func aside(at string, back bool, from, to map[string]File) string {
+// aside returns a name beside at for file, a second version of what is there, that is free in
+// both places. Or it returns the one that has file already, and true.
+func aside(at string, file File, back bool, from, to map[string]File) (name string, done bool) {
 	origin := "from the old folder"
 	if back {
 		origin = "from the notes folder"
 	}
 	stem := strings.TrimSuffix(at, path.Ext(at))
-	name := fmt.Sprintf("%s (%s)%s", stem, origin, path.Ext(at))
+	name = fmt.Sprintf("%s (%s)%s", stem, origin, path.Ext(at))
 	for n := 2; ; n++ {
 		_, here := from[name]
-		_, there := to[name]
+		other, there := to[name]
+		if there && !here && other.Sum == file.After {
+			return name, true
+		}
 		if !here && !there {
-			return name
+			return name, false
 		}
 		name = fmt.Sprintf("%s (%s %d)%s", stem, origin, n, path.Ext(at))
 	}
-}
-
-// OnlyCopy returns a kind of notes of which old, what is beside the code, has all that was
-// moved and now, what is in the notes folder, has none, or "". Notes are deleted one by one, and
-// all of a kind by mistake.
-func OnlyCopy(old, now map[string]File, was map[string]Copied) string {
-	gone := map[string]bool{}
-	for at := range old {
-		if kind, _, _ := strings.Cut(at, "/"); was[at].Old != "" {
-			_, there := now[at]
-			missing, seen := gone[kind]
-			gone[kind] = !there && (missing || !seen)
-		}
-	}
-	for _, kind := range slices.Sorted(maps.Keys(gone)) {
-		if gone[kind] {
-			return kind
-		}
-	}
-	return ""
 }
 
 // Restless says that notes changed whenever they were copied, so nothing was switched or deleted.

@@ -48,7 +48,14 @@ func TestNotesMoveInTheTerminal(t *testing.T) {
 	}
 
 	run("move", "--apply")
-	says(run("move", "--delete-old"), "The old folder is deleted, with 3 files.")
+	if err := os.Remove(filepath.Join(moved, "research", "new.md")); err != nil {
+		t.Fatal(err)
+	}
+	says(run("move"), "Not in the notes folder any more.", "  research/new.md\n")
+	if err := runQbs(repo, []string{"notes", "move", "--delete-old"}, nil, &bytes.Buffer{}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "gone for good: research/new.md.") {
+		t.Errorf("deleting what only the old folder has: %v", err)
+	}
+	says(run("move", "--delete-old", "--with-missing"), "The old folder is deleted, with 3 files.")
 	if left, _ := filepath.Glob(filepath.Join(repo, ".[^g]*")); len(left) > 0 {
 		t.Errorf("still in the code folder: %v", left)
 	}

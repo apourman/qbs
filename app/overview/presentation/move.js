@@ -37,16 +37,16 @@ function moveNotice(p) {
   const { now, said, failed, busy } = placeOf(p), result = `<p id="move-said" role="status" ${said ? '' : 'hidden'} ${failed ? 'class="bad"' : ''}>${esc(said ?? '')}</p>`;
   if (now?.state === 'beside' && now.cutOff && !said) return `<div class="moved"><p class="bad">An earlier move was not finished. The notes are where they were, and you can start it again.</p></div>`;
   if (now?.state !== 'moved') return said ? `<div class="moved">${result}</div>` : '';
-  return `<div class="moved">${result}<p><b>The old notes are still with the code.</b> ${files(now.files)}, ${size(now.bytes)}. An agent with an older qbs, or with none, still uses them. What it writes there comes along before you delete them.</p>
+  return `<div class="moved">${result}<p><b>The old notes are still with the code.</b> ${files(now.files)}, ${size(now.bytes)}. An agent with an older qbs, or with none, still uses them. What it writes there is added to your notes before you delete them.</p>
     ${now.changed.length ? `<p class="bad">Written there since the move: ${listed(now.changed)}</p>` : ''}
     <div><button class="btn" id="move-back" ${busy ? 'disabled' : ''}>${busy === 'back' ? 'Going back…' : 'Go back'}</button><button class="btn" id="delete-old" ${busy ? 'disabled' : ''}>Delete the old notes…</button></div></div>`;
 }
 
 // change asks qbs to do what is said there, shows it, and returns why it did not, or ''.
-async function changePlace(does, words) {
+async function changePlace(does, words, body = {}) {
   const at = place;
   at.busy = does; at.said = ''; showPlace();
-  const done = await askQbs('POST', `/api/notes-place/${enc(at.project)}/${does}`, {}), problem = done.error || done.refusal || '';
+  const done = await askQbs('POST', `/api/notes-place/${enc(at.project)}/${does}`, body), problem = done.error || done.refusal || '';
   at.busy = ''; at.failed = !!problem;
   if (!problem) at.said = words(done);
   at.body = ''; at.now = null; // what it said is old now
@@ -71,10 +71,10 @@ function askDeleteOld() {
   const now = place.now;
   asking('Delete the old notes?', `<p>What is beside the code, ${files(now.files)}, ${size(now.bytes)}, is deleted from this computer. Your notes stay in ${esc(now.home)}. After this you cannot go back.</p>
     <dl class="kv"><dt>Deletes</dt><dd>${now.beside.map(at => esc(at) + (now.links.includes(at) ? ' (only the link)' : '')).join('<br>')}</dd><span></span></dl>
-    ${now.changed.length ? `<p>Written there since the move, so it comes along first: ${listed(now.changed)}</p>` : ''}
+    ${now.changed.length ? `<p>Written there since the move, so your notes get it first, beside what is there: ${listed(now.changed)}</p>` : ''}
     ${now.missing.length ? `<p class="bad">Not in the notes folder any more, so gone for good then: ${listed(now.missing)}</p>` : ''}
     ${now.working ? `<p class="bad">A session seems to work in this project now: something was written ${ago(now.last)}. Best wait until it is done.</p>` : ''}`, 'Delete', () =>
-    changePlace('delete-old', d => `The old notes are deleted.${d.brought ? ` ${files(d.brought)} written there since the move came along first.` : ''}`));
+    changePlace('delete-old', d => `The old notes are deleted.${d.brought ? ` ${files(d.brought)} written there since the move came along first.` : ''}`, { missing:now.missing }));
 }
 
 // moveClick does what the button b says, and reports whether it was one of these.

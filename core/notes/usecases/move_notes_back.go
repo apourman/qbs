@@ -33,6 +33,9 @@ func (u MoveNotesBackUseCase) Execute(project string) (MovedBack, error) {
 	if err != nil {
 		return MovedBack{}, err
 	}
+	if plan.state == notes.WithCode {
+		return MovedBack{Refusal: "The project uses the notes beside its code already."}, nil
+	}
 	if plan.state != notes.OldKept {
 		return MovedBack{Refusal: "There is no old folder to go back to."}, nil
 	}
@@ -44,7 +47,7 @@ func (u MoveNotesBackUseCase) Execute(project string) (MovedBack, error) {
 	for path, copied := range plan.move.Files {
 		before[path] = copied.New
 	}
-	list, err := bring(u.moves, project, way, plan.move.Files, true, true)
+	list, _, err := bring(u.moves, project, way, plan.move.Files, true, true)
 	if refusal, err := refused(err); refusal != "" || err != nil {
 		return MovedBack{Refusal: refusal}, err
 	}

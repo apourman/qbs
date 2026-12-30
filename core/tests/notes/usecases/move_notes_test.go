@@ -128,9 +128,9 @@ func (c *computer) back() app.MovedBack {
 	return back
 }
 
-func (c *computer) letGo() app.LetGo {
+func (c *computer) letGo(missing ...string) app.LetGo {
 	c.t.Helper()
-	gone, err := app.NewLetOldNotesGoUseCase(c.disk, c.moves).Execute(c.project)
+	gone, err := app.NewLetOldNotesGoUseCase(c.disk, c.moves).Execute(app.LetOldNotesGoInput{Project: c.project, Missing: missing})
 	if err != nil || gone.Refusal != "" {
 		c.t.Fatalf("letting go: %+v, %v", gone, err)
 	}
@@ -205,7 +205,7 @@ func TestMovingNotesAndLettingTheOldFolderGo(t *testing.T) {
 	if left, _ := filepath.Glob(filepath.Join(c.project, ".[^g]*")); len(left) > 0 {
 		t.Errorf("still beside the code: %v", left)
 	}
-	c.is("in the end", c.notes, with(apart, "specs/a/spec.md", "# A, by an older qbs\n", "research/late.md", "[A](../specs/a/spec.md)"))
+	c.is("in the end", c.notes, with(apart, "specs/a/spec (from the old folder).md", "# A, by an older qbs\n", "research/late.md", "[A](../specs/a/spec.md)"))
 	if shown := c.show(); shown.State != notes.InNotes {
 		t.Errorf("in the end: %+v", shown)
 	}
@@ -257,7 +257,10 @@ func TestLettingGoKeepsBothVersionsAndWhatWasDeletedStaysSo(t *testing.T) {
 	if missing := c.show().Missing; !slices.Equal(missing, []string{"artifacts/a/picture.png"}) {
 		t.Errorf("it names %v as missing", missing)
 	}
-	c.letGo()
+	if gone, err := app.NewLetOldNotesGoUseCase(c.disk, c.moves).Execute(app.LetOldNotesGoInput{Project: c.project}); err != nil || gone.Refusal == "" {
+		t.Errorf("deleted what only the old folder has: %+v, %v", gone, err)
+	}
+	c.letGo("artifacts/a/picture.png")
 	want := with(apart, "research/late.md", "Late.", "artifacts/b.txt", "B", "specs/a/spec.md", "# A, in the notes folder\n", "specs/a/spec (from the old folder).md", "# A, by an older qbs\n")
 	delete(want, "artifacts/a/picture.png")
 	c.is("let go", c.notes, want)
@@ -270,8 +273,8 @@ func TestTheOldFolderStaysWhileItHasTheOnlyCopy(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(c.notes, "specs")); err != nil {
 		t.Fatal(err)
 	}
-	gone, err := app.NewLetOldNotesGoUseCase(c.disk, c.moves).Execute(c.project)
-	if err != nil || !strings.Contains(gone.Refusal, "the only copy") {
+	gone, err := app.NewLetOldNotesGoUseCase(c.disk, c.moves).Execute(app.LetOldNotesGoInput{Project: c.project})
+	if err != nil || !strings.Contains(gone.Refusal, "gone for good: specs/a/spec.md") {
 		t.Errorf("let go: %+v, %v", gone, err)
 	}
 	c.is("the old folder", c.project, beside)
@@ -428,7 +431,7 @@ func TestACutOffAnywhereLosesNothingAndCanBeStartedAgain(t *testing.T) {
 			return err
 		},
 		"let go": func(c *computer) error {
-			_, err := app.NewLetOldNotesGoUseCase(c.disk, c.moves).Execute(c.project)
+			_, err := app.NewLetOldNotesGoUseCase(c.disk, c.moves).Execute(app.LetOldNotesGoInput{Project: c.project})
 			return err
 		},
 	} {
@@ -474,14 +477,14 @@ func TestACutOffAnywhereLosesNothingAndCanBeStartedAgain(t *testing.T) {
 					if c.show().State == notes.OldKept {
 						c.back()
 					}
-					c.is("back after a cut-off", c.project, with(beside, ".specs/a/spec.md", newer, ".specs/new.md", "New."))
+					c.is("back after a cut-off", c.project, with(beside, ".specs/a/spec.md", newer, ".specs/a/spec (from the notes folder).md", "# A\n", ".specs/new.md", "New."))
 					c.move()
-					c.is("moved after that", c.notes, with(apart, "specs/a/spec.md", newer, "specs/new.md", "New."))
+					c.is("moved after that", c.notes, with(apart, "specs/a/spec.md", newer, "specs/a/spec (from the notes folder).md", "# A\n", "specs/new.md", "New."))
 				case "let go":
 					if c.show().State == notes.OldKept {
 						c.letGo()
 					}
-					c.is("let go after a cut-off", c.notes, with(apart, "specs/a/spec.md", newer, "specs/new.md", "New."))
+					c.is("let go after a cut-off", c.notes, with(apart, "specs/a/spec (from the old folder).md", newer, "specs/new.md", "New."))
 					c.is("the old folder", c.project, map[string]string{})
 				}
 				if t.Failed() {
@@ -552,12 +555,13 @@ func TestNoLinkMakesQbsDeleteOrWriteWhereItShouldNot(t *testing.T) {
 		return back.Refusal + fmt.Sprint(err)
 	}
 	letGo := func(c *computer) string {
-		gone, err := app.NewLetOldNotesGoUseCase(c.disk, c.moves).Execute(c.project)
+		gone, err := app.NewLetOldNotesGoUseCase(c.disk, c.moves).Execute(app.LetOldNotesGoInput{Project: c.project})
 		return gone.Refusal + fmt.Sprint(err)
 	}
 	for name, link := range map[string][2]string{
 		"the old folder to the new": {"repos/x/.specs", "qbs-notes/x/specs"},
 		"the new folder to the old": {"qbs-notes/x/specs", "repos/x/.specs"},
+		"the new folder elsewhere":  {"qbs-notes/x/artifacts", "rules"},
 		"the old folder elsewhere":  {"repos/x/.specs", "rules"},
 		"a new one elsewhere":       {"repos/x/.research", "rules"},
 	} {
@@ -586,6 +590,56 @@ func TestNoLinkMakesQbsDeleteOrWriteWhereItShouldNot(t *testing.T) {
 	}
 }
 
+func TestALinkInThePlaceOfANoteTakesNoNote(t *testing.T) {
+	for name, link := range map[string][2]string{
+		"an old note to nowhere":     {"repos/x/.specs/a/spec.md", "nowhere"},
+		"an old note to the new one": {"repos/x/.specs/a/spec.md", "qbs-notes/x/specs/a/spec.md"},
+		"a new note to the old one":  {"qbs-notes/x/specs/a/spec.md", "repos/x/.specs/a/spec.md"},
+	} {
+		for _, back := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, back %v", name, back), func(t *testing.T) {
+				c := newComputer(t)
+				c.write(c.project, beside)
+				c.move()
+				at := filepath.Join(c.home, link[0])
+				if err := os.Remove(at); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(filepath.Join(c.home, link[1]), at); err != nil {
+					t.Skip("no symbolic links here: ", err)
+				}
+				dir := c.notes
+				if back {
+					c.back()
+					dir = c.project
+				} else {
+					c.letGo()
+				}
+				if !slices.Contains(slices.Collect(maps.Values(texts(t, dir))), "# A\n") {
+					t.Errorf("the note is gone: %q", texts(t, dir))
+				}
+			})
+		}
+	}
+}
+
+// texts returns what the files below dir hold, but not what links lead to.
+func texts(t *testing.T, dir string) map[string]string {
+	files := map[string]string{}
+	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || !entry.Type().IsRegular() {
+			return err
+		}
+		text, err := os.ReadFile(path)
+		files[path] = string(text)
+		return err
+	})
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal(err)
+	}
+	return files
+}
+
 // Whatever people, agents and cut-offs do in whatever order, the last thing written in a note is
 // still somewhere, unless someone deleted it.
 func TestNoNoteIsEverLost(t *testing.T) {
@@ -598,26 +652,63 @@ func TestNoNoteIsEverLost(t *testing.T) {
 		c := newComputer(t)
 		whole := c.moves
 		names := []string{"specs/a.md", "specs/x", "specs/x (from the old folder)", "research/b.md", "backlog/items/c.md"}
-		live, done, count := map[string]bool{}, []string{}, 0
+		live, done, texted, count := map[string]bool{}, []string{}, map[string][]string{}, 0
+		// write writes in a note, puts an older text back as Git does, deletes it, or puts a
+		// link in its place.
 		write := func(home bool) {
 			name := names[dice.IntN(len(names))]
-			dir := filepath.Join(c.project, "."+name)
+			at, other := filepath.Join(c.project, "."+name), filepath.Join(c.notes, name)
 			if home {
-				dir = filepath.Join(c.notes, name)
+				at, other = other, at
 			}
-			if was, err := os.ReadFile(dir); err == nil {
+			inUse := home == (c.inUse() == c.notes)
+			was, _ := os.ReadFile(at)
+			what := dice.IntN(10)
+			// Whoever changes the note that qbs shows is done with what it was. The other
+			// one may be the work of somebody who does not know of the move.
+			twin, _ := os.ReadFile(other)
+			if inUse && (what != 9 || string(twin) != string(was)) {
 				delete(live, string(was))
 			}
-			if dice.IntN(5) == 0 {
-				_ = os.Remove(dir)
-				done = append(done, "delete "+dir)
-				return
+			if !inUse {
+				still := false
+				for _, text := range texts(t, c.notes) {
+					still = still || text == string(was)
+				}
+				if c.inUse() != c.notes || !still {
+					delete(live, string(was))
+				}
 			}
-			count++
-			text := fmt.Sprintf("Text %d.", count)
-			c.write(filepath.Dir(dir), map[string]string{filepath.Base(dir): text})
-			live[text] = true
-			done = append(done, "write "+text+" to "+dir)
+			switch {
+			case what < 2:
+				_ = os.Remove(at)
+				done = append(done, "delete "+at)
+			case what == 2 && len(texted[at]) > 0:
+				_ = os.Remove(at)
+				c.write(filepath.Dir(at), map[string]string{filepath.Base(at): texted[at][0]})
+				done = append(done, "put back "+texted[at][0]+" to "+at)
+			case what > 7:
+				if info, err := os.Lstat(other); what == 9 && (err != nil || !info.Mode().IsRegular()) {
+					return // it would lead to nothing
+				}
+				_ = os.Remove(at)
+				_ = os.MkdirAll(filepath.Dir(at), 0o755)
+				to := other
+				if what == 8 {
+					to = "nowhere"
+				}
+				if os.Symlink(to, at) == nil {
+					done = append(done, "link "+at+" to "+to)
+				}
+			default:
+				count++
+				text := fmt.Sprintf("Text %d.", count)
+				_ = os.Remove(at)
+				c.write(filepath.Dir(at), map[string]string{filepath.Base(at): text})
+				live[text] = true
+				texted[at] = append(texted[at], text)
+				done = append(done, "write "+text+" to "+at)
+			}
 		}
 		write(false)
 		for range 14 {
@@ -634,7 +725,7 @@ func TestNoNoteIsEverLost(t *testing.T) {
 			case 2:
 				said, err = app.NewMoveNotesBackUseCase(c.disk, c.moves).Execute(c.project)
 			case 3:
-				said, err = app.NewLetOldNotesGoUseCase(c.disk, c.moves).Execute(c.project)
+				said, err = app.NewLetOldNotesGoUseCase(c.disk, c.moves).Execute(app.LetOldNotesGoInput{Project: c.project, AllMissing: dice.IntN(2) == 0})
 			default:
 				write(at%2 == 0)
 				continue
@@ -645,7 +736,7 @@ func TestNoNoteIsEverLost(t *testing.T) {
 			}
 			there := map[string]bool{}
 			for _, dir := range []string{c.project, c.notes} {
-				for _, text := range c.read(dir) {
+				for _, text := range texts(t, dir) {
 					there[text] = true
 				}
 			}

@@ -77,33 +77,43 @@ func (u ShowMoveUseCase) Execute(project string) (ShownMove, error) {
 	}
 	shown.Files, shown.Here = len(old.Files), len(here.Files)
 	shown.Last = u.moves.Worked(project)
+	looksChanged := false
 	for path, file := range old.Files {
 		shown.Bytes += file.Size
 		if file.Changed.After(shown.Last) {
 			shown.Last = file.Changed
 		}
-		if plan.state == notes.OldKept && !file.Same(plan.move.Files[path]) {
-			shown.Changed = append(shown.Changed, path)
+		looksChanged = looksChanged || !file.Same(plan.move.Files[path])
+	}
+	if plan.state == notes.OldKept {
+		way := plan.move.Way(project, false)
+		if looksChanged { // reading them takes longer, and says more
+			if old, err = u.moves.List(way, true); err != nil {
+				return shown, err
+			}
 		}
+		now, err := u.moves.List(notes.Way{From: way.To}, false)
+		if err != nil {
+			return shown, err
+		}
+		for path, file := range old.Files {
+			copied := plan.move.Files[path]
+			if !looksChanged {
+				file.Sum = copied.Old
+				old.Files[path] = file
+			}
+			if file.Sum != copied.Old {
+				shown.Changed = append(shown.Changed, path)
+			}
+		}
+		shown.Missing = notes.MissingNotes(old.Files, now.Files, plan.move.Files)
 	}
 	for _, file := range here.Files {
 		if file.Changed.After(shown.Last) {
 			shown.Last = file.Changed
 		}
 	}
-	if plan.state == notes.OldKept {
-		now, err := u.moves.List(notes.Way{From: plan.move.Way(project, false).To}, false)
-		if err != nil {
-			return shown, err
-		}
-		for path := range old.Files {
-			if _, there := now.Files[path]; !there && !slices.Contains(shown.Changed, path) {
-				shown.Missing = append(shown.Missing, path)
-			}
-		}
-	}
 	slices.Sort(shown.Changed)
-	slices.Sort(shown.Missing)
 	shown.Working = notes.Working(shown.Last, u.now())
 	shown.Tracked = u.moves.Tracked(project, plan.move.Way(project, false).From)
 	return shown, nil
@@ -173,7 +183,7 @@ func planned(disk notes.Disk, moves notes.Moves, project string) (plan, error) {
 	}); i >= 0 {
 		home = places[i]
 	}
-	found := plan{state: notes.WithCode, known: known, move: notes.Move{Home: home, Beside: folders, Leads: map[string]string{}, Files: move.Files}}
+	found := plan{state: notes.WithCode, known: known, move: notes.Move{Home: home, Beside: folders, Leads: map[string]string{"": moves.Leads(home)}, Files: move.Files}}
 	for _, kind := range shared.NoteFolders {
 		to := filepath.Join(home, kind)
 		if moves.Linked(folders[kind]) && disk.Same(folders[kind], to) {
@@ -182,6 +192,9 @@ func planned(disk notes.Disk, moves notes.Moves, project string) (plan, error) {
 		}
 		if at := moves.Leads(folders[kind]); at != "" {
 			found.move.Leads[kind] = at
+		}
+		if moves.Linked(to) {
+			found.refusal = fmt.Sprintf("%s is a link, and qbs puts notes only in a folder of its own. Remove the link first.", to)
 		}
 		if moves.Within(to, project) {
 			found.refusal = fmt.Sprintf("%s is inside the project's own folder, so the notes would not leave it. Remove it if it is a link, or choose another notes folder in Setup.", to)
@@ -227,7 +240,14 @@ func overlap(moves notes.Moves, move notes.Move) string {
 // changed says which folder of a move is not what it was then, so that nothing is written or
 // deleted where a link that came later leads, or "".
 func changed(moves notes.Moves, move notes.Move) string {
-	for kind, folder := range move.Way("", false).From {
+	way := move.Way("", false)
+	if at := moves.Leads(move.Home); at != move.Leads[""] {
+		return fmt.Sprintf("%s does not lead where it led when the notes were moved. Nothing was changed.", move.Home)
+	}
+	for kind, folder := range way.From {
+		if moves.Linked(way.To[kind]) {
+			return fmt.Sprintf("%s is a link now. Nothing was changed. Look at what it is, and remove it.", way.To[kind])
+		}
 		if at := moves.Leads(folder); at != "" && at != move.Leads[kind] {
 			return fmt.Sprintf("%s is a link now that leads somewhere else than when the notes were moved. Nothing was changed. Look at what it is, and remove it.", folder)
 		}

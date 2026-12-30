@@ -28,15 +28,15 @@ type (
 	}
 	// LetOldNotesGo deletes the old folder.
 	LetOldNotesGo interface {
-		Execute(project string) (moving.LetGo, error)
+		Execute(moving.LetOldNotesGoInput) (moving.LetGo, error)
 	}
 )
 
 // move runs qbs notes move args from the directory cwd returns.
 func (c Commands) move(args []string, cwd func() (string, error), stdout io.Writer) error {
-	does := map[string]func(string) (string, error){"": c.show, "--apply": c.moves(stdout), "--back": c.back, "--delete-old": c.deleteOld}[strings.Join(args, " ")]
+	does := map[string]func(string) (string, error){"": c.show, "--apply": c.moves(stdout), "--back": c.back, "--delete-old": c.deleteOld(false), "--delete-old --with-missing": c.deleteOld(true)}[strings.Join(args, " ")]
 	if does == nil {
-		return errors.New("notes move accepts only one of --apply, --back and --delete-old")
+		return errors.New("notes move accepts only one of --apply, --back and --delete-old, the last also with --with-missing")
 	}
 	dir, err := cwd()
 	if err != nil {
@@ -73,13 +73,13 @@ func (c Commands) show(project string) (string, error) {
 		say("The notes are in %s. The old ones are still there too, %s:", shared.Printable(found.Home), amount(found))
 		where()
 		if len(found.Changed) > 0 {
-			say("\nWritten there since the move, so qbs takes it along before they are deleted:")
+			say("\nWritten there since the move. Your notes get it, beside what is there, before the old ones are deleted:")
 			for _, path := range found.Changed {
 				say("  %s", shared.Printable(path))
 			}
 		}
 		if len(found.Missing) > 0 {
-			say("\nNot in the notes folder any more, so these go for good with the old ones:")
+			say("\nNot in the notes folder any more. Deleting the old folder with --with-missing deletes them for good:")
 			for _, path := range found.Missing {
 				say("  %s", shared.Printable(path))
 			}
@@ -171,19 +171,25 @@ func (c Commands) back(project string) (string, error) {
 	return said, nil
 }
 
-func (c Commands) deleteOld(project string) (string, error) {
-	gone, err := c.LetOldNotesGo.Execute(project)
-	if err != nil || gone.Refusal != "" {
-		return "", errors.Join(err, refused(gone.Refusal))
+// deleteOld returns what deletes the old notes, also those that are missing in the notes folder.
+func (c Commands) deleteOld(missing bool) func(string) (string, error) {
+	return func(project string) (string, error) {
+		gone, err := c.LetOldNotesGo.Execute(moving.LetOldNotesGoInput{Project: project, AllMissing: missing})
+		if err != nil {
+			return "", err
+		}
+		if gone.Refusal != "" {
+			if len(gone.Missing) > 0 {
+				gone.Refusal += " See them all with qbs notes move, and delete them too with qbs notes move --delete-old --with-missing"
+			}
+			return "", refused(gone.Refusal)
+		}
+		said := fmt.Sprintf("The old folder is deleted, with %s.\n", files(gone.Deleted, "", ""))
+		if gone.Brought > 0 {
+			said += files(gone.Brought, "", "") + " written there since the move came to the notes folder first.\n"
+		}
+		return said, nil
 	}
-	said := fmt.Sprintf("The old folder is deleted, with %s.\n", files(gone.Deleted, "", ""))
-	if gone.Brought > 0 {
-		said += files(gone.Brought, "", "") + " written there since the move came to the notes folder first.\n"
-	}
-	if len(gone.Missing) > 0 {
-		said += "Gone with it, since they were not in the notes folder any more: " + shared.Printable(strings.Join(gone.Missing, ", ")) + "\n"
-	}
-	return said, nil
 }
 
 func refused(refusal string) error {

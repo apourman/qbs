@@ -19,19 +19,21 @@ qbs notes move --delete-old  # delete the old folder
 - Links in the code folder are followed. What is in the notes folder already stays as it is but
   for its links. Deleting the old folder then removes only the link.
 - While the old folder is there, an agent with an older qbs, or with none, still uses it.
-  `qbs notes move` names what was written there since. It is copied to the notes folder before
-  anything is deleted. A note changed in both places is kept twice, the second with
-  "(from the old folder)" in its name, or "(from the notes folder)" when you go back.
-- A note that you deleted or renamed in the notes folder goes for good with the old folder, and
-  `qbs notes move` names it. When all notes of a kind are gone there, nothing is deleted.
+  `qbs notes move` names what was written there since. It comes to the notes folder before anything
+  is deleted. qbs replaces no note there: a second version gets "(from the old folder)" in its name,
+  or "(from the notes folder)" when you go back to an old folder that changed.
+- When a note that was moved is not in the notes folder any more, since it was deleted or renamed,
+  the old folder is not deleted before you agree to lose its old copy too. The page names such notes
+  when it asks, and in the terminal you add `--with-missing`.
 - When a folder of notes became a link after the move, or one place is inside the other, going back
-  and deleting change nothing and say so.
+  and deleting change nothing and say so. A link in the place of a note never replaces it. A folder
+  in the notes folder that is a link itself gets no notes.
 - Going back takes along what was written in the notes folder since. Notes you deleted or renamed
   there are back under their old name. What was in the notes folder before the move stays there, and
   links that the move changed in it stay changed.
 - A new card says `save-online: false`, so a backup that heeds it keeps these notes on this
   computer. A card that was there keeps its line.
 - What Claude remembers stays where Claude keeps it.
-- A session counts as working when a note, or what Claude Code or Codex writes down of a session in
-  the project, changed in the last 10 minutes.
+- A session counts as working when a note, or what Claude Code or Codex writes down of a session
+  in the project's folder or one of its worktrees in `.claude/worktrees/`, changed in the last 10 minutes.
 - Two moves of one project take turns, also when one is in the terminal and one on the page.

@@ -32,7 +32,7 @@ var (
 	attribute = `(?i:\b(?:href|src)\s*=\s*["'])`
 	address   = "([^)\\s<>\"'|\\]`]+)"
 	// Code is matched first, since a link shown in it is none.
-	inMarkdown = regexp.MustCompile("(?ms)^[ \t>]*```.*?(?:^[ \t>]*```|\\z)|`[^`\n]+`|" + `(\]\(\s*<?|^ {0,3}\[[^\]\n]+\]:\s*<?|\[\[|` + attribute + ")" + address)
+	inMarkdown = regexp.MustCompile("(?ms)^[ \t>]*```.*?(?:^[ \t>]*```|\\z)|^[ \t>]*~~~.*?(?:^[ \t>]*~~~|\\z)|`[^`\n]+`|" + `(\]\(\s*<?|^ {0,3}\[[^\]\n]+\]:\s*<?|\[\[|` + attribute + ")" + address)
 	inHTML     = regexp.MustCompile("(" + attribute + ")" + address)
 	elsewhere  = regexp.MustCompile(`^(?:[a-zA-Z][a-zA-Z+.-]*:|#|//)`)
 )
