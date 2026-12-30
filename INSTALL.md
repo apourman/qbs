@@ -168,7 +168,9 @@ specifications, and `.artifacts/` for local HTML pages. It does not create or mo
 directories in the project. Curated skills are managed only through the global
 skill catalog and global harness targets described below. The repository-root
 `context.md` file is also added to the repository-local Git common exclude, so
-domain context stays local and is not tracked accidentally.
+domain context stays local and is not tracked accidentally. For a project whose
+[notes are in the notes folder](cli/README.md#where-the-notes-are), the note folders
+are made there instead.
 
 Initialization also creates local engineering guidance in `docs/agents/`,
 including the issue-tracker and domain-documentation configuration. Local

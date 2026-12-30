@@ -8,6 +8,7 @@ import (
 
 	backlogcli "github.com/apourman/qbs/cli/backlog/presentation"
 	leftoverscli "github.com/apourman/qbs/cli/leftovers/presentation"
+	notescli "github.com/apourman/qbs/cli/notes/presentation"
 	overviewcli "github.com/apourman/qbs/cli/overview/presentation"
 	updatecli "github.com/apourman/qbs/cli/selfupdate/presentation"
 	skillscli "github.com/apourman/qbs/cli/skills/presentation"
@@ -24,6 +25,7 @@ Usage:
   qbs app [--window | --icon] [folder]
   qbs backlog
   qbs backlog new <title>
+  qbs notes [kind]
   qbs clean [--apply]
   qbs usage [--days N]
   qbs skills import <path> [--force]
@@ -41,6 +43,8 @@ Commands:
                    --window opens it in a window of its own, and --icon adds an
                    icon for that to the menu of a Linux desktop or, from WSL, to
                    the Windows Start menu, where it installs qbs's own window
+  notes [kind]     print the folder of this project's notes, or that of one kind:
+                   backlog, specs, research, artifacts or memory
   clean            list the worktrees, build output and temp folders old
                    sessions left; --apply removes those that may go
   usage            show the tokens Claude Code and Codex used in the last 7 days,
@@ -61,6 +65,8 @@ type Commands struct {
 	Backlog backlogcli.Commands
 	// Overview runs the qbs app command.
 	Overview overviewcli.Commands
+	// Notes runs the qbs notes command.
+	Notes notescli.Commands
 	// Leftovers runs the qbs clean command.
 	Leftovers leftoverscli.Commands
 	// Usage runs the qbs usage command.
@@ -97,6 +103,8 @@ func (c Commands) Run(args []string, input io.Reader, stdout, stderr io.Writer) 
 		return c.Overview.Run(args[1:], currentDirectory, stdout)
 	case "backlog":
 		return c.Backlog.Run(args[1:], currentDirectory, stdout)
+	case "notes":
+		return c.Notes.Notes(args[1:], currentDirectory, stdout)
 	case "clean":
 		return c.Leftovers.Clean(args[1:], currentDirectory, stdout)
 	case "usage":
