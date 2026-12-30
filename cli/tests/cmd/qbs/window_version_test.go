@@ -25,6 +25,7 @@ const windowRow = comeBack + `const win = () => [...($('#versions')?.closest('se
 type ownWindow struct {
 	t            *testing.T
 	exe, version string
+	windows      *windows // the stand-in it is in, or nil on Windows itself
 }
 
 func (w windows) ownWindow(t *testing.T) ownWindow {
@@ -32,7 +33,19 @@ func (w windows) ownWindow(t *testing.T) ownWindow {
 	if err := os.MkdirAll(filepath.Join(w.folder, "qbs"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	return ownWindow{t, filepath.Join(w.folder, "qbs", "qbs-window.exe"), filepath.Join(w.folder, "qbs", "qbs-window.version")}
+	return ownWindow{t, filepath.Join(w.folder, "qbs", "qbs-window.exe"), filepath.Join(w.folder, "qbs", "qbs-window.version"), &w}
+}
+
+// window is where the window that belongs to this qbs goes: on Windows itself beside it, and
+// elsewhere in a stand-in for the Windows around WSL, which qbs is in from then on.
+func (i installed) window(t *testing.T) ownWindow {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		dir := filepath.Dir(i.path)
+		return ownWindow{t, filepath.Join(dir, "qbs-window.exe"), filepath.Join(dir, "qbs-window.version"), nil}
+	}
+	standInWSL(t, "nat")
+	return standInWindows(t).ownWindow(t)
 }
 
 // put puts program in place, as a qbs does that keeps no track of it.
@@ -133,9 +146,9 @@ func TestAQbsBuiltFromSourceComparesNoWindow(t *testing.T) {
 		await until('the row', () => says() === 'Built from source');
 		check('no triangle, and no complaint: ' + line(), marked('Not from a release').querySelector('.ring') && line() === 'Version `+source+`');`, func() http.Handler {
 		c := newComputer(t)
-		standInWSL(t, "nat")
-		standInWindows(t).ownWindow(t).put("a window")
-		return page(t, install(t, source).bin, c.Path("repos"))
+		qbs := install(t, source)
+		qbs.window(t).put("a window")
+		return page(t, qbs.bin, c.Path("repos"))
 	})
 	if wrong != "" {
 		t.Error("wrong:", wrong)
@@ -146,8 +159,8 @@ func TestAQbsBuiltFromSourceComparesNoWindow(t *testing.T) {
 // that no icon can open.
 func TestTheWindowOfAnAppOnAnyFolderIsUpdatedByTheRowsCommand(t *testing.T) {
 	c := newComputer(t)
-	standInWSL(t, "nat")
-	own := standInWindows(t).ownWindow(t)
+	qbs := install(t, version)
+	own := qbs.window(t)
 	own.put("an earlier window")
 	name := "qbs-window_" + version + "_windows_" + runtime.GOARCH + ".exe"
 	release := machine.Releases(t, version, map[string]string{name: "this release's"})
@@ -156,7 +169,6 @@ func TestTheWindowOfAnAppOnAnyFolderIsUpdatedByTheRowsCommand(t *testing.T) {
 	if err := os.Mkdir(folder, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	qbs := install(t, version)
 	serving, _, err := startQbs(qbs.bin, folder, 1, "app", folder)
 	if err != nil {
 		t.Fatal(err)

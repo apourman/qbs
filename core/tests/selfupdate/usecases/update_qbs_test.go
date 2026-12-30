@@ -40,7 +40,10 @@ type installed struct {
 	status      int  // what it ends with when it is to finish an update
 	finished    int  // how often it was asked to
 	version     string
+	cleared     bool // whether what earlier updates left was to be deleted
 }
+
+func (i *installed) ClearReplaced() { i.cleared = true }
 
 func (i *installed) BySudo() bool { return i.bySudo }
 
@@ -69,12 +72,13 @@ func TestUpdateQbsReplacesTheExecutableOnlyWithACheckedRelease(t *testing.T) {
 		"1.1.0/qbs_1.1.0_linux_amd64.tar.gz": "same",
 		"1.1.0/SHA256SUMS":                   sums("same", "1.1.0"),
 		"1.2.3/qbs_1.2.3_linux_amd64.tar.gz": "new",
-		"1.2.3/SHA256SUMS":                   sums("new", "1.2.3"),
+		"1.2.3/SHA256SUMS":                   sums("new", "1.2.3") + fmt.Sprintf("%x  qbs_1.2.3_windows_amd64.zip\n", sha256.Sum256([]byte("new for Windows"))),
 		"1.0.0/qbs_1.0.0_linux_amd64.tar.gz": "old",
 		"1.0.0/SHA256SUMS":                   sums("old", "1.0.0"),
 		"6.6.6/qbs_6.6.6_linux_amd64.tar.gz": "tampered",
 		"6.6.6/SHA256SUMS":                   sums("genuine", "6.6.6"),
 		"7.7.7/qbs_7.7.7_linux_amd64.tar.gz": "no checksums",
+		"1.2.3/qbs_1.2.3_windows_amd64.zip":  "new for Windows",
 	}
 	for _, c := range []struct {
 		name, os, latest, asked string
@@ -91,7 +95,7 @@ func TestUpdateQbsReplacesTheExecutableOnlyWithACheckedRelease(t *testing.T) {
 		{"not a version", "linux", "", "x/1.2.3", "", ""},
 		{"latest unknown", "linux", "", "", "", ""},
 		{"latest has no tag", "linux", "v", "", "", ""},
-		{"Windows", "windows", "v1.2.3", "", "", ""},
+		{"Windows", "windows", "v1.2.3", "", "1.2.3", "new for Windows"},
 	} {
 		executable := &installed{os: c.os}
 		updateQbs := app.NewUpdateQbsUseCase(published{latest: c.latest, files: files}, executable, running)

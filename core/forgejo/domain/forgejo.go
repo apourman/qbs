@@ -65,6 +65,9 @@ type Server interface {
 	Start(ctx context.Context) error
 	// Leave ends it, unless another qbs uses it.
 	Leave(ctx context.Context) error
+	// HandOver has this qbs use it no more, and leaves it running for the qbs that goes on in
+	// its place.
+	HandOver()
 	// Stop ends it, whoever uses it. What is saved in it stays.
 	Stop(ctx context.Context) error
 	// Answers reports whether it runs.
