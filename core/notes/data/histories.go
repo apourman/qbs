@@ -24,8 +24,9 @@ type Histories struct {
 	// Disk has the notes of no project.
 	Disk Disk
 
-	mu   sync.Mutex
-	open map[string]*History
+	mu     sync.Mutex
+	open   map[string]*History
+	copies map[*History]*Copy
 }
 
 // at returns the versions of the notes of the project whose code is in the folder project.

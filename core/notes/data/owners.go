@@ -43,14 +43,18 @@ func (r repositories) setOwner(name string, of owner) error {
 	if err != nil {
 		return err
 	}
-	// Whole or not at all, since another qbs may read it now.
-	file, err := os.CreateTemp(filepath.Join(string(r), name), ownerFile+".*")
+	return replaceFile(filepath.Join(string(r), name, ownerFile), text)
+}
+
+// replaceFile writes a file whole or not at all, since another qbs may read it now.
+func replaceFile(at string, text []byte) error {
+	file, err := os.CreateTemp(filepath.Dir(at), filepath.Base(at)+".*")
 	if err != nil {
 		return err
 	}
 	_, err = file.Write(text)
 	if err = errors.Join(err, file.Close()); err == nil {
-		err = os.Rename(file.Name(), filepath.Join(string(r), name, ownerFile))
+		err = os.Rename(file.Name(), at)
 	}
 	if err != nil {
 		_ = os.Remove(file.Name())

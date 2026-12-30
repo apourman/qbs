@@ -189,6 +189,8 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	mux := http.NewServeMux()
 	page := a.Open(running.Folder)
 	go watchNotes(page.KeepVersions)
+	page.Saving.soon = make(chan struct{}, 1)
+	go page.Saving.watch()
 	kept := page.Forgejo.keep()
 	kept.leaveOnSignal()
 	page.Forgejo.kept = kept

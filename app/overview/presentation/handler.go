@@ -109,6 +109,8 @@ type Page struct {
 	Sandboxes SandboxSetup
 	// Forgejo is the part about the one that comes with qbs.
 	Forgejo ForgejoSetup
+	// Saving is about saving the notes elsewhere.
+	Saving NoteSaving
 	// EditNotes returns what changes the notes of project, or of overview.Loose.
 	EditNotes func(project string) (NoteEditor, error)
 	// Versions returns what the notes of project, or of overview.Loose, were, also when they
@@ -297,6 +299,7 @@ func Handler(page Page) http.Handler {
 	addNotes(mux, page.EditNotes)
 	addForgejo(mux, page.Forgejo, addSandboxes(mux, page.Sandboxes))
 	addVersions(mux, page.Versions)
+	addSaving(mux, page.Saving)
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("content-type", "text/html; charset=utf-8")
 		_, _ = w.Write(index)
