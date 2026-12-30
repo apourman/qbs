@@ -85,7 +85,7 @@ func onDisk(in notes.Folders, at string) string {
 	return filepath.Join(in[kind], filepath.FromSlash(rest))
 }
 
-// Room implements notes.Moves. The folder of a kind of notes itself is not looked at.
+// Room implements notes.Moves. The folder of a kind of notes itself may be a link.
 func (m Moves) Room(in notes.Folders, files, folders []string) error {
 	need := map[string]bool{}
 	for _, at := range folders {
@@ -100,7 +100,10 @@ func (m Moves) Room(in notes.Folders, files, folders []string) error {
 	for _, at := range slices.Sorted(maps.Keys(need)) {
 		name := onDisk(in, at)
 		info, err := os.Lstat(name)
-		if strings.Contains(at, "/") && err == nil && (m.Linked(name) || !info.IsDir()) {
+		if err != nil {
+			continue
+		}
+		if linked := m.Linked(name); linked && strings.Contains(at, "/") || !linked && !info.IsDir() {
 			return notes.Refused(fmt.Sprintf("%s is a link or a file, where the notes need a folder. Nothing was changed. Put a folder there with what belongs in it, or remove it.", name))
 		}
 	}

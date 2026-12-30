@@ -27,7 +27,7 @@ qbs notes move --delete-old  # delete the old folder
   would be left behind. qbs names that folder: rename it, and put the new `code:` in its
   `project.md`. The old folder beside the code then stays until you remove it. If the notes are
   another project's, one with notes of the same names whose code is gone, take the `code:` line
-  out of its `project.md`.
+  out of its `project.md`, and put it back once yours have moved.
 - On Windows, and on a Windows disk in WSL, a note renamed only in capitals is still the same
   note.
 - Links in the code folder are followed. What is in the notes folder already stays as it is but

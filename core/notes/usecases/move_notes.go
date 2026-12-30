@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	notes "github.com/apourman/qbs/core/notes/domain"
+	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
 // MovedNotes is how moving a project's notes went.
@@ -98,20 +99,25 @@ func (u MoveNotesUseCase) Execute(project string) (MovedNotes, error) {
 
 // clash says which files are in the way of the notes, or "".
 func (u MoveNotesUseCase) clash(way notes.Way, was map[string]notes.Copied) (string, error) {
+	// The page asks for the same room. It comes before the far side is listed, which fails at
+	// some of what is in the way.
+	old, err := u.moves.List(way, false)
+	if err != nil {
+		return "", err
+	}
+	if err := u.moves.Room(way.To, slices.Collect(maps.Keys(old.Files)), old.Folders); err != nil {
+		return "", err
+	}
 	from, to, err := both(u.moves, way, was)
 	if err != nil {
 		return "", err
 	}
 	steps, _ := notes.Bring(from.Files, to.Files, was, false, true)
-	var taken, copies []string
+	var taken []string
 	for _, step := range steps {
-		copies = append(copies, step.To)
 		if step.To != step.Path {
 			taken = append(taken, step.Path)
 		}
-	}
-	if err := u.moves.Room(way.To, copies, from.Folders); err != nil {
-		return "", err
 	}
 	if len(taken) == 0 {
 		return "", nil
@@ -138,6 +144,10 @@ func (u MoveNotesUseCase) relink(way notes.Way) (files, relinked int, err error)
 // in other capitals for the same file is given the spelling of the near end.
 func both(moves notes.Moves, way notes.Way, was map[string]notes.Copied) (from, to notes.Listing, err error) {
 	if from, err = moves.List(way, true); err != nil {
+		return from, to, err
+	}
+	// A file in the place of a folder of notes would fail the listing with no word of what to do.
+	if err = moves.Room(way.To, nil, shared.NoteFolders); err != nil {
 		return from, to, err
 	}
 	if to, err = moves.List(notes.Way{From: way.To, To: way.From, Links: way.Links.Back()}, true); err != nil {

@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
 // ErrMoving says that a file is not what it was when qbs last looked, so it was not copied.
@@ -246,6 +248,60 @@ func LeadsOut(path string) Refused {
 // was changed.
 func (r Refused) Late() Refused {
 	return Refused(strings.Replace(string(r), "Nothing was changed.", "Nothing was switched or deleted.", 1))
+}
+
+// LooseNamed refuses a move of the project whose code is in the folder project when that
+// folder is called as the loose place is, which is no project's, or returns "".
+func LooseNamed(project string) string {
+	name := filepath.Base(project)
+	if !strings.EqualFold(name, shared.LooseFolder) {
+		return ""
+	}
+	return fmt.Sprintf("This project's folder is called %q, as the folder for notes of no project is, so its notes cannot go there. Rename the project's folder first. Nothing was changed.", name)
+}
+
+// Hidden refuses a move into home when the loose notes there would not be listed any more with
+// a project's notes beside them, or returns "".
+func Hidden(home string, loose []string) string {
+	if len(loose) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%s has notes of no project: %s. With this project's notes beside them, qbs would list them no more. Move them to another folder, such as %q, first. Nothing was changed.", home, Some(loose), shared.LooseFolder)
+}
+
+// Telling returns the names in files that tell one project's notes from another's. Every
+// project has lists of the same names.
+func Telling(files map[string]File) []string {
+	return slices.DeleteFunc(slices.Collect(maps.Keys(files)), func(name string) bool { return slices.Contains(shared.NoteLists, name) })
+}
+
+// LeftBehind refuses when a folder of the notes folders has notes that project left there under
+// another name, so that what was written there since would be left behind by a move to home,
+// or returns "". last is what the versions say of this project, and moved are the folders whose
+// cards say that a project's notes are there. Such a folder's card names this code, or code
+// that is gone, and then it has notes called as those here are, which holds reports, or the
+// versions say that they were there.
+func LeftBehind(disk Disk, project, home string, last, moved []Home, holds func(dir string) (bool, error)) (string, error) {
+	for i, at := range slices.Concat(last, moved) {
+		if !at.NotesHere || at.Code == "" || disk.Same(at.Dir, home) || disk.Another(at.Code, project) {
+			continue
+		}
+		if disk.Same(at.Code, project) {
+			return fmt.Sprintf("The %s in %s says that this project's notes are there. Rename that folder to %s, so that qbs finds them. Nothing was changed.", shared.NotesCard, at.Dir, home), nil
+		}
+		if i >= len(last) {
+			held, err := holds(at.Dir)
+			if err != nil {
+				return "", err
+			}
+			if !held {
+				continue
+			}
+		}
+		return fmt.Sprintf("%s has notes of a project whose code was in %s, which is gone. If that was this project under an old name, rename that folder to %s and put code: %q in its %s, so that what was written there is not left behind. If it is another project, take the code: line out of its %s, and put it back once these notes have moved. Nothing was changed.",
+			at.Dir, at.Code, home, project, shared.NotesCard, shared.NotesCard), nil
+	}
+	return "", nil
 }
 
 // Respell gives what m has the spelling that from has, where one says that a disk takes path,

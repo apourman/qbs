@@ -91,6 +91,12 @@ func TestLinksInTheNotesFolderAreSeenBeforeAnythingIsCopied(t *testing.T) {
 		})
 	}
 
+	// A file where a folder of notes itself belongs.
+	c = newComputer(t)
+	c.write(c.project, beside)
+	c.write(c.notes, map[string]string{"specs": "A file."})
+	c.refusedToMove(filepath.Join(c.notes, "specs"), "Nothing was changed")
+
 	// And a folder where a note belongs.
 	c = newComputer(t)
 	c.write(c.project, beside)
@@ -116,6 +122,21 @@ func TestALinkInTheOldFolderStopsGoingBackBeforeAnythingIsCopied(t *testing.T) {
 	}
 	if after := texts(t, c.project); !maps.Equal(before, after) {
 		t.Errorf("the old folder held %q and holds %q", before, after)
+	}
+}
+
+func TestAFileInThePlaceOfTheOldFolderStopsGoingBack(t *testing.T) {
+	c := newComputer(t)
+	c.write(c.project, beside)
+	c.move()
+	at := filepath.Join(c.project, ".specs")
+	if err := os.RemoveAll(at); err != nil {
+		t.Fatal(err)
+	}
+	c.write(c.project, map[string]string{".specs": "A file."})
+	back, err := app.NewMoveNotesBackUseCase(c.disk, c.moves).Execute(c.project)
+	if err != nil || !strings.Contains(back.Refusal, at) || !strings.Contains(back.Refusal, "Nothing was changed") {
+		t.Errorf("going back: %+v, %v", back, err)
 	}
 }
 
