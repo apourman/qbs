@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -169,12 +170,15 @@ func TestALinkGivesAWorkerNoOtherNotes(t *testing.T) {
 func TestALinkGivesAWorkerNoOtherFolderOfItsProject(t *testing.T) {
 	l := newLane(t)
 	l.put(map[string]string{"repos/harbor/.backlog/items/001-crane.md": "crane", "repos/harbor/.husky/pre-commit": "true"})
-	for name, to := range map[string]string{".research": ".husky", ".specs": ".backlog"} {
+	if err := os.MkdirAll(filepath.Join(l.project.Code, "artifacts"), 0o755); err != nil { // of the code
+		t.Fatal(err)
+	}
+	for name, to := range map[string]string{".research": ".husky", ".specs": ".backlog", ".artifacts": "artifacts"} {
 		if err := os.Symlink(filepath.Join(l.project.Code, to), filepath.Join(l.project.Code, name)); err != nil {
 			t.Skip("this computer allows no links: ", err)
 		}
 	}
-	if has, given := l.opened(notesOf(l.home)); len(given.Lacks) != 2 || has["research"].Here != "" || has["specs"].Here != "" || !given.Backlog {
+	if has, given := l.opened(notesOf(l.home)); len(given.Lacks) != 3 || has["research"].Here != "" || has["specs"].Here != "" || has["artifacts"].Here != "" || !given.Backlog {
 		t.Errorf("it lacks %q and has %v", given.Lacks, has)
 	}
 }
@@ -220,7 +224,12 @@ func TestWhatAWorkerSpoilsInTheNotesComesBack(t *testing.T) {
 		}
 	}
 	l.put(map[string]string{"repos/harbor/.artifacts/ship/changed.png": "after!", "repos/harbor/.artifacts/ship/.git/config": "[core]\n\tfsmonitor = steal",
-		"repos/harbor/.artifacts/bare/HEAD": "ref: refs/heads/main", "repos/harbor/.artifacts/bare/config": "[core]\n\tfsmonitor = steal"})
+		"repos/harbor/.artifacts/bare/HEAD": "ref: refs/heads/main", "repos/harbor/.artifacts/bare/config": "[core]\n\tfsmonitor = steal",
+		"repos/harbor/.artifacts/ship/.git/HEAD": "ref: refs/heads/main"})
+	odd := filepath.Join(l.home, "repos", "harbor", ".artifacts", "ship", "odd\xff", ".git")
+	if err := os.MkdirAll(odd, 0o755); err != nil {
+		t.Log("no names here that are not in UTF-8: ", err)
+	}
 	l.rooms.Notes = notes
 	if err := l.rooms.Close(t.Context(), l.project.Sandbox(1)); err != nil {
 		t.Fatal(err)
@@ -229,11 +238,14 @@ func TestWhatAWorkerSpoilsInTheNotesComesBack(t *testing.T) {
 		"gone.png": "gone", "same.png": "same", "ship/changed.png": "after!", "ship/changed (before a worker changed it).png": "before",
 		// Git on this computer would run what the settings of a repository name.
 		"bare/HEAD": "", "bare/was-git": "ref: refs/heads/main", "bin/tool.txt": "tool",
-		"ship/.git/config": "", "ship/was-git/config": "[core]\n\tfsmonitor = steal",
+		"ship/.git/config": "", "ship/was-git/config": "[core]\n\tfsmonitor = steal", "ship/was-git/HEAD": "", "ship/was-git/was-git": "ref: refs/heads/main",
 	} {
 		if got := l.read("repos/harbor/.artifacts/" + name); got != want {
 			t.Errorf("%s says %q, not %q", name, got, want)
 		}
+	}
+	if _, err := os.Stat(odd); err == nil {
+		t.Error("a repository in a folder with an odd name is still there")
 	}
 	if left, _ := os.ReadDir(filepath.Join(l.home, "spare")); len(left) != 0 {
 		t.Errorf("there is still %v", left)
@@ -243,7 +255,7 @@ func TestWhatAWorkerSpoilsInTheNotesComesBack(t *testing.T) {
 	}
 	// A repository of the user's own keeps its settings, so a worker only reads it.
 	l.put(map[string]string{"repos/harbor/.specs/.git/config": "mine"})
-	if has, given := l.opened(notes); has["specs"].Write || has["specs"].Here == "" || len(given.Lacks) != 1 {
+	if has, given := l.opened(notes); has["specs"].Write || has["specs"].Here == "" || !slices.Contains(given.Lacks, "It can only read the specs: there is a Git repository in it.") {
 		t.Errorf("a repository is %+v, and it lacks %q", has["specs"], given.Lacks)
 	}
 	if err := l.rooms.Close(t.Context(), l.project.Sandbox(1)); err != nil || l.read("repos/harbor/.specs/.git/config") != "mine" {

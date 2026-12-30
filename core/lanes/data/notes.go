@@ -112,7 +112,7 @@ func (n Notes) own(project lanes.Project, found shared.Notes, kind string) (here
 	if found.Apart {
 		home = found.Dir
 	}
-	if real, err := files.RealPath(home); err == nil && real == around {
+	if real, err := files.RealPath(home); err == nil && real == around && strings.EqualFold(filepath.Base(here), filepath.Base(found.Folders[kind].Path)) {
 		return here, ""
 	}
 	if card, ok := files.ReadCard(filepath.Join(around, shared.NotesCard), n.Home); ok && files.SameFolder(card.Code, project.Code) {
@@ -158,6 +158,7 @@ func (n Notes) spare(name, kind, here string, big []string, taken *int64) (refus
 			break
 		}
 		if *taken += info.Size(); *taken > mostSpare {
+			_ = os.RemoveAll(filepath.Join(n.Spare, name, kind)) // only a worker that may write needs them
 			return "there are more big files in it than qbs keeps a copy of meanwhile."
 		}
 		to := filepath.Join(n.Spare, name, kind, file)
@@ -166,6 +167,7 @@ func (n Notes) spare(name, kind, here string, big []string, taken *int64) (refus
 		}
 	}
 	if err != nil {
+		_ = os.RemoveAll(filepath.Join(n.Spare, name, kind))
 		return "qbs could not keep a copy of all that is in it: " + err.Error()
 	}
 	return ""
@@ -247,24 +249,34 @@ func sweep(dir string) {
 		return
 	}
 	defer root.Close()
-	_ = fs.WalkDir(root.FS(), ".", func(at string, entry fs.DirEntry, err error) error {
+	sweepIn(root, dir, dir)
+}
+
+// sweepIn does so in the folder at, which is dir or in it, and root is dir. It does not walk
+// root.FS(), which passes over every name that is not in UTF-8. Git does not.
+func sweepIn(root *os.Root, dir, at string) {
+	_ = filepath.WalkDir(at, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			if entry != nil && entry.IsDir() {
 				return fs.SkipDir
 			}
 			return nil
 		}
-		if at == "." || !lanes.Repository(entry.Name()) {
+		if path == at || !lanes.Repository(entry.Name()) {
 			return nil
 		}
-		at = filepath.FromSlash(at)
-		if to, err := free(root, filepath.Join(filepath.Dir(at), "was-git")); err == nil {
-			_ = root.Rename(at, to)
+		name, _ := filepath.Rel(dir, path)
+		to, err := free(root, filepath.Join(filepath.Dir(name), "was-git"))
+		if err == nil {
+			err = root.Rename(name, to)
 		}
-		if entry.IsDir() {
-			return fs.SkipDir
+		if !entry.IsDir() {
+			return nil
 		}
-		return nil
+		if err == nil { // by its new name it would still do as a repository of its own
+			sweepIn(root, dir, filepath.Join(dir, to))
+		}
+		return fs.SkipDir
 	})
 }
 
