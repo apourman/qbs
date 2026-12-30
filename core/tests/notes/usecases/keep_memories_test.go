@@ -317,6 +317,33 @@ func TestMemoriesSurviveACutOff(t *testing.T) {
 	}
 }
 
+// A cut-off between two files leaves the first done and the second not.
+func TestSettingsSurviveACutOffBetweenTwoFiles(t *testing.T) {
+	r := newRemembering(t)
+	exclude := filepath.Join(r.project, ".git", "info", "exclude")
+	before, _ := os.ReadFile(exclude)
+	r.keep()
+	hidden, _ := os.ReadFile(exclude)
+	if err := os.Remove(r.settings); err != nil { // Git was told, and Claude not yet
+		t.Fatal(err)
+	}
+	if kept := r.keep(); kept.Refusal != "" {
+		t.Errorf("again: %s", kept.Refusal)
+	}
+	r.says(r.settings, r.with)
+	if now, _ := os.ReadFile(exclude); string(now) != string(hidden) {
+		t.Errorf("Git's file has %q", now)
+	}
+	if err := os.WriteFile(exclude, before, 0o644); err != nil { // the way back, begun
+		t.Fatal(err)
+	}
+	r.goBack()
+	r.gone(filepath.Dir(r.settings))
+	if now, _ := os.ReadFile(exclude); string(now) != string(before) {
+		t.Errorf("Git's file has %q", now)
+	}
+}
+
 func TestProjectsOfOneNameShareNoMemories(t *testing.T) {
 	r := newRemembering(t)
 	r.keep()

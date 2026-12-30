@@ -264,33 +264,35 @@ func (c ClaudeSettings) Point(project, dir string) error {
 	if err != nil {
 		return err
 	}
-	at := -1
-	for _, setting := range missing {
-		if setting.ForGit { // it comes after the file that Git is to leave alone
-			err = c.hide(project, changes, at, setting.File)
-		} else {
-			changes, at, err = c.put(project, changes, setting.File, dir)
+	for i, setting := range missing {
+		if setting.ForGit {
+			continue // it was done with the one before it
 		}
-		if err != nil {
+		exclude := ""
+		if i+1 < len(missing) && missing[i+1].ForGit {
+			exclude = missing[i+1].File
+		}
+		if changes, err = c.put(project, changes, setting.File, dir, exclude); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// put has the settings file name dir. It returns changes with that change, and where.
-func (c ClaudeSettings) put(project string, changes []change, file, dir string) ([]change, int, error) {
+// put has the settings file name dir. Before that, Git is told in the file exclude, unless that is
+// "", to leave the file alone, and first of all both are remembered in changes, which it returns.
+func (c ClaudeSettings) put(project string, changes []change, file, dir, exclude string) ([]change, error) {
 	text, err := settingsText(file)
 	made := errors.Is(err, fs.ErrNotExist)
 	if made {
 		text, err = []byte("{}\n"), nil
 	}
 	if err != nil {
-		return changes, 0, err
+		return changes, err
 	}
 	members, err := membersOf(text)
 	if err != nil {
-		return changes, 0, err
+		return changes, err
 	}
 	now := change{File: file, Made: made, Set: dir}
 	if made {
@@ -308,44 +310,50 @@ func (c ClaudeSettings) put(project string, changes []change, file, dir string) 
 		changes[at].Set = dir // what was there before qbs stays what it was
 	default:
 		now.Hidden, now.HiddenBy = changes[at].Hidden, changes[at].HiddenBy
+		now.MadeFolder = made && (now.MadeFolder || changes[at].MadeFolder)
 		changes[at] = now
 	}
+	var hidden []byte
+	if exclude != "" {
+		hidden, err = os.ReadFile(exclude)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return changes, err
+		}
+		line := hiding + "\n"
+		if len(hidden) > 0 && !bytes.HasSuffix(hidden, []byte("\n")) {
+			line = "\n" + line
+		}
+		changes[at].Hidden, changes[at].HiddenBy = exclude, line
+		hidden = append(hidden, line...)
+	}
 	if err := c.remember(project, changes); err != nil {
-		return changes, at, err
+		return changes, err
 	}
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		return changes, at, err
+	for _, one := range []struct {
+		path string
+		text []byte
+	}{{exclude, hidden}, {file, putSetting(text, members, names.MemoryLine(dir))}} {
+		if one.path == "" {
+			continue
+		}
+		if err := os.MkdirAll(filepath.Dir(one.path), 0o755); err != nil {
+			return changes, err
+		}
+		if err := replace(one.path, one.text, 0o644); err != nil {
+			return changes, err
+		}
 	}
-	return changes, at, replace(file, putSetting(text, members, names.MemoryLine(dir)), 0o644)
+	return changes, nil
 }
 
-// hide has Git leave the settings file of the change at alone, by a line in the file exclude.
-func (c ClaudeSettings) hide(project string, changes []change, at int, exclude string) error {
-	text, err := os.ReadFile(exclude)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	line := hiding + "\n"
-	if len(text) > 0 && !bytes.HasSuffix(text, []byte("\n")) {
-		line = "\n" + line
-	}
-	changes[at].Hidden, changes[at].HiddenBy = exclude, line
-	if err := c.remember(project, changes); err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(exclude), 0o755); err != nil {
-		return err
-	}
-	return replace(exclude, append(text, line...), 0o644)
-}
-
-// Restore implements notes.ClaudeSettings. One that was cut off can be started again.
+// Restore implements notes.ClaudeSettings. The file of the primary checkout, which came first,
+// is the last, since Claude is told until then: one that was cut off can be started again.
 func (c ClaudeSettings) Restore(project string) (left []string, err error) {
 	changes, err := c.remembered(project)
 	if err != nil {
 		return nil, err
 	}
-	for _, done := range changes {
+	for _, done := range slices.Backward(changes) {
 		kept, err := c.restore(done)
 		if err != nil {
 			return left, err
@@ -363,45 +371,47 @@ func (c ClaudeSettings) Restore(project string) (left []string, err error) {
 // restore undoes one change, and returns whether it left the file since it is another by now.
 func (c ClaudeSettings) restore(done change) (left bool, err error) {
 	text, err := settingsText(done.File)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	gone := errors.Is(err, fs.ErrNotExist)
+	if err != nil && !gone {
 		return false, err
 	}
-	if err == nil {
-		members, err := membersOf(text)
-		if err != nil {
+	i, now := -1, ""
+	var members []member
+	if !gone {
+		if members, err = membersOf(text); err != nil {
 			return true, nil
 		}
-		i, now := setting(members), ""
-		if i >= 0 {
+		if i = setting(members); i >= 0 {
 			now = string(text[members[i].value:members[i].end])
 		}
-		switch {
-		case i < 0 || now == done.Was: // it was done already
-		case c.Moves.folderIn([]byte(now)) != done.Set:
-			return true, nil
-		case done.Was != "":
-			err = replace(done.File, slices.Concat(text[:members[i].value], []byte(done.Was), text[members[i].end:]), 0o644)
-		case done.Made && len(members) == 1:
-			if err = os.Remove(done.File); err == nil && done.MadeFolder {
-				_ = os.Remove(filepath.Dir(done.File)) // it stays when something else is in it
+	}
+	undone := i < 0 || now == done.Was // by somebody else, or before a cut-off
+	if !undone && c.Moves.folderIn([]byte(now)) != done.Set {
+		return true, nil
+	}
+	// In a file that qbs made, Claude may have put other settings since. Git still leaves it alone.
+	others := len(members) > 1 || len(members) == 1 && i < 0
+	if done.Hidden != "" && !(done.Made && others) {
+		exclude, err := os.ReadFile(done.Hidden) // none when the repository is gone
+		if without := bytes.Replace(exclude, []byte(done.HiddenBy), nil, 1); err == nil && len(without) < len(exclude) {
+			if err := replace(done.Hidden, without, 0o644); err != nil {
+				return false, err
 			}
-		default:
-			err = replace(done.File, cut(text, members, i), 0o644)
-		}
-		if err != nil {
-			return false, err
 		}
 	}
-	// In a file that qbs made, Claude may have put other settings since.
-	if _, err := os.Lstat(done.File); done.Hidden == "" || err == nil && done.Made {
+	switch {
+	case undone:
 		return false, nil
+	case done.Was != "":
+		return false, replace(done.File, slices.Concat(text[:members[i].value], []byte(done.Was), text[members[i].end:]), 0o644)
+	case !done.Made || others:
+		return false, replace(done.File, cut(text, members, i), 0o644)
 	}
-	exclude, err := os.ReadFile(done.Hidden)
-	if err != nil {
-		return false, nil // it went with the repository
+	if err := os.Remove(done.File); err != nil {
+		return false, err
 	}
-	if without := bytes.Replace(exclude, []byte(done.HiddenBy), nil, 1); len(without) < len(exclude) {
-		return false, replace(done.Hidden, without, 0o644)
+	if done.MadeFolder {
+		_ = os.Remove(filepath.Dir(done.File)) // it stays when something else is in it
 	}
 	return false, nil
 }
