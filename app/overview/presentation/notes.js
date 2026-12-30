@@ -1,0 +1,301 @@
+// Changing notes: the editor in the drawer, unsaved text, and making, renaming and deleting
+// notes. index.html calls it, and it uses what index.html has: $, view, data, opened, go.
+
+// writing is the note in the editor:
+//   key       project/path
+//   version   of the file that its text was made from, '' when that is gone
+//   saved     the text of that file, or null when the text is not from this visit
+//   box       the editor, or both texts side by side
+//   other     the file, when somebody changed it and there is unsaved text
+//   comparing whether box shows both
+let writing = null;
+
+// Unsaved text is kept by this browser, so that it is there after a window was closed.
+const DRAFT = 'qbs.note.';
+const drafts = {
+  get(key) { try { return JSON.parse(localStorage.getItem(DRAFT + key)); } catch { return null; } },
+  // set returns whether it is kept.
+  set(key, draft) { try { localStorage.setItem(DRAFT + key, JSON.stringify(draft)); return true; } catch { return false; } },
+  drop(key) { try { localStorage.removeItem(DRAFT + key); } catch {} },
+  keys() { try { return Object.keys(localStorage).filter(k => k.startsWith(DRAFT)).map(k => k.slice(DRAFT.length)); } catch { return []; } },
+};
+const titled = key => data.notes.find(n => `${n.project}/${n.path}` === key)?.title ?? key.split('/').slice(1).join('/');
+const pathOf = key => key.split('/').slice(1).join('/');
+const TICK = 300; // ms after a change until the text is kept and shown as it will read
+
+// unsavedRows are lines for the notes in view with unsaved text.
+function unsavedRows() {
+  return drafts.keys().filter(key => key !== writing?.key && data.projects.some(p => key.startsWith(`${p.name}/`) && (!view.project || view.project === p.name)))
+    .map(key => `<a class="r" href="${esc(url({ open:key, edit:'1' }))}" data-open="${esc(key)}">${view.project ? '' : square(key.split('/')[0])}<span class="b"><span class="t">${esc(titled(key))}</span><span class="s">You wrote something here that is not saved yet</span></span><span class="w">${ago(drafts.get(key)?.at)}</span><span class="btn">Go on</span></a>`);
+}
+const isText = d => !!d.kind && d.path.endsWith('.md');
+const noteButtons = d => isText(d) ? '<button class="btn" id="edit-note">Edit</button>' : '';
+const noteChanges = d => isText(d) ? '<div class="spacer"></div><button class="more" id="rename-note">Rename</button><button class="more" id="delete-note">Delete</button>' : '';
+const unsavedBanner = d => {
+  const draft = !d.id && drafts.get(`${d.project}/${d.path}`);
+  return draft ? `<div class="banner unsaved"><span>You wrote something here ${ago(draft.at)} that is not saved yet.</span><button class="btn" id="edit-note">Go on writing</button><button class="btn" id="drop-draft">Throw it away</button></div>` : '';
+};
+
+// ask sends a change, and answers with what qbs said and the status it said it with.
+async function askQbs(method, path, body) {
+  try {
+    const res = await fetch(path, body && { method, headers:{ 'content-type':'application/json' }, body:JSON.stringify(body) });
+    return { status:res.status, ...await res.json() };
+  } catch { return { status:0, error:'qbs stopped answering. Start it again.' }; }
+}
+const textAt = key => `/api/text/${enc(key)}`;
+const dirty = now => now.saved === null || now.box.text() !== now.saved;
+
+// showWriter shows the note being changed, if the address says so, and leaves the editor as
+// it is when it is there already.
+function showWriter() {
+  const on = !!view.edit && !!view.open;
+  $('drawer').classList.toggle('wide', on);
+  if (writing && (!on || writing.key !== view.open)) stopWriting();
+  if (on && !writing) startWriting(view.open);
+  return on;
+}
+function stopWriting() {
+  const now = writing;
+  if (now.box) { keep(now); now.box.destroy(); }
+  clearTimeout(now.timer);
+  writing = null;
+}
+
+async function startWriting(key) {
+  const now = writing = { key, version:'', saved:null, said:'' };
+  $('drawer').dataset.key = '';
+  $('drawer').innerHTML = `<div class="write"><div class="dhead"><div class="row">${square(key.split('/')[0])}<span>${esc(key.split('/')[0])}</span><span class="num">${esc(pathOf(key))}</span><div class="spacer"></div>
+      <button class="btn ghost" id="stop-writing">Back to reading</button><button class="btn ghost" id="close">Close ✕</button></div></div>
+    <div class="banner" id="write-note" role="alert" hidden></div>
+    <div id="write-body" style="display:contents"></div>
+    <div class="savebar"><span id="write-said" role="status"></span><div class="spacer"></div><span class="keys" id="write-keys"><kbd>Ctrl</kbd> <kbd>S</kbd> save · <kbd>Esc</kbd> back to reading</span><button class="btn primary" id="save-note">Save</button></div></div>`;
+  const [file, made] = await Promise.all([askQbs('GET', textAt(key)), import('/codemirror.js').catch(() => null)]);
+  if (writing !== now) return;
+  now.made = made;
+  const draft = drafts.get(key), there = file.status === 200;
+  if (!made || !there && !(file.status === 404 && draft)) {
+    now.problem = made ? file.error : 'The editor did not load. Reload this page.';
+    showWriting(); $('stop-writing').focus();
+    return;
+  }
+  // A text that somebody else has saved too is no longer unsaved.
+  const own = draft && !(there && draft.text === file.text) ? draft : null;
+  if (draft && !own) drafts.drop(key);
+  now.version = own ? own.version : file.version;
+  now.saved = there && now.version === file.version ? file.text : null;
+  if (own && there && now.version !== file.version) now.other = file;
+  if (!there) now.version = '';
+  plain(now, own ? own.text : file.text);
+  if (/^# [^\n]*\n+$/.test(now.box.text())) now.box.toEnd(); // a note that is only a title yet
+  now.box.focus();
+}
+
+// plain puts text in an editor with how it will read beside it.
+function plain(now, text) {
+  now.box?.destroy();
+  now.comparing = false;
+  $('write-body').innerHTML = '<div class="split"><div id="write-text"></div><div class="md scroll" id="look" tabindex="0" role="region" aria-label="How it will read"></div></div>';
+  now.box = now.made.edit($('write-text'), text, 'The text of this note, in Markdown', () => wrote(now));
+  settle(now);
+}
+// both puts the file as somebody else left it beside text.
+function both(now, text) {
+  now.box?.destroy();
+  now.comparing = true;
+  $('write-body').innerHTML = '<div class="both"><div class="heads"><span>In the file now</span><span></span><span>Yours, not saved</span></div><div id="write-both" style="display:contents"></div></div>';
+  now.box = now.made.compare($('write-both'), now.other.text, text, { theirs:'The text in the file now', mine:'Your text', bring:'Use this part of the file in yours' }, () => wrote(now));
+  settle(now);
+}
+
+function wrote(now) {
+  now.said = now.problem = '';
+  clearTimeout(now.timer);
+  now.timer = setTimeout(() => settle(now), TICK);
+}
+// settle keeps the text as it is now and shows how it will read.
+function settle(now) {
+  keep(now);
+  if (writing !== now) return;
+  const front = /^\ufeff?---\n[\s\S]*?\n---[ \t]*(\n|$)/;
+  if ($('look')) {
+    $('look').innerHTML = md(now.box.text().replace(front, ''), resolve) || '<p class="blank">No text yet.</p>';
+    $('look').querySelectorAll('input').forEach(box => { box.disabled = true; });
+  }
+  showWriting();
+}
+// keep has this browser keep unsaved text, and forget text that is saved.
+function keep(now) {
+  if (!dirty(now)) { drafts.drop(now.key); now.lost = false; }
+  else now.lost = !drafts.set(now.key, { text:now.box.text(), version:now.version, at:new Date().toISOString() });
+}
+
+// showWriting says how the note in the editor stands, and offers what can be done.
+function showWriting() {
+  const now = writing, unsaved = now.box && dirty(now);
+  const note = now.problem ? `<span>${esc(now.problem)}</span>`
+    : now.comparing ? '<span>An agent or another program changed this note while you wrote. Keep yours, or use the file. An arrow brings one part of the file into yours.</span><button class="btn" id="keep-mine">Save mine</button><button class="btn" id="use-file">Use the file</button><button class="btn ghost" id="stop-comparing">Decide later</button>'
+    : now.other ? '<span>An agent or another program changed this note while you wrote. Nothing is overwritten.</span><button class="btn" id="see-both">See both</button>'
+    : now.box && !now.version ? '<span>This note was deleted or renamed outside this page. Your text is still here, and Save writes it to a new file.</span>' : '';
+  if ($('write-note').shown !== note) $('write-note').innerHTML = $('write-note').shown = note;
+  $('write-note').hidden = !note;
+  $('write-said').textContent = now.busy ? 'Saving…' : now.lost ? 'Not saved, and this browser cannot keep it. Save before you close.' : unsaved ? 'Not saved yet. Your text is kept if you close this.' : now.said || (now.box ? 'No changes yet' : now.problem ? '' : 'Opening…');
+  $('save-note').hidden = $('write-keys').hidden = !now.box || !!now.comparing;
+}
+
+async function saveNote() {
+  const now = writing;
+  if (!now?.box || now.busy) return;
+  // The file is known to be another. Overwriting it takes a choice.
+  if (now.other && !now.comparing) return both(now, now.box.text());
+  if (now.comparing) return;
+  await send(now);
+}
+async function send(now) {
+  const text = now.box.text();
+  now.busy = true; now.problem = ''; showWriting();
+  const said = await askQbs('PUT', textAt(now.key), { text, version:now.version });
+  now.busy = false;
+  if (said.status === 200) {
+    now.version = said.version; now.saved = text; now.other = null; now.said = 'Saved';
+    if (writing !== now) { if (drafts.get(now.key)?.text === text) drafts.drop(now.key); load(); return; }
+    if (now.comparing) { plain(now, now.box.text()); now.box.focus(); } else settle(now);
+    load();
+    return;
+  }
+  if (writing !== now) return;
+  if (said.status === 409) { now.other = { text:said.text, version:said.version }; both(now, now.box.text()); now.box.focus(); return; }
+  if (said.status === 404) { now.version = ''; now.saved = null; now.other = null; if (now.comparing) plain(now, now.box.text()); } else now.problem = `${said.error} Your text is not saved yet.`;
+  settle(now);
+}
+
+// catchUp notices what other programs do to the open note.
+async function catchUp() {
+  if (document.hidden || !view.open) return;
+  if (!view.edit) {
+    const was = JSON.stringify(opened);
+    await read();
+    if (!view.edit && was !== JSON.stringify(opened)) renderReader();
+    return;
+  }
+  const now = writing;
+  if (!now?.box || now.busy) return;
+  const version = now.version, file = await askQbs('GET', textAt(now.key));
+  if (writing !== now || now.busy || now.version !== version) return;
+  if (file.status === 404) {
+    if (!now.version) return;
+    if (!dirty(now)) { await load(); go({ edit:'' }); return; }
+    now.version = ''; now.saved = null; now.other = null;
+    if (now.comparing) plain(now, now.box.text());
+  } else if (file.status !== 200) return;
+  else if (file.version === now.version) {
+    if (!now.other) return;
+    now.other = null; now.saved = file.text; // it is as it was again
+    if (now.comparing) plain(now, now.box.text());
+  } else if (!dirty(now) || now.box.text() === file.text) {
+    now.version = file.version; now.saved = file.text; now.other = null;
+    if (now.comparing) plain(now, file.text); else now.box.replace(file.text);
+    now.said = 'Changed outside this page just now';
+  } else if (now.other?.version !== file.version) {
+    now.other = file;
+    if (now.comparing) both(now, now.box.text());
+  } else return;
+  clearTimeout(now.timer);
+  settle(now);
+}
+
+// asking shows a question in a box of its own. answer does what was asked and returns why
+// that did not work, or ''.
+function asking(title, body, label, answer) {
+  const box = $('ask');
+  box.innerHTML = `<form><h2 id="ask-title">${title}</h2>${body}<p class="bad" id="ask-refusal" role="alert" hidden></p><div class="end"><button type="button" class="btn" id="ask-cancel">Cancel</button><button class="btn primary">${label}</button></div></form>`;
+  const form = box.firstElementChild;
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const go = form.querySelector('.primary');
+    if (go.disabled) return;
+    go.disabled = true;
+    const refusal = await answer(form.elements);
+    go.disabled = false;
+    if (!refusal) { box.close(); return; }
+    $('ask-refusal').textContent = refusal; $('ask-refusal').hidden = false;
+    (form.querySelector('input[type=text]') ?? go).focus();
+  };
+  box.showModal();
+  form.querySelector('input[type=text]')?.select();
+}
+// words shows the name to expect. qbs has the rule and the last word.
+const words = text => text.toLowerCase().split(/[^\p{L}\p{N}\p{M}]+/u).filter(Boolean).join('-').slice(0, 60).replace(/-+$/, '');
+
+function newNote() {
+  const project = view.project, areas = [...new Set([...data.notes, ...data.items].filter(d => d.project === project && d.area).map(d => d.area))].sort();
+  asking('New note', `<fieldset class="fl"><legend>What is it?</legend><div class="kinds"><label><input type="radio" name="folder" value="research" checked>Research</label><label><input type="radio" name="folder" value="specs">Spec</label></div></fieldset>
+    <label class="fl"><b>Title</b><input type="text" name="title" required maxlength="200" autocomplete="off"></label>
+    <label class="fl"><b>Area</b><input type="text" name="area" maxlength="80" list="ask-areas" autocomplete="off" placeholder="What it is about, such as checkout"><datalist id="ask-areas">${areas.map(a => `<option value="${esc(a)}">`).join('')}</datalist><small id="ask-path" aria-live="polite"></small></label>`,
+  'Make note', async ({ folder, title, area }) => {
+    const made = await askQbs('POST', `/api/new-note/${enc(project)}`, { folder:folder.value, title:title.value, area:area.value });
+    if (made.error) return made.error;
+    await load();
+    go({ open:`${project}/${made.path}`, edit:'1' });
+  });
+  const form = $('ask').firstElementChild, { folder, title, area } = form.elements;
+  form.oninput = () => {
+    const name = words(title.value), about = words(area.value), spec = folder.value === 'specs';
+    $('ask-path').textContent = !name ? 'Its file is named after the title.' : `Its file will be ${spec ? `specs/${about || name}/spec.md` : `research/${about ? `${about}/` : ''}${name}.md`}`;
+  };
+  form.oninput();
+  title.focus();
+}
+function renameNote(key) {
+  const [folder, ...rest] = pathOf(key).split('/');
+  asking('Rename note', `<label class="fl"><b>Name</b><input type="text" name="name" required value="${esc(rest.join('/').replace(/\.md$/, ''))}" autocomplete="off"><small>What comes before a / is its area. Links to this note in others keep the old name.</small></label>`,
+  'Rename', async ({ name }) => {
+    const renamed = await askQbs('POST', `/api/rename-note/${enc(key)}`, { name:name.value }), to = `${key.split('/')[0]}/${renamed.path}`;
+    if (renamed.error) return renamed.error;
+    const draft = drafts.get(key);
+    if (draft && to !== key && drafts.set(to, draft)) drafts.drop(key);
+    await load();
+    go({ open:to });
+  });
+}
+function deleteNote(key) {
+  const version = askQbs('GET', textAt(key)); // of what the reader shows
+  asking('Delete this note?', `<p>“${esc(titled(key))}”${drafts.get(key) ? ', with what you wrote and did not save,' : ''} is deleted from this computer. qbs cannot bring it back.</p>`, 'Delete', async () => {
+    const seen = await version, said = seen.error ? seen : await askQbs('DELETE', textAt(key), { version:seen.version });
+    if (said.error && said.status !== 404) { await catchUp(); return said.status === 409 ? 'This note changed just now. Close this and read it again first.' : said.error; }
+    drafts.drop(key);
+    await load();
+    go({ open:'' });
+  });
+}
+function dropDraft(key) {
+  asking('Throw it away?', '<p>What you wrote and did not save is gone then. The note stays as it is in its file.</p>', 'Throw it away', async () => { drafts.drop(key); render(); $('drawer').focus(); });
+}
+
+// noteClick does what the button b of a note says, and reports whether it was one.
+function noteClick(b) {
+  const now = writing, does = {
+    'new-note': newNote, 'edit-note': () => go({ edit:'1' }), 'rename-note': () => renameNote(view.open), 'delete-note': () => deleteNote(view.open), 'drop-draft': () => dropDraft(view.open),
+    'ask-cancel': () => $('ask').close(), 'stop-writing': () => go({ edit:'' }), 'save-note': saveNote,
+    'see-both': () => { both(now, now.box.text()); now.box.focus(); },
+    'keep-mine': () => { now.version = now.other.version; send(now); },
+    'use-file': () => { const { text, version } = now.other; now.version = version; now.saved = text; now.other = null; now.said = 'This is the file as it is'; plain(now, text); now.box.focus(); },
+    'stop-comparing': () => { plain(now, now.box.text()); now.box.focus(); },
+  }[b?.id];
+  if (!does) return false;
+  does();
+  return true;
+}
+// noteKey does what a key means while a note is changed or a question is open, and reports
+// whether nothing else should be done with it.
+function noteKey(e) {
+  if ($('ask').open || e.defaultPrevented) return true;
+  if (!view.edit || !view.open) return false;
+  if (e.key.toLowerCase() === 's' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) { e.preventDefault(); saveNote(); return true; }
+  if (e.key !== 'Escape' || e.target === $('q') || !$('results').hidden) return false;
+  if (writing?.comparing) noteClick({ id:'stop-comparing' }); else go({ edit:'' });
+  return true;
+}
+window.addEventListener('pagehide', () => { if (writing?.box) keep(writing); });
+// The browser asks only when it could not keep the text itself.
+window.addEventListener('beforeunload', e => { if (writing?.box) { keep(writing); if (writing.lost) e.preventDefault(); } });

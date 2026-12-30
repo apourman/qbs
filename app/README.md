@@ -1,7 +1,7 @@
 # The qbs app
 
 What opens from the icon of qbs: the page, with Home, New project, Setup and each project's
-board, in a browser on this computer only. The page is a library, which
+notes and board, in a browser on this computer only. The page is a library, which
 [`qbs`](../cli/README.md) serves for `qbs app` and `qbs backlog`. On Windows a program of its
 own shows it in one window.
 
@@ -39,6 +39,10 @@ names it. Of an HTML page only the start is read, whatever its size.
 Each `qbs app` records its port in `~/.config/qbs/apps/`, in a file for its folder, so that
 the icon opens the one that runs already. A record counts only when what answers there proves
 that it has the same key and shows the same folder. Closing a window leaves `qbs app` running.
+
+## Changing notes
+
+[The editor](../docs/adr/0003-notes-editor.md) overwrites nothing unasked.
 
 ## Removing a project
 

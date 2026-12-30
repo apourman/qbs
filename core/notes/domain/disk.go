@@ -1,4 +1,4 @@
-// Package domain holds what finding a project's notes needs from the outside.
+// Package domain holds what finding and changing a project's notes needs from the outside.
 package domain
 
 // Home is a folder with a card in a notes folder.

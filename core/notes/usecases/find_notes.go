@@ -1,4 +1,4 @@
-// Package usecases holds the one use case that knows where a project's notes are.
+// Package usecases finds and changes a project's notes.
 package usecases
 
 import (

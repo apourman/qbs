@@ -1,4 +1,4 @@
-// Package data looks for projects' notes on this computer.
+// Package data finds and changes projects' notes on this computer.
 package data
 
 import (

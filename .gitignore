@@ -5,3 +5,4 @@
 /.backlog/
 /.artifacts/
 /app/windows/cmd/qbs-window/*.syso
+/tools/editor/node_modules/
