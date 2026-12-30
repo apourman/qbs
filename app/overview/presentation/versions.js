@@ -10,16 +10,14 @@
 let past = null;
 
 const clock = iso => `${capital(day(iso))}, ${new Date(iso).toLocaleTimeString(undefined, { hour:'2-digit', minute:'2-digit' })}`;
-// Notes of no project have no versions yet.
-const versioned = project => project !== LOOSE;
-const versionsButton = d => d.error || !versioned(d.project) ? '' : '<button class="more" id="show-versions">Versions</button>';
+const versionsButton = d => d.error ? '' : '<button class="more" id="show-versions">Versions</button>';
 const bringBackTo = (key, version) => askQbs('POST', `/api/bring-back/${enc(key)}`, { version });
 // beside puts a link to its versions after the row of a page, since that opens by itself.
-const beside = (d, row) => view.page === 'notes' && versioned(d.project) && isPage(d.path) ? `<div class="pair">${row}<a class="more" href="${esc(url({ open:key(d), versions:'1' }))}" aria-label="Versions of ${esc(d.title)}">Versions</a></div>` : row;
+const beside = (d, row) => view.page === 'notes' && isPage(d.path) ? `<div class="pair">${row}<a class="more" href="${esc(url({ open:key(d), versions:'1' }))}" aria-label="Versions of ${esc(d.title)}">Versions</a></div>` : row;
 
 // showVersions shows the versions of the open note, if the address says so.
 function showVersions() {
-  if (!view.versions || !view.open || !versioned(view.open.split('/')[0])) { past = null; return false; }
+  if (!view.versions || !view.open) { past = null; return false; }
   $('drawer').classList.add('wide');
   if (past?.key !== view.open) startPast(view.open);
   else if (past.seen !== opened?.text) loadPast(past); // somebody changed the note
@@ -28,7 +26,7 @@ function showVersions() {
 function startPast(key) {
   past = { key, list:null, refusal:'', problem:'', undo:null, seen:opened?.text };
   $('drawer').dataset.key = '';
-  $('drawer').innerHTML = `<div class="write"><div class="dhead"><div class="row">${square(key.split('/')[0])}<span>${esc(key.split('/')[0])}</span><span class="num">${esc(pathOf(key))}</span><div class="spacer"></div>
+  $('drawer').innerHTML = `<div class="write"><div class="dhead"><div class="row">${square(key.split('/')[0])}<span>${esc(calls(key.split('/')[0]))}</span><span class="num">${esc(pathOf(key))}</span><div class="spacer"></div>
       <button class="btn ghost" id="stop-versions">Back to reading</button><button class="btn ghost" id="close">Close ✕</button></div><h2>Versions of ${esc(opened?.title ?? titled(key))}</h2></div>
     <div class="banner" id="past-note" role="status" hidden></div><div id="past" class="past"></div></div>`;
   $('past').innerHTML = '<p class="blank">Looking…</p>';
@@ -107,7 +105,7 @@ async function bringBack(version, said) {
   ($('undo-version') ?? $('drawer')).focus();
 }
 
-// bin is what is deleted in a project, as deletedNotes shows it.
+// bin is what is deleted in a project, or of your own, as deletedNotes shows it.
 let bin = null;
 function deletedNotes(project) {
   if (bin?.project !== project) bin = { project, list:null, large:[], problem:'', undo:null };
@@ -131,10 +129,13 @@ function binRows() {
     <div class="r ${together(d.at) > 1 ? 'one' : ''}"><a class="b" href="${to(d.path)}"><span class="t">${esc(d.path)}</span></a><span class="w">${clock(d.at)}</span><button class="btn" data-back="${esc(d.path)}" aria-label="Bring back ${esc(d.path)}">Bring back</button></div>`;
   return `${bin.problem ? `<div class="banner flat" role="alert">${esc(bin.problem)}</div>` : ''}${bin.undo ? `<div class="banner flat calm unsaved" role="status"><span>${esc(bin.undo.length === 1 ? `${bin.undo[0]} is back.` : `${bin.undo.length} notes are back.`)}</span>${bin.undo.length === 1 ? `<a class="btn" href="${esc(url({ open:`${bin.project}/${bin.undo[0]}` }))}">Open it</a>` : ''}<button class="btn" id="undo-back">Undo</button></div>` : ''}
     <div class="rows">${list.map(row).join('') || '<div class="none">Nothing was deleted since qbs keeps versions</div>'}</div>${bin.list.length > PLENTY ? `<button class="more" data-more="bin">${all ? 'Show fewer' : `Show ${bin.list.length - PLENTY} more`}</button>` : ''}
-    <p class="aside">qbs looks at the notes every minute while it runs, and keeps what they were on this computer.</p>
+    <p class="aside">qbs looks at the notes every minute while it runs, and keeps what they were on this computer.${bin.project === LOOSE ? ' It keeps no versions of the pictures and other files beside them.' : ''}</p>
     ${bin.large.length ? `<h2 class="sec">Too big for versions <span class="c">${bin.large.length}</span></h2><p class="aside">qbs could not bring these back. It keeps text up to 4 MB and other files up to 1 MB. Once the versions of a project take 512 MB, it only adds files up to 100 KB.</p>
       <div class="rows">${bin.large.map(l => `<div class="r"><span class="b"><span class="t">${esc(l.path)}</span></span><span class="w">${megabytes(l.size)}</span></div>`).join('')}</div>` : ''}`;
 }
+// looseNotes is the page of the notes of no project.
+const looseNotes = () => `<div class="title">${square(LOOSE, 'xl')}<div><h1>Your notes</h1><p>They belong to no project.</p></div><button class="btn" id="new-loose">New note</button></div>
+  ${section(tabs('notes', view.notes ?? '', [['', `All ${data.loose.length}`], ['deleted', 'Deleted']]), '', view.notes === 'deleted' ? deletedNotes(LOOSE) : rows('loose', data.loose, 40))}`;
 // putBack makes each of the notes at paths what version(path) says, and stops at the first that fails.
 async function putBack(paths, version, back) {
   const now = bin, done = [];
@@ -169,9 +170,8 @@ const lostProject = name => `<div class="title">${square(name, 'xl')}<div><h1>${
 
 // willComeBack says in box whether the note could be brought back once it is deleted.
 async function willComeBack(key, box) {
-  if (!versioned(key.split('/')[0])) { box.textContent = 'qbs cannot bring it back.'; return; }
   const said = await askQbs('GET', `/api/versions/${enc(key)}`);
-  box.textContent = said.status === 200 && !said.refusal && said.versions[0]?.id ? 'You can bring it back later, under Deleted in this project’s notes.'
+  box.textContent = said.status === 200 && !said.refusal && said.versions[0]?.id ? `You can bring it back later, under Deleted in ${key.startsWith(`${LOOSE}/`) ? 'your notes' : 'this project’s notes'}.`
     : `qbs cannot bring it back. ${said.refusal || said.error || ''}`;
 }
 

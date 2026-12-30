@@ -114,8 +114,19 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 	github := projectfiles.GitHub{Settings: settings}
 	connectForgejo, restForgejo := making.NewConnectForgejoUseCase(forgejo), forgejocases.NewRestForgejoUseCase(ours, forgejo)
 	changing, writing := &sync.Mutex{}, &sync.Mutex{}
-	versions := &notefiles.Histories{Dir: filepath.Join(home, ".local", "share", "qbs", "versions"), Folder: folder, FindNotes: findNotes}
+	versions := &notefiles.Histories{Dir: shelf.Versions(), Folder: folder, FindNotes: findNotes, Disk: shelf}
+	looseNotes := func() (notefiles.KeptFiles, error) {
+		history, err := versions.Loose()
+		if err != nil {
+			return notefiles.KeptFiles{}, err
+		}
+		files, err := shelf.LooseFiles(writing)
+		return notefiles.KeptFiles{Files: files, History: history}, err
+	}
 	editable := func(name string) (notefiles.KeptFiles, error) {
+		if name == overviewdomain.Loose {
+			return looseNotes()
+		}
 		history, err := versions.Of(name)
 		if err != nil {
 			return notefiles.KeptFiles{}, err
@@ -170,7 +181,7 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 		},
 		EditNotes: func(name string) (overviewpage.NoteEditor, error) {
 			if name == overviewdomain.Loose {
-				files, err := shelf.LooseFiles(writing)
+				files, err := looseNotes()
 				return noteEditor(files), err
 			}
 			project, err := store.Project(name)
@@ -182,7 +193,7 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 				return overviewpage.NoteEditor{}, err
 			}
 			editor := noteEditor(files)
-			loose, err := shelf.LooseFiles(writing)
+			loose, err := looseNotes()
 			if err != nil {
 				return overviewpage.NoteEditor{}, err
 			}

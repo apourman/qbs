@@ -23,7 +23,7 @@
   .sq { width:22px; height:22px; border-radius:6px; background:var(--c); color:var(--on); font-weight:650; font-size:12px; line-height:1; display:inline-grid; place-items:center; flex:none; }
   .sq.sm { width:16px; height:16px; border-radius:4px; font-size:10px; }
   .sq.xl { width:44px; height:44px; border-radius:10px; font-size:22px; }
-  .sq.own { background:var(--sunk); box-shadow:inset 0 0 0 1px var(--line-strong); } .sq.own .i { width:11px; height:11px; }
+  .sq.own { background:var(--sunk); box-shadow:inset 0 0 0 1px var(--line-strong); } .sq.own .i { width:11px; height:11px; } .sq.xl.own .i { width:22px; height:22px; }
 
   .in { padding:0 44px 44px; max-width:1240px; display:grid; gap:34px; align-content:start; }
   .top { height:46px; margin-bottom:-20px; display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted); } .top b { font-weight:500; color:var(--ink); }
@@ -148,7 +148,7 @@ const LOOSE = ':notes'; // stands in place of a project for the notes that belon
 const calls = project => project === LOOSE ? 'Your notes' : project;
 const PAGE = 6; // rows shown before "Show more"
 // The URL's query holds the view, so links, reload and Back restore it:
-// project, page (notes, new for a new project, setup, or none for the overview), tab
+// project (or LOOSE), page (notes, new for a new project, setup, or none for the overview), tab
 // (ready, waiting or finished), notes (a kind), made (1 when the project is just
 // made), first (1 when Setup opened by itself), open (project/path, where the project may
 // be LOOSE), edit (1 while the open note is being changed) and versions (1 while what it was
@@ -247,7 +247,7 @@ function home(bySize, count) {
     ${waiting()}
     ${section('Projects', '', `<div class="projects">${bySize.map(p => { const doing = count(p.name, 'doing'); return `<button class="p" data-set="project" data-value="${esc(p.name)}"><span class="n">${square(p.name, '')}${esc(p.name)}</span><span class="d">${esc(p.about)}</span><span class="f"><span>${doing ? `<b>${doing} in progress</b>, ` : ''}${count(p.name)} to do</span>${codeAt(p)}</span></button>`; }).join('')}</div>`)}
     ${section('In progress', w.doing.length, w.doing.length ? `<div class="strip">${w.doing.map(card).join('')}</div>` : '<div class="rows"><div class="none">Nothing in progress</div></div>')}
-    <section><h2 class="sec">Your notes${data.loose.length ? ` <span class="c">${data.loose.length}</span>` : ''}<span class="spacer"></span><button class="btn" id="new-loose">New note</button></h2>${data.loose.length ? rows('loose', data.loose) : '<div class="rows"><div class="none">Nothing yet. Write down an idea that belongs to no project.</div></div>'}</section>
+    <section><h2 class="sec">Your notes${data.loose.length ? ` <span class="c">${data.loose.length}</span>` : ''}<span class="spacer"></span><a class="more" href="${esc(url({ ...HOME, project:LOOSE, page:'notes', notes:'deleted' }))}">Deleted</a><button class="btn" id="new-loose">New note</button></h2>${data.loose.length ? rows('loose', data.loose) : '<div class="rows"><div class="none">Nothing yet. Write down an idea that belongs to no project.</div></div>'}</section>
     <div class="two">
       ${section(`Up next ${tabs('tab', tab, Object.entries(lists).map(([k, l]) => [k, `${capital(k)} ${l.length}`]))}`, '', rows(`tab-${tab}`, lists[tab]))}
       ${section(`Latest notes ${tabs('notes', kind, Object.entries(kinds))}`, '', rows(`notes-${kind}`, data.notes.filter(n => kind ? n.kind === kind : !isMemory(n))))}
@@ -773,10 +773,10 @@ function render() {
     `<button id="new" class="${view.page === 'new' ? 'on' : ''}" ${view.page === 'new' ? 'aria-current="true"' : ''}><svg class="i" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>New project</button><div class="foot"><button id="version" data-to="versions" hidden></button><button data-to="setup" class="${view.page === 'setup' ? 'on' : ''}" ${view.page === 'setup' ? 'aria-current="true"' : ''}><svg class="i" viewBox="0 0 16 16"><path d="M2 4.5h7M13 4.5h1M2 11.5h1M7 11.5h7"/><circle cx="11" cy="4.5" r="1.7"/><circle cx="5" cy="11.5" r="1.7"/></svg>Setup<span class="tri" id="attention" role="img" aria-label="needs attention" ${broken() ? '' : 'hidden'}></span></button></div>`;
   // A form being filled in stays as it is.
   if (!$({ new:'form', setup:'setup' }[view.page])) $('lists').innerHTML = `
-    <div class="top">${view.page === 'new' ? '<span>Projects</span><span>/</span><b>New</b>' : view.page === 'setup' ? '<b>Setup</b>' : view.project ? `<span>Projects</span><span>/</span><b>${esc(view.project)}</b>` : '<b>Home</b>'}<span class="spacer"></span>${data.saved.some(failing) ? '<span>Saving needs attention</span>' : currentSave() ? `<span>Notes saved ${ago(currentSave().at)}</span>` : ''}</div>
-    ${view.page === 'new' ? newProject() : view.page === 'setup' ? '<div id="setup"></div>' : !view.project ? home(bySize, count) : p ? project(p) : data.removed.includes(view.project) ? `<div class="title"><div><h1>You removed ${esc(view.project)}</h1><p>It is not in qbs any more. Its code, notes and online repositories are as they were.</p></div>${relisting('restore', view.project, 'Bring back')}</div>` : data.lost?.includes(view.project) ? lostProject(view.project) : loaded ? '<div class="title"><div><h1>No such project</h1><p>It may have been renamed or have no notes yet.</p></div></div>' : ''}`;
+    <div class="top">${view.page === 'new' ? '<span>Projects</span><span>/</span><b>New</b>' : view.page === 'setup' ? '<b>Setup</b>' : view.project === LOOSE ? '<b>Your notes</b>' : view.project ? `<span>Projects</span><span>/</span><b>${esc(view.project)}</b>` : '<b>Home</b>'}<span class="spacer"></span>${data.saved.some(failing) ? '<span>Saving needs attention</span>' : currentSave() ? `<span>Notes saved ${ago(currentSave().at)}</span>` : ''}</div>
+    ${view.page === 'new' ? newProject() : view.page === 'setup' ? '<div id="setup"></div>' : !view.project ? home(bySize, count) : view.project === LOOSE ? looseNotes() : p ? project(p) : data.removed.includes(view.project) ? `<div class="title"><div><h1>You removed ${esc(view.project)}</h1><p>It is not in qbs any more. Its code, notes and online repositories are as they were.</p></div>${relisting('restore', view.project, 'Bring back')}</div>` : data.lost?.includes(view.project) ? lostProject(view.project) : loaded ? '<div class="title"><div><h1>No such project</h1><p>It may have been renamed or have no notes yet.</p></div></div>' : ''}`;
   showPlan(); showSetup();
-  document.title = view.page === 'new' ? 'New project · qbs' : view.page === 'setup' ? 'Setup · qbs' : view.project ? `${view.project} · qbs` : 'qbs';
+  document.title = view.page === 'new' ? 'New project · qbs' : view.page === 'setup' ? 'Setup · qbs' : view.project ? `${calls(view.project)} · qbs` : 'qbs';
   $('problem').hidden = !data.problem;
   $('problem').textContent = data.problem ? `Some files could not be read:\n${data.problem}` : '';
   renderReader();
