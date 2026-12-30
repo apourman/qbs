@@ -10,6 +10,7 @@ import (
 	"github.com/apourman/qbs/app/overview/presentation"
 	notes "github.com/apourman/qbs/core/notes/domain"
 	overview "github.com/apourman/qbs/core/overview/domain"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // longSave goes on until it is cut off, and then for a moment, as Git does.
@@ -58,7 +59,7 @@ func TestQbsCutsOffASaveBeforeItEnds(t *testing.T) {
 		if err != nil {
 			t.Error(err)
 		}
-	case <-time.After(20 * time.Second):
+	case <-time.After(machine.Patience):
 		t.Fatal("it does not stop")
 	}
 	select {
