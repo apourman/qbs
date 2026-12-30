@@ -8,6 +8,15 @@ var NoteFolders = []string{"backlog", "specs", "research", "artifacts"}
 // but makes nothing a project.
 const Memory = "memory"
 
+// NoteLists are the files in which agents list a project's notes. They are no notes.
+var NoteLists = []string{"artifacts/index.md", Memory + "/MEMORY.md"}
+
+// BuildOutput names the folders that hold what a build made, so nothing in them is a note.
+var BuildOutput = []string{"node_modules", "bin", "obj"}
+
+// MaxFile is the size in bytes up to which qbs reads a file of a project's items or notes.
+const MaxFile = 4 << 20
+
 // NotesCard is the file in a project's folder in the notes folder that says what qbs
 // knows about it, such as where its code is.
 const NotesCard = "project.md"
