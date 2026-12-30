@@ -106,6 +106,8 @@ type MadeSandbox struct {
 	Running bool
 	// MemoryMB is what it has now if it runs, or gets when it does.
 	MemoryMB int
+	// Folders are those it was made with. It keeps them for good.
+	Folders []SharedFolder
 }
 
 // SandboxCommand is a program to run in a sandbox. Whoever is allowed to list this computer's

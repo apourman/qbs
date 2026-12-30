@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
@@ -29,6 +30,7 @@ import (
 	agentfiles "github.com/apourman/qbs/core/agents/data"
 	agents "github.com/apourman/qbs/core/agents/usecases"
 	backlogfiles "github.com/apourman/qbs/core/backlog/data"
+	backlogdomain "github.com/apourman/qbs/core/backlog/domain"
 	backlog "github.com/apourman/qbs/core/backlog/usecases"
 	forgejocases "github.com/apourman/qbs/core/forgejo/usecases"
 	lanesdomain "github.com/apourman/qbs/core/lanes/domain"
@@ -37,6 +39,7 @@ import (
 	notesfiles "github.com/apourman/qbs/core/notes/data"
 	notes "github.com/apourman/qbs/core/notes/usecases"
 	overviewfiles "github.com/apourman/qbs/core/overview/data"
+	overviewdomain "github.com/apourman/qbs/core/overview/domain"
 	overviewcases "github.com/apourman/qbs/core/overview/usecases"
 	projectfiles "github.com/apourman/qbs/core/projects/data"
 	executablefiles "github.com/apourman/qbs/core/selfupdate/data"
@@ -119,7 +122,6 @@ func commands() Commands {
 	overview := overviewCommands(initWorkspace, findBacklog, findNotes, usualAddress, []overviewpage.ComparePart{compareSkills, compareAgents, compareInstructions}, executable, sandboxes, lanes)
 	forgejo := forgejoHost(sandboxes)
 	return Commands{
-		Projects:         projectscli.Commands{FindProject: workspace.NewFindProjectUseCase(repositories), SaveProject: saveProject(sandboxes)},
 		Forgejo:          forgejocli.Commands{ReadForgejoKey: forgejocases.NewReadForgejoKeyUseCase(sandboxes.Forgejo, forgejo, forgejo)},
 		Version:          version,
 		ClearReplacedQbs: selfupdate.NewClearReplacedQbsUseCase(executable),
@@ -134,12 +136,26 @@ func commands() Commands {
 		},
 		Backlog: backlogcli.Commands{
 			FindBacklog: findBacklog,
-			CreateItem: func(dir string) backlogcli.CreateItem {
-				return backlog.NewCreateItemUseCase(backlogfiles.Store{Dir: dir})
+			CreateItem:  func(dir string) backlogcli.CreateItem { return backlog.NewCreateItemUseCase(itemsIn(dir)) },
+			Write: func(root, dir string) backlogcli.Writing {
+				store := itemsIn(dir)
+				return backlogcli.Writing{
+					ListItems: backlog.NewListItemsUseCase(store), AddToItem: backlog.NewAddToItemUseCase(store),
+					// In a sandbox no lane is known here, and the qbs on the computer takes no change of a status.
+					UpdateItem: backlog.NewUpdateItemUseCase(store, lanes.askLane(overviewdomain.Project{Name: filepath.Base(root), Dir: root})),
+				}
 			},
 			OpenBoard: overview.Board,
 		},
 		Overview: overview,
+		Projects: projectscli.Commands{
+			FindProject: workspace.NewFindProjectUseCase(repositories),
+			SaveProject: saveProject(sandboxes),
+			Bringing: func(folder string) (projectscli.LookAtOriginal, projectscli.BringInProject) {
+				bring := bringing(folder, projectStore(folder, findNotes), sandboxes)
+				return bring.look, bring.bringIn
+			},
+		},
 		Notes: notescli.Commands{
 			FindProject:   workspace.NewFindProjectUseCase(repositories),
 			FindNotes:     findNotes,
@@ -172,6 +188,16 @@ func commands() Commands {
 			ShowWindow:     overviewcases.NewShowWindowUseCase(window, version),
 		},
 	}
+}
+
+// itemsIn keeps the items in dir. In a worker's sandbox the qbs on the computer writes them.
+func itemsIn(dir string) backlogdomain.Store {
+	home, _ := os.UserHomeDir()
+	store, desk := backlogfiles.Store{Dir: dir}, filepath.Join(home, path.Base(lanesdomain.Desk))
+	if info, err := os.Stat(desk); err == nil && info.IsDir() {
+		return backlogfiles.Desk{Store: store, Asking: desk}
+	}
+	return store
 }
 
 // notesDisk looks for notes on this computer, in the notes folder the user chose on the

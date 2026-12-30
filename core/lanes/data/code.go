@@ -33,6 +33,8 @@ type Code struct {
 	Folder *Folder
 	// one brings one piece of work in at a time.
 	one sync.Mutex
+	// making lets one worker at a time make made.git, or the next would find half of it.
+	making sync.Mutex
 }
 
 // anything is as many bytes as a worker may send back.
@@ -192,15 +194,24 @@ func (c *Code) broughtIn(ctx context.Context, project lanes.Project, earlier, co
 	return err == nil && found != ""
 }
 
+// make makes made.git unless it is there.
+func (c *Code) make(ctx context.Context, project lanes.Project) error {
+	c.making.Lock()
+	defer c.making.Unlock()
+	if _, err := os.Stat(filepath.Join(c.made(project), "HEAD")); err == nil {
+		return nil
+	}
+	if err := os.MkdirAll(c.Folder.of(project), 0o700); err != nil {
+		return err
+	}
+	_, err := c.in(ctx, project, nil, "init", "--quiet", "--bare", "--template=")
+	return err
+}
+
 // keepStart copies commit with its history into made.git, where a ref then holds it.
 func (c *Code) keepStart(ctx context.Context, project lanes.Project, commit string) error {
-	if _, err := os.Stat(filepath.Join(c.made(project), "HEAD")); err != nil {
-		if err := os.MkdirAll(c.Folder.of(project), 0o700); err != nil {
-			return err
-		}
-		if _, err := c.in(ctx, project, nil, "init", "--quiet", "--bare", "--template="); err != nil {
-			return err
-		}
+	if err := c.make(ctx, project); err != nil {
+		return err
 	}
 	if _, err := c.in(ctx, project, nil, "cat-file", "-e", commit+"^{commit}"); err != nil {
 		// Only a ref can be fetched for sure, so the project's own Git sends it.

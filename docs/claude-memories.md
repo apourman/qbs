@@ -48,7 +48,7 @@ alone:
 ## In a sandbox
 
 There every project may have the same path. `claude --settings` takes the same line and counts
-before all files but an administrator's. `MemorySettings` in `core/shared/domain/notes.go` writes it.
+before all files but an administrator's, so [workers](workers.md) remember in the project's notes once its memories are there. `MemorySettings` in `core/shared/domain/notes.go` writes it.
 
 ## Other agents
 

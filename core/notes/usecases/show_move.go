@@ -181,7 +181,7 @@ func planned(disk notes.Disk, moves notes.Moves, project string) (plan, error) {
 	folders := notes.Folders{}
 	there := false
 	for _, kind := range shared.NoteFolders {
-		at := beside(disk, project, kind)
+		at := notes.BesideCode(disk, project, kind)
 		folders[kind] = at.Path
 		there = there || at.There
 		if !at.There && moves.Linked(at.Path) {

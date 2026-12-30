@@ -11,7 +11,7 @@ follows from that.
 
 ## How work goes in and comes back
 
-No folder of the project is shared with the sandbox. Its history goes in and the work comes back
+No folder of the project's code is shared with the sandbox. Its history goes in and the work comes back
 through the input and output of a command, as Git bundles.
 
 1. qbs asks the code server for the staging branch, `next`, or else the project's own branch.
@@ -35,12 +35,45 @@ fetches it.
 
 `core/tests/lanes/data/worker_test.go` holds this with a worker that changes all of them.
 
+## The notes, the skills and qbs
+
+Notes are few and small, and are not run, so their folders are shared ([ADR 0005](0005-sandboxes.md)
+has why code is not). `Rooms.Open` gives a sandbox its folders, and makes it anew when it was made with others.
+What is inside is in `core/lanes/domain/inside.go`.
+
+- **They are where the qbs inside looks anyway:** `~/qbs-notes/project/`, with a card. So `qbs notes`
+  and every skill work unchanged. `FindNotesUseCase` says where they are outside, through the port `FindNotes`.
+- **The backlog can only be read.** Who can write an item's file can mark it as done. The qbs inside puts
+  a question in a file, a script prints it to the qbs outside ([contract](../../contracts/worker-desk.md)), and `SaveWorkersItemUseCase` decides: no
+  status, and only the item that the worker builds or logged, but for text at the end. So numbers are given
+  in one place too. No network is needed. `qbs backlog new`, `write` and `add` are the same commands everywhere.
+- **Another project's notes** are out of reach. A folder counts when it is really in the project's own, or
+  when the card beside its real place names the project, and only under its own name: a link can come with the code,
+  also one to the project's hooks. The memories
+  that Claude keeps in its own folder stay out: two projects can share one there.
+- **What was measured of shared folders:** a link, a device or a permission made inside is a plain file outside, and
+  a link made outside cannot be followed inside. What is left is a Git repository, whose settings name
+  programs, `.git` or a folder with a `HEAD`. qbs looks for one every few seconds and at the end, and gives it another name.
+  A folder that had one before can only be read.
+- **What is spoiled can come back.** `Rooms.Open` has the notes feature keep a version of everything, through the
+  port `KeepNotes`, and copies what gets none, being too big or in a folder such as `bin`, to `~/.local/share/qbs/lanes-spare/`, up to 1 GB, until the sandbox
+  closes. When either fails, or there is more, the worker can only read. The port is not read-only, unlike others
+  between features: the version has to come right before the sandbox gets the folders, and changes no note.
+- **The kit,** `~/.local/share/qbs/kit/`, holds copies of the skills, helper agents, instructions and the
+  Linux qbs, laid out as Claude reads a folder that is added to a project. The originals are not shared: they
+  are beside sign-ins and may be links. `Unfit` names the packaged skills that stay out, and `Guide` tells a worker what is different.
+- **The qbs for Linux** is this very program on Linux. On Windows it is `qbs-linux-<version>` beside `qbs.exe`, where an
+  installer can put it, or else that of the same release, downloaded and checked once.
+
+`core/tests/notes_sandbox_test.go` holds all of this in a real sandbox, on both systems, as its administrator.
+
 ## Who does what
 
 | Part | What it does |
 | --- | --- |
 | `Agent` in `core/lanes/domain/` | An AI that can be a worker. `data/claude.go` is Claude. Another one implements the same five methods. |
 | `Rooms` | The sandboxes of workers: open, put the project in, take the work out, watch, grow, close. |
+| `BacklogDesk` | Answers what a worker asks about the backlog. `app/lanes/presentation/desk.go` is the way in. |
 | `Code` | Everything about Git on the computer. |
 | `Lanes`, `Shift` | What is kept of each worker, and which ones this process runs, three at a time. |
 | `core/workflows/` | What a worker means for its backlog item. Lanes return events and know no backlog. |
@@ -65,7 +98,7 @@ everything to, so in one folder for all, one project's worker could steer the ne
 the sign-in apart from them by `CLAUDE_SECURESTORAGE_CONFIG_DIR`. That name is in none of its guides.
 qbs sets an exact version of Claude, and the test in a real sandbox fails when the name stops working.
 Claude is also told to read no settings, hooks, instructions, skills, MCP servers or memory there, since
-an earlier worker of the same project may have left some.
+an earlier worker of the same project may have left some. The kit is added with `--add-dir`, of which it takes no settings or hooks.
 
 ## What a sandbox cannot check
 
@@ -76,7 +109,7 @@ it could not build, test or run, and what of the project no worker can.
   changes that. `UpdateItemUseCase` of the backlog holds it for every way in: it cannot be made without
   an `AskLane`, which it asks before it marks an item as done, and it refuses while a worker is at the
   item too. A second qbs that runs beside the first does not know its workers yet. Nor does a new worker take over work that is in the project unchecked. Whoever edits
-  the item's file by hand is the user, and stays free to. No report, one that cannot be read, or a disk that was full counts as something left,
+  the item's file by hand is the user, and stays free to: a worker can only read it. No report, one that cannot be read, or a disk that was full counts as something left,
   and so does a limit of the project that the worker met and forgot to count for its own change.
 - **How something looks or plays holds nothing up.** It is listed for the user to judge.
   Otherwise nearly every item with a page would wait, and the warning would mean little.
