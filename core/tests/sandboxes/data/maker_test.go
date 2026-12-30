@@ -11,11 +11,15 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/apourman/qbs/core/sandboxes/data"
 	"github.com/apourman/qbs/core/sandboxes/domain"
 	files "github.com/apourman/qbs/core/shared/data"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // packed is a release with files in it, each with its name as content.
@@ -124,5 +128,72 @@ func TestDiskCountsWhatIsUsed(t *testing.T) {
 	}
 	if disk, err := m.Disk(); disk < 3<<20 || disk > 4<<20 || err != nil {
 		t.Errorf("a file of 3 MB takes %d, %v", disk, err)
+	}
+}
+
+// broken has a program in place of msb that says answers.
+func broken(t *testing.T, script string) (data.Maker, string) {
+	t.Helper()
+	made := files.Microsandbox{Dir: filepath.Join(t.TempDir(), "sandboxes")}
+	bin := filepath.Join(made.Dir, "program-"+data.Version, "bin")
+	if err := os.MkdirAll(bin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	machine.Script(t, filepath.Join(bin, "msb"), "#!/bin/sh\n"+script)
+	return data.NewMaker(made), made.Dir
+}
+
+func TestRemoveDeletesWhatIsBroken(t *testing.T) {
+	const listed = `case $1 in list) echo '[{"name":"good","status":"Running"},{"name":"stuck","status":"Running"}]' ;; `
+	for name, c := range map[string]struct {
+		script string
+		want   error
+	}{
+		"nothing is wrong":          {listed + `remove) ;; *) exit 1 ;; esac`, nil},
+		"one cannot be looked into": {listed + `inspect) exit 1 ;; esac`, nil},
+		"one cannot be ended":       {listed + `remove) [ "$4" != stuck ] ;; esac`, domain.Unended{"stuck"}},
+		"they cannot be listed":     {`exit 1`, domain.Unended(nil)},
+		"the list cannot be read":   {`echo nonsense`, domain.Unended(nil)},
+		"the program does not run":  {`kill -9 $$`, domain.Unended(nil)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, dir := broken(t, c.script)
+			if err := m.Remove(t.Context()); !reflect.DeepEqual(err, c.want) {
+				t.Errorf("Remove: %v, want %v", err, c.want)
+			}
+			if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("the folder is still there: %v", err)
+			}
+		})
+	}
+}
+
+func TestRemoveSaysWhenNothingTellsWhichRun(t *testing.T) {
+	m, dir := broken(t, `exit 0`)
+	if err := os.WriteFile(filepath.Join(dir, "in-use.json"), []byte("half"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	program := filepath.Join(dir, "program-"+data.Version)
+	if err := os.RemoveAll(program); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Remove(t.Context()); !reflect.DeepEqual(err, domain.Unended(nil)) {
+		t.Errorf("Remove: %v", err)
+	}
+}
+
+func TestRemoveThatCannotDeleteDoesNotSayThatItDid(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("no folder can be made that this user cannot delete")
+	}
+	m, dir := broken(t, `case $1 in list) echo '[{"name":"stuck","status":"Running"}]' ;; *) exit 1 ;; esac`)
+	locked := filepath.Join(dir, "locked")
+	if err := errors.Join(os.Mkdir(locked, 0o700), os.WriteFile(filepath.Join(locked, "file"), nil, 0o600), os.Chmod(locked, 0o500)); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })
+	err := m.Remove(t.Context())
+	if _, all := errors.AsType[domain.Unended](err); all || err == nil || !strings.Contains(err.Error(), "could not end stuck, so not everything could be deleted") {
+		t.Errorf("Remove: %v", err)
 	}
 }

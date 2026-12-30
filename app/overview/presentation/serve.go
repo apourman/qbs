@@ -190,6 +190,9 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	page := a.Open(running.Folder)
 	go watchNotes(page.KeepVersions)
 	page.OpenLanes()
+	kept := page.Forgejo.keep()
+	kept.leaveOnSignal(page.CloseLanes)
+	page.Forgejo.kept = kept
 	update := updating{
 		updateEverything: a.UpdateEverything, changing: page.Changing, now: updateView{Lines: []string{}},
 		waits: func() string {
@@ -201,7 +204,9 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 		ticket:  func() string { return key.Ticket(port, time.Now().Add(comesBack)) },
 		restart: make(chan struct{}, 1),
 	}
-	mux.Handle("/", Handler(page))
+	pages := Handler(page)
+	mux.Handle("/", pages)
+	mux.Handle("GET /api/setup", kept.wait(pages))
 	mux.HandleFunc("GET /api/app", func(w http.ResponseWriter, _ *http.Request) {
 		web.Send(w, http.StatusOK, map[string]any{"folder": running.Folder, "started": running.Started, "updating": update.busy()})
 	})
@@ -244,7 +249,8 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	for {
 		restart, err := serve(listeners, handler, stop, &update)
 		page.CloseLanes()
-		if err != nil || !restart {
+		if err != nil || !restart { // the qbs that takes over finds Forgejo running
+			kept.leave()
 			return err
 		}
 		log.Print("the new qbs does not start: ", a.StartSuccessor.Execute(listeners)) // the page says how to finish

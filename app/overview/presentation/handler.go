@@ -107,6 +107,8 @@ type Page struct {
 	Changing sync.Locker
 	// Sandboxes is their part of Setup.
 	Sandboxes SandboxSetup
+	// Forgejo is the part about the one that comes with qbs.
+	Forgejo ForgejoSetup
 	// EditNotes returns what changes the notes of project, or of overview.Loose.
 	EditNotes func(project string) (NoteEditor, error)
 	// Versions returns what the notes of project, or of overview.Loose, were, also when they
@@ -298,7 +300,7 @@ func Handler(page Page) http.Handler {
 	mux := http.NewServeMux()
 	web.Assets(mux)
 	addNotes(mux, page.EditNotes)
-	addSandboxes(mux, page.Sandboxes)
+	addForgejo(mux, page.Forgejo, addSandboxes(mux, page.Sandboxes))
 	addVersions(mux, page.Versions)
 	if page.Lanes != nil {
 		for _, path := range []string{"GET /lanes.js", "GET /lanes.css", "/api/lanes/"} {

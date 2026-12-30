@@ -15,7 +15,7 @@ import (
 // Sandboxes makes small virtual machines and runs commands in them. It knows only those
 // that qbs made, by the name they got.
 type Sandboxes interface {
-	// Start makes a sandbox from the starting image and starts it, in seconds. It fails
+	// Start makes a sandbox and starts it, in seconds once its image is here. It fails
 	// with a NoRoom when the computer has too little memory left, and with ErrNotSetUp
 	// until the user has made sandboxes ready.
 	Start(ctx context.Context, sandbox Sandbox) error
@@ -46,7 +46,26 @@ type Sandbox struct {
 	// Size is what it gets. The zero Size is what the user chose for every sandbox.
 	Size    SandboxSize
 	Folders []SharedFolder
+	// Image is what it is made from: one of a registry, by its digest. "" is the starting
+	// image with the agents.
+	Image string
+	Disks []SandboxDisk
+	Ports []SandboxPort
 }
+
+// SandboxDisk is a disk of its own that stays when the sandbox goes. Only one sandbox at a
+// time can have it, so a database in it is safe, which one in a SharedFolder is not.
+type SandboxDisk struct {
+	// Here is the whole path of the file that holds it on this computer. Start makes one that
+	// is not there. Inside is the folder in the sandbox, which belongs to root at first.
+	Here, Inside string
+	// GB is the most that one that is made can hold. Only what is written takes space.
+	GB int
+}
+
+// SandboxPort lets this computer, and no other, reach a server in the sandbox at
+// 127.0.0.1:Here. Inside is the port that the server listens on, at every address.
+type SandboxPort struct{ Here, Inside int }
 
 // SharedFolder is a folder of this computer that a sandbox sees.
 type SharedFolder struct {
@@ -87,7 +106,9 @@ type MadeSandbox struct {
 }
 
 // SandboxCommand is a program to run in a sandbox. Whoever is allowed to list this computer's
-// programs can read Args and Env while it runs, so neither may hold a secret.
+// programs can read Args and Env while it runs, so neither may hold a secret. What it writes is
+// also kept in a file, which only the user can read, until the sandbox is removed, so it must
+// print no secret.
 type SandboxCommand struct {
 	Args []string
 	// Folder is where it runs, or "" for the home folder.
@@ -108,6 +129,9 @@ type ExitCode int
 
 func (e ExitCode) Error() string { return fmt.Sprintf("the command ended with code %d", int(e)) }
 
+// sandboxImage takes no image by a name alone, which could be another one tomorrow.
+var sandboxImage = regexp.MustCompile(`^[a-z0-9][a-z0-9./:_-]*@sha256:[0-9a-f]{64}$`)
+
 var sandboxName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 
 // Refusal says why s cannot be started, or "".
@@ -115,16 +139,40 @@ func (s Sandbox) Refusal() string {
 	if !sandboxName.MatchString(s.Name) {
 		return fmt.Sprintf("a sandbox cannot be called %q: use small letters, digits and hyphens", s.Name)
 	}
+	if s.Image != "" && !sandboxImage.MatchString(s.Image) {
+		return fmt.Sprintf("a sandbox cannot be made from %q: name the image with its digest", s.Image)
+	}
 	for _, folder := range s.Folders {
-		// These three part the path from what comes after it, so a folder with one in its
-		// name could be shared at another place, or to write.
-		here := strings.TrimPrefix(folder.Here, filepath.VolumeName(folder.Here))
-		switch {
-		case !filepath.IsAbs(folder.Here) || !path.IsAbs(folder.Inside) || path.Clean(folder.Inside) == "/":
-			return fmt.Sprintf("the folder %q needs a whole path here and in the sandbox", folder.Here)
-		case strings.ContainsAny(here, ":,;") || strings.ContainsAny(folder.Inside, ":,;"):
-			return fmt.Sprintf("a sandbox cannot be given the folder %s: a path with a colon, a comma or a semicolon does not work", folder.Here)
+		if refusal := pathRefusal("folder", folder.Here, folder.Inside); refusal != "" {
+			return refusal
 		}
+	}
+	for _, disk := range s.Disks {
+		if refusal := pathRefusal("disk", disk.Here, disk.Inside); refusal != "" {
+			return refusal
+		}
+		if disk.GB < 1 {
+			return fmt.Sprintf("the disk %s needs a size", disk.Here)
+		}
+	}
+	for _, port := range s.Ports {
+		if min(port.Here, port.Inside) < 1 || max(port.Here, port.Inside) > 65535 {
+			return fmt.Sprintf("a sandbox cannot open port %d at port %d", port.Inside, port.Here)
+		}
+	}
+	return ""
+}
+
+// pathRefusal says why a sandbox cannot have what, which is at here, at inside.
+func pathRefusal(what, here, inside string) string {
+	// These three part the path from what comes after it, so a folder with one in its
+	// name could be shared at another place, or to write.
+	name := strings.TrimPrefix(here, filepath.VolumeName(here))
+	switch {
+	case !filepath.IsAbs(here) || !path.IsAbs(inside) || path.Clean(inside) == "/":
+		return fmt.Sprintf("the %s %q needs a whole path here and in the sandbox", what, here)
+	case strings.ContainsAny(name, ":,;") || strings.ContainsAny(inside, ":,;"):
+		return fmt.Sprintf("a sandbox cannot be given the %s %s: a path with a colon, a comma or a semicolon does not work", what, here)
 	}
 	return ""
 }

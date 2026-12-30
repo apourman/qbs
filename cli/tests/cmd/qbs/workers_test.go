@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -123,6 +124,25 @@ func TestAWorkerBuildsAnItemFromItsPage(t *testing.T) {
 }
 
 func TestClosingQbsEndsItsWorkers(t *testing.T) {
+	t.Run("told to stop", func(t *testing.T) { closing(t, func(a *app) { a.stop(t) }) })
+	t.Run("with Ctrl+C", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("no program can press Ctrl+C for another one on Windows")
+		}
+		closing(t, func(a *app) {
+			a.ended = true
+			if err := a.cmd.Process.Signal(os.Interrupt); err != nil {
+				t.Fatal(err)
+			}
+			if err := a.cmd.Wait(); a.cmd.ProcessState.ExitCode() != 130 {
+				t.Errorf("it ended with %v", err)
+			}
+		})
+	})
+}
+
+// closing closes a qbs with a worker that waits, and wants to find what that had made.
+func closing(t *testing.T, end func(*app)) {
 	folder := harbor(t, map[string]string{"001-crane": "!run echo half >half.txt\n!say Now I wait.\n!wait"})
 	if err := runQbs("", []string{"workers", "sign-in"}, strings.NewReader("right\n"), &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
@@ -139,7 +159,7 @@ func TestClosingQbsEndsItsWorkers(t *testing.T) {
 	if wrong != "" {
 		t.Fatal(wrong)
 	}
-	a.stop(t)
+	end(a)
 	open(t, folder, "001-crane", `
 		await until('what it made', () => says('Waiting for your check') && says('half.txt') && says('Now I wait.'));`)
 }

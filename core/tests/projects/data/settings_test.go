@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	projectfiles "github.com/apourman/qbs/core/projects/data"
+	projects "github.com/apourman/qbs/core/projects/domain"
 	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
@@ -35,5 +36,18 @@ func TestSettingsSayWhereAReportOfASaveMayBe(t *testing.T) {
 	// The usual folders are still looked in when the choices cannot be read.
 	if current, others := store.NotesFolders(); current != "" || !slices.Equal(others, []string{vault, own}) {
 		t.Errorf("unreadable choices: %q and %q", current, others)
+	}
+}
+
+// A choice that was saved and cannot be read back would leave qbs without any.
+func TestSettingsKeepEveryChoiceOfSetup(t *testing.T) {
+	store := projectfiles.Settings{Home: t.TempDir()}
+	for _, code := range []projects.CodeHome{projects.OnGitHub, projects.OnServer, projects.WithQbs, projects.OnlyHere} {
+		if err := store.Save(projects.Settings{Code: code}); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := store.Settings(); err != nil || got.Code != code {
+			t.Errorf("%s: %q, %v", code, got.Code, err)
+		}
 	}
 }

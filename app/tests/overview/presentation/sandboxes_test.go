@@ -20,6 +20,10 @@ type noProjects struct{}
 
 func (noProjects) Execute() (overview.Overview, error) { return overview.Overview{}, nil }
 
+type noneLost struct{}
+
+func (noneLost) Execute([]string) ([]string, error) { return nil, nil }
+
 type simpleSetup struct{}
 
 func (simpleSetup) Execute() making.Setup {
@@ -31,6 +35,8 @@ type computer struct {
 	mu      sync.Mutex
 	shown   sandboxes.ShownSandboxes
 	refusal string
+	// left is what a removal fails with.
+	left error
 	// goOn lets a setup end.
 	goOn chan struct{}
 }
@@ -63,7 +69,7 @@ func (c remove) Execute(context.Context) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.shown = sandboxes.ShownSandboxes{Size: c.shown.Size}
-	return nil
+	return c.left
 }
 
 func (c resizes) Execute(size shared.SandboxSize) (string, error) {
@@ -79,8 +85,9 @@ func (c resizes) Execute(size shared.SandboxSize) (string, error) {
 func (c *computer) page() http.Handler {
 	c.goOn = make(chan struct{}, 10)
 	page := presentation.Handler(presentation.Page{
-		Changing: &sync.Mutex{}, ShowOverview: noProjects{}, ShowSetup: simpleSetup{},
+		Changing: &sync.Mutex{}, ShowOverview: noProjects{}, ListLostNotes: noneLost{}, ShowSetup: simpleSetup{},
 		Sandboxes: presentation.SandboxSetup{ShowSandboxes: show{c}, SetUpSandboxes: setUp{c}, RemoveSandboxes: remove{c}, ChangeSandboxSize: resizes{c}},
+		Forgejo:   presentation.ForgejoSetup{ShowForgejo: showForgejo{&host{}}},
 	})
 	mux := http.NewServeMux()
 	mux.Handle("/", page)
@@ -143,5 +150,17 @@ func TestSetupSaysWhatSandboxesNeed(t *testing.T) {
 		check('it cannot be tried again', $('#set-up-sandboxes').textContent === 'Try again');
 	`, c.page); wrong != "" {
 		t.Error("a setup that fails: ", wrong)
+	}
+}
+
+func TestSetupSaysWhichSandboxCouldNotBeEnded(t *testing.T) {
+	c := &computer{shown: sandboxes.ShownSandboxes{Ready: domain.Current, Size: shared.UsualSandboxSize}, left: domain.Unended{"stuck"}}
+	if wrong := browser.Play(t, open+`
+		(await until('the button', () => $('#change-remove-sandboxes'))).click();
+		$('#edit .btn.primary').click();
+		await says('qbs could not end stuck.');
+		check('they cannot be made ready again', $('#set-up-sandboxes').textContent === 'Make ready');
+	`, c.page); wrong != "" {
+		t.Error(wrong)
 	}
 }

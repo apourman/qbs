@@ -1,7 +1,7 @@
 name: Sandbox
 
-# The test that starts real sandboxes: when what makes them changes, and at every promotion,
-# for which test.yml calls this.
+# The tests that start real sandboxes: when what makes them changes, or the Forgejo that runs in
+# one, and at every promotion, for which test.yml calls this.
 on:
   pull_request:
     branches-ignore: [master]
@@ -14,6 +14,10 @@ on:
       - core/shared/domain/sandbox.go
       - core/tests/sandbox_test.go
       - core/tests/worker_sandbox_test.go
+      - core/forgejo/**
+      - core/tests/forgejo_test.go
+      - cli/cmd/qbs/sandboxes.go
+      - cli/tests/cmd/qbs/forgejo_test.go
       - .github/workflows/sandbox.yml
   workflow_call:
 
@@ -26,6 +30,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        test: [TestARealSandbox, TestARealForgejo]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -39,6 +44,11 @@ jobs:
           # Setup tells a person to join the group of KVM. This machine lets everybody in.
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm; sleep 1
-      - run: go test ./core/tests -run TestARealSandbox -v -count=1 -timeout 25m
+      - run: go test ./core/tests -run '^${{ matrix.test }}$' -v -count=1 -timeout 25m
+        env:
+          QBS_TEST_SANDBOXES: '1'
+      # The real program, from the button in Setup on.
+      - if: matrix.test == 'TestARealForgejo'
+        run: go test ./cli/tests/cmd/qbs -run '^TestForgejo$' -v -count=1 -timeout 15m
         env:
           QBS_TEST_SANDBOXES: '1'
