@@ -58,7 +58,7 @@ qbs looks in this order:
    or its folder in the notes folder was deleted.
 
 [Moving a project's notes](../docs/moving-notes.md) there is `qbs notes move`, and
-[what Claude remembers](../docs/claude-memories.md) follows with `qbs notes move memory`.
+[Claude's memories](../docs/claude-memories.md) follow with `qbs notes move memory`.
 
 ## A skill you changed
 
