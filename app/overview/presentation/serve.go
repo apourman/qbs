@@ -188,6 +188,7 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	stop := make(chan struct{}, 1)
 	mux := http.NewServeMux()
 	page := a.Open(running.Folder)
+	go watchNotes(page.KeepVersions)
 	update := updating{
 		updateEverything: a.UpdateEverything, changing: page.Changing, now: updateView{Lines: []string{}},
 		waits: func() string {
