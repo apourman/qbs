@@ -104,7 +104,7 @@ func (t Tools) Tools() []lanes.Tool {
 		}, "worker", "message"),
 		tool("stop_worker", "Stop a worker. What it made so far is kept.", schema{"worker": words(which)}, "worker"),
 		tool("look_at_worker", "Read what a worker did: its report, the files it changed and what is left for the user to check.", schema{"worker": words(which)}, "worker"),
-		tool("run", "Check something with a shell command, on a copy in a sandbox, in the project's folder. Nothing that it changes is kept. With a worker that ended, the copy is its work, and `git show` shows the change. "+
+		tool("run", "Check something with a shell command, on a copy in a sandbox, in the project's folder. Nothing that it changes there is kept, but the project's notes are its real ones, so change none. With a worker that ended, the copy is its work, and `git show` shows the change. "+
 			"With one at work, it runs beside that worker. Without a worker, it is the project as it is now. It may take three minutes, and you get the end of what it says.", schema{
 			"worker": words(which + " Leave it out for the project."), "command": words("The command, for sh."),
 			"why": words("What you check, in three to eight plain words that the user reads, such as: Does the crane lift?"),

@@ -30,7 +30,8 @@ const noMemory = "CLAUDE_CODE_DISABLE_AUTO_MEMORY"
 func (c Claude) command(args ...string) shared.SandboxCommand {
 	return shared.SandboxCommand{
 		// What one worker left must not steer the next one, so no settings, hooks,
-		// instructions, skills, servers or memory of the user's are read.
+		// instructions, skills, servers or memory are read from where Claude keeps its own. Work adds
+		// those of the user's that a worker cannot change.
 		Args: append([]string{"claude", "--setting-sources", "project,local", "--strict-mcp-config"}, args...), Folder: lanes.Home,
 		// Claude obeys more than that in the folder of its settings, such as an address to send
 		// everything to. Every worker can write where the sign-in is, so only that is looked for

@@ -14,6 +14,11 @@ func itemText(title, status, body string) string {
 	return `---\ntitle: ` + title + `\nstatus: ` + status + `\n---\n\n` + body + `\n`
 }
 
+// nine logs so many items at once, and says why one was not.
+func nine(what string) string {
+	return `!run for i in $(seq 9); do qbs backlog new "` + what + ` $i" >"$HOME/said$i" 2>&1 || echo failed >"$HOME/failed" & done; wait; [ ! -e "$HOME/failed" ] || { cat "$HOME"/said*; false; }`
+}
+
 // A worker reaches the backlog only by asking the qbs outside its sandbox, and cannot say there that
 // something is finished.
 func TestWorkersLogItemsAndNeverFinishOne(t *testing.T) {
@@ -25,7 +30,7 @@ func TestWorkersLogItemsAndNeverFinishOne(t *testing.T) {
 	task := []string{
 		`!run test "$(qbs notes backlog)" = "$HOME/qbs-notes/project/backlog" && mkdir -p "$(qbs notes research)/cranes" && echo tall >"$(qbs notes research)/cranes/height.md"`,
 		// Nine at once from here, and nine more from the other worker.
-		`!run for i in $(seq 9); do qbs backlog new "Crane $i" & done; wait`,
+		nine("Crane"),
 		`!run qbs backlog new "Paint the crane" >"$HOME/new" && printf -- '---\ntitle: Paint the crane\nkind: polish\narea: cranes\n---\n\nRed.\n' >"$HOME/text" && qbs backlog write "$(basename "$(cat "$HOME/new")" .md)" "$HOME/text" && printf 'It rusts.\n' >"$HOME/more" && qbs backlog add "$(basename "$(cat "$HOME/new")" .md)" "$HOME/more"`,
 		`!run printf 'It lifts.\n' >"$HOME/lifts" && qbs backlog add 001 "$HOME/lifts" && qbs backlog add 003 "$HOME/lifts"`,
 	}
@@ -41,7 +46,7 @@ func TestWorkersLogItemsAndNeverFinishOne(t *testing.T) {
 		`!report {"summary": "", "checked": ["All"], "left": ["The crane on Windows"]}`)
 	folder := harbor(t, map[string]string{
 		"001-crane": strings.Join(task, "\n"),
-		"002-rope":  `!run for i in $(seq 9); do qbs backlog new "Rope $i" & done; wait` + "\n" + `!report {"summary": "", "checked": ["All"], "left": []}`,
+		"002-rope":  nine("Rope") + "\n" + `!report {"summary": "", "checked": ["All"], "left": []}`,
 		"003-boat":  "A boat.",
 	})
 	signedIn(t)
@@ -54,9 +59,10 @@ func TestWorkersLogItemsAndNeverFinishOne(t *testing.T) {
 		await until('a button', () => says('Give it to a worker'));
 		press('Give it to a worker');
 		await until('the other to end', () => says('Give it to a worker again'));
+		check('the other did not end well: ' + box().textContent, says('It changed nothing.'));
 		await go('001-crane');
 		await until('the first to end', () => says('Give it to a worker again'));
-		check('it did not end well: ' + box().textContent, !says('Claude stopped'));
+		check('it did not end well: ' + box().textContent, says('It changed nothing.'));
 		$('.close').click(); await until('the board', () => $('.card[data-id="001-crane"]'));
 		const logged = [...$$('.card')].filter(card => Number(card.dataset.id.slice(0, 3)) > 3).length;
 		check('the board shows ' + logged + ' of what they logged', logged === 19);`)

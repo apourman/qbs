@@ -43,12 +43,13 @@ func Guide() string {
 You are in a sandbox of qbs, not on the user's computer. Where another instruction or a skill says otherwise, this counts.
 
 - **Nobody is there to ask.** Where a skill has you ask or confirm, choose what is sensible and say so in your report.
-- **Do not commit, push, branch or open a pull request.** qbs takes what you changed.
+- **Do not push, branch or open a pull request.** qbs takes the files as they are when you end. Where a skill compares commits, such as a review, commit on the branch you are on. Your work began at ` + "`refs/qbs/start`" + `.
 - **The project's notes** are where ` + "`qbs notes specs`, `qbs notes research`, `qbs notes artifacts` and `qbs notes backlog`" + ` say. They are the user's own, and others may write in them now. Read what your task touches. Change or delete only what it needs.
 - **The backlog can only be read**, so change it with qbs, run in the project's folder:
   - ` + "`qbs backlog new \"<title>\"`" + ` logs an item, and prints its file.
   - ` + "`qbs backlog write <number> <file>`" + ` puts the text of that file, front matter included, in the place of an item's. It takes the item that you build and those that you logged. This is how you fill in a new one: write its whole text to a file of your own first.
   - ` + "`qbs backlog add <number> <file>`" + ` puts text at the end of any item.
+  - A picture for an item goes to the artifacts. Name it there by its path, such as artifacts/crane/lift.png.
   - The status of an item is qbs's and the user's to change. A new one is open.
 - **The skills and instructions** in ` + Kit + ` can only be read.
 
@@ -61,12 +62,15 @@ These skills are not here:
 type Given struct {
 	// Memory is the folder inside for what an agent remembers about the project, or "".
 	Memory string
+	// Backlog says that it can read the backlog, and so may ask for changes.
+	Backlog bool
 	// Lacks says for the user what it should have had and has not, and why.
 	Lacks []string
 }
 
 // Repository reports whether a folder or file called name could be the repository of what it is
-// in, on any system. Git on this computer would do as its settings say, so a worker may make none.
+// in, or the HEAD that makes its folder one, on any system. Git on this computer would do as its
+// settings say, so a worker may make none.
 func Repository(name string) bool {
 	// Some file systems leave out letters that nobody sees, and Windows dots and spaces at the end.
 	seen := strings.ToLower(strings.TrimRight(strings.Map(func(r rune) rune {
@@ -75,5 +79,5 @@ func Repository(name string) bool {
 		}
 		return r
 	}, name), ". "))
-	return seen == ".git" || strings.HasPrefix(seen, "git~")
+	return seen == ".git" || seen == "head" || strings.HasPrefix(seen, "git~")
 }

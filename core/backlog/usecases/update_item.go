@@ -23,7 +23,8 @@ type UpdateItemResult struct {
 	Refusal backlog.Refusal
 }
 
-// UpdateItemUseCase edits an item. Every way to change one goes through it.
+// UpdateItemUseCase edits an item. Every way to change its status goes
+// through it.
 type UpdateItemUseCase struct {
 	store   backlog.Store
 	askLane backlog.AskLane

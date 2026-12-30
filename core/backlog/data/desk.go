@@ -15,7 +15,7 @@ import (
 
 // Desk is the backlog in a worker's sandbox, where its files can only be read. What is to be
 // written it asks of the qbs on the computer, which decides: a question is a file in Asking, and
-// so is the answer.
+// so is the answer (contracts/worker-desk.md).
 type Desk struct {
 	Store
 	Asking string
@@ -23,12 +23,12 @@ type Desk struct {
 
 type (
 	deskQuestion struct {
-		Do   string       `json:"do"`
-		Item backlog.Item `json:"item"`
+		Do   string            `json:"do"`
+		Item map[string]string `json:"item"`
 	}
 	deskAnswer struct {
-		Item    backlog.Item `json:"item"`
-		Refused string       `json:"refused"`
+		Item    map[string]string `json:"item"`
+		Refused string            `json:"refused"`
 		// Missing says that there is no such item.
 		Missing bool `json:"missing"`
 	}

@@ -113,7 +113,9 @@ func (u RunWorkerUseCase) prepare(ctx, watching context.Context, in RunWorkerInp
 	for _, lacks := range given.Lacks {
 		u.did(in, lacks)
 	}
-	go u.rooms.Answer(ctx, sandbox, u.desk.For(in.Project, worker))
+	if given.Backlog {
+		go u.rooms.Answer(ctx, sandbox, u.desk.For(in.Project, worker))
+	}
 	signedIn, err := u.agent.SignedIn(ctx, sandbox)
 	if err != nil {
 		return started, given, err

@@ -44,17 +44,19 @@ What is inside is in `core/lanes/domain/inside.go`.
 - **They are where the qbs inside looks anyway:** `~/qbs-notes/project/`, with a card. So `qbs notes`
   and every skill work unchanged. `FindNotesUseCase` says where they are outside, through the port `FindNotes`.
 - **The backlog can only be read.** Who can write an item's file can mark it as done. The qbs inside puts
-  a question in a file, a script prints it to the qbs outside, and `SaveForWorkerUseCase` decides: no
+  a question in a file, a script prints it to the qbs outside ([contract](../../contracts/worker-desk.md)), and `SaveWorkersItemUseCase` decides: no
   status, and only the item that the worker builds or logged, but for text at the end. So numbers are given
   in one place too. No network is needed. `qbs backlog new`, `write` and `add` are the same commands everywhere.
-- **Another project's notes** are out of reach. A folder counts when it is in the project's own, or
-  when the card beside its real place names the project, since a link can come with the code. The memories
+- **Another project's notes** are out of reach. A folder counts when it is really in the project's own, or
+  when the card beside its real place names the project, and only under its own name: a link can come with the code,
+  also one to the project's hooks. The memories
   that Claude keeps in its own folder stay out: two projects can share one there.
 - **What was measured of shared folders:** a link, a device or a permission made inside is a plain file outside, and
   a link made outside cannot be followed inside. What is left is a Git repository, whose settings name
-  programs. qbs looks for one every two seconds and at the end, and gives it another name.
+  programs, `.git` or a folder with a `HEAD`. qbs looks for one every few seconds and at the end, and gives it another name.
+  A folder that had one before can only be read.
 - **What is spoiled can come back.** `Rooms.Open` has the notes feature keep a version of everything, through the
-  port `KeepNotes`, and copies what is too big for one to `~/.local/share/qbs/lanes-spare/`, up to 1 GB, until the sandbox
+  port `KeepNotes`, and copies what gets none, being too big or in a folder such as `bin`, to `~/.local/share/qbs/lanes-spare/`, up to 1 GB, until the sandbox
   closes. When either fails, or there is more, the worker can only read. The port is not read-only, unlike others
   between features: the version has to come right before the sandbox gets the folders, and changes no note.
 - **The kit,** `~/.local/share/qbs/kit/`, holds copies of the skills, helper agents, instructions and the

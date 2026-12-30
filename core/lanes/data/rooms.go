@@ -54,14 +54,14 @@ func (r Rooms) Open(ctx context.Context, project lanes.Project, name string) (la
 	if err != nil {
 		return given, err
 	}
-	kit, err := r.Kit.lay()
+	kit, lacks, err := r.Kit.lay()
 	if err != nil {
 		return given, fmt.Errorf("get the skills and instructions ready: %w", err)
 	}
-	if kit.lacks != "" {
-		given.Lacks = append(given.Lacks, kit.lacks)
+	if lacks != "" {
+		given.Lacks = append(given.Lacks, lacks)
 	}
-	sandbox := shared.Sandbox{Name: name, Folders: append(append(folders, notes...), kit.folder)}
+	sandbox := shared.Sandbox{Name: name, Folders: append(append(folders, notes...), kit)}
 	if there && !same(made.Folders, sandbox.Folders) {
 		if err := r.Sandboxes.Remove(ctx, name); err != nil {
 			return given, err
@@ -71,7 +71,7 @@ func (r Rooms) Open(ctx context.Context, project lanes.Project, name string) (la
 		return given, err
 	}
 	go r.Notes.watch(ctx, notes)
-	return given, r.script(ctx, name, inScript, nil, nil, lanes.Notes, lanes.Copy)
+	return given, r.script(ctx, name, inScript, nil, nil, lanes.Notes, lanes.Copy, lanes.Desk)
 }
 
 // same reports whether both have the same folders in the same places.

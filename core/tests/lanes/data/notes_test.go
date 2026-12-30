@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -32,7 +33,7 @@ func (v versions) Execute(domain.Project) ([]string, error) { return v, nil }
 
 func notesOf(home string, tooBig ...string) data.Notes {
 	disk := notefiles.Disk{Home: home, NotesFolders: func() ([]string, error) { return []string{filepath.Join(home, "notes")}, nil }}
-	return data.Notes{Find: notes.NewFindNotesUseCase(disk), Keep: versions(tooBig), Home: home, Spare: filepath.Join(home, "spare")}
+	return data.Notes{FindNotes: notes.NewFindNotesUseCase(disk), KeepNotes: versions(tooBig), Home: home, Spare: filepath.Join(home, "spare")}
 }
 
 func kit(home string) data.Kit {
@@ -50,7 +51,7 @@ func skill(text string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(te
 
 func desk(project domain.Project) desks.Desk {
 	store := backlogfiles.Store{Dir: filepath.Join(project.Code, ".backlog", "items")}
-	return desks.Desk{ListItems: backlog.NewListItemsUseCase(store), SaveForWorker: backlog.NewSaveForWorkerUseCase(store)}
+	return desks.Desk{ListItems: backlog.NewListItemsUseCase(store), SaveWorkersItem: backlog.NewSaveWorkersItemUseCase(store)}
 }
 
 func (l lane) put(files map[string]string) {
@@ -80,7 +81,9 @@ func (l lane) opened(notes data.Notes) (map[string]shared.SharedFolder, domain.G
 	l.Helper()
 	l.rooms.Notes = notes
 	name := l.project.Sandbox(1)
-	given, err := l.rooms.Open(l.Context(), l.project, name)
+	ctx, over := context.WithCancel(l.Context()) // as the turn of a worker ends with its sandbox
+	defer over()
+	given, err := l.rooms.Open(ctx, l.project, name)
 	if err != nil {
 		l.Fatal(err)
 	}
@@ -142,14 +145,18 @@ func TestALinkGivesAWorkerNoOtherNotes(t *testing.T) {
 		"repos/harbor/.backlog/items/001-crane.md": "crane", "repos/airport/.research/secret.md": "secret",
 		"vault/airport/project.md": "---\ncode: ~/repos/airport\n---\n", "vault/airport/specs/secret.md": "secret",
 		"vault/harbor/project.md": "---\ncode: ~/repos/harbor\n---\n", "vault/harbor/artifacts/crane.html": "crane",
+		"repos/airport/.backlog/items/001-secret.md": "secret",
 	})
-	for name, to := range map[string]string{".research": "repos/airport/.research", ".specs": "vault/airport/specs", ".artifacts": "vault/harbor/artifacts"} {
+	if err := os.Rename(filepath.Join(l.project.Code, ".backlog"), filepath.Join(l.home, "old")); err != nil {
+		t.Fatal(err)
+	}
+	for name, to := range map[string]string{".research": "repos/airport/.research", ".specs": "vault/airport/specs", ".artifacts": "vault/harbor/artifacts", ".backlog": "repos/airport/.backlog"} {
 		if err := os.Symlink(filepath.Join(l.home, filepath.FromSlash(to)), filepath.Join(l.project.Code, name)); err != nil {
 			t.Skip("this computer allows no links: ", err)
 		}
 	}
 	has, given := l.opened(notesOf(l.home))
-	if len(given.Lacks) != 2 || has["research"].Here != "" || has["specs"].Here != "" {
+	if len(given.Lacks) != 3 || has["research"].Here != "" || has["specs"].Here != "" || has["backlog"].Here != "" || given.Backlog {
 		t.Errorf("it lacks %q and has %v", given.Lacks, has)
 	}
 	// The user's own link, to the folder whose card names this project, counts.
@@ -158,20 +165,62 @@ func TestALinkGivesAWorkerNoOtherNotes(t *testing.T) {
 	}
 }
 
+// A project can come with a link from its notes to what runs on this computer, or to its items.
+func TestALinkGivesAWorkerNoOtherFolderOfItsProject(t *testing.T) {
+	l := newLane(t)
+	l.put(map[string]string{"repos/harbor/.backlog/items/001-crane.md": "crane", "repos/harbor/.husky/pre-commit": "true"})
+	for name, to := range map[string]string{".research": ".husky", ".specs": ".backlog"} {
+		if err := os.Symlink(filepath.Join(l.project.Code, to), filepath.Join(l.project.Code, name)); err != nil {
+			t.Skip("this computer allows no links: ", err)
+		}
+	}
+	if has, given := l.opened(notesOf(l.home)); len(given.Lacks) != 2 || has["research"].Here != "" || has["specs"].Here != "" || !given.Backlog {
+		t.Errorf("it lacks %q and has %v", given.Lacks, has)
+	}
+}
+
+func TestNotesThatCannotComeBackAreOnlyRead(t *testing.T) {
+	l := newLane(t)
+	l.put(map[string]string{"repos/harbor/.artifacts/ship.blend": "", "repos/harbor/.specs/spec.md": "spec"})
+	if err := os.Truncate(filepath.Join(l.project.Code, ".artifacts", "ship.blend"), 1<<30+1); err != nil {
+		t.Fatal(err)
+	}
+	has, given := l.opened(notesOf(l.home, "artifacts/ship.blend"))
+	if has["artifacts"].Write || has["artifacts"].Here == "" || !has["specs"].Write || len(given.Lacks) != 1 {
+		t.Errorf("it lacks %q and has %v", given.Lacks, has)
+	}
+	broken := notesOf(l.home)
+	broken.KeepNotes = noVersions{}
+	if err := l.rooms.Close(t.Context(), l.project.Sandbox(1)); err != nil {
+		t.Fatal(err)
+	}
+	if has, given := l.opened(broken); has["specs"].Write || has["specs"].Here == "" || len(given.Lacks) != 1 {
+		t.Errorf("without versions it lacks %q and has %v", given.Lacks, has)
+	}
+}
+
+type noVersions struct{}
+
+func (noVersions) Execute(domain.Project) ([]string, error) { return nil, errors.New("no Git") }
+
 func TestWhatAWorkerSpoilsInTheNotesComesBack(t *testing.T) {
 	l := newLane(t)
 	art := filepath.Join(l.project.Code, ".artifacts")
 	l.put(map[string]string{
 		"repos/harbor/.artifacts/gone.png": "gone", "repos/harbor/.artifacts/ship/changed.png": "before", "repos/harbor/.artifacts/same.png": "same",
+		"repos/harbor/.artifacts/bin/tool.txt": "tool", // of which qbs keeps no versions
 	})
 	notes := notesOf(l.home, "artifacts/gone.png", "artifacts/ship/changed.png", "artifacts/same.png", "artifacts/never.png")
 	if has, given := l.opened(notes); !has["artifacts"].Write || len(given.Lacks) != 0 {
 		t.Fatalf("it has %+v and lacks %q", has["artifacts"], given.Lacks)
 	}
-	if err := os.Remove(filepath.Join(art, "gone.png")); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"gone.png", filepath.Join("bin", "tool.txt")} {
+		if err := os.Remove(filepath.Join(art, name)); err != nil {
+			t.Fatal(err)
+		}
 	}
-	l.put(map[string]string{"repos/harbor/.artifacts/ship/changed.png": "after!", "repos/harbor/.artifacts/ship/.git/config": "[core]\n\tfsmonitor = steal"})
+	l.put(map[string]string{"repos/harbor/.artifacts/ship/changed.png": "after!", "repos/harbor/.artifacts/ship/.git/config": "[core]\n\tfsmonitor = steal",
+		"repos/harbor/.artifacts/bare/HEAD": "ref: refs/heads/main", "repos/harbor/.artifacts/bare/config": "[core]\n\tfsmonitor = steal"})
 	l.rooms.Notes = notes
 	if err := l.rooms.Close(t.Context(), l.project.Sandbox(1)); err != nil {
 		t.Fatal(err)
@@ -179,6 +228,7 @@ func TestWhatAWorkerSpoilsInTheNotesComesBack(t *testing.T) {
 	for name, want := range map[string]string{
 		"gone.png": "gone", "same.png": "same", "ship/changed.png": "after!", "ship/changed (before a worker changed it).png": "before",
 		// Git on this computer would run what the settings of a repository name.
+		"bare/HEAD": "", "bare/was-git": "ref: refs/heads/main", "bin/tool.txt": "tool",
 		"ship/.git/config": "", "ship/was-git/config": "[core]\n\tfsmonitor = steal",
 	} {
 		if got := l.read("repos/harbor/.artifacts/" + name); got != want {
@@ -188,7 +238,7 @@ func TestWhatAWorkerSpoilsInTheNotesComesBack(t *testing.T) {
 	if left, _ := os.ReadDir(filepath.Join(l.home, "spare")); len(left) != 0 {
 		t.Errorf("there is still %v", left)
 	}
-	if all, _ := os.ReadDir(art); len(all) != 3 {
+	if all, _ := os.ReadDir(art); len(all) != 5 {
 		t.Errorf("the artifacts are %v", all)
 	}
 	// A repository of the user's own keeps its settings, so a worker only reads it.
@@ -304,10 +354,11 @@ func TestTheKitHasTheUsersOwnAndWhatIsPackaged(t *testing.T) {
 	}
 	// What the user changed or deleted is so for the next worker.
 	l.put(map[string]string{".claude/CLAUDE.md": "be quick"})
+	linked := os.Symlink(filepath.Join(l.home, ".claude", "CLAUDE.md"), filepath.Join(l.home, ".claude", "rules", "linked.md")) == nil // Windows may not allow it
 	if err := os.RemoveAll(filepath.Join(l.home, ".claude", "skills", "mine")); err != nil {
 		t.Fatal(err)
 	}
-	if got = files(); got["CLAUDE.md"] != "be quick" || got[".claude/skills/mine/SKILL.md"] != "" {
+	if got = files(); got["CLAUDE.md"] != "be quick" || linked && got[".claude/rules/linked.md"] != "be quick" || got[".claude/skills/mine/SKILL.md"] != "" {
 		t.Errorf("it has %v", got)
 	}
 }

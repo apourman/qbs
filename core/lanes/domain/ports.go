@@ -90,7 +90,7 @@ type BacklogDesk interface {
 // Rooms are the sandboxes of workers. Each holds a copy of one project, and is kept for the
 // next worker.
 type Rooms interface {
-	// Open starts the sandbox called name, and makes it if there is none. It shares the notes of
+	// Open starts the sandbox called name for as long as ctx goes on, and makes it if there is none. It shares the notes of
 	// project and what the agents keep of it, or nothing of that when project is empty. It
 	// fails with a Trouble that says so when sandboxes are not ready.
 	Open(ctx context.Context, project Project, name string) (Given, error)

@@ -33,9 +33,6 @@ const (
 	// AtWork and Unchecked keep an item from being done.
 	AtWork    Refusal = "A worker is at this. Wait until it is finished, or stop it first."
 	Unchecked Refusal = `This waits for your check. Open it, and press "I checked it" once you did.`
-	// StatusNotTheirs and ItemNotTheirs are for workers.
-	StatusNotTheirs Refusal = "the status of an item is not a worker's to change; leave it as it is, or out for a new one"
-	ItemNotTheirs   Refusal = "a worker changes only the item that it builds and those that it logged; to others it adds text at the end"
 )
 
 // New checks a new item and fills its defaults: status open, created today.
@@ -69,27 +66,18 @@ func (i Item) Change(changes Item) Refusal {
 	return ""
 }
 
-// ByWorker says why a worker may not make to of i, or "". It is theirs when they build it or
-// logged it. What an item says of itself decides who works on it and what counts as finished, so
-// a worker that was misled must not have that in hand.
-func (i Item) ByWorker(to Item, theirs bool) Refusal {
-	if strings.TrimSpace(to["status"]) != strings.TrimSpace(i["status"]) {
-		return StatusNotTheirs
-	}
-	if theirs {
-		return ""
-	}
-	for _, item := range []Item{i, to} {
-		for field := range item {
-			if field != "body" && i[field] != to[field] {
-				return ItemNotTheirs
-			}
+// Named returns i with the names of its fields as a file has them, or one like "status " would not
+// be seen for what it is. It refuses two of one name.
+func (i Item) Named() (Item, Refusal) {
+	named := Item{}
+	for field, value := range i {
+		field = strings.TrimSpace(field)
+		if _, twice := named[field]; twice {
+			return nil, BadField
 		}
+		named[field] = value
 	}
-	if !strings.HasPrefix(to["body"], i["body"]) {
-		return ItemNotTheirs
-	}
-	return ""
+	return named, ""
 }
 
 // Put makes i what whole says, but for its id: fields that whole has not are gone.

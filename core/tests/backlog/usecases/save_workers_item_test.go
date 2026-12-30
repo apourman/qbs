@@ -32,7 +32,7 @@ func TestAWorkerSavesWhatIsItsOwnAndNoStatus(t *testing.T) {
 		"a stale copy":                        {with("version", "v0"), true, backlog.Stale},
 		"no version":                          {with("version", ""), true, backlog.Stale},
 		"no title":                            {with("title", " "), true, backlog.NoTitle},
-		"one that is not there":               {with("id", "009-z"), true, backlog.Unknown},
+		"one that is not there":               {with("id", "009-z"), false, backlog.Unknown},
 		"more at the end of another":          {with("body", "Seen.\n\nMore."), false, ""},
 		"another text for another":            {with("body", "More."), false, backlog.ItemNotTheirs},
 		"another field for another":           {with("kind", "idea"), false, backlog.ItemNotTheirs},
@@ -44,7 +44,8 @@ func TestAWorkerSavesWhatIsItsOwnAndNoStatus(t *testing.T) {
 	} {
 		s := two()
 		s.items["001-a"] = with()
-		saved, err := usecases.NewSaveForWorkerUseCase(s).Execute(usecases.SaveForWorkerInput{Item: c.item, Theirs: c.theirs})
+		worker := backlog.NewWorker(map[bool]string{true: "001-a", false: "002-b"}[c.theirs])
+		saved, err := usecases.NewSaveWorkersItemUseCase(s).Execute(usecases.SaveWorkersItemInput{Worker: worker, Item: c.item})
 		if err != nil || saved.Refusal != c.want {
 			t.Errorf("%s: %q, %v", name, saved.Refusal, err)
 		}
@@ -55,5 +56,21 @@ func TestAWorkerSavesWhatIsItsOwnAndNoStatus(t *testing.T) {
 		if c.want == "" && c.item["id"] == "" && saved.Item["status"] != "open" {
 			t.Errorf("%s: it is %+v", name, saved.Item)
 		}
+	}
+}
+
+func TestAWorkerLogsSoMuch(t *testing.T) {
+	s, worker := two(), backlog.NewWorker("")
+	log := usecases.NewSaveWorkersItemUseCase(s)
+	for i := range 51 {
+		saved, err := log.Execute(usecases.SaveWorkersItemInput{Worker: worker, Item: backlog.Item{"title": "B"}})
+		if want := map[bool]backlog.Refusal{true: backlog.EnoughLogged}[i == 50]; err != nil || saved.Refusal != want {
+			t.Fatalf("item %d: %q, %v", i+1, saved.Refusal, err)
+		}
+	}
+	// What it logged is its own.
+	saved, err := log.Execute(usecases.SaveWorkersItemInput{Worker: worker, Item: backlog.Item{"id": "003-c", "title": "Better"}})
+	if err != nil || saved.Refusal != "" || s.items["003-c"]["title"] != "Better" {
+		t.Errorf("%q, %v, %v", saved.Refusal, err, s.items["003-c"])
 	}
 }

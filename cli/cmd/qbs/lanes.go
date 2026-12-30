@@ -55,7 +55,7 @@ func wireLanes(sandboxes sandboxCases) laneCases {
 		kept: kept, shift: &lanefiles.Shift{}, calls: &lanefiles.Calls{}, code: &lanefiles.Code{Folder: kept},
 		rooms: lanefiles.Rooms{
 			Sandboxes: sandboxes.counted, SignIns: signIns, Size: sandboxes.counted.Size,
-			Notes: lanefiles.Notes{Find: findNotes, Keep: keepNotes{findNotes, shelf}, Home: home, Spare: filepath.Join(share, "lanes-spare")},
+			Notes: lanefiles.Notes{FindNotes: findNotes, KeepNotes: keepNotes{findNotes, shelf}, Home: home, Spare: filepath.Join(share, "lanes-spare")},
 			Kit:   wireKit(home, filepath.Join(share, "kit")),
 		},
 		agent: claude, talker: claude,
@@ -190,7 +190,7 @@ func (l laneCases) items(store overviewfiles.Store, later func(run func() error)
 			kept = backlogfiles.Store{Dir: itemsDir(found)}
 		}
 		listItems, updateItem := backlog.NewListItemsUseCase(kept), backlog.NewUpdateItemUseCase(kept, l.askLane(found))
-		desk := lanespage.Desk{ListItems: listItems, SaveForWorker: backlog.NewSaveForWorkerUseCase(kept)}
+		desk := lanespage.Desk{ListItems: listItems, SaveWorkersItem: backlog.NewSaveWorkersItemUseCase(kept)}
 		startWorker := workers.NewStartWorkerUseCase(l.kept, l.shift, l.agent)
 		buildItem := workflows.NewBuildItemUseCase(workers.NewRunWorkerUseCase(l.kept, l.shift, l.calls, l.code, l.rooms, desk, l.agent), listItems, updateItem)
 		return lanespage.Items{

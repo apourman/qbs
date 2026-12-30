@@ -136,7 +136,7 @@ func commands() Commands {
 				store := itemsIn(dir)
 				return backlogcli.Writing{
 					ListItems: backlog.NewListItemsUseCase(store), AddToItem: backlog.NewAddToItemUseCase(store),
-					// In a sandbox no lane is known here, and the qbs on the computer asks its own.
+					// In a sandbox no lane is known here, and the qbs on the computer takes no change of a status.
 					UpdateItem: backlog.NewUpdateItemUseCase(store, lanes.askLane(overviewdomain.Project{Name: filepath.Base(root), Dir: root})),
 				}
 			},

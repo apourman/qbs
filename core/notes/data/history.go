@@ -294,7 +294,7 @@ func (h *History) look(paths ...string) (there, error) {
 			case err != nil:
 				now.unread = append(now.unread, path)
 			case name == ".":
-			case !notes.Keepable(entry.Name()) || !h.takes(name, entry.IsDir()):
+			case !shared.Keepable(entry.Name()) || !h.takes(name, entry.IsDir()):
 				if entry.IsDir() {
 					return fs.SkipDir
 				}
@@ -311,7 +311,7 @@ func (h *History) look(paths ...string) (there, error) {
 		folder, name, _ := strings.Cut(path, "/")
 		root := now.roots[folder]
 		top, _, below := strings.Cut(name, "/")
-		if root == nil || !fs.ValidPath(path) || !h.takes(name, false) || below && !h.takes(top, true) || slices.ContainsFunc(strings.Split(name, "/"), func(part string) bool { return !notes.Keepable(part) }) {
+		if root == nil || !fs.ValidPath(path) || !h.takes(name, false) || below && !h.takes(top, true) || slices.ContainsFunc(strings.Split(name, "/"), func(part string) bool { return !shared.Keepable(part) }) {
 			continue
 		}
 		info, err := root.Lstat(filepath.FromSlash(name))

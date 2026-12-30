@@ -26,21 +26,24 @@ update that starts it again, ends the worker and keeps what it had made.
 | --- | --- |
 | The project's code | change its own copy |
 | Specs, research and artifacts | read and write them, as you can |
-| The backlog | read it, log items, add to any item, and rewrite the one it builds and those it logged |
+| The backlog | read it, log items, add to any item, and rewrite the one it builds and, until it ends, those it logged |
 | What Claude remembers of the project | read and write it, once it is [with the project's notes](claude-memories.md) |
 | Your skills, your helper agents and instructions for Claude, and qbs | read and use them |
 
-- **It cannot finish an item** or change its status in any other way. That is qbs's and yours.
+- **It cannot finish an item** or change its status in any other way. That is qbs's and yours. It writes with
+  `qbs backlog new <title>`, `write <number> <file>` and `add <number> <file>`, which work in your terminal too.
+- **What the chat runs to check work** has the same notes.
 - **What it spoils can come back.** qbs keeps [a version of every note](adr/0004-note-versions.md) before a
-  worker starts. A file too big for one, such as a large picture, comes back by itself when the worker
-  deletes it, and lies beside the new one when it was changed. Without versions, such as without Git,
+  worker starts. A file that gets none, such as a large picture, comes back by itself when the worker
+  deletes it, and lies beside the new one when it was changed, also when you did that yourself meanwhile. Without versions, such as without Git,
   a worker can only read the notes.
-- **Links in the notes lead nowhere** for it. A folder of notes that is itself a link counts only when the card beside its end
-  names this project. The worker's steps say when it did not get one.
+- **Links in the notes lead nowhere** for it. A folder of notes that is itself a link out of the project counts only when the card beside its
+  end names this project. The worker's steps say when it did not get one.
 - **A Git repository among the notes** makes that folder one that it can only read. One that it makes there
-  gets the name `was-git`, since Git on your computer would run what its settings say.
-- **Skills and instructions** come from `~/.claude/` (`skills/`, `agents/`, `rules/`, `CLAUDE.md`) and your catalog.
-  Hidden files and links in a skill stay out. So do your settings, hooks and servers for Claude.
+  gets the name `was-git`, as does a file called `HEAD`, since Git on your computer would run what its settings say.
+- **Skills** come from where agents on your computer have them, `~/.claude/skills/` among those, and from your catalog.
+  Helper agents and instructions come from `~/.claude/` (`agents/`, `rules/`, `CLAUDE.md`).
+  Hidden files, and links in a skill, stay out. So do your settings, hooks and servers for Claude.
 - **On Windows,** qbs fetches the qbs for Linux of its own version once, when the first worker starts.
 
 A shared file lags for up to five seconds: what you change in a note just now, a worker may still see as it was.

@@ -78,6 +78,9 @@ func main() {
 		listed := []map[string]string{}
 		entries, _ := os.ReadDir(boxes)
 		for _, entry := range entries {
+			if _, err := os.Stat(filepath.Join(boxes, entry.Name(), "box.json")); err != nil {
+				continue // it is being made or removed at this moment
+			}
 			status := "Stopped"
 			if load(entry.Name()).Running {
 				status = "Running"

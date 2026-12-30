@@ -49,23 +49,18 @@ const (
 	skillsIn  = ".claude/skills"
 )
 
-type laid struct {
-	folder shared.SharedFolder
-	// lacks says for the user what is not in it.
-	lacks string
-}
-
-// lay sets the folder right. Workers that run see what changed within seconds.
-func (k Kit) lay() (laid, error) {
+// lay sets the folder right, and says for the user what is not in it. Workers that run see what
+// changed within seconds.
+func (k Kit) lay() (kit shared.SharedFolder, lacks string, err error) {
 	k.Laying.Lock()
 	defer k.Laying.Unlock()
-	kit := laid{folder: shared.SharedFolder{Here: k.Dir, Inside: lanes.Kit}}
+	kit = shared.SharedFolder{Here: k.Dir, Inside: lanes.Kit}
 	wanted, err := k.wanted()
 	if err != nil {
-		return kit, err
+		return kit, "", err
 	}
 	if err := os.MkdirAll(filepath.Join(k.Dir, "bin"), 0o700); err != nil {
-		return kit, err
+		return kit, "", err
 	}
 	var errs []error
 	for name, content := range wanted {
@@ -84,9 +79,9 @@ func (k Kit) lay() (laid, error) {
 	}
 	errs = append(errs, k.clear(wanted))
 	if err := k.program(); err != nil {
-		kit.lacks = "The qbs in its sandbox is missing, so it cannot ask where the notes are or log an item: " + err.Error()
+		lacks = "The qbs in its sandbox is missing, so it cannot ask where the notes are or log an item: " + err.Error()
 	}
-	return kit, errors.Join(errs...)
+	return kit, lacks, errors.Join(errs...)
 }
 
 // clear deletes what is in the folder and not wanted.
@@ -166,7 +161,7 @@ func (k Kit) wanted() (map[string][]byte, error) {
 			}
 			skill, err := fs.Sub(skills, name)
 			if err == nil {
-				err = take(wanted, skill, path.Join(skillsIn, name))
+				err = take(wanted, skill, path.Join(skillsIn, name), false)
 			}
 			if err != nil {
 				return nil, fmt.Errorf("read the skill %s: %w", name, err)
@@ -176,7 +171,7 @@ func (k Kit) wanted() (map[string][]byte, error) {
 	claude := os.DirFS(k.Claude)
 	for _, name := range []string{"rules", "agents"} {
 		if part, err := fs.Sub(claude, name); err == nil {
-			if err := take(wanted, part, ".claude/"+name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			if err := take(wanted, part, ".claude/"+name, true); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return nil, fmt.Errorf("read your %s for Claude: %w", name, err)
 			}
 		}
@@ -189,8 +184,9 @@ func (k Kit) wanted() (map[string][]byte, error) {
 }
 
 // take adds the files in from to wanted, below the path to. It leaves out hidden ones, which can
-// hold a secret, links, and what no skill needs.
-func take(wanted map[string][]byte, from fs.FS, to string) error {
+// hold a secret, and what no skill needs. Links to files count only where own says that the user
+// made them: a skill of somebody else's could have one that leads to a secret.
+func take(wanted map[string][]byte, from fs.FS, to string, own bool) error {
 	return fs.WalkDir(from, ".", func(name string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -204,10 +200,13 @@ func take(wanted map[string][]byte, from fs.FS, to string) error {
 			}
 			return nil
 		}
-		if !entry.Type().IsRegular() {
-			return nil
+		info, err := entry.Info()
+		if err == nil && own && entry.Type()&fs.ModeSymlink != 0 {
+			if info, err = fs.Stat(from, name); err != nil {
+				return nil // it leads nowhere
+			}
 		}
-		if info, err := entry.Info(); err != nil || info.Size() > mostOfOne {
+		if err != nil || !info.Mode().IsRegular() || info.Size() > mostOfOne {
 			return err
 		}
 		content, err := fs.ReadFile(from, name)

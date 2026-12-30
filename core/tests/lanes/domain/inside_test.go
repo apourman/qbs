@@ -11,8 +11,8 @@ import (
 
 func TestWhatGitTakesForARepository(t *testing.T) {
 	for name, want := range map[string]bool{
-		".git": true, ".GIT": true, ".git.": true, ".git ": true, ".g\u200dit": true, "GIT~1": true,
-		".gitignore": false, ".github": false, "git": false, "digit.md": false, "spec.md": false,
+		".git": true, ".GIT": true, ".git.": true, ".git ": true, ".g\u200dit": true, "GIT~1": true, "HEAD": true, "head": true,
+		".gitignore": false, ".github": false, "git": false, "head.md": false, "digit.md": false, "spec.md": false,
 	} {
 		if got := domain.Repository(name); got != want {
 			t.Errorf("%q: %v", name, got)

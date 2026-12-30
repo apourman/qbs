@@ -39,7 +39,7 @@ func roomsIn(home string, sandboxes shared.Sandboxes, size shared.SandboxSize, p
 	disk := notefiles.Disk{Home: home, NotesFolders: func() ([]string, error) { return []string{filepath.Join(home, "notes")}, nil }}
 	return lanefiles.Rooms{
 		Sandboxes: sandboxes, SignIns: lanefiles.SignIns{Dir: filepath.Join(home, "sign-ins")}, Size: func() (shared.SandboxSize, error) { return size, nil },
-		Notes: lanefiles.Notes{Find: notes.NewFindNotesUseCase(disk), Keep: nothingTooBig{}, Home: home, Spare: filepath.Join(home, "spare")},
+		Notes: lanefiles.Notes{FindNotes: notes.NewFindNotesUseCase(disk), KeepNotes: nothingTooBig{}, Home: home, Spare: filepath.Join(home, "spare")},
 		Kit: lanefiles.Kit{
 			Dir: filepath.Join(home, "kit"), Shipped: os.DirFS(filepath.Join("..", "..", ".agents", "skills")), Claude: filepath.Join(home, ".claude"),
 			Skills: func() ([]string, error) { return nil, nil }, Program: linux(program), Laying: &sync.Mutex{},
@@ -61,7 +61,7 @@ func roomsIn(home string, sandboxes shared.Sandboxes, size shared.SandboxSize, p
 
 func deskOf(items string) desks.Desk {
 	store := backlogfiles.Store{Dir: items}
-	return desks.Desk{ListItems: backlog.NewListItemsUseCase(store), SaveForWorker: backlog.NewSaveForWorkerUseCase(store)}
+	return desks.Desk{ListItems: backlog.NewListItemsUseCase(store), SaveWorkersItem: backlog.NewSaveWorkersItemUseCase(store)}
 }
 
 // api answers the real claude in place of a model, and keeps what it was sent.

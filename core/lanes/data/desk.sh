@@ -1,8 +1,7 @@
 # Says what the qbs in the sandbox asks of the one on the computer: a line for each, with a name
-# for it and then the question. The answers come back as files. The argument is the folder for both.
+# for it and then the question. The answers come back as files. The argument is the folder for both,
+# which in.sh made.
 set -eu
-rm -rf "$1"
-mkdir -p "$1"
 cd "$1"
 while :; do
 	for asked in *.ask; do
