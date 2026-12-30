@@ -26,6 +26,7 @@ Usage:
   qbs backlog
   qbs backlog new <title>
   qbs notes [kind]
+  qbs notes move [--apply | --back | --delete-old]
   qbs clean [--apply]
   qbs usage [--days N]
   qbs skills import <path> [--force]
@@ -45,6 +46,10 @@ Commands:
                    the Windows Start menu, where it installs qbs's own window
   notes [kind]     print the folder of this project's notes, or that of one kind:
                    backlog, specs, research, artifacts or memory
+  notes move       show what moving this project's notes from its code folder to the
+                   notes folder would do; --apply copies and compares them and uses
+                   the new place. The old folder stays: --back uses it again, and
+                   --delete-old deletes it
   clean            list the worktrees, build output and temp folders old
                    sessions left; --apply removes those that may go
   usage            show the tokens Claude Code and Codex used in the last 7 days,
