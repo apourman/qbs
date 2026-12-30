@@ -11,6 +11,20 @@ const Memory = "memory"
 // NoteLists are the files in which agents list a project's notes. They are no notes.
 var NoteLists = []string{"artifacts/index.md", Memory + "/MEMORY.md"}
 
+// LooseFolder is the folder in the notes folder that new notes of no project go to.
+const LooseFolder = "Loose notes"
+
+// SavingReport is the file in a notes folder in which an automatic save says how it went.
+const SavingReport = "Saving status.md"
+
+// LooseNotes are the notes of no project.
+type LooseNotes struct {
+	// Dir is the notes folder, which may not be there yet.
+	Dir string
+	// Paths are theirs below Dir, with slashes.
+	Paths []string
+}
+
 // BuildOutput names the folders that hold what a build made, so nothing in them is a note.
 var BuildOutput = []string{"node_modules", "bin", "obj"}
 

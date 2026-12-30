@@ -21,6 +21,9 @@ type Files struct {
 	// Writing lets one change happen at a time, so that of two windows that save one
 	// note, the second finds what the first wrote.
 	Writing sync.Locker
+	// Refuses reports whether what comes after the note folder in a path is none of
+	// these notes, or is nil.
+	Refuses func(rest string) bool
 }
 
 // open returns the note folder that path is in, as a root that nothing leads out of, and
@@ -30,12 +33,14 @@ func (f Files) open(path string) (*os.Root, string, error) {
 	missing := fmt.Errorf("%s: %w", path, fs.ErrNotExist)
 	// It refuses what means something else on Windows, such as a backslash or a drive.
 	name, err := filepath.Localize(rest)
-	if err != nil || rest == "" || !f.Folders[folder].There {
+	if err != nil || rest == "" || !f.Folders[folder].There || f.refuses(rest) {
 		return nil, "", missing
 	}
 	root, err := os.OpenRoot(f.Folders[folder].Path)
 	return root, name, err
 }
+
+func (f Files) refuses(rest string) bool { return f.Refuses != nil && f.Refuses(rest) }
 
 // Read implements notes.Files.
 func (f Files) Read(path string) ([]byte, error) {
@@ -180,6 +185,9 @@ func (f Files) Move(from, to string) error {
 	name, err := filepath.Localize(rest)
 	if err != nil || !same || rest == "" {
 		return fmt.Errorf("%s is not in %s", to, folder)
+	}
+	if f.refuses(rest) {
+		return fmt.Errorf("%s: %w", to, notes.ErrInProject)
 	}
 	if err := own(root, was); err != nil {
 		return err

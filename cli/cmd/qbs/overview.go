@@ -90,7 +90,8 @@ var appKey = overviewfiles.UserKey{}.Key
 // overviewPage wires the Overview page to the projects in folder.
 func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.FindBacklog, findNotes overviewdomain.FindNotes, folder string) overviewpage.Page {
 	home, _ := os.UserHomeDir()
-	store := overviewfiles.Store{Folder: folder, FindNotes: findNotes, Removed: filepath.Join(home, ".config", "qbs", "removed")}
+	shelf := notesDisk()
+	store := overviewfiles.Store{Folder: folder, FindNotes: findNotes, FindLooseNotes: notes.NewFindLooseNotesUseCase(shelf), Removed: filepath.Join(home, ".config", "qbs", "removed")}
 	settings := projectfiles.Settings{Home: home}
 	// The automatic save keeps its note in the folder it saves.
 	saving := overviewfiles.SavingNotes(settings.NotesFolders)
@@ -129,6 +130,10 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 		RemoveProject:    overview.NewRemoveProjectUseCase(store),
 		RestoreProject:   overview.NewRestoreProjectUseCase(store),
 		EditNotes: func(name string) (overviewpage.NoteEditor, error) {
+			if name == overviewdomain.Loose {
+				files, err := shelf.LooseFiles(writing)
+				return noteEditor(files), err
+			}
 			project, err := store.Project(name)
 			if err != nil {
 				return overviewpage.NoteEditor{}, err
@@ -138,13 +143,17 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 				return overviewpage.NoteEditor{}, err
 			}
 			files := notefiles.Files{Folders: found.Folders, Writing: writing}
-			return overviewpage.NoteEditor{
-				OpenNote:   notes.NewOpenNoteUseCase(files),
-				SaveNote:   notes.NewSaveNoteUseCase(files),
-				CreateNote: notes.NewCreateNoteUseCase(files),
-				RenameNote: notes.NewRenameNoteUseCase(files),
-				DeleteNote: notes.NewDeleteNoteUseCase(files),
-			}, nil
+			editor := noteEditor(files)
+			loose, err := shelf.LooseFiles(writing)
+			if err != nil {
+				return overviewpage.NoteEditor{}, err
+			}
+			editor.MoveNote = notes.NewMoveNoteUseCase(loose, files)
+			if project.Folders["backlog"] != "" {
+				editor.MakeItem = workflows.NewMakeItemOfNoteUseCase(notes.NewOpenNoteUseCase(loose),
+					backlog.NewCreateItemUseCase(backlogfiles.Store{Dir: itemsDir(project)}), notes.NewDeleteNoteUseCase(loose))
+			}
+			return editor, nil
 		},
 		Board: func(name, base, home string) (http.Handler, error) {
 			project, err := store.Project(name)
@@ -165,6 +174,17 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 				GetAsset:   backlog.NewGetAssetUseCase(backlogfiles.Images{Dir: project.Folders["backlog"]}),
 			}.Handler(name, base, home), nil
 		},
+	}
+}
+
+// noteEditor changes the notes in files.
+func noteEditor(files notefiles.Files) overviewpage.NoteEditor {
+	return overviewpage.NoteEditor{
+		OpenNote:   notes.NewOpenNoteUseCase(files),
+		SaveNote:   notes.NewSaveNoteUseCase(files),
+		CreateNote: notes.NewCreateNoteUseCase(files),
+		RenameNote: notes.NewRenameNoteUseCase(files),
+		DeleteNote: notes.NewDeleteNoteUseCase(files),
 	}
 }
 

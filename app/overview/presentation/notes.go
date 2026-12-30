@@ -3,11 +3,15 @@ package presentation
 import (
 	"embed"
 	"encoding/json"
+	"io/fs"
 	"net/http"
+	"strings"
 
 	web "github.com/apourman/qbs/app/shared/presentation"
 	notes "github.com/apourman/qbs/core/notes/domain"
 	changes "github.com/apourman/qbs/core/notes/usecases"
+	overview "github.com/apourman/qbs/core/overview/domain"
+	workflows "github.com/apourman/qbs/core/workflows/usecases"
 )
 
 // The part of the page that changes notes, and the editor it does that with, which
@@ -38,16 +42,47 @@ type (
 	DeleteNote interface {
 		Execute(changes.DeleteNoteInput) (notes.Refusal, error)
 	}
+	// MoveNote gives a note of no project to one.
+	MoveNote interface {
+		Execute(changes.MoveNoteInput) (changes.NamedNote, error)
+	}
+	// MakeItemOfNote makes it into an item of a project's backlog.
+	MakeItemOfNote interface {
+		Execute(workflows.MakeItemOfNoteInput) (workflows.MadeItem, error)
+	}
 )
 
-// NoteEditor changes the notes of one project.
+// NoteEditor changes the notes of one project, or of overview.Loose. MoveNote and
+// MakeItemOfNote take a loose note to the project, so overview.Loose has neither.
 type NoteEditor struct {
 	OpenNote   OpenNote
 	SaveNote   SaveNote
 	CreateNote CreateNote
 	RenameNote RenameNote
 	DeleteNote DeleteNote
+	MoveNote   MoveNote
+	MakeItem   MakeItemOfNote
 }
+
+// inCore is path as the use cases take it. The page names a loose note by its path in the
+// notes folder, and they by one that begins with notes.Loose.
+func inCore(project, path string) string {
+	if project == overview.Loose {
+		return notes.Loose + "/" + path
+	}
+	return path
+}
+
+// onPage is what inCore was made from.
+func onPage(project, path string) string {
+	if project == overview.Loose {
+		return strings.TrimPrefix(path, notes.Loose+"/")
+	}
+	return path
+}
+
+// noteOf is the note that r names, as the use cases take it.
+func noteOf(r *http.Request) string { return inCore(r.PathValue("project"), r.PathValue("path")) }
 
 // refusedNote is the status each refusal is sent with, unless it is a bad request.
 var refusedNote = map[notes.Refusal]int{
@@ -74,11 +109,11 @@ func addNotes(mux *http.ServeMux, editor func(project string) (NoteEditor, error
 			fail(w, err)
 			return
 		}
-		note, err := to.OpenNote.Execute(r.PathValue("path"))
+		note, err := to.OpenNote.Execute(noteOf(r))
 		answer(w, http.StatusOK, textView{Text: note.Text, Version: note.Version}, note.Refusal, err)
 	})
 	mux.HandleFunc("PUT /api/text/{project}/{path...}", editing(editor, func(w http.ResponseWriter, r *http.Request, to NoteEditor, body struct{ Text, Version string }) {
-		saved, err := to.SaveNote.Execute(changes.SaveNoteInput{Path: r.PathValue("path"), Text: body.Text, Version: body.Version})
+		saved, err := to.SaveNote.Execute(changes.SaveNoteInput{Path: noteOf(r), Text: body.Text, Version: body.Version})
 		if err == nil && saved.Refusal == notes.Changed {
 			web.Send(w, http.StatusConflict, textView{saved.Refusal, saved.Now.Text, saved.Now.Version})
 			return
@@ -86,16 +121,33 @@ func addNotes(mux *http.ServeMux, editor func(project string) (NoteEditor, error
 		answer(w, http.StatusOK, map[string]string{"version": saved.Version}, saved.Refusal, err)
 	}))
 	mux.HandleFunc("DELETE /api/text/{project}/{path...}", editing(editor, func(w http.ResponseWriter, r *http.Request, to NoteEditor, body struct{ Version string }) {
-		refusal, err := to.DeleteNote.Execute(changes.DeleteNoteInput{Path: r.PathValue("path"), Version: body.Version})
+		refusal, err := to.DeleteNote.Execute(changes.DeleteNoteInput{Path: noteOf(r), Version: body.Version})
 		answer(w, http.StatusOK, struct{}{}, refusal, err)
 	}))
-	mux.HandleFunc("POST /api/new-note/{project}", editing(editor, func(w http.ResponseWriter, _ *http.Request, to NoteEditor, body struct{ Folder, Area, Title string }) {
+	mux.HandleFunc("POST /api/new-note/{project}", editing(editor, func(w http.ResponseWriter, r *http.Request, to NoteEditor, body struct{ Folder, Area, Title string }) {
 		made, err := to.CreateNote.Execute(changes.CreateNoteInput(body))
-		answer(w, http.StatusCreated, map[string]string{"path": made.Path}, made.Refusal, err)
+		answer(w, http.StatusCreated, map[string]string{"path": onPage(r.PathValue("project"), made.Path)}, made.Refusal, err)
 	}))
 	mux.HandleFunc("POST /api/rename-note/{project}/{path...}", editing(editor, func(w http.ResponseWriter, r *http.Request, to NoteEditor, body struct{ Name string }) {
-		renamed, err := to.RenameNote.Execute(changes.RenameNoteInput{Path: r.PathValue("path"), Name: body.Name})
-		answer(w, http.StatusOK, map[string]string{"path": renamed.Path}, renamed.Refusal, err)
+		renamed, err := to.RenameNote.Execute(changes.RenameNoteInput{Path: noteOf(r), Name: body.Name})
+		answer(w, http.StatusOK, map[string]string{"path": onPage(r.PathValue("project"), renamed.Path)}, renamed.Refusal, err)
+	}))
+	// {project} is where the loose note at {path...} goes.
+	mux.HandleFunc("POST /api/move-note/{project}/{path...}", editing(editor, func(w http.ResponseWriter, r *http.Request, to NoteEditor, body struct{ Folder string }) {
+		if to.MoveNote == nil {
+			fail(w, fs.ErrNotExist)
+			return
+		}
+		moved, err := to.MoveNote.Execute(changes.MoveNoteInput{Path: inCore(overview.Loose, r.PathValue("path")), Folder: body.Folder})
+		answer(w, http.StatusOK, map[string]string{"path": moved.Path}, moved.Refusal, err)
+	}))
+	mux.HandleFunc("POST /api/item-of-note/{project}/{path...}", editing(editor, func(w http.ResponseWriter, r *http.Request, to NoteEditor, _ struct{}) {
+		if to.MakeItem == nil {
+			fail(w, fs.ErrNotExist)
+			return
+		}
+		made, err := to.MakeItem.Execute(workflows.MakeItemOfNoteInput{Path: inCore(overview.Loose, r.PathValue("path"))})
+		answer(w, http.StatusCreated, map[string]any{"id": made.ID, "kept": made.Kept}, notes.Refusal(made.Refusal), err)
 	}))
 }
 

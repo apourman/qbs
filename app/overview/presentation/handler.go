@@ -105,7 +105,7 @@ type Page struct {
 	// second click finds what the first one made, and the notes folder stays the same
 	// while a project is made. ConnectGitHub holds it too.
 	Changing sync.Locker
-	// EditNotes returns what changes the notes of project.
+	// EditNotes returns what changes the notes of project, or of overview.Loose.
 	EditNotes func(project string) (NoteEditor, error)
 	// Board serves the backlog board of project under base, a path ending in a
 	// slash that is already stripped from its requests, and links to home unless
@@ -305,6 +305,7 @@ func Handler(page Page) http.Handler {
 			"saved":    views(all.Saved, viewSaved),
 			"items":    views(all.Items, viewItem),
 			"notes":    views(all.Notes, viewNote),
+			"loose":    views(all.Loose, viewNote),
 			"problem":  problem,
 		})
 	})

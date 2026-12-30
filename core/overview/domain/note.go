@@ -21,14 +21,20 @@ const (
 	Remembered Kind = "memory"
 	// Ticket is a legacy ticket file kept under a spec. It is only searched.
 	Ticket Kind = "ticket"
+	// Own is a note that belongs to no project.
+	Own Kind = "own"
 )
 
+// Loose stands in place of a project for the notes that belong to none. No project is
+// listed under this name, which Windows allows no folder.
+const Loose = ":notes"
+
 // Note is one Markdown or HTML file in a project's specs, research, artifacts
-// or memory.
+// or memory, or of no project.
 type Note struct {
 	Project string
 	// Path is where the note is in its project, without a leading dot:
-	// specs/auth/spec.md.
+	// specs/auth/spec.md. That of a Loose one is below the notes folder.
 	Path string
 	// Area is the directory the note sits in below its folder, or "".
 	Area    string
@@ -67,7 +73,17 @@ func NewNote(project, path string, changed time.Time, content string) Note {
 	if len(parts) > 2 {
 		note.Area = parts[1]
 	}
-	switch parts[0] {
+	folder := parts[0]
+	if project == Loose {
+		// Its area is the folder it is in, unless that is the one new notes go to.
+		folder, note.Area = Loose, ""
+		if dir := strings.Join(parts[:len(parts)-1], "/"); dir != shared.LooseFolder {
+			note.Area = dir
+		}
+	}
+	switch folder {
+	case Loose:
+		note.Kind = Own
 	case "specs":
 		note.Kind = Spec
 		if strings.Contains(path, "/tickets/") {
@@ -110,6 +126,9 @@ func NewNote(project, path string, changed time.Time, content string) Note {
 		note.Title = file
 		if file == "spec.md" && note.Area != "" {
 			note.Title = note.Area + " spec"
+		}
+		if note.Kind == Own {
+			note.Title = strings.TrimSuffix(file, ".md")
 		}
 	}
 	return note
