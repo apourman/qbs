@@ -4,6 +4,7 @@ package domain
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"strconv"
 	"strings"
@@ -32,6 +33,9 @@ const (
 	// AtWork and Unchecked keep an item from being done.
 	AtWork    Refusal = "A worker is at this. Wait until it is finished, or stop it first."
 	Unchecked Refusal = `This waits for your check. Open it, and press "I checked it" once you did.`
+	// StatusNotTheirs and ItemNotTheirs are for workers.
+	StatusNotTheirs Refusal = "the status of an item is not a worker's to change; leave it as it is, or out for a new one"
+	ItemNotTheirs   Refusal = "a worker changes only the item that it builds and those that it logged; to others it adds text at the end"
 )
 
 // New checks a new item and fills its defaults: status open, created today.
@@ -63,6 +67,51 @@ func (i Item) Change(changes Item) Refusal {
 	}
 	i["id"] = id
 	return ""
+}
+
+// ByWorker says why a worker may not make to of i, or "". It is theirs when they build it or
+// logged it. What an item says of itself decides who works on it and what counts as finished, so
+// a worker that was misled must not have that in hand.
+func (i Item) ByWorker(to Item, theirs bool) Refusal {
+	if strings.TrimSpace(to["status"]) != strings.TrimSpace(i["status"]) {
+		return StatusNotTheirs
+	}
+	if theirs {
+		return ""
+	}
+	for _, item := range []Item{i, to} {
+		for field := range item {
+			if field != "body" && i[field] != to[field] {
+				return ItemNotTheirs
+			}
+		}
+	}
+	if !strings.HasPrefix(to["body"], i["body"]) {
+		return ItemNotTheirs
+	}
+	return ""
+}
+
+// Put makes i what whole says, but for its id: fields that whole has not are gone.
+func (i Item) Put(whole Item) Refusal {
+	changes := Item{}
+	for field := range i {
+		if field != "id" && field != "version" {
+			changes[field] = ""
+		}
+	}
+	maps.Copy(changes, whole)
+	return i.Change(changes)
+}
+
+// Numbered returns the item in items with the number or the id called name, or nil.
+func Numbered(items []Item, name string) Item {
+	for _, item := range items {
+		if n := Number(name); item["id"] == name || n > 0 && Number(item["id"]) == n {
+			return item
+		}
+	}
+	return nil
 }
 
 // Done reports whether i is marked as done, as its file will say it.

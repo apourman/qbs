@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"maps"
 
+	"github.com/apourman/qbs/core/backlog/data"
 	backlog "github.com/apourman/qbs/core/backlog/domain"
 )
 
@@ -33,6 +34,8 @@ func (s *store) Put(item backlog.Item) (backlog.Item, error) {
 	s.items[item["id"]] = item
 	return item, s.err
 }
+
+func (*store) Read(text string) backlog.Item { return data.Store{}.Read(text) }
 
 func (s *store) Add(item backlog.Item) (backlog.Item, error) {
 	item["id"] = "003-c"

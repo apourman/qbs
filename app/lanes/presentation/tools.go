@@ -355,10 +355,8 @@ func (t Tools) startWorker(project lanes.Project, in asked) (string, error) {
 // find returns the item with that number, or with that id.
 func find(its Items, number string) (backlog.Item, error) {
 	list, err := its.ListItems.Execute()
-	for _, item := range list {
-		if n := backlog.Number(number); item["id"] == number || n > 0 && backlog.Number(item["id"]) == n {
-			return item, nil
-		}
+	if item := backlog.Numbered(list, number); item != nil {
+		return item, nil
 	}
 	return nil, cmp.Or(err, error(fs.ErrNotExist))
 }

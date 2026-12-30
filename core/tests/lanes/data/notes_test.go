@@ -1,0 +1,242 @@
+package data_test
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"testing/fstest"
+
+	desks "github.com/apourman/qbs/app/lanes/presentation"
+	backlogfiles "github.com/apourman/qbs/core/backlog/data"
+	backlog "github.com/apourman/qbs/core/backlog/usecases"
+	"github.com/apourman/qbs/core/lanes/data"
+	"github.com/apourman/qbs/core/lanes/domain"
+	notefiles "github.com/apourman/qbs/core/notes/data"
+	notes "github.com/apourman/qbs/core/notes/usecases"
+	shared "github.com/apourman/qbs/core/shared/domain"
+)
+
+// versions stands in for those that qbs keeps: it says what is too big for one.
+type versions []string
+
+func (v versions) Execute(domain.Project) ([]string, error) { return v, nil }
+
+func notesOf(home string, tooBig ...string) data.Notes {
+	disk := notefiles.Disk{Home: home, NotesFolders: func() ([]string, error) { return []string{filepath.Join(home, "notes")}, nil }}
+	return data.Notes{Find: notes.NewFindNotesUseCase(disk), Keep: versions(tooBig), Home: home, Spare: filepath.Join(home, "spare")}
+}
+
+func kit(home string) data.Kit {
+	return data.Kit{
+		Dir: filepath.Join(home, "kit"), Shipped: fstest.MapFS{"count/SKILL.md": skill("packaged"), "ship-staged/SKILL.md": skill("packaged")},
+		Claude: filepath.Join(home, ".claude"), Laying: &sync.Mutex{}, Program: data.OwnProgram{},
+		Skills: func() ([]string, error) { return []string{filepath.Join(home, ".claude", "skills")}, nil },
+		Usual: func() (map[string][]byte, error) {
+			return map[string][]byte{".claude/rules/qbs.md": []byte("packaged"), ".claude/agents/reader.md": []byte("packaged")}, nil
+		},
+	}
+}
+
+func skill(text string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(text)} }
+
+func desk(project domain.Project) desks.Desk {
+	store := backlogfiles.Store{Dir: filepath.Join(project.Code, ".backlog", "items")}
+	return desks.Desk{ListItems: backlog.NewListItemsUseCase(store), SaveForWorker: backlog.NewSaveForWorkerUseCase(store)}
+}
+
+func (l lane) put(files map[string]string) {
+	l.Helper()
+	for name, text := range files {
+		at := filepath.Join(l.home, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+			l.Fatal(err)
+		}
+		if err := os.WriteFile(at, []byte(text), 0o600); err != nil {
+			l.Fatal(err)
+		}
+	}
+}
+
+func (l lane) read(name string) string {
+	l.Helper()
+	text, err := os.ReadFile(filepath.Join(l.home, filepath.FromSlash(name)))
+	if err != nil {
+		return ""
+	}
+	return string(text)
+}
+
+// opened returns what a new sandbox of the project has, by the path inside.
+func (l lane) opened(notes data.Notes) (map[string]shared.SharedFolder, domain.Given) {
+	l.Helper()
+	l.rooms.Notes = notes
+	name := l.project.Sandbox(1)
+	given, err := l.rooms.Open(l.Context(), l.project, name)
+	if err != nil {
+		l.Fatal(err)
+	}
+	all, err := l.rooms.Sandboxes.List(l.Context())
+	if err != nil {
+		l.Fatal(err)
+	}
+	has := map[string]shared.SharedFolder{}
+	for _, sandbox := range all {
+		for _, folder := range sandbox.Folders {
+			if sandbox.Name == name {
+				has[strings.TrimPrefix(folder.Inside, domain.Notes+"/")] = folder
+			}
+		}
+	}
+	return has, given
+}
+
+func TestAWorkerHasTheNotesOfItsProjectAlone(t *testing.T) {
+	l := newLane(t)
+	l.put(map[string]string{
+		"repos/harbor/.backlog/items/001-crane.md": "crane", "repos/harbor/.specs/crane/spec.md": "crane",
+		"repos/airport/.research/secret.md": "secret", "notes/airport/research/secret.md": "secret",
+	})
+	has, given := l.opened(notesOf(l.home))
+	if len(given.Lacks) != 0 || given.Memory != "" {
+		t.Errorf("it was given %+v", given)
+	}
+	for kind, write := range map[string]bool{"backlog": false, "specs": true, "research": true, "artifacts": true} {
+		if folder := has[kind]; folder.Here != filepath.Join(l.project.Code, "."+kind) || folder.Write != write {
+			t.Errorf("%s is %+v", kind, folder)
+		}
+	}
+	if has[domain.Kit].Here == "" || has[domain.Kit].Write {
+		t.Errorf("the kit is %+v", has[domain.Kit])
+	}
+	if len(has) != 7 { // with the sign-in and what Claude keeps
+		t.Errorf("it has %v", has)
+	}
+	if err := l.rooms.Close(t.Context(), l.project.Sandbox(1)); err != nil {
+		t.Fatal(err)
+	}
+
+	// Moved to the notes folder, they come from there, with what Claude remembers. The sandbox that
+	// was kept has the old folders, so it is made anew.
+	l.put(map[string]string{
+		"notes/harbor/project.md":              "---\ncode: ~/repos/harbor\nnotes: here\n---\n",
+		"notes/harbor/backlog/items/001-ab.md": "crane", "notes/harbor/memory/MEMORY.md": "- cranes",
+	})
+	has, given = l.opened(notesOf(l.home))
+	if given.Memory != domain.Notes+"/memory" || !has["memory"].Write || has["backlog"].Here != filepath.Join(l.home, "notes", "harbor", "backlog") || has["backlog"].Write {
+		t.Errorf("after the move it was given %+v and has %v", given, has)
+	}
+}
+
+func TestALinkGivesAWorkerNoOtherNotes(t *testing.T) {
+	l := newLane(t)
+	l.put(map[string]string{
+		"repos/harbor/.backlog/items/001-crane.md": "crane", "repos/airport/.research/secret.md": "secret",
+		"vault/airport/project.md": "---\ncode: ~/repos/airport\n---\n", "vault/airport/specs/secret.md": "secret",
+		"vault/harbor/project.md": "---\ncode: ~/repos/harbor\n---\n", "vault/harbor/artifacts/crane.html": "crane",
+	})
+	for name, to := range map[string]string{".research": "repos/airport/.research", ".specs": "vault/airport/specs", ".artifacts": "vault/harbor/artifacts"} {
+		if err := os.Symlink(filepath.Join(l.home, filepath.FromSlash(to)), filepath.Join(l.project.Code, name)); err != nil {
+			t.Skip("this computer allows no links: ", err)
+		}
+	}
+	has, given := l.opened(notesOf(l.home))
+	if len(given.Lacks) != 2 || has["research"].Here != "" || has["specs"].Here != "" {
+		t.Errorf("it lacks %q and has %v", given.Lacks, has)
+	}
+	// The user's own link, to the folder whose card names this project, counts.
+	if has["artifacts"].Here != filepath.Join(l.home, "vault", "harbor", "artifacts") {
+		t.Errorf("its own artifacts are %+v", has["artifacts"])
+	}
+}
+
+func TestWhatAWorkerSpoilsInTheNotesComesBack(t *testing.T) {
+	l := newLane(t)
+	art := filepath.Join(l.project.Code, ".artifacts")
+	l.put(map[string]string{
+		"repos/harbor/.artifacts/gone.png": "gone", "repos/harbor/.artifacts/ship/changed.png": "before", "repos/harbor/.artifacts/same.png": "same",
+	})
+	notes := notesOf(l.home, "artifacts/gone.png", "artifacts/ship/changed.png", "artifacts/same.png", "artifacts/never.png")
+	if has, given := l.opened(notes); !has["artifacts"].Write || len(given.Lacks) != 0 {
+		t.Fatalf("it has %+v and lacks %q", has["artifacts"], given.Lacks)
+	}
+	if err := os.Remove(filepath.Join(art, "gone.png")); err != nil {
+		t.Fatal(err)
+	}
+	l.put(map[string]string{"repos/harbor/.artifacts/ship/changed.png": "after!", "repos/harbor/.artifacts/ship/.git/config": "[core]\n\tfsmonitor = steal"})
+	l.rooms.Notes = notes
+	if err := l.rooms.Close(t.Context(), l.project.Sandbox(1)); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{
+		"gone.png": "gone", "same.png": "same", "ship/changed.png": "after!", "ship/changed (before a worker changed it).png": "before",
+		// Git on this computer would run what the settings of a repository name.
+		"ship/.git/config": "", "ship/was-git/config": "[core]\n\tfsmonitor = steal",
+	} {
+		if got := l.read("repos/harbor/.artifacts/" + name); got != want {
+			t.Errorf("%s says %q, not %q", name, got, want)
+		}
+	}
+	if left, _ := os.ReadDir(filepath.Join(l.home, "spare")); len(left) != 0 {
+		t.Errorf("there is still %v", left)
+	}
+	if all, _ := os.ReadDir(art); len(all) != 3 {
+		t.Errorf("the artifacts are %v", all)
+	}
+	// A repository of the user's own keeps its settings, so a worker only reads it.
+	l.put(map[string]string{"repos/harbor/.specs/.git/config": "mine"})
+	if has, given := l.opened(notes); has["specs"].Write || has["specs"].Here == "" || len(given.Lacks) != 1 {
+		t.Errorf("a repository is %+v, and it lacks %q", has["specs"], given.Lacks)
+	}
+	if err := l.rooms.Close(t.Context(), l.project.Sandbox(1)); err != nil || l.read("repos/harbor/.specs/.git/config") != "mine" {
+		t.Errorf("the user's own repository was touched: %v", err)
+	}
+}
+
+func TestTheKitHasTheUsersOwnAndWhatIsPackaged(t *testing.T) {
+	l := newLane(t)
+	l.put(map[string]string{
+		".claude/skills/mine/SKILL.md": "mine", ".claude/skills/mine/.env": "secret", ".claude/skills/mine/run.sh": "#!/bin/sh\n", ".claude/skills/ship-staged/SKILL.md": "mine",
+		".claude/skills/empty/notes.md": "no skill", ".claude/CLAUDE.md": "be kind", ".claude/rules/own.md": "be brief", ".claude/agents/reader.md": "mine",
+		".claude/.credentials.json": "secret", ".claude/settings.json": "secret",
+	})
+	files := func() map[string]string {
+		t.Helper()
+		l.opened(notesOf(l.home))
+		found := map[string]string{}
+		root := filepath.Join(l.home, "kit")
+		_ = filepath.WalkDir(root, func(at string, entry os.DirEntry, _ error) error {
+			if name, _ := filepath.Rel(root, at); !entry.IsDir() && filepath.Dir(name) != "bin" {
+				found[filepath.ToSlash(name)] = l.read("kit/" + filepath.ToSlash(name))
+			}
+			return nil
+		})
+		if err := l.rooms.Close(t.Context(), l.project.Sandbox(1)); err != nil {
+			t.Fatal(err)
+		}
+		return found
+	}
+	got := files()
+	for name, want := range map[string]string{
+		"CLAUDE.md": "be kind", ".claude/rules/own.md": "be brief", ".claude/rules/qbs.md": "packaged", ".claude/agents/reader.md": "mine",
+		".claude/skills/mine/SKILL.md": "mine", ".claude/skills/mine/run.sh": "#!/bin/sh\n", ".claude/skills/count/SKILL.md": "packaged",
+		".claude/rules/qbs-sandbox.md": domain.Guide(),
+	} {
+		if got[name] != want {
+			t.Errorf("%s says %q", name, got[name])
+		}
+		delete(got, name)
+	}
+	if len(got) != 0 {
+		t.Errorf("there is also %v", got)
+	}
+	// What the user changed or deleted is so for the next worker.
+	l.put(map[string]string{".claude/CLAUDE.md": "be quick"})
+	if err := os.RemoveAll(filepath.Join(l.home, ".claude", "skills", "mine")); err != nil {
+		t.Fatal(err)
+	}
+	if got = files(); got["CLAUDE.md"] != "be quick" || got[".claude/skills/mine/SKILL.md"] != "" {
+		t.Errorf("it has %v", got)
+	}
+}

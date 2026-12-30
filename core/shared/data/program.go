@@ -1,13 +1,38 @@
 package data
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
 )
+
+// FromTar returns the program called name in a release archive for Linux or macOS.
+func FromTar(archive []byte, name string) ([]byte, error) {
+	compressed, err := gzip.NewReader(bytes.NewReader(archive))
+	if err != nil {
+		return nil, err
+	}
+	for reader := tar.NewReader(compressed); ; {
+		header, err := reader.Next()
+		if errors.Is(err, io.EOF) {
+			return nil, fmt.Errorf("there is no %s in it", name)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if header.Name == name && header.Typeflag == tar.TypeReg {
+			return io.ReadAll(reader)
+		}
+	}
+}
 
 // PutProgram puts program in path, whose folder is there, once check, which may be nil, takes
 // the file it is in. Until then an earlier one stays whole, and what fails or breaks off

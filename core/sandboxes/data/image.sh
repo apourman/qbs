@@ -19,3 +19,5 @@ wait $claude; wait $codex; wait $opencode
 printf 'worker ALL=(ALL) NOPASSWD: ALL\n' >/etc/sudoers.d/worker
 rm -rf /home/worker/.claude/downloads
 ln -s /home/worker/.local/bin/* /home/worker/.opencode/bin/opencode /usr/local/bin/
+# What qbs shares with a worker has it there.
+ln -s /qbs-kit/bin/qbs /usr/local/bin/qbs

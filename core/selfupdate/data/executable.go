@@ -2,11 +2,9 @@
 package data
 
 import (
-	"archive/tar"
 	"archive/zip"
 	"bufio"
 	"bytes"
-	"compress/gzip"
 	"errors"
 	"fmt"
 	"io"
@@ -96,7 +94,7 @@ func (e Executable) Replace(archive []byte) error {
 	if err != nil {
 		return fmt.Errorf("read qbs permissions: %w", err)
 	}
-	unpack := fromTar
+	unpack := func(archive []byte) ([]byte, error) { return shared.FromTar(archive, "qbs") }
 	if runtime.GOOS == "windows" {
 		unpack = fromZip
 	}
@@ -128,29 +126,6 @@ func (e Executable) ClearReplaced() {
 	shared.ClearReplaced(filepath.Join(filepath.Dir(path), "qbs-window.exe"))
 }
 
-var errNoQbs = errors.New("there is no qbs in it")
-
-// fromTar returns the qbs executable in a release archive for Linux or macOS.
-func fromTar(archive []byte) ([]byte, error) {
-	compressed, err := gzip.NewReader(bytes.NewReader(archive))
-	if err != nil {
-		return nil, err
-	}
-	reader := tar.NewReader(compressed)
-	for {
-		header, err := reader.Next()
-		if errors.Is(err, io.EOF) {
-			return nil, errNoQbs
-		}
-		if err != nil {
-			return nil, err
-		}
-		if header.Name == "qbs" && header.Typeflag == tar.TypeReg {
-			return io.ReadAll(reader)
-		}
-	}
-}
-
 // fromZip returns the one in an archive for Windows.
 func fromZip(archive []byte) ([]byte, error) {
 	files, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
@@ -159,7 +134,7 @@ func fromZip(archive []byte) ([]byte, error) {
 	}
 	file, err := files.Open("qbs.exe")
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, errNoQbs
+		return nil, errors.New("there is no qbs in it")
 	}
 	if err != nil {
 		return nil, err

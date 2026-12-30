@@ -28,6 +28,8 @@ Usage:
   qbs uninstall
   qbs backlog
   qbs backlog new <title>
+  qbs backlog write <number> <file>
+  qbs backlog add <number> <file>
   qbs notes [kind]
   qbs notes move [memory] [--apply | --back | --delete-old [--with-missing]]
   qbs sandboxes [setup | remove]
@@ -53,6 +55,9 @@ Commands:
                    puts it on your PATH
   uninstall        take away what app --icon installed on Windows; projects and
                    notes stay
+  backlog          open the board of this project; new adds an item and prints its
+                   file, write puts the text of a file in the place of an item, and
+                   add puts it at the end of one
   notes [kind]     print the folder of this project's notes, or that of one kind:
                    backlog, specs, research, artifacts or memory
   notes move       show what moving this project's notes from its code folder to the
