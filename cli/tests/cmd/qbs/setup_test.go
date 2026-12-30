@@ -56,6 +56,28 @@ func (c *computer) isNew() {
 		c.T.Fatal(err)
 	}
 	c.T.Setenv("PATH", path)
+	// Where gh's installer for Windows puts it, which qbs looks in too. Windows gives a
+	// program that starts the ProgramFiles that ProgramW6432 names.
+	c.T.Setenv("ProgramFiles", c.Path("programs"))
+	c.T.Setenv("ProgramW6432", c.Path("programs"))
+}
+
+// installer is a program that adds software to this system, and the command with which
+// it adds gh.
+func installer() (name, command string) {
+	if runtime.GOOS == "windows" {
+		return "winget", "winget install --id GitHub.cli --source winget"
+	}
+	return "pacman", "sudo pacman -S github-cli"
+}
+
+// has gives c the program name, which does nothing.
+func (c *computer) has(name string) {
+	c.T.Helper()
+	c.write("", "bin", machine.Exe(name))
+	if err := os.Chmod(c.Path("bin", machine.Exe(name)), 0o700); err != nil {
+		c.T.Fatal(err)
+	}
 }
 
 func (c *computer) setup() string {
@@ -105,15 +127,30 @@ func TestSetupShowsWhatThisComputerHas(t *testing.T) {
 		t.Errorf("what was never connected counts as broken: %s", got)
 	}
 	t.Run("how to install gh", func(t *testing.T) {
+		name, command := "apt", `sudo apt update \u0026\u0026 sudo apt install gh`
 		if runtime.GOOS == "windows" {
-			t.Skip("Windows has no apt, and qbs names no command that installs gh there before Backlog 221")
+			name, command = installer()
+			c.has("apt") // some other program's, which adds no gh to Windows
 		}
-		c.write("", "bin", "apt")
-		if err := os.Chmod(c.Path("bin", "apt"), 0o700); err != nil {
+		c.has(name)
+		if got := c.setup(); !strings.Contains(got, `"install":"`+command+`"`) {
+			t.Errorf("it does not say how to install gh: %s", got)
+		}
+	})
+	t.Run("gh that was installed while qbs ran", func(t *testing.T) {
+		if runtime.GOOS != "windows" {
+			t.Skip("only the Windows installer puts gh where a running program does not look")
+		}
+		dir := c.Path("programs", "GitHub CLI")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if got := c.setup(); !strings.Contains(got, `"install":"sudo apt update \u0026\u0026 sudo apt install gh"`) {
-			t.Errorf("it does not say how to install gh: %s", got)
+		machine.Script(t, filepath.Join(dir, "gh"), "#!/bin/sh\necho octo\n")
+		if got := c.setup(); !strings.Contains(got, `"github":{"account":"octo"`) {
+			t.Errorf("it was not found: %s", got)
+		}
+		if err := os.RemoveAll(dir); err != nil {
+			t.Fatal(err)
 		}
 	})
 	t.Setenv("PATH", c.Home)
@@ -133,6 +170,8 @@ func TestSetupChanges(t *testing.T) {
 		{"code", `{"code":"moon"}`, "Choose GitHub"},
 		{"author", `{"name":" --unset ","email":"sam@example.com"}`, nothingWrong},
 		{"author", `{"name":"Sam","email":"sam"}`, "Write an email"},
+		// As this system writes a path in the home folder.
+		{"notes", `{"folder":` + strconv.Quote("~"+string(filepath.Separator)+"new") + `}`, nothingWrong},
 		{"notes", `{"folder":" ~/new/notes/ "}`, nothingWrong},
 		{"notes", `{"folder":"notes"}`, "Write the whole path"},
 		{"notes", `{"folder":"~/repos"}`, "Your code folders"},
@@ -848,19 +887,19 @@ func TestSetupScreenWithABrokenGitHub(t *testing.T) {
 }
 
 func TestSetupScreenWithoutGitHubsProgram(t *testing.T) {
+	name, command := installer()
+	where := "Linux (WSL)"
 	if runtime.GOOS == "windows" {
-		t.Skip("Windows has no pacman, and qbs names no command that installs gh there before Backlog 221")
+		where = "PowerShell"
 	}
 	wrong := browser.Play(t, `
 		await until('the command', () => $('.command'));
-		check('it is the one for this computer', $('.command').textContent === 'sudo pacman -S github-cli' && $('[data-copy="sudo pacman -S github-cli"]'));
+		check('it is the one for this computer', $('.command').textContent === '`+command+`' && $('[data-copy="`+command+`"]'));
+		check('it says where to run it', $('.command').closest('.edit').textContent.includes('`+where+`'));
 		check('there is nothing to connect yet', !$('#change-github') && $('#attention').hidden);`, func() http.Handler {
 		c := newComputer(t)
 		c.isNew()
-		c.write("", "bin", "pacman")
-		if err := os.Chmod(c.Path("bin", "pacman"), 0o700); err != nil {
-			t.Fatal(err)
-		}
+		c.has(name)
 		return c.Page
 	})
 	if wrong != "" {

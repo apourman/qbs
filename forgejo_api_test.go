@@ -18,9 +18,6 @@ import (
 // forgejo.url is url, and git to run in that repository.
 func forgejoAPIDirs(t *testing.T, url string) (home, repo string, git func(...string)) {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows has no file permission bits, which forgejo-api reads to see that the token's file is private")
-	}
 	home, repo = t.TempDir(), t.TempDir()
 	if err := os.MkdirAll(filepath.Join(home, ".config/qbs"), 0o755); err != nil {
 		t.Fatal(err)
@@ -36,6 +33,24 @@ func forgejoAPIDirs(t *testing.T, url string) (home, repo string, git func(...st
 	git("init", "-q")
 	git("config", "forgejo.url", url)
 	return home, repo, git
+}
+
+// Elsewhere than on Windows, which keeps no permission bits and leaves a user's folder to
+// them, a token that others can read stays unsent.
+func TestForgejoAPIRefusesATokenOthersCanRead(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no permission bits that would let others read the token")
+	}
+	sent := false
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { sent = true }))
+	defer server.Close()
+	home, repo, _ := forgejoAPIDirs(t, server.URL)
+	if err := os.Chmod(filepath.Join(home, ".config/qbs/forgejo-token"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := forgejoAPI(t, home, repo, "GET", "/api/v1/version").CombinedOutput(); err == nil || sent || !strings.Contains(string(out), "chmod 600") {
+		t.Errorf("sent %v: %v\n%s", sent, err, out)
+	}
 }
 
 // forgejoAPI returns ship-staged's forgejo-api.sh, ready to run with args in
