@@ -36,7 +36,7 @@ func atUsualAddress(t *testing.T) (bin func() (string, error), address string) {
 	address = free.Addr().String()
 	return sync.OnceValues(func() (string, error) {
 		defer free.Close()
-		return build(version, usual.url, address)
+		return build(version, usual.url, address, nil)
 	}), address
 }
 
@@ -75,7 +75,7 @@ func inBackground(t *testing.T, bin func() (string, error), args ...string) (end
 		}
 		done <- err
 	}()
-	return done, func() { _ = cmd.Process.Kill() }
+	return done, func() { killAll(cmd) }
 }
 
 // icon is the qbs icon of a computer where another program holds the usual address.

@@ -48,7 +48,8 @@ jobs:
         run: |
           installed=$(npx --yes @puppeteer/browsers@3.3.1 install chrome-headless-shell@stable --path "$RUNNER_TEMP/browser" | tail -n 1)
           echo "QBS_TEST_CHROME=${installed#* }" >> "$GITHUB_ENV"
-      - run: go test -v ./...
+      # The tests of the program play every update for real, which is slow here.
+      - run: go test -v -timeout 20m ./...
       - run: go test -v ./tests ./tests/links/... ./tests/page/...
         if: success() || failure()
         working-directory: app/windows

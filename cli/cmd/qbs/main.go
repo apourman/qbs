@@ -115,8 +115,9 @@ func commands() Commands {
 	lanes := wireLanes(sandboxes)
 	overview := overviewCommands(initWorkspace, findBacklog, findNotes, usualAddress, []overviewpage.ComparePart{compareSkills, compareAgents, compareInstructions}, executable, sandboxes, lanes)
 	return Commands{
-		Version:       version,
-		InitWorkspace: initWorkspace,
+		Version:          version,
+		ClearReplacedQbs: selfupdate.NewClearReplacedQbsUseCase(executable),
+		InitWorkspace:    initWorkspace,
 		Skills: skillscli.Commands{
 			ImportSkills:     skills.NewImportSkillsUseCase(skillDirs, skillStore),
 			ListSkills:       skills.NewListSkillsUseCase(skillDirs, skillStore),

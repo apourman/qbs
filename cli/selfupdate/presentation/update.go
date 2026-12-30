@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"runtime"
 	"strings"
 
 	overview "github.com/apourman/qbs/core/overview/usecases"
@@ -68,6 +69,9 @@ func (c Commands) Run(args []string, stdout io.Writer) error {
 	}
 	qbs, err := c.UpdateQbs.Execute(version)
 	if errors.Is(err, fs.ErrPermission) {
+		if runtime.GOOS == "windows" {
+			return fmt.Errorf("%w; run it again in a terminal that you open as administrator", err)
+		}
 		return fmt.Errorf("%w; run it again with sudo", err)
 	}
 	if err != nil {
