@@ -135,6 +135,7 @@
 <dialog id="ask" aria-labelledby="ask-title"></dialog>
 <script src="markdown.js"></script>
 <script src="notes.js"></script>
+<script src="sandboxes.js"></script>
 <script src="versions.js"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -584,6 +585,7 @@ function setupPage() {
     cons('This computer', setup.gitProblem ? [con('bad', 'Git', `${capital(setup.gitProblem)}. Projects cannot be made without it.`)] : [con('ok', 'Git', 'Installed'),
       con(named() ? 'ok' : 'bad', 'Your name on your work', named() ? `${name}, ${email}` : 'Git writes it on every change. Projects cannot be made without it.', button('author', named() ? 'Change' : 'Add'),
         form('author', () => field('name', 'Name') + field('email', 'Email', 'Seen by anyone who can see the code.')))]),
+    sandboxes ? cons('Sandboxes', sandboxRows(con, button, form)) : '',
     cons('Your notes', [setup.settingsProblem ? con('bad', 'Notes folder', setup.settingsProblem)
       : con('ok', 'Notes folder', setup.notes + (setup.notesNew ? ', a new folder' : ''), button('notes', 'Change'), form('notes', () => field('folder', 'Folder', 'For the notes of new projects. Notes you already have stay where they are.'))),
       ...data.saved.map(s => con(failing(s) ? 'bad' : 'ok', 'Online backup', backup(s))),
@@ -683,7 +685,7 @@ async function choose(code) {
 }
 function startEdit(what) {
   stopEdit();
-  edit = { what, values: { author:{ ...setup.author }, notes:{ folder: setup.notes }, forgejo:{ address: setup.forgejo.address || setup.nearby.address, token:'' } }[what] ?? {} };
+  edit = { what, values: { author:{ ...setup.author }, notes:{ folder: setup.notes }, forgejo:{ address: setup.forgejo.address || setup.nearby.address, token:'' } }[what] ?? sandboxValues(what) ?? {} };
   showSetup();
   ($('edit').querySelector('input') ?? $('cancel')).focus();
   if (what === 'github') saveEdit();
@@ -696,7 +698,7 @@ async function saveEdit() {
   now.busy = true; showSetup();
   now.refusal = await (now.what === 'github' ? signIn(now) : change(now.what, now.values));
   if (now.stop?.signal.aborted) return;
-  if (!now.refusal) await loadSetup();
+  if (!now.refusal) await Promise.all([loadSetup(), loadSandboxes()]);
   if (now.what === 'notes') load(); // whether notes are backed up depends on their folder
   now.busy = false;
   if (!now.refusal && edit === now) edit = null;
@@ -835,7 +837,7 @@ async function load() {
   } catch (e) { data.problem = navigator.onLine === false || e instanceof TypeError ? 'qbs app is not running. Start it again to refresh this page.' : e.message; loaded = ''; }
   const was = JSON.stringify(opened);
   await read();
-  loadSetup(); loadVersions(); loadSkills(); loadUpdate(); loadUpdating();
+  loadSetup(); loadVersions(); loadSkills(); loadUpdate(); loadUpdating(); if (view.page === 'setup') loadSandboxes();
   if (loaded !== load.shown || was !== JSON.stringify(opened)) { load.shown = loaded; render(); }
 }
 
@@ -847,7 +849,7 @@ async function go(change) {
   history.pushState(null, '', url(change)); fromUrl();
   if (view.open !== from) { more.delete('about'); await read(); }
   render();
-  loadSetup();
+  loadSetup(); if (view.page === 'setup') loadSandboxes();
   if (view.open && view.open !== from) $('drawer').focus();
   else if (edited && !view.edit && view.open) ($('edit-note') ?? $('drawer')).focus();
   else if (from && !view.open) document.querySelector(`[data-open="${CSS.escape(from)}"]`)?.focus({ preventScroll: true });
@@ -896,7 +898,8 @@ document.addEventListener('click', e => {
     edit.refusal = page ? '' : 'Write where your Forgejo is first.'; showSetup();
     $(page ? 'edit-token' : 'edit-address').focus();
   }
-  else if (b?.id === 'check') { checking = true; showSetup(); loadSetup().then(() => { checking = false; showSetup(); $('check')?.focus(); }); }
+  else if (b?.id === 'check') { checking = true; showSetup(); Promise.all([loadSetup(), loadSandboxes()]).then(() => { checking = false; showSetup(); $('check')?.focus(); }); }
+  else if (b?.id === 'set-up-sandboxes') setUpSandboxes();
   else if (b?.id === 'check-updates') checkForUpdates();
   else if (b?.id === 'update') startUpdate();
   else if (b?.id === 'go-on') { comeBack(updating); $('update')?.focus(); }
