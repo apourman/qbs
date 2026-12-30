@@ -262,3 +262,266 @@ func TestAProjectIsBroughtInWholeAndItsOriginalStaysAsItIs(t *testing.T) {
 		})
 	}
 }
+
+// plain makes a project of one commit in dir.
+func plain(t *testing.T, dir string, files map[string]string) {
+	t.Helper()
+	for name, content := range files {
+		at := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(at, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	machine.Git(t, dir, "init", "-q", "-b", "main")
+	machine.Git(t, dir, "add", ".")
+	machine.Git(t, dir, "commit", "-q", "--allow-empty", "-m", "feat: start")
+}
+
+func TestNotesOfAProjectWhoseQbsMovedThemAlreadyComeFromThere(t *testing.T) {
+	for name, linked := range map[string]bool{"by its card": false, "by links beside the code": true} {
+		t.Run(name, func(t *testing.T) {
+			h := newHouse(t, false)
+			dir, home := h.Path("old", "box"), h.Path("vault", "box")
+			plain(t, dir, map[string]string{"a.txt": "a", ".gitignore": ".claude\n.specs\n.backlog\n"})
+			here := "notes: here\n"
+			if linked {
+				here = ""
+			}
+			for at, text := range map[string]string{
+				"project.md": "---\nname: \"The box\"\ncode: \"~/old/box\"\n" + here + "save-online: true\n---\n\nMine.\n", "specs/s/spec.md": "# S\n", "backlog/items/001-a.md": "---\ntitle: A\nstatus: open\n---\n",
+				"memory/MEMORY.md": "m", "extra/list.txt": "more",
+			} {
+				at = filepath.Join(home, filepath.FromSlash(at))
+				if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(at, []byte(text), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if linked {
+				machine.Link(t, filepath.Join(home, "specs"), filepath.Join(dir, ".specs"))
+				machine.Link(t, filepath.Join(home, "backlog"), filepath.Join(dir, ".backlog"))
+			}
+			// Claude's settings there name the folder, and the file comes along.
+			if err := os.MkdirAll(filepath.Join(dir, ".claude"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			settings := `{"theme": "plain", ` + shared.MemoryLine(filepath.Join(home, "memory")) + `}`
+			if err := os.WriteFile(filepath.Join(dir, ".claude", "settings.local.json"), []byte(settings), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			before := machine.Snapshot(t, home)
+			h.bring(dir, "crate", ".claude/")
+			if changed := difference(before, machine.Snapshot(t, home)); len(changed) > 0 {
+				t.Errorf("the notes there changed: %v", changed)
+			}
+			for at, want := range map[string]string{"specs/s/spec.md": "# S\n", "memory/MEMORY.md": "m", "extra/list.txt": "more"} {
+				if got := h.Read("vault", "crate", filepath.FromSlash(at)); got != want {
+					t.Errorf("%s = %q", at, got)
+				}
+			}
+			card := h.Read("vault", "crate", "project.md")
+			for _, want := range []string{"name: \"The box\"", "code: \"~/repos/crate\"", "notes: here", "save-online: true", "Mine."} {
+				if !strings.Contains(card, want) {
+					t.Errorf("no %s in the card:\n%s", want, card)
+				}
+			}
+			said := h.Read("repos", "crate", ".claude", "settings.local.json")
+			if !strings.Contains(said, `"theme": "plain"`) || !strings.Contains(said, "crate") || strings.Contains(said, "box") {
+				t.Errorf("Claude's settings: %s", said)
+			}
+		})
+	}
+}
+
+func TestBranchesThatWentApartAreBothThere(t *testing.T) {
+	h := newHouse(t, false)
+	dir, bare := h.Path("old", "box"), h.Path("forge", "me", "box.git")
+	plain(t, dir, map[string]string{"a.txt": "a"})
+	machine.Git(t, h.Home, "clone", "-q", "--bare", dir, bare)
+	machine.Git(t, h.Home, "clone", "-q", bare, h.Path("else"))
+	machine.Git(t, h.Path("else"), "commit", "-q", "--allow-empty", "-m", "feat: there")
+	machine.Git(t, h.Path("else"), "push", "-q")
+	machine.Git(t, dir, "remote", "add", "origin", h.URL+"/me/box.git")
+	machine.Git(t, dir, "update-ref", "refs/remotes/origin/main", "main")
+	machine.Git(t, dir, "commit", "-q", "--allow-empty", "-m", "feat: here")
+	found, err := h.look.Execute(making.LookAtOriginalInput{From: dir})
+	if err != nil || len(found.Original.Branches) != 1 || !found.Original.Branches[0].Apart() {
+		t.Fatalf("%+v, %v", found.Original.Branches, err)
+	}
+	done := h.bring(dir, "")
+	if len(done.Code.Apart) != 1 || done.Code.Apart[0] != (projects.Branch{Name: "main", Ahead: 1, Behind: 1}) {
+		t.Errorf("%+v", done.Code)
+	}
+	if got := machine.Git(t, h.Path("repos", "box"), "log", "--format=%s", "-1", "main") + machine.Git(t, h.Path("repos", "box"), "log", "--format=%s", "-1", "origin/main"); got != "feat: here\nfeat: there\n" {
+		t.Errorf("got %s", got)
+	}
+}
+
+func TestAProjectComesWithoutItsCodeServerAndSaysSo(t *testing.T) {
+	h := newHouse(t, false)
+	dir := h.Path("old", "box")
+	plain(t, dir, map[string]string{"a.txt": "a"})
+	machine.Git(t, dir, "remote", "add", "origin", "https://sam:s3cret-word@localhost:1/me/box.git")
+	found, err := h.look.Execute(making.LookAtOriginalInput{From: dir})
+	if err != nil || found.Original.Server.Problem == "" || strings.Contains(found.Original.Server.Address+found.Original.Server.Problem, "s3cret-word") {
+		t.Errorf("%+v, %v", found.Original.Server, err)
+	}
+	if done := h.bring(dir, ""); done.Code.Problem == "" || strings.Contains(done.Code.Problem, "s3cret-word") {
+		t.Errorf("%+v", done.Code)
+	}
+}
+
+func TestAProjectComesFromItsCodeServerAlone(t *testing.T) {
+	h := newHouse(t, false)
+	plain(t, h.Path("else"), map[string]string{"a.txt": "a", ".specs/s/spec.md": "# S\n"})
+	machine.Git(t, h.Path("else"), "branch", "next")
+	machine.Git(t, h.Home, "clone", "-q", "--bare", h.Path("else"), h.Path("forge", "me", "box.git"))
+	machine.Git(t, h.Home, "clone", "-q", "--bare", h.Path("else"), h.Path("github", "octo", "jar"))
+	for address, name := range map[string]string{h.URL + "/me/box": "box", "git@github.com:octo/jar.git": "jar"} {
+		found, err := h.look.Execute(making.LookAtOriginalInput{From: address})
+		if err != nil || found.Refusal != "" || found.Name != name || found.Original.Branch != "main" {
+			t.Fatalf("%s: %+v, %v", address, found, err)
+		}
+		if done := h.bring(address, ""); done.Code.Problem != "" {
+			t.Errorf("%s: %s", address, done.Code.Problem)
+		}
+		dir := h.Path("repos", name)
+		if got := h.Read("vault", name, "specs", "s", "spec.md") + h.Read("repos", name, "a.txt"); got != "# S\na" {
+			t.Errorf("%s: %q", address, got)
+		}
+		machine.Git(t, dir, "commit", "-q", "--allow-empty", "-m", "later")
+		machine.Git(t, dir, "push", "-q", "origin", "main")
+	}
+}
+
+func TestBringingInGoesOnWhereItBrokeOff(t *testing.T) {
+	h := newHouse(t, false)
+	old := machine.MakeOriginal(t, h.Home, h.Path("old", "Lantern"))
+	open := machine.CloseFolder(t, h.Path("vault"))
+	in := workflows.BringInProjectInput{LookAtOriginalInput: making.LookAtOriginalInput{From: old.Dir}, Paths: []string{".env"}}
+	var failed string
+	in.Report = func(step workflows.Step) {
+		if step.State == workflows.Failed {
+			failed = step.Name
+		}
+	}
+	if done := h.bringIn.Execute(in); done.Name != "" || failed != "notes" {
+		t.Fatalf("%q failed: %+v", failed, done)
+	}
+	open()
+	found, err := h.look.Execute(in.LookAtOriginalInput)
+	if err != nil || !found.CarriesOn || found.Refusal != "" {
+		t.Errorf("%+v, %v", found, err)
+	}
+	h.bring(old.Dir, "", ".env")
+	if got := h.Read("vault", "Lantern", "memory", "wick.md"); got != "The wick is short.\n" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestWhatIsNoProjectToBringIn(t *testing.T) {
+	h := newHouse(t, false)
+	dir := h.Path("old", "box")
+	plain(t, dir, map[string]string{"a.txt": "a"})
+	machine.Git(t, dir, "worktree", "add", "-q", "--detach", h.Path("old", "tree"))
+	machine.Git(t, h.Home, "clone", "-q", "--depth=1", "file://"+filepath.ToSlash(dir), h.Path("old", "shallow"))
+	for _, name := range []string{"empty", "new"} {
+		if err := os.MkdirAll(h.Path("old", name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	machine.Git(t, h.Path("old", "new"), "init", "-q")
+	plain(t, h.Path("repos", "Taken"), map[string]string{"a.txt": "a"})
+	for from, want := range map[string]string{
+		h.Path("old", "gone"):    "There is no folder",
+		h.Path("old", "empty"):   "that Git keeps",
+		h.Path("old", "new"):     "Nothing was saved with Git",
+		h.Path("old", "tree"):    "Bring in the project's own folder, " + dir,
+		h.Path("old", "shallow"): "only a part of the project's history",
+		"box":                    "Write the whole path",
+		h.URL + "/me/none.git":   "Forgejo has no repository me/none",
+	} {
+		found, err := h.look.Execute(making.LookAtOriginalInput{From: from})
+		if err != nil || !strings.Contains(found.Refusal, want) {
+			t.Errorf("%s: %q, %v", from, found.Refusal, err)
+		}
+	}
+	for name, want := range map[string]string{"taken": "already a project called Taken", "../box": "Give it a name", "nul": "Give it a name"} {
+		found, err := h.look.Execute(making.LookAtOriginalInput{From: dir, Name: name})
+		if err != nil || !strings.Contains(found.Refusal, want) {
+			t.Errorf("%s: %q, %v", name, found.Refusal, err)
+		}
+	}
+	if list, _ := os.ReadDir(h.Path("repos")); len(list) != 1 {
+		t.Errorf("something was made: %v", list)
+	}
+	if runtime.GOOS == "windows" {
+		return
+	}
+	h = newHouse(t, true)
+	if _, err := h.look.Execute(making.LookAtOriginalInput{From: `\\wsl$\Debian\home\sam\box`}); err == nil || err.Error() != "WSL has no Linux called Debian." {
+		t.Errorf("another Linux: %v", err)
+	}
+}
+
+func TestASessionThatStillWorksInTheProjectIsNoticed(t *testing.T) {
+	for _, windows := range []bool{false, runtime.GOOS != "windows"} {
+		h := newHouse(t, windows)
+		dir := h.Path("old", "box")
+		plain(t, dir, map[string]string{"a.txt": "a"})
+		from := dir
+		if windows {
+			from = inWSL(dir)
+		}
+		working := func() bool {
+			found, err := h.look.Execute(making.LookAtOriginalInput{From: from})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return found.Notes.Working
+		}
+		write := func(at, text string, age time.Duration) {
+			if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(at, []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chtimes(at, time.Now(), time.Now().Add(-age)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		claude := h.Path(".claude", "projects", strings.Map(func(r rune) rune {
+			if strings.ContainsRune(`/\:._`, r) {
+				return '-'
+			}
+			return r
+		}, dir))
+		write(filepath.Join(claude, "one.jsonl"), "{}", time.Hour)
+		if working() {
+			t.Error("a session of an hour ago still works")
+		}
+		write(claude+"--claude-worktrees-calm-cat/two.jsonl", "{}", time.Minute)
+		if !working() {
+			t.Error("Claude in a worktree was not noticed")
+		}
+		if err := os.RemoveAll(h.Path(".claude")); err != nil {
+			t.Fatal(err)
+		}
+		codex := h.Path(".codex", "sessions", filepath.FromSlash(time.Now().Format("2006/01/02")), "s.jsonl")
+		cwd := strings.ReplaceAll(filepath.Join(dir, "src"), `\`, `\\`)
+		write(codex, `{"payload":{"cwd":"`+cwd+`"}}`+"\n{}\n", time.Minute)
+		if !working() {
+			t.Error("Codex was not noticed")
+		}
+		write(codex, `{"payload":{"cwd":"`+cwd[:len(cwd)-6]+`"}}`+"\n", time.Minute)
+		if working() {
+			t.Error("a Codex session elsewhere counts")
+		}
+	}
+}
