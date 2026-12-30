@@ -1,6 +1,7 @@
 package data
 
 import (
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -63,17 +64,23 @@ func (h *Histories) ownOf(history *History, found shared.Notes) (homes []string,
 }
 
 // everForeign returns the kinds of notes that ever were in a folder that was not the project's own
-// while versions were kept of them.
-func (h *History) everForeign() []string {
-	of, _ := repositories(filepath.Dir(h.repository)).owner(filepath.Base(h.repository))
-	return strings.FieldsFunc(of.Foreign, func(r rune) bool { return r == ' ' })
+// while versions were kept of them. Not to know is an error, so that nothing goes then.
+func (h *History) everForeign() ([]string, error) {
+	of, ok := repositories(filepath.Dir(h.repository)).owner(filepath.Base(h.repository))
+	if !ok {
+		return nil, fmt.Errorf("qbs cannot read whose versions are in %s", h.repository)
+	}
+	return strings.Fields(of.Foreign), nil
 }
 
 // rememberForeign has everForeign know of found, before a version is made of what is there.
 func (h *History) rememberForeign(found shared.Notes) error {
-	ever, away := h.everForeign(), h.away(found)
+	ever, err := h.everForeign()
+	if err != nil {
+		return err
+	}
 	n := len(ever)
-	for kind := range away {
+	for kind := range h.away(found) {
 		if !slices.Contains(ever, kind) {
 			ever = append(ever, kind)
 		}
@@ -88,9 +95,10 @@ func (h *History) rememberForeign(found shared.Notes) error {
 	return dir.setOwner(name, of)
 }
 
-// onlyOnDisk leaves out of now, the ID at each path, those of which is true whose file is not
-// there with just that content.
-func (h *History) onlyOnDisk(now map[string]string, of func(path string) bool) error {
+// onlyOnDisk leaves in now, the ID at each path, of those of which is true only what the file on
+// the disk holds. One that holds something else, or cannot be read, stays what arrived of it
+// before, and certain is false: the next look finds out.
+func (h *History) onlyOnDisk(now, arrived map[string]string, of func(path string) bool) (certain bool, err error) {
 	var paths []string
 	for path := range now {
 		if of(path) {
@@ -98,12 +106,13 @@ func (h *History) onlyOnDisk(now map[string]string, of func(path string) bool) e
 		}
 	}
 	if len(paths) == 0 {
-		return nil
+		return true, nil
 	}
+	certain = true
 	there, err := h.look(paths...)
 	defer there.close()
 	if err != nil {
-		return err
+		return false, err
 	}
 	for _, path := range paths {
 		if there.files[path] != nil {
@@ -112,6 +121,12 @@ func (h *History) onlyOnDisk(now map[string]string, of func(path string) bool) e
 			}
 		}
 		delete(now, path)
+		if !there.gone(path) {
+			certain = false
+			if arrived[path] != "" {
+				now[path] = arrived[path]
+			}
+		}
 	}
-	return nil
+	return certain, nil
 }

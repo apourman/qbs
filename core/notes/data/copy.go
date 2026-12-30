@@ -118,13 +118,8 @@ type chosen struct {
 	// None are the marks of findings that are no secret, by the user's word.
 	None []string `json:",omitempty"`
 	// Here are the files that stay on this computer, by the user's word.
-	Here []string `json:",omitempty"`
-	// Foreign are the kinds of notes that were in a folder that is not the project's own at the
-	// last look, and From is when each of them last ended to be. What was kept until then can be
-	// another project's, so it never goes.
-	Foreign []string                   `json:",omitempty"`
-	From    map[string]time.Time       `json:",omitempty"`
-	Sent    map[notes.SavingPlace]sent `json:",omitempty"`
+	Here []string                   `json:",omitempty"`
+	Sent map[notes.SavingPlace]sent `json:",omitempty"`
 }
 
 // sent is a notes.Sent in that file.
@@ -379,7 +374,11 @@ func (c *Copy) Build(place notes.SavingPlace, arrived notes.Sent) (notes.Made, e
 	if err != nil {
 		return none, err
 	}
-	away, foreign := h.away(found), h.everForeign()
+	away := h.away(found)
+	foreign, err := h.everForeign()
+	if err != nil {
+		return none, err
+	}
 	by := fmt.Sprintf("%s %s %q %q %q %q", head, arrived.Commit, is.None, is.Here, away, foreign)
 	c.mu.Lock()
 	known := c.built[place] == by
@@ -412,7 +411,8 @@ func (c *Copy) Build(place notes.SavingPlace, arrived notes.Sent) (notes.Made, e
 	// earlier version goes, and what is there now only as it is on the disk.
 	ever := func(path string) bool { kind, _, _ := strings.Cut(path, "/"); return slices.Contains(foreign, kind) }
 	copying.Since = slices.DeleteFunc(copying.Since, func(v notes.CopyVersion) bool { return ever(v.Path) })
-	if err := h.onlyOnDisk(copying.Now, ever); err != nil {
+	certain, err := h.onlyOnDisk(copying.Now, copying.There, ever)
+	if err != nil {
 		return none, err
 	}
 	if err := c.lookThrough(copying.News()); err != nil {
@@ -429,7 +429,7 @@ func (c *Copy) Build(place notes.SavingPlace, arrived notes.Sent) (notes.Made, e
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.left = left; len(steps) == 0 {
+	if c.left = left; len(steps) == 0 && certain {
 		c.built[place] = by
 	}
 	return next, nil

@@ -174,7 +174,11 @@ func (h *History) learn() error {
 	}
 	dir, name := repositories(filepath.Dir(h.repository)), filepath.Base(h.repository)
 	if _, owned := dir.owner(name); !owned {
-		if err := dir.setOwner(name, h.owner); err != nil {
+		of := h.owner
+		if h.any() { // what was known of these versions is lost, so they may be of anybody's notes
+			of.Foreign = strings.Join(append([]string{shared.Memory}, shared.NoteFolders...), " ")
+		}
+		if err := dir.setOwner(name, of); err != nil {
 			return err
 		}
 		_ = setMark(h.owner.Folder, name) // without it the place decides

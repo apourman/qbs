@@ -639,6 +639,24 @@ func TestVersionsOfAnothersFolderNeverGo(t *testing.T) {
 	if strings.Contains(all, "client") {
 		t.Error("the client's notes went along")
 	}
+	// A file that is there and cannot be kept is not deleted elsewhere.
+	put(link, "b.md", strings.Repeat("Grown too big. ", 330_000))
+	_, paths = k.arrives(c, k.build(c))
+	k.same("with a file that grew", paths, "backlog/items/001-a.md", "research/b.md")
+	put(link, "b.md", "The shop's, small again.\n")
+	all, _ = k.arrives(c, k.build(c))
+	if !strings.Contains(all, "small again") {
+		t.Error("a file that is small again did not go")
+	}
+	if err := os.WriteFile(filepath.Join(c.Dir(), "qbs.json"), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	put(link, "b.md", "Later.\n")
+	all, paths = k.arrives(c, k.buildFor(c, notes.InForgejo))
+	k.same("without knowing whose the versions are", paths, "backlog/items/001-a.md", "research/b.md")
+	if strings.Contains(all, "client") || strings.Contains(all, "small again") || !strings.Contains(all, "Later.") {
+		t.Error("versions went that may be of anybody's notes")
+	}
 
 	k, of, link = starts()
 	partner := filepath.Join(filepath.Dir(k.dir), "partner")
