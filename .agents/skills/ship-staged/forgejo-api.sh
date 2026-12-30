@@ -41,9 +41,16 @@ esac
 # ponytail: one token for every Forgejo; key the file by host when a second server appears.
 token_file=$HOME/.config/qbs/forgejo-token
 [ -s "$token_file" ] || die "no token in $token_file; see forgejo.md Setup"
-case $(ls -l "$token_file") in
-  -r[w-]-------*) ;;
-  *) die "$token_file is readable by others; run: chmod 600 $token_file" ;;
+# Windows keeps no such permissions, and Git's ls shows every file there as readable by all:
+# as qbs does, leave the token to the user's own folder.
+case $(uname -s) in
+  MINGW* | MSYS*) ;;
+  *)
+    case $(ls -l "$token_file") in
+      -r[w-]-------*) ;;
+      *) die "$token_file is readable by others; run: chmod 600 $token_file" ;;
+    esac
+    ;;
 esac
 
 headers=$(mktemp)
