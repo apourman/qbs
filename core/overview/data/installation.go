@@ -60,10 +60,11 @@ if (Test-Path -LiteralPath $path) {
 // Icon reads the shortcut of the Start menu.
 func (i Installation) Icon() (overview.Icon, bool, error) {
 	said, err := powershell(readIcon, "QBS_NAME="+i.Name)
-	words := strings.Split(said+"\n\n", "\n") // an end that is empty was trimmed away
+	words := strings.SplitN(said, "\n", 3)
 	if err != nil || words[0] != "found" {
 		return overview.Icon{}, false, err
 	}
+	words = append(words, "", "") // an end that is empty was trimmed away
 	return overview.Icon{Target: words[1], Arguments: words[2]}, true, nil
 }
 
