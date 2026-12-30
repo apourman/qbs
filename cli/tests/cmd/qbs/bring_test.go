@@ -68,10 +68,10 @@ func TestBringingInOnThePage(t *testing.T) {
 		(await until('the button', () => $('#bring'))).click();
 		const box = await until('the question', () => $('#bring-from'));
 		type(box, 'lantern');
-		$('#look').click();
+		$('#look-there').click();
 		await until('why not', () => $('#bring-problem').textContent.includes('Write the whole path'));
 		type($('#bring-from'), await (await fetch('/from')).text());
-		$('#look').click();
+		$('#look-there').click();
 		await until('what is there', () => $('#bring-form'));
 		const text = () => $('#bring-page').textContent;
 		for (const want of ['4 branches', '3 files', 'Unsaved work, 2 files', 'new.txt', '1 stash', 'Lantern-tree', '1 file of unsaved work does not', 'Other files'])
