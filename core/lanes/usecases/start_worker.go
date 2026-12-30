@@ -53,7 +53,7 @@ func (u StartWorkerUseCase) Execute(in StartWorkerInput) (StartWorkerResult, err
 		case worker.Item != in.Item:
 		case u.shift.On(in.Project, worker.ID):
 			return StartWorkerResult{Refusal: "A worker is at this already."}, nil
-		case worker.Brought.Commit != "" && worker.WaitsForCheck():
+		case worker.BroughtUnchecked():
 			// A new worker would hide what is left to check of the work that is in the project.
 			return StartWorkerResult{Refusal: `What a worker made for this is in the project and waits for your check. Press "I checked it" once you did.`}, nil
 		}

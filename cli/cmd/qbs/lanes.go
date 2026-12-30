@@ -15,6 +15,7 @@ import (
 	overviewfiles "github.com/apourman/qbs/core/overview/data"
 	overviewdomain "github.com/apourman/qbs/core/overview/domain"
 	overview "github.com/apourman/qbs/core/overview/usecases"
+	shareddata "github.com/apourman/qbs/core/shared/data"
 	workflows "github.com/apourman/qbs/core/workflows/usecases"
 )
 
@@ -70,7 +71,7 @@ func laneOf(project overviewdomain.Project) lanes.Project {
 }
 
 func realFolder(folder string) string {
-	if real, err := filepath.EvalSymlinks(folder); err == nil {
+	if real, err := shareddata.RealPath(folder); err == nil {
 		return real
 	}
 	return folder

@@ -34,10 +34,13 @@ func ClosedHere(home, catalog, name string) Closed {
 		// Agents read the skills, and keep their own sign-ins.
 		Open: []string{filepath.Join(catalog, "skills"), filepath.Join(kept, "sign-ins")},
 	}
-	// ponytail: the qbs in WSL does not ask Windows where its window is.
-	if local, err := os.UserCacheDir(); err == nil && runtime.GOOS == "windows" {
-		// The window, with what its browser keeps, and the program.
-		closed.Own = append(closed.Own, filepath.Join(local, "qbs"), filepath.Join(local, "Programs", name))
+	// ponytail: the qbs in WSL does not ask Windows where its window is, so it does not close
+	// it. Ask with the call that installs the window, once WSL shares Windows folders.
+	if runtime.GOOS == "windows" {
+		if local, err := os.UserCacheDir(); err == nil {
+			// The window, with what its browser keeps, and the program.
+			closed.Own = append(closed.Own, filepath.Join(local, "qbs"), filepath.Join(local, "Programs", name))
+		}
 	}
 	return closed
 }
@@ -49,7 +52,7 @@ func (c Closed) open(folders []shared.SharedFolder) ([]shared.SharedFolder, erro
 	for i, folder := range folders {
 		asked := folder.Here
 		refused := func(why string) error { return fmt.Errorf("a sandbox cannot be given the folder %s: %s", asked, why) }
-		here, err := realPath(folder.Here)
+		here, err := RealPath(folder.Here)
 		if err != nil {
 			return nil, refused(err.Error())
 		}
@@ -85,9 +88,9 @@ func realPlaces(paths []string) ([]string, error) {
 	return real, nil
 }
 
-// realPlace is realPath, also for a folder that is not there yet.
+// realPlace is RealPath, also for a folder that is not there yet.
 func realPlace(path string) (string, error) {
-	real, err := realPath(path)
+	real, err := RealPath(path)
 	if parent := filepath.Dir(path); errors.Is(err, fs.ErrNotExist) && parent != path {
 		real, err = realPlace(parent)
 		return filepath.Join(real, filepath.Base(path)), err

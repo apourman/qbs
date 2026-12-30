@@ -22,7 +22,7 @@ through the input and output of a command, as Git bundles.
 3. When the agent ends, what its copy is then becomes one commit. qbs fetches that into `made.git`,
    a repository of its own for each project, which has no files, hooks or settings of anyone's.
    Only a bundle is taken, and Git checks all that is new in it as it does what a stranger sends.
-   A name that leads out of the project or into `.git` is refused there, before anything is kept.
+   A name that leads out of the project or into `.git` is refused there, and the work is not kept.
    Git 2.43 does not do that for a bundle by itself, so qbs has it look at the objects once more.
 4. Changes are compared and merged in `made.git`. The project gets one finished commit on its
    staging branch, by a fast-forward, or nothing. Nothing is sent anywhere.
@@ -67,7 +67,7 @@ it could not build, test or run, and what of the project no worker can.
 - **While something is left, the item is not done.** Only the user's own click on "I checked it"
   changes that. `UpdateItemUseCase` of the backlog holds it for every way in: it cannot be made without
   an `AskLane`, which it asks before it marks an item as done, and it refuses while a worker is at the
-  item too. Nor does a new worker take over work that is in the project unchecked. Whoever edits
+  item too. A second qbs that runs beside the first does not know its workers yet. Nor does a new worker take over work that is in the project unchecked. Whoever edits
   the item's file by hand is the user, and stays free to. No report, one that cannot be read, or a disk that was full counts as something left,
   and so does a limit of the project that the worker met and forgot to count for its own change.
 - **How something looks or plays holds nothing up.** It is listed for the user to judge.
