@@ -38,7 +38,7 @@ func (s Settings) Settings() (projects.Settings, error) {
 	case file.Code != "" && file.Code.ChoiceRefusal() != "":
 		err = fmt.Errorf("it has no such code as %q", file.Code)
 	case file.Notes != "" && !filepath.IsAbs(file.Notes):
-		err = fmt.Errorf("its notes folder %q must start with /", file.Notes)
+		err = fmt.Errorf("its notes folder %q is not a whole path", file.Notes)
 	}
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return projects.Settings{}, fmt.Errorf("qbs cannot read your choices. Correct or delete %s: %w", s.path(), err)

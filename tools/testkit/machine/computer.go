@@ -207,6 +207,8 @@ func (c *Computer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	name, git := strings.CutPrefix(r.URL.Path, "/api/v1/repos/me/")
 	if !git && !strings.HasPrefix(r.URL.Path, "/api/") {
 		if _, password, _ := r.BasicAuth(); password != ForgejoToken {
+			// As Forgejo does: without it Git sends no password.
+			w.Header().Set("WWW-Authenticate", `Basic realm="Forgejo"`)
 			http.Error(w, "sign in", http.StatusUnauthorized)
 			return
 		}
