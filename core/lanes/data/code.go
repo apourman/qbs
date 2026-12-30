@@ -93,10 +93,11 @@ func (c *Code) made(project lanes.Project) string {
 
 // in runs Git on made.git.
 func (c *Code) in(ctx context.Context, project lanes.Project, in io.Reader, args ...string) (string, error) {
-	return git(ctx, "", alone, in, append([]string{"--git-dir", c.made(project), "--literal-pathspecs"}, args...)...)
+	return git(ctx, "", alone, in, append([]string{"--git-dir", c.made(project), "--literal-pathspecs", "-c", "gc.auto=0", "-c", "maintenance.auto=false"}, args...)...)
 }
 
-// still are the settings that keep Git from running anything of the project's.
+// still are the settings that keep Git from running anything of the project's, or going on in
+// the background once it ended.
 var still = []string{"-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "gc.auto=0", "-c", "maintenance.auto=false", "-c", "submodule.recurse=false"}
 
 // at runs Git in the project, or in a worktree of it.

@@ -50,6 +50,9 @@ func (u RunWorkerUseCase) Execute(in RunWorkerInput) (*lanes.WorkerEnded, error)
 	defer enough()
 	started, trouble := u.work(ctx, watching, in, worker, sandbox, &full)
 	stopped := ctx.Err() != nil
+	if stopped {
+		trouble = nil // it ended because the user said so
+	}
 	report, made, changes := lanes.NoReport(), "", []lanes.Change(nil)
 	after, cancel := context.WithTimeout(context.WithoutCancel(ctx), saving)
 	defer cancel()
@@ -66,10 +69,10 @@ func (u RunWorkerUseCase) Execute(in RunWorkerInput) (*lanes.WorkerEnded, error)
 	worker, err = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool {
 		w.Finish(report, made, changes, full.Load())
 		w.Ended = time.Now()
-		switch {
-		case stopped:
+		if stopped {
 			w.State = lanes.Stopped
-		case trouble != nil:
+		}
+		if trouble != nil {
 			w.State = lanes.Failed
 			if known, ok := errors.AsType[lanes.Trouble](trouble); ok {
 				w.Trouble = known

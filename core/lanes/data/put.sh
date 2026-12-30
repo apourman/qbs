@@ -9,6 +9,8 @@ fill() {
 	sudo chown -R "$(id -u):$(id -g)" project &&
 	rm -f project/.git/index.lock && mkdir -p project/.git/info &&
 	printf 'node_modules/\n.venv/\n__pycache__/\n' >project/.git/info/exclude &&
+	# Otherwise a newer Git tidies up in the background, also while the work is being saved.
+	git -C project config gc.auto 0 && git -C project config maintenance.auto false &&
 	git -C project -c core.hooksPath=/dev/null fetch -q --no-tags --force "$PWD/start.bundle" "+$from:refs/qbs/start" &&
 	git -C project -c core.hooksPath=/dev/null checkout -q --force -B work refs/qbs/start &&
 	git -C project clean -ffdq
