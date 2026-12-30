@@ -33,7 +33,7 @@ jobs:
         run: |
           installed=$(npx --yes @puppeteer/browsers@3.3.1 install "chrome-headless-shell@$CHROME_VERSION" --path "$RUNNER_TEMP/browser" | tail -n 1)
           echo "QBS_TEST_CHROME=${installed#* }" >> "$GITHUB_ENV"
-      - run: go test -count=30 -failfast -run '^TestBringingInOnThePage$' -v ./cli/tests/cmd/qbs # DEBUG-a278, make test belongs here
+      - run: go test -count=150 -failfast -timeout 20m -run '^TestBringingInOnThePage$' -v ./cli/tests/cmd/qbs # DEBUG-a278, make test belongs here
   # qbs on plain Windows, at every promotion: it takes 12 to 21 minutes, too long to wait for at each
   # merge into next. The window's own program is tested by window.yml.
   windows:
