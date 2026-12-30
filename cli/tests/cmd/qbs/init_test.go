@@ -1040,7 +1040,7 @@ func TestInitLocalIssueTrackerTemplateDescribesFilesystemWorkflow(t *testing.T) 
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"Backlog items in `.backlog/items/` are the authoritative tickets",
+		"Backlog items in `<backlog>/items/` are the authoritative tickets",
 		"filtering items on its `area`",
 		"qbs backlog new",
 		"Update the item",

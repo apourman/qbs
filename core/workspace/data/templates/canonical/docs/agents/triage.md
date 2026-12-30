@@ -1,7 +1,7 @@
 # Local triage
 
-Triage the authoritative Markdown record: a backlog item in
-`.backlog/items/` (see `docs/agents/backlog.md`). Store its triage state in a
+Triage the authoritative Markdown record: a backlog item in the `items/` folder
+of the one that `qbs notes backlog` prints (see `docs/agents/backlog.md`). Store its triage state in a
 `triage:` frontmatter field, separate from `status`, using one of these
 values:
 

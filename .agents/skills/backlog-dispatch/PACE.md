@@ -19,7 +19,7 @@ system's own equal.
   the rate it has risen since the run began.
 - Write the number to each list's `batch size:` as `6 (picked)`, unless the user
   gave that list one, and say in the
-  round's message which it is and why. **Limit** in `.backlog/side-by-side.md`,
+  round's message which it is and why. **Limit** in `<backlog>/side-by-side.md`,
   where someone set one, still caps every list together.
 
 ## Which model
