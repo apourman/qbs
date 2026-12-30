@@ -105,6 +105,8 @@ type Page struct {
 	// second click finds what the first one made, and the notes folder stays the same
 	// while a project is made. ConnectGitHub holds it too.
 	Changing sync.Locker
+	// MoveNotes returns where the code of project is, and what moves its notes.
+	MoveNotes func(project string) (code string, mover NoteMover, err error)
 	// Sandboxes is their part of Setup.
 	Sandboxes SandboxSetup
 	// Forgejo is the part about the one that comes with qbs.
@@ -295,11 +297,12 @@ func views[T, V any](list []T, view func(T) V) []V {
 
 // Handler serves the page, its JSON API and, under /p/<project>/, each
 // project's board. All the page itself can change is the setup, the list of
-// projects, which it can add to, and their notes.
+// projects, which it can add to, and their notes, and where those are.
 func Handler(page Page) http.Handler {
 	mux := http.NewServeMux()
 	web.Assets(mux)
 	addNotes(mux, page.EditNotes)
+	addMove(mux, page)
 	addForgejo(mux, page.Forgejo, addSandboxes(mux, page.Sandboxes))
 	addVersions(mux, page.Versions)
 	if page.Lanes != nil {

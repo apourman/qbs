@@ -14,10 +14,10 @@ import (
 	workflows "github.com/apourman/qbs/core/workflows/usecases"
 )
 
-// The parts of the page that change notes and show what they were, and the editor it does that with, which
-// tools/build-editor.sh makes.
+// The parts of the page that change notes, move them and show what they were, and the editor,
+// which tools/build-editor.sh makes.
 //
-//go:embed notes.js versions.js codemirror.js
+//go:embed notes.js move.js versions.js codemirror.js
 var scripts embed.FS
 
 // The use cases that change notes.
@@ -105,6 +105,7 @@ type textView struct {
 func addNotes(mux *http.ServeMux, editor func(project string) (NoteEditor, error)) {
 	files := http.FileServerFS(scripts)
 	mux.Handle("GET /notes.js", files)
+	mux.Handle("GET /move.js", files)
 	mux.Handle("GET /codemirror.js", files)
 	mux.HandleFunc("GET /api/text/{project}/{path...}", func(w http.ResponseWriter, r *http.Request) {
 		to, err := editor(r.PathValue("project"))
