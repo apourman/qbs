@@ -41,7 +41,8 @@ type (
 	}
 )
 
-// NoteVersions shows what the notes of one project were, and brings that back.
+// NoteVersions shows what the notes of one project were, or of overview.Loose, and brings
+// that back.
 type NoteVersions struct {
 	ListVersions     ListVersions
 	ReadVersion      ReadVersion
@@ -109,9 +110,9 @@ func addVersions(mux *http.ServeMux, of func(project string) (NoteVersions, erro
 		}
 	}
 	mux.HandleFunc("GET /api/versions/{project}/{path...}", show(func(w http.ResponseWriter, r *http.Request, project NoteVersions) {
-		versions, err := project.ListVersions.Execute(r.PathValue("path"))
+		versions, err := project.ListVersions.Execute(noteOf(r))
 		answer(w, http.StatusOK, map[string]any{
-			"versions": views(versions.List, func(p notes.Past) pastView { return pastView(p) }), "refusal": versions.Refusal,
+			"versions": views(versions.List, func(p notes.Past) pastView { return pastView{p.ID, onPage(r.PathValue("project"), p.Path), p.At} }), "refusal": versions.Refusal,
 		}, "", err)
 	}))
 	mux.HandleFunc("GET /api/version/{project}/{id}", show(func(w http.ResponseWriter, r *http.Request, project NoteVersions) {
@@ -123,15 +124,15 @@ func addVersions(mux *http.ServeMux, of func(project string) (NoteVersions, erro
 		changes, refusal, err := project.CompareVersions.Execute(between)
 		answer(w, http.StatusOK, map[string]any{"changes": views(changes, func(c notes.Change) changeView { return changeView(c) })}, refusal, err)
 	}))
-	mux.HandleFunc("GET /api/deleted-notes/{project}", show(func(w http.ResponseWriter, _ *http.Request, project NoteVersions) {
+	mux.HandleFunc("GET /api/deleted-notes/{project}", show(func(w http.ResponseWriter, r *http.Request, project NoteVersions) {
 		deleted, err := project.ListDeletedNotes.Execute()
 		answer(w, http.StatusOK, map[string]any{
-			"deleted": views(deleted.List, func(d notes.Deleted) pastView { return pastView{d.ID, d.Path, d.At} }),
-			"large":   views(deleted.Large, func(l notes.Large) largeView { return largeView(l) }),
+			"deleted": views(deleted.List, func(d notes.Deleted) pastView { return pastView{d.ID, onPage(r.PathValue("project"), d.Path), d.At} }),
+			"large":   views(deleted.Large, func(l notes.Large) largeView { return largeView{onPage(r.PathValue("project"), l.Path), l.Size} }),
 		}, "", err)
 	}))
 	mux.HandleFunc("POST /api/bring-back/{project}/{path...}", editing(of, func(w http.ResponseWriter, r *http.Request, project NoteVersions, body struct{ Version string }) {
-		brought, err := project.BringBackNote.Execute(past.BringBackNoteInput{Path: r.PathValue("path"), Version: body.Version})
+		brought, err := project.BringBackNote.Execute(past.BringBackNoteInput{Path: noteOf(r), Version: body.Version})
 		answer(w, http.StatusOK, map[string]string{"was": brought.Was}, brought.Refusal, err)
 	}))
 }

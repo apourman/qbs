@@ -11,8 +11,8 @@ var (
 )
 
 // IsSession reports whether name is a session's, as Claude Code names the temp
-// folder of each one.
-func IsSession(name string) bool { return sessionID.MatchString(name) }
+// folder of each one, or what is left of it when its removal stopped half-way.
+func IsSession(name string) bool { return sessionID.MatchString(strings.TrimSuffix(name, Removing)) }
 
 // HoldsSessions reports whether the temp folder called name holds the sessions
 // started in the repository at primary or in its .claude/worktrees. Claude Code

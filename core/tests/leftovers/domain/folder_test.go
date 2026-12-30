@@ -182,3 +182,38 @@ func TestBuildOutput(t *testing.T) {
 		}
 	}
 }
+
+func TestWhatARemovalLeftHalfwayMayGo(t *testing.T) {
+	yes := func() (bool, error) { return true, nil }
+	no := func() (bool, error) { return false, nil }
+	for name, test := range map[string]struct {
+		dir  leftovers.Directory
+		want bool
+	}{
+		"build output":     {leftovers.Directory{Name: "target" + leftovers.Removing, Untracked: yes, Ignored: yes}, true},
+		"a cache":          {leftovers.Directory{Name: "cache" + leftovers.Removing, Tagged: true, Untracked: yes, Ignored: yes}, true},
+		"tracked":          {leftovers.Directory{Name: "target" + leftovers.Removing, Tracked: true, Untracked: yes, Ignored: yes}, false},
+		"not ignored":      {leftovers.Directory{Name: "target" + leftovers.Removing, Untracked: yes, Ignored: no}, false},
+		"another's folder": {leftovers.Directory{Name: "draft" + leftovers.Removing, Untracked: yes, Ignored: yes}, false},
+	} {
+		if got, err := test.dir.IsBuildOutput(); err != nil || got != test.want {
+			t.Errorf("%s: %v, %v", name, got, err)
+		}
+	}
+	if !leftovers.IsSession("a680d7bb-5fbb-41da-9a6e-65a595aa2c2e" + leftovers.Removing) {
+		t.Error("a session's temp folder is no longer one")
+	}
+	session := leftovers.Folder{Name: "id" + leftovers.Removing, Session: true, Nested: "scratchpad/clone-wt", Changed: now.Add(-73 * time.Hour)}
+	if reason := session.Keep(now); reason != "" {
+		t.Errorf("a session's temp folder is kept: %s", reason)
+	}
+	folder := leftovers.Folder{Name: "old" + leftovers.Removing, Unlisted: true, Unique: "main.rs", Changed: now.Add(-73 * time.Hour)}
+	if reason := folder.Keep(now); reason != "" {
+		t.Errorf("a worktree is kept: %s", reason)
+	}
+	// It stopped before Git forgot the worktree, so all of it is there.
+	folder.Moved = true
+	if folder.Keep(now) == "" {
+		t.Error("a worktree that Git still lists may go")
+	}
+}
