@@ -267,7 +267,7 @@ func chooseOn(root *os.Root, choice notes.Choice) error {
 	if says == string(text) {
 		return nil
 	}
-	beside := notes.Unfinished + shared.NotesCard
+	beside := shared.Unfinished + shared.NotesCard
 	_ = root.Remove(beside) // one that was left by a crash
 	if err := put(root, beside, []byte(says), 0o644); err != nil {
 		return err

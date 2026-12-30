@@ -93,7 +93,7 @@ func newLane(t *testing.T) lane {
 	signIns := data.SignIns{Dir: filepath.Join(home, "sign-ins")}
 	kept := &data.Folder{Dir: filepath.Join(home, "lanes")}
 	l := lane{T: t, home: home, server: filepath.Join(home, "server.git"), project: domain.Project{Name: "harbor", Code: filepath.Join(home, "repos", "harbor")},
-		kept: kept, shift: &data.Shift{}, calls: &data.Calls{}, code: &data.Code{Folder: kept}, rooms: data.Rooms{Sandboxes: made, SignIns: signIns, Size: size}, agent: data.Claude{Sandboxes: made, SignIns: signIns}}
+		kept: kept, shift: &data.Shift{}, calls: &data.Calls{}, code: &data.Code{Folder: kept}, rooms: data.Rooms{Sandboxes: made, SignIns: signIns, Size: size, Notes: notesOf(home), Kit: kit(home)}, agent: data.Claude{Sandboxes: made, SignIns: signIns}}
 	if err := os.MkdirAll(l.project.Code, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +131,7 @@ func (l lane) start(item string, task ...string) string {
 
 func (l lane) run(id string) (domain.Worker, *domain.WorkerEnded) {
 	l.Helper()
-	ended, err := usecases.NewRunWorkerUseCase(l.kept, l.shift, l.calls, l.code, l.rooms, l.agent).Execute(usecases.RunWorkerInput{Project: l.project, ID: id})
+	ended, err := usecases.NewRunWorkerUseCase(l.kept, l.shift, l.calls, l.code, l.rooms, desk(l.project), l.agent).Execute(usecases.RunWorkerInput{Project: l.project, ID: id})
 	if err != nil {
 		l.Fatal(err)
 	}

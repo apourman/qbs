@@ -16,7 +16,7 @@ function showWorker(project, id) {
 }
 {
   // A page draws its elements anew whenever it likes, so what is known and open stays here.
-  const known = new Map(), opened = new Map(), ending = new Map();
+  const known = new Map(), opened = new Map();
   const list = (items, cls = 'plain') => `<ul class="${cls}">${items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`;
   const lasted = s => s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`;
   const who = w => w.model ? `${w.agent} ${w.model[0].toUpperCase()}${w.model.slice(1)}` : w.agent;
@@ -40,11 +40,12 @@ function showWorker(project, id) {
       const before = known.get(source);
       known.set(source, got);
       if (JSON.stringify(before) !== JSON.stringify(got)) this.draw();
-      if (this.busy(before) && !this.busy(got)) this.tell();
-      if (this.busy(got)) { ending.set(source, 60); this.next = setTimeout(() => this.load(), 1000); }
-      else if (this.settles(got)) this.next = setTimeout(() => this.settle(), 1000);
+      if (this.busy(before) && !this.busy(got)) {
+        this.tell();
+        setTimeout(() => this.tell(), 1000); // the item changes a moment after its worker
+      }
+      if (this.busy(got)) this.next = setTimeout(() => this.load(), 1000);
     }
-    settles() { return false; }
     draw() {
       const got = known.get(this.source), html = !got || got.error === '' ? '' : got.error ? `<div class="wk"><p class="bad">${esc(got.error)}</p></div>` : this.html(got);
       const steps = this.querySelector('.steps'), end = !steps || steps.scrollTop + steps.clientHeight > steps.scrollHeight - 8, top = steps?.scrollTop ?? 0;
@@ -76,21 +77,7 @@ function showWorker(project, id) {
 
   class Worker extends Lane {
     get source() { const id = this.getAttribute('worker'); return id ? `${this.at}/workers/${encodeURIComponent(id)}` : `${this.at}/items/${encodeURIComponent(this.getAttribute('item'))}`; }
-    busy(got) { return got?.worker?.state === 'working'; }
-    // settles says that nothing came of the worker and its item is not open again yet, as far as the page knows: qbs
-    // opens it once the sandbox is closed. ending holds the looks left, since the user may have marked it themselves.
-    settles(got) {
-      const left = ending.get(this.source) ?? 0;
-      if (!left || this.getAttribute('status') !== 'doing' || !got.worker || got.worker.made) return false;
-      return ending.set(this.source, left - 1);
-    }
-    // settle tells the page only when the item changed, since it then draws everything anew.
-    async settle() {
-      let item;
-      try { item = (await (await fetch(`/p/${encodeURIComponent(this.getAttribute('project'))}/api/items`)).json()).items.find(i => i.id === this.getAttribute('item')); } catch {}
-      if (!this.isConnected) return;
-      if (item && item.status !== 'doing') this.tell(); else this.load();
-    }
+    busy(got) { return got?.worker?.state === 'working' || got?.closing; }
     html(got) {
       const w = got.worker, alone = this.hasAttribute('worker'), over = alone || ['done', 'dropped'].includes(this.getAttribute('status')), problem = this.said ? `<p class="bad" role="alert">${esc(this.said)}</p>` : '';
       const give = (text, look = '') => got.refusal || over ? '' : `<button class="btn ${look}" data-do="give">${text}</button>`;
@@ -138,7 +125,6 @@ function showWorker(project, id) {
         if (w?.made && !w.brought && !confirm('What the last worker made is then left behind. Go on?')) return;
         for (const key of [...opened.keys()]) if (key.startsWith(this.source)) opened.delete(key);
         await this.during(button, 'Starting…', () => this.post('give', { item }));
-        ending.set(this.source, 60);
       }
       else if (what === 'stop') await this.during(button, 'Stopping…', () => this.post('stop', { worker: w.id }));
       else if (what === 'checked') await this.during(button, 'Saving…', () => this.post('checked', { worker: w.id }));

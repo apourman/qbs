@@ -1,4 +1,4 @@
-// Package presentation runs qbs save.
+// Package presentation runs qbs save, and qbs bring, which brings in a project from elsewhere.
 package presentation
 
 import (
@@ -10,7 +10,7 @@ import (
 	making "github.com/apourman/qbs/core/projects/usecases"
 )
 
-// FindProject is the workspace feature's use case this command calls.
+// FindProject is the workspace feature's use case these commands call.
 type FindProject interface {
 	Execute(dir string) (root string, err error)
 }
@@ -20,10 +20,12 @@ type SaveProject interface {
 	Execute(in making.SaveProjectInput) (making.SavedProject, error)
 }
 
-// Commands runs qbs save.
+// Commands runs qbs save and qbs bring.
 type Commands struct {
 	FindProject FindProject
 	SaveProject SaveProject
+	// Bringing returns what brings projects in to folder.
+	Bringing func(folder string) (LookAtOriginal, BringInProject)
 }
 
 // Save saves the project of the directory cwd returns in the Forgejo that qbs works with,
