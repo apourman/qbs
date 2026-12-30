@@ -14,6 +14,8 @@ func NewUninstallQbsUseCase(installation overview.Installation) UninstallQbsUseC
 type UninstalledQbs struct {
 	// Installed is false when there was nothing to take away.
 	Installed bool
+	// Icon says that the icon of the Start menu was taken too.
+	Icon bool
 	// WSL is the distribution whose qbs the icon opens, which therefore stays, or "".
 	WSL string
 }
@@ -33,5 +35,5 @@ func (u UninstallQbsUseCase) Execute() (UninstalledQbs, error) {
 	if !installed && !ours {
 		return UninstalledQbs{}, nil
 	}
-	return UninstalledQbs{Installed: true, WSL: icon.Distribution()}, u.installation.Remove(ours)
+	return UninstalledQbs{Installed: true, Icon: ours, WSL: icon.Distribution()}, u.installation.Remove(ours)
 }

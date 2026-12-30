@@ -42,7 +42,9 @@ type InstalledQbs struct {
 	WSL string
 	// Asks says that nothing was done: the input has to say which of the two qbs the icon is
 	// to open.
-	Asks   bool
+	Asks bool
+	// Kept says that the icon still opens the qbs in WSL.
+	Kept   bool
 	Folder string
 	// NoWindow says why qbs's own window was not installed, or is nil.
 	NoWindow error
@@ -72,8 +74,9 @@ func (u InstallQbsUseCase) Execute(in InstallQbsInput) (InstalledQbs, error) {
 		noWindow = u.installation.PutWindow(window, u.version)
 	}
 	done.NoWindow = noWindow
+	done.Kept = done.WSL != "" && in.Icon == IconStaysWithWSL
 	switch {
-	case done.WSL != "" && in.Icon == IconStaysWithWSL:
+	case done.Kept:
 		return done, nil
 	case noWindow == nil:
 		return done, u.installation.AddWindowIcon(in.Projects)

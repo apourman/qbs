@@ -254,15 +254,15 @@ func (c Commands) install(folder string, stdout io.Writer) error {
 		return err
 	}
 	said := []string{fmt.Sprintf("Installed qbs in %s. In a new terminal, qbs runs it.", shared.Printable(done.Folder))}
-	if done.WSL != "" && in.Icon == app.IconStaysWithWSL {
+	if done.Kept {
 		said = append(said, fmt.Sprintf("The icon in your Start menu still opens qbs in %s. This qbs opens with: qbs app --window \"%s\"", shared.Printable(done.WSL), shared.Printable(folder)))
 		if done.NoWindow != nil {
-			said = append(said, fmt.Sprintf("qbs's own window was not installed: %s.", ended(done.NoWindow)))
+			said = append(said, fmt.Sprintf("qbs's own window was not installed: %s.", strings.TrimSuffix(done.NoWindow.Error(), ".")))
 		}
 	} else {
 		said = append(said, fmt.Sprintf("Added qbs to the Windows Start menu. It opens the projects in %s.", shared.Printable(folder)))
 		if done.NoWindow != nil {
-			said = append(said, fmt.Sprintf("It opens them in a browser window, because qbs's own window was not installed: %s.", ended(done.NoWindow)))
+			said = append(said, fmt.Sprintf("It opens them in a browser window, because qbs's own window was not installed: %s.", strings.TrimSuffix(done.NoWindow.Error(), ".")))
 		}
 		if done.WSL != "" {
 			said = append(said, fmt.Sprintf("qbs in %s still opens with: qbs app --window", shared.Printable(done.WSL)))
@@ -272,9 +272,6 @@ func (c Commands) install(folder string, stdout io.Writer) error {
 	_, err = fmt.Fprintln(stdout, strings.Join(said, "\n"))
 	return err
 }
-
-// ended is what err says, without the full stop that Windows ends its errors with.
-func ended(err error) string { return strings.TrimSuffix(err.Error(), ".") }
 
 // Uninstall runs qbs uninstall args.
 func (c Commands) Uninstall(args []string, stdout io.Writer) error {
@@ -292,9 +289,12 @@ func (c Commands) Uninstall(args []string, stdout io.Writer) error {
 		_, err = fmt.Fprintln(stdout, "qbs is not installed for your Windows account, so there is nothing to take away.")
 		return err
 	}
-	said := "Took qbs away: the program, its window, its settings, its PATH entry and its icon.\n"
-	if done.WSL != "" {
-		said = fmt.Sprintf("Took qbs away: the program, its window, its settings and its PATH entry.\nThe icon in your Start menu opens qbs in %s, so it stays.\n", shared.Printable(done.WSL))
+	said := "Took qbs away: the program, its window, its settings and its PATH entry.\n"
+	switch {
+	case done.Icon:
+		said = "Took qbs away: the program, its window, its settings, its PATH entry and its icon.\n"
+	case done.WSL != "":
+		said += fmt.Sprintf("The icon in your Start menu opens qbs in %s, so it stays.\n", shared.Printable(done.WSL))
 	}
 	_, err = fmt.Fprint(stdout, said+"Your projects and notes are where they were, and so is what qbs sync gave your agents.\n")
 	return err

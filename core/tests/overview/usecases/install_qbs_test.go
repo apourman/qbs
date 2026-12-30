@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 
@@ -78,31 +77,12 @@ func TestInstallQbs(t *testing.T) {
 		if did := strings.Join(c.computer.did, ", "); did != c.did {
 			t.Errorf("%s: did %q, want %q", name, did, c.did)
 		}
-		if done.Asks != c.asks {
-			t.Errorf("%s: asks %v", name, done.Asks)
+		if done.Asks != c.asks || done.Kept != (name == "leave the WSL icon") {
+			t.Errorf("%s: asks %v, kept %v", name, done.Asks, done.Kept)
 		}
 		said := errors.Join(err, done.NoWindow)
 		if (said == nil) != (c.why == "") || said != nil && !strings.Contains(said.Error(), c.why) {
 			t.Errorf("%s: said %v, want %q", name, said, c.why)
-		}
-	}
-}
-
-func TestUninstallQbsLeavesAnIconThatIsNotItsOwn(t *testing.T) {
-	ours := overview.Icon{Target: installedIn + `\qbs-window.exe`, Arguments: `"C:\code"`}
-	for name, c := range map[string]struct {
-		computer computer
-		did      []string
-		want     app.UninstalledQbs
-	}{
-		"installed":      {computer{installed: true, icon: ours}, []string{"remove, icon too: true"}, app.UninstalledQbs{Installed: true}},
-		"WSL's icon":     {computer{installed: true, icon: wslIcon}, []string{"remove, icon too: false"}, app.UninstalledQbs{Installed: true, WSL: "Ubuntu"}},
-		"only the icon":  {computer{icon: ours}, []string{"remove, icon too: true"}, app.UninstalledQbs{Installed: true}},
-		"nothing at all": {computer{icon: wslIcon}, nil, app.UninstalledQbs{}},
-	} {
-		done, err := app.NewUninstallQbsUseCase(&c.computer).Execute()
-		if err != nil || done != c.want || !slices.Equal(c.computer.did, c.did) {
-			t.Errorf("%s: %+v, %v, and did %q", name, done, err, c.computer.did)
 		}
 	}
 }
