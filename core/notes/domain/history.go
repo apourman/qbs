@@ -89,8 +89,8 @@ type History interface {
 type Histories interface {
 	// All returns that of every project with notes, or with only versions of them left.
 	All() ([]History, error)
-	// Lost names the projects that have versions of notes and no notes any more.
-	Lost() ([]string, error)
+	// Kept names the projects that have versions, whether or not they still have notes.
+	Kept() ([]string, error)
 }
 
 // PastID returns the ID of content. It is the name that Git has for it.

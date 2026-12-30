@@ -68,7 +68,7 @@ func (h *Histories) Of(name string) (*History, error) {
 	if slices.ContainsFunc(entries, func(entry fs.DirEntry) bool { return entry.Name() == name }) {
 		project := filepath.Join(h.Folder, name)
 		history := h.at(project)
-		if has, _ := h.hasNotes(project); has || history.exists() {
+		if has, _ := h.hasNotes(project); has || history.any() {
 			return history, nil
 		}
 	}
@@ -101,18 +101,18 @@ func (h *Histories) each(do func(name string, history *History, has bool)) error
 func (h *Histories) All() ([]notes.History, error) {
 	var all []notes.History
 	err := h.each(func(_ string, history *History, has bool) {
-		if has || history.exists() {
+		if has || history.any() {
 			all = append(all, history)
 		}
 	})
 	return all, err
 }
 
-// Lost implements notes.Histories.
-func (h *Histories) Lost() ([]string, error) {
+// Kept implements notes.Histories.
+func (h *Histories) Kept() ([]string, error) {
 	var names []string
-	err := h.each(func(name string, history *History, has bool) {
-		if !has && history.exists() {
+	err := h.each(func(name string, history *History, _ bool) {
+		if history.any() {
 			names = append(names, name)
 		}
 	})

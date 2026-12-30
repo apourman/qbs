@@ -64,10 +64,9 @@ func (h *History) git(input io.Reader, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", append([]string{"--git-dir", h.repository, "--literal-pathspecs"}, args...)...)
-	// Git for Windows knows /dev/null too. GIT_DEFAULT_HASH is for GitHub, which takes
-	// nothing else.
+	// Git for Windows knows /dev/null too. GitHub takes no other hash than sha1.
 	cmd.Env = append(environment.GitEnviron(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_COUNT=0",
-		"GIT_CONFIG_PARAMETERS=", "GIT_DEFAULT_HASH=sha1", "GIT_TERMINAL_PROMPT=0")
+		"GIT_CONFIG_PARAMETERS=", "GIT_DEFAULT_HASH=sha1", "GIT_DEFAULT_REF_FORMAT=files", "GIT_TERMINAL_PROMPT=0")
 	cmd.WaitDelay = time.Second
 	var out, problem bytes.Buffer
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = input, &out, &problem
@@ -81,7 +80,15 @@ func (h *History) git(input io.Reader, args ...string) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-// exists reports whether there is a version of anything.
+// any reports whether there is a version of anything.
+func (h *History) any() bool {
+	return slices.ContainsFunc([]string{main, "packed-refs"}, func(file string) bool {
+		_, err := os.Stat(filepath.Join(h.repository, filepath.FromSlash(file)))
+		return err == nil
+	})
+}
+
+// exists reports whether there is a repository.
 func (h *History) exists() bool {
 	_, err := os.Stat(filepath.Join(h.repository, "HEAD"))
 	return err == nil

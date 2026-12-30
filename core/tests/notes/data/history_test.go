@@ -182,18 +182,21 @@ func (nothing) Unlock() {}
 
 func TestNotesThatAreAllGoneCanBeFound(t *testing.T) {
 	k := keeps(t)
-	k.write("research/a.md", "one")
-	k.write("specs/a/spec.md", "two")
+	k.write("artifacts/huge.md", strings.Repeat("words ", 800_000))
 	of := k.open()
 	k.all(k.history(of))
-	if lost, err := of.Lost(); err != nil || len(lost) > 0 {
-		t.Errorf("%q %v", lost, err)
+	if kept, err := of.Kept(); err != nil || len(kept) > 0 {
+		t.Errorf("%q %v", kept, err)
 	}
+	k.remove("artifacts")
+	k.write("research/a.md", "one")
+	k.write("specs/a/spec.md", "two")
+	k.all(k.history(of))
 	k.remove("research")
 	k.remove("specs")
 	of = k.open()
-	if lost, err := of.Lost(); err != nil || !slices.Equal(lost, []string{"shop"}) {
-		t.Errorf("%q %v", lost, err)
+	if kept, err := of.Kept(); err != nil || !slices.Equal(kept, []string{"shop"}) {
+		t.Errorf("%q %v", kept, err)
 	}
 	if all, err := of.All(); err != nil || len(all) != 1 {
 		t.Errorf("%d %v", len(all), err)
