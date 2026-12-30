@@ -44,7 +44,7 @@ jobs:
         env:
           QBS_TEST_SANDBOXES: '1'
       # The real program, from the button in Setup on.
-      - if: runner.os == 'Linux' && matrix.test == 'TestARealForgejo'
+      - if: matrix.test == 'TestARealForgejo'
         run: go test ./cli/tests/cmd/qbs -run '^TestForgejo$' -v -count=1 -timeout 15m
         env:
           QBS_TEST_SANDBOXES: '1'

@@ -26,8 +26,7 @@ func TestForgejo(t *testing.T) {
 	}
 	home := t.TempDir()
 	own := filepath.Join(home, "q") // the sockets of sandboxes allow no long path
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
+	machine.Home(t, home)
 	t.Setenv("QBS_HOME", own)
 	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(home, ".gitconfig"))
 	machine.Git(t, home, "config", "--global", "user.name", "Sam")

@@ -12,12 +12,12 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"testing"
 
 	"github.com/apourman/qbs/core/sandboxes/data"
 	"github.com/apourman/qbs/core/sandboxes/domain"
 	files "github.com/apourman/qbs/core/shared/data"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // packed is a release with files in it, each with its name as content.
@@ -132,17 +132,12 @@ func TestDiskCountsWhatIsUsed(t *testing.T) {
 // broken has a program in place of msb that says answers.
 func broken(t *testing.T, script string) (data.Maker, string) {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("the program that stands in is a shell script")
-	}
 	made := files.Microsandbox{Dir: filepath.Join(t.TempDir(), "sandboxes")}
 	bin := filepath.Join(made.Dir, "program-"+data.Version, "bin")
 	if err := os.MkdirAll(bin, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(bin, "msb"), []byte("#!/bin/sh\n"+script), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	machine.Script(t, filepath.Join(bin, "msb"), "#!/bin/sh\n"+script)
 	return data.NewMaker(made), made.Dir
 }
 
