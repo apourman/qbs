@@ -21,7 +21,7 @@ func harbor(t *testing.T, items map[string]string) (folder string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("HOME", home)
+	machine.Home(t, home)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(home, ".gitconfig"))
 	sandboxes.StandIn(t, filepath.Join(home, ".qbs", "sandboxes"))
@@ -81,7 +81,7 @@ func TestAWorkerBuildsAnItemFromItsPage(t *testing.T) {
 		$('.files details').open = true;
 		await until('what changed in the file', () => says('+crane'));
 		press('Put a copy in a folder');
-		await until('the copy', () => says('/copies/001-crane'));
+		await until('the copy', () => /copies[\\/]001-crane/.test(box().textContent));
 		press('Bring it into the project');
 		await until('it in the project', () => says('In the project, on the branch next'));
 		await wait(50);
