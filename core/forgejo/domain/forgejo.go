@@ -58,8 +58,9 @@ type Use struct {
 type Server interface {
 	// Account returns the account, or ErrNone until Make has ended well.
 	Account() (Account, error)
-	// Make makes a new Forgejo with its account, or nothing. It does not run afterwards.
-	Make(ctx context.Context) error
+	// Make makes a new Forgejo with its account, or nothing, and returns that account. It does
+	// not run afterwards.
+	Make(ctx context.Context) (Account, error)
 	// Start has it running for this qbs, and returns once it answers.
 	Start(ctx context.Context) error
 	// Leave ends it, unless another qbs uses it.

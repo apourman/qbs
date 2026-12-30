@@ -311,7 +311,8 @@ func (m Maker) Try(ctx context.Context) error {
 // is what somebody may want to remove, so one that cannot be ended is named and stops nothing.
 func (m Maker) Remove(ctx context.Context) error {
 	program := wanted().Program
-	if use, err := m.Sandboxes.InUse(); err == nil {
+	use, unread := m.Sandboxes.InUse()
+	if unread == nil {
 		program = use.Program
 	}
 	var left error
@@ -329,6 +330,8 @@ func (m Maker) Remove(ctx context.Context) error {
 		if len(unended) > 0 {
 			left = unended
 		}
+	} else if unread != nil && !errors.Is(unread, shared.ErrNotSetUp) {
+		left = domain.Unended(nil) // nothing says which program to ask
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -342,7 +345,7 @@ func (m Maker) Remove(ctx context.Context) error {
 		time.Sleep(250 * time.Millisecond)
 	}
 	if left != nil {
-		return fmt.Errorf("a sandbox may still be running. Restart the computer, then remove them again: %w", err)
+		return fmt.Errorf("%w Restart the computer, then remove them again: %w", left, err)
 	}
 	return err
 }

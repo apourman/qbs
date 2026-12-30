@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -298,8 +299,8 @@ func (m Microsandbox) ListWith(ctx context.Context, program string) ([]shared.Ma
 	if err != nil {
 		return nil, err
 	}
-	made := make([]shared.MadeSandbox, len(listed))
-	for i, one := range listed {
+	made := make([]shared.MadeSandbox, 0, len(listed))
+	for _, one := range listed {
 		said, err := m.Do(ctx, program, "inspect", "--format", "json", one.Name)
 		var its struct {
 			Config struct {
@@ -312,11 +313,15 @@ func (m Microsandbox) ListWith(ctx context.Context, program string) ([]shared.Ma
 			err = json.Unmarshal([]byte(said), &its)
 		}
 		if err != nil {
+			// One that was removed since it was listed is no reason to say nothing of the others.
+			if now, again := m.listed(ctx, program); again == nil && !slices.ContainsFunc(now, func(other listedSandbox) bool { return other.Name == one.Name }) {
+				continue
+			}
 			return nil, fmt.Errorf("read what the sandbox %s has: %w", one.Name, err)
 		}
 		// Whatever else it says, such as Starting or Paused, has its memory.
 		ended := one.Status == "Stopped" || one.Status == "Crashed" || one.Status == "Created"
-		made[i] = shared.MadeSandbox{Name: one.Name, Running: !ended, MemoryMB: its.Config.Resources.MemoryMB}
+		made = append(made, shared.MadeSandbox{Name: one.Name, Running: !ended, MemoryMB: its.Config.Resources.MemoryMB})
 	}
 	return made, nil
 }

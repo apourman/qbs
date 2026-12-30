@@ -85,6 +85,9 @@ type sandboxing struct {
 	doing, failed string
 	// left is of the last removal.
 	left string
+	// looking is held by each look after the Forgejo that comes with qbs, which would start it
+	// among sandboxes that are being removed. It is nil where nothing looks.
+	looking *sync.Mutex
 }
 
 // begin reports whether nothing else about sandboxes is being done.
@@ -164,6 +167,10 @@ func addSandboxes(mux *http.ServeMux, setup SandboxSetup) *sandboxing {
 			return "Sandboxes are being made ready. Remove them when that is done.", nil
 		}
 		defer doing.end("")
+		if doing.looking != nil {
+			doing.looking.Lock()
+			defer doing.looking.Unlock()
+		}
 		err := doing.RemoveSandboxes.Execute(context.Background())
 		if left, ok := errors.AsType[sandboxes.Unended](err); ok {
 			doing.mu.Lock()

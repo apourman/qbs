@@ -23,6 +23,9 @@ its makers and runs it as a program of its own. Nobody with legal knowledge has 
 - **No secret is in a command's arguments or environment.** Password and key are made inside, and
   come back in what the command prints. A changed password goes over the local address.
 
+While it is off, any program on this computer can answer on that port. qbs takes what answers for its
+Forgejo only while the sandbox runs, and otherwise sends it neither key nor password.
+
 ## It runs while qbs works with it
 
 It runs exactly while it is the one that is connected and a qbs runs. There is no other switch:

@@ -87,6 +87,9 @@ type passwordView struct {
 // sandboxes ready, so nothing else is done about those meanwhile.
 func addForgejo(mux *http.ServeMux, setup ForgejoSetup, sandboxes *sandboxing) {
 	starting := &sandboxing{}
+	if setup.kept != nil {
+		sandboxes.looking = &setup.kept.looking
+	}
 	mux.HandleFunc("GET /forgejo.js", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("content-type", "text/javascript; charset=utf-8")
 		_, _ = w.Write(forgejoScript)
@@ -114,7 +117,13 @@ func addForgejo(mux *http.ServeMux, setup ForgejoSetup, sandboxes *sandboxing) {
 		}
 		defer sandboxes.end("")
 		starting.begin("Starting")
-		refusal, err := setup.StartForgejo.Execute(context.Background(), workflows.StartForgejoInput{Report: func(doing string) {
+		ctx := context.Background()
+		if setup.kept != nil { // ending qbs gives it up, and waits until it has cleaned up
+			ctx = setup.kept.running
+			setup.kept.starts.RLock()
+			defer setup.kept.starts.RUnlock()
+		}
+		refusal, err := setup.StartForgejo.Execute(ctx, workflows.StartForgejoInput{Report: func(doing string) {
 			sandboxes.report(doing)
 			starting.report(doing)
 		}})
@@ -143,22 +152,29 @@ type keptForgejo struct {
 	leaveForgejo LeaveForgejo
 	// first is closed after the first look, and ended after the last.
 	first, ended chan struct{}
-	stop         context.CancelFunc
-	mu           sync.Mutex
-	said         string
+	// running ends with stop, which leave calls.
+	running context.Context
+	stop    context.CancelFunc
+	// looking is held by each look, and starts by each start from the page.
+	looking sync.Mutex
+	starts  sync.RWMutex
+	mu      sync.Mutex
+	said    string
 }
 
 // keep has it running until leave. A look finds one that ended by itself, too.
 func (f ForgejoSetup) keep() *keptForgejo {
 	ctx, stop := context.WithCancel(context.Background())
-	k := &keptForgejo{leaveForgejo: f.LeaveForgejo, first: make(chan struct{}), ended: make(chan struct{}), stop: stop}
+	k := &keptForgejo{leaveForgejo: f.LeaveForgejo, first: make(chan struct{}), ended: make(chan struct{}), running: ctx, stop: stop}
 	go func() {
 		defer close(k.ended)
 		for look := 0; ctx.Err() == nil; look++ {
 			problem := ""
+			k.looking.Lock()
 			if err := f.KeepForgejo.Execute(ctx); err != nil {
 				problem = err.Error()
 			}
+			k.looking.Unlock()
 			k.mu.Lock()
 			if problem != "" && problem != k.said && ctx.Err() == nil {
 				log.Print("Forgejo does not run: ", problem)
@@ -199,6 +215,8 @@ func (k *keptForgejo) wait(next http.Handler) http.HandlerFunc {
 func (k *keptForgejo) leave() {
 	k.stop()
 	<-k.ended
+	k.starts.Lock() // a start from the page has let go
+	k.starts.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	if err := k.leaveForgejo.Execute(ctx); err != nil {

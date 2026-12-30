@@ -29,6 +29,9 @@ type Forgejo struct {
 	// WithoutSSH reports whether the one at address takes Git only at its web address, as the
 	// one that comes with qbs does.
 	WithoutSSH func(address string) bool
+	// Absent reports whether the one at address is the one that comes with qbs and does not
+	// answer, when another program may be listening there. It is nil where there is none.
+	Absent func(address string) bool
 }
 
 // client follows no redirect: it could carry the token somewhere else.
@@ -112,6 +115,9 @@ func (f Forgejo) login() (projects.Login, error) {
 	address, problem := f.address()
 	if problem != nil {
 		return projects.Login{}, problem
+	}
+	if f.Absent != nil && f.Absent(address) {
+		return projects.Login{}, fmt.Errorf("Forgejo does not answer at %s. Is it running?", address)
 	}
 	// Windows keeps no such permissions; a user's folder is their own there.
 	if err == nil && runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {

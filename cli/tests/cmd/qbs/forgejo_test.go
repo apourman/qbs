@@ -3,6 +3,7 @@ package qbs_test
 import (
 	"context"
 	"encoding/json"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -92,6 +93,9 @@ func TestForgejo(t *testing.T) {
 		began = time.Now()
 	}
 	start()
+	if said := post("/api/setup/code", `{"code":"qbs"}`); said != nothingWrong {
+		t.Fatal(said)
+	}
 	if said := post("/api/forgejo/start", "{}"); said != nothingWrong {
 		t.Fatal(said)
 	}
@@ -114,6 +118,25 @@ func TestForgejo(t *testing.T) {
 	code := filepath.Join(repos, "recipe-box")
 	if origin := gitSays(t, code, "remote", "get-url", "origin"); origin != first.Address+"/me/recipe-box.git" {
 		t.Errorf("the project's origin is %s", origin)
+	}
+	// Password and key are made inside the sandbox, whose logs must hold neither.
+	var signIn struct{ Password string }
+	if err := json.Unmarshal(machine.Request(page, "GET", "http://localhost/api/forgejo/password", "").Body.Bytes(), &signIn); err != nil || signIn.Password == "" {
+		t.Fatal("no password:", err)
+	}
+	if err := filepath.WalkDir(filepath.Join(own, "sandboxes"), func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || !entry.Type().IsRegular() || !strings.HasSuffix(path, ".log") {
+			return nil
+		}
+		said, err := os.ReadFile(path)
+		for what, secret := range map[string]string{"password": signIn.Password, "key": strings.TrimSpace(string(token))} {
+			if strings.Contains(string(said), secret) {
+				t.Errorf("the %s is in %s", what, path)
+			}
+		}
+		return err
+	}); err != nil {
+		t.Log("not every log was read:", err)
 	}
 	saved := func(when string) {
 		t.Helper()

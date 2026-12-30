@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -107,9 +108,8 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 	saving := overviewfiles.SavingNotes(settings.NotesFolders)
 	disk, checkout := projectfiles.Disk{Folder: folder, Settings: settings}, projectfiles.Checkout{}
 	ours := sandboxes.Forgejo
-	forgejo := projectfiles.Forgejo{TokenFile: filepath.Join(home, ".config", "qbs", "forgejo-token"), Usual: usualForgejo, WithoutSSH: func(address string) bool {
-		account, err := ours.Account()
-		return err == nil && address == account.Address()
+	forgejo := projectfiles.Forgejo{TokenFile: filepath.Join(home, ".config", "qbs", "forgejo-token"), Usual: usualForgejo, WithoutSSH: ours.At, Absent: func(address string) bool {
+		return ours.Absent(context.Background(), address)
 	}}
 	github := projectfiles.GitHub{Settings: settings}
 	connectForgejo, restForgejo := making.NewConnectForgejoUseCase(forgejo), forgejocases.NewRestForgejoUseCase(ours, forgejo)

@@ -37,10 +37,12 @@ func (s *server) Account() (domain.Account, error) {
 	return domain.Account{Port: 20001, User: "me", Password: "secret"}, nil
 }
 
-func (s *server) Make(context.Context) error {
-	err := s.step("make")
-	s.made = err == nil
-	return err
+func (s *server) Make(context.Context) (domain.Account, error) {
+	if err := s.step("make"); err != nil {
+		return domain.Account{}, err
+	}
+	s.made = true
+	return s.Account()
 }
 
 func (s *server) Start(context.Context) error {
@@ -51,6 +53,7 @@ func (s *server) Start(context.Context) error {
 
 func (s *server) Stop(context.Context) error              { s.running = false; return s.step("stop") }
 func (s *server) Key(context.Context) (string, error)     { return "key", s.step("key") }
+func (s *server) Knows(context.Context) (bool, error)     { return s.fails != "knows", nil }
 func (s *server) Answers(context.Context) bool            { return s.running }
 func (s *server) Use(context.Context) (domain.Use, error) { return domain.Use{Disk: 7}, nil }
 
@@ -138,5 +141,16 @@ func TestShowForgejo(t *testing.T) {
 func TestForgejoPassword(t *testing.T) {
 	if refusal, err := usecases.NewChangeForgejoPasswordUseCase(nil).Execute(t.Context(), "short"); refusal == "" || err != nil {
 		t.Errorf("a short one: %q, %v", refusal, err)
+	}
+	// One that the user changed in Forgejo is not passed off as theirs.
+	for _, changed := range []bool{false, true} {
+		kept := &server{made: true}
+		if changed {
+			kept.fails = "knows"
+		}
+		got, err := usecases.NewReadForgejoPasswordUseCase(kept).Execute(t.Context())
+		if err != nil || got != (usecases.ReadForgejoPasswordOutput{User: "me", Password: "secret", Changed: changed}) {
+			t.Errorf("the password: %+v, %v", got, err)
+		}
 	}
 }

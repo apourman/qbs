@@ -165,3 +165,17 @@ func TestRemoveDeletesWhatIsBroken(t *testing.T) {
 		})
 	}
 }
+
+func TestRemoveSaysWhenNothingTellsWhichRun(t *testing.T) {
+	m, dir := broken(t, `exit 0`)
+	if err := os.WriteFile(filepath.Join(dir, "in-use.json"), []byte("half"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	program := filepath.Join(dir, "program-"+data.Version)
+	if err := os.RemoveAll(program); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Remove(t.Context()); !reflect.DeepEqual(err, domain.Unended(nil)) {
+		t.Errorf("Remove: %v", err)
+	}
+}

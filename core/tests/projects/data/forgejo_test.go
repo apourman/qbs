@@ -59,3 +59,19 @@ func TestForgejoRepositoryThatMovedLeavesItsNameFree(t *testing.T) {
 		})
 	}
 }
+
+// Where the one that comes with qbs does not answer, another program may, and gets no token.
+func TestForgejoThatIsAbsentIsSentNoToken(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("it was asked") }))
+	defer server.Close()
+	dir := t.TempDir()
+	token, config := filepath.Join(dir, "token"), filepath.Join(dir, "gitconfig")
+	if err := errors.Join(os.WriteFile(token, []byte("secret\n"), 0o600), os.WriteFile(config, []byte("[forgejo]\n\turl = "+server.URL+"\n"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", config)
+	absent := func(address string) bool { return address == server.URL }
+	if _, err := (data.Forgejo{TokenFile: token, Absent: absent}).Account(); err == nil {
+		t.Error("it answered")
+	}
+}

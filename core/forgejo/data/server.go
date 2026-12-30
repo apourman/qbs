@@ -11,6 +11,7 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -114,21 +115,21 @@ func (s *Server) users() string { return filepath.Join(s.Dir, "users.lock") }
 
 // Make gives the new one its place only when it is whole, so one that was cut off is begun
 // anew, and nothing that was saved is ever touched.
-func (s *Server) Make(ctx context.Context) (err error) {
+func (s *Server) Make(ctx context.Context) (account domain.Account, err error) {
 	release, err := s.turn(ctx)
 	if err != nil {
-		return err
+		return account, err
 	}
 	defer release()
-	if _, err := s.Account(); !errors.Is(err, domain.ErrNone) {
-		return err // another qbs was first
+	if first, err := s.Account(); !errors.Is(err, domain.ErrNone) {
+		return first, err // another qbs was first
 	}
 	folder := filepath.Join(s.Dir, "new")
 	if err := s.stop(ctx); err != nil { // one that was cut off may run
-		return err
+		return account, err
 	}
 	if err := errors.Join(os.RemoveAll(folder), os.Mkdir(folder, 0o700)); err != nil {
-		return err
+		return account, err
 	}
 	defer func() {
 		if err != nil {
@@ -136,29 +137,29 @@ func (s *Server) Make(ctx context.Context) (err error) {
 			_ = os.RemoveAll(folder)
 		}
 	}()
-	account := domain.Account{User: user}
+	account.User = user
 	if account.Port, err = freePort(); err != nil {
-		return err
+		return account, err
 	}
 	// Made without waiting for the disk, its tables take 3 seconds in place of 30. stop has all
 	// of it written.
 	if err := s.start(ctx, folder, account.Port, "commit=30,barrier=0"); err != nil {
-		return err
+		return account, err
 	}
 	said, err := s.says(ctx, "forgejo", "admin", "user", "create", "--username", user, "--email", user+"@qbs.invalid",
 		"--admin", "--random-password", "--random-password-length", "20", "--must-change-password=false")
 	if err != nil {
-		return fmt.Errorf("make the account: %w", err)
+		return account, fmt.Errorf("make the account: %w", err)
 	}
 	password := madePassword.FindStringSubmatch(said)
 	if password == nil {
-		return errors.New("Forgejo gave the account no password")
+		return account, errors.New("Forgejo gave the account no password")
 	}
 	account.Password = password[1]
 	if err := errors.Join(keepAccount(folder, account), s.stop(ctx)); err != nil {
-		return err
+		return account, err
 	}
-	return rename(folder, s.data())
+	return account, rename(folder, s.data())
 }
 
 var madePassword = regexp.MustCompile(`generated random password is '([^']+)'`)
@@ -206,7 +207,12 @@ func (s *Server) Start(ctx context.Context) error {
 		return err
 	}
 	defer release()
-	if !healthy(ctx, account.Port) {
+	// Where the sandboxes cannot be asked, a Forgejo that is well must not be stopped.
+	made, err := s.made(ctx)
+	if err != nil {
+		return err
+	}
+	if !answering(ctx, made, account.Port) {
 		// Start of a sandbox would make a new disk, with nothing in it.
 		if _, err := os.Stat(disk(s.data())); err != nil {
 			return fmt.Errorf("what was saved in Forgejo is not there: %w", err)
@@ -382,8 +388,33 @@ func (s *Server) made(ctx context.Context) (*shared.MadeSandbox, error) {
 // Answers asks it.
 func (s *Server) Answers(ctx context.Context) bool {
 	account, err := s.Account()
-	return err == nil && healthy(ctx, account.Port)
+	return err == nil && s.answers(ctx, account.Port)
 }
+
+// answers takes what answers at port for this Forgejo only while its sandbox runs: any program,
+// of another user too, can answer there while it is off, and would be sent the secrets.
+func (s *Server) answers(ctx context.Context, port int) bool {
+	made, err := s.made(ctx)
+	return err == nil && answering(ctx, made, port)
+}
+
+func answering(ctx context.Context, made *shared.MadeSandbox, port int) bool {
+	return made != nil && made.Running && healthy(ctx, port)
+}
+
+// At reports whether address is where this Forgejo answers.
+func (s *Server) At(address string) bool {
+	account, err := s.Account()
+	return err == nil && address == account.Address()
+}
+
+// Absent reports whether address is this Forgejo's and it does not answer, so that no secret
+// may be sent there.
+func (s *Server) Absent(ctx context.Context, address string) bool {
+	return s.At(address) && !s.Answers(ctx)
+}
+
+var errSilent = errors.New("Forgejo does not answer. It starts with qbs, so wait a moment, or press Check again")
 
 // Use asks the sandbox for what it uses, since what it was given says nothing.
 func (s *Server) Use(ctx context.Context) (domain.Use, error) {
@@ -459,7 +490,7 @@ func ask(ctx context.Context, account domain.Account, sign func(*http.Request), 
 	sign(req)
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, errors.New("Forgejo does not answer. It starts with qbs, so wait a moment, or press Check again")
+		return nil, errSilent
 	}
 	resp.Body.Close()
 	return resp, nil
@@ -474,6 +505,9 @@ func (s *Server) Knows(ctx context.Context) (bool, error) {
 	account, err := s.Account()
 	if err != nil {
 		return false, err
+	}
+	if !s.answers(ctx, account.Port) {
+		return false, errSilent
 	}
 	resp, err := ask(ctx, account, with(account), http.MethodGet, "/user", nil)
 	if err != nil {
@@ -495,6 +529,11 @@ func (s *Server) ChangePassword(ctx context.Context, password string) error {
 	if err != nil {
 		return err
 	}
+	// Nobody has the key afterwards. This takes it off the user's list, too, unless they have a
+	// second factor. account then has the password that is right.
+	defer func() {
+		_, _ = ask(context.WithoutCancel(ctx), account, with(account), http.MethodDelete, "/users/"+account.User+"/tokens/"+url.PathEscape(called), nil)
+	}()
 	resp, err := ask(ctx, account, func(req *http.Request) { req.Header.Set("Authorization", "token "+key) }, http.MethodPatch, "/admin/users/"+account.User,
 		map[string]any{"login_name": account.User, "source_id": 0, "password": password, "must_change_password": false})
 	if err != nil {
@@ -504,11 +543,5 @@ func (s *Server) ChangePassword(ctx context.Context, password string) error {
 		return fmt.Errorf("Forgejo did not take this password (%s)", resp.Status)
 	}
 	account.Password = password
-	if err := keepAccount(s.data(), account); err != nil {
-		return err
-	}
-	// Nobody has the key any more. This takes it off the user's list, too, unless they have a
-	// second factor.
-	_, _ = ask(ctx, account, with(account), http.MethodDelete, "/users/"+account.User+"/tokens/"+strings.ReplaceAll(called, " ", "%20"), nil)
-	return nil
+	return keepAccount(s.data(), account)
 }

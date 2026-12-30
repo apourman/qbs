@@ -40,11 +40,8 @@ func (u SetUpForgejoUseCase) Execute(ctx context.Context) (SetUpForgejoOutput, e
 		return SetUpForgejoOutput{Refusal: domain.OwnRefusal(other)}, nil
 	}
 	if !made {
-		if err := u.server.Make(ctx); err != nil {
+		if account, err = u.server.Make(ctx); err != nil {
 			return SetUpForgejoOutput{}, fmt.Errorf("Forgejo could not be set up: %w", err)
-		}
-		if account, err = u.server.Account(); err != nil {
-			return SetUpForgejoOutput{}, err
 		}
 	}
 	if err := u.server.Start(ctx); err != nil {
