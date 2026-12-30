@@ -10,12 +10,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
 	overview "github.com/apourman/qbs/core/overview/domain"
 	shared "github.com/apourman/qbs/core/shared/data"
+	names "github.com/apourman/qbs/core/shared/domain"
 )
 
 // head is how much is read of a file whose start is enough: an HTML file for
@@ -28,16 +28,11 @@ var skipped = map[string]bool{"node_modules": true, "bin": true, "obj": true}
 // Store reads the projects directly inside Folder.
 type Store struct {
 	Folder string
-	// Memories is where Claude keeps a directory for each project it worked in,
-	// or "".
-	Memories string
+	// FindNotes says where each project's notes are.
+	FindNotes overview.FindNotes
 	// Removed holds a file for each project the user took off the list.
 	Removed string
 }
-
-// special matches what Claude replaces with a dash when it names a project's
-// directory after the project's path.
-var special = regexp.MustCompile(`[^a-zA-Z0-9]`)
 
 // Projects returns each directory holding a note folder, without the hidden ones.
 func (s Store) Projects() ([]overview.Project, error) {
@@ -72,34 +67,23 @@ func (s Store) Project(name string) (overview.Project, error) {
 	return overview.Project{}, fmt.Errorf("project %q: %w", name, fs.ErrNotExist)
 }
 
-// project reads which note folders the directory called name holds. A repository's start
-// with a dot, and only those count there, since it may keep code in a directory
-// called specs.
+// project reads which note folders the project in the directory called name has.
 func (s Store) project(name string) overview.Project {
 	dir := filepath.Join(s.Folder, name)
-	prefixes := []string{"."}
-	if _, err := os.Lstat(filepath.Join(dir, ".git")); err != nil {
-		prefixes = append(prefixes, "")
-	}
+	// When the notes folders cannot be read, which Setup says, it still finds those
+	// beside the code.
+	notes, _ := s.FindNotes.Execute(dir)
 	folders := map[string]string{}
-	for _, name := range overview.Folders {
-		for _, prefix := range prefixes {
-			path := filepath.Join(dir, prefix+name)
-			// Stat follows a link, so a linked folder counts too.
-			if info, err := os.Stat(path); err == nil && info.IsDir() && !around(info, dir) {
-				folders[name] = path
-				break
+	// What Claude remembers makes nothing a project, nor does a folder with only a card.
+	if slices.ContainsFunc(names.NoteFolders, func(kind string) bool { return notes.Folders[kind].There }) {
+		for name, folder := range notes.Folders {
+			if folder.There {
+				folders[name] = folder.Path
 			}
 		}
 	}
-	if len(folders) > 0 {
-		memory := filepath.Join(s.Memories, special.ReplaceAllString(dir, "-"), "memory")
-		if info, err := os.Stat(memory); s.Memories != "" && err == nil && info.IsDir() {
-			folders[overview.Memory] = memory
-		}
-	}
 	_, err := os.Stat(s.mark(name))
-	return overview.Project{Name: name, Dir: dir, Folders: folders, Removed: err == nil}
+	return overview.Project{Name: name, Dir: dir, NotesDir: notes.Dir, Folders: folders, Removed: err == nil}
 }
 
 // mark is the file that says that the project called name is removed. As in Records, a
@@ -128,28 +112,6 @@ func (s Store) Restore(name string) error {
 	return nil
 }
 
-// secondName is where WSL shows its whole disk again.
-const secondName = "/mnt/wslg/distro"
-
-// around reports whether folder holds the project at dir, as only a link inside dir can.
-// One that came with a project would open everything around it to its pages. The folders
-// are compared, not their names, since one can have several.
-func around(folder os.FileInfo, dir string) bool {
-	dir, err := filepath.EvalSymlinks(dir)
-	if err != nil {
-		return true
-	}
-	for _, at := range []string{dir, secondName + dir} {
-		for last := ""; at != last; at = filepath.Dir(at) {
-			if info, err := os.Stat(at); err == nil && os.SameFile(info, folder) {
-				return true
-			}
-			last = at
-		}
-	}
-	return false
-}
-
 // Profile reads project's README and Git remotes.
 func (s Store) Profile(project overview.Project) overview.Profile {
 	var profile overview.Profile
@@ -159,12 +121,6 @@ func (s Store) Profile(project overview.Project) overview.Profile {
 			defer file.Close()
 			text, _ := io.ReadAll(io.LimitReader(file, head))
 			profile.About = overview.Excerpt(string(text))
-		}
-	}
-	for _, name := range overview.Folders {
-		if real, err := filepath.EvalSymlinks(project.Folders[name]); err == nil && project.Folders[name] != "" {
-			profile.NotesDir = filepath.Dir(real)
-			break
 		}
 	}
 	if _, err := os.Lstat(filepath.Join(project.Dir, ".git")); err != nil {
@@ -195,7 +151,7 @@ func (s Store) Notes(project overview.Project) ([]overview.Note, error) {
 	var problems []error
 	var allowance shared.Allowance
 	full := false
-	for _, folder := range slices.Concat(overview.Folders, []string{overview.Memory}) {
+	for _, folder := range slices.Concat(names.NoteFolders, []string{names.Memory}) {
 		dir, ok := project.Folders[folder]
 		if !ok || full || folder == "backlog" {
 			continue

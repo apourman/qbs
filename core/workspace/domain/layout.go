@@ -13,10 +13,6 @@ var ProjectSkillDirectories = []string{
 	".opencode/skills",
 }
 
-// ContextDirectories hold shared, Git-ignored project knowledge. Each may be a
-// link or a Windows junction to a directory elsewhere, such as a notes vault.
-var ContextDirectories = []string{".artifacts", ".backlog/items", ".research", ".specs"}
-
 // Guides are the files qbs init may write in docs/agents.
 var Guides = []string{"backlog.md", "domain.md", "issue-tracker.md", "triage.md"}
 

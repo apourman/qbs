@@ -14,7 +14,7 @@ func TestInitWorkspaceExcludesAndProvisionsKeepingWhatIsThere(t *testing.T) {
 		"/repo/.git/info/exclude":       "mine\n.backlog",
 		"/linked/docs/agents/domain.md": "edited\n",
 	})
-	initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked}, templates{}, skillDirs{}, files)
+	initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked}, templates{}, skillDirs{}, files, notes{disk: files})
 
 	root, warnings, err := initWorkspace.Execute("/linked")
 
@@ -45,9 +45,27 @@ func TestInitWorkspaceExcludesAndProvisionsKeepingWhatIsThere(t *testing.T) {
 	}
 }
 
+func TestInitWorkspaceKeepsNotesInTheNotesFolderOutOfTheCode(t *testing.T) {
+	files := newDisk(nil)
+	initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked}, templates{}, skillDirs{}, files, notes{files, "/notes/repo"})
+
+	if _, _, err := initWorkspace.Execute("/linked"); err != nil {
+		t.Fatal(err)
+	}
+
+	for dir, want := range map[string]bool{
+		"/notes/repo/artifacts": true, "/notes/repo/backlog/items": true, "/notes/repo/research": true, "/notes/repo/specs": true,
+		"/linked/.artifacts": false, "/linked/.backlog": false, "/linked/.research": false, "/linked/.specs": false, "/repo/.backlog": false,
+	} {
+		if _, err := files.Stat(dir); (err == nil) != want {
+			t.Errorf("%s is there: %v, want %v", dir, err == nil, want)
+		}
+	}
+}
+
 func TestInitWorkspaceDescribesTriageWhereItsSkillIsInstalled(t *testing.T) {
 	files := newDisk(map[string]string{"/home/claude/triage/SKILL.md": "skill"})
-	initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked}, templates{}, skillDirs{}, files)
+	initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked}, templates{}, skillDirs{}, files, notes{disk: files})
 
 	if _, _, err := initWorkspace.Execute("/linked"); err != nil {
 		t.Fatal(err)
@@ -64,7 +82,7 @@ func TestInitWorkspaceRemovesOnlyExactCopiesOfOldInstructions(t *testing.T) {
 		"/linked/AGENTS.md":       "template legacy/qbs-agents-v2.md\n",
 		"/linked/CLAUDE.md":       edited,
 	})
-	initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked}, templates{}, skillDirs{}, files)
+	initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked}, templates{}, skillDirs{}, files, notes{disk: files})
 
 	_, warnings, err := initWorkspace.Execute("/linked")
 
@@ -87,7 +105,7 @@ func TestInitWorkspaceRemovesOnlyExactCopiesOfOldInstructions(t *testing.T) {
 
 func TestInitWorkspaceChangesNothingWhenGitTracksALocalPath(t *testing.T) {
 	files := newDisk(nil)
-	initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked, tracked: []string{".backlog"}}, templates{}, skillDirs{}, files)
+	initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked, tracked: []string{".backlog"}}, templates{}, skillDirs{}, files, notes{disk: files})
 
 	_, _, err := initWorkspace.Execute("/linked")
 
@@ -112,7 +130,7 @@ func TestInitWorkspaceFollowsADocsLinkOnlyWithinTheRepository(t *testing.T) {
 			}
 		}
 		files.links["/linked/docs"] = target
-		initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked}, templates{}, skillDirs{}, files)
+		initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked}, templates{}, skillDirs{}, files, notes{disk: files})
 
 		_, _, err := initWorkspace.Execute("/linked")
 
@@ -144,7 +162,7 @@ func TestInitWorkspaceRefusesADocsLinkThatOpensAnotherFolder(t *testing.T) {
 		if junction {
 			files.junctions["/linked/documentation"] = "/elsewhere"
 		}
-		initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked}, templates{}, skillDirs{}, files)
+		initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked}, templates{}, skillDirs{}, files, notes{disk: files})
 
 		_, _, err := initWorkspace.Execute("/linked")
 
@@ -160,7 +178,7 @@ func TestInitWorkspaceRefusesADocsLinkToAFolderItCannotExclude(t *testing.T) {
 		t.Fatal(err)
 	}
 	files.links["/linked/docs"] = "/linked/two\nlines"
-	initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked}, templates{}, skillDirs{}, files)
+	initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked}, templates{}, skillDirs{}, files, notes{disk: files})
 
 	_, _, err := initWorkspace.Execute("/linked")
 
@@ -174,7 +192,7 @@ func TestInitWorkspaceTakesAJunctionAsAContextFolderThatLeadsToOne(t *testing.T)
 		for target, isFolder := range map[string]bool{"/vault": true, "/vault/note": false} {
 			files := newDisk(map[string]string{"/vault/note": "note"})
 			files.junctions["/linked/"+dir] = target
-			initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked}, templates{}, skillDirs{}, files)
+			initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked}, templates{}, skillDirs{}, files, notes{disk: files})
 
 			_, _, err := initWorkspace.Execute("/linked")
 
@@ -212,7 +230,7 @@ func TestInitWorkspaceRefusesAJunctionWhereItWritesOrChecks(t *testing.T) {
 		if test.link != "" {
 			files.links["/linked/docs"] = test.link
 		}
-		initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked}, templates{}, skillDirs{}, files)
+		initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked}, templates{}, skillDirs{}, files, notes{disk: files})
 
 		_, _, err := initWorkspace.Execute("/linked")
 
@@ -259,7 +277,7 @@ func TestInitWorkspaceExcludesTheGuidesInASubmoduleOnlyWithinTheRepository(t *te
 				}
 			}
 			sub := workspace.Repository{Root: "/linked/docs", CommonDir: gitDir}
-			initWorkspace := app.NewInitWorkspaceUseCase(withSubmodule{git{repo: linked}, sub.Root, sub, tracked}, templates{}, skillDirs{}, files)
+			initWorkspace := app.NewInitWorkspaceUseCase(withSubmodule{git{repo: linked}, sub.Root, sub, tracked}, templates{}, skillDirs{}, files, notes{disk: files})
 
 			_, _, err := initWorkspace.Execute("/linked")
 

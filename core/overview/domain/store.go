@@ -1,6 +1,10 @@
 package domain
 
-import "io/fs"
+import (
+	"io/fs"
+
+	shared "github.com/apourman/qbs/core/shared/domain"
+)
 
 // Store reads the projects in a folder and their files, which it never changes.
 type Store interface {
@@ -21,6 +25,12 @@ type Store interface {
 	Note(project Project, path string) (Note, error)
 	// Open opens the file at path in project, never one outside its folders.
 	Open(project Project, path string) (fs.File, error)
+}
+
+// FindNotes says where the notes of the project whose code is in the folder project are,
+// which another feature decides.
+type FindNotes interface {
+	Execute(project string) (shared.Notes, error)
 }
 
 // Work reads the backlog items of a project, which another feature owns.

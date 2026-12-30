@@ -16,6 +16,7 @@ import (
 	overviewpage "github.com/apourman/qbs/app/overview/presentation"
 	backlogcli "github.com/apourman/qbs/cli/backlog/presentation"
 	leftoverscli "github.com/apourman/qbs/cli/leftovers/presentation"
+	notescli "github.com/apourman/qbs/cli/notes/presentation"
 	updatecli "github.com/apourman/qbs/cli/selfupdate/presentation"
 	shared "github.com/apourman/qbs/cli/shared/presentation"
 	skillscli "github.com/apourman/qbs/cli/skills/presentation"
@@ -26,8 +27,11 @@ import (
 	backlog "github.com/apourman/qbs/core/backlog/usecases"
 	leftoverfiles "github.com/apourman/qbs/core/leftovers/data"
 	leftovers "github.com/apourman/qbs/core/leftovers/usecases"
+	notesfiles "github.com/apourman/qbs/core/notes/data"
+	notes "github.com/apourman/qbs/core/notes/usecases"
 	overviewfiles "github.com/apourman/qbs/core/overview/data"
 	overviewcases "github.com/apourman/qbs/core/overview/usecases"
+	projectfiles "github.com/apourman/qbs/core/projects/data"
 	executablefiles "github.com/apourman/qbs/core/selfupdate/data"
 	selfupdatedomain "github.com/apourman/qbs/core/selfupdate/domain"
 	selfupdate "github.com/apourman/qbs/core/selfupdate/usecases"
@@ -87,8 +91,9 @@ func main() {
 func commands() Commands {
 	skillDirs, skillStore := skillfiles.SkillDirs{}, skillfiles.Store{}
 	repositories, canonical, disk := git.CLI{}, templates.Canonical{}, workspacefiles.Store{}
-	initWorkspace := workspace.NewInitWorkspaceUseCase(repositories, canonical, skillDirs, disk)
-	findBacklog := workspace.NewFindBacklogUseCase(repositories, disk)
+	findNotes := notes.NewFindNotesUseCase(notesDisk())
+	initWorkspace := workspace.NewInitWorkspaceUseCase(repositories, canonical, skillDirs, disk, findNotes)
+	findBacklog := workspace.NewFindBacklogUseCase(repositories, disk, findNotes)
 	compareSkills := skills.NewCompareSkillsUseCase(skillDirs, skillStore, qbs.BuiltinSkills())
 	compareAgents := agents.NewCompareAgentsUseCase(agentfiles.BuiltinCatalog{}, agentfiles.HarnessDirs{}, agentfiles.Store{})
 	compareInstructions := workspace.NewCompareInstructionsUseCase(canonical, workspacefiles.Harnesses{}, disk)
@@ -98,7 +103,7 @@ func commands() Commands {
 	executable := executablefiles.Executable{Path: os.Executable}
 	window, releases := &overviewfiles.InstalledWindow{}, releasefiles.GitHub{Client: http.DefaultClient}
 	updateWindow := overviewcases.NewUpdateWindowUseCase(window, overviewfiles.Desktop{Notices: qbs.Notices}, releases, version)
-	overview := overviewCommands(initWorkspace, findBacklog, usualAddress, []overviewpage.ComparePart{compareSkills, compareAgents, compareInstructions}, executable)
+	overview := overviewCommands(initWorkspace, findBacklog, findNotes, usualAddress, []overviewpage.ComparePart{compareSkills, compareAgents, compareInstructions}, executable)
 	return Commands{
 		Version:       version,
 		InitWorkspace: initWorkspace,
@@ -118,9 +123,10 @@ func commands() Commands {
 			OpenBoard: overview.Board,
 		},
 		Overview: overview,
+		Notes:    notescli.Commands{FindProject: workspace.NewFindProjectUseCase(repositories), FindNotes: findNotes},
 		Leftovers: leftoverscli.Commands{
 			CleanLeftovers: func(dir string) (leftoverscli.CleanLeftovers, error) {
-				store, err := leftoverfiles.Open(dir, sessionTemp())
+				store, err := leftoverfiles.Open(dir, sessionTemp(), findNotes)
 				return leftovers.NewCleanLeftoversUseCase(store), err
 			},
 			WSL: leftoverfiles.WSL(),
@@ -134,6 +140,20 @@ func commands() Commands {
 			ShowWindow:     overviewcases.NewShowWindowUseCase(window, version),
 		},
 	}
+}
+
+// notesDisk looks for notes on this computer, in the notes folder the user chose on the
+// Setup page and those they moved from as well.
+func notesDisk() notesfiles.Disk {
+	home, _ := os.UserHomeDir()
+	settings := projectfiles.Settings{Home: home}
+	return notesfiles.Disk{Home: home, NotesFolders: func() ([]string, error) {
+		chosen, err := settings.Settings()
+		if err != nil {
+			return nil, err
+		}
+		return append([]string{chosen.Notes}, chosen.EarlierNotes...), nil
+	}}
 }
 
 // sessionTemp is where Claude Code keeps the temp files of its sessions.

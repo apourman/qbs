@@ -31,9 +31,10 @@ Addresses under `/open/` open one folder of a project's files, for artifact page
 that runs already, unless that is older than itself; then it starts another beside it.
 
 The pages show only what is in a project's own folders: a link in them that leads elsewhere
-does not open. `.backlog` or `.specs` may itself be a link, as to a notes vault. An item or
-note over 4 MB, and what comes after the first 64 MB of a project's items or of its notes,
-is left out, and the page names it. Of an HTML page only the start is read, whatever its size.
+does not open. A project's note folders may be links, or
+[in the notes folder](../cli/README.md#where-the-notes-are). An item or note over 4 MB, and what
+comes after the first 64 MB of a project's items or of its notes, is left out, and the page
+names it. Of an HTML page only the start is read, whatever its size.
 
 Each `qbs app` records its port in `~/.config/qbs/apps/`, in a file for its folder, so that
 the icon opens the one that runs already. A record counts only when what answers there proves

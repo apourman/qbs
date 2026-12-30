@@ -109,15 +109,16 @@ skill. The original source directory is not changed.
 | Command | What it does |
 | --- | --- |
 | `qbs init` | Prepare the current Git repository for local AI work. |
-| `qbs app [folder]` | Open Home: what waits for you in every project in the folder, with each one's work, notes and repositories, and New project and Setup screens. Without a folder, the projects beside the current one. |
+| `qbs app [folder]` | Open Home: what waits for you in the folder's projects, their work, notes and repositories, New project and Setup. Without a folder, the projects beside the current one. |
 | `qbs app --window [folder]` | The same in its own window, or a browser's. |
 | `qbs app --icon [folder]` | Add its icon to a Linux desktop's menu or, from WSL, the Windows Start menu, with [its own window](INSTALL.md#the-icon-on-windows). |
-| `qbs backlog` | Browse and edit `.backlog/items/` at the address it prints. |
+| `qbs backlog` | Browse and edit the backlog's items at the address it prints. |
 | `qbs backlog new <title>` | Create a backlog item with the next free number and print its path. |
-| `qbs clean` | List what old sessions left of this repository: worktrees, build output and Claude Code's temp folders under `/tmp`, with sizes and why each stays or goes. Deletes nothing. Linux and WSL only. |
-| `qbs clean --apply` | Remove those that may go. Branches and uncommitted work stay. Everything in ignored build output goes, even files you edited, and everything in temp folders unchanged for 3 days, even clones. |
+| `qbs notes [kind]` | Print [where this project's notes are](cli/README.md#where-the-notes-are). |
+| `qbs clean` | List what old sessions left of this repository: worktrees, build output and Claude Code's temp folders under `/tmp`, with sizes and reasons. Deletes nothing. Linux and WSL only. |
+| `qbs clean --apply` | Remove those that may go. Branches and uncommitted work stay. All ignored build output goes, even files you edited, and temp folders unchanged for 3 days, even clones. |
 | `qbs usage` | Show the [tokens each project used](cli/README.md#what-qbs-usage-counts) this week. |
-| `qbs sync` | Refresh skills shipped with this release, sync cataloged skills, and install generated agents and shared instructions globally. |
+| `qbs sync` | Refresh this release's skills, sync cataloged skills, and install generated agents and shared instructions globally. |
 | `qbs skills import <path>` | Add a skill or collection to the catalog and sync it. |
 | `qbs skills list` | Show the catalog and configured global targets. |
 | `qbs skills sync` | Refresh release skills and re-sync every cataloged skill. |
@@ -140,15 +141,15 @@ your-repository/
 └── .specs/            # local specifications
 ```
 
+When the project's [notes are in the notes folder](cli/README.md#where-the-notes-are),
+the four note folders are made there instead.
+
 Shared agent instructions are global. `qbs sync` writes `~/.claude/rules/qbs.md`
 and a marked block in `~/.codex/AGENTS.md` (or `$CODEX_HOME/AGENTS.md`) and
 `~/.config/opencode/AGENTS.md`. Edits to that file or block are replaced without
 asking: keep yours in another rules file, or outside the block. A repository's
 own `AGENTS.md` and `CLAUDE.md` stay its owners'; `qbs init` removes only
 unedited copies from older QBS versions, with their Git excludes.
-
-Curated skills remain global. QBS does not create or modify project-local
-harness skill directories during initialization.
 
 ## Configuration
 
