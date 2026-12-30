@@ -105,12 +105,12 @@ func seesPrograms() error { return nil }
 // program holds it open, so nobody else can then have it to themselves.
 //
 // Having something to oneself is in the way of a program that starts to use it just then,
-// so a folder that stays anyway is left alone.
+// so a folder that stays anyway is left alone, now and while the rest is looked at.
 //
 // ponytail: one file at a time, about 10 seconds for 30,000; ask about several at once if
 // people wait for it.
 func inUse(folder leftovers.Folder) (bool, error) {
-	if folder.KeepAll(time.Now()) != "" {
+	if folder.KeepAll(time.Now().Add(time.Hour)) != "" {
 		return false, nil
 	}
 	used := false

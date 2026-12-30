@@ -203,6 +203,10 @@ func TestWhatARemovalLeftHalfwayMayGo(t *testing.T) {
 	if !leftovers.IsSession("a680d7bb-5fbb-41da-9a6e-65a595aa2c2e" + leftovers.Removing) {
 		t.Error("a session's temp folder is no longer one")
 	}
+	session := leftovers.Folder{Name: "id" + leftovers.Removing, Session: true, Nested: "scratchpad/clone-wt", Changed: now.Add(-73 * time.Hour)}
+	if reason := session.Keep(now); reason != "" {
+		t.Errorf("a session's temp folder is kept: %s", reason)
+	}
 	folder := leftovers.Folder{Name: "old" + leftovers.Removing, Unlisted: true, Unique: "main.rs", Changed: now.Add(-73 * time.Hour)}
 	if reason := folder.Keep(now); reason != "" {
 		t.Errorf("a worktree is kept: %s", reason)

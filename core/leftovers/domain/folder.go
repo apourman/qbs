@@ -193,6 +193,8 @@ func (f Folder) keep(now time.Time) string {
 	switch {
 	case f.Stays != "":
 		return "holds a worktree that stays: " + f.Stays
+	case f.Session && strings.HasSuffix(f.Name, Removing):
+		return "" // the worktrees and repositories in it still name each other by its old name
 	case f.Session && f.Nested != "":
 		return "holds a worktree of another repository: " + f.Nested
 	case f.Session && f.Backs != "":

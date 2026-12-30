@@ -10,6 +10,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -57,8 +58,10 @@ func Open(dir, temp string, findNotes leftovers.FindNotes) (Store, error) {
 		store.linked[tree.path] = tree
 	}
 	// Windows may name the user's temp folder by a short name.
-	if parent, err := resolve(filepath.Dir(temp)); err == nil && filepath.IsAbs(temp) {
-		temp = filepath.Join(parent, filepath.Base(temp))
+	if runtime.GOOS == "windows" && filepath.IsAbs(temp) {
+		if parent, err := resolve(filepath.Dir(temp)); err == nil {
+			temp = filepath.Join(parent, filepath.Base(temp))
+		}
 	}
 	projects, err := folders(temp)
 	if err != nil {
