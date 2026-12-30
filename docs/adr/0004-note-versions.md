@@ -5,6 +5,10 @@ changed it: a person on the page, an agent or Obsidian. It also does so right be
 each change made on the page, and when somebody looks at versions. A note's page lists what the
 note was, shows what changed, and brings any of it back.
 
+Git would write on when qbs ends under it, so a qbs that is told to stop, by Ctrl+C or for an
+update's restart too, first finishes the project that the look is at and begins no other. A second
+Ctrl+C ends it at once. A qbs that is killed can leave its Git to go on.
+
 ## Where they are
 
 Each project has a bare Git repository of qbs's own,
