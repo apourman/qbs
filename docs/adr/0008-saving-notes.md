@@ -1,0 +1,93 @@
+# Saving the notes elsewhere
+
+The [versions of the notes](0004-note-versions.md) are on one disk. So qbs also saves the notes in
+Forgejo, whether that is [the one that comes with it](0007-forgejo.md) or the user's own, and on
+GitHub if the user wants. The notes are private, so what may leave the computer matters more here
+than anything else.
+
+## What is sent is a history of its own
+
+The versions themselves are never sent, since a version that somebody made by mistake stays among
+them. Beside `main`, in the same repository, qbs builds a second history from them,
+`refs/qbs/copy`, and sends only that. `refs/qbs/copy-of` is the version that it was made of.
+
+- It ends with the notes as they are now, except those that are left out.
+- **A file that seems to hold a key or a password is left out**, in its present version and in every
+  earlier one up to the last that seems to hold one. Once the user has taken the key out, the
+  versions from then on go along. A file that was saved before and gets a key is taken out again;
+  what was already sent stays in the history there.
+- **A file that was deleted before it was ever saved** is in none of it, nor is the earlier name of a
+  renamed one. A loose note whose folder has become a project's is that project's.
+- Its commits have no message and no name of the user, as those of the versions.
+
+It is made from the versions with `git fast-import`, takes no more room than its commits, and is
+never rewritten. When it is not what it should be, the next look sets that right with a new commit.
+
+## What seems to be a key or a password
+
+`core/notes/domain/secrets.go` looks at each new content before it goes into the copy, and at names:
+
+- the 221 rules of [gitleaks](https://github.com/gitleaks/gitleaks), as a file that
+  `tools/build-secret-rules.sh` makes from a release of it. As a library it would bring dozens of
+  dependencies, and as a program it would be one more thing to install. The rules need only Go's
+  own regular expressions. Unlike gitleaks, qbs leaves no kind of file out, and
+  `gitleaks:allow` in a note means nothing;
+- what people write beside a password, such as `Password: …`, a PIN, or an address with one in it,
+  which gitleaks mostly lets through;
+- files that programs keep keys in, such as `.env`, `id_ed25519` and `.pem`;
+- files that it cannot look into, such as an archive or a PDF. Pictures go, and qbs looks through
+  the text in them but does not see what they show.
+
+It would rather name a file that holds none than miss one, and no rule finds all. The page names the
+file, the line and the kind, and never the key. The user can take the key out, say that there is none,
+which counts for just what was found, or keep the file here. A first look at 60 MB takes half a
+minute; later ones read only what is new.
+
+## Where it goes
+
+**One private repository on each server**, `qbs-notes` until the user names another, **with a branch
+for each project** and one for the notes of none. A branch has the name of the repository of the
+versions, so it stays after a rename. One repository means one to look after and to keep private, and
+the user can choose one that they have: nothing else in it is touched. A branch can be deleted alone
+when a project should no longer be there, and to get versions back is to fetch it as `main`.
+
+- **GitHub is asked before every push** whether the repository is private, and only a clear yes lets
+  anything go. So is Forgejo, which must also have no push mirror for it, since that would send the
+  notes on to where qbs asks nobody.
+- **A Forgejo on this computer gets all projects**, without a question, since nothing leaves the
+  computer. That is one at `localhost` or a loopback address.
+- **Everywhere else a project goes only after a yes** for that project. That is GitHub, and a Forgejo on
+  another computer. The user is asked when they turn it on, and on Home about each project that
+  comes later. The card's `save-online` has the answer where there is a card, and a `no` in any
+  card of the project counts. qbs remembers it beside the versions too, so that a lost card opens nothing.
+  Of a project without a yes nothing is sent, not its name either.
+- **Nothing is overwritten or deleted**, and nothing there changes anything here. When somebody
+  changed or deleted a branch or the repository, qbs stops, says so, and waits for a press on
+  **Begin again**. That makes what is missing anew, and goes on in a new branch beside a changed one.
+- Git runs without the user's hooks, takes no other address for the one that was asked about, and
+  follows no redirect. No key is in an argument or on the page.
+
+GitHub is asked only when there is something new for it, after the user turned that on.
+
+## When
+
+Every two minutes while qbs runs, five after a failure, and at once after a change on the page. With
+the look for versions each minute, a change is saved within ten minutes. Home says when that fails: at
+once for what the user has to settle, and after ten minutes when a server does not answer.
+
+## What it does not do
+
+- **Files too large for versions** are saved nowhere, and the page lists them with their folder. The
+  user is still to choose a second place for them.
+- Pictures beside loose notes have no versions, so they are not saved either.
+- Claude's settings are not saved. What it remembers about a project is among its notes.
+- qbs does not bring anything back by itself yet. On another computer,
+  `git fetch <address> <branch>:main` in a repository of the versions has all that was saved.
+- Turning a project off does not delete what was saved of it. The page links to the branch.
+
+## Where the code is
+
+`notes/` has the rules, the copy and the use cases. `projects/data/notes.go` sends, as both servers and
+their sign-in are that feature's; `notes/` knows them as `Server`, which `cli/cmd/qbs/` gives it. Where
+notes are saved is in `~/.config/qbs/saving.json`, and what was chosen and sent of a project in
+`qbs-saving.json` in the folder of its versions, which is not sent.

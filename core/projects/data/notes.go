@@ -188,12 +188,16 @@ func deliver(parcel shared.Parcel, name, called, address string, env []string, s
 		return fails(err)
 	}
 	tip, _, _ := strings.Cut(there, "\t")
-	changed := shared.NotSent{Why: shared.BranchChanged, Says: fmt.Sprintf("Something else changed the branch %s of %s in %s, so qbs leaves it as it is and saves nothing there.", parcel.Branch, name, called)}
+	on := "in " + called
+	if address == web+"/"+name+".git" {
+		on = "on " + called
+	}
+	changed := shared.NotSent{Why: shared.BranchChanged, Says: fmt.Sprintf("Something else changed the branch %s of %s %s, so qbs leaves it as it is and saves nothing there.", parcel.Branch, name, on)}
 	switch {
 	case tip == parcel.Commit:
 		return nil
 	case tip == "" && parcel.Last != "":
-		return shared.NotSent{Why: shared.BranchGone, Says: fmt.Sprintf("The branch %s of %s in %s was deleted, so qbs saves nothing there.", parcel.Branch, name, called)}
+		return shared.NotSent{Why: shared.BranchGone, Says: fmt.Sprintf("The branch %s of %s %s was deleted, so qbs saves nothing there.", parcel.Branch, name, on)}
 	case tip != "":
 		// Git fails too when it never saw that commit, which then came from somebody else.
 		if _, err := run("merge-base", "--is-ancestor", tip, parcel.Commit); err != nil {

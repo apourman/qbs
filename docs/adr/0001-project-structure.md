@@ -66,6 +66,9 @@ files through `Files`, a port that `cli/cmd/qbs/` gives the folders that `FindNo
 found, and its `KeptFiles`, which keeps a version before and after each change. What notes were
 is behind `History`, one for each project and one for the loose notes, and `Histories`, all of them
 ([ADR 0004](0004-note-versions.md)). `app/`'s `overview/` runs `KeepVersionsUseCase` every minute.
+Where notes are saved besides is behind `Server`, a port that `cli/cmd/qbs/` gives `projects/`'s
+Forgejo and GitHub, and what may be saved of each project behind `Copy`
+([ADR 0008](0008-saving-notes.md)). `SaveNotesUseCase` runs every two minutes.
 `overview/` only reads notes, to list, search and show them.
 
 Loose notes belong to no project. They are the Markdown and HTML files of the notes folder

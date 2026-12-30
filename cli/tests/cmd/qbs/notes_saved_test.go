@@ -335,7 +335,7 @@ func TestSavingOnThePage(t *testing.T) {
 		check('what qbs can do says so', text('.do').includes('Save your notes on GitHub'));
 
 		$$('#setup a').find(a => a.textContent.startsWith('What is saved')).click();
-		await until('the page', () => $('#lists h1')?.textContent === 'Saved notes' && button('There is none'));
+		await until('the page', () => $('#lists h1')?.textContent === 'Saved notes' && button('No key in it'));
 		check('it names the file and why', text('#lists').includes('research/router.md') && text('#lists').includes('A password, line 3'));
 		check('it does not say the password', !text('#lists').includes('hunter2'));
 		check('it names the large file', text('#lists').includes('research/film.bin') && text('#lists').includes('2.0 MB'));
@@ -343,7 +343,7 @@ func TestSavingOnThePage(t *testing.T) {
 		check('the switches', online('recipes').checked && !online('garden').checked && !online('client-work').checked);
 		online('garden').click();
 		await until('it is saved too', () => online('garden').checked && online('garden').closest('.tg').textContent.includes('GitHub'));
-		button('There is none').click();
+		button('No key in it').click();
 		await until('the question', () => $('#ask').open);
 		$('#ask .primary').click();
 		await until('it is settled', () => !text('#lists').includes('A password, line 3'));

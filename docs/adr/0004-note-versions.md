@@ -14,7 +14,8 @@ the project when it got the repository, with a hash of the path of its code fold
 changes. The notes of no project have one too, `loose-<hash>.git`, for the notes folder.
 
 - The branch `main` holds them, a commit for each time something changed. There are no other
-  branches or tags, and commits are never rewritten.
+  branches or tags, and commits are never rewritten. `refs/qbs/` has the history that is saved
+  elsewhere ([ADR 0008](0008-saving-notes.md)).
 - In its tree a note has the path that people see, whatever folder it is in:
   `backlog/items/001-a.md`, `specs/auth/spec.md`, `research/…`, `artifacts/…`, `memory/…`. That
   of a note of no project begins with `loose/`, then comes its path in the notes folder.
@@ -22,9 +23,8 @@ changes. The notes of no project have one too, `loose-<hash>.git`, for the notes
   a commit.
 - It uses SHA-1, which GitHub needs. Its folder is readable by the user alone.
 
-So `git --git-dir <repository> push <address> main` is all it takes to save them elsewhere,
-one project at a time, and `git archive main` gives all notes as they are now. A project that is
-not to leave the computer is not pushed.
+`git archive main` gives all notes as they are now. `main` is not to be pushed: it has every
+version, also one with a password in it.
 
 The notes are written with `git fast-import`, straight from the files. The repository has no
 files checked out and no `.git` appears near the notes. The notes folder may be a repository of

@@ -155,6 +155,8 @@ func TestForgejo(t *testing.T) {
 	}
 	saved("after making a project")
 	step("made a project")
+	savesNotes(t, page, first.Address, strings.TrimSpace(string(token)))
+	step("saved the notes")
 	gone := func(when string) {
 		t.Helper()
 		if _, err := http.Get(first.Address); err == nil {
@@ -206,5 +208,48 @@ func TestForgejo(t *testing.T) {
 	}
 	if said := post("/api/forgejo/start", "{}"); said != nothingWrong || account() != "me" {
 		t.Errorf("going back to it: %s, with %q", said, account())
+	}
+}
+
+// savesNotes has page save the notes of a project in the real Forgejo at url, by itself, until
+// the repository there passes them on.
+func savesNotes(t *testing.T, page http.Handler, url, token string) {
+	t.Helper()
+	now := func() savedNotes {
+		t.Helper()
+		machine.Request(page, "POST", "http://localhost/api/saving/now", "{}")
+		return (&computer{&machine.Computer{T: t, Page: page}}).savedNotes()
+	}
+	is := now()
+	if at := is.Places[0]; !at.On || !at.Here || at.Problem != "" || at.Repository != "me/qbs-notes" || is.Places[1].On {
+		t.Fatalf("it shows %+v", is.Places)
+	}
+	made, _ := api(t, url, token, "GET", "/repos/me/qbs-notes", nil)
+	if made["private"] != true {
+		t.Errorf("the repository for the notes is %v", made)
+	}
+	if _, status := api(t, url, "", "GET", "/repos/me/qbs-notes", nil); status == http.StatusOK {
+		t.Error("anyone can see the notes")
+	}
+	var branch string
+	for _, p := range is.Projects {
+		if p.Project == "recipe-box" && len(p.Sent) == 1 {
+			branch = p.Sent[0].Branch
+		}
+	}
+	if _, status := api(t, url, token, "GET", "/repos/me/qbs-notes/contents/backlog/items?ref="+branch, nil); branch == "" || status != http.StatusOK {
+		t.Errorf("the branch %q has no items: %d", branch, status)
+	}
+	if said, status := api(t, url, token, "POST", "/repos/me/qbs-notes/push_mirrors", map[string]any{"remote_address": "https://example.com/x.git", "interval": "8h0m0s"}); status != http.StatusOK {
+		t.Fatalf("no push mirror was made: %d %v", status, said)
+	}
+	if said := machine.Request(page, "POST", "http://localhost/api/new-note/recipe-box", `{"folder":"research","area":"","title":"Later"}`); said.Code != http.StatusCreated {
+		t.Fatalf("no note was made: %s", said.Body)
+	}
+	if at := now().Places[0]; !strings.Contains(at.Problem, "somewhere else") {
+		t.Errorf("with a push mirror it shows %+v", at)
+	}
+	if _, status := api(t, url, token, "GET", "/repos/me/qbs-notes/contents/research?ref="+branch, nil); status == http.StatusOK {
+		t.Error("the note went where it is passed on")
 	}
 }

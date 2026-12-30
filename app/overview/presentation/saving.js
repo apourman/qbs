@@ -34,7 +34,7 @@ const seemKeys = c => c.leftOut.filter(l => !l.chosen);
 // savingHome are the lines about it that wait for the user on Home.
 function savingHome() {
   if (!saving) return { first:[], last:[] };
-  const line = (title, text, end) => `<div class="r">${square('')}<span class="b"><span class="t">${esc(title)}</span><span class="s">${esc(text)}</span></span>${end}</div>`;
+  const line = (title, text, end) => `<div class="r">${square('')}<span class="b"><span class="t">${esc(title)}</span><span class="s">${esc(text)}</span></span><span class="w"></span>${end}</div>`;
   const look = `<a class="btn" href="${lookAt}">Look</a>`;
   const first = savedIn().filter(p => p.attention).map(p => line(`Your notes are not saved ${SAVED[p.place][0]}`, `${p.problem} ${lastSaved(p)}`, look));
   if (saving.problem) first.unshift(line('qbs does not know whether your notes are saved', saving.problem, look));
@@ -53,9 +53,9 @@ function placeRow(con, p, end, open = '') {
   return con(p.attention || p.problem ? 'bad' : 'ok', `Your notes ${there}`, text, `${p.url && !p.problem ? `<a class="btn" href="${esc(p.url)}" target="_blank" rel="noopener" aria-label="Open them in ${name}">Open</a>` : ''}${end}`, open);
 }
 
-// savingRows are the rows on Setup. They get what the page builds rows from, and connect, the
-// row that connects GitHub when no other part of the page has one.
-function savingRows(con, button, form, connect) {
+// savingRows are the rows on Setup. They get what the page builds rows from, and connectGitHub,
+// which makes the row for who has no GitHub connected.
+function savingRows(con, button, form, connectGitHub) {
   if (!saving) return [];
   if (saving.problem) return [con('bad', 'Saving your notes', saving.problem)];
   const forgejo = placeOf('forgejo'), github = placeOf('github'), list = [];
@@ -66,7 +66,7 @@ function savingRows(con, button, form, connect) {
     else if (p.connected) list.push(con('no', p.place === 'github' && onlyHere() ? 'Online backup' : `Your notes ${there}`, p.place === 'github' && onlyHere() ? `${onlyHere()} qbs can save them in a private repository on GitHub.` : `They are not saved ${there}.`, turnOn, savingForm(p, name, form)));
   }
   // Without settings qbs does not know which folder that would be about.
-  if (!github.connected && !github.on && !setup.settingsProblem) list.push(con('no', onlyHere() ? 'Online backup' : 'Your notes on GitHub', `${onlyHere() || 'They are not saved on GitHub.'} To save them in a private repository there, connect GitHub first.`), connect());
+  if (!github.connected && !github.on && !setup.settingsProblem) list.push(connectGitHub(onlyHere() ? 'Online backup' : 'Your notes on GitHub', `${onlyHere() || 'They are not saved on GitHub.'} qbs can save them in a private repository on GitHub.`));
   if (savedIn().length) list.push(`<div class="con"><div><span class="mark"></span><span><a class="more" style="padding:0" href="${lookAt}">What is saved, and what is not</a></span></div></div>`);
   return list;
 }
@@ -109,7 +109,7 @@ function savingPage() {
   const of = pick => saving.projects.flatMap(c => pick(c).map(l => ({ ...l, project:c.project, folder:c.folder })));
   const keys = of(seemKeys), chosen = of(c => c.leftOut.filter(l => l.chosen)), large = of(c => c.large);
   const said = l => l.closed ? 'qbs cannot look into this kind of file' : l.found.map(f => `${capital(f.what)}${f.line ? `, line ${f.line}` : ''}`).slice(0, 3).join('; ') + (l.found.length > 3 ? `, and ${l.found.length - 3} more` : '');
-  const file = (l, text, end) => `<div class="r">${square(l.project)}<a class="b" ${link({ project:l.project, path:l.path })}><span class="t">${esc(l.path)}</span><span class="s">${esc(text)}</span></a>${end}</div>`;
+  const file = (l, text, end) => `<div class="r">${square(l.project)}<a class="b" ${link({ project:l.project, path:l.path })}><span class="t">${esc(l.path)}</span><span class="s">${esc(text)}</span></a><span class="w"></span>${end}</div>`;
   const settle = (l, save, label) => `<button class="btn" data-settle="${save}" data-of="${esc(l.project)}" data-path="${esc(l.path)}" data-id="${esc(l.id)}">${label}</button>`;
   const project = c => {
     const sent = c.sent.map(s => `<a class="more" href="${esc(s.url)}" target="_blank" rel="noopener">${SAVED[s.place][1]}</a>`).join(''), off = c.online === 'no';
@@ -117,10 +117,10 @@ function savingPage() {
   };
   return `${top}${saving.problem ? `<div class="banner flat" role="alert">${esc(saving.problem)}</div>` : ''}<div class="banner flat" id="saving-refusal" role="alert" hidden></div>
     ${section('Where they are saved', '', `<div class="cons">${places.join('')}</div>`)}
-    ${keys.length ? section('Not saved, since they may hold a key or a password', keys.length, `<p class="aside">These are only on this computer. Take the key out of the note, and what you write from then on is saved. The versions that had it never leave this computer. If there is none in it, say so.</p>
-      <div class="rows">${keys.map(l => file(l, said(l), settle(l, true, l.closed ? 'Save it' : 'There is none') + settle(l, false, 'Keep it here'))).join('')}</div>`) : ''}
+    ${keys.length ? section('May hold a key or a password', keys.length, `<p class="aside">qbs did not save these, so they are only on this computer. Take the key out, and the file is saved from then on. The versions that had it never leave this computer.</p>
+      <div class="rows">${keys.map(l => file(l, said(l), settle(l, true, l.closed ? 'Save it' : 'No key in it') + settle(l, false, 'Keep it here'))).join('')}</div>`) : ''}
     ${section('Which projects may be saved online', '', `<p class="aside">${offers() ? 'Of a project that stays here, qbs sends nothing, not even its name.' : 'Nothing is saved online now. This counts once you turn it on in Setup.'}</p><div class="cons">${saving.projects.map(project).join('')}</div>`)}
-    ${large.length ? section('Too large to be saved', large.length, `<p class="aside">These are only in your notes folders on this computer. If its disk breaks, they are gone. qbs saves text up to 4 MB and other files up to 1 MB.</p><div class="rows">${(more.has('large') ? large : large.slice(0, 40)).map(l => `<div class="r">${square(l.project)}<span class="b"><span class="t">${esc(l.path)}</span><span class="s">Only in ${esc(l.folder)}</span></span><span class="w">${megabytes(l.size)}</span></div>`).join('')}</div>${large.length > 40 ? `<button class="more" data-more="large">${more.has('large') ? 'Show fewer' : `Show ${large.length - 40} more`}</button>` : ''}`) : ''}
+    ${large.length ? section('Too large to be saved', large.length, `<p class="aside">qbs has no copy of these: they are only in your notes folders on this computer. It saves text up to 4 MB and other files up to 1 MB.</p><div class="rows">${(more.has('large') ? large : large.slice(0, 40)).map(l => `<div class="r">${square(l.project)}<span class="b"><span class="t">${esc(l.path)}</span><span class="s">Only in ${esc(l.folder)}</span></span><span class="w">${megabytes(l.size)}</span></div>`).join('')}</div>${large.length > 40 ? `<button class="more" data-more="large">${more.has('large') ? 'Show fewer' : `Show ${large.length - 40} more`}</button>` : ''}`) : ''}
     ${chosen.length ? section('Kept here because you said so', chosen.length, `<div class="rows">${chosen.map(l => file(l, l.found.length ? said(l) : '', settle(l, true, 'Save it after all'))).join('')}</div>`) : ''}
     <p class="aside">Pictures and other files beside your own notes, which belong to no project, are not saved either. qbs saves notes and pages there.</p>`;
 }

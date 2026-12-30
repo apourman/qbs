@@ -10,6 +10,7 @@ downloads about 80 MB more, and makes your account.
 - **It starts and stops with qbs**, and is at the same address each time.
 - **It takes** about 0.3 GB of memory, 1 GB at most, and the disk space of what is saved in it. Setup
   shows both.
+- **Your notes are saved in it** by themselves, [as docs/notes.md says](notes.md#saving-them-elsewhere).
 - **If this computer breaks, what is in it is gone.** A copy on GitHub is the way to have a second one.
 - **You have a Forgejo already?** Choose **On my own server** and connect it. qbs then turns its own
   off and starts no second one.
