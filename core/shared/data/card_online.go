@@ -23,6 +23,9 @@ func SavedOnline(card string) (online, asked bool) {
 	return len(lines) > 0, len(lines) > 0
 }
 
+// MarkedUnasked reports whether the card has the line that says that nobody has chosen.
+func MarkedUnasked(card string) bool { return notAsked.MatchString(card) }
+
 // WithOnline returns the text of a card that says so. One without front matter stays as it is.
 func WithOnline(card string, online bool) string {
 	line := "save-online: false"

@@ -24,10 +24,10 @@ async function loadSaving() {
 const SAVED = { forgejo:['in Forgejo', 'Forgejo'], github:['on GitHub', 'GitHub'] };
 const savingAt = name => saving?.places.find(p => p.place === name);
 const savedIn = () => saving?.places.filter(p => p.on) ?? [];
-// onlyHere says that no part of the notes is on another computer, as far as qbs knows.
-const onlyHere = () => !currentSave() && !savedIn().some(p => !p.here) ? `${data.saved.length ? `The notes in ${setup.notes}` : 'Your notes'} are on this computer only.` : '';
 // offers reports whether a place is on that has only the projects that the user said yes to.
 const offers = () => savedIn().some(p => !p.here);
+// onlyHere says that no part of the notes is on another computer, as far as qbs knows.
+const onlyHere = () => !currentSave() && !offers() ? `${data.saved.length ? `The notes in ${setup.notes}` : 'Your notes'} are on this computer only.` : '';
 const lookAt = '/?page=saving';
 const lastSaved = p => p.saved ? `Last saved ${ago(p.saved)}.` : 'Nothing was saved there yet.';
 // newestSave is when anything was last saved, by qbs or by a script of the user's.
@@ -123,7 +123,7 @@ function savingPage() {
     ${keys.length ? section('May hold a key or a password', keys.length, `<p class="aside">qbs did not save these, so they are only on this computer. Take the key out, and the file is saved from then on. The versions that had it never leave this computer.</p>
       <div class="rows">${keys.map(l => file(l, said(l), settle(l, true, l.closed ? 'Save it' : 'No key in it') + settle(l, false, 'Keep it here'))).join('')}</div>`) : ''}
     ${section('Which projects may be saved online', '', `<p class="aside">${offers() ? 'Of a project that stays here, qbs sends nothing, not even its name.' : 'Nothing is saved online now. This counts once you turn it on in Setup.'}</p><div class="cons">${saving.projects.map(project).join('')}</div>`)}
-    ${large.length ? section('Too large to be saved', large.length, `<p class="aside">qbs has no copy of these: they are only in your notes folders on this computer. It saves text up to 4 MB and other files up to 1 MB.</p><div class="rows">${(more.has('large') ? large : large.slice(0, 40)).map(l => `<div class="r">${square(l.project)}<span class="b"><span class="t">${esc(l.path)}</span><span class="s">Only in ${esc(l.folder)}</span></span><span class="w">${megabytes(l.size)}</span></div>`).join('')}</div>${large.length > 40 ? `<button class="more" data-more="large">${more.has('large') ? 'Show fewer' : `Show ${large.length - 40} more`}</button>` : ''}`) : ''}
+    ${large.length ? section('Too large to be saved', large.length, `<p class="aside">qbs does not save these as they are now, which is only in your notes folders on this computer. It saves text up to 4 MB and other files up to 1 MB, so what one held while it was smaller may still be saved.</p><div class="rows">${(more.has('large') ? large : large.slice(0, 40)).map(l => `<div class="r">${square(l.project)}<span class="b"><span class="t">${esc(l.path)}</span><span class="s">Only in ${esc(l.folder)}</span></span><span class="w">${megabytes(l.size)}</span></div>`).join('')}</div>${large.length > 40 ? `<button class="more" data-more="large">${more.has('large') ? 'Show fewer' : `Show ${large.length - 40} more`}</button>` : ''}`) : ''}
     ${chosen.length ? section('Kept here because you said so', chosen.length, `<div class="rows">${chosen.map(l => file(l, l.found.length ? said(l) : '', settle(l, true, 'Save it after all'))).join('')}</div>`) : ''}
     <p class="aside">Pictures and other files beside your own notes, which belong to no project, are not saved either. qbs saves notes and pages there.</p>`;
 }

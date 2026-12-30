@@ -277,6 +277,11 @@ func TestWhatSomebodyDidToTheSavedNotesStays(t *testing.T) {
 	if at := c.savedNotes().Places[1]; !at.Again || !strings.Contains(at.Problem, "has no repository octo/my-notes any more") {
 		t.Errorf("without the repository: %+v", at)
 	}
+	// Also at the next looks, when qbs asks about what it sent without hearing back.
+	c.asks("now", "{}")
+	if at := c.savedNotes().Places[1]; !at.Again || !strings.Contains(at.Problem, "has no repository octo/my-notes any more") {
+		t.Errorf("without the repository, later: %+v", at)
+	}
 	if _, err := os.Stat(github); err == nil {
 		t.Error("it was made again without a word of the user's")
 	}

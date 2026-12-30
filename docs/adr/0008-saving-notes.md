@@ -19,7 +19,9 @@ arrive, goes along: what the Forgejo on this computer once had says nothing abou
   versions from then on go along. A file that was saved before and gets a key is taken out again;
   what was already sent stays in the history there.
 - **A file that was deleted, or was kept here, before it was saved in that place** is in none of it, nor
-  is the earlier name of a renamed one. A loose note whose folder has become a project's is that project's.
+  is the earlier name of a renamed one, also when a later file has its name. A loose note whose folder
+  has become a project's is that project's, and a folder among the loose notes whose card does not say
+  yes is not among them, however deep it lies.
 - Its commits have no message and no name of the user, as those of the versions.
 
 `Copying` in `core/notes/domain/` decides what goes, and `git fast-import` makes it, which takes no more
@@ -64,7 +66,9 @@ when a project should no longer be there, and to get versions back is to fetch i
   comes later. The card's `save-online` has the answer where there is a card, and a `no` in any
   card of the project counts. A `project.md` beside the code is no card, since it can come with a
   repository that somebody else made. qbs remembers the answer beside the versions too, so that a lost
-  card opens nothing.
+  card opens nothing. A card that says yes loses its `save-online-asked: false`, so that a later `false`
+  counts. After a no on the page, a yes counts only from a card that was written later: one that comes
+  back with a drive gets the no.
   Of a project without a yes nothing is sent, not its name either.
 - **Nothing is overwritten or deleted**, and nothing there changes anything here. When somebody
   changed or deleted a branch or the repository, qbs stops, says so, and waits for a press on

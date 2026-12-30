@@ -12,6 +12,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	pathpkg "path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -23,10 +24,6 @@ import (
 	cards "github.com/apourman/qbs/core/shared/data"
 	shared "github.com/apourman/qbs/core/shared/domain"
 )
-
-// madeFor is the latest commit that was made for a place, in the same repository as the
-// versions. Only what is made so is ever sent (docs/adr/0008-saving-notes.md).
-func madeFor(place notes.SavingPlace) string { return "refs/qbs/" + string(place) }
 
 // Copy implements notes.Copy with the versions of the notes.
 type Copy struct {
@@ -112,6 +109,8 @@ func (c *Copy) FolderOf(path string) string {
 // repository's folder, which Git does not look at and does not push.
 type chosen struct {
 	Online notes.Choice `json:",omitempty"`
+	// Refused is when the user last said no on the page.
+	Refused time.Time
 	// None are the marks of findings that are no secret, by the user's word.
 	None []string `json:",omitempty"`
 	// Here are the files that stay on this computer, by the user's word.
@@ -124,9 +123,12 @@ type sent struct {
 	Server, Repository, Branch string
 	Commit, Of                 string
 	At                         time.Time
-	Trying                     notes.Made
+	Trying                     made
 	Stuck                      shared.WhyNotSent
 }
+
+// made is a notes.Made in that file.
+type made struct{ Commit, Of string }
 
 const chosenFile = "qbs-saving.json"
 
@@ -184,9 +186,25 @@ func (c *Copy) Choice() (notes.Choice, error) {
 		if err != nil {
 			return notes.NotAsked, err
 		}
-		if online, asked := cards.SavedOnline(string(text)); asked {
-			says = append(says, notes.ChoiceOf(online))
+		online, asked := cards.SavedOnline(string(text))
+		if !asked {
+			continue
 		}
+		one := notes.ChoiceOf(online)
+		if online {
+			info, err := os.Stat(path)
+			if err != nil {
+				return notes.NotAsked, err
+			}
+			one = notes.CardYes(info.ModTime(), is.Refused)
+			// A yes that counts loses the line that says nobody chose, so that a later
+			// "false" is read as a no. A card with a yes from before a no gets the no. One that
+			// cannot be written says what it did, and is judged so again.
+			if one == notes.OnlyHere || cards.MarkedUnasked(string(text)) {
+				_ = chooseIn(path, one)
+			}
+		}
+		says = append(says, one)
 	}
 	choice := notes.Decide(says, is.Online)
 	if choice == is.Online {
@@ -196,23 +214,41 @@ func (c *Copy) Choice() (notes.Choice, error) {
 }
 
 // Choose implements notes.Copy. The cards get it too, since a script of the user's own may go
-// by them.
+// by them. A no is remembered first, so it holds when a card cannot be written or seen.
 func (c *Copy) Choose(choice notes.Choice) error {
-	for _, path := range c.cards() {
-		root, err := os.OpenRoot(filepath.Dir(path))
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
+	remember := func(is *chosen) {
+		is.Online, is.Refused = choice, time.Time{}
+		if choice == notes.OnlyHere {
+			is.Refused = time.Now()
 		}
-		if err != nil {
-			return err
-		}
-		err = chooseOn(root, choice)
-		root.Close()
-		if err != nil {
+	}
+	if choice == notes.OnlyHere {
+		if err := c.choose(remember); err != nil {
 			return err
 		}
 	}
-	return c.choose(func(is *chosen) { is.Online = choice })
+	for _, path := range c.cards() {
+		if err := chooseIn(path, choice); err != nil {
+			return err
+		}
+	}
+	if choice == notes.OnlyHere {
+		return nil
+	}
+	return c.choose(remember)
+}
+
+// chooseIn writes choice into the card at path, if it is there.
+func chooseIn(path string, choice notes.Choice) error {
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	return chooseOn(root, choice)
 }
 
 func chooseOn(root *os.Root, choice notes.Choice) error {
@@ -238,7 +274,9 @@ func chooseOn(root *os.Root, choice notes.Choice) error {
 // Sent implements notes.Copy.
 func (c *Copy) Sent(place notes.SavingPlace) (notes.Sent, error) {
 	is, err := c.chosen()
-	return notes.Sent(is.Sent[place]), err
+	was := is.Sent[place]
+	return notes.Sent{Server: was.Server, Repository: was.Repository, Branch: was.Branch, Commit: was.Commit, Of: was.Of,
+		At: was.At, Trying: notes.Made(was.Trying), Stuck: was.Stuck}, err
 }
 
 // Remember implements notes.Copy.
@@ -247,7 +285,8 @@ func (c *Copy) Remember(place notes.SavingPlace, now notes.Sent) error {
 		if is.Sent == nil {
 			is.Sent = map[notes.SavingPlace]sent{}
 		}
-		is.Sent[place] = sent(now)
+		is.Sent[place] = sent{Server: now.Server, Repository: now.Repository, Branch: now.Branch, Commit: now.Commit, Of: now.Of,
+			At: now.At, Trying: made(now.Trying), Stuck: now.Stuck}
 	})
 }
 
@@ -327,7 +366,8 @@ func (c *Copy) Build(place notes.SavingPlace, arrived notes.Sent) (notes.Made, e
 	}
 	// The versions keep a loose note whose folder became a project's. It is that one's now,
 	// which may be to stay here.
-	maps.DeleteFunc(copying.Now, func(path, _ string) bool { return !h.mine(path) })
+	// Nor does a project's folder that was moved in among them, unless its card says yes.
+	maps.DeleteFunc(copying.Now, func(path, _ string) bool { return !h.mine(path) || h.owner.Loose && h.keptByCard(path) })
 	if copying.There, err = h.tree(arrived.Commit); err != nil {
 		return none, err
 	}
@@ -338,9 +378,11 @@ func (c *Copy) Build(place notes.SavingPlace, arrived notes.Sent) (notes.Made, e
 		return none, err
 	}
 	steps, left := copying.Steps()
-	made := same
+	next := same
 	if len(steps) > 0 {
-		if made.Commit, err = h.write(madeFor(place), arrived.Commit, steps); err != nil {
+		// The repository of the versions has it, and only what is made so is ever sent
+		// (docs/adr/0008-saving-notes.md).
+		if next.Commit, err = h.write("refs/qbs/"+string(place), arrived.Commit, steps); err != nil {
 			return none, err
 		}
 	}
@@ -349,11 +391,28 @@ func (c *Copy) Build(place notes.SavingPlace, arrived notes.Sent) (notes.Made, e
 	if c.left = left; len(steps) == 0 {
 		c.built[place] = by
 	}
-	return made, nil
+	return next, nil
+}
+
+// keptByCard reports whether the loose note at path is in or below a folder with a card that
+// does not say yes to saving online, or that cannot be read.
+func (h *History) keptByCard(path string) bool {
+	_, name, _ := strings.Cut(path, "/")
+	for dir := pathpkg.Dir(name); dir != "."; dir = pathpkg.Dir(dir) {
+		text, err := os.ReadFile(filepath.Join(h.folder, filepath.FromSlash(dir), shared.NotesCard))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if online, _ := cards.SavedOnline(string(text)); err != nil || !online {
+			return true
+		}
+	}
+	return false
 }
 
 // versionsSince returns the versions after since, or all when that is "", up to head, and when
-// head was made.
+// head was made. Of a path whose file was deleted, or got another name, only what came after
+// is among them, so nothing of that file goes along with a later one of its name.
 func (h *History) versionsSince(since, head string) (time.Time, []notes.CopyVersion, error) {
 	made, err := h.git(nil, "log", "-1", "--format=%ct", head)
 	if err != nil {
@@ -367,9 +426,11 @@ func (h *History) versionsSince(since, head string) (time.Time, []notes.CopyVers
 	records, err := h.logOf(head, args...)
 	var all []notes.CopyVersion
 	for _, r := range records {
-		if r.did != 'D' {
-			all = append(all, notes.CopyVersion{In: r.in, At: r.at, Path: r.now, ID: r.is})
+		if r.did == 'D' {
+			all = slices.DeleteFunc(all, func(v notes.CopyVersion) bool { return v.Path == r.now })
+			continue
 		}
+		all = append(all, notes.CopyVersion{In: r.in, At: r.at, Path: r.now, ID: r.is})
 	}
 	return time.Unix(seconds, 0), all, err
 }

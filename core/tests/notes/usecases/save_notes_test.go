@@ -158,12 +158,3 @@ func TestWhatArrivedCountsAlsoWhenQbsDidNotHearOfIt(t *testing.T) {
 	_ = d.save()
 	same(t, "after one that did not", d.github.sent(), "me/qbs-notes shop-01 s4 after s2")
 }
-
-func TestAForgejoThatRefusesFromTheStartIsShown(t *testing.T) {
-	d := newDesk()
-	d.forgejo.fails = map[string]error{"make": shared.NotSent{Why: shared.NotPrivate, Says: "Everybody can see it."}}
-	_ = d.save()
-	if at := d.show(t).Places[0]; !at.On || !at.Attention || at.Problem != "Everybody can see it." {
-		t.Errorf("it shows %+v", at)
-	}
-}

@@ -74,9 +74,8 @@ func (k kept) arrives(c notes.Copy, commit string) (all string, paths []string) 
 	}
 	k.git(c.Dir(), "push", "-q", there, commit+":refs/heads/"+notes.Branch(c.Dir()))
 	for line := range strings.Lines(k.git(there, "cat-file", "--batch-all-objects", "--batch-check=%(objectname) %(objecttype)")) {
-		id, kind, _ := strings.Cut(strings.TrimSpace(line), " ")
+		id, _, _ := strings.Cut(strings.TrimSpace(line), " ")
 		all += k.git(there, "cat-file", "-p", id) + "\n"
-		_ = kind
 	}
 	list := k.git(there, "ls-tree", "-r", "-z", "--name-only", notes.Branch(c.Dir()))
 	return all, strings.FieldsFunc(list, func(r rune) bool { return r == 0 })
@@ -242,6 +241,74 @@ func TestAPlaceGetsNothingThatWasMadeForAnother(t *testing.T) {
 	}
 }
 
+func TestALaterNoteOfANameTakesNothingOfTheEarlierAlong(t *testing.T) {
+	k := keeps(t)
+	of := k.open()
+	k.write("research/todo.md", "Old and private.\n")
+	h := k.history(of)
+	k.all(h)
+	k.remove("research/todo.md")
+	k.write("research/draft.md", "The draft, which got another name.\n")
+	k.all(h)
+	k.remove("research/draft.md")
+	k.write("research/final.md", "Final.\n")
+	k.all(h)
+	k.write("research/todo.md", "New.\n")
+	k.write("research/draft.md", "Another.\n")
+	c := k.copyOf(of, "shop")
+	all, paths := k.arrives(c, k.build(c))
+	k.same("what is there", paths, "research/draft.md", "research/final.md", "research/todo.md")
+	for _, no := range []string{"Old and private", "got another name"} {
+		if strings.Contains(all, no) {
+			t.Errorf("%q left this computer", no)
+		}
+	}
+}
+
+func TestACardThatTurnsBackOrComesBackIsANo(t *testing.T) {
+	k := keeps(t)
+	k.write("research/a.md", "one")
+	card := filepath.Join(k.versions+"-of", "shop", "project.md")
+	c := k.copyOf(k.open(), "shop")
+	k.build(c)
+	says := func(text string, at time.Time) {
+		t.Helper()
+		if err := errors.Join(os.MkdirAll(filepath.Dir(card), 0o755), os.WriteFile(card, []byte(text), 0o644), os.Chtimes(card, at, at)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := func(when string, want notes.Choice) {
+		t.Helper()
+		if got, err := c.Choice(); err != nil || got != want {
+			t.Errorf("%s it is %q, %v", when, got, err)
+		}
+	}
+	// The user turns the first line of a new card to true, and later back.
+	says("---\nsave-online: true\nsave-online-asked: false\n---\n", time.Now())
+	want("turned on in the card", notes.Online)
+	text, err := os.ReadFile(card)
+	if err != nil || strings.Contains(string(text), "asked") {
+		t.Fatalf("the card, %v:\n%s", err, text)
+	}
+	says(strings.Replace(string(text), "true", "false", 1), time.Now())
+	want("turned off again", notes.OnlyHere)
+
+	// The card is away while the user says no on the page.
+	if err := os.Remove(card); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Choose(notes.OnlyHere); err != nil {
+		t.Fatal(err)
+	}
+	says("---\nsave-online: true\n---\n", time.Now().Add(-time.Hour))
+	want("when an old card is back", notes.OnlyHere)
+	if text, _ := os.ReadFile(card); !strings.Contains(string(text), "save-online: false") {
+		t.Errorf("the old card:\n%s", text)
+	}
+	says("---\nsave-online: true\n---\n", time.Now().Add(time.Hour))
+	want("when the card is changed afterwards", notes.Online)
+}
+
 func TestFoldersAndFilesThatTakeEachOthersNames(t *testing.T) {
 	k := keeps(t)
 	of := k.open()
@@ -288,6 +355,18 @@ func TestLooseNotesThatBecameAProjectsStayHere(t *testing.T) {
 	k.same("loose notes", paths, "loose/Loose notes/idea.md")
 	if strings.Contains(all, "client") {
 		t.Error("the client's notes or name left this computer")
+	}
+
+	// Its folder moved into another is still not theirs to send.
+	put("Archive/client/first.md", "For the client only.\n")
+	put("Archive/client/project.md", "---\nsave-online: false\n---\n")
+	if err := os.RemoveAll(filepath.Join(folder, "client")); err != nil {
+		t.Fatal(err)
+	}
+	all, paths = k.arrives(c, k.build(c))
+	k.same("loose notes then", paths, "loose/Loose notes/idea.md")
+	if strings.Contains(all, "client") {
+		t.Error("the moved project's notes or name left this computer")
 	}
 }
 

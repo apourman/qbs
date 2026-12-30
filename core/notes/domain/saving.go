@@ -148,6 +148,12 @@ const (
 // Leaves reports whether notes may go to a server that is here, on this computer, or not.
 func (c Choice) Leaves(here bool) bool { return here || c == Online }
 
+// CardYes is what a card's yes, written at written, counts as when the user last said no on the
+// page at refused. A card from before that, such as one on a drive that was away, is a no.
+func CardYes(written, refused time.Time) Choice {
+	return ChoiceOf(refused.IsZero() || written.After(refused))
+}
+
 // Decide returns the choice when cards say what they do, NotAsked for one that says nothing.
 // One no among them is a no. When none says anything, what was remembered counts.
 func Decide(cards []Choice, remembered Choice) Choice {

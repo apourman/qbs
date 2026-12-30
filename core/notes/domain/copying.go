@@ -40,13 +40,18 @@ type Copying struct {
 // News returns the versions that may matter, whose contents Found is asked about: only those of
 // notes that are there now, and not of one that was deleted before it was ever saved.
 func (c Copying) News() []CopyVersion {
-	news := slices.DeleteFunc(slices.Clone(c.Since), func(v CopyVersion) bool { return v.ID == "" || c.Now[v.Path] == "" || c.stays(v.Path) })
+	news := c.since()
 	for path, id := range c.Now {
 		if c.There[path] != id {
 			news = append(news, CopyVersion{Path: path, ID: id})
 		}
 	}
 	return news
+}
+
+// since returns the versions in Since of notes that are there now and may go.
+func (c Copying) since() []CopyVersion {
+	return slices.DeleteFunc(slices.Clone(c.Since), func(v CopyVersion) bool { return v.ID == "" || c.Now[v.Path] == "" || c.stays(v.Path) })
 }
 
 func (c Copying) stays(path string) bool { return slices.Contains(c.Here, path) }
@@ -58,7 +63,7 @@ func (c Copying) stays(path string) bool { return slices.Contains(c.Here, path) 
 // last one of the same note that something was found in. So a key that was taken out again is in
 // none of them.
 func (c Copying) Steps() (steps []CopyStep, left []LeftOut) {
-	since := slices.DeleteFunc(slices.Clone(c.Since), func(v CopyVersion) bool { return v.ID == "" || c.Now[v.Path] == "" || c.stays(v.Path) })
+	since := c.since()
 	// dirty is the last version of a note that something was found in, by its place in since.
 	dirty := map[string]int{}
 	for i, v := range since {

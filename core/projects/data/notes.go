@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -39,16 +37,7 @@ func (n NotesInForgejo) Where() (string, bool, error) {
 	if login.Address == "" { // whatever is wrong with the key, it is that one
 		login.Address, _ = n.address()
 	}
-	return login.Address, onThisComputer(login.Address), err
-}
-
-func onThisComputer(address string) bool {
-	at, err := url.Parse(address)
-	if err != nil {
-		return false
-	}
-	ip := net.ParseIP(at.Hostname())
-	return at.Hostname() == "localhost" || ip != nil && ip.IsLoopback()
+	return login.Address, login.OnThisComputer(), err
 }
 
 // Make makes the user's private repository called name, unless it is there.
@@ -89,11 +78,16 @@ func (n NotesInForgejo) signedIn(server, name string) (projects.Login, way, erro
 
 // Tip returns the latest commit of the parcel's branch, or "".
 func (n NotesInForgejo) Tip(name string, parcel shared.Parcel) (string, error) {
-	_, to, err := n.signedIn(parcel.Server, name)
+	login, to, err := n.signedIn(parcel.Server, name)
 	if err != nil {
 		return "", err
 	}
-	return to.tip(parcel)
+	tip, err := to.tip(parcel)
+	// Git does not say that the repository is gone, and BeginSavingAgainUseCase goes by that.
+	if err != nil && errors.Is(ask(login, "GET", "/repos/"+name, nil, &repository{}), fs.ErrNotExist) {
+		return "", gone("Forgejo", name)
+	}
+	return tip, err
 }
 
 // Send asks Forgejo whether the repository is private and passes nothing on, and then sends
@@ -155,7 +149,13 @@ func (n NotesOnGitHub) Tip(name string, parcel shared.Parcel) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return to.tip(parcel)
+	tip, err := to.tip(parcel)
+	if err != nil {
+		if _, missing := view(name); errors.Is(missing, fs.ErrNotExist) {
+			return "", gone("GitHub", name)
+		}
+	}
+	return tip, err
 }
 
 // Send asks GitHub whether the repository is private, and then sends the parcel.

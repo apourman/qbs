@@ -34,8 +34,9 @@ this computer.
   up to then. The page names the file and the line. Take the key out and save the note: from then on it is
   saved. If there is none in it, press **No key in it**. qbs does not find every key, and does not
   see what a picture shows.
-- **Text over 4 MB and other files over 1 MB** are not saved, nor are the pictures beside your own notes.
-  The page lists the files, and they are only in your notes folder.
+- **Text over 4 MB and other files over 1 MB** are not saved. The page lists them, and they are only in
+  your notes folder. What one held while it was smaller may still be saved.
+- **Pictures and other files beside your own notes**, which belong to no project, are not saved either.
 - **What you delete or change there by hand** changes nothing here. qbs stops saving to it and asks
   you to press **Begin again**. It never overwrites it.
 - **To get notes back**, open the branch of the project there. Every version since you turned it on is
