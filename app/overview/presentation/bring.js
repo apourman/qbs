@@ -126,8 +126,8 @@ function showBring() {
 }
 
 let looks = 0;
-// lookAt asks what there is at bringing.from.
-async function lookAt() {
+// lookThere asks what there is at bringing.from.
+async function lookThere() {
   const look = ++looks, now = bringing;
   now.busy = 'look'; now.problem = ''; showBring();
   const found = await askQbs('POST', '/api/bring/look', { from:now.from, name:'' });
@@ -194,7 +194,7 @@ async function lookAtName() {
 }
 // bringSubmit starts what the form that was sent is for, and reports whether it was one of these.
 function bringSubmit(form) {
-  if (form.id === 'bring-where') { if (!bringing.busy) lookAt(); return true; }
+  if (form.id === 'bring-where') { if (!bringing.busy) lookThere(); return true; }
   if (form.id === 'bring-form') { bringIn(); return true; }
   return false;
 }

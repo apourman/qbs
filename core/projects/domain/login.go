@@ -34,11 +34,21 @@ func AddressRefusal(address string) string {
 	if err != nil || at.Hostname() == "" || at.User != nil || strings.ContainsAny(address, "?#") {
 		return "Write Forgejo's whole address, such as https://git.example.com."
 	}
-	ip := net.ParseIP(at.Hostname())
-	// Go would send any other spelling of localhost through a proxy.
-	here := at.Hostname() == "localhost" || ip != nil && ip.IsLoopback()
-	if at.Scheme != "https" && !(at.Scheme == "http" && here) {
+	if at.Scheme != "https" && !(at.Scheme == "http" && loopback(at.Hostname())) {
 		return "Forgejo's address must start with https, unless it is on this computer."
 	}
 	return ""
+}
+
+// loopback reports whether host is this computer. Go would send any other spelling of localhost
+// through a proxy.
+func loopback(host string) bool {
+	ip := net.ParseIP(host)
+	return host == "localhost" || ip != nil && ip.IsLoopback()
+}
+
+// OnThisComputer reports whether l's Forgejo runs on this computer.
+func (l Login) OnThisComputer() bool {
+	at, err := url.Parse(l.Address)
+	return err == nil && loopback(at.Hostname())
 }

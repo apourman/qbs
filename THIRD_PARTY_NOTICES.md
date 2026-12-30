@@ -14,6 +14,13 @@ goes with it wherever `qbs sync` copies it. qbs has edited some of them.
 | [mattpocock/skills](https://github.com/mattpocock/skills), Copyright (c) 2026 Matt Pocock | MIT | `code-review`, `codebase-design`, `diagnosing-bugs`, `domain-modeling`, `grilling`, `handoff`, `improve-codebase-architecture`, `prototype`, `research`, `resolving-merge-conflicts`, `tdd`, `to-spec`, `to-tickets`, `triage`, `wizard`, `writing-for-agents` |
 | [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail), Copyright (c) 2026 DietrichGebert | MIT | `ponytail`, `ponytail-debt`, `ponytail-review` |
 
+## gitleaks
+
+By the rules of [gitleaks](https://github.com/gitleaks/gitleaks), made into
+`core/notes/data/secrets.json` by `tools/build-secret-rules.sh`, qbs tells keys and passwords in
+notes. They are under the MIT licence, Copyright (c) 2019 Zachary Rice, with the text that follows
+under CodeMirror.
+
 ## CodeMirror
 
 The page of the `qbs` program includes [CodeMirror](https://codemirror.net/), the editor of

@@ -2,6 +2,7 @@ package qbs_test
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io/fs"
 	"net/http"
@@ -155,6 +156,8 @@ func TestForgejo(t *testing.T) {
 	}
 	saved("after making a project")
 	step("made a project")
+	savesNotes(t, page, first.Address, strings.TrimSpace(string(token)))
+	step("saved the notes")
 	gone := func(when string) {
 		t.Helper()
 		if _, err := http.Get(first.Address); err == nil {
@@ -239,4 +242,55 @@ func TestForgejo(t *testing.T) {
 	qbs.stop(t)
 	gone("after the new qbs was told to stop")
 	step("updated qbs from the page")
+}
+
+// savesNotes has page save the notes of a project in the real Forgejo at url, by itself, until
+// the repository there passes them on.
+func savesNotes(t *testing.T, page http.Handler, url, token string) {
+	t.Helper()
+	now := func() savedNotes {
+		t.Helper()
+		machine.Request(page, "POST", "http://localhost/api/saving/now", "{}")
+		return (&computer{&machine.Computer{T: t, Page: page}}).savedNotes()
+	}
+	is := now()
+	if at := is.Places[0]; !at.On || !at.Here || at.Problem != "" || at.Repository != "me/qbs-notes" || is.Places[1].On {
+		t.Fatalf("it shows %+v", is.Places)
+	}
+	made, _ := api(t, url, token, "GET", "/repos/me/qbs-notes", nil)
+	if made["private"] != true {
+		t.Errorf("the repository for the notes is %v", made)
+	}
+	if _, status := api(t, url, "", "GET", "/repos/me/qbs-notes", nil); status == http.StatusOK {
+		t.Error("anyone can see the notes")
+	}
+	var branch string
+	for _, p := range is.Projects {
+		if p.Project == "recipe-box" && len(p.Sent) == 1 {
+			branch = p.Sent[0].Branch
+		}
+	}
+	// Forgejo takes the repository for an empty one until a while after the push, so Git is asked.
+	files := func() string {
+		t.Helper()
+		there := filepath.Join(t.TempDir(), "there.git")
+		sign := base64.StdEncoding.EncodeToString([]byte("me:" + token))
+		machine.Git(t, t.TempDir(), "-c", "http.extraHeader=Authorization: Basic "+sign, "clone", "-q", "--bare", "--single-branch", "-b", branch, url+"/me/qbs-notes.git", there)
+		return gitSays(t, there, "ls-tree", "-r", "--name-only", branch)
+	}
+	if got := files(); !strings.HasPrefix(got, "backlog/items/001-") {
+		t.Errorf("the branch %q has %q", branch, got)
+	}
+	if said, status := api(t, url, token, "POST", "/repos/me/qbs-notes/push_mirrors", map[string]any{"remote_address": "https://example.com/x.git", "interval": "8h0m0s"}); status != http.StatusOK {
+		t.Fatalf("no push mirror was made: %d %v", status, said)
+	}
+	if said := machine.Request(page, "POST", "http://localhost/api/new-note/recipe-box", `{"folder":"research","area":"","title":"Later"}`); said.Code != http.StatusCreated {
+		t.Fatalf("no note was made: %s", said.Body)
+	}
+	if at := now().Places[0]; !strings.Contains(at.Problem, "somewhere else") {
+		t.Errorf("with a push mirror it shows %+v", at)
+	}
+	if got := files(); strings.Contains(got, "research") {
+		t.Errorf("the note went where it is passed on: %q", got)
+	}
 }

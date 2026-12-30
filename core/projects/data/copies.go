@@ -296,8 +296,8 @@ type CodeServers struct {
 // alone keeps Git from asking on a terminal, also through SSH.
 var alone = []string{"GIT_TERMINAL_PROMPT=0", "SSH_ASKPASS_REQUIRE=force", "SSH_ASKPASS=false"}
 
-// way is how Git reaches one repository.
-type way struct {
+// route is how Git reaches one repository.
+type route struct {
 	server, url string
 	env         []string
 	settings    []string
@@ -307,10 +307,10 @@ type way struct {
 }
 
 // to finds the way to address. The user's own servers are reached as they are signed in to there.
-func (c CodeServers) to(address string) (way, error) {
+func (c CodeServers) to(address string) (route, error) {
 	host, name := projects.Owned(address)
 	asItIs := func(dir string) error { return setOrigin(dir, address) }
-	plain := way{server: host, url: address, clean: func(err error) error { return err }, keep: asItIs}
+	plain := route{server: host, url: address, clean: func(err error) error { return err }, keep: asItIs}
 	to := plain
 	if !projects.Reachable(address) {
 		return to, fmt.Errorf("qbs does not go to an address such as %s.", projects.WithoutPassword(address))
@@ -347,17 +347,17 @@ func setOrigin(dir, address string) error {
 	return configure(dir, projects.Config{"remote.origin.url": {address}})
 }
 
-// git runs Git on the way w.
-func (w way) git(dir string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeoutCause(context.Background(), long, fmt.Errorf("%s did not finish within %v", w.server, long))
+// git runs Git on the route r.
+func (r route) git(dir string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeoutCause(context.Background(), long, fmt.Errorf("%s did not finish within %v", r.server, long))
 	defer cancel()
 	var settings []string
-	for _, setting := range w.settings {
+	for _, setting := range r.settings {
 		settings = append(settings, "-c", setting)
 	}
-	out, err := runUntil(ctx, io.Discard, dir, slices.Concat(alone, w.env), "git", append(settings, args...)...)
+	out, err := runUntil(ctx, io.Discard, dir, slices.Concat(alone, r.env), "git", append(settings, args...)...)
 	if err != nil {
-		err = w.clean(err)
+		err = r.clean(err)
 	}
 	return out, err
 }
