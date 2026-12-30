@@ -371,8 +371,9 @@ async function loadUpdate() {
 }
 async function checkForUpdates() {
   asked = { busy:true }; showSetup();
-  asked = { problem: await post('/api/update-check', {}) };
-  await loadUpdate();
+  const problem = await post('/api/update-check', {});
+  await loadUpdate(); // it is being asked until the page has the answer
+  asked = { problem }; showSetup();
   $('check-updates')?.focus();
 }
 // updating is the update that runs, or how the last one ended. It is null until qbs said so.
