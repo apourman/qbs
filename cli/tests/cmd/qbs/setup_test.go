@@ -56,8 +56,10 @@ func (c *computer) isNew() {
 		c.T.Fatal(err)
 	}
 	c.T.Setenv("PATH", path)
-	// Where gh's installer for Windows puts it, which qbs looks in too.
+	// Where gh's installer for Windows puts it, which qbs looks in too. Windows gives a
+	// program that starts the ProgramFiles that ProgramW6432 names.
 	c.T.Setenv("ProgramFiles", c.Path("programs"))
+	c.T.Setenv("ProgramW6432", c.Path("programs"))
 }
 
 // installer is a program that adds software to this system, and the command with which
