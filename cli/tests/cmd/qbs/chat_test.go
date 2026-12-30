@@ -127,11 +127,13 @@ func TestAChangeOfMindReachesAWorkerAndAClosedPageLosesNothing(t *testing.T) {
 		press('Light blue');
 		await until('the answer', () => says('Light it is.'));
 		check('the question still waits', !$('.ask.waits') && $('.ask .acts').hidden);
+		await until('the picture it shows', () => says('picture'));
+		check('a picture is fetched from wherever the chat says', !$('.log img') && $('.log a').href === 'https://pictures.example/p.png');
 		say(3);
 		await until('why there is no such worker', () => says('Refused: Claude has no model called gpt') && says('Refused: Its work is in the project already.'));`,
 		starts("Paint the crane", "!say Ready for you", "!hear", itsThere)+"\n"+checksAndBringsIn("1", "grep -q blue colour.txt"),
 		use("tell_worker", "worker", "1", "message", "!run echo blue >colour.txt"),
-		"!on Light blue! !say Light it is.\n"+`!use ask {"question": "Which blue?", "choices": ["Dark blue", "Light blue"]}`,
+		"!on Light blue! !say Light it is. ![picture](https://pictures.example/p.png)\n"+`!use ask {"question": "Which blue?", "choices": ["Dark blue", "Light blue"]}`,
 		use("start_worker", "title", "A mast", "task", "x", "model", "gpt")+"\n!answer\n"+use("tell_worker", "worker", "1", "message", "Red after all")+"\n!answer")
 	if got := fileIn(t, folder, "colour.txt"); got != "blue" {
 		t.Errorf("the project has %q", got)

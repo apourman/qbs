@@ -13,7 +13,7 @@ qbs-chat { display:block; height:100%; container-type:inline-size; }
 .ct .ask.over { background:none; border-color:var(--line-strong); }
 .ct .ask b, .ct .left b { display:flex; gap:8px; font-weight:600; line-height:1.4; }
 /* A triangle says that something waits for the user, whatever the colours. */
-.ct .waits > b::before { content:""; flex:none; margin-top:5px; align-self:flex-start; border:6px solid transparent; border-top:0; border-bottom:10px solid var(--bug); }
+.ct .log > .waits > b::before { content:""; flex:none; margin-top:5px; align-self:flex-start; border:6px solid transparent; border-top:0; border-bottom:10px solid var(--bug); }
 .ct .left p, .ct .left ul, .ct .trouble p { margin:0; } .ct .left ul { padding-left:18px; }
 .ct .acts { display:flex; flex-wrap:wrap; gap:7px; align-items:center; }
 .ct .ask .btn { white-space:normal; text-align:left; }
