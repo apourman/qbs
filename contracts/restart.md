@@ -23,6 +23,9 @@ QBS_RESTARTED=5,6
 | The variable is there | This qbs takes the place of another. Whoever started that one has its address and its window. |
 | Its value | The numbers of the open file descriptors, or on Windows of the inherited socket handles, that listen at the older one's port, with commas between them: the one at `127.0.0.1`, and the one at `::1` where the computer has it. |
 
+Before the start, the older one lets go of the Forgejo that comes with qbs, which goes on running
+and is the newer one's to end.
+
 It does so only for `qbs app` and `qbs backlog`, once every request is answered. The ports stay open
 all along, so no other program can take them, and a browser that connects meanwhile waits.
 
