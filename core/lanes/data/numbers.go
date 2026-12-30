@@ -83,6 +83,26 @@ func (a *asker) wait(ctx context.Context) {
 	}
 }
 
+// count returns what of spent, the totals of the conversation, was not counted yet. The caller
+// holds mu.
+func (a *asker) count(spent lanes.Spent) lanes.Spent {
+	used := spent.Since(a.counted)
+	a.counted = a.counted.Add(used) // never less, so that an older total counts nothing twice
+	return used
+}
+
+// turned takes the totals that stand on the line with which a turn ends, and returns what of
+// them is new. They come also when the connection closed before qbs could ask. Before the first
+// answer it is not known what an earlier run counted, so nothing is new.
+func (a *asker) turned(spent lanes.Spent) lanes.Spent {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !a.counting {
+		return nil
+	}
+	return a.count(spent)
+}
+
 // answered takes one answer, and returns what it says, or nil. done is to be called when that
 // was passed on: until then the answer counts as due.
 func (a *asker) answered(id string, ok bool, response json.RawMessage) (measure *lanes.Measure, done func()) {
@@ -103,12 +123,13 @@ func (a *asker) answered(id string, ok bool, response json.RawMessage) (measure 
 	}
 	switch asked {
 	case "get_usage":
-		spent, counted, plan := usage(ok, response)
+		spent, plan := usage(ok, response)
 		measure = &lanes.Measure{Plan: &plan}
-		if counted {
-			if a.counting {
-				measure.Used = spent.Since(a.counted)
-			}
+		switch {
+		case spent == nil:
+		case a.counting:
+			measure.Used = a.count(spent)
+		default:
 			a.counted, a.counting = spent, true
 		}
 	case "get_settings":
@@ -148,28 +169,37 @@ func (a *asker) answered(id string, ok bool, response json.RawMessage) (measure 
 	return measure, done
 }
 
-// usage reads an answer to get_usage. The money in it is read by nothing here.
-func usage(ok bool, response json.RawMessage) (spent lanes.Spent, counted bool, plan lanes.Plan) {
+// totals reads the tokens of each model as Claude writes them, or returns nil when they are not
+// there. The money beside them is read by nothing here.
+func totals(said json.RawMessage) (spent lanes.Spent) {
+	var models map[string]struct {
+		InputTokens, OutputTokens, CacheReadInputTokens, CacheCreationInputTokens int
+	}
+	if json.Unmarshal(said, &models) != nil || models == nil {
+		return nil
+	}
+	spent = lanes.Spent{}
+	for model, t := range models {
+		spent[model] = lanes.Tokens{In: t.InputTokens, Out: t.OutputTokens, CacheRead: t.CacheReadInputTokens, CacheWritten: t.CacheCreationInputTokens}
+	}
+	return spent
+}
+
+// usage reads an answer to get_usage. spent is nil when it has no counts.
+func usage(ok bool, response json.RawMessage) (spent lanes.Spent, plan lanes.Plan) {
 	plan = lanes.Plan{State: lanes.PlanUnknown, At: time.Now()}
 	var said struct {
 		Session struct {
-			Models map[string]struct {
-				InputTokens, OutputTokens, CacheReadInputTokens, CacheCreationInputTokens int
-			} `json:"model_usage"`
+			Models json.RawMessage `json:"model_usage"`
 		}
 		Name      string          `json:"subscription_type"`
 		Available *bool           `json:"rate_limits_available"`
 		Limits    json.RawMessage `json:"rate_limits"`
 	}
 	if !ok || json.Unmarshal(response, &said) != nil {
-		return nil, false, plan
+		return nil, plan
 	}
-	if said.Session.Models != nil {
-		spent, counted = lanes.Spent{}, true
-		for model, t := range said.Session.Models {
-			spent[model] = lanes.Tokens{In: t.InputTokens, Out: t.OutputTokens, CacheRead: t.CacheReadInputTokens, CacheWritten: t.CacheCreationInputTokens}
-		}
-	}
+	spent = totals(said.Session.Models)
 	switch {
 	case said.Available == nil:
 	case !*said.Available:
@@ -179,7 +209,7 @@ func usage(ok bool, response json.RawMessage) (spent lanes.Spent, counted bool, 
 			plan.State, plan.Name, plan.Limits = lanes.PlanKnown, said.Name, limits
 		}
 	}
-	return spent, counted, plan
+	return spent, plan
 }
 
 // limits reads those of the plan, which Claude passes on as its maker sent them: as rows, or as

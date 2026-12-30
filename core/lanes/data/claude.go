@@ -228,6 +228,9 @@ func (c Claude) talk(ctx context.Context, sandbox string, command shared.Sandbox
 		}
 		switch {
 		case said.ended: // before it is passed on, so that the connection stays open for the answers
+			if used := asked.turned(said.spent); len(used) > 0 {
+				talk.Heard(lanes.Heard{Measure: &lanes.Measure{Used: used}})
+			}
 			for _, what := range numbers {
 				later(what)
 			}
@@ -313,8 +316,10 @@ type said struct {
 	asks *asks
 	// forgotten says that the conversation to carry on is not there.
 	forgotten bool
-	// used says that a call to the model ended, and ended that a turn did.
+	// used says that a call to the model ended, and ended that a turn did. spent are then the
+	// totals of the conversation, if Claude says them.
 	used, ended bool
+	spent       lanes.Spent
 	// answer is to a question of qbs's.
 	answer *reply
 }
@@ -347,6 +352,7 @@ func parse(line []byte) said {
 			ID       string `json:"request_id"`
 			Response json.RawMessage
 		}
+		Models    json.RawMessage `json:"modelUsage"`
 		Errors    []string
 		Failure   string `json:"startup_failure_reason"`
 		Message   struct{ Content json.RawMessage }
@@ -414,7 +420,7 @@ func parse(line []byte) said {
 		if event.IsError {
 			ended.Wrong = cmp.Or(event.Result, strings.Join(event.Errors, ". "), strings.ReplaceAll(event.Subtype, "_", " "))
 		}
-		return said{ended: true, heard: []lanes.Heard{ended}}
+		return said{ended: true, spent: totals(event.Models), heard: []lanes.Heard{ended}}
 	}
 	return said{}
 }

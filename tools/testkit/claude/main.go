@@ -60,13 +60,14 @@ func took(told string) {
 	say(object{"type": "user", "message": object{"role": "user", "content": told}, "isReplay": true})
 }
 
-func result(text string, bad bool) {
-	say(object{"type": "result", "subtype": "success", "is_error": bad, "result": text, "num_turns": 1})
+// result ends a turn, with the tokens of the conversation so far.
+func result(text string, bad bool, used map[string]tokens) {
+	say(object{"type": "result", "subtype": "success", "is_error": bad, "result": text, "num_turns": 1, "modelUsage": used})
 }
 
 // end is for what Claude does not go on after.
 func end(text string) {
-	result(text, true)
+	result(text, true, nil)
 	os.Exit(1)
 }
 
@@ -389,7 +390,7 @@ func (c *conversation) do(told string) {
 		}
 	}
 	c.used()
-	result("Done.", false)
+	result("Done.", false, c.state.Used)
 }
 
 func (c *conversation) remember(told string) {
@@ -441,7 +442,7 @@ func (c *conversation) line(line string) bool {
 		}
 		end("Nobody ended it.")
 	case "!fail":
-		result(rest, true)
+		result(rest, true, c.state.Used)
 		return false
 	case "!die":
 		fmt.Fprintln(os.Stderr, "it broke")

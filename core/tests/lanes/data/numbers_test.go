@@ -2,6 +2,7 @@ package data_test
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"slices"
@@ -18,12 +19,17 @@ import (
 type answering struct {
 	shared.Sandboxes
 	usage []string
+	// result is the line that ends each turn, or "" for one without counts. late says that it
+	// comes only once nothing more is sent.
+	result string
+	late   bool
 	// sent are the questions and messages that it was sent.
 	sent []string
 }
 
 func (a *answering) Run(_ context.Context, _ string, command shared.SandboxCommand) error {
 	say := json.NewEncoder(command.Out)
+	result := json.RawMessage(cmp.Or(a.result, `{"type":"result","subtype":"success"}`))
 	read := bufio.NewScanner(command.In)
 	read.Buffer(nil, 1<<20)
 	for read.Scan() {
@@ -37,8 +43,11 @@ func (a *answering) Run(_ context.Context, _ string, command shared.SandboxComma
 		}
 		if line.Type == "user" {
 			a.sent = append(a.sent, "message")
-			for _, said := range []string{`{"type":"user","message":{"content":"hi"},"isReplay":true}`, `{"type":"result","subtype":"success"}`} {
-				if err := say.Encode(json.RawMessage(said)); err != nil {
+			if err := say.Encode(json.RawMessage(`{"type":"user","message":{"content":"hi"},"isReplay":true}`)); err != nil {
+				return err
+			}
+			if !a.late {
+				if err := say.Encode(result); err != nil {
 					return err
 				}
 			}
@@ -59,23 +68,38 @@ func (a *answering) Run(_ context.Context, _ string, command shared.SandboxComma
 			return err
 		}
 	}
+	if a.late {
+		return say.Encode(result)
+	}
 	return nil
 }
 
-// heard is what one message to a chat makes qbs hear of claude.
-func heard(t *testing.T, claude *answering, chosen domain.Choice) (took int, used domain.Spent, plan domain.Plan) {
+// heard is what messages to a chat, one for each turn, make qbs hear of claude.
+func heard(t *testing.T, claude *answering, chosen domain.Choice, messages ...string) (took int, used domain.Spent, plan domain.Plan) {
 	t.Helper()
-	said := false
+	if messages == nil {
+		messages = []string{"hi"}
+	}
+	said, ended := 0, make(chan struct{}, len(messages))
 	err := data.Claude{Sandboxes: claude}.Converse(t.Context(), "chat", domain.Conversation{Talk: domain.Talk{
 		Chosen: func() domain.Choice { return chosen },
+		// As qbs does, it says the next or that there is no more once a turn ended.
 		Listen: func() (string, bool) {
-			first := !said
-			said = true
-			return "hi", first
+			if said > 0 && !claude.late {
+				<-ended
+			}
+			if said == len(messages) {
+				return "", false
+			}
+			said++
+			return messages[said-1], true
 		},
 		Heard: func(what domain.Heard) {
 			if what.Took {
 				took++
+			}
+			if what.Ended {
+				ended <- struct{}{}
 			}
 			if measure := what.Measure; measure != nil {
 				used = used.Add(measure.Used)
@@ -130,6 +154,34 @@ func TestOnlyWhatComesAfterTheFirstAnswerIsCounted(t *testing.T) {
 	_, used, _ := heard(t, claude, domain.Choice{})
 	want := domain.Spent{"claude-opus-5-5": {In: 500, Out: 10, CacheRead: 7}, "claude-haiku-5-5": {CacheWritten: 3}}
 	if len(used) != len(want) || used["claude-opus-5-5"] != want["claude-opus-5-5"] || used["claude-haiku-5-5"] != want["claude-haiku-5-5"] {
+		t.Errorf("it counted %v", used)
+	}
+}
+
+// A worker that is told something while it works can still be at that when qbs has nothing more
+// to say, and can then not be asked any more.
+func TestATurnThatEndsAfterTheConnectionClosedIsCounted(t *testing.T) {
+	claude := &answering{
+		usage: []string{`{"session":{"model_usage":{"claude-opus-5-5":{"inputTokens":1000}}}}`}, late: true,
+		result: `{"type":"result","subtype":"success","modelUsage":{"claude-opus-5-5":{"inputTokens":1200,"costUSD":1}}}`,
+	}
+	_, used, _ := heard(t, claude, domain.Choice{})
+	if len(used) != 1 || used["claude-opus-5-5"] != (domain.Tokens{In: 200}) {
+		t.Errorf("it counted %v", used)
+	}
+}
+
+func TestAnOlderTotalCountsNothingTwice(t *testing.T) {
+	// The answer after a turn can have been worked out before the turn ended.
+	claude := &answering{
+		usage: []string{
+			`{"session":{"model_usage":{"claude-opus-5-5":{"inputTokens":1000}}}}`,
+			`{"session":{"model_usage":{"claude-opus-5-5":{"inputTokens":1200}}}}`,
+		},
+		result: `{"type":"result","subtype":"success","modelUsage":{"claude-opus-5-5":{"inputTokens":1500}}}`,
+	}
+	_, used, _ := heard(t, claude, domain.Choice{}, "hi", "again")
+	if used["claude-opus-5-5"] != (domain.Tokens{In: 500}) {
 		t.Errorf("it counted %v", used)
 	}
 }
