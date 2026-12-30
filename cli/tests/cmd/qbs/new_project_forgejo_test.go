@@ -248,17 +248,38 @@ func TestNewProjectWithARealForgejo(t *testing.T) {
 		t.Errorf("%d mirrors and %d keys after three runs, want one of each", m, k)
 	}
 
-	// Later work reaches the copy by itself.
-	machine.Git(t, code, "commit", "-q", "--allow-empty", "-m", "feat: later work")
-	if runtime.GOOS == "windows" { // the project signs in with the token by itself there
-		t.Setenv("GIT_TERMINAL_PROMPT", "0")
-		t.Setenv("GIT_ASKPASS", "")
-		machine.Git(t, code, "push", "-q")
-	} else {
-		sign := "http.extraHeader=Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte("me:"+mine))
-		machine.Git(t, code, "-c", sign, "push", "-q", url+"/me/recipe-box.git", "main")
+	// later adds work to the project, saves it in Forgejo and returns what both should then have.
+	later := func(message string) string {
+		t.Helper()
+		machine.Git(t, code, "commit", "-q", "--allow-empty", "-m", message)
+		if runtime.GOOS == "windows" { // the project signs in with the token by itself there
+			t.Setenv("GIT_TERMINAL_PROMPT", "0")
+			t.Setenv("GIT_ASKPASS", "")
+			machine.Git(t, code, "push", "-q")
+		} else {
+			sign := "http.extraHeader=Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte("me:"+mine))
+			machine.Git(t, code, "-c", sign, "push", "-q", url+"/me/recipe-box.git", "main")
+		}
+		return gitSays(t, code, "rev-parse", "HEAD") + " " + head
 	}
-	await("the copy", "octo", theirs, gitSays(t, code, "rev-parse", "HEAD")+" "+head)
+	// Later work reaches the copy by itself.
+	await("the copy", "octo", theirs, later("feat: later work"))
+
+	// The page's switch: off ends the sending, and on again brings the copy up to date, with
+	// the key from before still on the repository.
+	press := func(what string) {
+		t.Helper()
+		if said := machine.Request(c.Page, "POST", "http://localhost/api/copies/recipe-box/"+what, "{}").Body.String(); said != nothingWrong {
+			t.Fatal(what, ": ", said)
+		}
+	}
+	press("stop")
+	if left, _ := api(t, url, mine, "GET", "/repos/me/recipe-box/push_mirrors", nil); len(left["list"].([]any)) != 0 {
+		t.Errorf("switched off, and Forgejo still sends: %v", left)
+	}
+	want := later("feat: work while it was off")
+	press("copy")
+	await("the copy, switched on again", "octo", theirs, want)
 
 	// A renamed repository leaves its old name free.
 	if _, status := api(t, url, mine, "PATCH", "/repos/me/recipe-box", map[string]any{"name": "recipes"}); status != http.StatusOK {

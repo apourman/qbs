@@ -2,7 +2,7 @@
 
 ## Your notes
 
-**Your notes**, on Home, holds the notes that belong to no project: every Markdown and HTML
+**Your notes**, below the lanes of the [workshop](workshop.md), holds the notes that belong to no project: every Markdown and HTML
 file in your notes folder that is in no project's folder, and what **New note** there makes, in
 `Loose notes/`. Search finds them. A Markdown one can be changed, moved to a project's research
 or specs, or made into a backlog item; an HTML page is only shown. A project's folder is one with a card or with a
@@ -23,7 +23,7 @@ asks before it closes.
 
 qbs saves your notes in the Forgejo that is connected, and on GitHub if you turn that on in Setup:
 each time in one private repository, `qbs-notes` or the one you name, with a branch for each project.
-**Saved notes**, which the line at the top of Home opens, says how that goes and what is only on
+**Saved notes**, which the line at the top of the workshop opens, says how that goes and what is only on
 this computer.
 
 - **A Forgejo on this computer** gets the notes of every project, by itself. **GitHub**, or a Forgejo

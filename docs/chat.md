@@ -1,8 +1,9 @@
 # The chat
 
 Each project has a chat. You say what you want built or changed, and it does the rest: it plans, gives
-the parts to [workers](workers.md), checks what they made and brings it into the project. Open it with
-**Open the chat** on the project's page.
+the parts to [workers](workers.md), checks what they made and brings it into the project. It is the first
+tab of the project's page, and its lane in the [workshop](workshop.md) has a box to write to it, its
+question and what waits for your check.
 
 It needs what workers need: sandboxes, which **Setup** makes ready, and `qbs workers sign-in` once in a
 terminal. The chat says so when one is missing, and keeps what you wrote.

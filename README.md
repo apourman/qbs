@@ -109,7 +109,7 @@ skill. The original source directory is not changed.
 | Command | What it does |
 | --- | --- |
 | `qbs init` | Prepare this Git repository for local AI work. |
-| `qbs app [folder]` | Open Home: the folder's projects, New project and Setup. Without one, the projects beside this one. |
+| `qbs app [folder]` | Open the [workshop](docs/workshop.md) with the folder's projects. Without one, the projects beside this one. |
 | `qbs app --window [folder]` | The same in its own window, or a browser's. |
 | `qbs app --icon [folder]` | Add its icon to a Linux desktop or the Windows Start menu, with [its own window](INSTALL.md#the-icon-on-windows). `qbs uninstall` removes qbs from Windows. |
 | `qbs backlog` | Browse and edit the backlog. |
