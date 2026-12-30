@@ -34,7 +34,7 @@ type (
 
 // move runs qbs notes move args from the directory cwd returns.
 func (c Commands) move(args []string, cwd func() (string, error), stdout io.Writer) error {
-	does := map[string]func(string) (string, error){"": c.show, "--apply": c.apply, "--back": c.back, "--delete-old": c.deleteOld}[strings.Join(args, " ")]
+	does := map[string]func(string) (string, error){"": c.show, "--apply": c.moves(stdout), "--back": c.back, "--delete-old": c.deleteOld}[strings.Join(args, " ")]
 	if does == nil {
 		return errors.New("notes move accepts only one of --apply, --back and --delete-old")
 	}
@@ -61,11 +61,7 @@ func (c Commands) show(project string) (string, error) {
 	}
 	var said strings.Builder
 	say := func(format string, args ...any) { fmt.Fprintf(&said, format+"\n", args...) }
-	where := func() {
-		for _, folder := range found.Beside {
-			say("  %s", shared.Printable(folder))
-		}
-	}
+	where := func() { said.WriteString(besides(found)) }
 	switch {
 	case found.Refusal != "":
 		return "", refused(found.Refusal)
@@ -92,23 +88,56 @@ func (c Commands) show(project string) (string, error) {
 		say("To use the old folder again: qbs notes move --back")
 		say("To delete it: qbs notes move --delete-old")
 	default:
-		if found.CutOff {
-			say("An earlier move was not finished. The notes are where they were, and it can start again.\n")
-		}
-		say("To copy to %s, %s:", shared.Printable(found.Home), amount(found))
-		where()
-		if found.Here > 0 {
-			say("%s there already, by a link.", files(found.Here, "is", "are"))
-		}
-		if found.Tracked > 0 {
-			say("Git keeps %s of these in the project. Once the old folder is deleted, Git shows them as deleted until that is committed.", files(found.Tracked, "", ""))
-		}
-		if found.Working {
-			say("\nA session seems to work in this project now: something was written %s. Best wait until it is done.", ago(time.Since(found.Last)))
-		}
+		said.WriteString(what(found))
 		say("\nNothing was moved. Run qbs notes move --apply to move them. The old folder stays until you delete it.")
 	}
 	return said.String(), nil
+}
+
+// besides lists the folders beside the code.
+func besides(found moving.ShownMove) string {
+	list := ""
+	for _, folder := range found.Beside {
+		list += "  " + shared.Printable(folder) + "\n"
+	}
+	return list
+}
+
+// what says what a move is about.
+func what(found moving.ShownMove) string {
+	var said strings.Builder
+	say := func(format string, args ...any) { fmt.Fprintf(&said, format+"\n", args...) }
+	if found.CutOff {
+		say("An earlier move was not finished. The notes are where they were, and it can start again.\n")
+	}
+	say("To copy to %s, %s:", shared.Printable(found.Home), amount(found))
+	said.WriteString(besides(found))
+	if found.Here > 0 {
+		say("%s there already, by a link.", files(found.Here, "is", "are"))
+	}
+	if found.Tracked > 0 {
+		say("Git keeps %s of these in the project. Once the old folder is deleted, Git shows them as deleted until that is committed.", files(found.Tracked, "", ""))
+	}
+	if found.Working {
+		say("\nA session seems to work in this project now: something was written %s. Best wait until it is done.", ago(time.Since(found.Last)))
+	}
+	return said.String()
+}
+
+// moves returns what moves the notes, once it has said to stdout what that is about.
+func (c Commands) moves(stdout io.Writer) func(string) (string, error) {
+	return func(project string) (string, error) {
+		found, err := c.ShowMove.Execute(project)
+		if err != nil {
+			return "", err
+		}
+		if found.State == notes.WithCode && found.Refusal == "" {
+			if _, err := fmt.Fprintln(stdout, what(found)); err != nil {
+				return "", err
+			}
+		}
+		return c.apply(project)
+	}
 }
 
 func (c Commands) apply(project string) (string, error) {
@@ -150,6 +179,9 @@ func (c Commands) deleteOld(project string) (string, error) {
 	said := fmt.Sprintf("The old folder is deleted, with %s.\n", files(gone.Deleted, "", ""))
 	if gone.Brought > 0 {
 		said += files(gone.Brought, "", "") + " written there since the move came to the notes folder first.\n"
+	}
+	if len(gone.Missing) > 0 {
+		said += "Gone with it, since they were not in the notes folder any more: " + shared.Printable(strings.Join(gone.Missing, ", ")) + "\n"
 	}
 	return said, nil
 }

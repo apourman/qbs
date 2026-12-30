@@ -12,21 +12,23 @@ type MovedBack struct {
 	Refusal string
 }
 
-// MoveBackUseCase has a project use its old folder of notes again.
-type MoveBackUseCase struct {
+// MoveNotesBackUseCase has a project use its old folder of notes again.
+type MoveNotesBackUseCase struct {
 	disk  notes.Disk
 	moves notes.Moves
 }
 
-// NewMoveBackUseCase returns the use case over disk and moves.
-func NewMoveBackUseCase(disk notes.Disk, moves notes.Moves) MoveBackUseCase {
-	return MoveBackUseCase{disk, moves}
+// NewMoveNotesBackUseCase returns the use case over disk and moves.
+func NewMoveNotesBackUseCase(disk notes.Disk, moves notes.Moves) MoveNotesBackUseCase {
+	return MoveNotesBackUseCase{disk, moves}
 }
 
 // Execute goes back for the project whose code is in the folder project. What was written in
 // the notes folder since the move is copied to the old folder first. Only then the card no
-// longer says that the notes are there, and the copies go.
-func (u MoveBackUseCase) Execute(project string) (MovedBack, error) {
+// longer says that the notes are there, and the copies go. What was in the notes folder before the
+// move stays there too.
+func (u MoveNotesBackUseCase) Execute(project string) (MovedBack, error) {
+	defer u.moves.Hold(project)()
 	plan, err := planned(u.disk, u.moves, project)
 	if err != nil {
 		return MovedBack{}, err
@@ -34,14 +36,17 @@ func (u MoveBackUseCase) Execute(project string) (MovedBack, error) {
 	if plan.state != notes.OldKept {
 		return MovedBack{Refusal: "There is no old folder to go back to."}, nil
 	}
+	if refusal := changed(u.moves, plan.move); refusal != "" {
+		return MovedBack{Refusal: refusal}, nil
+	}
 	way := plan.move.Way(project, true)
 	before := map[string]string{}
 	for path, copied := range plan.move.Files {
 		before[path] = copied.New
 	}
 	list, err := bring(u.moves, project, way, plan.move.Files, true, true)
-	if err != nil {
-		return MovedBack{}, err
+	if refusal, err := refused(err); refusal != "" || err != nil {
+		return MovedBack{Refusal: refusal}, err
 	}
 	if err := u.moves.PutHere(plan.move.Home, project, false); err != nil {
 		return MovedBack{}, err
@@ -51,7 +56,7 @@ func (u MoveBackUseCase) Execute(project string) (MovedBack, error) {
 		if file.Sum != before[path] {
 			back.Brought++
 		}
-		if plan.move.Files[path].Old == "" { // it was there before the move
+		if plan.move.Files[path].Before {
 			delete(list.Files, path)
 		}
 	}
@@ -60,7 +65,7 @@ func (u MoveBackUseCase) Execute(project string) (MovedBack, error) {
 		return back, err
 	}
 	for _, path := range left {
-		if plan.move.Files[path].Old != "" || plan.move.Files[path].New == "" {
+		if !plan.move.Files[path].Before {
 			back.Left = append(back.Left, path)
 		}
 	}

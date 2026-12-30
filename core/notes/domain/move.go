@@ -52,9 +52,37 @@ type Copied struct {
 	// Size and Changed are those of the one beside the code.
 	Size    int64
 	Changed time.Time
-	// Coming is the sum of what is about to be put in the other place, which a move that
-	// was cut off may have done.
+	// Coming is the sum of what is about to be put in the notes folder or, with Back, beside
+	// the code. A cut-off may come before or after that.
 	Coming string `json:",omitempty"`
+	Back   bool   `json:",omitempty"`
+	// Before says that the notes folder had this file before the move, so it is not qbs's to
+	// take away.
+	Before bool `json:",omitempty"`
+	// Aside says that Old and New are two versions, of which the one that a file comes from
+	// was put beside the other: in the notes folder, or beside the code.
+	Aside Place `json:",omitempty"`
+	// Going says that the one beside the code was about to be deleted, so that another one
+	// there may be a new note of the same name.
+	Going bool `json:",omitempty"`
+}
+
+// Place is one of the two places of notes.
+type Place string
+
+const (
+	// AtCode is beside the code.
+	AtCode Place = "code"
+	// AtHome is the notes folder.
+	AtHome Place = "home"
+)
+
+// Towards returns the place that notes go to, on the way back or not.
+func Towards(back bool) Place {
+	if back {
+		return AtCode
+	}
+	return AtHome
 }
 
 // Move is what qbs remembers of a project's move until the old folder goes. It is there
@@ -66,7 +94,9 @@ type Move struct {
 	// so nothing in them was copied.
 	Beside Folders
 	Linked []string
-	Files  map[string]Copied `json:"-"`
+	// Leads says where those of the others that were links led.
+	Leads map[string]string
+	Files map[string]Copied `json:"-"`
 }
 
 // Way returns the way to the notes folder, or the way back, of the notes that were copied.
@@ -113,19 +143,26 @@ type Step struct {
 func Bring(from, to map[string]File, was map[string]Copied, back, whole bool) (steps []Step, agree []Copied) {
 	for _, at := range slices.Sorted(maps.Keys(from)) {
 		file := from[at]
+		other, there := to[at]
 		c, known := was[at]
 		here, away := c.Old, c.New
 		if back {
 			here, away = c.New, c.Old
 		}
-		known = known && here != ""
-		other, there := to[at]
+		// What is beside one version is not beside the other.
+		known = known && here != "" && (c.Aside == "" || c.Aside == Towards(back))
+		old := file
+		if back {
+			old = other
+		}
+		known = known && !(c.Going && old.Sum != "" && old.Sum != c.Old)
+		comes := c.Coming != "" && c.Back == back && other.Sum == c.Coming
 		step := Step{Path: at, File: file, To: at, Over: other.Sum}
 		switch {
 		case there && other.Sum == file.After:
 			if whole && !back && !file.Link && !near(file.Changed, other.Changed) {
 				steps = append(steps, step)
-			} else if !known || here != file.Sum || away != other.Sum || c.Coming != "" {
+			} else if !known || here != file.Sum || away != other.Sum || c.Coming != "" || c.Aside != "" {
 				agree = append(agree, NewCopied(at, file, other, back))
 			}
 		case known && here == file.Sum && !there:
@@ -134,11 +171,11 @@ func Bring(from, to map[string]File, was map[string]Copied, back, whole bool) (s
 				steps = append(steps, step)
 			}
 		case known && here == file.Sum && !whole, known && here == file.Sum && back:
-		case !there, known && other.Sum == away, c.Coming != "" && other.Sum == c.Coming, other.Sum == file.Sum,
+		case !there, known && other.Sum == away && c.Aside == "", comes, other.Sum == file.Sum,
 			known && other.Size == 0: // what a power cut can leave of a copy
 			steps = append(steps, step)
 		default:
-			step.To, step.Over = aside(at, to, back), ""
+			step.To, step.Over = aside(at, back, from, to), ""
 			steps = append(steps, step)
 		}
 	}
@@ -154,22 +191,59 @@ func NewCopied(path string, file, other File, back bool) Copied {
 	return Copied{Path: path, Old: file.Sum, New: other.Sum, Size: file.Size, Changed: file.Changed}
 }
 
-// aside returns a free name beside at for a second version of that file.
-func aside(at string, taken map[string]File, back bool) string {
-	from := "from the old folder"
+// aside returns a name beside at that is free in both places, for a second version of that file.
+func aside(at string, back bool, from, to map[string]File) string {
+	origin := "from the old folder"
 	if back {
-		from = "from the notes folder"
+		origin = "from the notes folder"
 	}
 	stem := strings.TrimSuffix(at, path.Ext(at))
-	for n := 1; ; n++ {
-		name := fmt.Sprintf("%s (%s)%s", stem, from, path.Ext(at))
-		if n > 1 {
-			name = fmt.Sprintf("%s (%s %d)%s", stem, from, n, path.Ext(at))
-		}
-		if _, there := taken[name]; !there {
+	name := fmt.Sprintf("%s (%s)%s", stem, origin, path.Ext(at))
+	for n := 2; ; n++ {
+		_, here := from[name]
+		_, there := to[name]
+		if !here && !there {
 			return name
 		}
+		name = fmt.Sprintf("%s (%s %d)%s", stem, origin, n, path.Ext(at))
 	}
+}
+
+// OnlyCopy returns a kind of notes of which old, what is beside the code, has all that was
+// moved and now, what is in the notes folder, has none, or "". Notes are deleted one by one, and
+// all of a kind by mistake.
+func OnlyCopy(old, now map[string]File, was map[string]Copied) string {
+	gone := map[string]bool{}
+	for at := range old {
+		if kind, _, _ := strings.Cut(at, "/"); was[at].Old != "" {
+			_, there := now[at]
+			missing, seen := gone[kind]
+			gone[kind] = !there && (missing || !seen)
+		}
+	}
+	for _, kind := range slices.Sorted(maps.Keys(gone)) {
+		if gone[kind] {
+			return kind
+		}
+	}
+	return ""
+}
+
+// Restless says that notes changed whenever they were copied, so nothing was switched or deleted.
+type Restless struct{ Paths []string }
+
+func (r Restless) Error() string {
+	return fmt.Sprintf("These notes changed each time they were copied: %s. Nothing was switched or deleted. Try again once nothing writes in them.", Some(r.Paths))
+}
+
+// Some names a few of paths, and how many more there are.
+func Some(paths []string) string {
+	const few = 3
+	paths = slices.Sorted(slices.Values(paths))
+	if len(paths) <= few {
+		return strings.Join(paths, ", ")
+	}
+	return fmt.Sprintf("%s and %d more", strings.Join(paths[:few], ", "), len(paths)-few)
 }
 
 // State is where a project's notes are, and what is left to do about it.
@@ -201,6 +275,11 @@ type Moves interface {
 	Places(name string) ([]string, error)
 	// Linked reports whether there is a link at path, wherever it leads.
 	Linked(path string) bool
+	// Leads returns where the link at path leads, or "" when there is none.
+	Leads(path string) string
+	// Hold waits until nothing else moves the notes of project, and then keeps others waiting
+	// until release is called.
+	Hold(project string) (release func())
 	// Within reports whether path is really in the folder dir, or is that folder. It need not
 	// be there yet.
 	Within(path, dir string) bool

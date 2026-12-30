@@ -49,6 +49,20 @@ func (Moves) Linked(path string) bool {
 	return err == nil && info.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0
 }
 
+// Leads implements notes.Moves.
+func (m Moves) Leads(path string) string {
+	if !m.Linked(path) {
+		return ""
+	}
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return real
+	}
+	return "nowhere"
+}
+
+// Hold implements notes.Moves.
+func (m Moves) Hold(project string) (release func()) { return shared.Hold(m.file(project)) }
+
 // Within implements notes.Moves.
 func (Moves) Within(path, dir string) bool {
 	for last := ""; path != last; path = filepath.Dir(path) {
@@ -92,10 +106,6 @@ func (m Moves) Remember(project string) (notes.Move, bool, error) {
 		if json.Unmarshal(line, &copied) != nil {
 			continue
 		}
-		if copied.Old == "" && copied.New == "" && copied.Coming == "" {
-			delete(move.Files, copied.Path)
-			continue
-		}
 		move.Files[copied.Path] = copied
 	}
 	return move, true, nil
@@ -110,7 +120,11 @@ func (m Moves) Begin(project string, move notes.Move) error {
 	if err := os.MkdirAll(m.Dir, 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(m.file(project), append(line, '\n'), 0o600)
+	// Whole or not at all, or a cut-off would leave one that cannot be read.
+	if err := os.WriteFile(m.file(project)+".new", append(line, '\n'), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(m.file(project)+".new", m.file(project))
 }
 
 // Keep implements notes.Moves.
@@ -484,17 +498,38 @@ func (Moves) Tracked(project string, folders notes.Folders) int {
 }
 
 // Worked implements notes.Moves. Claude writes down what is said as it goes, for a worktree in
-// a folder that is named after its own path.
+// a folder that is named after its own path. Codex has a folder for each day.
 func (m Moves) Worked(project string) time.Time {
-	folder := filepath.Dir(m.ClaudeMemory(project))
 	var last time.Time
-	for _, pattern := range []string{folder, folder + "--claude-worktrees-*"} {
+	note := func(pattern string, here func(log string) bool) {
 		logs, _ := filepath.Glob(filepath.Join(pattern, "*.jsonl"))
 		for _, log := range logs {
-			if info, err := os.Stat(log); err == nil && info.ModTime().After(last) {
+			if info, err := os.Stat(log); err == nil && info.ModTime().After(last) && here(log) {
 				last = info.ModTime()
 			}
 		}
 	}
+	folder := filepath.Dir(m.ClaudeMemory(project))
+	for _, claude := range []string{folder, folder + "--claude-worktrees-*"} {
+		note(claude, func(string) bool { return true })
+	}
+	// ponytail: a session that began more than two days ago is not looked for.
+	for days := range 3 {
+		day := time.Now().AddDate(0, 0, -days).Format("2006/01/02")
+		note(filepath.Join(m.Home, ".codex", "sessions", filepath.FromSlash(day)), func(log string) bool { return m.Within(folderOf(log), project) })
+	}
 	return last
+}
+
+// folderOf returns the folder that the Codex session with this log works in, which its first
+// line says.
+func folderOf(log string) string {
+	file, err := os.Open(log)
+	if err != nil {
+		return ""
+	}
+	defer file.Close()
+	var line struct{ Payload struct{ Cwd string } }
+	_ = json.NewDecoder(io.LimitReader(file, 1<<20)).Decode(&line)
+	return line.Payload.Cwd
 }

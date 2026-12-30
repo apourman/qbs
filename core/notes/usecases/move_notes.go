@@ -3,8 +3,6 @@ package usecases
 import (
 	"errors"
 	"fmt"
-	"slices"
-	"strings"
 
 	notes "github.com/apourman/qbs/core/notes/domain"
 )
@@ -37,6 +35,7 @@ func NewMoveNotesUseCase(disk notes.Disk, moves notes.Moves) MoveNotesUseCase {
 // compares every file, and only then has the card say where they are, so that until its last
 // step the old notes are the ones in use. The old folder stays.
 func (u MoveNotesUseCase) Execute(project string) (MovedNotes, error) {
+	defer u.moves.Hold(project)()
 	plan, err := planned(u.disk, u.moves, project)
 	if err != nil {
 		return MovedNotes{}, err
@@ -58,8 +57,8 @@ func (u MoveNotesUseCase) Execute(project string) (MovedNotes, error) {
 		}
 	}
 	old, err := bring(u.moves, project, way, plan.move.Files, false, true)
-	if err != nil {
-		return MovedNotes{}, err
+	if refusal, err := refused(err); refusal != "" || err != nil {
+		return MovedNotes{Refusal: refusal}, err
 	}
 	if err := u.moves.MakeFolders(way.To, old.Folders); err != nil {
 		return MovedNotes{}, err
@@ -100,7 +99,7 @@ func (u MoveNotesUseCase) clash(way notes.Way, was map[string]notes.Copied) (str
 	if len(taken) == 0 {
 		return "", nil
 	}
-	return fmt.Sprintf("The notes folder has other versions of these notes already: %s. Rename or remove those first.", some(taken)), nil
+	return fmt.Sprintf("The notes folder has other versions of these notes already: %s. Rename or remove those first.", notes.Some(taken)), nil
 }
 
 // relink changes the links in notes that stay where they are.
@@ -132,8 +131,9 @@ const tries = 5
 // is remembered of project, up to date.
 func bring(moves notes.Moves, project string, way notes.Way, was map[string]notes.Copied, back, whole bool) (notes.Listing, error) {
 	keep := func(copied ...notes.Copied) error {
-		for _, one := range copied {
-			was[one.Path] = one
+		for i, one := range copied {
+			copied[i].Before = one.Before || was[one.Path].Before
+			was[one.Path] = copied[i]
 		}
 		return moves.Keep(project, copied...)
 	}
@@ -144,8 +144,16 @@ func bring(moves notes.Moves, project string, way notes.Way, was map[string]note
 			return from, err
 		}
 		if whole && !back {
-			if err := settle(moves, way, from, to, was, keep); err != nil {
-				return from, err
+			var before []notes.Copied
+			for path, file := range to.Files {
+				if _, known := was[path]; !known {
+					before = append(before, notes.Copied{Path: path, New: file.Sum, Before: true})
+				}
+			}
+			if len(before) > 0 {
+				if err := keep(before...); err != nil {
+					return from, err
+				}
 			}
 		}
 		steps, agree := notes.Bring(from.Files, to.Files, was, back, whole)
@@ -161,7 +169,7 @@ func bring(moves notes.Moves, project string, way notes.Way, was map[string]note
 		for _, step := range steps {
 			left = append(left, step.Path)
 			coming := was[step.To]
-			coming.Path, coming.Coming = step.To, step.File.After
+			coming.Path, coming.Coming, coming.Back = step.To, step.File.After, back
 			if err := keep(coming); err != nil {
 				return from, err
 			}
@@ -177,51 +185,23 @@ func bring(moves notes.Moves, project string, way notes.Way, was map[string]note
 			copied = append(copied, step.To)
 			now := []notes.Copied{notes.NewCopied(step.To, step.File, arrived, back)}
 			if step.To != step.Path { // both versions are there now
-				now = append(now, notes.NewCopied(step.Path, step.File, to.Files[step.Path], back))
+				two := notes.NewCopied(step.Path, step.File, to.Files[step.Path], back)
+				two.Aside = notes.Towards(back)
+				now = append(now, two)
 			}
 			if err := keep(now...); err != nil {
 				return from, err
 			}
 		}
 	}
-	return notes.Listing{}, fmt.Errorf("after %d tries these notes were still not the same in both places: %s. Nothing was switched or deleted; try again once nothing writes in them", tries, some(left))
+	return notes.Listing{}, notes.Restless{Paths: left}
 }
 
-// settle takes away what an earlier try copied of notes that are gone since, and remembers
-// which notes were at the end of way before.
-func settle(moves notes.Moves, way notes.Way, from, to notes.Listing, was map[string]notes.Copied, keep func(...notes.Copied) error) error {
-	gone := map[string]notes.File{}
-	var kept []notes.Copied
-	for path, file := range to.Files {
-		if _, still := from.Files[path]; still {
-			continue
-		}
-		copied := was[path]
-		switch {
-		case copied.Old != "" && file.Sum == copied.New, copied.Coming != "" && file.Sum == copied.Coming:
-			gone[path] = file
-			kept = append(kept, notes.Copied{Path: path})
-		case copied.New != file.Sum:
-			kept = append(kept, notes.Copied{Path: path, New: file.Sum})
-		}
+// refused takes out of err what the user can do something about.
+func refused(err error) (string, error) {
+	var restless notes.Restless
+	if errors.As(err, &restless) {
+		return restless.Error(), nil
 	}
-	if len(kept) == 0 {
-		return nil
-	}
-	if len(gone) > 0 {
-		if _, err := moves.Remove(way.To, gone); err != nil {
-			return err
-		}
-	}
-	return keep(kept...)
-}
-
-// some names a few of paths, and how many more there are.
-func some(paths []string) string {
-	const few = 3
-	slices.Sort(paths)
-	if len(paths) <= few {
-		return strings.Join(paths, ", ")
-	}
-	return fmt.Sprintf("%s and %d more", strings.Join(paths[:few], ", "), len(paths)-few)
+	return "", err
 }

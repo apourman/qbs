@@ -1,5 +1,5 @@
 // Moving a project's notes from its code folder to the notes folder. index.html calls it, and
-// it uses what index.html and notes.js have: $, view, askQbs, asking, load, render.
+// it uses what index.html and notes.js have: $, view, data, askQbs, asking, load.
 
 // place is what qbs last said about where the notes of a project are, and what came of the
 // last press there.
@@ -13,7 +13,15 @@ async function loadPlace() {
   const now = await askQbs('GET', `/api/notes-place/${enc(project)}`), body = JSON.stringify(now);
   if (place.project !== project || body === place.body) return;
   place.body = body; place.now = now.error ? null : now;
-  render();
+  showPlace();
+}
+// showPlace changes only what is said here, so that the rest of the page stays under the
+// user's hands.
+function showPlace() {
+  const p = data.projects.find(p => p.name === place.project), focus = document.activeElement?.id;
+  if (!p || !$('move-way')) return;
+  $('move-way').innerHTML = moveButton(p); $('move-notice').innerHTML = moveNotice(p);
+  if (focus && !document.activeElement?.id) $(focus)?.focus({ preventScroll:true });
 }
 
 const files = (n, one = '', more = one) => `${n} file${n === 1 ? '' : 's'}${n === 1 ? one : more}`;
@@ -37,7 +45,7 @@ function moveNotice(p) {
 // change asks qbs to do what is said there, shows it, and returns why it did not, or ''.
 async function changePlace(does, words) {
   const at = place;
-  at.busy = does; at.said = ''; render();
+  at.busy = does; at.said = ''; showPlace();
   const done = await askQbs('POST', `/api/notes-place/${enc(at.project)}/${does}`, {}), problem = done.error || done.refusal || '';
   at.busy = ''; at.failed = !!problem;
   if (!problem) at.said = words(done);
@@ -48,7 +56,7 @@ async function changePlace(does, words) {
 
 function askMove() {
   const now = place.now;
-  if (now.refusal) { place.said = now.refusal; place.failed = true; render(); return; }
+  if (now.refusal) { place.said = now.refusal; place.failed = true; showPlace(); return; }
   asking('Move the notes out of the code folder?', `<dl class="kv"><dt>From</dt><dd>${now.beside.map(esc).join('<br>')}</dd><span></span><dt>To</dt><dd>${esc(now.home)}</dd><span></span><dt>Copies</dt><dd>${files(now.files)}, ${size(now.bytes)}</dd><span></span></dl>
     ${now.working ? `<p class="bad">A session seems to work in this project now: something was written ${ago(now.last)}. Best wait until it is done.</p>` : ''}
     <p>qbs copies the notes, compares every file, and then uses the new place. The old folder stays until you delete it, and until then you can go back.${now.links.length ? ` Links in the code folder are followed${now.here ? `, and ${files(now.here, ' that is', ' that are')} there already ${now.here === 1 ? 'stays' : 'stay'} as ${now.here === 1 ? 'it is' : 'they are'}` : ''}.` : ''}</p>
@@ -75,7 +83,7 @@ function moveClick(b) {
     'move-notes': askMove, 'delete-old': askDeleteOld,
     'move-back': async () => {
       const problem = await changePlace('back', d => `The project uses its old folder again.${d.brought ? ` ${files(d.brought)} written since the move came along.` : ''}${d.left ? ` Still in the notes folder: ${d.left.join(', ')}` : ''}`);
-      if (problem) { place.said = problem; render(); }
+      if (problem) { place.said = problem; showPlace(); }
     },
   }[b?.id];
   if (!does) return false;

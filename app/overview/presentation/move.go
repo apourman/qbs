@@ -82,10 +82,9 @@ func addMove(mux *http.ServeMux, page Page) {
 			fail(w, err)
 			return
 		}
-		same := func(path string) string { return path }
 		web.Send(w, http.StatusOK, moveView{
 			m.State, short(m.Home), views(m.Beside, short), views(m.Links, short), m.Files, m.Bytes, m.Here, m.Tracked,
-			m.Working, m.Last, m.CutOff, views(m.Changed, same), views(m.Missing, same), brief(m.Refusal),
+			m.Working, m.Last, m.CutOff, append([]string{}, m.Changed...), append([]string{}, m.Missing...), brief(m.Refusal),
 		})
 	})
 	for does, execute := range map[string]func(NoteMover, string) (doneView, error){

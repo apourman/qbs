@@ -1,12 +1,16 @@
 package usecases_test
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -117,7 +121,7 @@ func (c *computer) move() app.MovedNotes {
 
 func (c *computer) back() app.MovedBack {
 	c.t.Helper()
-	back, err := app.NewMoveBackUseCase(c.disk, c.moves).Execute(c.project)
+	back, err := app.NewMoveNotesBackUseCase(c.disk, c.moves).Execute(c.project)
 	if err != nil || back.Refusal != "" || len(back.Left) > 0 {
 		c.t.Fatalf("going back: %+v, %v", back, err)
 	}
@@ -243,10 +247,10 @@ func TestGoingBackTakesAlongWhatWasWrittenSince(t *testing.T) {
 
 func TestLettingGoKeepsBothVersionsAndWhatWasDeletedStaysSo(t *testing.T) {
 	c := newComputer(t)
-	c.write(c.project, beside)
+	c.write(c.project, with(beside, ".artifacts/b.txt", "B"))
 	c.move()
 	c.write(c.notes, map[string]string{"specs/a/spec.md": "# A, in the notes folder\n"})
-	c.write(c.project, map[string]string{".specs/a/spec.md": "# A, by an older qbs\n"})
+	c.write(c.project, map[string]string{".specs/a/spec.md": "# A, by an older qbs\n", ".research/late.md": "Late."})
 	if err := os.Remove(filepath.Join(c.notes, "artifacts", "a", "picture.png")); err != nil {
 		t.Fatal(err)
 	}
@@ -254,7 +258,7 @@ func TestLettingGoKeepsBothVersionsAndWhatWasDeletedStaysSo(t *testing.T) {
 		t.Errorf("it names %v as missing", missing)
 	}
 	c.letGo()
-	want := with(apart, "specs/a/spec.md", "# A, in the notes folder\n", "specs/a/spec (from the old folder).md", "# A, by an older qbs\n")
+	want := with(apart, "research/late.md", "Late.", "artifacts/b.txt", "B", "specs/a/spec.md", "# A, in the notes folder\n", "specs/a/spec (from the old folder).md", "# A, by an older qbs\n")
 	delete(want, "artifacts/a/picture.png")
 	c.is("let go", c.notes, want)
 }
@@ -420,7 +424,7 @@ func TestACutOffAnywhereLosesNothingAndCanBeStartedAgain(t *testing.T) {
 			return err
 		},
 		"back": func(c *computer) error {
-			_, err := app.NewMoveBackUseCase(c.disk, c.moves).Execute(c.project)
+			_, err := app.NewMoveNotesBackUseCase(c.disk, c.moves).Execute(c.project)
 			return err
 		},
 		"let go": func(c *computer) error {
@@ -457,9 +461,14 @@ func TestACutOffAnywhereLosesNothingAndCanBeStartedAgain(t *testing.T) {
 							t.Fatal(err)
 						}
 						c.move()
+						// What came before the cut-off stays, though its old one is gone.
+						got := c.read(c.notes)
+						delete(got, "artifacts/a/picture.png")
 						want := with(apart, "specs/a/spec.md", newer)
 						delete(want, "artifacts/a/picture.png")
-						c.is("moved after a cut-off", c.notes, want)
+						if !maps.Equal(got, want) {
+							t.Errorf("moved after a cut-off: %q, want %q", got, want)
+						}
 					}
 				case "back":
 					if c.show().State == notes.OldKept {
@@ -528,11 +537,139 @@ func TestANoteThatChangesWhileItIsCopiedIsNotLost(t *testing.T) {
 		writes++
 		c.write(c.project, map[string]string{".specs/a/spec.md": strings.Repeat("More. ", writes)})
 	}}
-	if _, err := app.NewMoveNotesUseCase(c.disk, c.moves).Execute(c.project); err == nil || !strings.Contains(err.Error(), "specs/a/spec.md") {
-		t.Errorf("a note that never stops changing: %v", err)
+	if moved, err := app.NewMoveNotesUseCase(c.disk, c.moves).Execute(c.project); err != nil || !strings.Contains(moved.Refusal, "specs/a/spec.md") {
+		t.Errorf("a note that never stops changing: %+v, %v", moved, err)
 	}
 	if c.inUse() != c.project {
 		t.Errorf("qbs looks in %s", c.inUse())
+	}
+}
+
+// The review of this move found most of these.
+func TestNoLinkMakesQbsDeleteOrWriteWhereItShouldNot(t *testing.T) {
+	back := func(c *computer) string {
+		back, err := app.NewMoveNotesBackUseCase(c.disk, c.moves).Execute(c.project)
+		return back.Refusal + fmt.Sprint(err)
+	}
+	letGo := func(c *computer) string {
+		gone, err := app.NewLetOldNotesGoUseCase(c.disk, c.moves).Execute(c.project)
+		return gone.Refusal + fmt.Sprint(err)
+	}
+	for name, link := range map[string][2]string{
+		"the old folder to the new": {"repos/x/.specs", "qbs-notes/x/specs"},
+		"the new folder to the old": {"qbs-notes/x/specs", "repos/x/.specs"},
+		"the old folder elsewhere":  {"repos/x/.specs", "rules"},
+		"a new one elsewhere":       {"repos/x/.research", "rules"},
+	} {
+		for does, run := range map[string]func(*computer) string{"going back": back, "letting go": letGo} {
+			t.Run(name+", "+does, func(t *testing.T) {
+				c := newComputer(t)
+				c.write(c.project, beside)
+				c.write(c.home, map[string]string{"rules/mine.md": "Mine."})
+				c.move()
+				at := filepath.Join(c.home, link[0])
+				if err := os.RemoveAll(at); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(filepath.Join(c.home, link[1]), at); err != nil {
+					t.Skip("no symbolic links here: ", err)
+				}
+				if said := run(c); !strings.Contains(said, "Nothing was changed") {
+					t.Errorf("it says %s", said)
+				}
+				c.is("elsewhere", filepath.Join(c.home, "rules"), map[string]string{"mine.md": "Mine."})
+				if text, err := os.ReadFile(filepath.Join(c.home, "qbs-notes", "x", "specs", "a", "spec.md")); err != nil || string(text) != "# A\n" {
+					t.Errorf("the note is %q, %v", text, err)
+				}
+			})
+		}
+	}
+}
+
+// Whatever people, agents and cut-offs do in whatever order, the last thing written in a note is
+// still somewhere, unless someone deleted it.
+func TestNoNoteIsEverLost(t *testing.T) {
+	first, err := strconv.Atoi(os.Getenv("QBS_TEST_MOVES")) // to look at others
+	if err != nil {
+		first = 1000
+	}
+	for seed := first; seed < first+150; seed++ {
+		dice := rand.New(rand.NewPCG(uint64(seed), 223))
+		c := newComputer(t)
+		whole := c.moves
+		names := []string{"specs/a.md", "specs/x", "specs/x (from the old folder)", "research/b.md", "backlog/items/c.md"}
+		live, done, count := map[string]bool{}, []string{}, 0
+		write := func(home bool) {
+			name := names[dice.IntN(len(names))]
+			dir := filepath.Join(c.project, "."+name)
+			if home {
+				dir = filepath.Join(c.notes, name)
+			}
+			if was, err := os.ReadFile(dir); err == nil {
+				delete(live, string(was))
+			}
+			if dice.IntN(5) == 0 {
+				_ = os.Remove(dir)
+				done = append(done, "delete "+dir)
+				return
+			}
+			count++
+			text := fmt.Sprintf("Text %d.", count)
+			c.write(filepath.Dir(dir), map[string]string{filepath.Base(dir): text})
+			live[text] = true
+			done = append(done, "write "+text+" to "+dir)
+		}
+		write(false)
+		for range 14 {
+			left := 1 << 30
+			if dice.IntN(2) == 0 {
+				left = 1 + dice.IntN(12)
+			}
+			c.moves = cutOff{whole, &left, dice.IntN(2) == 0, nil}
+			var said any
+			var err error
+			switch at := dice.IntN(8); at {
+			case 0, 1:
+				said, err = app.NewMoveNotesUseCase(c.disk, c.moves).Execute(c.project)
+			case 2:
+				said, err = app.NewMoveNotesBackUseCase(c.disk, c.moves).Execute(c.project)
+			case 3:
+				said, err = app.NewLetOldNotesGoUseCase(c.disk, c.moves).Execute(c.project)
+			default:
+				write(at%2 == 0)
+				continue
+			}
+			done = append(done, fmt.Sprintf("%T %+v, %v", said, said, err))
+			if err != nil && !errors.Is(err, errCut) {
+				t.Fatalf("seed %d: %s", seed, strings.Join(done, "\n"))
+			}
+			there := map[string]bool{}
+			for _, dir := range []string{c.project, c.notes} {
+				for _, text := range c.read(dir) {
+					there[text] = true
+				}
+			}
+			for text := range live {
+				if !there[text] {
+					t.Fatalf("seed %d lost %q:\n%s", seed, text, strings.Join(done, "\n"))
+				}
+			}
+		}
+	}
+}
+
+func TestACodexSessionShows(t *testing.T) {
+	c := newComputer(t)
+	c.write(c.project, beside)
+	now := time.Now()
+	log := filepath.Join(c.home, ".codex", "sessions", filepath.FromSlash(now.Format("2006/01/02")), "a.jsonl")
+	line, _ := json.Marshal(map[string]any{"type": "session_meta", "payload": map[string]string{"cwd": filepath.Join(c.project, ".git")}})
+	c.write(filepath.Dir(log), map[string]string{"a.jsonl": string(line) + "\n{}\n"})
+	if err := os.Chtimes(log, now, now); err != nil {
+		t.Fatal(err)
+	}
+	if shown, err := app.NewShowMoveUseCase(c.disk, c.moves, time.Now).Execute(c.project); err != nil || !shown.Working {
+		t.Errorf("%+v, %v", shown, err)
 	}
 }
 

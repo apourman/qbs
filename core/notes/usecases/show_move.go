@@ -2,6 +2,7 @@ package usecases
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"time"
@@ -172,17 +173,25 @@ func planned(disk notes.Disk, moves notes.Moves, project string) (plan, error) {
 	}); i >= 0 {
 		home = places[i]
 	}
-	found := plan{state: notes.WithCode, known: known, move: notes.Move{Home: home, Beside: folders, Files: move.Files}}
+	found := plan{state: notes.WithCode, known: known, move: notes.Move{Home: home, Beside: folders, Leads: map[string]string{}, Files: move.Files}}
 	for _, kind := range shared.NoteFolders {
 		to := filepath.Join(home, kind)
 		if moves.Linked(folders[kind]) && disk.Same(folders[kind], to) {
 			found.move.Linked = append(found.move.Linked, kind)
-		} else if moves.Within(to, project) {
+			continue
+		}
+		if at := moves.Leads(folders[kind]); at != "" {
+			found.move.Leads[kind] = at
+		}
+		if moves.Within(to, project) {
 			found.refusal = fmt.Sprintf("%s is inside the project's own folder, so the notes would not leave it. Remove it if it is a link, or choose another notes folder in Setup.", to)
 		}
 	}
 	if !known || !samePlace(move, found.move) {
 		found.move.Files = map[string]notes.Copied{}
+	}
+	if found.refusal == "" {
+		found.refusal = overlap(moves, found.move)
 	}
 	for _, at := range homes {
 		if disk.Same(at.Dir, home) && at.Code != "" && !disk.Same(at.Code, project) {
@@ -198,5 +207,30 @@ func samePlace(a, b notes.Move) bool {
 			return false
 		}
 	}
-	return a.Home == b.Home && slices.Equal(a.Linked, b.Linked)
+	return a.Home == b.Home && slices.Equal(a.Linked, b.Linked) && maps.Equal(a.Leads, b.Leads)
+}
+
+// overlap says which folder of notes that were copied is inside its copy or the other way round,
+// since to delete one would then delete the other, or "".
+func overlap(moves notes.Moves, move notes.Move) string {
+	way := move.Way("", false)
+	for _, from := range way.From {
+		for _, to := range way.To {
+			if moves.Within(from, to) || moves.Within(to, from) {
+				return fmt.Sprintf("%s and %s are not two folders of their own, since one is in the other. Nothing was changed.", from, to)
+			}
+		}
+	}
+	return ""
+}
+
+// changed says which folder of a move is not what it was then, so that nothing is written or
+// deleted where a link that came later leads, or "".
+func changed(moves notes.Moves, move notes.Move) string {
+	for kind, folder := range move.Way("", false).From {
+		if at := moves.Leads(folder); at != "" && at != move.Leads[kind] {
+			return fmt.Sprintf("%s is a link now that leads somewhere else than when the notes were moved. Nothing was changed. Look at what it is, and remove it.", folder)
+		}
+	}
+	return overlap(moves, move)
 }
