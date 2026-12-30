@@ -54,7 +54,7 @@ func realForgejo(t *testing.T) (url string, token func(user, scopes string) stri
 		"-e", "FORGEJO__migrations__ALLOW_LOCALNETWORKS=true", image); err != nil {
 		t.Fatalf("start Forgejo: %v %s", err, out)
 	}
-	t.Cleanup(func() { _, _ = podman("rm", "-f", "-t", "0", name) })
+	t.Cleanup(func() { _, _ = podman("rm", "-f", "-v", "-t", "0", name) })
 	at, err := podman("port", name, "3000")
 	if err != nil {
 		t.Fatal(err)
