@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -142,4 +143,39 @@ func TestClearReplacedDeletesOnlyWhatAnUpdateLeft(t *testing.T) {
 	if files := filesIn(t, dir); !slices.Equal(files, keeps) {
 		t.Errorf("it left %q, want %q", files, keeps)
 	}
+}
+
+// While qbs writes a program it may start others, such as Git for its page. One that is only
+// half started has every file of qbs open, and Linux starts no program that is open for writing.
+func TestAProgramStartsAtOnceWhileOthersAreStarted(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows starts a program without handing it the open files")
+	}
+	stop := make(chan struct{})
+	var others sync.WaitGroup
+	for range 8 {
+		others.Go(func() {
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+					_ = exec.Command("true").Run()
+				}
+			}
+		})
+	}
+	path := filepath.Join(t.TempDir(), "qbs")
+	for i := range 50 {
+		err := data.PutProgram([]byte("#!/bin/sh\necho qbs 1.2.3\n"), path, 0o755, func(file string) error {
+			_, err := data.VersionOf(file)
+			return err
+		})
+		if err != nil {
+			t.Errorf("program %d: %v", i, err)
+			break
+		}
+	}
+	close(stop)
+	others.Wait()
 }

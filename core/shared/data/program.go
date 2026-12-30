@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -18,29 +19,40 @@ func PutProgram(program []byte, path string, mode os.FileMode, check func(file s
 	if exe {
 		ends = ".new.exe" // Windows starts nothing that is named otherwise
 	}
-	file, err := os.CreateTemp(filepath.Dir(path), name+"-*"+ends)
+	file, err := write(program, filepath.Dir(path), name+"-*"+ends, mode)
+	defer os.Remove(file) // finds nothing once it is renamed
 	if err != nil {
 		return err
 	}
-	defer os.Remove(file.Name()) // finds nothing once it is renamed
+	if check != nil {
+		if err := check(file); err != nil {
+			return err
+		}
+	}
+	if err := swap(file, path, strings.TrimSuffix(file, ends)+".old"); err != nil {
+		return err
+	}
+	ClearReplaced(path)
+	return nil
+}
+
+// write puts program in a new file in dir, named as pattern says, and returns its path, or ""
+// when there is none.
+func write(program []byte, dir, pattern string, mode os.FileMode) (string, error) {
+	// A program that qbs starts meanwhile, such as Git, would have the file open too for a
+	// moment, and Linux starts no program that is open for writing.
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	file, err := os.CreateTemp(dir, pattern)
+	if err != nil {
+		return "", err
+	}
 	_, err = file.Write(program)
 	// WSL can be set to keep Linux's permissions on the files of Windows, and then starts only
 	// what may be executed. Without them it may refuse this, and needs it for nothing.
 	_ = file.Chmod(mode)
 	// Without Sync a computer that loses power can have the new name and not what is in it.
-	if err := errors.Join(err, file.Sync(), file.Close()); err != nil {
-		return err
-	}
-	if check != nil {
-		if err := check(file.Name()); err != nil {
-			return err
-		}
-	}
-	if err := swap(file.Name(), path, strings.TrimSuffix(file.Name(), ends)+".old"); err != nil {
-		return err
-	}
-	ClearReplaced(path)
-	return nil
+	return file.Name(), errors.Join(err, file.Sync(), file.Close())
 }
 
 // held is how long another program, such as a virus scanner, may keep a new file from its place.
