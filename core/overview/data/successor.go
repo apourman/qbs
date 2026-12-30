@@ -77,6 +77,7 @@ func take() (listeners []net.Listener, restarted bool) {
 		if err != nil {
 			continue
 		}
+		detach(uintptr(port))
 		file := os.NewFile(uintptr(port), "port")
 		listener, err := net.FileListener(file) // a copy, which no program started from here gets
 		_ = file.Close()

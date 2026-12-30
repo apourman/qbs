@@ -28,3 +28,6 @@ func inherited(fd uintptr) (uintptr, error) {
 	port, err := syscall.Dup(int(fd))
 	return uintptr(port), err
 }
+
+// detach is for Windows, where a port belongs to what waits for it in the older qbs.
+func detach(uintptr) {}
