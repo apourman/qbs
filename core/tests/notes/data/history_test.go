@@ -38,9 +38,13 @@ func (k kept) find(project string) (shared.Notes, error) {
 	return found, nil
 }
 
+type finder func(project string) (shared.Notes, error)
+
+func (f finder) Execute(project string) (shared.Notes, error) { return f(project) }
+
 // open is another qbs that knows nothing yet.
 func (k kept) open() *files.Histories {
-	return &files.Histories{Dir: k.versions, Folder: filepath.Dir(k.dir), FindNotes: k.find}
+	return &files.Histories{Dir: k.versions, Folder: filepath.Dir(k.dir), FindNotes: finder(k.find)}
 }
 
 func (k kept) history(of *files.Histories) *files.History {
@@ -265,6 +269,40 @@ func TestBigFilesHaveNoVersions(t *testing.T) {
 	k.all(h)
 	k.same("a note that grew", k.was(h, "research/a.md"), "one")
 	k.same("nothing is deleted", k.deleted(h))
+}
+
+// A clock that runs ahead, such as that of a network disk, must not keep a look going for ever.
+func TestFilesFromTheFutureAreKeptOnce(t *testing.T) {
+	k := keeps(t)
+	later := time.Now().Add(time.Hour)
+	for i := range 12 {
+		name := fmt.Sprintf("research/%d.md", i)
+		k.write(name, fmt.Sprint(i)+strings.Repeat("words ", 600_000)) // 43 MB in all
+		if err := os.Chtimes(filepath.Join(k.dir, "."+filepath.FromSlash(name)), later, later); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := k.history(k.open())
+	k.all(h)
+	if list, err := h.Of("research/9.md"); err != nil || len(list) != 1 {
+		t.Error(list, err)
+	}
+}
+
+// Where case makes no difference, as on Windows, the old name is still found.
+func TestANewCaseLeavesNoDeletedNote(t *testing.T) {
+	k := keeps(t)
+	k.write("research/a.md", "one")
+	h := k.history(k.open())
+	k.all(h)
+	folders, _ := k.find(k.dir)
+	changed := files.KeptFiles{Files: files.Files{Folders: folders.Folders, Writing: new(nothing)}, History: h}
+	if err := changed.Move("research/a.md", "research/A.md"); err != nil {
+		t.Fatal(err)
+	}
+	k.all(h)
+	k.same("nothing is deleted", k.deleted(h))
+	k.same("the new name", k.was(h, "research/A.md"), "one")
 }
 
 func TestWhatIsNoNoteIsLeftOut(t *testing.T) {

@@ -154,8 +154,15 @@ async function putBack(paths, version, back) {
 // lostRows are lines for the projects whose notes are all gone, until the user wants no more
 // of one, which this browser remembers.
 const left = () => { try { return JSON.parse(localStorage.getItem('qbs.lost')) ?? []; } catch { return []; } };
-const lostRows = () => view.project ? [] : (data.lost ?? []).filter(name => !left().includes(name)).map(name =>
-  `<a class="r" href="${esc(url({ ...HOME, project:name, page:'notes', notes:'deleted' }))}" data-lost="${esc(name)}">${square(name)}<span class="b"><span class="t">The notes of ${esc(name)} are gone</span><span class="s">qbs has versions of them</span></span><span class="w"></span><span class="btn">Look</span></a>`);
+const leave = names => { try { localStorage.setItem('qbs.lost', JSON.stringify(names)); } catch {} };
+function lostRows() {
+  if (view.project || !data.lost) return [];
+  // One whose notes came back is told of again when they go again.
+  const hidden = left().filter(name => data.lost.includes(name));
+  leave(hidden);
+  return data.lost.filter(name => !hidden.includes(name)).map(name =>
+    `<a class="r" href="${esc(url({ ...HOME, project:name, page:'notes', notes:'deleted' }))}" data-lost="${esc(name)}">${square(name)}<span class="b"><span class="t">The notes of ${esc(name)} are gone</span><span class="s">qbs has versions of them</span></span><span class="w"></span><span class="btn">Look</span></a>`);
+}
 const lostProject = name => `<div class="title">${square(name, 'xl')}<div><h1>${esc(name)}</h1><p>Its notes are not there any more. If they are on a disk that is not connected, connect it. Otherwise bring them back here.</p></div>${left().includes(name) ? '' : `<button class="btn" id="leave-lost" data-name="${esc(name)}">Hide this on Home</button>`}</div>${section('Deleted notes', '', deletedNotes(name))}`;
 
 // willComeBack says in box whether the note could be brought back once it is deleted.
@@ -174,7 +181,7 @@ function pastClick(b) {
   } else if (back) putBack([back], path => bin.list.find(d => d.path === path).id, true);
   else if (backAll) { const went = bin.list.filter(d => d.at === backAll); putBack(went.map(d => d.path), path => went.find(d => d.path === path).id, true); }
   else if (b?.id === 'undo-back') putBack(bin.undo, () => '', false);
-  else if (b?.id === 'leave-lost') { try { localStorage.setItem('qbs.lost', JSON.stringify([...left(), b.dataset.name])); } catch {} go(HOME); }
+  else if (b?.id === 'leave-lost') { leave([...left(), b.dataset.name]); go(HOME); }
   else if (b?.id === 'show-versions') go({ versions:'1' }).then(() => $('drawer').focus());
   else if (b?.id === 'stop-versions') go({ versions:'' }).then(() => ($('show-versions') ?? $('drawer')).focus());
   else if (b?.id === 'bring-back') { const one = past.list[past.at]; bringBack(one.id, `This is again the note of ${clock(one.at)}.`); }

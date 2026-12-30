@@ -21,7 +21,7 @@ type Histories struct {
 	// Dir holds a repository for each project, <name>-<hash>.git.
 	Dir, Folder string
 	// FindNotes says where the notes of the project in a folder are.
-	FindNotes func(project string) (shared.Notes, error)
+	FindNotes notes.Finder
 
 	mu   sync.Mutex
 	open map[string]*History
@@ -44,7 +44,7 @@ func (h *Histories) at(project string) *History {
 	}
 	if h.open[repository] == nil {
 		h.open[repository] = &History{repository: repository, find: func() (map[string]shared.NoteFolder, error) {
-			found, err := h.FindNotes(project)
+			found, err := h.FindNotes.Execute(project)
 			return found.Folders, err
 		}}
 	}
@@ -54,7 +54,7 @@ func (h *Histories) at(project string) *History {
 // hasNotes reports whether the project in the folder project has any, and not only what
 // Claude remembers.
 func (h *Histories) hasNotes(project string) (bool, error) {
-	found, err := h.FindNotes(project)
+	found, err := h.FindNotes.Execute(project)
 	return slices.ContainsFunc(shared.NoteFolders, func(kind string) bool { return found.Folders[kind].There }), err
 }
 

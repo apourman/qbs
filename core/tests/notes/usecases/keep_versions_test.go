@@ -1,0 +1,42 @@
+package usecases_test
+
+import (
+	"errors"
+	"testing"
+
+	notes "github.com/apourman/qbs/core/notes/domain"
+	app "github.com/apourman/qbs/core/notes/usecases"
+)
+
+// looked is the History of a project that says what was asked of it.
+type looked struct {
+	notes.History
+	kept, tidied bool
+	fails        error
+}
+
+func (l *looked) KeepAll() ([]notes.Large, error) { l.kept = true; return nil, l.fails }
+func (l *looked) Tidy() error                     { l.tidied = true; return nil }
+func (l *looked) Deleted() ([]notes.Deleted, error) {
+	if !l.kept {
+		return nil, errors.New("not looked yet")
+	}
+	return []notes.Deleted{{Path: at}}, nil
+}
+
+// histories are those of several projects.
+type histories struct {
+	all  []notes.History
+	kept []string
+}
+
+func (h histories) All() ([]notes.History, error) { return h.all, nil }
+func (h histories) Kept() ([]string, error)       { return h.kept, nil }
+
+func TestAProjectThatFailsStopsNoOther(t *testing.T) {
+	broken, other := &looked{fails: errors.New("no disk")}, &looked{}
+	err := app.NewKeepVersionsUseCase(histories{all: []notes.History{broken, other}}).Execute()
+	if !errors.Is(err, broken.fails) || !other.kept || !other.tidied {
+		t.Error(err, other.kept, other.tidied)
+	}
+}

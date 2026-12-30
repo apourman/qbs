@@ -11,6 +11,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -214,13 +215,42 @@ func (h *History) look(paths ...string) (there, error) {
 			continue
 		}
 		info, err := root.Lstat(filepath.FromSlash(name))
-		if err == nil && info.Mode().IsRegular() {
+		if err == nil && info.Mode().IsRegular() && spelled(root, name) {
 			now.files[path] = info
 		} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			now.unread = append(now.unread, path)
 		}
 	}
 	return now, nil
+}
+
+// stands reports whether there is a file at path now, whatever the look found.
+func (t there) stands(path string) bool {
+	folder, name, _ := strings.Cut(path, "/")
+	root := t.roots[folder]
+	if root == nil {
+		return false
+	}
+	info, err := root.Lstat(filepath.FromSlash(name))
+	return err == nil && info.Mode().IsRegular() && spelled(root, name)
+}
+
+// spelled reports whether what is at name is called exactly that, since some file systems,
+// such as those of Windows, find a note under any case. A folder that cannot be listed
+// counts as spelled so.
+func spelled(root *os.Root, name string) bool {
+	in := "."
+	for _, part := range strings.Split(name, "/") {
+		entries, err := fs.ReadDir(root.FS(), in)
+		if err != nil {
+			return true
+		}
+		if !slices.ContainsFunc(entries, func(entry fs.DirEntry) bool { return entry.Name() == part }) {
+			return false
+		}
+		in = path.Join(in, part)
+	}
+	return true
 }
 
 // known returns the ID of the content of the file at path, which info is about, when it is
@@ -300,10 +330,12 @@ func (h *History) keepAt(paths ...string) (string, error) {
 // at everything when that is nil. It reports whether there is more to do.
 func (h *History) keep(now there, paths []string) (more bool, err error) {
 	gone := func() []string {
+		of := slices.Clone(paths)
 		if paths == nil {
-			return slices.DeleteFunc(slices.Sorted(maps.Keys(h.kept)), func(path string) bool { return !now.gone(path) })
+			of = slices.Sorted(maps.Keys(h.kept))
 		}
-		return slices.DeleteFunc(slices.Clone(paths), func(path string) bool { return h.kept[path] == "" || !now.gone(path) })
+		// Another qbs may have kept a note that came after the look.
+		return slices.DeleteFunc(of, func(path string) bool { return h.kept[path] == "" || !now.gone(path) || now.stands(path) })
 	}
 	same := true
 	for path, info := range now.files {
@@ -333,12 +365,14 @@ const settled = 2 * time.Second
 // add makes one version in which the files at gone are not there, and those of now are as
 // they are, up to a batch of them.
 func (h *History) add(now there, gone []string) (more bool, err error) {
-	var version *version
-	defer func() { version.drop() }()
-	kept, used, read := maps.Clone(h.kept), int64(-1), 0
+	used, err := h.used()
+	if err != nil {
+		return false, err
+	}
+	var changes bytes.Buffer
+	kept, read := maps.Clone(h.kept), 0
 	for _, path := range gone {
-		version = h.begin(version)
-		version.delete(path)
+		fmt.Fprintf(&changes, "D \"%s\"\n", quoted.Replace(path))
 		delete(kept, path)
 	}
 	for _, path := range slices.Sorted(maps.Keys(now.files)) {
@@ -350,20 +384,18 @@ func (h *History) add(now there, gone []string) (more bool, err error) {
 			more = true
 			break
 		}
-		if used < 0 {
-			if used, err = h.used(); err != nil {
-				return false, err
-			}
-		}
 		content, err := now.read(path)
 		if err != nil {
 			continue // it is gone or locked, and the next look finds out
 		}
 		file := seen{size: info.Size(), id: notes.PastID(content)}
-		if time.Since(info.ModTime()) > settled {
+		// A time ahead of this computer's clock must count too, or it would never settle.
+		if time.Since(info.ModTime()).Abs() > settled {
 			file.at = info.ModTime()
 		}
-		if !notes.Keeps(max(info.Size(), int64(len(content))), utf8.Valid(content), used) {
+		// What is kept already stays so, however little room is left. Of a file over
+		// shared.MaxFile nothing was read, so its ID says nothing.
+		if (info.Size() > shared.MaxFile || file.id != kept[path]) && !notes.Keeps(max(info.Size(), int64(len(content))), utf8.Valid(content), used) {
 			file.id = ""
 		}
 		h.seen[path] = file
@@ -371,15 +403,14 @@ func (h *History) add(now there, gone []string) (more bool, err error) {
 		if file.id == "" || file.id == kept[path] {
 			continue
 		}
-		version = h.begin(version)
-		version.write(path, content)
+		fmt.Fprintf(&changes, "M 100644 inline \"%s\"\ndata %d\n%s\n", quoted.Replace(path), len(content), content)
 		kept[path] = file.id
 		used += int64(len(content))
 	}
-	if version == nil {
+	if changes.Len() == 0 {
 		return more, nil
 	}
-	head, err := version.finish()
+	head, err := h.commit(&changes)
 	if err != nil {
 		return false, err
 	}
@@ -402,60 +433,20 @@ func (t there) read(path string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(file, shared.MaxFile+1))
 }
 
-// version is one that is being written, by git fast-import: it makes a version without
-// files of its own beside the notes. Only its last step makes the version count, and it
-// refuses when another program added one since head.
-type version struct {
-	pipe *io.PipeWriter
-	done chan struct{}
-	out  []byte
-	err  error
-}
-
-// begin returns v, or starts one when there is none yet.
-func (h *History) begin(v *version) *version {
-	if v != nil {
-		return v
-	}
-	reader, writer := io.Pipe()
-	v = &version{pipe: writer, done: make(chan struct{})}
-	go func() {
-		defer close(v.done)
-		v.out, v.err = h.git(reader, "fast-import", "--quiet", "--done")
-		reader.CloseWithError(cmp.Or(v.err, io.ErrClosedPipe))
-	}()
-	// No name or address of the user is in it, since the versions may go online.
-	fmt.Fprintf(v.pipe, "commit %s\nmark :1\ncommitter qbs <qbs@localhost> %d +0000\ndata 0\n", main, time.Now().Unix())
-	if h.head != "" {
-		fmt.Fprintf(v.pipe, "from %s\n", h.head)
-	}
-	return v
-}
-
 var quoted = strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`)
 
-func (v *version) delete(path string) { fmt.Fprintf(v.pipe, "D \"%s\"\n", quoted.Replace(path)) }
-
-func (v *version) write(path string, content []byte) {
-	fmt.Fprintf(v.pipe, "M 100644 inline \"%s\"\ndata %d\n", quoted.Replace(path), len(content))
-	_, _ = v.pipe.Write(content)
-	fmt.Fprintln(v.pipe)
-}
-
-// finish makes the version count, and returns the name of its commit.
-func (v *version) finish() (string, error) {
-	fmt.Fprint(v.pipe, "\nget-mark :1\ndone\n")
-	v.pipe.Close()
-	<-v.done
-	return strings.TrimSpace(string(v.out)), v.err
-}
-
-// drop leaves the version unmade, unless it is finished or there is none.
-func (v *version) drop() {
-	if v != nil {
-		v.pipe.Close() // without "done", it changes nothing
-		<-v.done
+// commit makes a version of changes and returns its name. git fast-import needs no files of
+// its own beside the notes for that, and refuses when another program added one since head.
+func (h *History) commit(changes io.Reader) (string, error) {
+	from := ""
+	if h.head != "" {
+		from = "from " + h.head + "\n"
 	}
+	// No name or address of the user is in it, since the versions may go online.
+	start := fmt.Sprintf("commit %s\nmark :1\ncommitter qbs <qbs@localhost> %d +0000\ndata 0\n%s", main, time.Now().Unix(), from)
+	whole := io.MultiReader(strings.NewReader(start), changes, strings.NewReader("\nget-mark :1\ndone\n"))
+	out, err := h.git(whole, "fast-import", "--quiet", "--done")
+	return strings.TrimSpace(string(out)), err
 }
 
 // Tidy implements notes.History. Others may add versions meanwhile.

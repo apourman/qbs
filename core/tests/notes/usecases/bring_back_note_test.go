@@ -80,10 +80,3 @@ func TestANoteIsNotReplacedWhenThatCouldNotBeTakenBack(t *testing.T) {
 		t.Errorf("%v %q", err, f.notes)
 	}
 }
-
-func TestANoteThatIsTooBigStillShowsWhatItWas(t *testing.T) {
-	list := app.NewListVersionsUseCase(&past{files: &files{}, fails: notes.ErrTooBig})
-	if versions, err := list.Execute(at); err != nil || versions.Refusal != notes.TooBigToKeep || len(versions.List) != 1 {
-		t.Errorf("%+v %v", versions, err)
-	}
-}

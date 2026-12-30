@@ -85,6 +85,11 @@ type History interface {
 	Compare(from, to string) ([]Change, error)
 }
 
+// Finder says where the notes of the project in a folder are, as FindNotesUseCase does.
+type Finder interface {
+	Execute(project string) (shared.Notes, error)
+}
+
 // Histories holds the History of each project that qbs shows.
 type Histories interface {
 	// All returns that of every project with notes, or with only versions of them left.
