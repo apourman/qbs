@@ -2,11 +2,13 @@ package data
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -23,6 +25,12 @@ type Copies struct{ Folder string }
 // bringing is the setting in a copy's own Git settings that says where it is brought in from,
 // until that is done.
 const bringing = "qbs.bringing"
+
+// largeFile is what Git LFS keeps: folders and files named by numbers.
+var largeFile = regexp.MustCompile(`^lfs(/objects(/[0-9a-f]+)*)?$`)
+
+// gits is a folder that Windows takes for Git's own.
+var gits = regexp.MustCompile(`(?i)^(\.git|git~\d+)(/|$)`)
 
 // long is how long history may take to come, from a slow server too.
 const long = 2 * time.Hour
@@ -112,9 +120,28 @@ func (c Copies) History(place names.Place, dir string) (address, branch string, 
 	// Large files are no part of the history. They are named by what is in them, so these are
 	// right whatever becomes of the original meanwhile.
 	if large, err := s.Real(s.Join(s.repository, "lfs", "objects")); err == nil && large[0].Dir {
-		_, err := shared.Bringing{From: s.Original, Dir: s.repository, To: filepath.Join(dir, ".git")}.Bring(func() ([]shared.Entry, error) {
+		_, err := shared.Bringing{From: s.Original, Dir: s.repository, To: filepath.Join(dir, ".git"), Name: func(at string) string {
+			if !largeFile.MatchString(at) {
+				return "" // a name that could lead to Git's own settings or programs
+			}
+			return at
+		}}.Bring(func() ([]shared.Entry, error) {
 			return s.List(s.repository, []string{"lfs/objects"}, nil)
 		})
+		if err != nil {
+			return "", "", err
+		}
+	}
+	// Its files are to be as they were there, with the same ends of their lines.
+	usualEnd := "lf"
+	if !place.WSL {
+		usualEnd = "native"
+	}
+	for name, unset := range map[string]string{"core.autocrlf": "false", "core.eol": usualEnd} {
+		value, err := s.says("config", "--default", unset, "--get", name)
+		if err == nil {
+			_, err = git(dir, nil, "config", name, value)
+		}
 		if err != nil {
 			return "", "", err
 		}
@@ -194,9 +221,27 @@ func (Copies) CheckOut(dir, branch string) (int, error) {
 	return texts, err
 }
 
+// came is the setting in a copy's own Git settings that says what came of bringing its code.
+const came = "qbs.came"
+
 // Settle implements projects.Copies.
-func (c Copies) Settle(name string) error {
+func (c Copies) Settle(name string, brought projects.CodeBrought) error {
+	text, err := json.Marshal(brought)
+	if err != nil {
+		return err
+	}
+	if _, err := git(c.building(name), nil, "config", came, string(text)); err != nil {
+		return err
+	}
 	return shared.Rename(c.building(name), c.at(name))
+}
+
+// Brought implements projects.Copies.
+func (c Copies) Brought(name string) (brought projects.CodeBrought) {
+	if said, err := git(c.at(name), nil, "config", "--local", "--get", came); err == nil {
+		_ = json.Unmarshal([]byte(said), &brought)
+	}
+	return brought
 }
 
 // Files implements projects.Copies.
@@ -220,7 +265,13 @@ func (Copies) Files(place names.Place, dir string, paths []string, report func(i
 			return 0, nil, errors.New(names.UnfitRefusal(unfit))
 		}
 	}
-	done, err := shared.Bringing{From: from, Dir: folder[0].Path, To: dir, Report: report}.Bring(func() ([]shared.Entry, error) {
+	name := func(at string) string {
+		if runtime.GOOS == "windows" && gits.MatchString(at) {
+			return ""
+		}
+		return at
+	}
+	done, err := shared.Bringing{From: from, Dir: folder[0].Path, To: dir, Name: name, Report: report}.Bring(func() ([]shared.Entry, error) {
 		return from.List(folder[0].Path, bare, nil)
 	})
 	return done.Files, done.Links, err
@@ -229,6 +280,7 @@ func (Copies) Files(place names.Place, dir string, paths []string, report func(i
 // Finish implements projects.Copies.
 func (c Copies) Finish(name string) error {
 	_, err := git(c.at(name), nil, "config", "--local", "--unset-all", bringing)
+	_, _ = git(c.at(name), nil, "config", "--local", "--unset-all", came)
 	return err
 }
 
@@ -260,6 +312,9 @@ func (c CodeServers) to(address string) (way, error) {
 	asItIs := func(dir string) error { return setOrigin(dir, address) }
 	plain := way{server: host, url: address, clean: func(err error) error { return err }, keep: asItIs}
 	to := plain
+	if !projects.Reachable(address) {
+		return to, fmt.Errorf("qbs does not go to an address such as %s.", projects.WithoutPassword(address))
+	}
 	if host == "github.com" {
 		to.server = "GitHub"
 		if _, err := c.GitHub.Account(); err != nil {
@@ -280,7 +335,8 @@ func (c CodeServers) to(address string) (way, error) {
 		}
 		to = there
 	}
-	if !c.Moved && !strings.HasPrefix(address, "http") {
+	// GitHub's web address needs gh to sign in there, also where the keys are.
+	if !c.Moved && (host != "github.com" || !strings.HasPrefix(address, "http")) {
 		to.keep = asItIs // the keys that it is reached with are here
 	}
 	return to, nil

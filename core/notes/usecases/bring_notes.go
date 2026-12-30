@@ -18,8 +18,8 @@ type BringNotesInput struct {
 type BroughtIn struct {
 	// Home is the project's folder in the notes folder.
 	Home string
-	// Files counts the notes, and Relinked those in which links lead to their new place.
-	Files, Relinked int
+	// Files counts the notes.
+	Files int
 	// Left are links that were not made here.
 	Left []string
 }
@@ -55,12 +55,11 @@ func (u BringNotesUseCase) Execute(in BringNotesInput) (BroughtIn, error) {
 	done := BroughtIn{Home: home}
 	for _, part := range found.parts {
 		before := done.Files
-		files, relinked, left, err := u.brought.Copy(in.From, part, building, found.links, func(now int) { in.Report(before + now) })
+		files, left, err := u.brought.Copy(in.From, part, building, found.links, func(now int) { in.Report(before + now) })
 		if err != nil {
 			return done, err
 		}
 		done.Files += files
-		done.Relinked += relinked
 		done.Left = append(done.Left, left...)
 	}
 	if err := u.brought.Settle(building, home, in.Project, found.card); err != nil {

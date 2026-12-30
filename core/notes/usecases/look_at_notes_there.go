@@ -20,10 +20,8 @@ type NotesThere struct {
 	// ForAll and Unseen say that Claude's memories of the project stay behind: it keeps one folder
 	// for all projects there, or one that the project's shared settings name.
 	ForAll, Unseen bool
-	// Working says that a session seems to work in the project now, since something was written
-	// at Last.
+	// Working says that a session seems to work in the project now.
 	Working bool
-	Last    time.Time
 	// Refusal says why they cannot be brought in, or "".
 	Refusal string
 }
@@ -47,8 +45,7 @@ func (u LookAtNotesThereUseCase) Execute(place shared.Place) (NotesThere, error)
 		return NotesThere{}, err
 	}
 	looked := NotesThere{Kinds: map[string]int{}, ForAll: found.kept.ForAll, Unseen: found.kept.Unseen}
-	looked.Last = there.Worked(place.Folder)
-	looked.Working = notes.Working(looked.Last, u.now())
+	looked.Working = notes.Working(there.Worked(place.Folder), u.now())
 	for _, part := range found.parts {
 		holds, err := there.Holds(part)
 		if err != nil {
@@ -88,7 +85,7 @@ type thereNotes struct {
 // findThere finds the notes of the project in place by the rules that count here.
 func findThere(there notes.There, place shared.Place) (thereNotes, error) {
 	project := there.Real(place.Folder)
-	found, err := NewFindNotesUseCase(there).Execute(project)
+	found, err := notes.Find(there, project)
 	if err != nil {
 		return thereNotes{}, err
 	}

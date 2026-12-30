@@ -80,7 +80,7 @@ function warnings(f) {
 }
 
 function bringPlan(f) {
-  const { steps, busy, picked } = bringing, n = picked.size;
+  const { steps, picked } = bringing, n = picked.size;
   const list = [['code', 'Copies its code and history', f.folder], n && ['files', 'Copies what you picked', some(n, 'item')],
     ['notes', 'Copies its notes', `${setup?.notes || '…'}/${bringing.name || f.name}`], ['memories', 'Has Claude remember here', 'Its settings for this project name the new place']].filter(Boolean);
   return list.map(([key, title, text], i) => {

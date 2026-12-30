@@ -20,11 +20,20 @@ func TestBringShowsWhatItWouldDoAndDoesItWhenAsked(t *testing.T) {
 		err := runQbs(c.Path("repos"), append([]string{"bring"}, args...), nil, &out, &bytes.Buffer{})
 		return out.String(), err
 	}
+	// More settings than a list shows of what a build makes: each must be named, to be taken.
+	if err := os.WriteFile(filepath.Join(old.Dir, ".git", "info", "exclude"), []byte("*.local\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range strings.Fields("a b c d e f g h i j k l") {
+		if err := os.WriteFile(filepath.Join(old.Dir, name+".local"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	said, err := bring(old.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"4 branches", "3 files of notes", "2 files that Claude remembers", "Unsaved work, 2 files", "new.txt", "1 stash", "Lantern-tree, whose branch feat/oil comes along, with 1 file of unsaved work", ".env", "data/map/", "node_modules/", "Nothing was copied"} {
+	for _, want := range []string{"4 branches", "3 files of notes", "2 files that Claude remembers", "Unsaved work, 2 files", "new.txt", "1 stash", "Lantern-tree, whose branch feat/oil comes along, with 1 file of unsaved work", ".env", "data/map/", "node_modules/", "l.local", "Nothing was copied"} {
 		if !strings.Contains(said, want) {
 			t.Errorf("no %q in\n%s", want, said)
 		}

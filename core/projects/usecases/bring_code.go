@@ -16,18 +16,7 @@ type BringCodeInput struct {
 type BroughtCode struct {
 	// Dir is the code folder.
 	Dir string
-	// Branch is the one that its files are of.
-	Branch string
-	// Updated are the branches that the lane has from the code server, since the folder was
-	// behind, and Apart those of which both had commits that the other lacks: the lane has the
-	// folder's, and the server's beside them as origin's.
-	Updated, Apart []projects.Branch
-	// Server names the code server that the project is connected to, or is "" for none.
-	Server string
-	// Texts counts the links among the files that are only small text files here.
-	Texts int
-	// Problem says why the server did not answer, or "". The project is here all the same.
-	Problem string
+	projects.CodeBrought
 }
 
 // BringCodeUseCase copies a project's code with its whole history.
@@ -49,7 +38,7 @@ func (u BringCodeUseCase) Execute(in BringCodeInput) (BroughtCode, error) {
 		if u.copies.Unfinished(in.Name) != from {
 			return BroughtCode{}, errors.New("There is already a project of this name.")
 		}
-		return BroughtCode{Dir: dir}, nil
+		return BroughtCode{dir, u.copies.Brought(in.Name)}, nil
 	}
 	dir, err := u.copies.Begin(in.Name, from)
 	if err != nil {
@@ -69,7 +58,8 @@ func (u BringCodeUseCase) Execute(in BringCodeInput) (BroughtCode, error) {
 				done.Problem = err.Error()
 			}
 		}
-		if branch, err = u.branches(dir, branch, &done); err != nil {
+		// What the folder last heard of a server that does not answer may be old.
+		if branch, err = u.branches(dir, branch, done.Problem == "", &done); err != nil {
 			return done, err
 		}
 	}
@@ -82,7 +72,7 @@ func (u BringCodeUseCase) Execute(in BringCodeInput) (BroughtCode, error) {
 	if done.Texts, err = u.copies.CheckOut(dir, done.Branch); err != nil {
 		return done, err
 	}
-	if err := u.copies.Settle(in.Name); err != nil {
+	if err := u.copies.Settle(in.Name, done.CodeBrought); err != nil {
 		return done, err
 	}
 	done.Dir, _ = u.copies.CodeHere(in.Name)
@@ -106,15 +96,16 @@ func (u BringCodeUseCase) fromServer(dir, address string) (string, error) {
 	return branch, u.copies.Take(dir, branch)
 }
 
-// branches moves each branch in dir on to the server's where that has more, and returns the one to
-// show, for a folder that is on the branch on.
-func (u BringCodeUseCase) branches(dir, on string, done *BroughtCode) (string, error) {
+// branches moves each branch in dir on to the server's where that has more and answered, and
+// returns the one to show, for a folder that is on the branch on.
+func (u BringCodeUseCase) branches(dir, on string, answered bool, done *BroughtCode) (string, error) {
 	branches, err := u.copies.Compare(dir)
 	if err != nil {
 		return "", err
 	}
 	for _, branch := range branches {
 		switch {
+		case !answered:
 		case branch.FromServer():
 			if err := u.copies.Take(dir, branch.Name); err != nil {
 				return "", err

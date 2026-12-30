@@ -81,3 +81,24 @@ func TestTheNewerSideOfABranchCounts(t *testing.T) {
 		}
 	}
 }
+
+func TestWhereGitMayGo(t *testing.T) {
+	for _, address := range []string{"https://example.com/me/box.git", "ssh://git@[::1]:2222/me/box", "git@github.com:me/box.git", "/home/sam/box.git", `C:\git\box.git`, "../box.git"} {
+		if !projects.Reachable(address) {
+			t.Errorf("%q is refused", address)
+		}
+	}
+	for _, address := range []string{"", "--upload-pack=touch x;", "-oProxyCommand=x@host:box", `\\attacker\share\box`, "//attacker/share/box", `/\attacker\share`, "file://attacker/share/box", "ext::sh -c x", "hg::https://example.com/box"} {
+		if projects.Reachable(address) {
+			t.Errorf("%q is allowed", address)
+		}
+	}
+	config := projects.Config{"remote.origin.url": {"--upload-pack=x"}, "remote.other.url": {"https://example.com/b"}, "branch.main.remote": {"//attacker/share"}, "branch.next.remote": {"origin"}}
+	comes := config.Comes()
+	if len(comes) != 2 || comes.One("remote.other.url") == "" || comes.One("branch.next.remote") != "origin" {
+		t.Errorf("come along: %v", comes)
+	}
+	if got := config.Stays(); !slices.Equal(got, []string{"remote.origin.url"}) {
+		t.Errorf("stay: %v", got)
+	}
+}

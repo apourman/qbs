@@ -78,8 +78,8 @@ func (c Commands) Bring(args []string, cwd func() (string, error), stdout io.Wri
 	if root, err := c.FindProject.Execute(folder); err == nil {
 		folder = filepath.Dir(root)
 	}
-	look, bring := c.Bringing(folder)
-	found, err := look.Execute(in)
+	lookAtOriginal, bringInProject := c.Bringing(folder)
+	found, err := lookAtOriginal.Execute(in)
 	if err != nil {
 		return err
 	}
@@ -100,7 +100,7 @@ func (c Commands) Bring(args []string, cwd func() (string, error), stdout io.Wri
 		_, err := fmt.Fprintf(stdout, "\nNothing was copied. Run the same with --apply to bring it in to %s.\n", shared.Printable(found.Folder))
 		return err
 	}
-	return c.bring(bring, workflows.BringInProjectInput{LookAtOriginalInput: in, Paths: paths}, stdout)
+	return c.bring(bringInProject, workflows.BringInProjectInput{LookAtOriginalInput: in, Paths: paths}, stdout)
 }
 
 // picked returns those of ignored that with names.
@@ -126,7 +126,7 @@ func picked(ignored []projects.Ignored, with []string) ([]string, error) {
 	return paths, nil
 }
 
-func (c Commands) bring(bring BringInProject, in workflows.BringInProjectInput, stdout io.Writer) error {
+func (c Commands) bring(bringInProject BringInProject, in workflows.BringInProjectInput, stdout io.Writer) error {
 	names := map[string]string{"code": "Code and history", "files": "What you picked", "notes": "Notes", "memories": "What Claude remembers"}
 	fmt.Fprintln(stdout)
 	var problem error
@@ -138,7 +138,7 @@ func (c Commands) bring(bring BringInProject, in workflows.BringInProjectInput, 
 			problem = fmt.Errorf("%s: %s What is done stays, and the same command goes on from there", names[step.Name], shared.Printable(step.Text))
 		}
 	}
-	done := bring.Execute(in)
+	done := bringInProject.Execute(in)
 	if done.Refusal != "" {
 		return errors.New(shared.Printable(done.Refusal))
 	}
@@ -172,8 +172,7 @@ func (c Commands) bring(bring BringInProject, in workflows.BringInProjectInput, 
 func shown(found workflows.LookedAtOriginal, paths []string) string {
 	var said strings.Builder
 	say := func(format string, args ...any) { fmt.Fprintf(&said, format+"\n", args...) }
-	list := func(names []string) {
-		const few = 10
+	list := func(names []string, few int) {
 		for i, name := range names {
 			if i == few {
 				say("    and %d more", len(names)-few)
@@ -217,7 +216,7 @@ func shown(found workflows.LookedAtOriginal, paths []string) string {
 	before := said.Len()
 	if n := len(stays.Unsaved); n > 0 {
 		say("  Unsaved work, %s that no commit has:", counted(n, "file"))
-		list(stays.Unsaved)
+		list(stays.Unsaved, 10)
 	}
 	if stays.Stashes > 0 {
 		say("  %s", counted(stays.Stashes, "stash"))
@@ -249,7 +248,7 @@ func shown(found workflows.LookedAtOriginal, paths []string) string {
 	}
 	if len(kept.LeadOut) > 0 {
 		say("  Links among the notes that lead elsewhere:")
-		list(kept.LeadOut)
+		list(kept.LeadOut, 10)
 	}
 	if kept.ForAll || kept.Unseen {
 		say("  What Claude remembers, which it keeps in a folder that is not only this project's")
@@ -273,7 +272,12 @@ func shown(found workflows.LookedAtOriginal, paths []string) string {
 	} {
 		if names := left[kind.kind]; len(names) > 0 {
 			say("\n  %s", kind.title)
-			list(names)
+			// One is taken by its name, so each that may be needed is named.
+			few := len(names)
+			if kind.kind == projects.IsMade {
+				few = 10
+			}
+			list(names, few)
 		}
 	}
 	if len(left[projects.IsSettings])+len(left[projects.IsOther]) > 0 {

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 )
@@ -29,8 +30,8 @@ type Bringing struct {
 
 // Brought is what came of it.
 type Brought struct {
-	// Files counts the files, and Changed those that Change made different.
-	Files, Changed int
+	// Files counts the files.
+	Files int
 	// Links are links that were not made here, as "path, a link to where".
 	Links []string
 }
@@ -47,7 +48,8 @@ func (b Bringing) Bring(list func() ([]Entry, error)) (Brought, error) {
 		return done, err
 	}
 	defer root.Close()
-	have, changed := map[string]Entry{}, map[string]bool{}
+	// kept are files that were here before and are newer than there, so they are someone's.
+	have, kept := map[string]Entry{}, map[string]bool{}
 	for range tries {
 		found, err := list()
 		if err != nil {
@@ -57,6 +59,8 @@ func (b Bringing) Bring(list func() ([]Entry, error)) (Brought, error) {
 		for _, entry := range found {
 			switch to := b.name(entry.Path); {
 			case to == "":
+			case !canName(to):
+				return done, fmt.Errorf("%q cannot be a name on this computer.", entry.Path)
 			case entry.Closed:
 				return done, fmt.Errorf("You may not read the folder %s, so qbs cannot copy it.", b.From.Join(b.Dir, entry.Path))
 			case entry.Dir:
@@ -65,6 +69,9 @@ func (b Bringing) Bring(list func() ([]Entry, error)) (Brought, error) {
 				}
 			case entry.Link != "":
 				links = append(links, entry)
+			case kept[entry.Path]:
+			case have[entry.Path].Path == "" && newerHere(root, to, entry):
+				kept[entry.Path] = true
 			default:
 				want[entry.Path] = entry
 			}
@@ -72,7 +79,6 @@ func (b Bringing) Bring(list func() ([]Entry, error)) (Brought, error) {
 		for at := range have {
 			if _, still := want[at]; !still {
 				delete(have, at)
-				delete(changed, at)
 				if err := root.Remove(filepath.FromSlash(b.name(at))); err != nil && !errors.Is(err, fs.ErrNotExist) {
 					return done, err
 				}
@@ -85,7 +91,7 @@ func (b Bringing) Bring(list func() ([]Entry, error)) (Brought, error) {
 			}
 		}
 		if len(missing) == 0 {
-			done.Files, done.Changed = len(have), len(changed)
+			done.Files = len(have) + len(kept)
 			done.Links, err = b.link(root, links)
 			return done, err
 		}
@@ -95,7 +101,7 @@ func (b Bringing) Bring(list func() ([]Entry, error)) (Brought, error) {
 			if !asked {
 				return fmt.Errorf("%q was not asked for", at)
 			}
-			size, other, err := b.put(root, entry, content)
+			size, err := b.put(root, entry, content)
 			if err != nil {
 				return fmt.Errorf("%s: %w", at, err)
 			}
@@ -103,10 +109,6 @@ func (b Bringing) Bring(list func() ([]Entry, error)) (Brought, error) {
 				return nil // it changed since it was listed
 			}
 			have[at] = entry
-			delete(changed, at)
-			if other {
-				changed[at] = true
-			}
 			if b.Report != nil {
 				b.Report(len(have))
 			}
@@ -126,38 +128,54 @@ func (b Bringing) name(at string) string {
 	return b.Name(at)
 }
 
-// put writes one file with its date and the right to run it. It returns how much was read, and
-// whether what is here is another content.
-func (b Bringing) put(root *os.Root, entry Entry, content io.Reader) (size int64, changed bool, err error) {
+// canName reports whether path, with slashes, can name a file in a folder of this computer. On
+// Windows a name from Linux can have a sign that leads elsewhere.
+func canName(path string) bool {
+	if runtime.GOOS != "windows" {
+		return true
+	}
+	_, err := filepath.Localize(path)
+	return err == nil
+}
+
+// newerHere reports whether the file at name was written after the one that entry is there.
+func newerHere(root *os.Root, name string, entry Entry) bool {
+	info, err := root.Lstat(filepath.FromSlash(name))
+	return err == nil && info.Mode().IsRegular() && info.ModTime().After(entry.Changed)
+}
+
+// put writes one file with its date and the right to run it, and returns how much was read. The
+// file gets its name only once it is written, so one that was cut off never looks newer.
+func (b Bringing) put(root *os.Root, entry Entry, content io.Reader) (size int64, err error) {
 	name := filepath.FromSlash(b.name(entry.Path))
 	if err := root.MkdirAll(filepath.Dir(name), 0o755); err != nil {
-		return 0, false, err
+		return 0, err
 	}
-	_ = root.Remove(name) // an earlier try may have left one that may only be read
-	file, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	part := filepath.Join(filepath.Dir(name), ".qbs-part")
+	_ = root.Remove(part) // an earlier try may have left one
+	file, err := root.OpenFile(part, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
-		return 0, false, err
+		return 0, err
 	}
 	if b.Changes != nil && b.Changes(entry.Path) {
 		var text []byte
 		if text, err = io.ReadAll(content); err == nil {
 			size = int64(len(text))
-			now := b.Change(entry.Path, text)
-			changed = string(now) != string(text)
-			_, err = file.Write(now)
+			_, err = file.Write(b.Change(entry.Path, text))
 		}
 	} else {
 		size, err = io.Copy(file, content)
 	}
 	if err := errors.Join(err, file.Close()); err != nil {
-		return size, changed, err
+		return size, err
 	}
-	if err := root.Chtimes(name, entry.Changed, entry.Changed); err != nil {
-		return size, changed, err
+	if err := root.Chtimes(part, entry.Changed, entry.Changed); err != nil {
+		return size, err
 	}
 	// Some file systems keep no mode.
-	_ = root.Chmod(name, entry.Mode|0o600)
-	return size, changed, nil
+	_ = root.Chmod(part, entry.Mode|0o600)
+	_ = root.Remove(name) // Windows does not rename over one that may only be read
+	return size, untilFree(func() error { return root.Rename(part, name) })
 }
 
 // link makes the links that lead to something that came too, and returns the others.

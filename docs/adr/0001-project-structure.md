@@ -151,7 +151,7 @@ project's.
   `RemoveProjectUseCase` takes the project off `overview/`'s list and then clears its lane.
 - **`CreateProjectUseCase` takes a `Report` callback** and calls it as each
   step starts and ends, because the page ticks the steps off while they run. The two
-  that update take one too, for what they do at the moment. A
+  that update take one too, for what they do at the moment, and `BringInProjectUseCase` as well. A
   failed step reaches the caller only that way. `ConnectGitHubUseCase` takes a
   `ShowCode` callback, because the user needs the code while it waits for them.
 - **Two tests of the composition root sit beside it.** The tests of

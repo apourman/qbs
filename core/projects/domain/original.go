@@ -2,7 +2,6 @@ package domain
 
 import (
 	"fmt"
-	"maps"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -259,19 +258,50 @@ var (
 	usual = regexp.MustCompile(`^(core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|autocrlf|eol|longpaths)|extensions\..+|remote\..+\.fetch|branch\..+\..+|lfs\..+|credential\..+|http\..+|url\..+|submodule\..+|gc\..+|maintenance\..+)$`)
 )
 
+// transport is the name of a program that Git is to run, written before an address.
+var transport = regexp.MustCompile(`^[\w+.-]+::`)
+
+// Reachable reports whether Git may go to address, which a project's own settings can name. It
+// may not be read as a choice of Git's, run a program, or lead to a shared folder of another
+// computer, where Windows would sign the user in.
+func Reachable(address string) bool {
+	if scheme, _, ok := strings.Cut(address, "://"); ok && !slices.Contains([]string{"https", "http", "ssh", "git", "git+ssh", "ssh+git"}, strings.ToLower(scheme)) {
+		return false
+	}
+	return address != "" && !strings.HasPrefix(address, "-") && !strings.HasPrefix(strings.ReplaceAll(address, `\`, "/"), "//") && !transport.MatchString(address)
+}
+
 // Comes returns the settings of c that the project keeps. A setting can name a program, so qbs
-// takes only those that it knows.
+// takes only those that it knows, and no address that Git may not go to.
 func (c Config) Comes() Config {
-	kept := maps.Clone(c)
-	maps.DeleteFunc(kept, func(name string, _ []string) bool { return !comes.MatchString(name) })
+	kept := Config{}
+	for name, values := range c {
+		if !comes.MatchString(name) {
+			continue
+		}
+		values = slices.DeleteFunc(slices.Clone(values), func(value string) bool {
+			switch {
+			case strings.HasPrefix(name, "remote."):
+				return !Reachable(value)
+			case strings.HasPrefix(name, "branch.") && strings.HasSuffix(name, ".remote"):
+				// The name of a remote, never an address.
+				return value != "." && (strings.ContainsAny(value, `/\:`) || strings.HasPrefix(value, "-"))
+			}
+			return false
+		})
+		if len(values) > 0 {
+			kept[name] = values
+		}
+	}
 	return kept
 }
 
 // Stays returns the names of the settings that stay behind, but for the usual ones.
 func (c Config) Stays() []string {
 	var names []string
+	kept := c.Comes()
 	for name := range c {
-		if !comes.MatchString(name) && !usual.MatchString(name) {
+		if _, ok := kept[name]; !ok && !usual.MatchString(name) {
 			names = append(names, name)
 		}
 	}

@@ -352,12 +352,14 @@ func TestBranchesThatWentApartAreBothThere(t *testing.T) {
 	machine.Git(t, dir, "remote", "add", "origin", h.URL+"/me/box.git")
 	machine.Git(t, dir, "update-ref", "refs/remotes/origin/main", "main")
 	machine.Git(t, dir, "commit", "-q", "--allow-empty", "-m", "feat: here")
+	machine.Git(t, h.Path("else"), "push", "-q", "origin", "HEAD:side")
+	machine.Git(t, dir, "branch", "side")
 	found, err := h.look.Execute(making.LookAtOriginalInput{From: dir})
-	if err != nil || len(found.Original.Branches) != 1 || !found.Original.Branches[0].Apart() {
+	if err != nil || len(found.Original.Branches) != 2 || !found.Original.Branches[0].Apart() || !found.Original.Branches[1].Apart() {
 		t.Fatalf("%+v, %v", found.Original.Branches, err)
 	}
 	done := h.bring(dir, "")
-	if len(done.Code.Apart) != 1 || done.Code.Apart[0] != (projects.Branch{Name: "main", Ahead: 1, Behind: 1}) {
+	if len(done.Code.Apart) != 2 || done.Code.Apart[0] != (projects.Branch{Name: "main", Ahead: 1, Behind: 1}) {
 		t.Errorf("%+v", done.Code)
 	}
 	if got := machine.Git(t, h.Path("repos", "box"), "log", "--format=%s", "-1", "main") + machine.Git(t, h.Path("repos", "box"), "log", "--format=%s", "-1", "origin/main"); got != "feat: here\nfeat: there\n" {
@@ -370,12 +372,18 @@ func TestAProjectComesWithoutItsCodeServerAndSaysSo(t *testing.T) {
 	dir := h.Path("old", "box")
 	plain(t, dir, map[string]string{"a.txt": "a"})
 	machine.Git(t, dir, "remote", "add", "origin", "https://sam:s3cret-word@localhost:1/me/box.git")
+	// What the folder last heard of it may be old.
+	tree := strings.TrimSpace(machine.Git(t, dir, "rev-parse", "HEAD^{tree}"))
+	later := strings.TrimSpace(machine.Git(t, dir, "commit-tree", tree, "-p", "HEAD", "-m", "feat: heard of"))
+	machine.Git(t, dir, "update-ref", "refs/remotes/origin/main", later)
 	found, err := h.look.Execute(making.LookAtOriginalInput{From: dir})
 	if err != nil || found.Original.Server.Problem == "" || strings.Contains(found.Original.Server.Address+found.Original.Server.Problem, "s3cret-word") {
 		t.Errorf("%+v, %v", found.Original.Server, err)
 	}
 	if done := h.bring(dir, ""); done.Code.Problem == "" || strings.Contains(done.Code.Problem, "s3cret-word") {
 		t.Errorf("%+v", done.Code)
+	} else if len(done.Code.Updated) > 0 {
+		t.Errorf("a branch was moved to what the server may no longer have: %+v", done.Code.Updated)
 	}
 }
 
@@ -421,7 +429,16 @@ func TestBringingInGoesOnWhereItBrokeOff(t *testing.T) {
 	if err != nil || !found.CarriesOn || found.Refusal != "" {
 		t.Errorf("%+v, %v", found, err)
 	}
-	h.bring(old.Dir, "", ".env")
+	mine := h.Path("repos", "Lantern", ".env")
+	if err := os.WriteFile(mine, []byte("PASSWORD=mine\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if done := h.bring(old.Dir, "", ".env"); done.Code.Branch != "main" {
+		t.Errorf("what came of the code is forgotten: %+v", done.Code)
+	}
+	if got := h.Read("repos", "Lantern", ".env"); got != "PASSWORD=mine\n" {
+		t.Errorf("what was written here is gone: %q", got)
+	}
 	if got := h.Read("vault", "Lantern", "memory", "wick.md"); got != "The wick is short.\n" {
 		t.Errorf("got %q", got)
 	}
@@ -543,5 +560,83 @@ func TestAProjectWhoseCommitsAreInAnotherRepository(t *testing.T) {
 	found, err := h.look.Execute(making.LookAtOriginalInput{From: h.Path("old", "shared"), Name: "again"})
 	if err != nil || !strings.Contains(found.Refusal, "which is not there") {
 		t.Errorf("%q, %v", found.Refusal, err)
+	}
+	// One that leads on to yet another could lead anywhere.
+	machine.Git(t, h.Home, "clone", "-q", "--shared", h.Path("old", "gone"), h.Path("old", "middle"))
+	machine.Git(t, h.Home, "clone", "-q", "--shared", h.Path("old", "middle"), h.Path("old", "last"))
+	found, err = h.look.Execute(making.LookAtOriginalInput{From: h.Path("old", "last")})
+	if err != nil || !strings.Contains(found.Refusal, "from another one") {
+		t.Errorf("%q, %v", found.Refusal, err)
+	}
+}
+
+func TestNothingThatAProjectNamesIsRunOrFollowed(t *testing.T) {
+	h := newHouse(t, false)
+	dir := h.Path("old", "box")
+	plain(t, dir, map[string]string{"a.txt": "a"})
+	ran := h.Path("ran")
+	machine.Git(t, dir, "config", "remote.origin.url", "--upload-pack=touch '"+filepath.ToSlash(ran)+"';")
+	// On Linux this is one name. Windows would read it as a way to Git's settings.
+	odd := filepath.Join(dir, ".git", "lfs", "objects", `..\..\config`)
+	if runtime.GOOS != "windows" {
+		plain := []byte("[core]\n\tfsmonitor = x\n")
+		if err := os.MkdirAll(filepath.Dir(odd), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(odd, plain, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	found, err := h.look.Execute(making.LookAtOriginalInput{From: dir})
+	if err != nil || !strings.Contains(found.Original.Server.Problem, "does not go to") {
+		t.Errorf("%+v, %v", found.Original.Server, err)
+	}
+	h.bring(dir, "")
+	if _, err := os.Lstat(ran); err == nil {
+		t.Error("the address ran a program")
+	}
+	if config := h.Read("repos", "box", ".git", "config"); strings.Contains(config, "upload-pack") {
+		t.Errorf("the address came along:\n%s", config)
+	}
+	if list, _ := os.ReadDir(h.Path("repos", "box", ".git", "lfs", "objects")); len(list) > 0 {
+		t.Errorf("a file that is no large file came: %v", list)
+	}
+}
+
+func TestEndsOfLinesAndWorktreesThatCannotBeRead(t *testing.T) {
+	h := newHouse(t, false)
+	dir := h.Path("old", "box")
+	plain(t, dir, map[string]string{"a.txt": "one\ntwo\n"})
+	machine.Git(t, dir, "config", "core.autocrlf", "true")
+	if err := os.Remove(filepath.Join(dir, "a.txt")); err != nil {
+		t.Fatal(err)
+	}
+	machine.Git(t, dir, "checkout", "-q", "--", "a.txt")
+	machine.Git(t, dir, "worktree", "add", "-q", "-b", "side", h.Path("old", "tree"))
+	if err := os.WriteFile(filepath.Join(dir, ".git", "worktrees", "tree", "index"), []byte("broken"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	found, err := h.look.Execute(making.LookAtOriginalInput{From: dir})
+	if err != nil || len(found.Original.Behind.Trees) != 1 || found.Original.Behind.Trees[0].Branch != "side" {
+		t.Errorf("%+v, %v", found.Original.Behind.Trees, err)
+	}
+	h.bring(dir, "")
+	if got := h.Read("repos", "box", "a.txt"); got != "one\r\ntwo\r\n" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestWhereTheKeysAreAnAddressStaysAsItIs(t *testing.T) {
+	h := newHouse(t, false)
+	dir := h.Path("old", "box")
+	plain(t, dir, map[string]string{"a.txt": "a"})
+	machine.Git(t, h.Home, "clone", "-q", "--bare", dir, h.Path("forge", "me", "box.git"))
+	address := h.URL + "/me/box.git"
+	servers := projectfiles.CodeServers{Forgejo: projectfiles.Forgejo{TokenFile: h.Path(".config", "qbs", "forgejo-token")}}
+	if _, err := servers.Connect(dir, address); err != nil {
+		t.Log(err) // without keys or a kept token, Git may not reach it
+	}
+	if got := strings.TrimSpace(machine.Git(t, dir, "config", "remote.origin.url")); got != address {
+		t.Errorf("origin = %q, want %q", got, address)
 	}
 }

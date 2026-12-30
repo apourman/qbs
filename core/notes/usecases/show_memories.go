@@ -115,8 +115,8 @@ type memoryPlan struct {
 // planMemories looks where the memories of project are, and where they would go.
 func planMemories(disk notes.Disk, moves notes.Moves, claude notes.ClaudeSettings, project string) (memoryPlan, error) {
 	plan := memoryPlan{state: notes.NoPlace, now: claude.Keeps(project), own: claude.Own(project)}
-	withCode := slices.ContainsFunc(shared.NoteFolders, func(kind string) bool { return beside(disk, project, kind).There })
-	home, err := apart(disk, project, withCode)
+	withCode := slices.ContainsFunc(shared.NoteFolders, func(kind string) bool { return notes.BesideCode(disk, project, kind).There })
+	home, err := notes.InNotesFolder(disk, project, withCode)
 	if err == nil && home == "" && plan.now.Dir != plan.own.Dir {
 		home = filepath.Dir(plan.now.Dir) // the notes went back beside the code, and these did not
 	}

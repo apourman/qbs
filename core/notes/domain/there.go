@@ -57,9 +57,8 @@ type BroughtNotes interface {
 	// Begin makes an empty folder for what goes to home, and returns where.
 	Begin(home string) (building string, err error)
 	// Copy copies part of place to building, with links between the notes changed as links says.
-	// It returns how many files are there and how many of those have other links now, and the
-	// links on the disk that were not made here.
-	Copy(place shared.Place, part Part, building string, links Links, report func(done int)) (files, relinked int, left []string, err error)
+	// It returns how many files are there, and the links on the disk that were not made here.
+	Copy(place shared.Place, part Part, building string, links Links, report func(done int)) (files int, left []string, err error)
 	// Settle makes the folders that every project has, writes card there so that it names the
 	// project's code, and gives building the place home.
 	Settle(building, home, project, card string) error

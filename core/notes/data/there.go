@@ -243,17 +243,17 @@ func (Brought) Begin(home string) (string, error) {
 }
 
 // Copy implements notes.BroughtNotes.
-func (Brought) Copy(place names.Place, part notes.Part, building string, links notes.Links, report func(int)) (int, int, []string, error) {
+func (Brought) Copy(place names.Place, part notes.Part, building string, links notes.Links, report func(int)) (int, []string, error) {
 	from := projects.OpenOriginal(place)
 	to := filepath.Join(building, part.Kind)
 	if err := os.MkdirAll(to, 0o755); err != nil {
-		return 0, 0, nil, err
+		return 0, nil, err
 	}
 	done, err := projects.Bringing{From: from, Dir: part.Folder, To: to, Report: report,
 		Changes: func(at string) bool { return part.Kind != "" && notes.Linking(at) },
 		Change:  func(at string, content []byte) []byte { return links.Change(path.Join(part.Kind, at), content) },
 	}.Bring(func() ([]projects.Entry, error) { return from.List(part.Folder, nil, part.Skip) })
-	return done.Files, done.Changed, done.Links, err
+	return done.Files, done.Links, err
 }
 
 // Settle implements notes.BroughtNotes.

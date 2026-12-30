@@ -143,10 +143,19 @@ func (s *standIn) make() error {
 			put[tree+"/commondir"] = []byte("../..\n")
 		}
 	}
-	// The commits can be in another repository too, and Git would go there wherever that is.
+	// The commits can be in another repository too, and Git would go there wherever that is. So
+	// each is looked at as Git reads it, and one that leads on to yet another is refused.
 	for line := range strings.Lines(string(s.files["objects/info/alternates"])) {
-		if at, err := s.Real(s.from(s.Join(s.repository, "objects"), strings.TrimSpace(line))); err != nil || !at[0].Dir {
-			return projects.NoOriginal(fmt.Sprintf("Some of the commits of %s are in %s, which is not there.", s.folder, strings.TrimSpace(line)))
+		other := strings.TrimRight(line, "\r\n")
+		if other == "" || other[0] == '#' {
+			continue
+		}
+		at, err := s.Real(s.from(s.Join(s.repository, "objects"), other))
+		if err != nil || !at[0].Dir || other[0] == '"' {
+			return projects.NoOriginal(fmt.Sprintf("Some of the commits of %s are in %s, which is not there.", s.folder, other))
+		}
+		if on, err := s.Real(s.Join(at[0].Path, "info", "alternates")); err != nil || on[0].Path != "" {
+			return projects.NoOriginal(fmt.Sprintf("Some of the commits of %s are in a repository that takes its own from another one. Bring the project in from its code server instead: write the address of its repository.", s.folder))
 		}
 	}
 	if put["refs/heads/.keep"] = nil; s.files["HEAD"] == nil {
@@ -226,7 +235,7 @@ func (Originals) Look(place names.Place, heads func(string) (projects.Heads, err
 		return projects.Original{}, err
 	}
 	defer s.drop()
-	found := projects.Original{Name: s.Base(s.folder), Branch: s.branch("."), LargeFiles: false}
+	found := projects.Original{Name: s.Base(s.folder), Branch: s.branch(".")}
 	local, err := s.heads()
 	if err != nil {
 		return found, err
@@ -288,12 +297,13 @@ func (s *standIn) heads() (map[string]string, error) {
 func (s *standIn) compare(local, there map[string]string) []projects.Branch {
 	branches := make([]projects.Branch, 0, len(local))
 	var lock sync.Mutex
-	add := func(branch projects.Branch) error {
+	add := func(branch projects.Branch) {
 		lock.Lock()
 		defer lock.Unlock()
 		branches = append(branches, branch)
-		return nil
 	}
+	// Without any of what the folder heard of the server, nobody can say what is only here.
+	heard, _ := s.says("for-each-ref", "--count=1", "refs/remotes/origin")
 	var does []func() error
 	turns := make(chan struct{}, 8)
 	for name, commit := range local {
@@ -315,12 +325,12 @@ func (s *standIn) compare(local, there map[string]string) []projects.Branch {
 			if !known || branch.Newer {
 				// What the folder last heard of the server says which commits are only here.
 				branch.New = !known
-				if _, err := s.says("rev-parse", "-q", "--verify", "refs/remotes/origin/"+name); known && err != nil {
-					return add(branch) // it never heard of it, so nobody can say yet
+				if !known || heard != "" {
+					branch.Ahead = s.count("rev-list", "--count", commit, "--not", "--remotes=origin", "--")
 				}
-				branch.Ahead = s.count("rev-list", "--count", commit, "--not", "--remotes=origin", "--")
 			}
-			return add(branch)
+			add(branch)
+			return nil
 		})
 	}
 	_ = atOnce(does...)
@@ -371,11 +381,10 @@ func (s *standIn) behind(found *projects.Original, trees map[string]string, fold
 			turns <- struct{}{}
 			defer func() { <-turns }()
 			one := projects.Tree{Folder: folder, Branch: s.branch(tree)}
-			unsaved, err := s.unsaved(tree, folder, folders)
-			if err != nil {
-				return nil // it is only named then
+			if unsaved, err := s.unsaved(tree, folder, folders); err == nil { // else it is only named
+				one.Unsaved = len(unsaved)
 			}
-			if one.Unsaved = len(unsaved); one.Branch == "" {
+			if one.Branch == "" {
 				one.Loose = s.loose(tree)
 			}
 			lock.Lock()

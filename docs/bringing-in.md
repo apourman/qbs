@@ -26,8 +26,11 @@ The project goes beside the others. Your choices on Setup say where its notes go
   has settings such as `.env` ticked, and nothing else.
 - **The connection to the code server.** On Windows the project reaches your connected Forgejo or GitHub at
   its web address, signed in as [New project](../app/README.md) does it. Elsewhere, and for any other server, its
-  address stays. qbs tries it, and says when it does not work yet.
-- **Large files that Git LFS keeps.** To use them, Git LFS has to be installed here too.
+  address stays. qbs tries it, and says when it does not work yet. When it does not answer, the
+  branches are as in the folder. qbs goes to no address that would run a program or that is a shared
+  folder of another computer.
+- **Large files that Git LFS keeps.** To use them, Git LFS has to be installed here too. From a code
+  server alone, they come only when it is.
 - Its name and email for commits, its other remotes, and whether it has a copy on GitHub.
 
 ## What stays
@@ -45,10 +48,11 @@ The project goes beside the others. Your choices on Setup say where its notes go
   moment it keeps a folder of its own in the temp folder of the computer or WSL that the project is on.
 - It warns when a session seems to work in the project: when Claude Code or Codex wrote something about it
   in the last 10 minutes.
-- When something breaks off, do the same again. It goes on from there.
-- The code has today's dates, since Git keeps none. Its files are the same to the last byte, on Windows too.
+- When something breaks off, do the same again. It goes on from there, and keeps what you changed in
+  the new project meanwhile.
+- The code has today's dates, since Git keeps none. Its files are the same to the last byte, on Windows too, with the same ends of their lines.
 - **Names that Windows cannot have,** such as `a:b.txt`, or two that differ only in capitals, are named, and
-  the project does not come before they are changed.
+  a project from a folder does not come before they are changed.
 - **Links in the code** are small text files on Windows, unless Developer Mode is on. Git keeps them as links.
 - A folder without Git, one with only a part of its history, and a worktree are refused, with what to do.
 - From WSL it takes about half a minute for 20,000 small files. The Linux there needs `git`, and GNU's `find`

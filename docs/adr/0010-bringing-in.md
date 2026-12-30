@@ -18,6 +18,11 @@ history, comes from there. Submodules are left out of `git status`, since Git wo
 
 Settings come along by a list of names (`Config.Comes`), since one that qbs does not know may start a program.
 
+An address in those settings can itself run a program, be read as a choice of Git's, or name a shared folder
+of another computer, where Windows signs the user in. Git goes only to those that `Reachable` allows, and
+the others stay behind. Likewise the commits may be in one other repository, but not in one that leads on to
+a third, and of Git LFS's folder only files and folders named by numbers come.
+
 ## From WSL, by its own programs
 
 qbs on Windows reads a project in WSL with `wsl.exe` and the `find`, `tar` and `git` there. Measured on
@@ -40,7 +45,8 @@ read its input, so `tar` gets its whole list of files first.
 3. Claude's settings for the project name the new folder of memories, and `qbs.bringing` goes.
 
 While `qbs.bringing` is there, the same project may be brought in again under that name and goes on from the
-step that broke off. Files are copied until each has the size and date that it has in the original, so one that
+step that broke off. What came of the code is kept beside it (`qbs.came`), so the end still says it, and a file
+that was written here since is not copied over. Files are copied until each has the size and date that it has in the original, so one that
 changes meanwhile is copied again. The original stays, so qbs compares no content, unlike a move.
 
 ## Not done
