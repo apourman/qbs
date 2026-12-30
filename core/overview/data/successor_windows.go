@@ -7,7 +7,10 @@ import (
 
 // Successor cannot be started on Windows, where no program takes the place of another in its
 // process and qbs does not replace itself.
-type Successor struct{ Path string }
+type Successor struct{}
+
+// NewSuccessor finds nothing to take.
+func NewSuccessor() Successor { return Successor{} }
 
 // Start always fails.
 func (Successor) Start([]net.Listener) error { return errors.ErrUnsupported }

@@ -49,7 +49,7 @@ type Successor interface {
 	// returns only when that fails, and this program can then go on.
 	Start(listeners []net.Listener) error
 	// Handed returns the listeners that such a start handed to this program, and whether there
-	// was one. It says so once.
+	// was one.
 	Handed() (listeners []net.Listener, restarted bool)
 }
 

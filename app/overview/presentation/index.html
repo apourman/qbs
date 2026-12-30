@@ -415,15 +415,18 @@ async function loadUpdating() {
 // comeBack has the installed qbs start in the place of this one, and opens this page again in
 // it. was is how the update ended, if this page knows. gone says that this qbs has gone.
 let gone = false;
+const RESTARTING = 'restarting qbs';
 async function comeBack(was) {
   const show = what => { updating = { ...updating, ...was, busy:true, starting:true, doing:what }; showSetup(); say(doing()); };
-  show('restarting qbs');
-  await Promise.all([loadVersions(), loadUpdate()]); // for how it ends if the new one does not start
-  const version = was && !was.failed ? versions?.installed : '', slow = setTimeout(show, 1000, ''); // it finishes what it was asked before
+  follows++; clearTimeout(following); // an answer that is on its way knows nothing of this
+  show(RESTARTING);
+  if (versions && was?.restart) versions.installed = was.restart; // for how it ends if the new one does not start
+  if (update && was?.restart) update.newer = false;
+  const version = was?.failed ? '' : was?.restart || pressed, slow = setTimeout(show, 1000, ''); // it finishes what it was asked before
   let ticket;
   try { ({ ticket } = await (await fetch('/api/restart', { method:'POST', headers:{ 'content-type':'application/json' }, body:'{}' })).json()); } catch {}
-  clearTimeout(slow); show('restarting qbs'); gone = true;
-  let now = { ...updating, busy:false, starting:false, restart:false, almost:true, ended:updating.ended ?? new Date().toISOString() };
+  clearTimeout(slow); show(RESTARTING); gone = true;
+  let now = { ...updating, busy:false, starting:false, restart:'', almost:true, ended:updating.ended ?? new Date().toISOString() };
   for (const end = Date.now() + 30000; Date.now() < end; await new Promise(r => setTimeout(r, 150))) {
     let res, got = null;
     try { res = await fetch('/api/update', { signal:AbortSignal.timeout(2000) }); if (res.ok) got = await res.json(); } catch { continue; }
@@ -447,10 +450,12 @@ function ended(now) {
 }
 // say has a screen reader read text, wherever the user is on the page.
 const say = text => { if ($('said').textContent !== text) $('said').textContent = text; };
+let pressed = ''; // the version that the user last pressed Update for
 async function startUpdate() {
   if (updating.busy) return;
   follows++;
   const version = offered() ? update.latest : '';
+  pressed = version || pressed;
   updating = { ...updating, busy:true, starting:true, doing:'starting' }; showSetup();
   say(doing()); // so that the same ending as last time is read again
   const problem = await post('/api/update', { version });
@@ -470,7 +475,7 @@ function updateNow() {
   const after = `${offered() ? `Updates everything to ${update.latest}.` : `Updates ${parts.join(' and ') || 'what is left'}.`}${offered() || versions.installed ? ' Then qbs restarts, and this page comes back.' : ''}`;
   return `${over ? `<div class="updated"><b id="updated" tabindex="-1" class="${bad ? 'bad' : ''}">${bad ? '' : CHECK}<span>${esc(outcome())}</span></b>${refusal ? '' : `${lines.length ? `<ul>${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}<small>${capital(ago(ended))}</small>`}</div>` : ''}
     ${button && (offered() || parts.length || failed) ? `<div class="codeline"><button class="btn primary" id="update" aria-describedby="afterwards">Update</button><small id="afterwards">${esc(after)}</small></div>` : ''}
-    ${restart ? `<div class="codeline"><button class="btn" id="go-on">Go on to ${esc(versions.installed)}</button></div>` : ''}`;
+    ${restart ? `<div class="codeline"><button class="btn" id="go-on">Go on to ${esc(restart)}</button></div>` : ''}`;
 }
 // updates is the button that checks, with what came of it, and the one that updates.
 const updates = () => `<div class="updates">${checks()}${updateNow()}</div>`;
@@ -600,7 +605,7 @@ function able(first) {
 // showSetup brings the page in line, and keeps the user's place in it.
 function showSetup() {
   $('attention').hidden = !broken();
-  $('version').hidden = !versions; $('version').innerHTML = !versions ? '' : updating?.busy ? `Version ${esc(versions.version)}` : finishing(versions) ? esc(finishing(versions)) : versions.window?.command || skills?.command ? '<span class="bad">Update unfinished</span>' : update?.newer ? `${DOWN}Update to ${esc(update.latest)}` : `Version ${esc(versions.version)}`;
+  $('version').hidden = !versions; $('version').innerHTML = !versions ? '' : updating?.busy ? updating.doing === RESTARTING ? esc(doing()) : `Version ${esc(versions.version)}` : finishing(versions) ? esc(finishing(versions)) : versions.window?.command || skills?.command ? '<span class="bad">Update unfinished</span>' : update?.newer ? `${DOWN}Update to ${esc(update.latest)}` : `Version ${esc(versions.version)}`;
   // The form nobody asked for goes once Git has a name from elsewhere.
   if (edit?.must && !edit.busy && named()) edit = null;
   // So does the code of someone who signed in another way, or no longer needs GitHub.

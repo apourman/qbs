@@ -28,8 +28,8 @@ type updateView struct {
 	Refusal string     `json:"refusal"`
 	Lines   []string   `json:"lines"`
 	Failed  bool       `json:"failed"`
-	// Restart says that a new qbs is in place now, which can take over from this one.
-	Restart bool `json:"restart"`
+	// Restart is the version of the new qbs that can take over from this one now, or "".
+	Restart string `json:"restart"`
 }
 
 // updating runs one update at a time, apart from the page that asked for it, which can be
@@ -39,8 +39,8 @@ type updating struct {
 	// changing is held by whatever changes something, so an update waits for it.
 	changing sync.Locker
 	running  sync.WaitGroup
-	// waits says whether a new qbs is in place that starts.
-	waits func() bool
+	// waits returns the version of a newer qbs that is in place and starts, or "".
+	waits func() string
 	// ticket lets one browser in to the qbs that takes over.
 	ticket func() string
 	// changes counts the requests that change something and are not done yet.
@@ -54,11 +54,11 @@ type updating struct {
 	leaving int
 }
 
-// start begins an update to version, unless one runs already.
+// start begins an update to version, unless one runs already or the new qbs is about to take over.
 func (u *updating) start(version string) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if u.now.Busy {
+	if u.now.Busy || u.leaving > 0 {
 		return
 	}
 	u.now = updateView{Busy: true, Lines: []string{}}
@@ -66,7 +66,10 @@ func (u *updating) start(version string) {
 		u.changing.Lock()
 		defer u.changing.Unlock()
 		done := u.updateEverything.Execute(workflows.UpdateEverythingInput{Version: version, Report: u.report})
-		restart := done.Refusal == "" && u.waits()
+		restart := ""
+		if done.Refusal == "" {
+			restart = u.waits()
+		}
 		ended := time.Now()
 		u.mu.Lock()
 		defer u.mu.Unlock()
@@ -86,11 +89,14 @@ func (u *updating) view() updateView {
 	return u.now
 }
 
+// soon is within what time a page that follows an update asks for the new qbs.
+const soon = 2 * time.Second
+
 // busy reports whether an update runs, or the new qbs is about to take over.
 func (u *updating) busy() bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	return u.now.Busy || u.leaving > 0
+	return u.now.Busy || u.leaving > 0 || u.now.Restart != "" && !u.now.Failed && time.Since(*u.now.Ended) < soon
 }
 
 // counting has next answer, and counts what it still has to change. The wait of leave is no
@@ -110,7 +116,7 @@ func (u *updating) counting(next http.Handler) http.Handler {
 func (u *updating) leave(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.Copy(io.Discard, r.Body) // only then the context tells that the page has gone
 	u.mu.Lock()
-	if u.now.Busy || !u.now.Restart {
+	if u.now.Busy || u.now.Restart == "" {
 		u.mu.Unlock()
 		web.Fail(w, http.StatusConflict, "no new qbs waits to start")
 		return
@@ -138,7 +144,7 @@ func (u *updating) leave(w http.ResponseWriter, r *http.Request) {
 func (u *updating) stays() {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	u.leaving, u.now.Restart = 0, false
+	u.leaving, u.now.Restart = 0, ""
 	select {
 	case <-u.restart: // a second page asked, for the same start
 	default:

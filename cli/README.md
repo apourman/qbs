@@ -75,8 +75,9 @@ When only the window or the skills are older, qbs itself is neither downloaded n
 - It goes on when the page is closed, and each page of this qbs shows how far it is, or how the last
   one ended. Pressing twice, also in two windows, starts one update. A click on the icon meanwhile
   shows that page and starts no other qbs. A qbs told to stop ends the update first.
-- When every part is done, qbs finishes what else it was asked, and the new one takes its place, in
-  the same process and at the same address. The page comes back where you are, and says so once.
+- When every part is done and a page shows it, qbs finishes what else it was asked, and the new one
+  takes its place, in the same process and at the same address. The page comes back where you are,
+  and says so once. With no page open, the next click on the icon starts the new one.
   Other tabs and windows may have to be opened again.
   With only the window or the skills older, nothing restarts.
 - When a part failed, the page shows each part's line. Another press finishes it, and **Go on to**

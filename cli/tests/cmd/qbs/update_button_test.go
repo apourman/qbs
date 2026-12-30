@@ -152,9 +152,11 @@ func TestOnePressBringsBackThePageWhereTheUserIs(t *testing.T) {
 		update().click();
 		$('#new').click();
 		await until('another page', () => $('#form [name=name]'));
+		const lines = []; new f.contentWindow.MutationObserver(() => lines.push(line())).observe($('#version'), { childList:true, characterData:true, subtree:true });
 		type($('#form [name=name]'), 'Recipe box');
 		await until('it comes back', () => back() === 'Updated to 1.3.0.' && line() === 'Version 1.3.0');
 		check('there: ' + at(), at() === '/?page=new');
+		check('it said there what it did: ' + lines, lines.includes('Restarting qbs…'));
 		same('with what was typed', $('#form [name=name]').value, 'Recipe box');
 		$('[data-to=setup]').click();
 		await until('it is not said on the next page', () => rows() && !back());`, func() http.Handler {
@@ -538,7 +540,10 @@ func TestAClickOnTheIconDuringAnUpdateStartsNoOther(t *testing.T) {
 	}
 
 	m.next()
-	m.untilSays(`"restart":true`)
+	m.untilSays(`"restart":"1.3.0"`)
+	if late := click(); late.Started != line.Started {
+		t.Errorf("a click just after the update leads to %+v, before to %+v", late, line)
+	}
 	m.post("/api/restart", "{}")
 	if again := click(); again.Started == line.Started || !strings.Contains(again.Address, ":"+m.serving.port()+"/") {
 		t.Errorf("after the update the icon leads to %+v, before to %+v", again, line)
@@ -548,7 +553,7 @@ func TestAClickOnTheIconDuringAnUpdateStartsNoOther(t *testing.T) {
 func TestTheNewQbsHasThePortFromTheOldAndLetsInAnew(t *testing.T) {
 	m := newMidUpdate(t, nil)
 	m.next()
-	m.untilSays(`"restart":true`)
+	m.untilSays(`"restart":"1.3.0"`)
 
 	// Another program wants the port, at each of its addresses, as fast as it can.
 	taking, stop, taken := sync.WaitGroup{}, make(chan struct{}), make(chan string, 2)
@@ -631,7 +636,7 @@ func TestWhatQbsWasAskedIsFinishedBeforeItStartsAnew(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	m.next()
 	<-asked
-	m.untilSays(`"restart":true`)
+	m.untilSays(`"restart":"1.3.0"`)
 	go func() {
 		_, said := m.post("/api/restart", "{}")
 		ticket <- said
@@ -644,6 +649,10 @@ func TestWhatQbsWasAskedIsFinishedBeforeItStartsAnew(t *testing.T) {
 	}
 	if status, _, _ := m.serving.Get(m.browser, "/api/overview"); status != http.StatusOK {
 		t.Errorf("it does not answer meanwhile: %d", status)
+	}
+	m.post("/api/update", `{"version":""}`) // from another tab
+	if _, said, _ := m.serving.Get(m.browser, "/api/update"); !strings.Contains(said, `"busy":false`) {
+		t.Errorf("another update holds up the restart: %s", said)
 	}
 	close(goOn)
 	if said := <-made; !strings.Contains(said, `{"project":"recipe-box"}`) {
@@ -795,5 +804,55 @@ func TestWhenTheNewQbsCannotBeStartedTheOldGoesOn(t *testing.T) {
 	})
 	if wrong != "" {
 		t.Error("wrong:", wrong)
+	}
+}
+
+// It is started here as contracts/restart.md says, without a folder, so that it first asks git.
+func TestOneThatTakesAnothersPlaceKeepsThePortToItself(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("only Linux shows what a program has open")
+	}
+	c := newComputer(t)
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	started := machine.Program(t, bin, "git", "QBS_RESTARTED", "readlink /proc/$$/fd/* >>'"+filepath.Join(bin, "open")+"'\nexec '"+git+"' \"$@\"")
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	port, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := port.(*net.TCPListener).File()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, err := program()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(path, "app")
+	var said strings.Builder
+	cmd.Dir, cmd.Stdout, cmd.Stderr = c.Path("repos"), &said, &said
+	cmd.Env, cmd.ExtraFiles = append(environment(), "QBS_RESTARTED=3"), []*os.File{file}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	_ = file.Close()
+	_ = port.Close()
+	a := &app{T: t, Address: port.Addr().String(), cmd: cmd, home: os.Getenv("HOME")}
+	if running, ok := (overviewfiles.Instances{Key: a.key}).Find(a.port()); !ok || running.Folder == "" {
+		t.Errorf("it does not serve at the port it was handed: %+v", running)
+	}
+	a.stop(t)
+	if said.Len() != 0 {
+		t.Errorf("it said %q", said.String())
+	}
+	if text, err := os.ReadFile(started); err != nil || !strings.Contains(string(text), "QBS_RESTARTED=\n") {
+		t.Errorf("git was started with %q, %v", text, err)
+	}
+	if text, err := os.ReadFile(filepath.Join(bin, "open")); err != nil || strings.Contains(string(text), "socket:") {
+		t.Errorf("git has the port too: %s, %v", text, err)
 	}
 }

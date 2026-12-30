@@ -25,7 +25,7 @@ all along, so no other program can take them, and a browser that connects meanwh
 
 - It serves the page at those ports. It does not ask what is there, since that would be itself.
 - It opens no window and no browser, and prints nothing on standard output.
-- It takes the variable out of its environment, so that no program it starts gets it.
+- It takes the ports and the variable first of all, so that no program it starts gets either.
 - It lets browsers in anew: the pass from the older one no longer counts.
 - When none of the ports can be used, it starts as `qbs app` otherwise does, just as quietly.
 

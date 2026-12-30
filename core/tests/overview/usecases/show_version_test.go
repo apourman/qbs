@@ -2,6 +2,7 @@ package usecases_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -25,6 +26,7 @@ func (p program) Version() (string, error) {
 
 func TestShowVersionNamesAFileThatChangedSinceTheStart(t *testing.T) {
 	started := overview.Running{Started: noon}
+	succeeds := []string{"updated"}
 	for name, c := range map[string]struct {
 		program program
 		version string
@@ -37,8 +39,12 @@ func TestShowVersionNamesAFileThatChangedSinceTheStart(t *testing.T) {
 		"the file is gone":          {program{}, "0.75.0", overview.Version{Running: "0.75.0", Released: true}},
 		"built from source":         {program{noon.Add(-time.Hour), "dev"}, "dev", overview.Version{Running: "dev"}},
 	} {
-		if got := app.NewShowVersionUseCase(c.program, c.version).Execute(started); got != c.want {
+		got := app.NewShowVersionUseCase(c.program, c.version).Execute(started)
+		if got != c.want {
 			t.Errorf("%s: %+v, want %+v", name, got, c.want)
+		}
+		if got.Succeeds() != slices.Contains(succeeds, name) {
+			t.Errorf("%s: it takes the place of the running one: %v", name, got.Succeeds())
 		}
 	}
 }

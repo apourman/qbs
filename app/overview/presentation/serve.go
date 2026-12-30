@@ -5,6 +5,7 @@ package presentation
 import (
 	"context"
 	"errors"
+	"log"
 	"net"
 	"net/http"
 	"sync"
@@ -188,7 +189,12 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	page := a.Open(running.Folder)
 	update := updating{
 		updateEverything: a.UpdateEverything, changing: page.Changing, now: updateView{Lines: []string{}},
-		waits:   func() bool { return a.ShowVersion.Execute(running).Installed != "" },
+		waits: func() string {
+			if qbs := a.ShowVersion.Execute(running); qbs.Succeeds() {
+				return qbs.Installed
+			}
+			return ""
+		},
 		ticket:  func() string { return key.Ticket(port, time.Now().Add(comesBack)) },
 		restart: make(chan struct{}, 1),
 	}
@@ -237,9 +243,9 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 		if err != nil || !restart {
 			return err
 		}
-		_ = a.StartSuccessor.Execute(listeners) // the page says how to finish
+		log.Print("the new qbs does not start: ", a.StartSuccessor.Execute(listeners)) // the page says how to finish
 		for _, listener := range listeners {
-			_ = kept{listener, nil}.rest(time.Time{})
+			_ = rest(listener, time.Time{})
 		}
 		update.stays()
 	}
@@ -282,12 +288,12 @@ type kept struct {
 
 func (k kept) Close() error {
 	if k.keep.Load() {
-		return k.rest(time.Now())
+		return rest(k.Listener, time.Now())
 	}
 	return k.Listener.Close()
 }
 
-// rest has it take no connection from since on, or go on when that is the zero time.
-func (k kept) rest(since time.Time) error {
-	return k.Listener.(interface{ SetDeadline(time.Time) error }).SetDeadline(since)
+// rest has listener take no connection from since on, or go on when that is the zero time.
+func rest(listener net.Listener, since time.Time) error {
+	return listener.(interface{ SetDeadline(time.Time) error }).SetDeadline(since)
 }
