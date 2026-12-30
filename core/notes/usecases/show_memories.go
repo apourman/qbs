@@ -57,8 +57,8 @@ func NewShowMemoriesUseCase(disk notes.Disk, moves notes.Moves, claude notes.Cla
 func (u ShowMemoriesUseCase) Execute(project string) (ShownMemories, error) {
 	plan, err := planMemories(u.disk, u.moves, u.claude, project)
 	shown := ShownMemories{
-		State: plan.state, Now: plan.now.Dir, ForAll: plan.now.ForAll, Home: plan.home(), Linked: plan.linked,
-		Settings: plan.settings, Back: plan.back(), Refusal: plan.refusal,
+		State: plan.state, Now: plan.now.Dir, ForAll: plan.now.ForAll, Home: plan.home, Linked: plan.linked,
+		Settings: plan.settings, Back: plan.back, Refusal: plan.refusal,
 	}
 	if err != nil || plan.state == notes.NoPlace {
 		return shown, err
@@ -82,7 +82,7 @@ func (u ShowMemoriesUseCase) Execute(project string) (ShownMemories, error) {
 		}
 		slices.Sort(shown.Changed)
 		if plan.state == notes.WithNotes && u.disk.HasNotes(from, project) {
-			now, err := u.moves.List(notes.Way{From: notes.Folders{shared.Memory: plan.home()}}, false)
+			now, err := u.moves.List(notes.Way{From: notes.Folders{shared.Memory: plan.home}}, false)
 			if err != nil {
 				return shown, err
 			}
@@ -97,6 +97,10 @@ func (u ShowMemoriesUseCase) Execute(project string) (ShownMemories, error) {
 type memoryPlan struct {
 	state    notes.MemoryState
 	now, own notes.Kept
+	// home is the folder for them with the project's notes.
+	home string
+	// back says that Claude would keep them elsewhere without what qbs changed.
+	back bool
 	// move is from the folder that they come or came from, if there is one apart from that of
 	// the notes. known says that qbs remembers it.
 	move     notes.Move
@@ -105,12 +109,6 @@ type memoryPlan struct {
 	settings []notes.Setting
 	refusal  string
 }
-
-// home is the folder for them with the project's notes.
-func (p memoryPlan) home() string { return filepath.Join(p.move.Home, shared.Memory) }
-
-// back reports whether Claude would keep them elsewhere without what qbs changed.
-func (p memoryPlan) back() bool { return p.state == notes.WithNotes && p.own.Dir != p.now.Dir }
 
 // planMemories looks where the memories of project are, and where they would go.
 func planMemories(disk notes.Disk, moves notes.Moves, claude notes.ClaudeSettings, project string) (memoryPlan, error) {
@@ -121,20 +119,20 @@ func planMemories(disk notes.Disk, moves notes.Moves, claude notes.ClaudeSetting
 		return plan, err
 	}
 	home = claude.Real(home)
-	plan.move.Home, plan.state = home, notes.InOwnFolder
+	plan.move.Home, plan.home, plan.state = home, filepath.Join(home, shared.Memory), notes.InOwnFolder
 	from := plan.now
-	if plan.now.Dir == plan.home() {
-		plan.state, from = notes.WithNotes, plan.own
+	if plan.now.Dir == plan.home {
+		plan.state, plan.back, from = notes.WithNotes, plan.own.Dir != plan.now.Dir, plan.own
 		if from.ForAll { // the other projects still use it
-			from.Dir = plan.home()
+			from.Dir = plan.home
 		}
 	}
-	plan.linked = plan.state == notes.InOwnFolder && disk.Same(from.Dir, plan.home())
-	if moves.Linked(plan.home()) {
-		plan.refusal = plan.home() + " is a link, and qbs puts notes only in a folder of its own. Remove the link first."
+	plan.linked = plan.state == notes.InOwnFolder && disk.Same(from.Dir, plan.home)
+	if moves.Linked(plan.home) {
+		plan.refusal = plan.home + " is a link, and qbs puts notes only in a folder of its own. Remove the link first."
 		return plan, nil
 	}
-	if from.Dir != plan.home() && !disk.Same(from.Dir, plan.home()) {
+	if from.Dir != plan.home && !disk.Same(from.Dir, plan.home) {
 		plan.move.Beside = notes.Folders{shared.Memory: from.Dir}
 		plan.move.Leads = map[string]string{"": moves.Leads(home)}
 		if at := moves.Leads(from.Dir); at != "" {
@@ -151,7 +149,7 @@ func planMemories(disk notes.Disk, moves notes.Moves, claude notes.ClaudeSetting
 		}
 		plan.refusal = overlap(moves, plan.move)
 	}
-	plan.settings, err = claude.Missing(project, plan.home())
+	plan.settings, err = claude.Missing(project, plan.home)
 	if refusal, problem := refused(err); refusal != "" || problem != nil {
 		plan.refusal = strings.TrimSpace(plan.refusal + " " + refusal)
 		return plan, problem

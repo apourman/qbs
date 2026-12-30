@@ -41,12 +41,12 @@ func (u UseOldMemoriesUseCase) Execute(project string) (OldMemories, error) {
 	if err != nil {
 		return OldMemories{}, err
 	}
-	if !plan.back() {
+	if !plan.back {
 		return OldMemories{Refusal: "Claude keeps them where it did before qbs, so there is nothing to put back."}, nil
 	}
 	back := OldMemories{Now: plan.own.Dir}
 	var list notes.Listing
-	if plan.move.Beside == nil && !u.disk.Same(plan.own.Dir, plan.home()) { // one for all projects
+	if plan.move.Beside == nil && !u.disk.Same(plan.own.Dir, plan.home) { // one for all projects
 		plan.move.Beside, plan.move.Files = notes.Folders{shared.Memory: plan.own.Dir}, map[string]notes.Copied{}
 	}
 	way := plan.move.Way("", true)

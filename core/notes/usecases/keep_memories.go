@@ -44,7 +44,7 @@ func (u KeepMemoriesUseCase) Execute(project string) (KeptMemories, error) {
 	if plan.state == notes.NoPlace {
 		return KeptMemories{Refusal: "The project's notes are with its code. Move them to the notes folder first."}, nil
 	}
-	kept := KeptMemories{Home: plan.home(), Settings: plan.settings}
+	kept := KeptMemories{Home: plan.home, Settings: plan.settings}
 	first := plan.state == notes.InOwnFolder
 	way := plan.move.Way("", false)
 	copies := len(way.From) > 0
@@ -69,10 +69,10 @@ func (u KeepMemoriesUseCase) Execute(project string) (KeptMemories, error) {
 			return KeptMemories{}, err
 		}
 	}
-	if err := u.moves.MakeFolders(notes.Folders{shared.Memory: plan.home()}, []string{shared.Memory}); err != nil {
+	if err := u.moves.MakeFolders(notes.Folders{shared.Memory: plan.home}, []string{shared.Memory}); err != nil {
 		return KeptMemories{}, err
 	}
-	err = u.claude.Point(project, plan.home())
+	err = u.claude.Point(project, plan.home)
 	if refusal, err := refused(err); refusal != "" || err != nil {
 		return KeptMemories{Refusal: refusal}, err
 	}
