@@ -42,23 +42,31 @@ func PutProgram(program []byte, path string, mode os.FileMode, check func(file s
 	return nil
 }
 
+// held is how long another program, such as a virus scanner, may keep a new file from its place.
+const held = 2 * time.Second
+
 // swap renames file over path. Windows refuses that while path runs, unless the program has
 // another name too: then path is the earlier one until, in one step, it is the new one. The
 // other name, old, stays for as long as it runs.
 func swap(file, path, old string) error {
-	err := os.Rename(file, path)
-	if err == nil {
-		return nil
-	}
-	if os.Link(path, old) == nil {
+	var err, single error // single says why the program can have no second name
+	for since := time.Now(); ; time.Sleep(20 * time.Millisecond) {
 		if err = os.Rename(file, path); err == nil {
 			return nil
 		}
-		_ = os.Remove(old)
+		if single = os.Link(path, old); single == nil {
+			if err = os.Rename(file, path); err == nil {
+				return nil
+			}
+			_ = os.Remove(old)
+		}
+		if time.Since(since) > held {
+			break
+		}
 	}
 	// ponytail: a disk without second names, such as a memory stick, has no program at path
 	// between these two. One that breaks off just there leaves it as old.
-	if os.Rename(path, old) != nil {
+	if single == nil || os.Rename(path, old) != nil {
 		return err
 	}
 	if err = os.Rename(file, path); err != nil {
