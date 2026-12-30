@@ -1,0 +1,407 @@
+package data_test
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	files "github.com/apourman/qbs/core/notes/data"
+	notes "github.com/apourman/qbs/core/notes/domain"
+	shared "github.com/apourman/qbs/core/shared/domain"
+)
+
+// kept is a project called shop, with notes beside its code, and the versions of them.
+type kept struct {
+	*testing.T
+	dir, versions string
+}
+
+func keeps(t *testing.T) kept {
+	return kept{t, filepath.Join(t.TempDir(), "shop"), filepath.Join(t.TempDir(), "versions")}
+}
+
+func (k kept) find(project string) (shared.Notes, error) {
+	found := shared.Notes{Folders: map[string]shared.NoteFolder{}}
+	for _, name := range append([]string{shared.Memory}, shared.NoteFolders...) {
+		path := filepath.Join(project, "."+name)
+		info, err := os.Stat(path)
+		found.Folders[name] = shared.NoteFolder{Path: path, There: err == nil && info.IsDir()}
+	}
+	return found, nil
+}
+
+type finder func(project string) (shared.Notes, error)
+
+func (f finder) Execute(project string) (shared.Notes, error) { return f(project) }
+
+// open is another qbs that knows nothing yet.
+func (k kept) open() *files.Histories {
+	return &files.Histories{Dir: k.versions, Folder: filepath.Dir(k.dir), FindNotes: finder(k.find)}
+}
+
+func (k kept) history(of *files.Histories) *files.History {
+	k.Helper()
+	history, err := of.Of("shop")
+	if err != nil {
+		k.Fatal(err)
+	}
+	return history
+}
+
+func (k kept) write(path, text string) {
+	k.Helper()
+	path = filepath.Join(k.dir, "."+filepath.FromSlash(path))
+	if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, []byte(text), 0o644)); err != nil {
+		k.Fatal(err)
+	}
+}
+
+func (k kept) remove(path string) {
+	k.Helper()
+	if err := os.RemoveAll(filepath.Join(k.dir, "."+filepath.FromSlash(path))); err != nil {
+		k.Fatal(err)
+	}
+}
+
+func (k kept) all(history *files.History) []notes.Large {
+	k.Helper()
+	large, err := history.KeepAll()
+	if err != nil {
+		k.Fatal(err)
+	}
+	return large
+}
+
+// was is what the note at path was, the latest first, as its texts or "gone".
+func (k kept) was(history *files.History, path string) []string {
+	k.Helper()
+	list, err := history.Of(path)
+	if err != nil {
+		k.Fatal(err)
+	}
+	texts := []string{}
+	for _, past := range list {
+		if past.ID == "" {
+			texts = append(texts, "gone")
+			continue
+		}
+		text, err := history.Read(past.ID)
+		if err != nil {
+			k.Fatal(err)
+		}
+		if notes.PastID(text) != past.ID || time.Since(past.At) > time.Minute {
+			k.Errorf("%q has the name %s and the time %v", text, past.ID, past.At)
+		}
+		texts = append(texts, string(text))
+	}
+	return texts
+}
+
+func (k kept) deleted(history *files.History) []string {
+	k.Helper()
+	list, err := history.Deleted()
+	if err != nil {
+		k.Fatal(err)
+	}
+	paths := []string{}
+	for _, note := range list {
+		text, err := history.Read(note.ID)
+		if err != nil {
+			k.Fatal(err)
+		}
+		paths = append(paths, note.Path+"="+string(text))
+	}
+	return paths
+}
+
+func (k kept) same(what string, got []string, want ...string) {
+	k.Helper()
+	if !slices.Equal(got, want) {
+		k.Errorf("%s: %q, not %q", what, got, want)
+	}
+}
+
+func TestEveryChangeOfANoteIsKeptWhoeverMakesIt(t *testing.T) {
+	k := keeps(t)
+	k.write("research/a \"b\" [1].md", "one")
+	k.write("backlog/items/001-x.md", "item")
+	k.write("memory/m.md", "remembered")
+	h := k.history(k.open())
+	k.all(h)
+	k.write("research/a \"b\" [1].md", "two") // the same size, at once
+	k.all(h)
+	k.all(h)
+	k.same("a changed note", k.was(h, "research/a \"b\" [1].md"), "two", "one")
+	k.same("an unchanged item", k.was(h, "backlog/items/001-x.md"), "item")
+	k.same("a memory", k.was(h, "memory/m.md"), "remembered")
+	k.remove("research/a \"b\" [1].md")
+	k.all(h)
+	k.write("research/a \"b\" [1].md", "three")
+	k.all(h)
+	k.same("a note that was gone", k.was(h, "research/a \"b\" [1].md"), "three", "gone", "two", "one")
+	k.same("nothing is gone now", k.deleted(h))
+}
+
+func TestANoteWithANewNameKeepsItsVersions(t *testing.T) {
+	k := keeps(t)
+	text := strings.Repeat("a line that stays\n", 9)
+	k.write("specs/a/spec.md", text)
+	h := k.history(k.open())
+	k.all(h)
+	folders, _ := k.find(k.dir)
+	changed := files.KeptFiles{Files: files.Files{Folders: folders.Folders, Writing: new(nothing)}, History: h}
+	if err := changed.Move("specs/a/spec.md", "specs/b/spec.md"); err != nil {
+		t.Fatal(err)
+	}
+	if err := changed.Write("specs/b/spec.md", []byte(text+"new\n"), notes.Version([]byte(text))); err != nil {
+		t.Fatal(err)
+	}
+	k.same("the new name", k.was(h, "specs/b/spec.md"), text+"new\n", text)
+	if list, _ := h.Of("specs/b/spec.md"); list[1].Path != "specs/a/spec.md" {
+		t.Errorf("it was called %s", list[1].Path)
+	}
+	k.same("the old name is not deleted", k.deleted(h))
+	// A copy is another note.
+	k.write("specs/c/spec.md", text+"new\n")
+	k.all(h)
+	k.same("a copy", k.was(h, "specs/c/spec.md"), text+"new\n")
+	if err := changed.Delete("specs/b/spec.md", notes.Version([]byte(text+"new\n"))); err != nil {
+		t.Fatal(err)
+	}
+	k.same("a deleted note", k.deleted(h), "specs/b/spec.md="+text+"new\n")
+}
+
+type nothing struct{}
+
+func (nothing) Lock()   {}
+func (nothing) Unlock() {}
+
+func TestNotesThatAreAllGoneCanBeFound(t *testing.T) {
+	k := keeps(t)
+	k.write("artifacts/huge.md", strings.Repeat("words ", 800_000))
+	of := k.open()
+	k.all(k.history(of))
+	if kept, err := of.Kept(); err != nil || len(kept) > 0 {
+		t.Errorf("%q %v", kept, err)
+	}
+	k.remove("artifacts")
+	k.write("research/a.md", "one")
+	k.write("specs/a/spec.md", "two")
+	k.all(k.history(of))
+	k.remove("research")
+	k.remove("specs")
+	of = k.open()
+	if kept, err := of.Kept(); err != nil || !slices.Equal(kept, []string{"shop"}) {
+		t.Errorf("%q %v", kept, err)
+	}
+	if all, err := of.All(); err != nil || len(all) != 1 {
+		t.Errorf("%d %v", len(all), err)
+	}
+	h := k.history(of)
+	k.all(h)
+	k.same("both", k.deleted(h), "research/a.md=one", "specs/a/spec.md=two")
+	for _, name := range []string{"..", "none", "shop/.research", ""} {
+		if _, err := of.Of(name); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%q: %v", name, err)
+		}
+	}
+}
+
+func TestTwoQbsKeepVersionsOfOneProject(t *testing.T) {
+	k := keeps(t)
+	k.write("research/a.md", "one")
+	one, two := k.history(k.open()), k.history(k.open())
+	k.all(one)
+	k.all(two)
+	k.write("research/a.md", "two!")
+	k.all(two)
+	k.write("research/a.md", "three")
+	k.all(one)
+	k.all(two)
+	k.same("each version once", k.was(two, "research/a.md"), "three", "two!", "one")
+	// At once, each on what it knew.
+	for i := range 5 {
+		k.write("research/a.md", fmt.Sprint("at once ", i))
+		done := make(chan error)
+		for _, h := range []*files.History{one, two} {
+			go func() { _, err := h.KeepAll(); done <- err }()
+		}
+		if err := errors.Join(<-done, <-done); err != nil {
+			t.Error(err)
+		}
+	}
+	if got := k.was(one, "research/a.md"); len(got) != 8 {
+		t.Errorf("%q", got)
+	}
+}
+
+func TestBigFilesHaveNoVersions(t *testing.T) {
+	k := keeps(t)
+	noise := func(size int) string { return "\xff" + strings.Repeat("\x01", size-1) }
+	k.write("artifacts/page.html", strings.Repeat("words ", 400_000)) // 2.4 MB of text
+	k.write("artifacts/small.png", noise(1<<20))
+	k.write("artifacts/big.png", noise(1<<20+1))
+	k.write("artifacts/huge.md", strings.Repeat("words ", 800_000))
+	k.write("research/a.md", "one")
+	h := k.history(k.open())
+	for range 2 {
+		large := k.all(h)
+		if len(large) != 2 || large[0] != (notes.Large{Path: "artifacts/big.png", Size: 1<<20 + 1}) || large[1].Path != "artifacts/huge.md" {
+			t.Errorf("%v", large)
+		}
+	}
+	if _, err := h.Keep("artifacts/big.png"); !errors.Is(err, notes.ErrTooBig) {
+		t.Error(err)
+	}
+	if id, err := h.Keep("artifacts/small.png"); err != nil || id != notes.PastID([]byte(noise(1<<20))) {
+		t.Error(id, err)
+	}
+	// What it was before stays when it grows.
+	k.write("research/a.md", strings.Repeat("words ", 800_000))
+	k.all(h)
+	k.same("a note that grew", k.was(h, "research/a.md"), "one")
+	k.same("nothing is deleted", k.deleted(h))
+}
+
+// A clock that runs ahead, such as that of a network disk, must not keep a look going for ever.
+func TestFilesFromTheFutureAreKeptOnce(t *testing.T) {
+	k := keeps(t)
+	later := time.Now().Add(time.Hour)
+	for i := range 12 {
+		name := fmt.Sprintf("research/%d.md", i)
+		k.write(name, fmt.Sprint(i)+strings.Repeat("words ", 600_000)) // 43 MB in all
+		if err := os.Chtimes(filepath.Join(k.dir, "."+filepath.FromSlash(name)), later, later); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := k.history(k.open())
+	k.all(h)
+	if list, err := h.Of("research/9.md"); err != nil || len(list) != 1 {
+		t.Error(list, err)
+	}
+}
+
+// Where case makes no difference, as on Windows, the old name is still found.
+func TestANewCaseLeavesNoDeletedNote(t *testing.T) {
+	k := keeps(t)
+	k.write("research/a.md", "one")
+	h := k.history(k.open())
+	k.all(h)
+	folders, _ := k.find(k.dir)
+	changed := files.KeptFiles{Files: files.Files{Folders: folders.Folders, Writing: new(nothing)}, History: h}
+	if err := changed.Move("research/a.md", "research/A.md"); err != nil {
+		t.Fatal(err)
+	}
+	k.all(h)
+	k.same("nothing is deleted", k.deleted(h))
+	k.same("the new name", k.was(h, "research/A.md"), "one")
+}
+
+func TestWhatIsNoNoteIsLeftOut(t *testing.T) {
+	k := keeps(t)
+	for _, name := range []string{".git/config", ".GIT/config", "git~1", ".git\u200b/x", "node_modules/a.md", ".qbs-x", ".gitmodules"} {
+		k.write("research/"+name, "x")
+	}
+	k.write("research/a.md", "one")
+	k.write("secret.md", "not a note")
+	if err := os.Symlink(filepath.Join(k.dir, ".secret.md"), filepath.Join(k.dir, ".research", "link.md")); err != nil {
+		t.Log("no links here: ", err)
+	}
+	h := k.history(k.open())
+	k.all(h)
+	k.remove("research")
+	k.all(h)
+	k.same("only the note", k.deleted(h), "research/a.md=one")
+}
+
+// The notes folder may be a repository of the user's own, and their Git may have settings.
+func TestARepositoryAroundTheNotesStaysAsItIs(t *testing.T) {
+	k := keeps(t)
+	k.write("research/a.md", "one\r\n")
+	git := func(args ...string) string {
+		cmd := exec.Command("git", append([]string{"-C", filepath.Join(k.dir, ".research"), "-c", "user.name=a", "-c", "user.email=a@b"}, args...)...)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatal(string(out), err)
+		}
+		return string(out)
+	}
+	git("init", "-q")
+	git("commit", "-q", "--allow-empty", "-m", "theirs")
+	hooks := t.TempDir()
+	if err := os.WriteFile(filepath.Join(hooks, "reference-transaction"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	settings := filepath.Join(t.TempDir(), "gitconfig")
+	if err := os.WriteFile(settings, []byte("[core]\n\tautocrlf = true\n\thooksPath = "+filepath.ToSlash(hooks)+"\n[init]\n\tdefaultObjectFormat = sha256\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	before := git("status", "--porcelain") + git("log", "--format=%H")
+	t.Setenv("GIT_CONFIG_GLOBAL", settings)
+	t.Setenv("GIT_DIR", filepath.Join(k.dir, ".research", ".git"))
+	h := k.history(k.open())
+	k.all(h)
+	k.same("the note as it is", k.was(h, "research/a.md"), "one\r\n")
+	os.Unsetenv("GIT_DIR")
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	if after := git("status", "--porcelain") + git("log", "--format=%H"); after != before {
+		t.Errorf("%s\nis now\n%s", before, after)
+	}
+}
+
+func TestWhatChangedBetweenTwoVersionsIsShown(t *testing.T) {
+	k := keeps(t)
+	far := strings.Repeat("the same\n\n", 9)
+	k.write("research/a.md", "# Title\n\nOne two three.\n"+far+"~\nend\n")
+	h := k.history(k.open())
+	was, _ := h.Keep("research/a.md")
+	k.write("research/a.md", "# Title\n\nOne 2 three.\n"+far+"~\nend\nmore\n")
+	is, _ := h.Keep("research/a.md")
+	changes, err := h.Compare(was, is)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got bytes.Buffer
+	for _, change := range changes {
+		fmt.Fprintf(&got, "%s:%s|", change.Kind, change.Text)
+	}
+	want := "same:# Title\n\nOne |removed:two|added:2|same: three.\nthe same\n\nthe same\n|skipped:|same:\n~\nend\n|added:more|same:\n|"
+	if got.String() != want {
+		t.Errorf("%q\nnot\n%q", got.String(), want)
+	}
+	if _, err := h.Compare("--output=x", is); !errors.Is(err, fs.ErrNotExist) {
+		t.Error(err)
+	}
+	if _, err := h.Read(strings.Repeat("0", 40)); !errors.Is(err, fs.ErrNotExist) {
+		t.Error(err)
+	}
+	if err := h.Tidy(); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestWithoutGitThereAreNoVersionsAndNotesStillChange(t *testing.T) {
+	k := keeps(t)
+	k.write("research/a.md", "one")
+	h := k.history(k.open())
+	t.Setenv("PATH", t.TempDir())
+	if _, err := h.KeepAll(); err == nil || !strings.Contains(err.Error(), "git is not installed") {
+		t.Error(err)
+	}
+	folders, _ := k.find(k.dir)
+	changed := files.KeptFiles{Files: files.Files{Folders: folders.Folders, Writing: new(nothing)}, History: h}
+	if err := changed.Write("research/a.md", []byte("two"), notes.Version([]byte("one"))); err != nil {
+		t.Error(err)
+	}
+	if text, _ := changed.Read("research/a.md"); string(text) != "two" {
+		t.Errorf("%s", text)
+	}
+}
