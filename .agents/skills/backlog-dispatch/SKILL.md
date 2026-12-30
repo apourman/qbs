@@ -348,7 +348,8 @@ again.
 
 - **A board approves only what an item on the list needs.** Promoting,
   releasing, any other merge into the default branch and rewriting the history
-  of the default branch or `<staging>` are such a need only when the user asked;
+  of the default branch or `<staging>` are such a need only when the user asked, in
+  the request or a rule, since **Ends** approves nothing;
   otherwise `tell` the session it is not part of this run.
 - **A board cannot supply** a secret such as a password or token, a payment, a
   physical device, a person trying the work, a step that would end the run such
@@ -465,8 +466,9 @@ and set its `owner` to this session. That stops the old top session: it sees the
 change before it starts anything more. In a prepared list, `owner` takes the place
 of the `prepared:` line; then choose its items again as **Fix the lists** does, and
 drop and name each row it would now leave out, such as one that is done or that
-another started list took. A rule about a row that another list took goes into that
-list. Then, in each list:
+another started list took. A rule that restricts a row another list took goes into
+that list, never an approval. Check **Fails already** again, as `PREPARE.md` says.
+Then, in each list:
 
 1. Bring it to the format in **Fix the lists**: add a missing `needs` or `model`
    column, **Next** section, **Ends** (`PREPARE.md`, without its questions), shared
@@ -492,8 +494,8 @@ wait for it. Then keep the computer awake (`PACE.md`) and **Run the rounds**.
 
 ## 6. Finish
 
-When **Check** finishes a list, run the checks its `FINISH` names, as **Endings**
-says. Once they hold, write a `## Report` section into its file: for a goal, whether
+When **Check** finishes a list, run the checks its `FINISH` names but the Report, as
+**Endings** says. Once they hold, write a `## Report` section into its file: for a goal, whether
 it is reached, and each item that still matches with why it is left; what shipped,
 with pull request links; what came back, with what each needs; what failed or was
 skipped, and why; what no person has judged yet, from the findings of the shipped

@@ -122,8 +122,7 @@ def watch(root, wanted, agent, every, quiet, after_limit, tries):
         lists = unfinished(folder, wanted)
         # Nobody has started these. Naming one here is the user's word to start it.
         prepared = [] if wanted else [name for name, text in lists.items() if re.search(r"^- prepared:", text, re.M)]
-        for name in prepared:
-            del lists[name]
+        lists = {name: text for name, text in lists.items() if name not in prepared}
         if not lists:
             say("every list is finished" + (f"; only prepared, so not started: {', '.join(prepared)}" if prepared else ""))
             return 0

@@ -70,10 +70,8 @@ What was seen or asked for, with links and screenshots.
 `/backlog-dispatch` prepares a run and starts it when you say so. Give it a tag, a
 kind, an area or a spec, and it works like a goal: it goes on until no item that
 matches is left to work. Item numbers or a count give it a fixed list. It asks one
-round of questions, only on what is open: what is yours alone to decide, where to
-pause, what to leave alone, and what to show you at the end. Then it writes the list,
-prints a goal prompt and stops. Paste that prompt in a fresh session, or say "go"
-in the same one, and the run starts.
+round of questions on what is open, writes the list, prints a goal prompt and stops.
+Paste that prompt in a fresh session, or say "go" in the same one, and the run starts.
 
 One top session, the only one you type in, works one or more lists. It opens a
 session running `/backlog-session` for each item, a few at a time, and checks
