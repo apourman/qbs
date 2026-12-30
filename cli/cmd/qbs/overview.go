@@ -190,6 +190,7 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 			ChangeForgejoPassword: forgejocases.NewChangeForgejoPasswordUseCase(ours),
 			KeepForgejo:           forgejocases.NewKeepForgejoUseCase(ours, forgejo),
 			LeaveForgejo:          forgejocases.NewLeaveForgejoUseCase(ours),
+			HandOverForgejo:       forgejocases.NewHandOverForgejoUseCase(ours),
 		},
 		EditNotes: func(name string) (overviewpage.NoteEditor, error) {
 			if name == overviewdomain.Loose {

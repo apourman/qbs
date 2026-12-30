@@ -49,11 +49,32 @@ func (r *Release) asked(req *http.Request) {
 	r.Asked = append(r.Asked, string(said))
 }
 
-// Releases makes GitHub hold only files as release version.
+// TrustNamed is a file for the main package of a qbs that a test builds on Windows, where Go
+// asks Windows which certificates to trust, and not SSL_CERT_FILE as on Linux.
+const TrustNamed = `package main
+
+import (
+	"crypto/tls"
+	"crypto/x509"
+	"net/http"
+	"os"
+)
+
+func init() {
+	if named, err := os.ReadFile(os.Getenv("SSL_CERT_FILE")); err == nil {
+		trusted := x509.NewCertPool()
+		trusted.AppendCertsFromPEM(named)
+		http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{RootCAs: trusted}
+	}
+}
+`
+
+// Releases makes GitHub hold only files as release version. On Windows only a qbs that was
+// built with TrustNamed takes it for GitHub.
 func Releases(t *testing.T, version string, files map[string]string) *Release {
 	t.Helper()
-	if runtime.GOOS != "linux" {
-		t.Skip("only Linux programs read SSL_CERT_FILE, so only there can a test name the certificates that qbs trusts")
+	if runtime.GOOS != "linux" && runtime.GOOS != "windows" {
+		t.Skip("macOS alone says which certificates a program trusts, so qbs would not take this for GitHub")
 	}
 	r := &Release{Files: files, Version: version}
 	github := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {

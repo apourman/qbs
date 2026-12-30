@@ -207,4 +207,36 @@ func TestForgejo(t *testing.T) {
 	if said := post("/api/forgejo/start", "{}"); said != nothingWrong || account() != "me" {
 		t.Errorf("going back to it: %s, with %q", said, account())
 	}
+	qbs.stop(t)
+
+	// It goes on beside the qbs that an update from the page installs, and ends with that one.
+	publishNewest(t)
+	older := install(t, version)
+	qbs = startServing(t, older.bin, repos)
+	b := qbs.Browser()
+	qbs.Get(b, qbs.Opened)
+	qbs.Get(b, "/api/setup") // answers once Forgejo runs
+	m := midUpdate{serving: qbs, browser: b}
+	m.post("/api/update-check", "{}")
+	m.post("/api/update", `{"version":"`+newest+`"}`)
+	m.untilSays(`"restart":"` + newest + `"`)
+	_, said := m.post("/api/restart", "{}")
+	var answer struct{ Ticket string }
+	if err := json.Unmarshal([]byte(said), &answer); err != nil {
+		t.Fatalf("%v in %s", err, said)
+	}
+	b.Timeout = 30 * time.Second
+	if status, _, _ := qbs.Get(b, "/api/update"); status != http.StatusForbidden { // it lets browsers in anew
+		t.Errorf("the new qbs did not take over: %d", status)
+	}
+	if _, err := http.Get(first.Address); err != nil {
+		t.Errorf("after an update Forgejo does not run: %v", err)
+	}
+	qbs.Get(b, "/?ticket="+answer.Ticket)
+	if status, _, _ := qbs.Get(b, "/api/setup"); status != http.StatusOK { // answers once the new one uses Forgejo
+		t.Errorf("the new qbs says %d", status)
+	}
+	qbs.stop(t)
+	gone("after the new qbs was told to stop")
+	step("updated qbs from the page")
 }

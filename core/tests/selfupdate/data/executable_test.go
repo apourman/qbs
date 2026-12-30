@@ -2,6 +2,7 @@ package data_test
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"os"
@@ -15,10 +16,26 @@ import (
 	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
-// archiveOf is a release archive with content in a file called name.
+// archiveOf is a release archive for this system with content in a file called name.
 func archiveOf(t *testing.T, name, content string) []byte {
 	t.Helper()
 	var archive bytes.Buffer
+	if runtime.GOOS == "windows" {
+		files := zip.NewWriter(&archive)
+		for _, file := range [][2]string{{"README.md", "read me"}, {name, content}} {
+			writer, err := files.Create(file[0])
+			if err == nil {
+				_, err = writer.Write([]byte(file[1]))
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := files.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return archive.Bytes()
+	}
 	compressed := gzip.NewWriter(&archive)
 	writer := tar.NewWriter(compressed)
 	for _, file := range [][2]string{{"README.md", "read me"}, {name, content}} {
@@ -39,11 +56,8 @@ func archiveOf(t *testing.T, name, content string) []byte {
 }
 
 func TestReplacePutsANewQbsThatStartsWhereTheLinkPoints(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows runs no shell script as a program, and qbs does not replace itself there before Backlog 219")
-	}
-	dir := t.TempDir()
-	path, link := filepath.Join(dir, "bin", "qbs"), filepath.Join(dir, "qbs")
+	dir, name := t.TempDir(), machine.Exe("qbs")
+	path, link := filepath.Join(dir, "bin", name), filepath.Join(dir, name)
 	if err := os.Mkdir(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +76,7 @@ func TestReplacePutsANewQbsThatStartsWhereTheLinkPoints(t *testing.T) {
 		t.Helper()
 		got, err := os.ReadFile(path)
 		if err != nil || string(got) != want {
-			t.Errorf("installed qbs = %q, %v; want %q", got, err, want)
+			t.Errorf("installed qbs = %.40q, %v; want %.40q", got, err, want)
 		}
 		if info, err := os.Stat(path); err != nil {
 			t.Error(err)
@@ -77,18 +91,20 @@ func TestReplacePutsANewQbsThatStartsWhereTheLinkPoints(t *testing.T) {
 		}
 	}
 
-	const next = "#!/bin/sh\necho qbs 1.2.3\n"
-	whole := archiveOf(t, "qbs", next)
-	for name, archive := range map[string][]byte{
+	carrying := func(script string) string { return string(machine.Carrying(t, script)) }
+	const script = "#!/bin/sh\necho qbs 1.2.3\n"
+	next := carrying(script)
+	whole := archiveOf(t, name, next)
+	for why, archive := range map[string][]byte{
 		"not an archive": []byte("404"),
 		"no qbs":         archiveOf(t, "other", "x"),
 		"cut short":      whole[:len(whole)/2],
-		"does not start": archiveOf(t, "qbs", "not a program"),
-		"fails":          archiveOf(t, "qbs", next+"exit 1\n"),
-		"is not qbs":     archiveOf(t, "qbs", "#!/bin/sh\necho hello\n"),
+		"does not start": archiveOf(t, name, "not a program"),
+		"fails":          archiveOf(t, name, carrying(script+"exit 1\n")),
+		"is not qbs":     archiveOf(t, name, carrying("#!/bin/sh\necho hello\n")),
 	} {
 		if err := executable.Replace(archive); err == nil {
-			t.Errorf("%s: Replace worked, want an error", name)
+			t.Errorf("%s: Replace worked, want an error", why)
 		}
 		check("installed")
 	}
@@ -99,9 +115,6 @@ func TestReplacePutsANewQbsThatStartsWhereTheLinkPoints(t *testing.T) {
 }
 
 func TestReplaceableLooksAtTheFolderThatTheLinkPointsTo(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows has no permission bits that close a folder, and qbs does not replace itself there before Backlog 219")
-	}
 	if os.Geteuid() == 0 {
 		t.Skip("root may write everywhere")
 	}
@@ -117,16 +130,19 @@ func TestReplaceableLooksAtTheFolderThatTheLinkPointsTo(t *testing.T) {
 		t.Skip("no symbolic links here:", err)
 	}
 	executable := data.Executable{Path: func() (string, error) { return link, nil }}
-	for mode, want := range map[os.FileMode]bool{0o555: false, 0o755: true} {
-		if err := os.Chmod(filepath.Dir(path), mode); err != nil {
-			t.Fatal(err)
-		}
+	replaceable := func(want bool) {
+		t.Helper()
 		if got := executable.Replaceable(); got != want {
-			t.Errorf("in a folder of mode %o: %v, want %v", mode, got, want)
+			t.Errorf("Replaceable = %v, want %v", got, want)
 		}
 	}
-	if err := os.Chmod(filepath.Dir(path), 0o755); err != nil { // or it cannot be removed
-		t.Fatal(err)
+	replaceable(true)
+	open := machine.CloseFolder(t, filepath.Dir(path))
+	replaceable(false)
+	open()
+	replaceable(true)
+	if entries, err := os.ReadDir(filepath.Dir(path)); err != nil || len(entries) != 1 {
+		t.Errorf("asking left %d files, %v", len(entries), err)
 	}
 }
 

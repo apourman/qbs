@@ -1,0 +1,103 @@
+package data
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+)
+
+// PutProgram puts program in path, whose folder is there, once check, which may be nil, takes
+// the file it is in. Until then an earlier one stays whole, and what fails or breaks off
+// leaves it so.
+func PutProgram(program []byte, path string, mode os.FileMode, check func(file string) error) error {
+	name, exe := strings.CutSuffix(filepath.Base(path), ".exe")
+	ends := ".new"
+	if exe {
+		ends = ".new.exe" // Windows starts nothing that is named otherwise
+	}
+	file, err := os.CreateTemp(filepath.Dir(path), name+"-*"+ends)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name()) // finds nothing once it is renamed
+	_, err = file.Write(program)
+	// WSL can be set to keep Linux's permissions on the files of Windows, and then starts only
+	// what may be executed. Without them it may refuse this, and needs it for nothing.
+	_ = file.Chmod(mode)
+	// Without Sync a computer that loses power can have the new name and not what is in it.
+	if err := errors.Join(err, file.Sync(), file.Close()); err != nil {
+		return err
+	}
+	if check != nil {
+		if err := check(file.Name()); err != nil {
+			return err
+		}
+	}
+	if err := swap(file.Name(), path, strings.TrimSuffix(file.Name(), ends)+".old"); err != nil {
+		return err
+	}
+	ClearReplaced(path)
+	return nil
+}
+
+// held is how long another program, such as a virus scanner, may keep a new file from its place.
+const held = 2 * time.Second
+
+// swap renames file over path. Windows refuses that while path runs, unless the program has
+// another name too: then path is the earlier one until, in one step, it is the new one. The
+// other name, old, stays for as long as it runs.
+func swap(file, path, old string) error {
+	var err, single error // single says why the program can have no second name
+	for since := time.Now(); ; time.Sleep(20 * time.Millisecond) {
+		if err = os.Rename(file, path); err == nil {
+			return nil
+		}
+		if single = os.Link(path, old); single == nil {
+			if err = os.Rename(file, path); err == nil {
+				return nil
+			}
+			_ = os.Remove(old)
+		}
+		if time.Since(since) > held {
+			break
+		}
+	}
+	// ponytail: a disk without second names, such as a memory stick, has no program at path
+	// between these two. One that breaks off just there leaves it as old.
+	if single == nil || os.Rename(path, old) != nil {
+		return err
+	}
+	if err = os.Rename(file, path); err != nil {
+		err = errors.Join(err, os.Rename(old, path))
+	}
+	return err
+}
+
+// leftover is what follows a program's name in the files that PutProgram makes beside it.
+var leftover = regexp.MustCompile(`^-\d+\.(old|new)(\.exe)?$`)
+
+// checked is longer than a new program takes from its last byte to its place.
+const checked = time.Minute
+
+// ClearReplaced deletes what PutProgram left beside path: earlier programs, but for one that
+// still runs, and new ones that never got into place.
+func ClearReplaced(path string) {
+	name := strings.TrimSuffix(filepath.Base(path), ".exe")
+	files, _ := os.ReadDir(filepath.Dir(path))
+	for _, file := range files {
+		rest, ours := strings.CutPrefix(file.Name(), name)
+		kind := leftover.FindStringSubmatch(rest)
+		if !ours || kind == nil {
+			continue
+		}
+		if kind[1] == "new" { // another qbs may be putting it there now
+			if info, err := file.Info(); err != nil || time.Since(info.ModTime()) < checked {
+				continue
+			}
+		}
+		_ = os.Remove(filepath.Join(filepath.Dir(path), file.Name()))
+	}
+}
