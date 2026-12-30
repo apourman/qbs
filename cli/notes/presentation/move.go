@@ -10,6 +10,7 @@ import (
 	shared "github.com/apourman/qbs/cli/shared/presentation"
 	notes "github.com/apourman/qbs/core/notes/domain"
 	moving "github.com/apourman/qbs/core/notes/usecases"
+	domain "github.com/apourman/qbs/core/shared/domain"
 )
 
 // The use cases behind qbs notes move. Each takes the folder of the project's code.
@@ -34,9 +35,14 @@ type (
 
 // move runs qbs notes move args from the directory cwd returns.
 func (c Commands) move(args []string, cwd func() (string, error), stdout io.Writer) error {
-	does := map[string]func(string) (string, error){"": c.show, "--apply": c.moves(stdout), "--back": c.back, "--delete-old": c.deleteOld(false), "--delete-old --with-missing": c.deleteOld(true)}[strings.Join(args, " ")]
+	var does func(string) (string, error)
+	if len(args) > 0 && args[0] == domain.Memory {
+		does = c.Memories.does(strings.Join(args[1:], " "))
+	} else {
+		does = map[string]func(string) (string, error){"": c.show, "--apply": c.moves(stdout), "--back": c.back, "--delete-old": c.deleteOld(false), "--delete-old --with-missing": c.deleteOld(true)}[strings.Join(args, " ")]
+	}
 	if does == nil {
-		return errors.New("notes move accepts only one of --apply, --back and --delete-old, the last also with --with-missing")
+		return errors.New("notes move accepts only one of --apply, --back and --delete-old, the last also with --with-missing, and memory before it for what Claude remembers")
 	}
 	dir, err := cwd()
 	if err != nil {
@@ -47,11 +53,8 @@ func (c Commands) move(args []string, cwd func() (string, error), stdout io.Writ
 		return err
 	}
 	said, err := does(root)
-	if err != nil {
-		return err
-	}
-	_, err = fmt.Fprint(stdout, said)
-	return err
+	_, wrote := fmt.Fprint(stdout, said)
+	return errors.Join(err, wrote)
 }
 
 func (c Commands) show(project string) (string, error) {
@@ -178,22 +181,27 @@ func (c Commands) back(project string) (string, error) {
 // deleteOld returns what deletes the old notes, also those that are missing in the notes folder.
 func (c Commands) deleteOld(missing bool) func(string) (string, error) {
 	return func(project string) (string, error) {
-		gone, err := c.LetOldNotesGo.Execute(moving.LetOldNotesGoInput{Project: project, AllMissing: missing})
-		if err != nil {
-			return "", err
-		}
-		if gone.Refusal != "" {
-			if len(gone.Missing) > 0 {
-				gone.Refusal += " See them all with qbs notes move, and delete them too with qbs notes move --delete-old --with-missing"
-			}
-			return "", refused(gone.Refusal)
-		}
-		said := fmt.Sprintf("The old folder is deleted, with %s.\n", files(gone.Deleted, "", ""))
-		if gone.Brought > 0 {
-			said += files(gone.Brought, "", "") + " written there since the move came to the notes folder first.\n"
-		}
-		return said, nil
+		return deleted(c.LetOldNotesGo, "qbs notes move", moving.LetOldNotesGoInput{Project: project, AllMissing: missing})
 	}
+}
+
+// deleted has letGo delete an old folder, for the command that shows it.
+func deleted(letGo LetOldNotesGo, command string, in moving.LetOldNotesGoInput) (string, error) {
+	gone, err := letGo.Execute(in)
+	if err != nil {
+		return "", err
+	}
+	if gone.Refusal != "" {
+		if len(gone.Missing) > 0 {
+			gone.Refusal += fmt.Sprintf(" See them all with %s, and delete them too with %s --delete-old --with-missing", command, command)
+		}
+		return "", refused(gone.Refusal)
+	}
+	said := fmt.Sprintf("The old folder is deleted, with %s.\n", files(gone.Deleted, "", ""))
+	if gone.Brought > 0 {
+		said += files(gone.Brought, "", "") + " written there since the move came to the notes folder first.\n"
+	}
+	return said, nil
 }
 
 func refused(refusal string) error {

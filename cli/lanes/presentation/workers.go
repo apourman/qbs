@@ -41,6 +41,6 @@ func (c Commands) Workers(args []string, stdout io.Writer) error {
 	if !signedIn {
 		return errors.New("you are not signed in; run it again")
 	}
-	_, err = fmt.Fprintln(stdout, "You are signed in, for the workers of every project.")
+	_, err = fmt.Fprintln(stdout, "You are signed in, for the chats and workers of every project.")
 	return err
 }

@@ -612,7 +612,7 @@ func (m Moves) Worked(project string) time.Time {
 			}
 		}
 	}
-	folder := filepath.Dir(m.ClaudeMemory(project))
+	folder := m.sessions(project)
 	for _, claude := range []string{folder, folder + "--claude-worktrees-*"} {
 		note(claude, func(string) bool { return true })
 	}

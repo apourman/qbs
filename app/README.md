@@ -1,7 +1,7 @@
 # The qbs app
 
 What opens from the icon of qbs: the page, with Home, New project, Setup and each project's
-board and [notes](../docs/adr/0003-notes-editor.md), in a browser on this computer only. The
+[chat](../docs/chat.md), board and [notes](../docs/adr/0003-notes-editor.md), in a browser on this computer only. The
 page is a library, which [`qbs`](../cli/README.md) serves for `qbs app` and `qbs backlog`. On
 Windows its own program shows it in one window.
 
@@ -33,9 +33,10 @@ that runs already, unless that is older than itself; then it starts another besi
 
 The pages show only what is in a project's own folders: a link in them that leads elsewhere
 does not open. A project's note folders may be links, or
-[in the notes folder](../cli/README.md#where-the-notes-are); **Move…** [does that](../docs/moving-notes.md).
+[in the notes folder](../cli/README.md#where-the-notes-are); **Move…** [does that](../docs/moving-notes.md),
+then [Claude's memories](../docs/claude-memories.md).
 An item or note over 4 MB, and
-what comes after 64 MB of a project's items or notes, is left out, and the page
+what comes after 64 MB of a project's items or notes, is left out; the page
 names it. Of an HTML page only the start is read, whatever its size.
 
 Each `qbs app` records its port in `~/.config/qbs/apps/`, in a file for its folder, so that

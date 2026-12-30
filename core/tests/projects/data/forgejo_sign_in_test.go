@@ -98,7 +98,6 @@ func TestForgejoProjectPushesLaterWithoutAPassword(t *testing.T) {
 	}
 }
 
-
 // The Forgejo that comes with qbs may be sent the token only while it runs, which Git
 // cannot know, so a project's settings get no sign-in for it.
 func TestForgejoThatComesWithQbsIsNotSignedInTo(t *testing.T) {

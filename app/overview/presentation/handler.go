@@ -107,6 +107,8 @@ type Page struct {
 	Changing sync.Locker
 	// MoveNotes returns where the code of project is, and what moves its notes.
 	MoveNotes func(project string) (code string, mover NoteMover, err error)
+	// Memories returns where the code of project is, and what is about Claude's memories of it.
+	Memories func(project string) (code string, keeper MemoryKeeper, err error)
 	// Sandboxes is their part of Setup.
 	Sandboxes SandboxSetup
 	// Forgejo is the part about the one that comes with qbs.
@@ -119,10 +121,11 @@ type Page struct {
 	// KeepVersions runs again and again while the page is served.
 	KeepVersions  KeepVersions
 	ListLostNotes ListLostNotes
-	// Lanes serves /lanes.js, /lanes.css and /api/lanes/, what the pages show of workers.
+	// Lanes serves /lanes.js, /lanes.css and /api/lanes/, what the pages show of workers, and the
+	// page of each project's chat at /chat/<project>.
 	Lanes http.Handler
 	// OpenLanes runs when the page is served, and CloseLanes before qbs ends or makes way for
-	// a newer one. It ends the workers, which run in this process.
+	// a newer one. It ends the workers and chats, which run in this process.
 	OpenLanes, CloseLanes func()
 	// Board serves the backlog board of project under base, a path ending in a
 	// slash that is already stripped from its requests, and links to home unless
@@ -303,10 +306,11 @@ func Handler(page Page) http.Handler {
 	web.Assets(mux)
 	addNotes(mux, page.EditNotes)
 	addMove(mux, page)
+	addMemories(mux, page)
 	addForgejo(mux, page.Forgejo, addSandboxes(mux, page.Sandboxes))
 	addVersions(mux, page.Versions)
 	if page.Lanes != nil {
-		for _, path := range []string{"GET /lanes.js", "GET /lanes.css", "/api/lanes/"} {
+		for _, path := range []string{"GET /lanes.js", "GET /lanes.css", "GET /chat.js", "GET /chat.css", "GET /chat/", "/api/lanes/"} {
 			mux.Handle(path, page.Lanes)
 		}
 	}

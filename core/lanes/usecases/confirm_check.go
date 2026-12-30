@@ -17,13 +17,20 @@ func NewConfirmCheckUseCase(kept lanes.Lanes) ConfirmCheckUseCase { return Confi
 
 // Execute returns an event when nothing of the item is left then.
 func (u ConfirmCheckUseCase) Execute(in ConfirmCheckInput) (*lanes.WorkDone, error) {
+	waits := false
 	worker, err := u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool {
-		waits := w.WaitsForCheck()
+		waits = w.WaitsForCheck()
 		w.Checked = w.Checked || waits
 		return waits
 	})
 	if err != nil {
 		return nil, err
 	}
-	return done(worker), nil
+	if waits && worker.ByChat {
+		_, err = u.lanes.UpdateChat(in.Project, func(c *lanes.Chat) {
+			c.Note("You checked: " + worker.Title)
+			c.Tell("The user checked what worker " + worker.ID + " could not. Nothing of it is left to check.")
+		})
+	}
+	return done(worker), err
 }

@@ -49,7 +49,8 @@ qbs notes move --delete-old  # delete the old folder
   links that the move changed in it stay changed.
 - A new card says `save-online: false`, so a backup that heeds it keeps these notes on this
   computer. A card that was there keeps its line.
-- What Claude remembers stays where Claude keeps it.
+- What Claude remembers stays where Claude keeps it, until you
+  [move that too](claude-memories.md).
 - A session counts as working when a note, or what Claude Code or Codex writes down of a session
   in the project's folder or one of its worktrees in `.claude/worktrees/`, changed in the last 10 minutes.
 - Two moves of one project take turns, also when one is in the terminal and one on the page.
