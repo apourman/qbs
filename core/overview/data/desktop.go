@@ -122,18 +122,23 @@ var readable = regexp.MustCompile(`^[\pL\pN /._~@+=:,-]+$`)
 
 // addIcon is given everything through the environment, so nothing in it is taken
 // for PowerShell. Without a program for Windows, the icon starts one in WSL: wslg.exe is
-// WSL's own way to do that without a terminal.
+// WSL's own way to do that without a terminal. CreateShortcut keeps what a shortcut that is
+// there had, so the window's style is set every time.
 const addIcon = `$ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $program = $env:QBS_PROGRAM
 if (-not $program) { $program = "$env:ProgramFiles\WSL\wslg.exe", "$env:SystemRoot\System32\wslg.exe" | Where-Object { Test-Path $_ } | Select-Object -First 1 }
 if (-not $program) { throw "This WSL cannot start programs from Windows. Update it with: wsl --update" }
-$path = Join-Path ([Environment]::GetFolderPath("Programs")) "qbs.lnk"
+$name = "qbs"
+if ($env:QBS_NAME) { $name = $env:QBS_NAME }
+$path = Join-Path ([Environment]::GetFolderPath("Programs")) "$name.lnk"
 $link = (New-Object -ComObject WScript.Shell).CreateShortcut($path)
 $link.TargetPath = $program
 $link.Arguments = $env:QBS_ARGUMENTS
 $link.IconLocation = "$env:QBS_ICON,0"
 $link.Description = "Every project's work and notes"
+$link.WindowStyle = 1
+if ($env:QBS_STYLE) { $link.WindowStyle = [int]$env:QBS_STYLE }
 $link.Save()
 $path`
 
