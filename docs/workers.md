@@ -34,6 +34,7 @@ A file that Git LFS keeps shows as a small text file after it came in. `git lfs 
 
 A sandbox is Linux without a screen, a graphics card or 32-bit programs, so a worker cannot try
 everything. It then lists what is left, and the item is not done until you press **I checked it**.
+The board does not let you mark it as done before that, nor while a worker is at it.
 Checking runs code that a worker wrote on your own computer, outside the sandbox. Look at what
 changed first. Tests and build scripts are marked, since they run as soon as you test or build, but
 any other file can run then too.

@@ -94,6 +94,9 @@ func TestAWorkerBuildsAnItemFromItsPage(t *testing.T) {
 		const put = async body => { const got = await f.contentWindow.fetch('/p/harbor/api/items/001-crane', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return got.status + ' ' + (await got.json()).error; };
 		for (const body of [{ status: 'done' }, { 'status ': 'done' }]) { const said = await put(body); check('it can be marked as done: ' + said, said.startsWith('409') && said.includes('I checked it')); }
 		$('.card[data-id="001-crane"]').click(); await until('the item', () => says('I checked it'));
+		$('#toEdit').click(); $('#form [name=status]').value = 'done'; $('#form').requestSubmit();
+		await until('why it is not done', () => !$('#fBanner').hidden && $('#fBanner').textContent.includes('This waits for your check'));
+		$('#cancel').click(); await until('the item again', () => says('I checked it') && status() === 'doing');
 		press('I checked it');
 		await until('it to be done', () => status() === 'done');`)
 	if got, err := os.ReadFile(filepath.Join(code, "main.txt")); err != nil || string(got) != "one\ncrane\n" {
