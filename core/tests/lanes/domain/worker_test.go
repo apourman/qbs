@@ -28,3 +28,19 @@ func TestALaneShowsWhatMattersNow(t *testing.T) {
 		t.Errorf("it shows %s", got)
 	}
 }
+
+func TestOfThoseThatEndedALaneShowsTheOnesThatEndedLast(t *testing.T) {
+	now := time.Now()
+	ended := func(id string, started, ago time.Duration) lanes.Worker {
+		return lanes.Worker{ID: id, State: lanes.Finished, Started: now.Add(-started), Ended: now.Add(-ago)}
+	}
+	var ids []string
+	for _, w := range lanes.Current([]lanes.Worker{ // the oldest first
+		ended("long", 10*time.Hour, time.Minute), ended("a", 4*time.Hour, 3*time.Hour), ended("b", 3*time.Hour, 2*time.Hour), ended("c", 2*time.Hour, time.Hour),
+	}, now) {
+		ids = append(ids, w.ID)
+	}
+	if got := strings.Join(ids, " "); got != "long c b" {
+		t.Errorf("it shows %s", got)
+	}
+}

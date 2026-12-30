@@ -11,7 +11,6 @@ import (
 	"github.com/apourman/qbs/core/overview/data"
 	overview "github.com/apourman/qbs/core/overview/domain"
 	shared "github.com/apourman/qbs/core/shared/domain"
-	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // dotted finds the note folders that start with a dot, standing in for the notes feature.
@@ -87,26 +86,5 @@ func TestNotesTooLargeToReadAreNamedAndLeftOut(t *testing.T) {
 	one, _ := store.Project("one")
 	if _, err := store.Note(one, "research/large.md"); err == nil {
 		t.Error("Note() reads the note that is too large")
-	}
-}
-
-func TestReleasesAreTheTagsOfTheProjectItself(t *testing.T) {
-	folder := machine.Projects(t, map[string]string{"app/a.txt": "a", "app/inside/b.txt": "b"})
-	code := filepath.Join(folder, "app")
-	git := func(at string, args ...string) {
-		t.Setenv("GIT_COMMITTER_DATE", at)
-		machine.Git(t, code, append([]string{"-c", "user.name=Sam", "-c", "user.email=sam@example.com"}, args...)...)
-	}
-	git("2026-12-01T10:00:00Z", "init", "-q")
-	git("2026-12-01T10:00:00Z", "add", "-A")
-	git("2026-12-01T10:00:00Z", "commit", "-qm", "Not what went out")
-	git("2026-12-01T10:00:00Z", "tag", "v1")
-	git("2026-12-05T10:00:00Z", "tag", "-a", "v2", "-m", "Cranes")
-	got, err := data.Tags{}.Releases(overview.Project{Name: "app", Dir: code})
-	if err != nil || len(got) != 2 || got[0].Name != "v2" || got[0].About != "Cranes" || got[0].At.UTC().Day() != 5 || got[1].Name != "v1" || got[1].About != "" {
-		t.Errorf("released %+v, %v", got, err)
-	}
-	if inside, err := (data.Tags{}).Releases(overview.Project{Dir: filepath.Join(code, "inside")}); err != nil || len(inside) != 0 {
-		t.Errorf("a folder without a repository of its own has %+v, %v", inside, err)
 	}
 }

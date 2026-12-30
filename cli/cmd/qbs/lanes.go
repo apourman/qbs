@@ -98,15 +98,15 @@ func projectIn(store overviewfiles.Store) func(name string) (lanes.Project, erro
 	}
 }
 
-// projectsOf lists the projects of store that the user did not remove.
-func projectsOf(store overviewfiles.Store) func() ([]lanes.Project, error) {
+// projectsOf hands the projects that are on the list, as list finds them, to the lanes.
+func projectsOf(list interface {
+	Execute() ([]overviewdomain.Project, error)
+}) func() ([]lanes.Project, error) {
 	return func() ([]lanes.Project, error) {
-		found, err := store.Projects()
+		found, err := list.Execute()
 		var listed []lanes.Project
 		for _, project := range found {
-			if !project.Removed {
-				listed = append(listed, laneOf(project))
-			}
+			listed = append(listed, laneOf(project))
 		}
 		return listed, err
 	}
@@ -165,7 +165,7 @@ func (l laneCases) page(store overviewfiles.Store) lanespage.Lanes {
 	tidy := tidied{workers.NewTidyLanesUseCase(l.kept, l.shift, l.calls, l.rooms, booths), make(chan struct{}), &sync.Once{}}
 	later := func(run func() error) { inBackground(func() error { <-tidy.over; return run() }) }
 	page := lanespage.Lanes{
-		Folder: realFolder(store.Folder), Find: projectIn(store), List: projectsOf(store), Items: l.items(store, later),
+		Folder: realFolder(store.Folder), Find: projectIn(store), List: projectsOf(overview.NewListProjectsUseCase(store)), Items: l.items(store, later),
 		ShowLane:        workers.NewShowLaneUseCase(l.kept, l.shift, l.rooms),
 		ShowLanes:       workers.NewShowLanesUseCase(l.kept, l.shift, l.calls),
 		ShowItem:        workers.NewShowItemUseCase(l.kept, l.shift),

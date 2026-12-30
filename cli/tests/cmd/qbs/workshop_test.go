@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	lanefiles "github.com/apourman/qbs/core/lanes/data"
 	lanes "github.com/apourman/qbs/core/lanes/domain"
@@ -120,6 +121,9 @@ func TestALaneTellsChecksFromQuestionsAndSaysWhatCannotBeBuilt(t *testing.T) {
 		Changes: []lanes.Change{{Path: "crane.js", Kind: "new"}}, Report: lanes.Report{Left: []string{"The crane on Windows"}}}); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := kept.Add(old, lanes.Worker{Title: "Find out what it needs", State: lanes.Finished, Ended: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
 	if err := kept.SaveLane(old, lanes.Lane{Known: true, Missing: "it needs Windows"}); err != nil {
 		t.Fatal(err)
 	}
@@ -165,4 +169,22 @@ func TestHomeAsksOnceForAllLanes(t *testing.T) {
 		const asked = f.contentWindow.performance.getEntriesByType('resource').map(r => new URL(r.name).pathname).filter(path => path.startsWith('/api/lanes'));
 		check('it asks for ' + asked, asked.length > 0 && asked.every(path => path === '/api/lanes'));
 		check('a lane is missing', ['one', 'two', 'three', 'harbor'].every(name => lane(name)));`)
+}
+
+// The chat's form and a lane's stand where the New project form does, and must not send that one.
+func TestAMessageInALaneLeavesAFilledNewProjectFormAlone(t *testing.T) {
+	folder := harbor(t, someday)
+	signedIn(t)
+	workshop(t, folder, `
+		$('#new').click();
+		await until('the form', () => $('#form') && f.contentWindow.eval('!!setup'));
+		type($('#form').elements.name, 'lighthouse');
+		$('#nav [data-value=""]').click();
+		await until('the lanes', () => lane('harbor'));
+		const sent = [], real = f.contentWindow.fetch.bind(f.contentWindow);
+		f.contentWindow.fetch = (path, how) => { if (how?.method === 'POST') sent.push(String(path)); return real(path, how); };
+		say(0, 'harbor');
+		await until('the answer', () => has('harbor', 'Good day.'));
+		check('it sent ' + sent, sent.join() === '/api/lanes/harbor/chat');`,
+		"!say Good day.")
 }

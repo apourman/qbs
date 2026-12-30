@@ -259,20 +259,25 @@ const (
 func Current(workers []Worker, now time.Time) []Worker {
 	var working, waiting, ended []Worker
 	for _, w := range Latest(workers) {
-		last := w.Ended
-		if last.Before(w.Started) { // qbs was closed while it was at work
-			last = w.Started
-		}
 		switch {
 		case w.State == Working:
 			working = append(working, w)
 		case w.WaitsForCheck():
 			waiting = append(waiting, w)
-		case len(ended) < mostNews && now.Sub(last) < news:
+		case now.Sub(w.lastAt()) < news:
 			ended = append(ended, w)
 		}
 	}
-	return slices.Concat(working, waiting, ended)
+	slices.SortStableFunc(ended, func(a, b Worker) int { return b.lastAt().Compare(a.lastAt()) })
+	return slices.Concat(working, waiting, ended[:min(len(ended), mostNews)])
+}
+
+// lastAt is when w was last at work, as far as qbs knows.
+func (w *Worker) lastAt() time.Time {
+	if w.Ended.Before(w.Started) { // qbs was closed while it was at work
+		return w.Started
+	}
+	return w.Ended
 }
 
 // TakenOver says why nothing more is done with w, or "": a newer one of workers, which are its

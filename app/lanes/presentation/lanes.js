@@ -26,7 +26,7 @@ function showWorker(project, id) {
   const sentence = l => l.map(x => x.replace(/\.$/, '')).join('; ') + '.';
 
   // workerCard is a button with one worker of a list, and cannotBuild why a project has none.
-  window.workerCard = w => `<button class="card-w ${w.state === 'working' ? 'on' : w.waits ? 'waits' : ''}" data-do="open" data-id="${esc(w.id)}"><b>${esc(w.title)}</b><span class="how ${w.state === 'working' ? 'on' : w.brought && !w.waits ? 'ok' : ''}">${esc(w.state === 'working' ? w.steps.at(-1)?.text ?? STATES.working : state(w))}</span><small>${esc(who(w))}, ${lasted(w.seconds)}</small></button>`;
+  window.workerCard = w => `<button class="card-w ${w.state === 'working' ? 'on' : w.waits ? 'waits' : ''}" data-do="open" data-id="${esc(w.id)}"><b>${esc(w.title)}</b><span class="how ${w.state === 'working' ? 'on' : w.brought && !w.waits ? 'ok' : ''}"><span>${esc(w.state === 'working' ? w.steps.at(-1)?.text ?? STATES.working : state(w))}</span></span><small>${esc(who(w))}, ${lasted(w.seconds)}</small></button>`;
   window.cannotBuild = missing => `<p>This project can't be built in a sandbox: ${esc(sentence([missing]))} So it has no workers. Chat, notes and backlog still work.</p><div class="acts"><button class="btn" data-do="try-again">Try again</button></div>`;
 
   class Lane extends HTMLElement {

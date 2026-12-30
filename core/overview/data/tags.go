@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -22,6 +23,10 @@ const mostReleases = 200
 
 // Releases implements overview.Releases.
 func (Tags) Releases(project overview.Project) ([]overview.Release, error) {
+	// Your own notes have no code, and Git would answer for the folder that qbs runs in.
+	if project.Dir == "" {
+		return nil, nil
+	}
 	// Git would otherwise answer for a repository around the project.
 	if _, err := os.Lstat(filepath.Join(project.Dir, ".git")); errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -39,8 +44,8 @@ func (Tags) Releases(project overview.Project) ([]overview.Release, error) {
 		if len(parts) != 3 {
 			continue
 		}
-		var seconds int64
-		if _, err := fmt.Sscan(parts[1], &seconds); err != nil {
+		seconds, err := strconv.ParseInt(parts[1], 10, 64)
+		if err != nil {
 			continue // a tag of something that has no date
 		}
 		releases = append(releases, overview.Release{Name: parts[0], At: time.Unix(seconds, 0), About: parts[2]})

@@ -59,21 +59,26 @@ function showLanes() {
   const jump = (kind, mark, text) => `<button class="jump" data-jump="${kind}">${mark}${text}</button>`;
   const other = $('home-rest')?.querySelectorAll('.waiting .r').length;
   const waits = [questions && jump('question', TRIANGLE, `${n(questions, 'question waits', 'questions wait')} for you`), checks && jump('check', BOX, `${n(checks, 'check waits', 'checks wait')} for you`), stopped && jump('trouble', TRIANGLE, `${n(stopped, 'chat')} cannot go on`)].filter(Boolean);
+  // The line changes by itself, and a button in it keeps the keyboard all the same.
+  const at = document.activeElement, held = at?.closest('#home-head') && ['jump', 'lanes'].filter(k => k in at.dataset).map(k => `[data-${k}="${at.dataset[k]}"]`)[0];
   fill($('home-head'), `<h1>Workshop</h1><p>${waits.join('') || '<span>No question waits for you</span>'}<span>${busy ? n(busy, 'worker') + ' busy' : 'Nobody working'}</span>${other ? `<button class="jump other" data-jump="other">${n(other, 'other thing waits', 'other things wait')}</button>` : ''}</p>
     <span class="spacer"></span>${saveState()}${!all.length ? '' : `<span class="seg" role="group" aria-label="How lanes stand">${[['', 'Side by side'], ['rows', 'One under another']].map(([how, label]) => `<button data-lanes="${how}" aria-pressed="${asRows() === !!how}">${label}</button>`).join('')}</span>`}`);
+  if (held && !at.isConnected) $('home-head').querySelector(held)?.focus({ preventScroll:true });
   // A screen reader hears of what is new, not of what waited when the page was opened.
+  if (!data.projects.length || !workshop.lanes.size) return;
   if (heard !== null && questions > heard) say(`${n(questions, 'question waits', 'questions wait')} for you`);
   heard = questions;
 }
 
 // jumpTo goes to the next lane where something of kind waits, after the one that has the focus.
 function jumpTo(kind) {
-  if (kind === 'other') { $('home-rest').querySelector('.waiting').scrollIntoView(); return; }
-  const what = { question:'.ask .btn', check:'.card-w.waits', trouble:'.halt .btn' }[kind], all = [...$('lanes').querySelectorAll(what)];
+  const what = { question:'.ask .btn', check:'.card-w.waits', trouble:'.halt .btn', other:'.waiting .r' }[kind], all = [...$('lists').querySelectorAll(what)];
   // One stop for each question, whatever the number of its answers.
   const stops = kind === 'question' ? all.filter(b => !b.previousElementSibling) : all, last = stops.indexOf(jumpTo.last);
   const to = jumpTo.last = stops[(last + 1) % stops.length];
-  to?.closest('.lane').scrollIntoView({ block:'nearest', inline:'nearest' });
+  // Not all that waits can be pressed, and the keyboard goes there all the same.
+  if (to && !to.matches('a, button')) to.tabIndex = -1;
+  (to?.closest('.lane') ?? to)?.scrollIntoView({ block:'nearest', inline:'nearest' });
   to?.focus();
 }
 
@@ -107,8 +112,7 @@ const releasesPage = () => '<div id="releases"></div>';
 function releasesOf(p) {
   if (releases?.project !== p.name) return '<p class="none">Looking…</p>';
   const { list, problem } = releases, notes = data.notes.filter(n => n.project === p.name && n.path.startsWith('artifacts/releases/'));
-  const at = p.places.filter(place => place.url && ['Forgejo', 'GitHub'].includes(place.host)).map(place => `<a class="more" href="${esc(place.url)}/releases" target="_blank" rel="noopener">On ${esc(place.host)}</a>`).join('');
   const row = r => `<div class="r"><span class="b"><span class="t">${esc(r.name)}</span>${r.about && r.about !== r.name ? `<span class="s">${esc(r.about)}</span>` : ''}</span><span class="w">${esc(day(r.at))}</span></div>`;
-  return `${section(`What went out, and when${at ? `<span class="spacer"></span><span>${at}</span>` : ''}`, '', problem ? `<p class="bad">${esc(problem)}</p>` : `<div class="rows">${list.map(row).join('') || '<div class="none">Nothing went out yet. Each version that has a tag in Git shows here.</div>'}</div>`)}
+  return `${section('What went out, and when', '', problem ? `<p class="bad">${esc(problem)}</p>` : `<div class="rows">${list.map(row).join('') || '<div class="none">Nothing went out yet. Each version that has a tag in Git shows here.</div>'}</div>`)}
     ${notes.length ? section('Patch notes', notes.length, rows('patch-notes', notes, 20)) : ''}`;
 }

@@ -30,7 +30,7 @@ workshop.keep = (box, list) => {
 {
   let next = 0, turn = 0, told = '';
   const working = lane => lane.workers.filter(w => w.state === 'working').length;
-  // waits says what of a lane waits for the user: a question, checks, or a chat that cannot go on.
+  // What of a lane waits for the user: checks, or a chat that cannot go on. Its question is its own.
   Object.assign(workshop, {
     working,
     checks: lane => lane.workers.filter(w => w.waits).length,
@@ -96,7 +96,9 @@ workshop.keep = (box, list) => {
     draw() {
       const lane = this.lane, chat = `/?project=${encodeURIComponent(this.project)}&page=chat`;
       if (!lane) { workshop.keep(this, []); return; }
-      const { question:q, last } = lane, waits = lane.workers.filter(w => w.waits), others = lane.workers.filter(w => !w.waits);
+      const { question:q, last } = lane, waits = lane.workers.filter(w => w.waits);
+      // A project that cannot be built offers no worker, only what still waits for a check.
+      const others = lane.missing ? [] : lane.workers.filter(w => !w.waits);
       const list = [];
       if (q) list.push([`question ${q.n}`, `<div class="ask" data-n="${q.n}"><b>${esc(q.text)}</b><div class="acts">${q.list.map((a, i) => `<button class="btn ${i ? '' : 'primary'}" data-answer="${esc(a)}">${esc(a)}</button>`).join('')}</div></div>`]);
       if (this.said) list.push(['said', `<p class="wrong" role="alert">${esc(this.said)}</p>`]);
