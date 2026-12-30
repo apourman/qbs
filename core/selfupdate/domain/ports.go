@@ -5,8 +5,16 @@ import shared "github.com/apourman/qbs/core/shared/domain"
 // Releases reaches the published qbs releases, and knows which is the latest.
 type Releases interface {
 	shared.Releases
-	// Latest returns the tag of the latest release, such as v1.2.3.
-	Latest() (string, error)
+	// Latest returns the tag of the latest release, such as v1.2.3, and its text. It fails
+	// with a shared.Unreachable or a shared.TurnedAway when GitHub does not say.
+	Latest() (tag, notes string, err error)
+}
+
+// Checks keeps the last Check.
+type Checks interface {
+	// Kept returns it, or the zero Check when there was none.
+	Kept() (Check, error)
+	Keep(Check) error
 }
 
 // Executable is the installed qbs that is running.

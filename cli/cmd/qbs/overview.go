@@ -24,6 +24,8 @@ import (
 	overview "github.com/apourman/qbs/core/overview/usecases"
 	projectfiles "github.com/apourman/qbs/core/projects/data"
 	making "github.com/apourman/qbs/core/projects/usecases"
+	executablefiles "github.com/apourman/qbs/core/selfupdate/data"
+	selfupdate "github.com/apourman/qbs/core/selfupdate/usecases"
 	releasefiles "github.com/apourman/qbs/core/shared/data"
 	workflows "github.com/apourman/qbs/core/workflows/usecases"
 )
@@ -42,6 +44,7 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 	_, usual, _ := net.SplitHostPort(address)
 	home, _ := os.UserHomeDir()
 	instances, records := overviewfiles.Instances{Key: appKey}, overviewfiles.Records{Dir: filepath.Join(home, ".config", "qbs", "apps")}
+	checks := executablefiles.Checks{Path: filepath.Join(home, ".config", "qbs", "update-check.json")}
 	return overviewcli.Commands{
 		CheckWindowsBrowser: overview.NewCheckWindowsBrowserUseCase(overviewfiles.Networking{}),
 		ShowMessage:         overview.NewShowMessageUseCase(desktop),
@@ -52,6 +55,9 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 			ShowWindow:  overview.NewShowWindowUseCase(&overviewfiles.InstalledWindow{}, version),
 			WindowWait:  5 * time.Second,
 			Synced:      synced,
+			ShowCheck:   selfupdate.NewShowCheckUseCase(checks, version),
+			// Somebody waits for it on the page.
+			CheckForUpdates: selfupdate.NewCheckForUpdatesUseCase(releasefiles.GitHub{Client: &http.Client{Timeout: 20 * time.Second}}, checks),
 		},
 		OpenPage:        openPage(),
 		OpenWindow:      overview.NewOpenWindowUseCase(desktop, overviewfiles.Browser{}),

@@ -39,7 +39,7 @@ func (u UpdateQbsUseCase) Execute(version string) (UpdatedQbs, error) {
 	}
 	version = strings.TrimPrefix(version, "v")
 	if version == "" {
-		latest, err := u.releases.Latest()
+		latest, _, err := u.releases.Latest()
 		if err != nil {
 			return UpdatedQbs{}, err
 		}

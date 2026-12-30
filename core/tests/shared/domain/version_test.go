@@ -1,0 +1,28 @@
+package domain_test
+
+import (
+	"testing"
+
+	shared "github.com/apourman/qbs/core/shared/domain"
+)
+
+func TestReleasesCompareByNumber(t *testing.T) {
+	for _, c := range []struct {
+		version, than string
+		older         bool
+	}{
+		{"1.9.0", "1.10.0", true},
+		{"1.10.0", "1.9.0", false},
+		{"1.9.9", "2.0.0", true},
+		{"1.9.0", "1.9.0", false},
+	} {
+		if got := shared.Older(c.version, c.than); got != c.older {
+			t.Errorf("%s older than %s: %v", c.version, c.than, got)
+		}
+	}
+	for version, want := range map[string]bool{"0.76.0": true, "dev": false, "": false, "v0.76.0": false, "0.76.0+dirty": false, "0.76.0\n": false, `0.76.0"><b>`: false} {
+		if got := shared.Released(version); got != want {
+			t.Errorf("%q is that of a release: %v", version, got)
+		}
+	}
+}

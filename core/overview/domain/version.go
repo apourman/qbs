@@ -19,6 +19,3 @@ type Version struct {
 	// Installed is the version whose file took the place of the running one, or "".
 	Installed string
 }
-
-// Released reports whether version is that of a release.
-func Released(version string) bool { return release.MatchString(version) }

@@ -21,6 +21,18 @@ type Releases interface {
 	Download(version, name string) ([]byte, error)
 }
 
+// Unreachable says that GitHub gave no answer, as when this computer is offline.
+type Unreachable struct{ Err error }
+
+func (e Unreachable) Error() string { return e.Err.Error() }
+
+func (e Unreachable) Unwrap() error { return e.Err }
+
+// TurnedAway says that GitHub answered with a status in place of what it was asked for.
+type TurnedAway string
+
+func (e TurnedAway) Error() string { return "GitHub returned " + string(e) }
+
 // CheckVersion refuses a version that cannot name a release. The version has no
 // leading v.
 func CheckVersion(version string) error {
