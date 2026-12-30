@@ -85,6 +85,12 @@ func (u ShowMoveUseCase) look(project string) (ShownMove, error) {
 	if err != nil {
 		return shown, err
 	}
+	if plan.state == notes.WithCode {
+		way := plan.move.Way(project, false)
+		if err := u.moves.Room(way.To, slices.Collect(maps.Keys(old.Files)), old.Folders); err != nil {
+			return shown, err
+		}
+	}
 	shown.Files, shown.Here = len(old.Files), len(here.Files)
 	shown.Last = u.moves.Worked(project)
 	looksChanged := false
@@ -106,6 +112,8 @@ func (u ShowMoveUseCase) look(project string) (ShownMove, error) {
 		if err != nil {
 			return shown, err
 		}
+		respell(u.moves, way.From, old.Files, plan.move.Files)
+		respell(u.moves, way.To, old.Files, now.Files)
 		for path, file := range old.Files {
 			copied := plan.move.Files[path]
 			if !looksChanged {
@@ -221,7 +229,46 @@ func planned(disk notes.Disk, moves notes.Moves, project string) (plan, error) {
 			found.refusal = fmt.Sprintf("The notes in %s are of a project whose code is in %s. If that is this one, change code: in its %s.", home, at.Code, shared.NotesCard)
 		}
 	}
-	return found, nil
+	if refusal := notes.LooseNamed(project); refusal != "" {
+		found.refusal = refusal
+	}
+	if found.refusal == "" {
+		var loose []string
+		loose, err = moves.LooseIn(home)
+		found.refusal = notes.Hidden(home, loose)
+	}
+	if found.refusal == "" && err == nil {
+		found.refusal, err = renamed(disk, moves, project, found.move)
+	}
+	return found, err
+}
+
+// renamed is what notes.LeftBehind says of the folders of the notes folders, for a move of the
+// notes of project.
+func renamed(disk notes.Disk, moves notes.Moves, project string, move notes.Move) (string, error) {
+	moved, err := moves.Moved()
+	if err != nil {
+		return "", err
+	}
+	var names []string
+	refusal, err := notes.LeftBehind(disk, project, move.Home, disk.Last(project), moved, func(dir string) (bool, error) {
+		if names == nil {
+			old, err := moves.List(move.Way(project, false), false)
+			if err != nil {
+				return false, err
+			}
+			names = notes.Telling(old.Files)
+		}
+		folders := notes.Folders{}
+		for _, kind := range shared.NoteFolders {
+			folders[kind] = filepath.Join(dir, kind)
+		}
+		return moves.Holds(folders, names), nil
+	})
+	if err != nil {
+		return refused(err)
+	}
+	return refusal, nil
 }
 
 func samePlace(a, b notes.Move) bool {
