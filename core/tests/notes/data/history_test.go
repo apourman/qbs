@@ -494,3 +494,126 @@ func TestLooseNotesHaveVersionsAndNothingElseOfTheirFolderDoes(t *testing.T) {
 		t.Errorf("%q", text)
 	}
 }
+
+// project is another one in the folder of k, with one note.
+func (k kept) project(name, text string, git bool) kept {
+	k.Helper()
+	other := kept{k.T, filepath.Join(filepath.Dir(k.dir), name), k.versions}
+	other.write("research/a.md", text)
+	other.write("artifacts/index.md", "the same list")
+	if git {
+		if err := os.MkdirAll(filepath.Join(other.dir, ".git"), 0o755); err != nil {
+			k.Fatal(err)
+		}
+	}
+	return other
+}
+
+// named is the History of the project called name, for a qbs that starts now.
+func (k kept) named(name string) *files.History {
+	k.Helper()
+	history, err := k.open().Of(name)
+	if err != nil {
+		k.Fatal(err)
+	}
+	k.all(history)
+	return history
+}
+
+func (k kept) rename(from, to string) {
+	k.Helper()
+	if err := os.Rename(from, to); err != nil {
+		k.Fatal(err)
+	}
+}
+
+func TestVersionsFollowARenamedProjectAndNoOtherGetsThem(t *testing.T) {
+	for _, git := range []bool{true, false} {
+		t.Run(fmt.Sprint("a repository: ", git), func(t *testing.T) {
+			k := keeps(t)
+			shop := k.project("shop", "one", git)
+			shop.write("specs/x/spec.md", "gone soon")
+			k.named("shop")
+			shop.remove("specs/x/spec.md")
+			shop.write("research/a.md", "two")
+			k.named("shop")
+
+			// While no qbs runs, it gets another name and a note changes, and another project
+			// gets its old name.
+			store := kept{t, filepath.Join(filepath.Dir(k.dir), "store"), k.versions}
+			k.rename(shop.dir, store.dir)
+			store.write("research/a.md", "three")
+			k.project("shop", "of another", git)
+			k.same("the other project", k.was(k.named("shop"), "research/a.md"), "of another")
+			h := k.named("store")
+			k.same("the renamed one", k.was(h, "research/a.md"), "three", "two", "one")
+			k.same("what it deleted", k.deleted(h), "specs/x/spec.md=gone soon")
+			k.same("the other project still", k.was(k.named("shop"), "research/a.md"), "of another")
+
+			// A copy is a project of its own, and the first one stays what it was.
+			if err := os.CopyFS(filepath.Join(filepath.Dir(k.dir), "copy"), os.DirFS(store.dir)); err != nil {
+				t.Fatal(err)
+			}
+			k.same("a copy", k.was(k.named("copy"), "research/a.md"), "three")
+			k.same("a copy, later", k.was(k.named("copy"), "research/a.md"), "three")
+			k.same("the one it was copied from", k.was(k.named("store"), "research/a.md"), "three", "two", "one")
+
+			// It moves out of sight, and then a new project takes its name.
+			k.rename(store.dir, filepath.Join(t.TempDir(), "store"))
+			k.project("store", "of a third", git)
+			k.same("the third project", k.was(k.named("store"), "research/a.md"), "of a third")
+		})
+	}
+}
+
+func TestAProjectThatIsClonedAgainKeepsItsVersions(t *testing.T) {
+	k := keeps(t)
+	shop := k.project("shop", "one", true)
+	shop.write("research/b.md", "the same")
+	k.named("shop")
+	shop.write("research/a.md", "two")
+	if err := os.RemoveAll(filepath.Join(shop.dir, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	k.same("once its mark is gone", k.was(k.named("shop"), "research/a.md"), "two", "one")
+	// Then it is marked again, so every note may change.
+	shop.write("research/a.md", "three")
+	shop.write("research/b.md", "another")
+	k.same("afterwards", k.was(k.named("shop"), "research/a.md"), "three", "two", "one")
+}
+
+// The Git folder of a linked worktree is elsewhere, so it has no mark.
+func TestALinkedWorktreeKeepsItsVersionsInItsPlace(t *testing.T) {
+	k := keeps(t)
+	shop := k.project("shop", "one", false)
+	if err := os.WriteFile(filepath.Join(shop.dir, ".git"), []byte("gitdir: elsewhere\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	k.named("shop")
+	shop.write("research/a.md", "two")
+	k.same("its versions", k.was(k.named("shop"), "research/a.md"), "two", "one")
+}
+
+func TestLooseNotesKeepTheirVersionsWhenTheirFolderIsRenamed(t *testing.T) {
+	k := keeps(t)
+	folder := filepath.Join(t.TempDir(), "vault")
+	loose := func(text string) *files.History {
+		t.Helper()
+		if err := errors.Join(os.MkdirAll(folder, 0o755), os.WriteFile(filepath.Join(folder, "idea.md"), []byte(text), 0o644)); err != nil {
+			t.Fatal(err)
+		}
+		h, err := (&files.Histories{Dir: k.versions, Folder: filepath.Dir(k.dir), Disk: files.Disk{NotesFolders: func() ([]string, error) { return []string{folder}, nil }}}).Loose()
+		if err != nil {
+			t.Fatal(err)
+		}
+		k.all(h)
+		return h
+	}
+	loose("one")
+	was := folder
+	folder = filepath.Join(filepath.Dir(folder), "notes")
+	k.rename(was, folder)
+	k.same("the renamed folder", k.was(loose("two"), "loose/idea.md"), "two", "one")
+	folder = was
+	k.same("a new one in its place", k.was(loose("three"), "loose/idea.md"), "three")
+}

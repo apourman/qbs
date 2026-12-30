@@ -1,8 +1,6 @@
 package data
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -19,7 +17,7 @@ import (
 // Histories has the versions of the notes of the projects directly inside Folder, and of
 // those of no project.
 type Histories struct {
-	// Dir holds a repository for each project, <name>-<hash>.git.
+	// Dir holds a repository for each project, <name>-<hash>.git, which keeps its name.
 	Dir, Folder string
 	// FindNotes says where the notes of the project in a folder are.
 	FindNotes notes.Finder
@@ -31,13 +29,9 @@ type Histories struct {
 }
 
 // at returns the versions of the notes of the project whose code is in the folder project.
-// They stay with that folder when its notes move.
-func (h *Histories) at(project string) *History {
-	real := resolved(project)
-	return h.in(filepath.Base(real), real, &History{find: func() (map[string]shared.NoteFolder, error) {
-		found, err := h.FindNotes.Execute(project)
-		return found.Folders, err
-	}})
+// They stay with that folder when its notes move, and when it gets another name or place.
+func (h *Histories) at(project string, all map[string]owner) *History {
+	return h.in(project, all, false, filepath.Base, func() (shared.Notes, error) { return h.FindNotes.Execute(project) }, nil)
 }
 
 // Loose returns the versions of the notes of no project, which stay with the notes folder.
@@ -48,40 +42,73 @@ func (h *Histories) Loose() (*History, error) {
 		return nil, err
 	}
 	folder := folders[0]
-	return h.in(notes.Loose, resolved(folder)+"\x00"+notes.Loose, &History{
-		find: func() (map[string]shared.NoteFolder, error) { return looseFolder(folder), nil },
-		takes: func(name string, dir bool) bool {
-			if dir {
-				return searched(folder, name, "")
-			}
-			return notes.IsLoose(name)
-		},
+	find := func() (shared.Notes, error) { return shared.Notes{Folders: looseFolder(folder)}, nil }
+	return h.in(folder, repositories(h.Dir).owners(), true, func(string) string { return notes.Loose }, find, func(name string, dir bool) bool {
+		if dir {
+			return searched(folder, name, "")
+		}
+		return notes.IsLoose(name)
 	}), nil
 }
 
-// resolved is path without links, since one folder can have several names.
-func resolved(path string) string {
-	if real, err := filepath.EvalSymlinks(path); err == nil {
-		return real
+// in returns the History of what is in folder. The repository of a new one begins with what
+// start makes of the folder.
+func (h *Histories) in(folder string, all map[string]owner, loose bool, start func(string) string, find func() (shared.Notes, error), takes func(string, bool) bool) *History {
+	real := folder
+	if at, err := filepath.EvalSymlinks(folder); err == nil { // one folder can have several names
+		real = at
 	}
-	return path
+	dir := repositories(h.Dir)
+	get := func(name string) *History {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		if h.open == nil {
+			h.open = map[string]*History{}
+		}
+		key := name + "\x00" + folder
+		if h.open[key] == nil {
+			h.open[key] = &History{repository: filepath.Join(h.Dir, name), owner: owner{Folder: real, Loose: loose}, folder: folder, find: find, takes: takes}
+		}
+		return h.open[key]
+	}
+	if name, ok := marked(real, all, loose); ok {
+		if of := all[name]; of.Folder != real {
+			of.Folder = real
+			_ = dir.setOwner(name, of) // or the next look does
+		}
+		return get(name)
+	}
+	free := dir.free(start(real), real)
+	for name, of := range all {
+		if of.Folder != real || of.Loose != loose {
+			continue
+		}
+		// Without its mark it may be another project, in the place of one that was renamed
+		// or deleted, or the same one, cloned again.
+		if !loose && h.elsewhere(name, real) {
+			continue
+		}
+		history := get(name)
+		switch has, same, err := history.shares(); {
+		case err != nil || !has:
+			return history
+		case same:
+			_ = setMark(real, name)
+			return history
+		case setMark(real, free) != nil: // so it cannot be told, and the place decides
+			return history
+		}
+	}
+	return get(free)
 }
 
-// in returns the History that is kept for of, which is fresh when nobody asked for it yet.
-// The name of its repository begins with name.
-func (h *Histories) in(name, of string, fresh *History) *History {
-	hash := sha256.Sum256([]byte(of))
-	start := []rune(name)
-	fresh.repository = filepath.Join(h.Dir, string(start[:min(len(start), 60)])+"-"+hex.EncodeToString(hash[:6])+".git")
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.open == nil {
-		h.open = map[string]*History{}
-	}
-	if h.open[fresh.repository] == nil {
-		h.open[fresh.repository] = fresh
-	}
-	return h.open[fresh.repository]
+// elsewhere reports whether another project than the one in folder has the mark for name.
+func (h *Histories) elsewhere(name, folder string) bool {
+	entries, _ := os.ReadDir(h.Folder)
+	return slices.ContainsFunc(entries, func(entry fs.DirEntry) bool {
+		at, err := filepath.EvalSymlinks(filepath.Join(h.Folder, entry.Name()))
+		return err == nil && at != folder && slices.Contains(marks(at), name)
+	})
 }
 
 // hasNotes reports whether the project in the folder project has any, and not only what
@@ -100,7 +127,7 @@ func (h *Histories) Of(name string) (*History, error) {
 	}
 	if slices.ContainsFunc(entries, func(entry fs.DirEntry) bool { return entry.Name() == name }) {
 		project := filepath.Join(h.Folder, name)
-		history := h.at(project)
+		history := h.at(project, repositories(h.Dir).owners())
 		if has, _ := h.hasNotes(project); has || history.any() {
 			return history, nil
 		}
@@ -111,7 +138,7 @@ func (h *Histories) Of(name string) (*History, error) {
 // each calls do with every folder that Home may show.
 func (h *Histories) each(do func(name string, history *History, has bool)) error {
 	entries, err := os.ReadDir(h.Folder)
-	errs := []error{err}
+	errs, all := []error{err}, repositories(h.Dir).owners()
 	for _, entry := range entries {
 		if strings.HasPrefix(entry.Name(), ".") {
 			continue
@@ -125,7 +152,7 @@ func (h *Histories) each(do func(name string, history *History, has bool)) error
 			errs = append(errs, err)
 			continue
 		}
-		do(entry.Name(), h.at(project), has)
+		do(entry.Name(), h.at(project, all), has)
 	}
 	return errors.Join(errs...)
 }

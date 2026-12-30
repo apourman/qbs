@@ -31,8 +31,12 @@ import (
 type History struct {
 	// repository is its folder, which the first version makes.
 	repository string
+	// owner is what is known of whose they are, and folder is owner.Folder as it was asked
+	// for, maybe through a link.
+	owner  owner
+	folder string
 	// find says where the notes are now.
-	find func() (map[string]shared.NoteFolder, error)
+	find func() (shared.Notes, error)
 	// takes reports whether versions are kept of the file at name below its note folder, or
 	// of what is in it if it is a folder. When it is nil, they are of all.
 	takes func(name string, folder bool) bool
@@ -118,6 +122,13 @@ func (h *History) learn() error {
 			return err
 		}
 	}
+	dir, name := repositories(filepath.Dir(h.repository)), filepath.Base(h.repository)
+	if _, owned := dir.owner(name); !owned {
+		if err := dir.setOwner(name, h.owner); err != nil {
+			return err
+		}
+		_ = setMark(h.owner.Folder, name) // without it the place decides
+	}
 	head, err := h.latest()
 	if err != nil || h.kept != nil && head == h.head {
 		return err
@@ -136,6 +147,35 @@ func (h *History) learn() error {
 	}
 	h.head, h.kept = head, kept
 	return nil
+}
+
+// shares reports whether there are notes now, and whether any of them is one that was kept
+// last, or nothing ever was. What Claude remembers and the lists of notes do not count: Claude goes by the name of
+// the folder, and many projects have the same lists.
+func (h *History) shares() (has, same bool, err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	now, err := h.look()
+	defer now.close()
+	if err != nil {
+		return false, false, err
+	}
+	if err := h.learn(); err != nil {
+		return false, false, err
+	}
+	for path := range now.files {
+		if strings.HasPrefix(path, shared.Memory+"/") || slices.Contains(shared.NoteLists, path) {
+			continue
+		}
+		has = true
+		if h.kept[path] == "" {
+			continue
+		}
+		if content, err := now.read(path); err == nil && notes.PastID(content) == h.kept[path] {
+			return true, true, nil
+		}
+	}
+	return has, h.head == "", nil
 }
 
 // used is how much room the versions take.
@@ -173,12 +213,12 @@ func (t there) gone(path string) bool {
 
 // look finds the files at paths, or every file when there are none.
 func (h *History) look(paths ...string) (there, error) {
-	folders, err := h.find()
+	found, err := h.find()
 	now := there{map[string]*os.Root{}, map[string]fs.FileInfo{}, nil}
 	if err != nil {
 		return now, err
 	}
-	for folder, at := range folders {
+	for folder, at := range found.Folders {
 		if !at.There {
 			continue
 		}
