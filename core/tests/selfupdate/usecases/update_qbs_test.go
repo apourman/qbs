@@ -36,14 +36,18 @@ func (p published) Download(version, name string) ([]byte, error) {
 type installed struct {
 	os, archive string
 	bySudo      bool
-	status      int // what it ends with when it is to finish an update
-	finished    int // how often it was asked to
+	locked      bool // whether the user may not replace it
+	status      int  // what it ends with when it is to finish an update
+	finished    int  // how often it was asked to
 }
 
 func (i *installed) BySudo() bool { return i.bySudo }
 
-func (i *installed) Finish() (string, int) {
+func (i *installed) Replaceable() bool { return !i.locked }
+
+func (i *installed) Finish(report func(string)) (string, int) {
 	i.finished++
+	report("updating the skills")
 	return "updated the skills\n", i.status
 }
 

@@ -3,6 +3,7 @@ package data
 
 import (
 	"archive/tar"
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	selfupdate "github.com/apourman/qbs/core/selfupdate/domain"
 	shared "github.com/apourman/qbs/core/shared/data"
@@ -29,16 +31,40 @@ func (Executable) Platform() selfupdate.Platform {
 // BySudo reads who runs this process, and for whom.
 func (Executable) BySudo() bool { return selfupdate.BySudo(os.Geteuid(), os.Getenv("SUDO_UID")) }
 
+// Replaceable looks at the folder, since a new file takes the place of the installed one.
+func (e Executable) Replaceable() bool {
+	path, err := e.Path()
+	if err == nil {
+		path, err = filepath.EvalSymlinks(path)
+	}
+	return err == nil && writable(filepath.Dir(path))
+}
+
 // Finish runs the installed qbs as contracts/finish-update.md describes. The status is -1 for
 // one that does not start.
-func (e Executable) Finish() (lines string, status int) {
+func (e Executable) Finish(report func(doing string)) (lines string, status int) {
 	path, err := e.Path()
 	if err != nil {
 		return "", -1
 	}
 	cmd := exec.Command(path, selfupdate.FinishCommand)
-	said, _ := cmd.Output() // the status says what an error would
-	return string(said), cmd.ProcessState.ExitCode()
+	var said strings.Builder
+	cmd.Stdout = &said
+	doing, err := cmd.StderrPipe()
+	if err != nil {
+		return "", -1
+	}
+	if err := cmd.Start(); err != nil {
+		return "", -1
+	}
+	for lines := bufio.NewScanner(doing); lines.Scan(); {
+		if strings.HasPrefix(lines.Text(), selfupdate.Doing) {
+			report(lines.Text())
+		}
+	}
+	_, _ = io.Copy(io.Discard, doing) // what follows a line that is too long
+	_ = cmd.Wait()                    // the status says what an error would
+	return said.String(), cmd.ProcessState.ExitCode()
 }
 
 // Replace writes the new qbs beside the installed one, starts it once, and then renames it

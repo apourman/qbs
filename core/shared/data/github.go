@@ -40,7 +40,7 @@ func (g GitHub) Latest() (tag, notes string, err error) {
 func (g GitHub) Download(version, name string) ([]byte, error) {
 	resp, err := g.Client.Get(fmt.Sprintf("https://github.com/%s/releases/download/v%s/%s", shared.Repository, version, name))
 	if err != nil {
-		return nil, fmt.Errorf("download %s: %w", name, err)
+		return nil, fmt.Errorf("download %s: %w", name, shared.Unreachable{Err: err})
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -48,7 +48,7 @@ func (g GitHub) Download(version, name string) ([]byte, error) {
 	}
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, fmt.Errorf("download %s: %w", name, err)
+		return nil, fmt.Errorf("download %s: %w", name, shared.Unreachable{Err: err})
 	}
 	return data, nil
 }

@@ -22,8 +22,8 @@ func NewUpdateWindowUseCase(window overview.InstalledWindow, desktop overview.De
 
 // Execute says whether a window is installed, and whether it was older, and so was to be
 // replaced. A qbs that is not from a release compares none, and where Windows does not say
-// what is installed, none is taken to be.
-func (u UpdateWindowUseCase) Execute() (shared.Part, error) {
+// what is installed, none is taken to be. It calls begin before it replaces one.
+func (u UpdateWindowUseCase) Execute(begin func()) (shared.Part, error) {
 	if !shared.Released(u.version) {
 		return shared.Part{}, nil
 	}
@@ -35,6 +35,7 @@ func (u UpdateWindowUseCase) Execute() (shared.Part, error) {
 	if err != nil || !part.Behind {
 		return part, err
 	}
+	begin()
 	processor, _ := u.desktop.OwnWindowRuns()
 	program, err := overview.DownloadWindow(u.releases, u.version, processor)
 	if err != nil {

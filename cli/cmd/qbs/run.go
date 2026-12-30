@@ -104,7 +104,7 @@ func (c Commands) Run(args []string, input io.Reader, stdout, stderr io.Writer) 
 	case "update":
 		return c.Update.Run(args[1:], stdout)
 	case selfupdate.FinishCommand:
-		return c.Update.Finish(args[1:], stdout)
+		return c.Update.Finish(args[1:], stdout, stderr)
 	case "skills":
 		return c.Skills.Run(args[1:], input, stdout)
 	default:

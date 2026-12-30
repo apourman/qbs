@@ -30,7 +30,7 @@ func (u CheckForUpdatesUseCase) Execute() (refusal string, err error) {
 	var turnedAway shared.TurnedAway
 	switch {
 	case errors.As(err, &unreachable):
-		return "qbs could not reach GitHub. Check your internet connection and try again.", nil
+		return selfupdate.Offline, nil
 	case errors.As(err, &turnedAway):
 		return "GitHub turned qbs away. Try again later.", nil
 	case err != nil || !shared.Released(version):

@@ -16,6 +16,9 @@ type Check struct {
 	News []string
 }
 
+// Offline tells the user that GitHub gave no answer.
+const Offline = "qbs could not reach GitHub. Check your internet connection and try again."
+
 // Newer reports whether the release is newer than the qbs of version, which runs. A qbs
 // that is not from a release compares nothing.
 func (c Check) Newer(version string) bool {

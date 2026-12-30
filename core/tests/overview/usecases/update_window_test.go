@@ -51,7 +51,11 @@ func TestUpdateWindowReplacesOnlyAnOlderWindow(t *testing.T) {
 		"it cannot be installed": {of("1.2.2"), whole, "1.2.3", true, "", older, "no space left"},
 	} {
 		desktop := &menu{processor: "arm64", full: c.full}
-		got, err := app.NewUpdateWindowUseCase(c.window, desktop, c.releases, c.version).Execute()
+		begun := 0
+		got, err := app.NewUpdateWindowUseCase(c.window, desktop, c.releases, c.version).Execute(func() { begun++ })
+		if replaces := c.replaced != "" || c.why != "" && c.why != "says nothing"; begun != 1 && replaces || begun != 0 && !replaces {
+			t.Errorf("%s: it said %d times that it begins", name, begun)
+		}
 		if replaced := strings.Join(desktop.added, ", "); replaced != c.replaced {
 			t.Errorf("%s: put %q in place, want %q", name, replaced, c.replaced)
 		}

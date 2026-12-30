@@ -8,9 +8,10 @@ import (
 
 // The use cases FinishUpdateUseCase runs.
 type (
-	// UpdateWindow replaces an older Windows window, and says what it found.
+	// UpdateWindow replaces an older Windows window, and says what it found. It calls begin
+	// before it replaces one.
 	UpdateWindow interface {
-		Execute() (shared.Part, error)
+		Execute(begin func()) (shared.Part, error)
 	}
 	// ComparePart compares a part that qbs installed with what this qbs ships.
 	ComparePart interface {
@@ -60,12 +61,13 @@ func NewFinishUpdateUseCase(updateWindow UpdateWindow, compareSkills ComparePart
 }
 
 // Execute updates each part in turn, and goes on when one fails. It asks nothing, and leaves
-// out a part that was never installed.
-func (u FinishUpdateUseCase) Execute() (finished []FinishedPart) {
+// out a part that was never installed. Report hears the name of a part before it is updated.
+func (u FinishUpdateUseCase) Execute(report func(part string)) (finished []FinishedPart) {
 	for _, part := range []struct {
 		name string
-		// update brings the part up to date, and says what it found.
-		update func() (shared.Part, error)
+		// update brings the part up to date, and says what it found. It calls begin before
+		// it changes anything.
+		update func(begin func()) (shared.Part, error)
 	}{
 		{"Windows window", u.updateWindow.Execute},
 		{"skills", ifBehind(u.compareSkills, func() error {
@@ -75,7 +77,7 @@ func (u FinishUpdateUseCase) Execute() (finished []FinishedPart) {
 		{"agents", ifBehind(u.compareAgents, func() error { _, err := u.installAgents.Execute(); return err })},
 		{"shared instructions", ifBehind(u.compareInstructions, func() error { _, err := u.syncInstructions.Execute(); return err })},
 	} {
-		was, err := part.update()
+		was, err := part.update(func() { report(part.name) })
 		if err == nil && !was.Installed {
 			continue
 		}
@@ -85,10 +87,11 @@ func (u FinishUpdateUseCase) Execute() (finished []FinishedPart) {
 }
 
 // ifBehind updates a part when compare says that it is behind.
-func ifBehind(compare ComparePart, update func() error) func() (shared.Part, error) {
-	return func() (shared.Part, error) {
+func ifBehind(compare ComparePart, update func() error) func(begin func()) (shared.Part, error) {
+	return func(begin func()) (shared.Part, error) {
 		was, err := compare.Execute()
 		if err == nil && was.Behind {
+			begin()
 			err = update()
 		}
 		return was, err

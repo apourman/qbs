@@ -24,9 +24,11 @@ type Executable interface {
 	// permissions, once that one has started. When it fails, the installed one is
 	// unchanged.
 	Replace(archive []byte) error
+	// Replaceable reports whether the user may replace it.
+	Replaceable() bool
 	// BySudo reports whether the user runs it as root with sudo.
 	BySudo() bool
 	// Finish starts the qbs that is installed now with FinishCommand, and returns
-	// what it printed and its exit status.
-	Finish() (lines string, status int)
+	// what it printed and its exit status. Report hears each thing that it is doing.
+	Finish(report func(doing string)) (lines string, status int)
 }
