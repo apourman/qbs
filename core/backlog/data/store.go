@@ -85,6 +85,10 @@ func (s Store) Put(item backlog.Item) (backlog.Item, error) {
 	return item, nil
 }
 
+// maxRefused is how many refused claims Add takes for claims that are held. Only others that
+// add at the same moment hold one, so a folder that refuses more refuses every claim.
+const maxRefused = 100
+
 // Add writes item as the next numbered file. Several processes may add at
 // once: each claims its number with an exclusive .NNN.claim file, then checks
 // no item already has that number, so two items never share one.
@@ -100,13 +104,19 @@ func (s Store) Add(item backlog.Item) (backlog.Item, error) {
 	for _, e := range entries {
 		n = max(n, backlog.Number(e.Name()))
 	}
-	for {
+	for refused := 0; ; {
 		n++
 		item["id"] = backlog.ID(n, item["title"])
 		num, _, _ := strings.Cut(item["id"], "-")
 		claim := filepath.Join(s.Dir, "."+num+".claim")
 		f, err := os.OpenFile(claim, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 		if os.IsExist(err) {
+			continue
+		}
+		// Windows still holds a claim for a moment after its owner removed it, and then says
+		// that access is denied. That number is taken too.
+		if errors.Is(err, fs.ErrPermission) && refused < maxRefused {
+			refused++
 			continue
 		}
 		if err != nil {

@@ -70,7 +70,7 @@ func (s startSuccessor) Execute([]net.Listener) error {
 	return errors.New("it does not start")
 }
 
-func (keepNoVersions) Execute() error { return nil }
+func (keepNoVersions) Execute(func() bool) error { return nil }
 
 func (updateAtOnce) Execute(workflows.UpdateEverythingInput) workflows.UpdatedEverything {
 	return workflows.UpdatedEverything{}

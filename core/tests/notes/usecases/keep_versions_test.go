@@ -35,8 +35,17 @@ func (h histories) Kept() ([]string, error)       { return h.kept, nil }
 
 func TestAProjectThatFailsStopsNoOther(t *testing.T) {
 	broken, other := &looked{fails: errors.New("no disk")}, &looked{}
-	err := app.NewKeepVersionsUseCase(histories{all: []notes.History{broken, other}}).Execute()
+	err := app.NewKeepVersionsUseCase(histories{all: []notes.History{broken, other}}).Execute(func() bool { return false })
 	if !errors.Is(err, broken.fails) || !other.kept || !other.tidied {
 		t.Error(err, other.kept, other.tidied)
+	}
+}
+
+func TestAQbsThatLeavesBeginsNoOtherProject(t *testing.T) {
+	first, other := &looked{}, &looked{}
+	leaving := func() bool { return first.kept } // it is told to while the first is looked at
+	err := app.NewKeepVersionsUseCase(histories{all: []notes.History{first, other}}).Execute(leaving)
+	if err != nil || !first.tidied || other.kept {
+		t.Error(err, first.tidied, other.kept)
 	}
 }
