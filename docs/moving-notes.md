@@ -16,6 +16,20 @@ qbs notes move --delete-old  # delete the old folder
   the code do not, and no longer lead there.
 - A move that is cut off leaves the old notes in use. Run it again to finish.
 - When the notes folder has another version of a note already, nothing moves and qbs names it.
+- Before anything is copied, qbs looks for what is in the way. A link or a file where a folder
+  is needed, or a folder where a note goes, stops the move, going back and deleting, and qbs
+  names it.
+- When the project's folder in the notes folder holds notes of no project, nothing moves, since
+  qbs would list them no more. Move them to another folder, such as `Loose notes`, first. A
+  project whose own folder is called `Loose notes` cannot move its notes.
+- After a project's folder is renamed, what is still beside the code is not offered for a move
+  while the notes folder has the project's notes under the old name, since what was written there
+  would be left behind. qbs names that folder: rename it, and put the new `code:` in its
+  `project.md`. The old folder beside the code then stays until you remove it. If the notes are
+  another project's, one with notes of the same names whose code is gone, take the `code:` line
+  out of its `project.md`, and put it back once yours have moved.
+- On Windows, and on a Windows disk in WSL, a note renamed only in capitals is still the same
+  note.
 - Links in the code folder are followed. What is in the notes folder already stays as it is but
   for its links. Deleting the old folder then removes only the link.
 - While the old folder is there, an agent with an older qbs, or with none, still uses it.

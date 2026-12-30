@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
 // ErrMoving says that a file is not what it was when qbs last looked, so it was not copied.
@@ -242,6 +244,86 @@ func LeadsOut(path string) Refused {
 	return Refused(fmt.Sprintf("%s is a link that leads out of its folder of notes. Nothing was changed. Put the file or folder itself there, or remove the link.", path))
 }
 
+// Late is r as it is true once something was copied, when it is not so any more that nothing
+// was changed.
+func (r Refused) Late() Refused {
+	return Refused(strings.Replace(string(r), "Nothing was changed.", "Nothing was switched or deleted.", 1))
+}
+
+// LooseNamed refuses a move of the project whose code is in the folder project when that
+// folder is called as the loose place is, which is no project's, or returns "".
+func LooseNamed(project string) string {
+	name := filepath.Base(project)
+	if !strings.EqualFold(name, shared.LooseFolder) {
+		return ""
+	}
+	return fmt.Sprintf("This project's folder is called %q, as the folder for notes of no project is, so its notes cannot go there. Rename the project's folder first. Nothing was changed.", name)
+}
+
+// Hidden refuses a move into home when the loose notes there would not be listed any more with
+// a project's notes beside them, or returns "".
+func Hidden(home string, loose []string) string {
+	if len(loose) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%s has notes of no project: %s. With this project's notes beside them, qbs would list them no more. Move them to another folder, such as %q, first. Nothing was changed.", home, Some(loose), shared.LooseFolder)
+}
+
+// Telling returns the names in files that tell one project's notes from another's. Every
+// project has lists of the same names.
+func Telling(files map[string]File) []string {
+	return slices.DeleteFunc(slices.Collect(maps.Keys(files)), func(name string) bool { return slices.Contains(shared.NoteLists, name) })
+}
+
+// LeftBehind refuses when a folder of the notes folders has notes that project left there under
+// another name, so that what was written there since would be left behind by a move to home,
+// or returns "". last is what the versions say of this project, and moved are the folders whose
+// cards say that a project's notes are there. Such a folder's card names this code, or code
+// that is gone, and then it has notes called as those here are, which holds reports, or the
+// versions say that they were there.
+func LeftBehind(disk Disk, project, home string, last, moved []Home, holds func(dir string) (bool, error)) (string, error) {
+	for i, at := range slices.Concat(last, moved) {
+		if !at.NotesHere || at.Code == "" || disk.Same(at.Dir, home) || disk.Another(at.Code, project) {
+			continue
+		}
+		if disk.Same(at.Code, project) {
+			return fmt.Sprintf("The %s in %s says that this project's notes are there. Rename that folder to %s, so that qbs finds them. Nothing was changed.", shared.NotesCard, at.Dir, home), nil
+		}
+		if i >= len(last) {
+			held, err := holds(at.Dir)
+			if err != nil {
+				return "", err
+			}
+			if !held {
+				continue
+			}
+		}
+		return fmt.Sprintf("%s has notes of a project whose code was in %s, which is gone. If that was this project under an old name, rename that folder to %s and put code: %q in its %s, so that what was written there is not left behind. If it is another project, take the code: line out of its %s, and put it back once these notes have moved. Nothing was changed.",
+			at.Dir, at.Code, home, project, shared.NotesCard, shared.NotesCard), nil
+	}
+	return "", nil
+}
+
+// Respell gives what m has the spelling that from has, where one says that a disk takes path,
+// as m spells it, and as, as from does, for one file. Windows does so with two that differ only
+// in capitals, and so does a Windows disk in WSL.
+func Respell[T any](from map[string]File, m map[string]T, one func(path, as string) bool) {
+	spelled := map[string]string{}
+	for path := range from {
+		if _, there := m[path]; !there {
+			spelled[strings.ToLower(path)] = path
+		}
+	}
+	for path, of := range m {
+		as, ok := spelled[strings.ToLower(path)]
+		if _, its := from[path]; !ok || its || path == as || !one(path, as) {
+			continue
+		}
+		m[as] = of
+		delete(m, path)
+	}
+}
+
 // Some names a few of paths, and how many more there are.
 func Some(paths []string) string {
 	const few = 3
@@ -301,6 +383,20 @@ type Moves interface {
 	// List lists the notes in way.From. Without sums it takes a quick look. It fails with
 	// Refused for a link that leads out of its folder.
 	List(way Way, sums bool) (Listing, error)
+	// Room fails with Refused when the folders in have a link or a file where copies of files
+	// or folders need a folder, or a folder where one of files needs to be.
+	Room(in Folders, files, folders []string) error
+	// Holds reports whether anything is in the folders in at one of paths.
+	Holds(in Folders, paths []string) bool
+	// OneFile reports whether the folders in have one file that answers to path and to
+	// other, two spellings of a path.
+	OneFile(in Folders, path, other string) bool
+	// LooseIn returns the loose notes in the folder home of the notes folder, by their paths
+	// below it. With a project's notes in there too, they would not be listed any more.
+	LooseIn(home string) ([]string, error)
+	// Moved returns the folders of the notes folders whose cards say that a project's notes
+	// are there.
+	Moved() ([]Home, error)
 	// Copy copies one file with its date, or fails with ErrMoving and copies nothing when
 	// either place is not as step says.
 	Copy(way Way, step Step) error
