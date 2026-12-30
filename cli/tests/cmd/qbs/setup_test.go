@@ -396,7 +396,7 @@ func TestSetupConnectsGitHub(t *testing.T) {
 	} {
 		said, _ := c.signIn(server.URL)
 		c.hears(said, code)
-		c.write(answer, "github", "answer")
+		c.tell(answer, "answer")
 		c.hears(said, want)
 	}
 	if got := c.setup(); !strings.Contains(got, none) {
@@ -624,17 +624,22 @@ func TestSetupScreenConnectsForgejo(t *testing.T) {
 	}
 }
 
+// tell writes content to the file named at in the pretend GitHub. It is renamed into place:
+// the stand-in takes an empty answer for a yes, so it must not see one still being written.
+func (c *computer) tell(content, at string) {
+	c.T.Helper()
+	c.write(content, "github", "said")
+	if err := os.Rename(c.Path("github", "said"), c.Path("github", at)); err != nil {
+		c.T.Error(err)
+	}
+}
+
 // answers serves c's page, and lets its script be GitHub: what it sends to /answer is
 // written to the file named at in the pretend GitHub.
 func (c *computer) answers() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/answer" {
-			// Renamed into place: the stand-in takes an empty file for a yes, so it must not see
-			// one that is still being written.
-			c.write(r.FormValue("text"), "github", "said")
-			if err := os.Rename(c.Path("github", "said"), c.Path("github", r.FormValue("at"))); err != nil {
-				c.T.Error(err)
-			}
+			c.tell(r.FormValue("text"), r.FormValue("at"))
 			return
 		}
 		c.Page.ServeHTTP(w, r)
@@ -738,15 +743,20 @@ func TestSetupScreenWaitsForTheNewestLook(t *testing.T) {
 				$('#change-github').click();
 				await until('the code', () => $('.code'));
 				// hold keeps a request back, or its answer, so that the test says what arrives when.
-				let hold;
+				let hold, others = 0;
 				const real = f.contentWindow.fetch;
 				f.contentWindow.fetch = async (to, how) => {
 					if (to === '/api/setup/code') await hold(to);
+					const other = !['/api/setup', '/api/setup/code'].includes(to);
+					others += other;
 					const res = await real.call(f.contentWindow, to, how);
+					others -= other;
 					if (to === '/api/setup') await hold(to);
 					return res;
 				};
 				`+meanwhile.before+`
+				// The page shows what came of signing in once the rest it asked for is in too.
+				await until('the rest it asked for', () => !others);
 				for (let i = 0; i < 10; i++) await fetch('/tick');
 				check('it does not offer to connect again', !$('#change-github'));
 				`+meanwhile.after+`
