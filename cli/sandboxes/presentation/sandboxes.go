@@ -124,7 +124,11 @@ func (c Commands) setUp(ctx context.Context, stdout io.Writer) error {
 func (c Commands) remove(ctx context.Context, input io.Reader, stdout io.Writer) error {
 	// What cannot be read is what somebody may want to remove.
 	if shown, err := c.ShowSandboxes.Execute(ctx); err != nil || shown.Kept > 0 {
-		if _, err := fmt.Fprintf(stdout, "This ends and deletes every sandbox (%d) with everything in it that was not brought back. Go on? [y/N] ", shown.Kept); err != nil {
+		every := fmt.Sprintf("every sandbox (%d)", shown.Kept)
+		if err != nil {
+			every = "every sandbox"
+		}
+		if _, err := fmt.Fprintf(stdout, "This ends and deletes %s with everything in it that was not brought back. Go on? [y/N] ", every); err != nil {
 			return err
 		}
 		answer, _ := bufio.NewReader(input).ReadString('\n')

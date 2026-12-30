@@ -31,6 +31,12 @@ type Forgejo struct {
 	// SignsIn has a project reach its repository at the web address and sign in there
 	// with the token, for a computer that may have no SSH key for Forgejo.
 	SignsIn bool
+	// WithoutSSH reports whether the one at address takes Git only at its web address, as the
+	// one that comes with qbs does. It is nil where there is none.
+	WithoutSSH func(address string) bool
+	// Absent reports whether the one at address is the one that comes with qbs and does not
+	// answer, when another program may be listening there. It is nil where there is none.
+	Absent func(address string) bool
 }
 
 // client follows no redirect: it could carry the token somewhere else.
@@ -63,6 +69,16 @@ func (Forgejo) address() (string, error) {
 func (f Forgejo) Address() string {
 	address, _ := f.address()
 	return address
+}
+
+// ConnectedAddress returns the server's address while there is a token for it, or "".
+func (f Forgejo) ConnectedAddress() string {
+	together.RLock()
+	defer together.RUnlock()
+	if _, err := os.Stat(f.TokenFile); err != nil {
+		return ""
+	}
+	return f.Address()
 }
 
 // direct returns where to connect for address. The name localhost also stands for ::1,
@@ -104,6 +120,9 @@ func (f Forgejo) login() (projects.Login, error) {
 	address, problem := f.address()
 	if problem != nil {
 		return projects.Login{}, problem
+	}
+	if f.Absent != nil && f.Absent(address) {
+		return projects.Login{}, fmt.Errorf("Forgejo does not answer at %s. Is it running?", address)
 	}
 	// Windows keeps no such permissions; a user's folder is their own there.
 	if err == nil && runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
@@ -246,10 +265,24 @@ type repository struct {
 	Private  bool   `json:"private"`
 	Empty    bool   `json:"empty"`
 	SSH      string `json:"ssh_url"`
+	Web      string `json:"clone_url"`
 }
 
-func (r repository) domain() projects.Repository {
-	return projects.Repository{Name: r.FullName, Private: r.Private, Empty: r.Empty, Address: r.SSH}
+// withoutSSH reports whether the Forgejo at address is the one that comes with qbs.
+func (f Forgejo) withoutSSH(address string) bool {
+	return f.WithoutSSH != nil && f.WithoutSSH(address)
+}
+
+// repository is r as the projects on this computer reach it.
+func (f Forgejo) repository(r repository) projects.Repository {
+	address, at := r.SSH, f.Address()
+	switch {
+	case f.withoutSSH(at):
+		address = r.Web
+	case f.SignsIn: // at the address that the project's sign-in is set for
+		address = at + "/" + r.FullName + ".git"
+	}
+	return projects.Repository{Name: r.FullName, Private: r.Private, Empty: r.Empty, Address: address}
 }
 
 // Repository returns the user's repository called slug.
@@ -260,23 +293,14 @@ func (f Forgejo) Repository(slug string) (projects.Repository, error) {
 	}
 	var found repository
 	err = f.call("GET", "/repos/"+url.PathEscape(owner)+"/"+url.PathEscape(slug), nil, &found)
-	return f.reached(found), err
+	return f.repository(found), err
 }
 
 // Create makes a private repository.
 func (f Forgejo) Create(slug, about string) (projects.Repository, error) {
 	var made repository
 	err := f.call("POST", "/user/repos", map[string]any{"name": slug, "description": about, "private": true, "default_branch": "main"}, &made)
-	return f.reached(made), err
-}
-
-// reached is found as a project on this computer reaches it.
-func (f Forgejo) reached(found repository) projects.Repository {
-	r := found.domain()
-	if f.SignsIn && r.Name != "" {
-		r.Address = f.Address() + "/" + r.Name + ".git"
-	}
-	return r
+	return f.repository(made), err
 }
 
 // Head returns the latest commit of branch.
@@ -292,7 +316,8 @@ func (f Forgejo) Head(of projects.Repository, branch string) (string, error) {
 // Push signs in with the token over the web address, since the user's SSH key
 // may be locked while qbs runs in the background. Git gets the token through its
 // environment, for that address alone, and keeps none of it. With SignsIn, Git in
-// dir also signs in by itself from then on.
+// dir also signs in by itself from then on, though not to the Forgejo that comes
+// with qbs: that one may be sent the token only while it runs, which Git cannot know.
 func (f Forgejo) Push(dir string, to projects.Repository) error {
 	login, err := f.login()
 	if err != nil {
@@ -315,7 +340,7 @@ func (f Forgejo) Push(dir string, to projects.Repository) error {
 	if err != nil { // what Git repeats from the server could hold them
 		return errors.New(strings.NewReplacer(sign, "(token)", token, "(token)").Replace(err.Error()))
 	}
-	if !f.SignsIn {
+	if !f.SignsIn || f.withoutSSH(login.Address) {
 		return nil
 	}
 	return f.keepSignedIn(dir, login.Address, owner, to.Address)

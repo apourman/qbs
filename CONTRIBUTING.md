@@ -33,6 +33,14 @@ few minutes and 3 GB of memory:
 QBS_TEST_SANDBOXES=1 go test ./core/tests -run TestARealSandbox -v -count=1
 ```
 
+`core/forgejo/data/server.go` names the version of Forgejo and the digest of its image. The tests of it
+download about 110 MB each, and take 1 GB of memory and one to two minutes:
+
+```sh
+QBS_TEST_SANDBOXES=1 go test ./core/tests -run TestARealForgejo -v -count=1
+QBS_TEST_SANDBOXES=1 go test ./cli/tests/cmd/qbs -run 'TestForgejo$' -v -count=1
+```
+
 ## Releases
 
 Release-please runs on pushes to `master`. The empty manifest means there is

@@ -15,11 +15,22 @@ const (
 	OnGitHub CodeHome = "github"
 	// OnServer is the user's own Forgejo, which can keep a copy on GitHub.
 	OnServer CodeHome = "server"
+	// WithQbs is the Forgejo that comes with qbs. It is only what the user chose in Setup: a
+	// project in it is OnServer like any other in a Forgejo.
+	WithQbs CodeHome = "qbs"
 	// OnlyHere is this computer and nowhere else.
 	OnlyHere CodeHome = "here"
 )
 
-// Refusal says why h cannot be chosen, or "".
+// ChoiceRefusal says why h cannot be chosen in Setup, or "".
+func (h CodeHome) ChoiceRefusal() string {
+	if h == WithQbs {
+		return ""
+	}
+	return h.Refusal()
+}
+
+// Refusal says why no project's code can live in h, or "".
 func (h CodeHome) Refusal() string {
 	switch h {
 	case OnGitHub, OnServer, OnlyHere:

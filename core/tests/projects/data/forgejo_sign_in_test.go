@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/apourman/qbs/core/projects/data"
+	projects "github.com/apourman/qbs/core/projects/domain"
 	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
@@ -100,4 +101,28 @@ func TestForgejoProjectPushesLaterWithoutAPassword(t *testing.T) {
 func gitTries(dir string, args ...string) (string, error) {
 	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
 	return string(out), err
+}
+
+// The Forgejo that comes with qbs may be sent the token only while it runs, which Git
+// cannot know, so a project's settings get no sign-in for it.
+func TestForgejoThatComesWithQbsIsNotSignedInTo(t *testing.T) {
+	c := machine.New(t, func(forgejo http.Handler) string {
+		server := httptest.NewServer(forgejo)
+		t.Cleanup(server.Close)
+		return server.URL
+	})
+	dir := c.Path("repos", "box")
+	machine.Git(t, c.Home, "init", "-q", "-b", "main", dir)
+	machine.Git(t, dir, "commit", "-q", "--allow-empty", "-m", "chore: start the project")
+	forgejo := data.Forgejo{TokenFile: c.Path(".config", "qbs", "forgejo-token"), SignsIn: true,
+		WithoutSSH: func(address string) bool { return address == c.URL }}
+	if _, err := forgejo.Create("box", "A box."); err != nil {
+		t.Fatal(err)
+	}
+	if err := forgejo.Push(dir, projects.Repository{Name: "me/box", Address: c.URL + "/me/box.git"}); err != nil {
+		t.Fatal(err)
+	}
+	if config := c.Read("repos", "box", ".git", "config"); strings.Contains(config, "credential") {
+		t.Errorf("Git would send the token whether or not it runs:\n%s", config)
+	}
 }
