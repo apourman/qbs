@@ -58,6 +58,62 @@ type seen struct {
 	id   string // "" when it was too big to keep
 }
 
+// rememberHome remembers the project's folder in the notes folder, and the card in it, for when
+// both are gone.
+func (h *History) rememberHome(found shared.Notes) {
+	dir, name := repositories(filepath.Dir(h.repository)), filepath.Base(h.repository)
+	was, ok := dir.owner(name)
+	is := was
+	if found.Apart {
+		card, err := cardIn(found.Dir)
+		if err != nil {
+			return // it is gone, so what is remembered counts
+		}
+		is.Home, is.Card = found.Dir, string(card)
+	} else if found.Dir != "" {
+		is.Home, is.Card = "", ""
+	}
+	if ok && is != was {
+		_ = dir.setOwner(name, is) // or the next look does
+	}
+}
+
+func cardIn(home string) ([]byte, error) {
+	root, err := os.OpenRoot(home)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return read(root, shared.NotesCard)
+}
+
+// putHome makes the project's folder in the notes folder again, with its card, when somebody
+// deleted it. It does not make the notes folder, which may be on a disk that is not connected.
+func (h *History) putHome() error {
+	found, err := h.find()
+	if err != nil || !found.Apart {
+		return err
+	}
+	of, _ := repositories(filepath.Dir(h.repository)).owner(filepath.Base(h.repository))
+	if of.Home != found.Dir {
+		return nil
+	}
+	if _, err := os.Lstat(filepath.Join(found.Dir, shared.NotesCard)); !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if err := os.Mkdir(found.Dir, 0o755); errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("the notes folder %s is not there. If it is on a disk that is not connected, connect it", filepath.Dir(found.Dir))
+	} else if err != nil && !errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	root, err := os.OpenRoot(found.Dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	return put(root, shared.NotesCard, []byte(of.Card), 0o644)
+}
+
 // batch is how much is read before others may use the History, such as an editor that saves.
 const batch = 32 << 20
 
@@ -193,6 +249,8 @@ func (h *History) used() (int64, error) {
 
 // there is what is in the note folders.
 type there struct {
+	// notes says where they are.
+	notes shared.Notes
 	roots map[string]*os.Root
 	files map[string]fs.FileInfo
 	// unread are files and folders that could not be looked at, so nothing is known of
@@ -214,7 +272,7 @@ func (t there) gone(path string) bool {
 // look finds the files at paths, or every file when there are none.
 func (h *History) look(paths ...string) (there, error) {
 	found, err := h.find()
-	now := there{map[string]*os.Root{}, map[string]fs.FileInfo{}, nil}
+	now := there{found, map[string]*os.Root{}, map[string]fs.FileInfo{}, nil}
 	if err != nil {
 		return now, err
 	}
@@ -337,6 +395,7 @@ func (h *History) keepBatch() (large []notes.Large, more bool, err error) {
 	if more, err = h.keep(now, nil); err != nil {
 		return nil, false, err
 	}
+	h.rememberHome(now.notes)
 	for path, was := range h.seen {
 		if info := now.files[path]; now.gone(path) {
 			delete(h.seen, path)
@@ -364,6 +423,7 @@ func (h *History) keepAt(paths ...string) (string, error) {
 	if _, err := h.keep(now, paths); err != nil {
 		return "", err
 	}
+	h.rememberHome(now.notes)
 	was, ok := h.seen[paths[0]]
 	switch {
 	case now.gone(paths[0]):

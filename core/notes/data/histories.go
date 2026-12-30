@@ -71,8 +71,8 @@ func (h *Histories) in(folder string, all map[string]owner, loose bool, start fu
 		}
 		return h.open[key]
 	}
-	if name, ok := marked(real, all, loose); ok {
-		if of := all[name]; of.Folder != real {
+	if name, of, ok := marked(real, loose, func(name string) (owner, bool) { of, ok := all[name]; return of, ok }); ok {
+		if of.Folder != real {
 			of.Folder = real
 			_ = dir.setOwner(name, of) // or the next look does
 		}
@@ -195,6 +195,9 @@ type KeptFiles struct {
 
 // Write implements notes.Files.
 func (f KeptFiles) Write(path string, content []byte, version string) error {
+	if err := f.History.putHome(); err != nil {
+		return err
+	}
 	_, _ = f.History.keepAt(path)
 	err := f.Files.Write(path, content, version)
 	_, _ = f.History.keepAt(path)

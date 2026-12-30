@@ -134,22 +134,21 @@ func setMark(folder, name string) error {
 	return os.WriteFile(at, []byte(strings.Join(append(names, name), "\n")+"\n"), 0o644)
 }
 
-// marked returns the repository that the mark of folder names, and whose it is. The mark of a
-// copy names that of the folder it was copied from, which is not its own.
-func marked(folder string, all map[string]owner, loose bool) (string, bool) {
-	names := slices.DeleteFunc(marks(folder), func(name string) bool {
-		of, ok := all[name]
-		return !ok || of.Loose != loose
-	})
-	for _, name := range names {
-		if all[name].Folder == folder || shared.SameFolder(all[name].Folder, folder) { // which may have a new case
-			return name, true
+// marked returns the repository that the mark of folder names, and whose it is, which find
+// looks up. The mark of a copy names that of the folder it was copied from, which is not its
+// own.
+func marked(folder string, loose bool, find func(name string) (owner, bool)) (string, owner, bool) {
+	var moved string
+	var from owner
+	for _, name := range marks(folder) {
+		of, ok := find(name)
+		switch {
+		case !ok || of.Loose != loose:
+		case of.Folder == folder || shared.SameFolder(of.Folder, folder): // it may have a new case
+			return name, of, true
+		case moved == "" && !slices.Contains(marks(of.Folder), name):
+			moved, from = name, of
 		}
 	}
-	for _, name := range names {
-		if !slices.Contains(marks(all[name].Folder), name) {
-			return name, true
-		}
-	}
-	return "", false
+	return moved, from, moved != ""
 }

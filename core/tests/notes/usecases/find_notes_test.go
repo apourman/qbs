@@ -14,6 +14,7 @@ import (
 type disk struct {
 	folders    []string
 	homes      []notes.Home
+	last       []notes.Home
 	unreadable error
 }
 
@@ -29,6 +30,7 @@ func (d disk) HasNotes(path, _ string) bool       { return d.has(path) }
 func (d disk) IsRepository(project string) bool   { return d.has(filepath.Join(project, ".git")) }
 func (d disk) Parent(path string) string          { return filepath.Dir(path) }
 func (d disk) Homes(string) ([]notes.Home, error) { return d.homes, d.unreadable }
+func (d disk) Last(string) []notes.Home           { return d.last }
 func (d disk) Same(path, project string) bool {
 	return d.has(path) && filepath.ToSlash(path) == filepath.ToSlash(project)
 }
@@ -87,6 +89,22 @@ func TestFindNotes(t *testing.T) {
 		"an earlier notes folder, after the code moved": {
 			disk{folders: []string{"/other/x", "/old/x/specs"}, homes: []notes.Home{{Dir: "/notes/x", Code: filepath.FromSlash("/other/x")}, {Dir: filepath.FromSlash("/old/x"), Code: filepath.FromSlash("/gone/x")}}},
 			"/old/x", "/old/x/backlog", "/old/x/specs", "/claude/x", true, true,
+		},
+		"in the notes folder, whose folder was deleted whole": {
+			disk{folders: []string{"/code/x", "/claude/x"}, last: []notes.Home{{Dir: filepath.FromSlash("/notes/x")}}},
+			"/notes/x", "/notes/x/backlog", "/notes/x/specs", "/claude/x", true, false,
+		},
+		"in the notes folder, under the name that the code had": {
+			disk{folders: []string{"/code/x", "/notes/old/specs"}, last: []notes.Home{{Dir: filepath.FromSlash("/notes/old"), Code: "/code/old", NotesHere: true}}},
+			"/notes/old", "/notes/old/backlog", "/notes/old/specs", "/claude/x", true, true,
+		},
+		"where the notes were last, with the card of another project by now": {
+			disk{folders: []string{"/code/x", "/other/x", "/notes/x/specs"}, last: []notes.Home{{Dir: "/notes/x", Code: "/other/x"}}},
+			"", "/code/x/.backlog", "/code/x/.specs", "/claude/x", false, false,
+		},
+		"beside the code, though they were in the notes folder last": {
+			disk{folders: []string{"/code/x", "/code/x/.specs"}, last: []notes.Home{{Dir: "/notes/x"}}},
+			"/code/x", "/code/x/.backlog", "/code/x/.specs", "/claude/x", false, true,
 		},
 	} {
 		found, err := app.NewFindNotesUseCase(test.disk).Execute(filepath.FromSlash("/code/x"))
