@@ -1,0 +1,132 @@
+package presentation
+
+import (
+	"log"
+	"net/http"
+	"time"
+
+	notes "github.com/apourman/qbs/core/notes/domain"
+	past "github.com/apourman/qbs/core/notes/usecases"
+)
+
+// The use cases for what notes were.
+type (
+	// KeepVersions takes in what changed in the notes of every project.
+	KeepVersions interface{ Execute() error }
+	// ListLostNotes names the projects that are not shown, since all their notes are gone, and
+	// could come back.
+	ListLostNotes interface {
+		Execute(shown []string) ([]string, error)
+	}
+	// ListVersions lists what a note was.
+	ListVersions interface {
+		Execute(path string) (past.Versions, error)
+	}
+	// ReadVersion returns the text of a version.
+	ReadVersion interface {
+		Execute(id string) (string, notes.Refusal, error)
+	}
+	// CompareVersions shows what makes one version of another.
+	CompareVersions interface {
+		Execute(past.CompareVersionsInput) ([]notes.Change, notes.Refusal, error)
+	}
+	// BringBackNote makes a note what it was.
+	BringBackNote interface {
+		Execute(past.BringBackNoteInput) (past.BroughtBack, error)
+	}
+	// ListDeletedNotes lists the notes that are gone, and the files that are too big to keep.
+	ListDeletedNotes interface {
+		Execute() (past.DeletedNotes, error)
+	}
+)
+
+// NoteVersions shows what the notes of one project were, and brings that back.
+type NoteVersions struct {
+	ListVersions     ListVersions
+	ReadVersion      ReadVersion
+	CompareVersions  CompareVersions
+	BringBackNote    BringBackNote
+	ListDeletedNotes ListDeletedNotes
+}
+
+const (
+	firstLook = 5 * time.Second // after the start, which is busy with the page
+	eachLook  = time.Minute
+)
+
+// watchNotes keeps versions of what anybody changes in the notes, for as long as qbs runs.
+func watchNotes(keepVersions KeepVersions) {
+	said := ""
+	for wait := firstLook; ; {
+		time.Sleep(wait)
+		since := time.Now()
+		problem := ""
+		if err := keepVersions.Execute(); err != nil {
+			problem = err.Error()
+		}
+		if problem != "" && problem != said {
+			log.Print("qbs keeps no versions of some notes: ", problem)
+		}
+		said = problem
+		// A slow disk, such as one of Windows seen from WSL, gets more rest.
+		wait = max(eachLook, 10*time.Since(since))
+	}
+}
+
+type pastView struct {
+	// ID is "" when the note was gone.
+	ID   string    `json:"id"`
+	Path string    `json:"path"`
+	At   time.Time `json:"at"`
+}
+
+type largeView struct {
+	Path string `json:"path"`
+	Size int64  `json:"size"`
+}
+
+type changeView struct {
+	Kind notes.ChangeKind `json:"kind"`
+	Text string           `json:"text"`
+}
+
+// addVersions adds what shows and brings back versions to mux.
+func addVersions(mux *http.ServeMux, of func(project string) (NoteVersions, error)) {
+	mux.Handle("GET /versions.js", http.FileServerFS(scripts))
+	show := func(execute func(w http.ResponseWriter, r *http.Request, project NoteVersions)) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			project, err := of(r.PathValue("project"))
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			execute(w, r, project)
+		}
+	}
+	mux.HandleFunc("GET /api/versions/{project}/{path...}", show(func(w http.ResponseWriter, r *http.Request, project NoteVersions) {
+		versions, err := project.ListVersions.Execute(r.PathValue("path"))
+		answer(w, http.StatusOK, map[string]any{
+			"versions": views(versions.List, func(p notes.Past) pastView { return pastView(p) }), "refusal": versions.Refusal,
+		}, "", err)
+	}))
+	mux.HandleFunc("GET /api/version/{project}/{id}", show(func(w http.ResponseWriter, r *http.Request, project NoteVersions) {
+		text, refusal, err := project.ReadVersion.Execute(r.PathValue("id"))
+		answer(w, http.StatusOK, map[string]string{"text": text}, refusal, err)
+	}))
+	mux.HandleFunc("GET /api/version-changes/{project}", show(func(w http.ResponseWriter, r *http.Request, project NoteVersions) {
+		between := past.CompareVersionsInput{From: r.URL.Query().Get("from"), To: r.URL.Query().Get("to")}
+		changes, refusal, err := project.CompareVersions.Execute(between)
+		answer(w, http.StatusOK, map[string]any{"changes": views(changes, func(c notes.Change) changeView { return changeView(c) })}, refusal, err)
+	}))
+	mux.HandleFunc("GET /api/deleted-notes/{project}", show(func(w http.ResponseWriter, _ *http.Request, project NoteVersions) {
+		deleted, err := project.ListDeletedNotes.Execute()
+		answer(w, http.StatusOK, map[string]any{
+			"deleted": views(deleted.List, func(d notes.Deleted) pastView { return pastView{d.ID, d.Path, d.At} }),
+			"large":   views(deleted.Large, func(l notes.Large) largeView { return largeView(l) }),
+		}, "", err)
+	}))
+	mux.HandleFunc("POST /api/bring-back/{project}/{path...}", editing(of, func(w http.ResponseWriter, r *http.Request, project NoteVersions, body struct{ Version string }) {
+		brought, err := project.BringBackNote.Execute(past.BringBackNoteInput{Path: r.PathValue("path"), Version: body.Version})
+		answer(w, http.StatusOK, map[string]string{"was": brought.Was}, brought.Refusal, err)
+	}))
+}

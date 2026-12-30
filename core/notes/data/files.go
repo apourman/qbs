@@ -122,7 +122,7 @@ func (f Files) Write(path string, content []byte, version string) error {
 		}
 		mode = info.Mode().Perm()
 	}
-	beside := filepath.Join(filepath.Dir(name), ".qbs-"+rand.Text())
+	beside := filepath.Join(filepath.Dir(name), notes.Unfinished+rand.Text())
 	defer root.Remove(beside) // which is gone by then, unless something failed
 	if err := put(root, beside, content, mode); err != nil {
 		return err

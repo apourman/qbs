@@ -21,6 +21,7 @@ import (
 	backlogfiles "github.com/apourman/qbs/core/backlog/data"
 	backlog "github.com/apourman/qbs/core/backlog/usecases"
 	notefiles "github.com/apourman/qbs/core/notes/data"
+	notesdomain "github.com/apourman/qbs/core/notes/domain"
 	notes "github.com/apourman/qbs/core/notes/usecases"
 	overviewfiles "github.com/apourman/qbs/core/overview/data"
 	overviewdomain "github.com/apourman/qbs/core/overview/domain"
@@ -106,6 +107,15 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 	disk, checkout := projectfiles.Disk{Folder: folder, Settings: settings}, projectfiles.Checkout{}
 	forgejo, github := projectfiles.Forgejo{TokenFile: filepath.Join(home, ".config", "qbs", "forgejo-token"), Usual: usualForgejo}, projectfiles.GitHub{Settings: settings}
 	changing, writing := &sync.Mutex{}, &sync.Mutex{}
+	versions := &notefiles.Histories{Dir: filepath.Join(home, ".local", "share", "qbs", "versions"), Folder: folder, FindNotes: findNotes}
+	editable := func(name string) (notefiles.KeptFiles, error) {
+		history, err := versions.Of(name)
+		if err != nil {
+			return notefiles.KeptFiles{}, err
+		}
+		found, err := findNotes.Execute(filepath.Join(folder, name))
+		return notefiles.KeptFiles{Files: notefiles.Files{Folders: found.Folders, Writing: writing}, History: history}, err
+	}
 	return overviewpage.Page{
 		Changing:          changing,
 		ShowSetup:         making.NewShowSetupUseCase(disk, settings, projectfiles.Git{}, forgejo, github),
@@ -146,11 +156,10 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 			if err != nil {
 				return overviewpage.NoteEditor{}, err
 			}
-			found, err := findNotes.Execute(project.Dir)
+			files, err := editable(name)
 			if err != nil {
 				return overviewpage.NoteEditor{}, err
 			}
-			files := notefiles.Files{Folders: found.Folders, Writing: writing}
 			editor := noteEditor(files)
 			loose, err := shelf.LooseFiles(writing)
 			if err != nil {
@@ -163,6 +172,21 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 			}
 			return editor, nil
 		},
+		Versions: func(name string) (overviewpage.NoteVersions, error) {
+			files, err := editable(name)
+			if err != nil {
+				return overviewpage.NoteVersions{}, err
+			}
+			return overviewpage.NoteVersions{
+				ListVersions:     notes.NewListVersionsUseCase(files.History),
+				ReadVersion:      notes.NewReadVersionUseCase(files.History),
+				CompareVersions:  notes.NewCompareVersionsUseCase(files.History),
+				BringBackNote:    notes.NewBringBackNoteUseCase(files, files.History),
+				ListDeletedNotes: notes.NewListDeletedNotesUseCase(files.History),
+			}, nil
+		},
+		KeepVersions:  notes.NewKeepVersionsUseCase(versions),
+		ListLostNotes: notes.NewListLostNotesUseCase(versions),
 		Board: func(name, base, home string) (http.Handler, error) {
 			project, err := store.Project(name)
 			if err != nil {
@@ -186,7 +210,7 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 }
 
 // noteEditor changes the notes in files.
-func noteEditor(files notefiles.Files) overviewpage.NoteEditor {
+func noteEditor(files notesdomain.Files) overviewpage.NoteEditor {
 	return overviewpage.NoteEditor{
 		OpenNote:   notes.NewOpenNoteUseCase(files),
 		SaveNote:   notes.NewSaveNoteUseCase(files),

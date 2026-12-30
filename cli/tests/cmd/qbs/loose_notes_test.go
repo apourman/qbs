@@ -64,6 +64,10 @@ func TestNotesOfNoProjectAreOnHomeAndCanBeHandedToOne(t *testing.T) {
 		check('it is a plain file', await file('vault/Loose notes/cheaper-shipping.md') === '# Cheaper shipping\n\nTwo boxes in one.');
 		key($('.cm-content'), 'Escape');
 		await until('reading', () => $('#move-note'));
+		check('qbs keeps no versions of it yet', !$('#show-versions'));
+		$('#delete-note').click();
+		await until('the question to say so', () => $('#ask').textContent.includes('cannot bring it back'));
+		$('#ask-cancel').click();
 
 		$('#rename-note').click();
 		check('the whole name is there', $('#ask [name=name]').value === 'Loose notes/cheaper-shipping');
@@ -76,6 +80,9 @@ func TestNotesOfNoProjectAreOnHomeAndCanBeHandedToOne(t *testing.T) {
 		$('#ask form').requestSubmit();
 		await until('the note in the project', () => $('#drawer .num')?.textContent === 'research/cheaper-shipping.md');
 		check('it is there', (await file('repos/app/.research/cheaper-shipping.md')).endsWith('Two boxes in one.'));
+		(await until('its versions', () => $('#show-versions'))).click();
+		await until('the version it came with', () => $('.when') && $('#part').textContent.includes('Two boxes in one.'));
+		$('#stop-versions').click();
 		check('and gone here', await file('vault/Loose notes/cheaper-shipping.md') === 'no file');
 
 		await visit('/?open=:notes/before.md');

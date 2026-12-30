@@ -107,6 +107,11 @@ type Page struct {
 	Changing sync.Locker
 	// EditNotes returns what changes the notes of project, or of overview.Loose.
 	EditNotes func(project string) (NoteEditor, error)
+	// Versions returns what the notes of project were, also when they are all gone.
+	Versions func(project string) (NoteVersions, error)
+	// KeepVersions runs again and again while the page is served.
+	KeepVersions  KeepVersions
+	ListLostNotes ListLostNotes
 	// Board serves the backlog board of project under base, a path ending in a
 	// slash that is already stripped from its requests, and links to home unless
 	// that is "". It is where items are added and edited.
@@ -285,6 +290,7 @@ func Handler(page Page) http.Handler {
 	mux := http.NewServeMux()
 	web.Assets(mux)
 	addNotes(mux, page.EditNotes)
+	addVersions(mux, page.Versions)
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("content-type", "text/html; charset=utf-8")
 		_, _ = w.Write(index)
@@ -299,7 +305,10 @@ func Handler(page Page) http.Handler {
 		if all.Problem != nil {
 			problem = all.Problem.Error()
 		}
+		// Setup says so when the notes folders cannot be read.
+		lost, _ := page.ListLostNotes.Execute(append(views(all.Projects, func(p app.Listed) string { return p.Name }), all.Removed...))
 		web.Send(w, http.StatusOK, map[string]any{
+			"lost":     append([]string{}, lost...),
 			"projects": views(all.Projects, viewProject),
 			"removed":  append([]string{}, all.Removed...),
 			"saved":    views(all.Saved, viewSaved),

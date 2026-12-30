@@ -14,10 +14,10 @@ import (
 	workflows "github.com/apourman/qbs/core/workflows/usecases"
 )
 
-// The part of the page that changes notes, and the editor it does that with, which
+// The parts of the page that change notes and show what they were, and the editor it does that with, which
 // tools/build-editor.sh makes.
 //
-//go:embed notes.js codemirror.js
+//go:embed notes.js versions.js codemirror.js
 var scripts embed.FS
 
 // The use cases that change notes.
@@ -89,6 +89,9 @@ var refusedNote = map[notes.Refusal]int{
 	notes.Missing: http.StatusNotFound,
 	notes.Changed: http.StatusConflict,
 	notes.Taken:   http.StatusConflict,
+
+	notes.ChangedNow: http.StatusConflict,
+	notes.NoSuchPast: http.StatusNotFound,
 }
 
 // textView is a note as the user changes it. With Error, it is what the note holds now.
@@ -152,7 +155,7 @@ func addNotes(mux *http.ServeMux, editor func(project string) (NoteEditor, error
 }
 
 // editing reads what a change needs and has execute make it.
-func editing[T any](editor func(string) (NoteEditor, error), execute func(http.ResponseWriter, *http.Request, NoteEditor, T)) http.HandlerFunc {
+func editing[E, T any](editor func(string) (E, error), execute func(http.ResponseWriter, *http.Request, E, T)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var body T
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
