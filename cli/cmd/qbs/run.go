@@ -73,8 +73,8 @@ Commands:
   sandboxes        say how the small virtual machines that agents work in are on
                    this computer; setup makes them ready, and remove takes
                    everything about them away
-  workers sign-in  sign in to Claude once, for the workers of every project, with
-                   Claude's own command
+  workers sign-in  sign in to Claude once, for the chats and workers of every
+                   project, with Claude's own command
   clean            list the worktrees, build output and temp folders old
                    sessions left; --apply removes those that may go
   usage            show the tokens Claude Code and Codex used in the last 7 days,

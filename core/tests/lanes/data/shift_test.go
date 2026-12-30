@@ -1,0 +1,90 @@
+package data_test
+
+import (
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/apourman/qbs/core/lanes/data"
+	"github.com/apourman/qbs/core/lanes/domain"
+	"github.com/apourman/qbs/core/lanes/usecases"
+)
+
+func TestAWorkerThatCarriesOnWaitsUntilItsWorkBeforeIsOver(t *testing.T) {
+	var shift data.Shift
+	project := domain.Project{Name: "harbor", Code: "/work/harbor"}
+	shift.Begin(project, "1")
+	before := shift.Work(project, "1")
+	// It said that it finished, and its sandbox is still being closed.
+	shift.Begin(project, "1")
+	turns := make(chan domain.Turn, 1)
+	go func() { turns <- shift.Work(project, "1") }()
+	shift.Begin(project, "2")
+	if other := shift.Work(project, "2"); other.Sandbox == before.Sandbox {
+		t.Error("another worker got the sandbox that is being closed")
+	}
+	select {
+	case <-turns:
+		t.Fatal("it began in a sandbox that is being closed")
+	case <-time.After(50 * time.Millisecond):
+	}
+	before.End()
+	turn := <-turns
+	if turn.Sandbox == "" || !shift.On(project, "1") {
+		t.Errorf("it has the sandbox %q, and is at work: %v", turn.Sandbox, shift.On(project, "1"))
+	}
+	turn.End()
+	if shift.On(project, "1") {
+		t.Error("it is at work after its end")
+	}
+}
+
+func TestThreeWorkersAtOnceAndAStoppedOneGetsNoTurn(t *testing.T) {
+	var shift data.Shift
+	project := domain.Project{Name: "harbor", Code: "/work/harbor"}
+	for _, id := range []string{"1", "2", "3", "4"} {
+		shift.Begin(project, id)
+	}
+	first := shift.Work(project, "1")
+	shift.Work(project, "2")
+	shift.Work(project, "3")
+	turns := make(chan domain.Turn, 1)
+	go func() { turns <- shift.Work(project, "4") }()
+	select {
+	case <-turns:
+		t.Fatal("four work at once")
+	case <-time.After(50 * time.Millisecond):
+	}
+	first.End()
+	fourth := <-turns
+	if fourth.Sandbox != first.Sandbox {
+		t.Errorf("it got %q, and %q is free", fourth.Sandbox, first.Sandbox)
+	}
+	shift.Begin(project, "5")
+	go func() { turns <- shift.Work(project, "5") }()
+	go shift.End(project, "5")
+	if fifth := <-turns; fifth.Sandbox != "" {
+		t.Errorf("one that was stopped got %q", fifth.Sandbox)
+	}
+}
+
+func TestWorkComesInOnceWhoeverAsks(t *testing.T) {
+	l := newLane(t)
+	id := l.start("001-crane", "!run echo crane >crane.txt", allChecked)
+	l.run(id)
+	var both sync.WaitGroup
+	refused := make(chan string, 2)
+	for range 2 {
+		both.Go(func() {
+			brought, err := usecases.NewBringInWorkUseCase(l.kept, l.shift, l.code).Execute(t.Context(), usecases.BringInWorkInput{Project: l.project, ID: id})
+			if err != nil {
+				t.Error(err)
+			}
+			refused <- brought.Merged.Refusal
+		})
+	}
+	both.Wait()
+	if first, second := <-refused, <-refused; (first == "") == (second == "") {
+		t.Errorf("the answers are %q and %q", first, second)
+	}
+}

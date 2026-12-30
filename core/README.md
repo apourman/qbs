@@ -19,7 +19,7 @@ Each directory is a feature: `workspace/`, `skills/`, `agents/`, `backlog/`, `no
 project's notes are, which every other feature asks, moving them, changing them,
 [keeping their versions](../docs/adr/0004-note-versions.md), [where Claude keeps its memories](../docs/claude-memories.md), and the loose ones of no project), `overview/` (every project on one page,
 qbs's icon and its installation on Windows), `projects/` (making a new project, [bringing one in](../docs/adr/0010-bringing-in.md), and the setup they need),
-`leftovers/`, `sandboxes/` (making small virtual machines ready for agents), `forgejo/` ([the code server that comes with qbs](../docs/adr/0007-forgejo.md)), `lanes/` ([workers](../docs/adr/0006-workers.md) that build backlog items in them), `usage/` and `selfupdate/`. `shared/` holds how features start Git, how they read a project that is elsewhere or in WSL, the limit on
+`leftovers/`, `sandboxes/` (making small virtual machines ready for agents), `forgejo/` ([the code server that comes with qbs](../docs/adr/0007-forgejo.md)), `lanes/` ([the chat of a project](../docs/adr/0008-chat.md) and the [workers](../docs/adr/0006-workers.md) that build things in them), `usage/` and `selfupdate/`. `shared/` holds how features start Git, how they read a project that is elsewhere or in WSL, the limit on
 reading a project's files, how a file of a qbs release is downloaded and checked, which of two
 releases is older, how a qbs says which version it is and how a program takes the place of an earlier one, and how a feature says whether what it
 installed is older than qbs, and how sandboxes are started

@@ -14,6 +14,7 @@ on:
       - core/shared/domain/sandbox.go
       - core/tests/sandbox_test.go
       - core/tests/worker_sandbox_test.go
+      - core/tests/chat_sandbox_test.go
       - core/forgejo/**
       - core/tests/forgejo_test.go
       - cli/cmd/qbs/sandboxes.go

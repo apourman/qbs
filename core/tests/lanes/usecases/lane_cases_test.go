@@ -14,15 +14,21 @@ type shelf struct {
 	lanes.Lanes
 	lane    lanes.Lane
 	workers []lanes.Worker
+	chat    lanes.Chat
 	gone    bool
 }
 
 func (s *shelf) Lane(lanes.Project) (lanes.Lane, error)          { return s.lane, nil }
 func (s *shelf) SaveLane(_ lanes.Project, lane lanes.Lane) error { s.lane = lane; return nil }
 func (s *shelf) Workers(lanes.Project) ([]lanes.Worker, error)   { return slices.Clone(s.workers), nil }
-func (s *shelf) Projects() ([]lanes.Project, error)              { return []lanes.Project{harbor}, nil }
-func (s *shelf) Gone(lanes.Project) bool                         { return s.gone }
-func (s *shelf) Forget(lanes.Project) error                      { return nil }
+func (s *shelf) Chat(lanes.Project) (lanes.Chat, error)          { return s.chat, nil }
+func (s *shelf) UpdateChat(_ lanes.Project, change func(*lanes.Chat)) (lanes.Chat, error) {
+	change(&s.chat)
+	return s.chat, nil
+}
+func (s *shelf) Projects() ([]lanes.Project, error) { return []lanes.Project{harbor}, nil }
+func (s *shelf) Gone(lanes.Project) bool            { return s.gone }
+func (s *shelf) Forget(lanes.Project) error         { return nil }
 func (s *shelf) Worker(_ lanes.Project, id string) (lanes.Worker, error) {
 	return s.Update(lanes.Project{}, id, func(*lanes.Worker) bool { return false })
 }
@@ -45,7 +51,7 @@ func (s *shelf) Update(_ lanes.Project, id string, change func(*lanes.Worker) bo
 // crew runs the workers whose ids it has.
 type crew struct {
 	lanes.Shift
-	on []string
+	on, rung []string
 }
 
 func (c *crew) On(_ lanes.Project, id string) bool {
@@ -53,6 +59,20 @@ func (c *crew) On(_ lanes.Project, id string) bool {
 }
 func (c *crew) Begin(_ lanes.Project, id string) { c.on = append(c.on, id) }
 func (c *crew) End(lanes.Project, string)        { c.on = nil }
+
+func (c *crew) Hold(lanes.Project, string) func() { return func() {} }
+func (c *crew) Ring(_ lanes.Project, id string)   { c.rung = append(c.rung, id) }
+
+// bells counts how often each chat was woken.
+type bells struct {
+	lanes.Calls
+	woken int
+	open  bool
+}
+
+func (b *bells) Wake(lanes.Project)          { b.woken++ }
+func (b *bells) End(lanes.Project)           { b.open = false }
+func (b *bells) Now(lanes.Project) lanes.Now { return lanes.Now{Open: b.open} }
 
 // rooms are sandboxes by name, and whether each runs.
 type rooms struct {
@@ -63,6 +83,7 @@ type rooms struct {
 func (r rooms) Kept(context.Context) (map[string]bool, error) { return r.kept, nil }
 func (r rooms) Remove(_ context.Context, name string) error   { delete(r.kept, name); return nil }
 func (r rooms) Close(_ context.Context, name string) error    { r.kept[name] = false; return nil }
+func (r rooms) Forget(lanes.Project) error                    { return nil }
 func oneRoom() rooms                                          { return rooms{kept: map[string]bool{harbor.Sandbox(1): true}} }
 func ready(id string, left ...string) lanes.Worker {
 	return lanes.Worker{ID: id, Item: "001-crane", State: lanes.Finished, Made: "abc", Report: lanes.Report{Left: left}}
@@ -91,7 +112,7 @@ func TestAnItemGetsOneWorkerAndOnlyWhereOneCanBuild(t *testing.T) {
 
 func TestAnItemWithSomethingLeftIsDoneOnlyOnceCheckedAndIn(t *testing.T) {
 	kept := &shelf{workers: []lanes.Worker{ready("1", "Windows")}}
-	brought, err := usecases.NewBringInWorkUseCase(kept, merges{}).Execute(t.Context(), usecases.BringInWorkInput{Project: harbor, ID: "1"})
+	brought, err := usecases.NewBringInWorkUseCase(kept, &crew{}, merges{}).Execute(t.Context(), usecases.BringInWorkInput{Project: harbor, ID: "1"})
 	if err != nil || brought.Merged.Brought.Commit == "" || brought.Done != nil {
 		t.Errorf("brought in unchecked: %+v, %v", brought, err)
 	}
@@ -99,7 +120,7 @@ func TestAnItemWithSomethingLeftIsDoneOnlyOnceCheckedAndIn(t *testing.T) {
 	if err != nil || done == nil || done.Item != "001-crane" || !kept.workers[0].Checked {
 		t.Errorf("checked: %+v, %v", done, err)
 	}
-	again, err := usecases.NewBringInWorkUseCase(kept, merges{}).Execute(t.Context(), usecases.BringInWorkInput{Project: harbor, ID: "1"})
+	again, err := usecases.NewBringInWorkUseCase(kept, &crew{}, merges{}).Execute(t.Context(), usecases.BringInWorkInput{Project: harbor, ID: "1"})
 	if err != nil || again.Merged.Refusal == "" {
 		t.Errorf("brought in twice: %+v, %v", again, err)
 	}
@@ -153,7 +174,7 @@ func TestAWorkerWhoseQbsIsGoneIsNotAtWork(t *testing.T) {
 func TestClearingALaneRemovesItsSandboxesAndCopies(t *testing.T) {
 	kept := &shelf{workers: []lanes.Worker{{ID: "1", Copy: "/copy"}}}
 	there := oneRoom()
-	if err := usecases.NewClearLaneUseCase(kept, &crew{on: []string{"1"}}, there).Execute(t.Context(), harbor); err != nil {
+	if err := usecases.NewClearLaneUseCase(kept, &crew{on: []string{"1"}}, &bells{}, there).Execute(t.Context(), harbor); err != nil {
 		t.Fatal(err)
 	}
 	if len(there.kept) != 0 || kept.workers[0].Copy != "" {
@@ -165,16 +186,18 @@ func TestTidyingStopsWhatNobodyUsesAndRemovesWhatHasNoProject(t *testing.T) {
 	for name, c := range map[string]struct {
 		folder string
 		on     []string
+		talks  bool
 		gone   bool
 		left   map[string]bool
 	}{
 		"left running":        {folder: "/work", left: map[string]bool{harbor.Sandbox(1): false}},
 		"at work":             {folder: "/work", on: []string{"1"}, left: map[string]bool{harbor.Sandbox(1): true}},
+		"its chat is open":    {folder: "/work", talks: true, left: map[string]bool{harbor.Sandbox(1): true}},
 		"of another folder":   {folder: "/other", left: map[string]bool{harbor.Sandbox(1): true}},
 		"its project is gone": {folder: "/work", gone: true, left: map[string]bool{}},
 	} {
 		there := oneRoom()
-		if err := usecases.NewTidyLanesUseCase(&shelf{gone: c.gone}, &crew{on: c.on}, there).Execute(t.Context(), c.folder); err != nil {
+		if err := usecases.NewTidyLanesUseCase(&shelf{gone: c.gone}, &crew{on: c.on}, &bells{open: c.talks}, there, &booth{}).Execute(t.Context(), c.folder); err != nil {
 			t.Fatal(err)
 		}
 		if len(there.kept) != len(c.left) || there.kept[harbor.Sandbox(1)] != c.left[harbor.Sandbox(1)] {

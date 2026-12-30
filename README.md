@@ -116,7 +116,7 @@ skill. The original source directory is not changed.
 | `qbs backlog new <title>` | Create a backlog item and print its path. |
 | `qbs bring <folder or address>` | [Bring in a project](docs/bringing-in.md) from elsewhere, such as WSL. |
 | `qbs notes [kind]` | [Find](cli/README.md#where-the-notes-are) or [move](docs/moving-notes.md) the notes and [Claude's memories](docs/claude-memories.md). |
-| `qbs workers sign-in` | Sign in to Claude for [workers](docs/workers.md). |
+| `qbs workers sign-in` | Sign in to Claude for [chats](docs/chat.md), [workers](docs/workers.md). |
 | `qbs sandboxes [setup \| remove]` | Show, set up or remove the [sandboxes](docs/sandboxes.md) agents work in. |
 | `qbs clean` | List worktrees, build output and temp folders that old sessions left here. Deletes nothing. Not on macOS. |
 | `qbs clean --apply` | Remove those that may go. Branches and uncommitted work stay. All ignored build output goes, and temp folders unchanged for 3 days. |

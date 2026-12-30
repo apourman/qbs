@@ -1,7 +1,7 @@
 # The qbs app
 
 What opens from the icon of qbs: the page, with Home, New project, [Bring one in](../docs/bringing-in.md), Setup and each project's
-board and [notes](../docs/adr/0003-notes-editor.md), in a browser on this computer only. The
+[chat](../docs/chat.md), board and [notes](../docs/adr/0003-notes-editor.md), in a browser on this computer only. The
 page is a library, which [`qbs`](../cli/README.md) serves for `qbs app` and `qbs backlog`. On
 Windows its own program shows it in one window.
 
