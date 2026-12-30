@@ -780,23 +780,26 @@ func TestSetupScreenWaitsForTheNewestLook(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			wrong := browser.Play(t, `
 				await until('Setup by itself', () => $('#change-github'));
-				$('#change-github').click();
-				await until('the code', () => $('.code'));
 				// hold keeps a request back, or its answer, so that the test says what arrives when.
-				let hold, others = 0;
+				// pending counts those on their way, leaving out the sign-in, which lasts.
+				let hold = async () => {}, pending = 0;
 				const real = f.contentWindow.fetch;
 				f.contentWindow.fetch = async (to, how) => {
 					if (to === '/api/setup/code') await hold(to);
-					const other = !['/api/setup', '/api/setup/code'].includes(to);
-					others += other;
+					const counted = to !== '/api/setup/github';
+					pending += counted;
 					const res = await real.call(f.contentWindow, to, how);
-					others -= other;
+					pending -= counted;
 					if (to === '/api/setup') await hold(to);
 					return res;
 				};
+				$('#change-github').click();
+				await until('the code', () => $('.code'));
+				// Opening the form has the page look again, and that look is not to be held.
+				await until('a quiet page', () => !pending);
 				`+meanwhile.before+`
 				// The page shows what came of signing in once the rest it asked for is in too.
-				await until('the rest it asked for', () => !others);
+				await until('the rest it asked for', () => !pending);
 				for (let i = 0; i < 10; i++) await fetch('/tick');
 				check('it does not offer to connect again', !$('#change-github'));
 				`+meanwhile.after+`

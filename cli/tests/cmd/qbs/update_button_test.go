@@ -29,6 +29,8 @@ const pressing = checking + `const update = () => $('#update'), after = () => $(
 	const same = (what, got, want) => check(what + ': ' + JSON.stringify(got), JSON.stringify(got) === JSON.stringify(want));
 	const back = () => $('#back:not([hidden])')?.textContent, at = () => f.contentWindow.location.pathname + f.contentWindow.location.search, goOn = () => $('#go-on');
 	const then = ' Then qbs restarts, and this page comes back.';
+	// The Update button comes with what qbs says of updating, which the page asks for on its own.
+	const offer = () => until('the update button', update);
 	const post = version => fetch('/api/update', { method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify({ version }) });
 `
 
@@ -79,7 +81,7 @@ func TestOnePressUpdatesEveryPartToTheReleaseThatThePageShows(t *testing.T) {
 		await until('the version', () => line() === 'Update unfinished');
 		$('#version').click();
 		await until('the unfinished part', () => rows().includes('Older than qbs'));
-		await click();
+		await click(); await offer();
 		same('before the press', after(), 'Updates everything to 1.3.0.' + then);
 		check('a black button', update().tagName === 'BUTTON' && f.contentWindow.getComputedStyle(update()).backgroundColor === 'rgb(31, 39, 48)' && update().getAttribute('aria-describedby') === 'afterwards');
 		await fetch('/test/later');
@@ -148,7 +150,7 @@ func TestOnePressBringsBackThePageWhereTheUserIs(t *testing.T) {
 		await until('the version', () => line() === 'Version 1.2.3');
 		$('#version').click();
 		await until('the check', button);
-		await click();
+		await click(); await offer();
 		same('before the press', after(), 'Updates everything to 1.3.0.' + then);
 		update().click();
 		$('#new').click();
@@ -256,7 +258,7 @@ func TestPressingAgainFinishesWhatFailed(t *testing.T) {
 		await until('the version', () => line() !== '');
 		$('#version').click();
 		await until('the check', button);
-		await click();
+		await click(); await offer();
 		const failed = 'Not everything is updated. Press Update again to finish.';
 		const press = async () => { update().focus(); update().click(); await until('the end', () => over() && !doing()); };
 
@@ -740,7 +742,7 @@ func TestAnotherTabThatFollowsTheUpdateComesBackToo(t *testing.T) {
 		await until('the version', () => line() === 'Version 1.2.3');
 		$('#version').click();
 		await until('the check', button);
-		await click();
+		await click(); await offer();
 		update().click();
 		await until('qbs is named', () => doing() === 'Updating qbs to 1.3.0…');
 		const tab = Object.assign(document.createElement('iframe'), { src:'/?page=setup', width:1280, height:900 });
@@ -766,7 +768,7 @@ func TestGoingOnAfterAFailedPart(t *testing.T) {
 		await until('the version', () => line() === 'Version 1.2.3');
 		$('#version').click();
 		await until('the check', button);
-		await click();
+		await click(); await offer();
 		update().click();
 		await until('the end', () => over() && goOn());
 		check('it says why: ' + told()[1], told()[1].startsWith('could not update the Windows window: '));
@@ -811,7 +813,7 @@ func TestWhenTheNewQbsEndsAtOnceTheIconFinishes(t *testing.T) {
 		await until('the version', () => line() === 'Version 1.2.3');
 		$('#version').click();
 		await until('the check', button);
-		await click();
+		await click(); await offer();
 		update().click();
 		await until('it starts anew', () => doing() === 'Restarting qbs…');
 		await wait(25000);
@@ -849,7 +851,7 @@ func TestWhenTheNewQbsCannotBeStartedTheOldGoesOn(t *testing.T) {
 		await until('the version', () => line() === 'Version 1.2.3');
 		$('#version').click();
 		await until('the check', button);
-		await click();
+		await click(); await offer();
 		update().click();
 		await until('qbs is named', () => doing() === 'Updating qbs to 1.3.0…');
 		await fetch('/test/project');
