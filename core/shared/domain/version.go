@@ -26,8 +26,3 @@ func numbers(version string) (all []int) {
 	}
 	return all
 }
-
-// ReleasePage is where people read about release version.
-func ReleasePage(version string) string {
-	return "https://github.com/" + Repository + "/releases/tag/v" + version
-}

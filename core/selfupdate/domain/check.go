@@ -22,6 +22,11 @@ func (c Check) Newer(version string) bool {
 	return shared.Released(version) && shared.Released(c.Latest) && shared.Older(version, c.Latest)
 }
 
+// Page is where people read about the release.
+func (c Check) Page() string {
+	return "https://github.com/" + shared.Repository + "/releases/tag/v" + c.Latest
+}
+
 // Of what a release says is new, the page shows so many sentences of so many characters.
 const (
 	maxNews     = 3

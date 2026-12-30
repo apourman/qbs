@@ -134,7 +134,7 @@ func viewCheck(shown updating.ShownCheck) checkView {
 	if shown.Latest == "" {
 		return checkView{News: []string{}}
 	}
-	view := checkView{At: &shown.At, Latest: shown.Latest, Newer: shown.Newer, News: append([]string{}, shown.News...), Page: shared.ReleasePage(shown.Latest)}
+	view := checkView{At: &shown.At, Latest: shown.Latest, Newer: shown.Newer, News: append([]string{}, shown.News...), Page: shown.Page()}
 	if shown.Newer && (selfupdate.Platform{OS: runtime.GOOS}).CheckSupported() == nil {
 		view.Command = "qbs update"
 	}

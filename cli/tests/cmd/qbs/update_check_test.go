@@ -139,7 +139,7 @@ func TestOnlyAClickAsksGitHubForTheLatestRelease(t *testing.T) {
 	if wrong != "" {
 		t.Error("wrong:", wrong)
 	}
-	asked := regexp.MustCompile(`^GET api\.github\.com/repos/apourman/qbs/releases/latest\nAccept-Encoding: gzip\nUser-Agent: Go-http-client/[0-9.]+\n$`)
+	asked := regexp.MustCompile(`^GET /repos/apourman/qbs/releases/latest HTTP/1\.1\r\nHost: api\.github\.com\r\nAccept-Encoding: gzip\r\nUser-Agent: Go-http-client/[0-9.]+\r\n\r\n$`)
 	for _, request := range github.Asked {
 		if !asked.MatchString(request) {
 			t.Errorf("the request says more than what it asks for: %q", request)

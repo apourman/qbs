@@ -8,16 +8,14 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
-	"fmt"
 	"io"
-	"maps"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -31,8 +29,8 @@ type Release struct {
 	Notes   string // its text
 	Offline bool   // whether GitHub cannot be reached
 	Refuses bool   // whether it turns away who asks which release is the latest
-	// Asked is each question for the latest release: its first line, and then its headers
-	// and what else was sent, in the order of their names.
+	// Asked is each question for the latest release, whole, as it arrived, with the headers
+	// in the order of their names.
 	Asked []string
 	// Ways counts the connections that a program tried to make to anywhere else than this
 	// computer.
@@ -40,12 +38,11 @@ type Release struct {
 }
 
 func (r *Release) asked(req *http.Request) {
-	body, _ := io.ReadAll(req.Body)
-	said := req.Method + " " + req.Host + req.URL.RequestURI()
-	for _, name := range slices.Sorted(maps.Keys(req.Header)) {
-		said += fmt.Sprintf("\n%s: %s", name, strings.Join(req.Header[name], ", "))
+	said, err := httputil.DumpRequest(req, true)
+	if err != nil {
+		said = []byte(err.Error())
 	}
-	r.Asked = append(r.Asked, said+"\n"+string(body))
+	r.Asked = append(r.Asked, string(said))
 }
 
 // Releases makes GitHub hold only files as release version.
