@@ -29,8 +29,12 @@ func (d disk) HasNotes(path, _ string) bool       { return d.has(path) }
 func (d disk) IsRepository(project string) bool   { return d.has(filepath.Join(project, ".git")) }
 func (d disk) Parent(path string) string          { return filepath.Dir(path) }
 func (d disk) Homes(string) ([]notes.Home, error) { return d.homes, d.unreadable }
-func (d disk) Same(path, project string) bool     { return d.has(path) && path == project }
-func (d disk) Another(path, project string) bool  { return d.has(path) && path != project }
+func (d disk) Same(path, project string) bool {
+	return d.has(path) && filepath.ToSlash(path) == filepath.ToSlash(project)
+}
+func (d disk) Another(path, project string) bool {
+	return d.has(path) && filepath.ToSlash(path) != filepath.ToSlash(project)
+}
 func (d disk) ClaudeMemory(project string) string {
 	return filepath.Join("/claude", filepath.Base(project))
 }
