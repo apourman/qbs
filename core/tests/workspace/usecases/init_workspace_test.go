@@ -46,8 +46,20 @@ func TestInitWorkspaceExcludesAndProvisionsKeepingWhatIsThere(t *testing.T) {
 	}
 }
 
-func TestInitWorkspaceKeepsNotesInTheNotesFolderOutOfTheCode(t *testing.T) {
+func TestInitWorkspaceDoesNotMakeAMissingNotesFolder(t *testing.T) {
 	files := newDisk(nil)
+	initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked}, templates{}, skillDirs{}, files, notes{files, "/notes/repo"})
+
+	if _, _, err := initWorkspace.Execute("/linked"); err == nil {
+		t.Error("no error")
+	}
+	if _, err := files.Stat("/notes"); err == nil {
+		t.Error("made the notes folder")
+	}
+}
+
+func TestInitWorkspaceKeepsNotesInTheNotesFolderOutOfTheCode(t *testing.T) {
+	files := newDisk(map[string]string{"/notes/other/project.md": ""})
 	initWorkspace := app.NewInitWorkspaceUseCase(git{repo: linked}, templates{}, skillDirs{}, files, notes{files, "/notes/repo"})
 
 	if _, _, err := initWorkspace.Execute("/linked"); err != nil {

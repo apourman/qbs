@@ -74,6 +74,22 @@ func (d Disk) Homes(name string) ([]notes.Home, error) {
 	return homes, err
 }
 
+// Versions is the folder with the versions of the notes, a repository for each project.
+func (d Disk) Versions() string { return filepath.Join(d.Home, ".local", "share", "qbs", "versions") }
+
+// Last implements notes.Disk. The versions remember it.
+func (d Disk) Last(project string) []notes.Home {
+	if real, err := filepath.EvalSymlinks(project); err == nil {
+		project = real
+	}
+	_, of, _ := marked(project, false, repositories(d.Versions()).owner)
+	if of.Home == "" {
+		return nil
+	}
+	card, _ := shared.ReadCard(filepath.Join(of.Home, names.NotesCard), d.Home)
+	return []notes.Home{{Dir: of.Home, Code: card.Code, NotesHere: card.NotesHere}}
+}
+
 // Same implements notes.Disk.
 func (Disk) Same(path, project string) bool { return shared.SameFolder(path, project) }
 

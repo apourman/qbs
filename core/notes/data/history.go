@@ -25,13 +25,18 @@ import (
 	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
-// History keeps the versions of one project's notes in a Git repository of qbs's own, which
-// has no files checked out (docs/adr/0004-note-versions.md). Several qbs may add to one.
+// History keeps the versions of one project's notes, or of those of no project, in a Git
+// repository of qbs's own, which has no files checked out (docs/adr/0004-note-versions.md).
+// Several qbs may add to one.
 type History struct {
 	// repository is its folder, which the first version makes.
 	repository string
+	// owner is what is known of whose they are, and folder is owner.Folder as it was asked
+	// for, maybe through a link.
+	owner  owner
+	folder string
 	// find says where the notes are now.
-	find func() (map[string]shared.NoteFolder, error)
+	find func() (shared.Notes, error)
 
 	mu sync.Mutex
 	// head is the latest commit that this qbs knows, and kept the ID of each file in it.
@@ -48,6 +53,62 @@ type seen struct {
 	size int64
 	at   time.Time
 	id   string // "" when it was too big to keep
+}
+
+// rememberHome remembers the project's folder in the notes folder, and the card in it, for when
+// both are gone.
+func (h *History) rememberHome(found shared.Notes) {
+	dir, name := repositories(filepath.Dir(h.repository)), filepath.Base(h.repository)
+	was, ok := dir.owner(name)
+	is := was
+	if found.Apart {
+		card, err := cardIn(found.Dir)
+		if err != nil {
+			return // it is gone, so what is remembered counts
+		}
+		is.Home, is.Card = found.Dir, string(card)
+	} else if found.Dir != "" {
+		is.Home, is.Card = "", ""
+	}
+	if ok && is != was {
+		_ = dir.setOwner(name, is) // or the next look does
+	}
+}
+
+func cardIn(home string) ([]byte, error) {
+	root, err := os.OpenRoot(home)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return read(root, shared.NotesCard)
+}
+
+// putHome makes the project's folder in the notes folder again, with its card, when somebody
+// deleted it. It does not make the notes folder, which may be on a disk that is not connected.
+func (h *History) putHome() error {
+	found, err := h.find()
+	if err != nil || !found.Apart {
+		return err
+	}
+	of, _ := repositories(filepath.Dir(h.repository)).owner(filepath.Base(h.repository))
+	if of.Home != found.Dir {
+		return nil
+	}
+	if _, err := os.Lstat(filepath.Join(found.Dir, shared.NotesCard)); !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if err := os.Mkdir(found.Dir, 0o755); errors.Is(err, fs.ErrNotExist) {
+		return notes.ErrNoFolder
+	} else if err != nil && !errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	root, err := os.OpenRoot(found.Dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	return put(root, shared.NotesCard, []byte(of.Card), 0o644)
 }
 
 // batch is how much is read before others may use the History, such as an editor that saves.
@@ -114,6 +175,13 @@ func (h *History) learn() error {
 			return err
 		}
 	}
+	dir, name := repositories(filepath.Dir(h.repository)), filepath.Base(h.repository)
+	if _, owned := dir.owner(name); !owned {
+		if err := dir.setOwner(name, h.owner); err != nil {
+			return err
+		}
+		_ = setMark(h.owner.Folder, name) // without it the place decides
+	}
 	head, err := h.latest()
 	if err != nil || h.kept != nil && head == h.head {
 		return err
@@ -134,6 +202,35 @@ func (h *History) learn() error {
 	return nil
 }
 
+// shares reports whether there are notes now, and whether any of them is one that was kept
+// last, or nothing ever was. What Claude remembers and the lists of notes do not count: Claude goes by the name of
+// the folder, and many projects have the same lists.
+func (h *History) shares() (has, same bool, err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	now, err := h.look()
+	defer now.close()
+	if err != nil {
+		return false, false, err
+	}
+	if err := h.learn(); err != nil {
+		return false, false, err
+	}
+	for path := range now.files {
+		if strings.HasPrefix(path, shared.Memory+"/") || slices.Contains(shared.NoteLists, path) {
+			continue
+		}
+		has = true
+		if h.kept[path] == "" {
+			continue
+		}
+		if content, err := now.read(path); err == nil && notes.PastID(content) == h.kept[path] {
+			return true, true, nil
+		}
+	}
+	return has, h.head == "", nil
+}
+
 // used is how much room the versions take.
 func (h *History) used() (int64, error) {
 	out, err := h.git(nil, "count-objects", "-v")
@@ -149,6 +246,8 @@ func (h *History) used() (int64, error) {
 
 // there is what is in the note folders.
 type there struct {
+	// notes says where they are.
+	notes shared.Notes
 	roots map[string]*os.Root
 	files map[string]fs.FileInfo
 	// unread are files and folders that could not be looked at, so nothing is known of
@@ -169,12 +268,12 @@ func (t there) gone(path string) bool {
 
 // look finds the files at paths, or every file when there are none.
 func (h *History) look(paths ...string) (there, error) {
-	folders, err := h.find()
-	now := there{map[string]*os.Root{}, map[string]fs.FileInfo{}, nil}
+	found, err := h.find()
+	now := there{found, map[string]*os.Root{}, map[string]fs.FileInfo{}, nil}
 	if err != nil {
 		return now, err
 	}
-	for folder, at := range folders {
+	for folder, at := range found.Folders {
 		if !at.There {
 			continue
 		}
@@ -195,7 +294,7 @@ func (h *History) look(paths ...string) (there, error) {
 			case err != nil:
 				now.unread = append(now.unread, path)
 			case name == ".":
-			case !notes.Keepable(entry.Name()):
+			case !notes.Keepable(entry.Name()) || !h.takes(name, entry.IsDir()):
 				if entry.IsDir() {
 					return fs.SkipDir
 				}
@@ -211,7 +310,8 @@ func (h *History) look(paths ...string) (there, error) {
 	for _, path := range paths {
 		folder, name, _ := strings.Cut(path, "/")
 		root := now.roots[folder]
-		if root == nil || !fs.ValidPath(path) || slices.ContainsFunc(strings.Split(name, "/"), func(part string) bool { return !notes.Keepable(part) }) {
+		top, _, below := strings.Cut(name, "/")
+		if root == nil || !fs.ValidPath(path) || !h.takes(name, false) || below && !h.takes(top, true) || slices.ContainsFunc(strings.Split(name, "/"), func(part string) bool { return !notes.Keepable(part) }) {
 			continue
 		}
 		info, err := root.Lstat(filepath.FromSlash(name))
@@ -222,6 +322,18 @@ func (h *History) look(paths ...string) (there, error) {
 		}
 	}
 	return now, nil
+}
+
+// takes reports whether versions are kept of the file at name below its note folder, or of
+// what is in it if it is a folder. Of a project's notes they are of all.
+func (h *History) takes(name string, folder bool) bool {
+	switch {
+	case !h.owner.Loose:
+		return true
+	case folder:
+		return searched(h.folder, name, "")
+	}
+	return notes.IsLoose(name)
 }
 
 // stands reports whether there is a file at path now, whatever the look found.
@@ -287,6 +399,7 @@ func (h *History) keepBatch() (large []notes.Large, more bool, err error) {
 	if more, err = h.keep(now, nil); err != nil {
 		return nil, false, err
 	}
+	h.rememberHome(now.notes)
 	for path, was := range h.seen {
 		if info := now.files[path]; now.gone(path) {
 			delete(h.seen, path)
@@ -314,6 +427,7 @@ func (h *History) keepAt(paths ...string) (string, error) {
 	if _, err := h.keep(now, paths); err != nil {
 		return "", err
 	}
+	h.rememberHome(now.notes)
 	was, ok := h.seen[paths[0]]
 	switch {
 	case now.gone(paths[0]):
@@ -336,6 +450,9 @@ func (h *History) keep(now there, paths []string) (more bool, err error) {
 		}
 		// Another qbs may have kept a note that came after the look.
 		return slices.DeleteFunc(of, func(path string) bool { return h.kept[path] == "" || !now.gone(path) || now.stands(path) })
+	}
+	if len(now.files) == 0 && !h.exists() {
+		return false, nil // so nothing is made for a folder without notes
 	}
 	same := true
 	for path, info := range now.files {

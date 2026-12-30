@@ -9,8 +9,9 @@ or specs, or made into a backlog item; an HTML page is only shown. A project's f
 `backlog`, `specs`, `research`, `artifacts` or `memory` in it. Change the notes folder in
 Setup, and this list is that of the new folder.
 
-qbs keeps [versions](adr/0004-note-versions.md) of a project's notes, and none yet of yours: what
-you delete here is gone.
+qbs keeps [versions](adr/0004-note-versions.md) of them, as of a project's notes. What you deleted,
+moved to a project or made into an item is under **Deleted**, beside **New note**. The pictures and
+other files beside them have no versions.
 
 ## Unsaved text
 
