@@ -138,6 +138,8 @@ project's.
   `CheckItemUseCase` read or change an item with `backlog/` before or after one step of `lanes/`, whose
   events say when. `GiveTaskToWorkerUseCase` starts a worker on something that is in no backlog, and
   then has it work.
+  `AskLaneUseCase` answers `backlog/`'s own question, a port in its `domain/`, whether anything in the lane
+  keeps an item from being done ([ADR 0006](0006-workers.md)).
   `RemoveProjectUseCase` takes the project off `overview/`'s list and then clears its lane.
 - **`CreateProjectUseCase` takes a `Report` callback** and calls it as each
   step starts and ends, because the page ticks the steps off while they run. The two

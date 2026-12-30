@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	lanefiles "github.com/apourman/qbs/core/lanes/data"
+	lanes "github.com/apourman/qbs/core/lanes/domain"
 	"github.com/apourman/qbs/tools/testkit/browser"
 	"github.com/apourman/qbs/tools/testkit/machine"
 	"github.com/apourman/qbs/tools/testkit/sandboxes"
@@ -89,7 +91,12 @@ func TestAWorkerBuildsAnItemFromItsPage(t *testing.T) {
 		check('it is done before the user checked it', status() === 'doing' && says('Waiting for your check'));
 		$('.close').click(); await until('the board', () => $('.card[data-id="001-crane"]'));
 		check('the board does not say that it waits', $('.card[data-id="001-crane"]').textContent.includes('waiting for your check'));
+		const put = async body => { const got = await f.contentWindow.fetch('/p/harbor/api/items/001-crane', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return got.status + ' ' + (await got.json()).error; };
+		for (const body of [{ status: 'done' }, { 'status ': 'done' }]) { const said = await put(body); check('it can be marked as done: ' + said, said.startsWith('409') && said.includes('I checked it')); }
 		$('.card[data-id="001-crane"]').click(); await until('the item', () => says('I checked it'));
+		$('#toEdit').click(); $('#form [name=status]').value = 'done'; $('#form').requestSubmit();
+		await until('why it is not done', () => !$('#fBanner').hidden && $('#fBanner').textContent.includes('This waits for your check'));
+		$('#cancel').click(); await until('the item again', () => says('I checked it') && status() === 'doing');
 		press('I checked it');
 		await until('it to be done', () => status() === 'done');`)
 	if got, err := os.ReadFile(filepath.Join(code, "main.txt")); err != nil || string(got) != "one\ncrane\n" {
@@ -162,4 +169,37 @@ func closing(t *testing.T, end func(*app)) {
 	end(a)
 	open(t, folder, "001-crane", `
 		await until('what it made', () => says('Waiting for your check') && says('half.txt') && says('Now I wait.'));`)
+}
+
+// Whichever way somebody comes to the board, what waits for the user's check is not done.
+func TestNoBoardMarksAnItemThatWaitsAsDone(t *testing.T) {
+	folder := boards(t, "harbor")
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, err := filepath.EvalSymlinks(filepath.Join(folder, "harbor"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := &lanefiles.Folder{Dir: filepath.Join(home, ".local", "share", "qbs", "lanes")}
+	if _, err := kept.Add(lanes.Project{Name: "harbor", Code: code}, lanes.Worker{Item: "001-a", State: lanes.Finished, Made: "abc", Report: lanes.NoReport()}); err != nil {
+		t.Fatal(err)
+	}
+	command, err := openBoard(t, filepath.Join(folder, "harbor")).letIn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ways := map[string]http.Handler{"qbs app": page(t, program, folder), "qbs backlog": command}
+	if linked := filepath.Join(t.TempDir(), "linked"); os.Symlink(folder, linked) == nil { // Windows may not allow it
+		ways["qbs app through a link"] = page(t, program, linked)
+	}
+	for name, h := range ways {
+		if rec := machine.Request(h, "PUT", "http://localhost/p/harbor/api/items/001-a", `{"status":"done"}`); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "I checked it") {
+			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
+		}
+	}
+	if text, err := os.ReadFile(filepath.Join(code, ".backlog", "items", "001-a.md")); err != nil || !strings.Contains(string(text), "status: open") {
+		t.Errorf("the item says %s, %v", text, err)
+	}
 }

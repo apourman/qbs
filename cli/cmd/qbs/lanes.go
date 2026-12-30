@@ -15,7 +15,9 @@ import (
 	lanes "github.com/apourman/qbs/core/lanes/domain"
 	workers "github.com/apourman/qbs/core/lanes/usecases"
 	overviewfiles "github.com/apourman/qbs/core/overview/data"
+	overviewdomain "github.com/apourman/qbs/core/overview/domain"
 	overview "github.com/apourman/qbs/core/overview/usecases"
+	shareddata "github.com/apourman/qbs/core/shared/data"
 	workflows "github.com/apourman/qbs/core/workflows/usecases"
 )
 
@@ -61,11 +63,37 @@ func inBackground(run func() error) {
 	}()
 }
 
+// updateItemIn changes the items of project. Everything in qbs that does gets it here, so that
+// each has the lane that says what is not done yet.
+func (l laneCases) updateItemIn(project overviewdomain.Project) backlog.UpdateItemUseCase {
+	return backlog.NewUpdateItemUseCase(backlogfiles.Store{Dir: itemsDir(project)}, l.askLane(project))
+}
+
+func (l laneCases) askLane(project overviewdomain.Project) workflows.AskLaneUseCase {
+	return workflows.NewAskLaneUseCase(workers.NewShowItemUseCase(l.kept, l.shift), laneOf(project))
+}
+
+// laneOf is project as its lane knows it: by where its code really is, so that it has one lane
+// whichever way somebody came to its folder.
+func laneOf(project overviewdomain.Project) lanes.Project {
+	return lanes.Project{Name: project.Name, Code: realFolder(project.Dir)}
+}
+
+func realFolder(folder string) string {
+	if real, err := shareddata.RealPath(folder); err == nil {
+		return real
+	}
+	return folder
+}
+
 // projectIn finds the projects of store.
 func projectIn(store overviewfiles.Store) func(name string) (lanes.Project, error) {
 	return func(name string) (lanes.Project, error) {
 		project, err := store.Project(name)
-		return lanes.Project{Name: project.Name, Code: project.Dir}, err
+		if err != nil {
+			return lanes.Project{}, err
+		}
+		return laneOf(project), nil
 	}
 }
 
@@ -80,7 +108,7 @@ func (l laneCases) items(store overviewfiles.Store) func(project lanes.Project) 
 		if found.Folders["backlog"] != "" {
 			kept = backlogfiles.Store{Dir: itemsDir(found)}
 		}
-		listItems, updateItem := backlog.NewListItemsUseCase(kept), backlog.NewUpdateItemUseCase(kept)
+		listItems, updateItem := backlog.NewListItemsUseCase(kept), backlog.NewUpdateItemUseCase(kept, l.askLane(found))
 		startWorker := workers.NewStartWorkerUseCase(l.kept, l.shift, l.agent)
 		buildItem := workflows.NewBuildItemUseCase(workers.NewRunWorkerUseCase(l.kept, l.shift, l.calls, l.code, l.rooms, l.agent), listItems, updateItem)
 		return lanespage.Items{
@@ -107,7 +135,7 @@ func (noItems) Put(backlogdomain.Item) (backlogdomain.Item, error) { return nil,
 func (l laneCases) page(store overviewfiles.Store) lanespage.Lanes {
 	booths := lanefiles.Booths{Rooms: l.rooms}
 	page := lanespage.Lanes{
-		Folder: store.Folder, Find: projectIn(store), Items: l.items(store),
+		Folder: realFolder(store.Folder), Find: projectIn(store), Items: l.items(store),
 		ShowLane:        workers.NewShowLaneUseCase(l.kept, l.shift, l.rooms),
 		ShowItem:        workers.NewShowItemUseCase(l.kept, l.shift),
 		ShowWorker:      workers.NewShowWorkerUseCase(l.kept, l.shift),

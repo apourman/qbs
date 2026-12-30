@@ -10,8 +10,8 @@ import (
 
 var finalPathName = syscall.NewLazyDLL("kernel32.dll").NewProc("GetFinalPathNameByHandleW")
 
-// realPath asks Windows, since filepath.EvalSymlinks does not follow a junction.
-func realPath(path string) (string, error) {
+// RealPath asks Windows, since filepath.EvalSymlinks does not follow a junction.
+func RealPath(path string) (string, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return "", err

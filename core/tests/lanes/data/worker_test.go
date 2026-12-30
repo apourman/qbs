@@ -2,6 +2,9 @@
 package data_test
 
 import (
+	"bytes"
+	"encoding/hex"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -497,4 +500,135 @@ func TestOnlyABundleIsTaken(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "not a Git bundle") {
 		t.Errorf("it took it: %v", err)
 	}
+}
+
+// A worker can send what its Git would never make, such as a file that leads out of the project.
+// It is refused when it is kept, whatever Git the user has.
+func TestBadEntriesAreRefused(t *testing.T) {
+	l := newLane(t)
+	base := l.git(l.project.Code, "rev-parse", "next")
+	if err := l.code.Pack(t.Context(), l.project, base, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	worker := filepath.Join(l.home, "worker")
+	l.git(l.home, "clone", "-q", l.server, worker)
+	blob := l.git(worker, "rev-parse", base+":main.txt")
+	bad := filepath.Join(l.home, "modules")
+	if err := os.WriteFile(bad, []byte("[submodule \"a\"]\n\tpath = a\n\turl = -u./run\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	modules := l.git(worker, "hash-object", "-w", bad)
+	inside := map[string]string{} // what each tree holds
+	// tree writes one with entries, each a mode and a name, all of what id names.
+	tree := func(id string, entries ...string) string {
+		raw, err := hex.DecodeString(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var body bytes.Buffer
+		for _, entry := range entries {
+			body.WriteString(entry + "\x00")
+			body.Write(raw)
+		}
+		// Git would not make most of them itself.
+		cmd := exec.Command("git", "-C", worker, "hash-object", "-t", "tree", "-w", "--literally", "--stdin")
+		cmd.Stdin = &body
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		written := strings.TrimSpace(string(out))
+		inside[written] = id
+		return written
+	}
+	folder := tree(blob, "100644 x")
+	keep := func(sent string) (string, []domain.Change, error) {
+		commit := l.git(worker, "-c", "user.name=worker", "-c", "user.email=worker@localhost", "commit-tree", sent, "-p", base, "-m", "work")
+		objects := commit + "\n"
+		for id := sent; id != ""; id = inside[id] {
+			objects += id + "\n"
+		}
+		// Written by hand, since Git itself refuses to put some of them in a bundle.
+		pack := exec.Command("git", "-C", worker, "pack-objects", "--quiet", "--stdout")
+		pack.Stdin = strings.NewReader(objects)
+		packed, err := pack.Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l.code.Keep(t.Context(), l.project, "1", base, io.MultiReader(strings.NewReader("# v2 git bundle\n-"+base+"\n"+commit+" refs/qbs/made\n\n"), bytes.NewReader(packed)))
+	}
+	for name, sent := range map[string]string{
+		"a file in .git":                tree(folder, "40000 .git"),
+		"one in .GIT":                   tree(folder, "40000 .GIT"),
+		"one in .git for Windows":       tree(folder, "40000 git~1"),
+		"one in .git for a Mac":         tree(folder, "40000 .g\u200cit"),
+		"a file above the project":      tree(folder, "40000 .."),
+		"a file in .":                   tree(folder, "40000 ."),
+		"a bad one further in":          tree(tree(folder, "40000 .git"), "40000 deep"),
+		"a path as a name":              tree(blob, "100644 ../x"),
+		"a whole path as a name":        tree(blob, "100644 /x"),
+		"no name":                       tree(blob, "100644 "),
+		"one name twice":                tree(blob, "100644 x", "100644 x"),
+		"a link and a folder, one name": tree(folder, "120000 x", "40000 x"),
+		"names in no order":             tree(blob, "100644 b", "100644 a"),
+		"a link as .gitmodules":         tree(blob, "120000 .gitmodules"),
+		"a submodule that is a command": tree(modules, "100644 .gitmodules"),
+	} {
+		if made, _, err := keep(sent); err == nil || made != "" || !strings.Contains(err.Error(), "does not take what the worker made") {
+			t.Errorf("%s: it was kept as %q, %v", name, made, err)
+		}
+		made := filepath.Join(l.kept.Dir, "*", "made.git")
+		found, _ := filepath.Glob(made)
+		if refs := l.git(found[0], "for-each-ref", "refs/qbs/came", "refs/qbs/made"); refs != "" {
+			t.Errorf("%s: something of it is held as %s", name, refs)
+		}
+	}
+	// What is not bad comes in, a link and a file that starts a program included.
+	if made, changes, err := keep(tree(blob, "100755 run.sh", "120000 to")); err != nil || made == "" || len(changes) != 4 {
+		t.Errorf("good work: %q, %+v, %v", made, changes, err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(l.kept.Dir, "*", "*-*")); len(left) != 0 {
+		t.Errorf("left behind: %v", left)
+	}
+}
+
+// Since Git 2.54 hooks can stand in its settings too, and one may run a file of the project.
+func TestNoHookOfTheSettingsRuns(t *testing.T) {
+	l := newLane(t)
+	ran := filepath.Join(l.home, "ran")
+	l.commit(map[string]string{"tools/hook.sh": "#!/bin/sh\n"})
+	for _, event := range []string{"post-merge", "reference-transaction", "post-checkout", "post-index-change"} {
+		l.git(l.project.Code, "config", "hook.Own "+event+".command", "sh tools/hook.sh")
+		l.git(l.project.Code, "config", "hook.Own "+event+".event", event)
+	}
+	id := l.start("012-crane", "!run echo 'echo ran >>\""+filepath.ToSlash(ran)+"\"' >tools/hook.sh; echo b >b.txt", allChecked)
+	l.run(id)
+	if brought := l.bringIn(id); brought.Done == nil {
+		t.Fatalf("bringing it in: %+v", brought)
+	}
+	// The hook is now what the worker wrote, and the next one starts from there.
+	id = l.start("013-rope", "!run echo c >c.txt", allChecked)
+	l.run(id)
+	if brought := l.bringIn(id); brought.Done == nil {
+		t.Fatalf("bringing in the second: %+v", brought)
+	}
+	if said, err := os.ReadFile(ran); err == nil {
+		t.Errorf("a hook of the settings ran: %s", said)
+	}
+	if major, minor := gitVersion(t); major > 2 || major == 2 && minor >= 54 {
+		if l.git(l.project.Code, "checkout", "-q", "-b", "other"); !exists(ran) {
+			t.Error("Git runs no hook of the settings at all, so this shows nothing")
+		}
+	}
+}
+
+func exists(path string) bool { _, err := os.Stat(path); return err == nil }
+
+func gitVersion(t *testing.T) (major, minor int) {
+	t.Helper()
+	out, err := exec.Command("git", "version").Output()
+	if _, scanned := fmt.Sscanf(string(out), "git version %d.%d", &major, &minor); err != nil || scanned != nil {
+		t.Fatal(string(out), err, scanned)
+	}
+	return major, minor
 }

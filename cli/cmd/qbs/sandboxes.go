@@ -30,10 +30,7 @@ func wireSandboxes() sandboxCases {
 	made := files.Microsandbox{Dir: filepath.Join(own, "sandboxes")}
 	maker, computer := sandboxfiles.NewMaker(made), sandboxfiles.Computer{}
 	sizes := sandboxfiles.Sizes{Path: filepath.Join(home, ".config", "qbs", "sandboxes.json")}
-	counted := &files.Counted{Sandboxes: made, Memory: files.MemoryHere, Size: sizes.Size, Closed: files.Closed{
-		Home: home, Own: []string{filepath.Join(home, ".config", "qbs"), made.Dir, filepath.Join(home, ".local", "share", "qbs", "versions"),
-			filepath.Join(home, ".local", "share", "qbs", "lanes")},
-	}}
+	counted := &files.Counted{Sandboxes: made, Memory: files.MemoryHere, Size: sizes.Size, Closed: files.ClosedHere(home, own, installName)}
 	return sandboxCases{
 		counted:           counted,
 		Forgejo:           &forgejofiles.Server{Sandboxes: counted, Dir: filepath.Join(own, "forgejo")},
