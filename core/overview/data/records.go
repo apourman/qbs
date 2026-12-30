@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	shared "github.com/apourman/qbs/core/shared/data"
 )
 
 // Records keeps a file in Dir for each folder, named by a hash of the folder and
@@ -45,3 +47,6 @@ func (r Records) Save(folder, port string) error {
 	}
 	return os.Rename(file.Name(), r.file(folder))
 }
+
+// Hold makes the starts for one folder take turns.
+func (r Records) Hold(folder string) (release func()) { return shared.Hold(r.file(folder)) }

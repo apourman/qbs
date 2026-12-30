@@ -21,19 +21,19 @@ type notesCopy struct {
 	choice          notes.Choice
 	fails, unknown  error
 	left            []notes.LeftOut
-	sent            map[notes.Place]notes.Sent
+	sent            map[notes.SavingPlace]notes.Sent
 	built           int
 }
 
-func (c *notesCopy) Project() string                         { return c.project }
-func (c *notesCopy) Folder() string                          { return "/notes/" + c.project }
-func (c *notesCopy) Dir() string                             { return "/versions/" + cmp.Or(c.project, "loose") + "-01.git" }
-func (c *notesCopy) Choice() (notes.Choice, error)           { return c.choice, c.unknown }
-func (c *notesCopy) Choose(choice notes.Choice) error        { c.choice = choice; return nil }
-func (c *notesCopy) Build() (string, error)                  { c.built++; return c.commit, c.fails }
-func (c *notesCopy) LeftOut() ([]notes.LeftOut, bool)        { return c.left, true }
-func (c *notesCopy) Large() []notes.Large                    { return nil }
-func (c *notesCopy) Sent(at notes.Place) (notes.Sent, error) { return c.sent[at], nil }
+func (c *notesCopy) Project() string                               { return c.project }
+func (c *notesCopy) Folder() string                                { return "/notes/" + c.project }
+func (c *notesCopy) Dir() string                                   { return "/versions/" + cmp.Or(c.project, "loose") + "-01.git" }
+func (c *notesCopy) Choice() (notes.Choice, error)                 { return c.choice, c.unknown }
+func (c *notesCopy) Choose(choice notes.Choice) error              { c.choice = choice; return nil }
+func (c *notesCopy) Build() (string, error)                        { c.built++; return c.commit, c.fails }
+func (c *notesCopy) LeftOut() ([]notes.LeftOut, bool)              { return c.left, true }
+func (c *notesCopy) Large() []notes.Large                          { return nil }
+func (c *notesCopy) Sent(at notes.SavingPlace) (notes.Sent, error) { return c.sent[at], nil }
 func (c *notesCopy) Settle(path, id string, save bool) error {
 	if id != "now" {
 		return notes.ErrChanged
@@ -42,9 +42,9 @@ func (c *notesCopy) Settle(path, id string, save bool) error {
 	return nil
 }
 
-func (c *notesCopy) Remember(at notes.Place, sent notes.Sent) error {
+func (c *notesCopy) Remember(at notes.SavingPlace, sent notes.Sent) error {
 	if c.sent == nil {
-		c.sent = map[notes.Place]notes.Sent{}
+		c.sent = map[notes.SavingPlace]notes.Sent{}
 	}
 	c.sent[at] = sent
 	return nil
@@ -99,10 +99,10 @@ func (s *server) sent() string {
 	return got
 }
 
-type targets map[notes.Place]notes.Target
+type targets map[notes.SavingPlace]notes.Target
 
-func (t targets) Targets() (map[notes.Place]notes.Target, error) { return maps.Clone(t), nil }
-func (t targets) Change(at notes.Place, change func(notes.Target) notes.Target) error {
+func (t targets) Targets() (map[notes.SavingPlace]notes.Target, error) { return maps.Clone(t), nil }
+func (t targets) Change(at notes.SavingPlace, change func(notes.Target) notes.Target) error {
 	t[at] = change(t[at])
 	return nil
 }
@@ -126,8 +126,8 @@ func newDesk() *desk {
 
 func (d *desk) copies() notesCopies { return notesCopies{d.shop, d.client, d.unasked, d.loose} }
 
-func (d *desk) servers() map[notes.Place]notes.Server {
-	return map[notes.Place]notes.Server{notes.InForgejo: d.forgejo, notes.OnGitHub: d.github}
+func (d *desk) servers() map[notes.SavingPlace]notes.Server {
+	return map[notes.SavingPlace]notes.Server{notes.InForgejo: d.forgejo, notes.OnGitHub: d.github}
 }
 
 func (d *desk) save() error {

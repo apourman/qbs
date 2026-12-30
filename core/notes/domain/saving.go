@@ -11,16 +11,16 @@ import (
 	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
-// Place is where the notes are saved besides this computer's notes folder.
-type Place string
+// SavingPlace is where the notes are saved besides this computer's notes folder.
+type SavingPlace string
 
 const (
-	InForgejo Place = "forgejo"
-	OnGitHub  Place = "github"
+	InForgejo SavingPlace = "forgejo"
+	OnGitHub  SavingPlace = "github"
 )
 
-// Places are all of them.
-var Places = []Place{InForgejo, OnGitHub}
+// SavingPlaces are all of them.
+var SavingPlaces = []SavingPlace{InForgejo, OnGitHub}
 
 // SavedNotes is what the repository for the notes is called until the user names another.
 const SavedNotes = "qbs-notes"
@@ -48,7 +48,7 @@ func RepositoryRefusal(name string) Refusal {
 	return ""
 }
 
-// Target is what the user chose for a Place, and how saving there goes.
+// Target is what the user chose for a SavingPlace, and how saving there goes.
 type Target struct {
 	// Server is where Repository is. Without a Repository nothing was chosen yet.
 	Server, Repository string
@@ -91,11 +91,11 @@ func (t Target) CanBeginAgain() bool {
 	return t.Why == shared.RepositoryGone || t.Why == shared.BranchGone || t.Why == shared.BranchChanged
 }
 
-// Targets keeps the Target of each Place.
+// Targets keeps the Target of each SavingPlace.
 type Targets interface {
-	Targets() (map[Place]Target, error)
+	Targets() (map[SavingPlace]Target, error)
 	// Change makes of the target of place what change returns.
-	Change(place Place, change func(Target) Target) error
+	Change(place SavingPlace, change func(Target) Target) error
 }
 
 // Server is a Forgejo, or GitHub.
@@ -139,7 +139,7 @@ type LeftOut struct {
 	Chosen bool
 }
 
-// Sent is what one Place has of a project's notes.
+// Sent is what one SavingPlace has of a project's notes.
 type Sent struct {
 	Server, Repository, Branch string
 	// Commit is the last one that arrived there, at At.
@@ -182,8 +182,8 @@ type Copy interface {
 	// Settle has the file at path go into the copy, though it seems to hold a key, or stay out
 	// of it. It fails with ErrChanged when the file no longer has the content called id.
 	Settle(path, id string, save bool) error
-	Sent(Place) (Sent, error)
-	Remember(Place, Sent) error
+	Sent(SavingPlace) (Sent, error)
+	Remember(SavingPlace, Sent) error
 }
 
 // Copies are those of all projects that qbs shows, and that of no project.

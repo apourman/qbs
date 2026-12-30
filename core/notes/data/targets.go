@@ -19,8 +19,8 @@ type Targets struct {
 }
 
 // Targets implements notes.Targets.
-func (t *Targets) Targets() (map[notes.Place]notes.Target, error) {
-	all := map[notes.Place]notes.Target{}
+func (t *Targets) Targets() (map[notes.SavingPlace]notes.Target, error) {
+	all := map[notes.SavingPlace]notes.Target{}
 	text, err := os.ReadFile(t.Path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return all, nil
@@ -35,7 +35,7 @@ func (t *Targets) Targets() (map[notes.Place]notes.Target, error) {
 }
 
 // Change implements notes.Targets.
-func (t *Targets) Change(place notes.Place, change func(notes.Target) notes.Target) error {
+func (t *Targets) Change(place notes.SavingPlace, change func(notes.Target) notes.Target) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	all, err := t.Targets()

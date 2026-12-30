@@ -12,20 +12,20 @@ import (
 // BeginSavingAgainUseCase goes on where somebody deleted or changed what qbs had saved.
 type BeginSavingAgainUseCase struct {
 	copies  notes.Copies
-	servers map[notes.Place]notes.Server
+	servers map[notes.SavingPlace]notes.Server
 	targets notes.Targets
 	// saving is held by each save too.
 	saving sync.Locker
 }
 
 // NewBeginSavingAgainUseCase returns the use case over copies, servers and targets.
-func NewBeginSavingAgainUseCase(copies notes.Copies, servers map[notes.Place]notes.Server, targets notes.Targets, saving sync.Locker) BeginSavingAgainUseCase {
+func NewBeginSavingAgainUseCase(copies notes.Copies, servers map[notes.SavingPlace]notes.Server, targets notes.Targets, saving sync.Locker) BeginSavingAgainUseCase {
 	return BeginSavingAgainUseCase{copies, servers, targets, saving}
 }
 
 // Execute makes a repository that is gone anew. It changes nothing that is there: what
 // somebody else changed stays, and all goes to new branches beside it. The next save sends it.
-func (u BeginSavingAgainUseCase) Execute(place notes.Place) (notes.Refusal, error) {
+func (u BeginSavingAgainUseCase) Execute(place notes.SavingPlace) (notes.Refusal, error) {
 	u.saving.Lock()
 	defer u.saving.Unlock()
 	targets, err := u.targets.Targets()

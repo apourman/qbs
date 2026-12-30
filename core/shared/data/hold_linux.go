@@ -3,17 +3,19 @@ package data
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"syscall"
 )
 
-// Hold locks a file beside the record. Linux lets go of it when qbs dies. Where it
+// Hold waits for its turn at path, for which it locks a file beside it, until release is
+// called. Linux lets go of it when qbs dies. Where it
 // cannot be locked, as on some network drives, qbs goes on without.
-func (r Records) Hold(folder string) (release func()) {
-	if err := os.MkdirAll(r.Dir, 0o700); err != nil {
+func Hold(path string) (release func()) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return func() {}
 	}
 	// It stays when qbs ends: another start may be waiting for this very file.
-	file, err := os.OpenFile(r.file(folder)+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	file, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return func() {}
 	}

@@ -119,8 +119,8 @@ type chosen struct {
 	// None are the marks of findings that are no secret, by the user's word.
 	None []string `json:",omitempty"`
 	// Here are the files that stay on this computer, by the user's word.
-	Here []string                   `json:",omitempty"`
-	Sent map[notes.Place]notes.Sent `json:",omitempty"`
+	Here []string                         `json:",omitempty"`
+	Sent map[notes.SavingPlace]notes.Sent `json:",omitempty"`
 }
 
 const chosenFile = "qbs-saving.json"
@@ -232,16 +232,16 @@ func chooseOn(root *os.Root, choice notes.Choice) error {
 }
 
 // Sent implements notes.Copy.
-func (c *Copy) Sent(place notes.Place) (notes.Sent, error) {
+func (c *Copy) Sent(place notes.SavingPlace) (notes.Sent, error) {
 	is, err := c.chosen()
 	return is.Sent[place], err
 }
 
 // Remember implements notes.Copy.
-func (c *Copy) Remember(place notes.Place, sent notes.Sent) error {
+func (c *Copy) Remember(place notes.SavingPlace, sent notes.Sent) error {
 	return c.choose(func(is *chosen) {
 		if is.Sent == nil {
-			is.Sent = map[notes.Place]notes.Sent{}
+			is.Sent = map[notes.SavingPlace]notes.Sent{}
 		}
 		is.Sent[place] = sent
 	})

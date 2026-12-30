@@ -22,7 +22,7 @@ async function loadSaving() {
   else if ($('saved')) $('saved').innerHTML = savedLine();
 }
 const SAVED = { forgejo:['in Forgejo', 'Forgejo'], github:['on GitHub', 'GitHub'] };
-const placeOf = name => saving?.places.find(p => p.place === name);
+const savingAt = name => saving?.places.find(p => p.place === name);
 const savedIn = () => saving?.places.filter(p => p.on) ?? [];
 // onlyHere says that no part of the notes is on another computer, as far as qbs knows.
 const onlyHere = () => !currentSave() && !savedIn().some(p => !p.here) ? `${data.saved.length ? `The notes in ${setup.notes}` : 'Your notes'} are on this computer only.` : '';
@@ -62,7 +62,7 @@ function placeRow(con, p, end, open = '') {
 function savingRows(con, button, form, connectGitHub) {
   if (!saving) return [];
   if (saving.problem) return [con('bad', 'Saving your notes', saving.problem)];
-  const forgejo = placeOf('forgejo'), github = placeOf('github'), list = [];
+  const forgejo = savingAt('forgejo'), github = savingAt('github'), list = [];
   const off = p => form(`stop-${p.place}`, () => `<p><b>Stop saving your notes ${SAVED[p.place][0]}?</b><br><small>What was saved there stays there. You can turn it on again.</small></p>`, 'Stop saving', 'Stopping…');
   for (const p of [forgejo, github]) {
     const [there, name] = SAVED[p.place], turnOn = button(`save-${p.place}`, 'Turn on', p.place === 'github' ? 'primary' : '');
@@ -98,7 +98,7 @@ function savingForm(p, name, form) {
 function saveSaving({ what, values }) {
   const [does, place] = what.split('-');
   if (does === 'stop') return post('/api/saving/off', { place });
-  const online = placeOf(place).here ? {} : Object.fromEntries(Object.entries(values).filter(([k]) => k.startsWith('of ')).map(([k, v]) => [k.slice(3), v]));
+  const online = savingAt(place).here ? {} : Object.fromEntries(Object.entries(values).filter(([k]) => k.startsWith('of ')).map(([k, v]) => [k.slice(3), v]));
   return post('/api/saving/on', { place, repository: values.repository, online });
 }
 const isSaving = what => /^(save|stop)-(forgejo|github)$/.test(what);
@@ -117,7 +117,7 @@ function savingPage() {
   const settle = (l, save, label) => `<button class="btn" data-settle="${save}" data-of="${esc(l.project)}" data-path="${esc(l.path)}" data-id="${esc(l.id)}">${label}</button>`;
   const project = c => {
     const sent = c.sent.map(s => `<a class="more" href="${esc(s.url)}" target="_blank" rel="noopener">${SAVED[s.place][1]}</a>`).join(''), off = c.online === 'no';
-    return `<div class="tg">${square(c.project)}<span><b>${esc(calls(c.project))}</b><small>${off ? c.sent.some(s => !placeOf(s.place).here) ? 'Stays on this computer from now on. What was saved before is still there, and you can delete it there.' : 'Stays on this computer' : c.online ? 'May be saved online' : 'Stays on this computer until you choose'}</small></span><span class="where">${sent}</span><input class="sw" type="checkbox" role="switch" aria-label="Save the notes of ${esc(calls(c.project))} online" name="online" data-of="${esc(c.project)}" ${c.online === 'yes' ? 'checked' : ''}></div>`;
+    return `<div class="tg">${square(c.project)}<span><b>${esc(calls(c.project))}</b><small>${off ? c.sent.some(s => !savingAt(s.place).here) ? 'Stays on this computer from now on. What was saved before is still there, and you can delete it there.' : 'Stays on this computer' : c.online ? 'May be saved online' : 'Stays on this computer until you choose'}</small></span><span class="where">${sent}</span><input class="sw" type="checkbox" role="switch" aria-label="Save the notes of ${esc(calls(c.project))} online" name="online" data-of="${esc(c.project)}" ${c.online === 'yes' ? 'checked' : ''}></div>`;
   };
   return `${top}${saving.problem ? `<div class="banner flat" role="alert">${esc(saving.problem)}</div>` : ''}<div class="banner flat" id="saving-refusal" role="alert" hidden></div>
     ${section('Where they are saved', '', `<div class="cons">${places.join('')}</div>`)}

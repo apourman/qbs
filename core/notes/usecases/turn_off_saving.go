@@ -11,7 +11,7 @@ func NewTurnOffSavingUseCase(targets notes.Targets) TurnOffSavingUseCase {
 }
 
 // Execute leaves what was saved there as it is.
-func (u TurnOffSavingUseCase) Execute(place notes.Place) (notes.Refusal, error) {
+func (u TurnOffSavingUseCase) Execute(place notes.SavingPlace) (notes.Refusal, error) {
 	if place != notes.InForgejo && place != notes.OnGitHub {
 		return notes.NoSuchPlace, nil
 	}

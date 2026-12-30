@@ -134,7 +134,7 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 		found, err := findNotes.Execute(filepath.Join(folder, name))
 		return notefiles.KeptFiles{Files: notefiles.Files{Folders: found.Folders, Writing: writing}, History: history}, err
 	}
-	servers := map[notesdomain.Place]notesdomain.Server{notesdomain.InForgejo: projectfiles.NotesInForgejo{Forgejo: forgejo}, notesdomain.OnGitHub: projectfiles.NotesOnGitHub{GitHub: github}}
+	servers := map[notesdomain.SavingPlace]notesdomain.Server{notesdomain.InForgejo: projectfiles.NotesInForgejo{Forgejo: forgejo}, notesdomain.OnGitHub: projectfiles.NotesOnGitHub{GitHub: github}}
 	targets, saves := &notefiles.Targets{Path: filepath.Join(home, ".config", "qbs", "saving.json")}, &sync.Mutex{}
 	return overviewpage.Page{
 		Changing:          changing,
@@ -167,6 +167,16 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 		OpenFile:         overview.NewOpenFileUseCase(store),
 		RemoveProject:    overview.NewRemoveProjectUseCase(store),
 		RestoreProject:   overview.NewRestoreProjectUseCase(store),
+		MoveNotes: func(name string) (string, overviewpage.NoteMover, error) {
+			project, err := store.Project(name)
+			disk, moves := notesDisk(), noteMoves()
+			return project.Dir, overviewpage.NoteMover{
+				ShowMove:      notes.NewShowMoveUseCase(disk, moves, time.Now),
+				MoveNotes:     notes.NewMoveNotesUseCase(disk, moves),
+				MoveNotesBack: notes.NewMoveNotesBackUseCase(disk, moves),
+				LetOldNotesGo: notes.NewLetOldNotesGoUseCase(disk, moves),
+			}, err
+		},
 		Sandboxes: overviewpage.SandboxSetup{
 			ShowSandboxes:     sandboxes.ShowSandboxes,
 			SetUpSandboxes:    sandboxes.SetUpSandboxes,

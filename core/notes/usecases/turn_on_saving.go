@@ -7,18 +7,18 @@ import (
 // TurnOnSavingUseCase has qbs save the notes in Forgejo or on GitHub.
 type TurnOnSavingUseCase struct {
 	copies  notes.Copies
-	servers map[notes.Place]notes.Server
+	servers map[notes.SavingPlace]notes.Server
 	targets notes.Targets
 }
 
 // NewTurnOnSavingUseCase returns the use case over copies, servers and targets.
-func NewTurnOnSavingUseCase(copies notes.Copies, servers map[notes.Place]notes.Server, targets notes.Targets) TurnOnSavingUseCase {
+func NewTurnOnSavingUseCase(copies notes.Copies, servers map[notes.SavingPlace]notes.Server, targets notes.Targets) TurnOnSavingUseCase {
 	return TurnOnSavingUseCase{copies, servers, targets}
 }
 
 // TurnOnSavingInput is where, and what the user chose about the projects that were shown.
 type TurnOnSavingInput struct {
-	Place notes.Place
+	Place notes.SavingPlace
 	// Repository is what it is called there. One that exists is used if it is private, and
 	// what is in it stays.
 	Repository string

@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"runtime/debug"
 	"strings"
+	"time"
 
 	"github.com/apourman/qbs"
 	overviewpage "github.com/apourman/qbs/app/overview/presentation"
@@ -128,8 +129,15 @@ func commands() Commands {
 			},
 			OpenBoard: overview.Board,
 		},
-		Overview:  overview,
-		Notes:     notescli.Commands{FindProject: workspace.NewFindProjectUseCase(repositories), FindNotes: findNotes},
+		Overview: overview,
+		Notes: notescli.Commands{
+			FindProject:   workspace.NewFindProjectUseCase(repositories),
+			FindNotes:     findNotes,
+			ShowMove:      notes.NewShowMoveUseCase(notesDisk(), noteMoves(), time.Now),
+			MoveNotes:     notes.NewMoveNotesUseCase(notesDisk(), noteMoves()),
+			MoveNotesBack: notes.NewMoveNotesBackUseCase(notesDisk(), noteMoves()),
+			LetOldNotesGo: notes.NewLetOldNotesGoUseCase(notesDisk(), noteMoves()),
+		},
 		Sandboxes: sandboxescli.Commands{ShowSandboxes: sandboxes.ShowSandboxes, SetUpSandboxes: sandboxes.SetUpSandboxes, RemoveSandboxes: sandboxes.RemoveSandboxes},
 		Leftovers: leftoverscli.Commands{
 			CleanLeftovers: func(dir string) (leftoverscli.CleanLeftovers, error) {
@@ -161,6 +169,12 @@ func notesDisk() notesfiles.Disk {
 		}
 		return append([]string{chosen.Notes}, chosen.EarlierNotes...), nil
 	}}
+}
+
+// noteMoves moves notes on this computer, and remembers there what it moved.
+func noteMoves() notesfiles.Moves {
+	disk := notesDisk()
+	return notesfiles.Moves{Disk: disk, Dir: filepath.Join(disk.Home, ".config", "qbs", "moves")}
 }
 
 // sessionTemp is where Claude Code keeps the temp files of its sessions.

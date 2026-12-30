@@ -9,12 +9,12 @@ import (
 // ShowSavingUseCase says where the notes are saved, how that goes, and what is not saved.
 type ShowSavingUseCase struct {
 	copies  notes.Copies
-	servers map[notes.Place]notes.Server
+	servers map[notes.SavingPlace]notes.Server
 	targets notes.Targets
 }
 
 // NewShowSavingUseCase returns the use case over copies, servers and targets.
-func NewShowSavingUseCase(copies notes.Copies, servers map[notes.Place]notes.Server, targets notes.Targets) ShowSavingUseCase {
+func NewShowSavingUseCase(copies notes.Copies, servers map[notes.SavingPlace]notes.Server, targets notes.Targets) ShowSavingUseCase {
 	return ShowSavingUseCase{copies, servers, targets}
 }
 
@@ -27,7 +27,7 @@ type ShownSaving struct {
 // ShownPlace is how saving in one place goes.
 type ShownPlace struct {
 	notes.Target
-	Place notes.Place
+	Place notes.SavingPlace
 	// Connected is the server that is, or "", and Here says that it is on this computer.
 	Connected string
 	Here      bool
@@ -46,7 +46,7 @@ type ShownCopy struct {
 	LeftOut []notes.LeftOut
 	// Large are too big for qbs to keep versions of, so they are saved nowhere either.
 	Large []notes.Large
-	Sent  map[notes.Place]notes.Sent
+	Sent  map[notes.SavingPlace]notes.Sent
 }
 
 // Execute goes on with what it can read, and returns the rest as an error.
@@ -56,7 +56,7 @@ func (u ShowSavingUseCase) Execute() (ShownSaving, error) {
 	if err != nil {
 		return all, err
 	}
-	for _, place := range notes.Places {
+	for _, place := range notes.SavingPlaces {
 		one := ShownPlace{Place: place, Target: targets[place]}
 		if server, here, err := u.servers[place].Where(); err == nil {
 			one.Connected, one.Here = server, here
@@ -74,7 +74,7 @@ func (u ShowSavingUseCase) Execute() (ShownSaving, error) {
 		return all, err
 	}
 	for _, copy := range copies {
-		one := ShownCopy{Project: copy.Project(), Folder: copy.Folder(), Large: copy.Large(), Sent: map[notes.Place]notes.Sent{}}
+		one := ShownCopy{Project: copy.Project(), Folder: copy.Folder(), Large: copy.Large(), Sent: map[notes.SavingPlace]notes.Sent{}}
 		one.LeftOut, _ = copy.LeftOut()
 		if one.Choice, err = copy.Choice(); err != nil {
 			return all, err

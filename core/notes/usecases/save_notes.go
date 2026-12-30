@@ -14,20 +14,20 @@ import (
 // user said yes to.
 type SaveNotesUseCase struct {
 	copies  notes.Copies
-	servers map[notes.Place]notes.Server
+	servers map[notes.SavingPlace]notes.Server
 	targets notes.Targets
 	// saving lets one save happen at a time.
 	saving sync.Locker
 }
 
 // NewSaveNotesUseCase returns the use case over copies, servers and targets.
-func NewSaveNotesUseCase(copies notes.Copies, servers map[notes.Place]notes.Server, targets notes.Targets, saving sync.Locker) SaveNotesUseCase {
+func NewSaveNotesUseCase(copies notes.Copies, servers map[notes.SavingPlace]notes.Server, targets notes.Targets, saving sync.Locker) SaveNotesUseCase {
 	return SaveNotesUseCase{copies, servers, targets, saving}
 }
 
 // round is how saving in one place goes this time.
 type round struct {
-	place      notes.Place
+	place      notes.SavingPlace
 	server     string
 	here       bool
 	repository string
@@ -47,7 +47,7 @@ func (u SaveNotesUseCase) Execute() error {
 		return err
 	}
 	var rounds []*round
-	for _, place := range notes.Places {
+	for _, place := range notes.SavingPlaces {
 		if r := u.begin(place, targets[place]); r != nil {
 			rounds = append(rounds, r)
 		}
@@ -81,7 +81,7 @@ func (u SaveNotesUseCase) Execute() error {
 }
 
 // begin returns nil when nothing is to be saved in place.
-func (u SaveNotesUseCase) begin(place notes.Place, target notes.Target) *round {
+func (u SaveNotesUseCase) begin(place notes.SavingPlace, target notes.Target) *round {
 	server, here, err := u.servers[place].Where()
 	if target.Off {
 		return nil

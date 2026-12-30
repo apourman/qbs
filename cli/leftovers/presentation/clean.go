@@ -65,7 +65,7 @@ func (c Commands) report(found []leftovers.Leftover, apply bool, stdout io.Write
 		default:
 			freed += item.Size
 		}
-		if _, err := fmt.Fprintf(stdout, "%-7s %9s  %s%s\n", action, size(item.Size), shared.Printable(item.Path), shared.Printable(reason)); err != nil {
+		if _, err := fmt.Fprintf(stdout, "%-7s %9s  %s%s\n", action, shared.Size(item.Size), shared.Printable(item.Path), shared.Printable(reason)); err != nil {
 			return err
 		}
 	}
@@ -74,7 +74,7 @@ func (c Commands) report(found []leftovers.Leftover, apply bool, stdout io.Write
 			return err
 		}
 	}
-	if _, err := fmt.Fprintf(stdout, "\n"+total, size(freed), size(left)); err != nil {
+	if _, err := fmt.Fprintf(stdout, "\n"+total, shared.Size(freed), shared.Size(left)); err != nil {
 		return err
 	}
 	if apply && c.WSL {
@@ -86,15 +86,4 @@ func (c Commands) report(found []leftovers.Leftover, apply bool, stdout io.Write
 		return fmt.Errorf("%d could not be removed", failed)
 	}
 	return nil
-}
-
-// size writes bytes the way du -h does, in powers of 1024.
-func size(bytes int64) string {
-	units := []string{"KB", "MB", "GB"}
-	value := float64(bytes) / 1024
-	for len(units) > 1 && value >= 1024 {
-		value /= 1024
-		units = units[1:]
-	}
-	return fmt.Sprintf("%.1f %s", value, units[0])
 }

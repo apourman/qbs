@@ -31,7 +31,7 @@ type (
 	}
 	// TurnOffSaving stops that.
 	TurnOffSaving interface {
-		Execute(notes.Place) (notes.Refusal, error)
+		Execute(notes.SavingPlace) (notes.Refusal, error)
 	}
 	// ChooseOnline says whether a project's notes may leave this computer.
 	ChooseOnline interface {
@@ -43,7 +43,7 @@ type (
 	}
 	// BeginSavingAgain goes on where somebody deleted or changed what was saved.
 	BeginSavingAgain interface {
-		Execute(notes.Place) (notes.Refusal, error)
+		Execute(notes.SavingPlace) (notes.Refusal, error)
 	}
 )
 
@@ -103,7 +103,7 @@ type savingView struct {
 }
 
 type placeOfNotesView struct {
-	Place notes.Place `json:"place"`
+	Place notes.SavingPlace `json:"place"`
 	// Connected is the server that is, or "", and Here says that it is on this computer.
 	Connected string `json:"connected"`
 	Here      bool   `json:"here"`
@@ -146,10 +146,10 @@ type findingView struct {
 }
 
 type sentView struct {
-	Place  notes.Place `json:"place"`
-	Branch string      `json:"branch"`
-	At     time.Time   `json:"at"`
-	URL    string      `json:"url"`
+	Place  notes.SavingPlace `json:"place"`
+	Branch string            `json:"branch"`
+	At     time.Time         `json:"at"`
+	URL    string            `json:"url"`
 }
 
 // projectOnPage is project as the page names it, and projectOfNotes that as the use cases do.
@@ -197,9 +197,9 @@ func viewSaving(shown saving.ShownSaving) savingView {
 				one.Closed = len(l.Found) == 1 && l.Found[0].What == notes.Closed
 				return one
 			})
-			for _, place := range notes.Places {
+			for _, place := range notes.SavingPlaces {
 				if sent, ok := c.Sent[place]; ok {
-					at := sent.Server + "/" + sent.Repository + map[notes.Place]string{notes.InForgejo: "/src/branch/", notes.OnGitHub: "/tree/"}[place] + url.PathEscape(sent.Branch)
+					at := sent.Server + "/" + sent.Repository + map[notes.SavingPlace]string{notes.InForgejo: "/src/branch/", notes.OnGitHub: "/tree/"}[place] + url.PathEscape(sent.Branch)
 					view.Sent = append(view.Sent, sentView{place, sent.Branch, sent.At, at})
 				}
 			}
@@ -231,7 +231,7 @@ func addSaving(mux *http.ServeMux, s NoteSaving) {
 		return string(refusal), err
 	}
 	mux.HandleFunc("POST /api/saving/on", change(changing, func(body struct {
-		Place      notes.Place
+		Place      notes.SavingPlace
 		Repository string
 		Online     map[string]bool
 	}) (string, error) {
@@ -241,7 +241,7 @@ func addSaving(mux *http.ServeMux, s NoteSaving) {
 		}
 		return then(s.TurnOnSaving.Execute(in))
 	}))
-	mux.HandleFunc("POST /api/saving/off", change(changing, func(body struct{ Place notes.Place }) (string, error) {
+	mux.HandleFunc("POST /api/saving/off", change(changing, func(body struct{ Place notes.SavingPlace }) (string, error) {
 		return then(s.TurnOffSaving.Execute(body.Place))
 	}))
 	mux.HandleFunc("POST /api/saving/project", change(changing, func(body struct {
@@ -258,7 +258,7 @@ func addSaving(mux *http.ServeMux, s NoteSaving) {
 			Project: projectOfNotes(body.Project), Path: inCore(body.Project, body.Path), ID: body.ID, Save: body.Save,
 		}))
 	}))
-	mux.HandleFunc("POST /api/saving/again", change(changing, func(body struct{ Place notes.Place }) (string, error) {
+	mux.HandleFunc("POST /api/saving/again", change(changing, func(body struct{ Place notes.SavingPlace }) (string, error) {
 		return then(s.BeginSavingAgain.Execute(body.Place))
 	}))
 	// The user waits for this one, to see whether it works now.
