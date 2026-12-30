@@ -42,8 +42,8 @@ works well enough.
 - **The one beside it, or one in WSL.** Started with a folder alone, the window starts the
   `qbs.exe` in its own folder. Started with a distribution, a path and a folder, it goes
   through `wsl.exe`, so an icon that an older qbs made in WSL opens that qbs as before.
-- **Beside, not named.** The icon does not say where qbs is. The two are installed and updated
-  together, so a path would only be one more thing that can go stale.
+- **Beside, not named.** Nothing that starts the window says where qbs is. The two belong in one
+  folder and come from one release, so a path would only be one more thing that can go stale.
 - **Both can be there at once.** Each has its own settings, its own projects and its own
   windows. On Windows, qbs usually takes port 4319 and not 4318: WSL passes the port of a qbs
   in it on to Windows only while no program there has it, and a browser would otherwise come

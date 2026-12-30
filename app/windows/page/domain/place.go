@@ -4,6 +4,7 @@ package domain
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"path"
 	"regexp"
 	"strings"
 )
@@ -56,7 +57,7 @@ func (p Place) Qbs() string {
 func (p Place) ID() string {
 	folder := p.Folder
 	if p.Beside { // Windows takes these for one folder
-		folder = strings.ToLower(strings.TrimRight(strings.ReplaceAll(folder, "/", `\`), `\`))
+		folder = strings.ToLower(path.Clean(strings.ReplaceAll(folder, `\`, "/")))
 	}
 	sum := sha256.Sum256([]byte(p.Distribution + "\x00" + folder))
 	return "qbs-window-" + hex.EncodeToString(sum[:8])

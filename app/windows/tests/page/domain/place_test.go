@@ -61,7 +61,8 @@ func TestAPlaceBesideTheWindowNamesAWholeFolderOfWindows(t *testing.T) {
 
 func TestWindowsFolderHasOneWindowHoweverItIsWritten(t *testing.T) {
 	place := domain.Place{Beside: true, Folder: `C:\Users\me\code`}
-	for folder, same := range map[string]bool{`c:\users\ME\Code\`: true, "C:/Users/me/code": true, `C:\Users\me\code2`: false} {
+	for folder, same := range map[string]bool{`c:\users\ME\Code\`: true, "C:/Users/me/code": true, `C:\Users\me\code2`: false,
+		`C:\Users\me\.\code`: true, `C:\Users\\me\code`: true, `C:\Users\me\x\..\code`: true} {
 		if other := (domain.Place{Beside: true, Folder: folder}); (other.ID() == place.ID()) != same {
 			t.Errorf("%s shares the window: %v", folder, !same)
 		}
