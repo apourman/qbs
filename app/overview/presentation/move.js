@@ -64,6 +64,7 @@ function askDeleteOld() {
   asking('Delete the old notes?', `<p>What is beside the code, ${files(now.files)}, ${size(now.bytes)}, is deleted from this computer. Your notes stay in ${esc(now.home)}. After this you cannot go back.</p>
     <dl class="kv"><dt>Deletes</dt><dd>${now.beside.map(at => esc(at) + (now.links.includes(at) ? ' (only the link)' : '')).join('<br>')}</dd><span></span></dl>
     ${now.changed.length ? `<p>Written there since the move, so it comes along first: ${listed(now.changed)}</p>` : ''}
+    ${now.missing.length ? `<p class="bad">Not in the notes folder any more, so gone for good then: ${listed(now.missing)}</p>` : ''}
     ${now.working ? `<p class="bad">A session seems to work in this project now: something was written ${ago(now.last)}. Best wait until it is done.</p>` : ''}`, 'Delete', () =>
     changePlace('delete-old', d => `The old notes are deleted.${d.brought ? ` ${files(d.brought)} written there since the move came along first.` : ''}`));
 }

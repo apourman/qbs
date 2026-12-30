@@ -250,10 +250,29 @@ func TestLettingGoKeepsBothVersionsAndWhatWasDeletedStaysSo(t *testing.T) {
 	if err := os.Remove(filepath.Join(c.notes, "artifacts", "a", "picture.png")); err != nil {
 		t.Fatal(err)
 	}
+	if missing := c.show().Missing; !slices.Equal(missing, []string{"artifacts/a/picture.png"}) {
+		t.Errorf("it names %v as missing", missing)
+	}
 	c.letGo()
 	want := with(apart, "specs/a/spec.md", "# A, in the notes folder\n", "specs/a/spec (from the old folder).md", "# A, by an older qbs\n")
 	delete(want, "artifacts/a/picture.png")
 	c.is("let go", c.notes, want)
+}
+
+func TestTheOldFolderStaysWhileItHasTheOnlyCopy(t *testing.T) {
+	c := newComputer(t)
+	c.write(c.project, beside)
+	c.move()
+	if err := os.RemoveAll(filepath.Join(c.notes, "specs")); err != nil {
+		t.Fatal(err)
+	}
+	gone, err := app.NewLetOldNotesGoUseCase(c.disk, c.moves).Execute(c.project)
+	if err != nil || !strings.Contains(gone.Refusal, "the only copy") {
+		t.Errorf("let go: %+v, %v", gone, err)
+	}
+	c.is("the old folder", c.project, beside)
+	c.back()
+	c.is("back", c.project, beside)
 }
 
 func TestLinksToTheNotesFolder(t *testing.T) {

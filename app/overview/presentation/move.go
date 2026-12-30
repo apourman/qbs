@@ -54,6 +54,7 @@ type moveView struct {
 	Last    time.Time   `json:"last"`
 	CutOff  bool        `json:"cutOff"`
 	Changed []string    `json:"changed"`
+	Missing []string    `json:"missing"`
 	Refusal string      `json:"refusal"`
 }
 
@@ -84,7 +85,7 @@ func addMove(mux *http.ServeMux, page Page) {
 		same := func(path string) string { return path }
 		web.Send(w, http.StatusOK, moveView{
 			m.State, short(m.Home), views(m.Beside, short), views(m.Links, short), m.Files, m.Bytes, m.Here, m.Tracked,
-			m.Working, m.Last, m.CutOff, views(m.Changed, same), brief(m.Refusal),
+			m.Working, m.Last, m.CutOff, views(m.Changed, same), views(m.Missing, same), brief(m.Refusal),
 		})
 	})
 	for does, execute := range map[string]func(NoteMover, string) (doneView, error){

@@ -44,6 +44,16 @@ func (u LetOldNotesGoUseCase) Execute(project string) (LetGo, error) {
 			return LetGo{Refusal: fmt.Sprintf("%s is inside the old folder %s, so nothing was deleted.", folder, way.From[kind])}, nil
 		}
 	}
+	old, err := u.moves.List(way, false)
+	if err != nil {
+		return LetGo{}, err
+	}
+	for path := range old.Files {
+		// Notes are deleted one by one, and a whole folder by mistake.
+		if kind, _, _ := strings.Cut(path, "/"); !u.disk.HasNotes(way.To[kind], project) {
+			return LetGo{Refusal: fmt.Sprintf("%s is gone, so the old folder has the only copy of those notes and nothing was deleted. Go back to the old folder, or put it back.", way.To[kind])}, nil
+		}
+	}
 	before := map[string]string{}
 	for path, copied := range plan.move.Files {
 		before[path] = copied.Old

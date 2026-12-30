@@ -33,6 +33,9 @@ type ShownMove struct {
 	CutOff bool
 	// Changed are the notes that something wrote in the old folder after the move.
 	Changed []string
+	// Missing are the notes in the old folder that are not in the notes folder any more,
+	// since someone deleted or renamed them there.
+	Missing []string
 	// Refusal says why the notes cannot be moved, or "".
 	Refusal string
 }
@@ -87,7 +90,19 @@ func (u ShowMoveUseCase) Execute(project string) (ShownMove, error) {
 			shown.Last = file.Changed
 		}
 	}
+	if plan.state == notes.OldKept {
+		now, err := u.moves.List(notes.Way{From: plan.move.Way(project, false).To}, false)
+		if err != nil {
+			return shown, err
+		}
+		for path := range old.Files {
+			if _, there := now.Files[path]; !there && !slices.Contains(shown.Changed, path) {
+				shown.Missing = append(shown.Missing, path)
+			}
+		}
+	}
 	slices.Sort(shown.Changed)
+	slices.Sort(shown.Missing)
 	shown.Working = notes.Working(shown.Last, u.now())
 	shown.Tracked = u.moves.Tracked(project, plan.move.Way(project, false).From)
 	return shown, nil

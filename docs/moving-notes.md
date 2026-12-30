@@ -22,6 +22,8 @@ qbs notes move --delete-old  # delete the old folder
   `qbs notes move` names what was written there since. It is copied to the notes folder before
   anything is deleted. A note changed in both places is kept twice, the second with
   "(from the old folder)" in its name.
+- A note that you deleted or renamed in the notes folder goes for good with the old folder, and
+  `qbs notes move` names it. When a whole folder of notes is gone there, nothing is deleted.
 - Going back takes along what was written in the notes folder since. Notes you deleted or renamed
   there are back under their old name.
 - A new card says `save-online: false`, so a backup that heeds it keeps these notes on this

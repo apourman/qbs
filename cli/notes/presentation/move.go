@@ -82,6 +82,12 @@ func (c Commands) show(project string) (string, error) {
 				say("  %s", shared.Printable(path))
 			}
 		}
+		if len(found.Missing) > 0 {
+			say("\nNot in the notes folder any more, so these go for good with the old ones:")
+			for _, path := range found.Missing {
+				say("  %s", shared.Printable(path))
+			}
+		}
 		say("\nWhile they are there, an agent with a qbs from before this, or with none, still uses them.")
 		say("To use the old folder again: qbs notes move --back")
 		say("To delete it: qbs notes move --delete-old")
