@@ -153,9 +153,10 @@ This is all it puts on Windows:
 | `%LOCALAPPDATA%\qbs\webview\` | What the window's browser, WebView2, keeps. |
 | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\qbs.lnk` | The icon. |
 
-To take it away, run `qbs uninstall`. It closes qbs and its window, and removes all of the
-above and qbs's settings in `%USERPROFILE%\.config\qbs`. Your projects, notes and what
-`qbs sync` installed stay, and so do the icon and `webview` of a qbs in WSL.
+To take it away, save the notes you are writing, and run `qbs uninstall`. It closes qbs and
+its window, and removes all of the above and qbs's settings in `%USERPROFILE%\.config\qbs`,
+so text not yet saved in the window is lost. Your projects, saved notes and what `qbs sync`
+installed stay, and so do the icon and `webview` of a qbs in WSL.
 
 ### With qbs in WSL
 

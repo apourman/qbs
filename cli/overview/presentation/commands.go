@@ -296,7 +296,7 @@ func (c Commands) Uninstall(args []string, stdout io.Writer) error {
 	case done.WSL != "":
 		said += fmt.Sprintf("The icon in your Start menu opens qbs in %s, so it stays.\n", shared.Printable(done.WSL))
 	}
-	_, err = fmt.Fprint(stdout, said+"Your projects and notes are where they were, and so is what qbs sync gave your agents.\n")
+	_, err = fmt.Fprint(stdout, said+"Your projects and saved notes are where they were, and so is what qbs sync gave your agents.\n")
 	return err
 }
 

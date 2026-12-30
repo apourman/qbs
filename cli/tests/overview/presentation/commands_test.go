@@ -336,8 +336,8 @@ func TestUninstallSaysWhatWentAndWhatStays(t *testing.T) {
 		uninstall presentation.UninstallQbs
 		says      string
 	}{
-		"all":        {uninstalled{Installed: true, Icon: true}, "its PATH entry and its icon.\nYour projects and notes are where they were"},
-		"no icon":    {uninstalled{Installed: true}, "and its PATH entry.\nYour projects and notes are where they were"},
+		"all":        {uninstalled{Installed: true, Icon: true}, "its PATH entry and its icon.\nYour projects and saved notes are where they were"},
+		"no icon":    {uninstalled{Installed: true}, "and its PATH entry.\nYour projects and saved notes are where they were"},
 		"WSL's icon": {uninstalled{Installed: true, WSL: "Ubuntu"}, "opens qbs in Ubuntu, so it stays"},
 		"nothing":    {uninstalled{}, "nothing to take away"},
 		"elsewhere":  {nil, "this is not Windows"},
