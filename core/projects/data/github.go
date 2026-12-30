@@ -6,8 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 
@@ -35,13 +38,15 @@ const (
 	signedIn = "!gh auth git-credential"
 )
 
-// installers are the programs that add software to a Linux, and how each adds gh. Apt
-// knows no software at all until its first update.
+// installers are the programs that add software to a computer, and how each adds gh:
+// those of Linux, and winget on Windows. Apt knows no software at all until its first
+// update.
 var installers = [][2]string{
 	{"apt", "sudo apt update && sudo apt install gh"},
 	{"dnf", "sudo dnf install gh"},
 	{"pacman", "sudo pacman -S github-cli"},
 	{"zypper", "sudo zypper install gh"},
+	{"winget", "winget install --id GitHub.cli --source winget"},
 }
 
 const (
@@ -69,6 +74,13 @@ func (g GitHub) Account() (string, error) {
 func installed() error {
 	if _, err := exec.LookPath("gh"); err == nil {
 		return nil
+	}
+	// Its installer for Windows adds its folder to a PATH that qbs, which already runs,
+	// does not see. Git has to find it too.
+	if dir := filepath.Join(os.Getenv("ProgramFiles"), "GitHub CLI"); runtime.GOOS == "windows" && filepath.IsAbs(dir) {
+		if _, err := os.Stat(filepath.Join(dir, "gh.exe")); err == nil {
+			return os.Setenv("PATH", os.Getenv("PATH")+string(os.PathListSeparator)+dir)
+		}
 	}
 	for _, installer := range installers {
 		if _, err := exec.LookPath(installer[0]); err == nil {
