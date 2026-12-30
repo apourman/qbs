@@ -8,10 +8,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	projects "github.com/apourman/qbs/core/projects/domain"
-	shared "github.com/apourman/qbs/core/shared/domain"
+	shared "github.com/apourman/qbs/core/shared/data"
+	names "github.com/apourman/qbs/core/shared/domain"
 )
 
 // Disk makes projects in Folder, with their notes where Settings says.
@@ -80,75 +82,142 @@ func (d Disk) Find(slug string) (projects.Found, error) {
 			}
 		}
 	}
-	homes, err := os.ReadDir(places.Notes)
-	if errors.Is(err, fs.ErrNotExist) {
-		return found, nil
+	userHome, _ := os.UserHomeDir()
+	card, _ := shared.ReadCard(filepath.Join(places.Notes, slug, names.NotesCard), userHome)
+	found.Others = shared.OtherFolder(card.Code, filepath.Join(d.Folder, slug))
+	if found.Notes, err = holdsNotes(places.Notes, slug); err != nil || found.Notes {
+		return found, err
 	}
-	for _, entry := range homes {
-		if !strings.EqualFold(entry.Name(), slug) {
-			continue
+	settings, err := d.Settings.Settings()
+	// One that cannot be read, as on a drive that is away, stops nothing.
+	for _, earlier := range settings.EarlierNotes {
+		if there, err := holdsNotes(earlier, slug); err == nil && there {
+			found.Notes = true
 		}
-		home := filepath.Join(places.Notes, entry.Name())
-		// The slash follows a home that is a link.
-		if err := filepath.WalkDir(home+string(filepath.Separator), func(path string, entry fs.DirEntry, err error) error {
-			if err == nil && !entry.IsDir() && filepath.Clean(path) != filepath.Join(home, shared.NotesCard) {
+	}
+	// The usual folders may hold other things, so there only a home with a card counts.
+	for _, usual := range usualNotesFolders() {
+		if _, carded := shared.ReadCard(filepath.Join(usual, slug, names.NotesCard), userHome); carded {
+			if there, err := holdsNotes(usual, slug); err == nil && there {
 				found.Notes = true
-				return fs.SkipAll
 			}
-			return err
-		}); err != nil {
-			return found, err
 		}
 	}
 	return found, err
 }
 
+// usualNotesFolders returns both usual notes folders, which qbs looks in also after the
+// user moved from one before qbs remembered that.
+func usualNotesFolders() []string {
+	userHome, _ := os.UserHomeDir()
+	own, vault := Settings{Home: userHome}.usualFolders()
+	return []string{vault, own}
+}
+
+// settled returns the home called slug whose card already puts the notes of the code in
+// code there, or "". It looks in the order qbs finds notes in: current first.
+func (d Disk) settled(current, slug, code string) (string, error) {
+	settings, err := d.Settings.Settings()
+	userHome, _ := os.UserHomeDir()
+	for _, folder := range slices.Concat([]string{current}, settings.EarlierNotes, usualNotesFolders()) {
+		home := filepath.Join(folder, slug)
+		if card, ok := shared.ReadCard(filepath.Join(home, names.NotesCard), userHome); ok && card.NotesHere && shared.SameFolder(card.Code, code) {
+			return home, err
+		}
+	}
+	return "", err
+}
+
+// holdsNotes reports whether a home called slug, in any capitals, in the notes folder at
+// notes holds anything but its card.
+func holdsNotes(notes, slug string) (there bool, err error) {
+	homes, err := os.ReadDir(notes)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	for _, entry := range homes {
+		if !strings.EqualFold(entry.Name(), slug) {
+			continue
+		}
+		home := filepath.Join(notes, entry.Name())
+		// The slash follows a home that is a link.
+		if err := filepath.WalkDir(home+string(filepath.Separator), func(path string, entry fs.DirEntry, err error) error {
+			if err == nil && !entry.IsDir() && filepath.Clean(path) != filepath.Join(home, names.NotesCard) {
+				there = true
+				return fs.SkipAll
+			}
+			return err
+		}); err != nil {
+			return there, err
+		}
+	}
+	return there, err
+}
+
 // MakeHome makes the note folders, and writes the card anew so that it says
-// what the user chose last.
+// what the user chose last. A project that was only started keeps the home its card
+// put its notes in.
 func (d Disk) MakeHome(about projects.Card) (string, error) {
 	places, err := d.Places()
 	if err != nil {
 		return "", err
 	}
-	home := filepath.Join(places.Notes, about.Slug)
-	for _, name := range shared.NoteFolders {
+	code := filepath.Join(d.Folder, about.Slug)
+	home, err := d.settled(places.Notes, about.Slug, code)
+	if err != nil {
+		return "", err
+	}
+	settled := home != ""
+	if !settled {
+		home = filepath.Join(places.Notes, about.Slug)
+	}
+	for _, name := range names.NoteFolders {
 		if err := os.MkdirAll(filepath.Join(home, name), 0o755); err != nil {
 			return "", err
 		}
 	}
-	code := filepath.Join(d.Folder, about.Slug)
+	here, means := shared.NotesHere+"\n", "All of the project's notes are here: while `notes` is `here`, qbs looks for none beside its code."
+	if _, kept := beside(code, home); kept && !settled {
+		here, means = "", "The project's notes are beside its code."
+	}
 	if user, err := os.UserHomeDir(); err == nil {
 		if rest, ok := strings.CutPrefix(code, user+string(filepath.Separator)); ok {
 			code = "~/" + filepath.ToSlash(rest)
 		}
 	}
-	asked, means := "", "While `save-online` is false, the automatic save keeps these notes on this computer."
+	asked, online := "", "While `save-online` is false, the automatic save keeps these notes on this computer."
 	if about.SaveOnlineNotOffered {
 		// The mark tells a later backup that it may ask. Without it, false is a choice.
-		asked, means = "save-online-asked: false\n", "No backup was set up when qbs made this project, so its notes stay on this computer. To let a backup save them, change `save-online` to true."
+		asked, online = "save-online-asked: false\n", "No backup was set up when qbs made this project, so its notes stay on this computer. To let a backup save them, change `save-online` to true."
 	}
-	text := fmt.Sprintf("---\nname: %q\ncode: %q\nsave-online: %v\n%s---\n\nqbs made this card. %s\n", about.Name, code, about.SaveOnline, asked, means)
+	text := fmt.Sprintf("---\nname: %q\ncode: %q\n%ssave-online: %v\n%s---\n\nqbs made this card. %s\n\n%s\n", about.Name, code, here, about.SaveOnline, asked, means, online)
 	// Someone else may have put a link there, when the folder is one they can write in.
 	root, err := os.OpenRoot(home)
 	if err != nil {
 		return "", err
 	}
 	defer root.Close()
-	return home, root.WriteFile(shared.NotesCard, []byte(text), 0o644)
+	return home, root.WriteFile(names.NotesCard, []byte(text), 0o644)
 }
 
 // MakeCode builds the folder under a hidden name and renames it once it has its
 // first commit, so a folder called slug is always a whole project.
 func (d Disk) MakeCode(slug, name, about string) (string, error) {
-	places, err := d.Places()
-	if err != nil {
-		return "", err
-	}
-	home := filepath.Join(places.Notes, slug)
 	dir, building := filepath.Join(d.Folder, slug), filepath.Join(d.Folder, ".qbs-new-"+slug)
 	if _, err := os.Lstat(dir); err == nil {
-		// One that the new-project skill started has no links yet.
-		return dir, link(dir, home)
+		places, err := d.Places()
+		if err != nil {
+			return "", err
+		}
+		useless, _ := beside(dir, filepath.Join(places.Notes, slug))
+		for _, at := range useless {
+			// qbs init leaves .backlog/items behind; Remove takes only a link or what is empty.
+			if os.Remove(at) != nil {
+				_ = os.Remove(filepath.Join(at, "items"))
+				_ = os.Remove(at)
+			}
+		}
+		return dir, nil
 	}
 	if err := os.RemoveAll(building); err != nil {
 		return "", err
@@ -165,36 +234,29 @@ func (d Disk) MakeCode(slug, name, about string) (string, error) {
 			return "", err
 		}
 	}
-	if err := link(building, home); err != nil {
-		return "", err
-	}
 	return dir, os.Rename(building, dir)
 }
 
-// link points dir's dot folders at the note folders in home. A folder that holds
-// anything, and a link already there, stay as they are.
-func link(dir, home string) error {
-	for _, name := range shared.NoteFolders {
+// beside looks at the note folders beside the code in dir, for a project whose home is home.
+// It answers as projects.Useless does.
+func beside(dir, home string) (useless []string, kept bool) {
+	var folders []projects.Beside
+	for _, name := range names.NoteFolders {
 		at := filepath.Join(dir, "."+name)
-		info, err := os.Lstat(at)
-		switch {
-		case errors.Is(err, fs.ErrNotExist):
-		case err != nil:
-			return err
-		case !info.IsDir():
-			continue
-		default:
-			// qbs init leaves .backlog/items behind; Remove takes only what is empty.
-			if items, err := os.Lstat(filepath.Join(at, "items")); err == nil && items.IsDir() {
-				_ = os.Remove(filepath.Join(at, "items"))
-			}
-			if os.Remove(at) != nil {
-				continue
-			}
+		if !shared.SameFolder(at, at) {
+			continue // no folder, nor a link to one
 		}
-		if err := os.Symlink(filepath.Join(home, name), at); err != nil {
-			return err
-		}
+		folders = append(folders, projects.Beside{Path: at, OwnHome: shared.SameFolder(at, filepath.Join(home, name)), Empty: empty(at)})
 	}
-	return nil
+	return projects.Useless(folders)
+}
+
+// empty reports whether at is a folder, and no link, without a file in it or below.
+func empty(at string) bool {
+	return filepath.WalkDir(at, func(_ string, entry fs.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() {
+			err = fs.ErrExist
+		}
+		return err
+	}) == nil
 }
