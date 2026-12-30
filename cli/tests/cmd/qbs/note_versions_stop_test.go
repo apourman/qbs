@@ -62,20 +62,21 @@ func TestQbsFinishesTheVersionItIsMakingBeforeItEnds(t *testing.T) {
 			}
 		},
 		"Ctrl+C": func(t *testing.T, qbs *app) {
-			if runtime.GOOS == "windows" {
-				t.Skip("a test cannot press Ctrl+C for another program on Windows")
-			}
 			if err := qbs.cmd.Process.Signal(os.Interrupt); err != nil {
 				t.Fatal(err)
 			}
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			if name == "Ctrl+C" && runtime.GOOS == "windows" {
+				t.Skip("a test cannot press Ctrl+C for another program on Windows")
+			}
 			folder := machine.Projects(t, map[string]string{"app/.research/a.md": "# A\n"})
 			home := t.TempDir()
 			machine.Home(t, home)
 			asked, let := heldGit(t)
 			qbs := startServing(t, program, folder)
+			t.Cleanup(let) // before the cleanup that stops qbs, which waits for Git
 			asked()
 			tell(t, qbs)
 			qbs.ended = true
@@ -117,6 +118,7 @@ func TestTheVersionBeingMadeIsFinishedBeforeTheNewQbsStarts(t *testing.T) {
 		asked, let = heldGit(t)
 		return c
 	})
+	t.Cleanup(let) // before the cleanup that stops qbs, which waits for Git
 	m.next()
 	m.untilSays(`"restart":"1.3.0"`)
 	asked()
