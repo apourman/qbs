@@ -58,8 +58,10 @@ if (Test-Path -LiteralPath $path) {
 }`
 
 // Icon reads the shortcut of the Start menu.
-func (i Installation) Icon() (overview.Icon, bool, error) {
-	said, err := powershell(readIcon, "QBS_NAME="+i.Name)
+func (i Installation) Icon() (overview.Icon, bool, error) { return iconCalled(i.Name) }
+
+func iconCalled(name string) (overview.Icon, bool, error) {
+	said, err := powershell(readIcon, "QBS_NAME="+name)
 	words := strings.SplitN(said, "\n", 3)
 	if err != nil || words[0] != "found" {
 		return overview.Icon{}, false, err
