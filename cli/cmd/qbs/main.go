@@ -19,6 +19,7 @@ import (
 	lanescli "github.com/apourman/qbs/cli/lanes/presentation"
 	leftoverscli "github.com/apourman/qbs/cli/leftovers/presentation"
 	notescli "github.com/apourman/qbs/cli/notes/presentation"
+	projectscli "github.com/apourman/qbs/cli/projects/presentation"
 	sandboxescli "github.com/apourman/qbs/cli/sandboxes/presentation"
 	updatecli "github.com/apourman/qbs/cli/selfupdate/presentation"
 	shared "github.com/apourman/qbs/cli/shared/presentation"
@@ -134,6 +135,13 @@ func commands() Commands {
 			OpenBoard: overview.Board,
 		},
 		Overview: overview,
+		Projects: projectscli.Commands{
+			FindProject: workspace.NewFindProjectUseCase(repositories),
+			Bringing: func(folder string) (projectscli.LookAtOriginal, projectscli.BringInProject) {
+				bring := bringing(folder, projectStore(folder, findNotes), sandboxes)
+				return bring.look, bring.bringIn
+			},
+		},
 		Notes: notescli.Commands{
 			FindProject:   workspace.NewFindProjectUseCase(repositories),
 			FindNotes:     findNotes,

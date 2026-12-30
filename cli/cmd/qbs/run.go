@@ -11,6 +11,7 @@ import (
 	leftoverscli "github.com/apourman/qbs/cli/leftovers/presentation"
 	notescli "github.com/apourman/qbs/cli/notes/presentation"
 	overviewcli "github.com/apourman/qbs/cli/overview/presentation"
+	projectscli "github.com/apourman/qbs/cli/projects/presentation"
 	sandboxescli "github.com/apourman/qbs/cli/sandboxes/presentation"
 	updatecli "github.com/apourman/qbs/cli/selfupdate/presentation"
 	skillscli "github.com/apourman/qbs/cli/skills/presentation"
@@ -26,6 +27,7 @@ Usage:
   qbs sync
   qbs app [--window | --icon] [folder]
   qbs uninstall
+  qbs bring <folder or address> [name] [--with <path>]... [--apply]
   qbs backlog
   qbs backlog new <title>
   qbs notes [kind]
@@ -53,6 +55,12 @@ Commands:
                    puts it on your PATH
   uninstall        take away what app --icon installed on Windows; projects and
                    notes stay
+  bring            show what bringing in a project from another folder, from WSL or
+                   from its code server would copy, and what stays there; --apply
+                   copies its code with its whole history, its notes and what
+                   Claude remembers, to beside this project. --with <path> also
+                   takes a file or folder that Git leaves out. Nothing changes in
+                   the original
   notes [kind]     print the folder of this project's notes, or that of one kind:
                    backlog, specs, research, artifacts or memory
   notes move       show what moving this project's notes from its code folder to the
@@ -92,6 +100,8 @@ type Commands struct {
 	Backlog backlogcli.Commands
 	// Overview runs the qbs app command.
 	Overview overviewcli.Commands
+	// Projects runs the qbs bring command.
+	Projects projectscli.Commands
 	// Notes runs the qbs notes command.
 	Notes notescli.Commands
 	// Sandboxes runs the qbs sandboxes command.
@@ -135,6 +145,8 @@ func (c Commands) Run(args []string, input io.Reader, stdout, stderr io.Writer) 
 		return c.Overview.Run(args[1:], currentDirectory, stdout)
 	case "uninstall":
 		return c.Overview.Uninstall(args[1:], stdout)
+	case "bring":
+		return c.Projects.Bring(args[1:], currentDirectory, stdout)
 	case "backlog":
 		return c.Backlog.Run(args[1:], currentDirectory, stdout)
 	case "notes":

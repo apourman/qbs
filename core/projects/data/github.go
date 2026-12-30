@@ -226,11 +226,7 @@ func named(owner, slug string) projects.Repository {
 // that made the repository. Git in dir does the same from then on, since a user who is new
 // to this has no other way, and one who has Git use SSH may have a key that is locked.
 func (GitHub) Push(dir string, to projects.Repository) error {
-	err := publish(dir, ghEnv, to.Address, to.Address,
-		"credential.helper=", "credential."+web+".helper="+signedIn,
-		// The user may have Git use SSH instead, with a key that is locked now. The
-		// longest rule wins, and none is longer than the whole address.
-		"url."+to.Address+".insteadOf="+to.Address)
+	err := publish(dir, ghEnv, to.Address, to.Address, signedInTo(to.Address)...)
 	switch {
 	case err == nil: // as gh auth setup-git does for every project
 		return signsIn(dir, web, signedIn, to.Address)
@@ -241,6 +237,14 @@ func (GitHub) Push(dir string, to projects.Repository) error {
 		return errors.New(noAnswer)
 	}
 	return errors.New("GitHub did not take it. Git says: " + strings.TrimPrefix(err.Error(), "git: "))
+}
+
+// signedInTo is what has Git sign in at address as gh does, and in no other way.
+func signedInTo(address string) []string {
+	return []string{"credential.helper=", "credential." + web + ".helper=" + signedIn,
+		// The user may have Git use SSH instead, with a key that is locked now. The
+		// longest rule wins, and none is longer than the whole address.
+		"url." + address + ".insteadOf=" + address}
 }
 
 // signsIn has Git in dir sign in at web with the credential helper from then on, and

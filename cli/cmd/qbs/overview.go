@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -98,21 +97,23 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 // appKey is the user's own, so it stays the same when qbs starts again.
 var appKey = overviewfiles.UserKey{}.Key
 
+// projectStore has the projects in folder.
+func projectStore(folder string, findNotes overviewdomain.FindNotes) overviewfiles.Store {
+	home, _ := os.UserHomeDir()
+	return overviewfiles.Store{Folder: folder, FindNotes: findNotes, FindLooseNotes: notes.NewFindLooseNotesUseCase(notesDisk()), Removed: filepath.Join(home, ".config", "qbs", "removed")}
+}
+
 // overviewPage wires the Overview page to the projects in folder.
 func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.FindBacklog, findNotes overviewdomain.FindNotes, folder string, sandboxes sandboxCases, lanes laneCases) overviewpage.Page {
 	home, _ := os.UserHomeDir()
 	shelf := notesDisk()
-	store := overviewfiles.Store{Folder: folder, FindNotes: findNotes, FindLooseNotes: notes.NewFindLooseNotesUseCase(shelf), Removed: filepath.Join(home, ".config", "qbs", "removed")}
+	store := projectStore(folder, findNotes)
 	settings := projectfiles.Settings{Home: home}
 	// The automatic save keeps its note in the folder it saves.
 	saving := overviewfiles.SavingNotes(settings.NotesFolders)
 	disk, checkout := projectfiles.Disk{Folder: folder, Settings: settings}, projectfiles.Checkout{}
-	ours := sandboxes.Forgejo
-	forgejo := projectfiles.Forgejo{TokenFile: filepath.Join(home, ".config", "qbs", "forgejo-token"), Usual: usualForgejo,
-		SignsIn: runtime.GOOS == "windows", WithoutSSH: ours.At, Absent: func(address string) bool {
-			return ours.Absent(context.Background(), address)
-		}}
-	github := projectfiles.GitHub{Settings: settings}
+	ours, servers := sandboxes.Forgejo, codeServers(sandboxes)
+	forgejo, github := servers.Forgejo, servers.GitHub
 	connectForgejo, restForgejo := making.NewConnectForgejoUseCase(forgejo), forgejocases.NewRestForgejoUseCase(ours, forgejo)
 	changing, writing := &sync.Mutex{}, &sync.Mutex{}
 	versions := &notefiles.Histories{Dir: shelf.Versions(), Folder: folder, FindNotes: findNotes, Disk: shelf}
@@ -135,6 +136,7 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 		found, err := findNotes.Execute(filepath.Join(folder, name))
 		return notefiles.KeptFiles{Files: notefiles.Files{Folders: found.Folders, Writing: writing}, History: history}, err
 	}
+	bring := bringing(folder, store, sandboxes)
 	workers := lanes.page(store)
 	return overviewpage.Page{
 		Lanes: workers.Handler(), OpenLanes: workers.Open, CloseLanes: workers.Close,
@@ -161,6 +163,8 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 				return backlog.NewCreateItemUseCase(backlogfiles.Store{Dir: items})
 			},
 		),
+		LookAtOriginal:   bring.look,
+		BringInProject:   bring.bringIn,
 		ShowOverview:     overview.NewShowOverviewUseCase(store, work{}, saving),
 		SearchEverything: overview.NewSearchEverythingUseCase(store, work{}),
 		ReadItem:         overview.NewReadItemUseCase(store, work{}),
