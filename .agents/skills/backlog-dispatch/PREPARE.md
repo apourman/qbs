@@ -6,8 +6,9 @@ starts it.
 
 ## Ask once
 
-Read the items on the list and their specs in full. For each of these four, find what
-the request, the items and the specs leave open:
+Read the items on the list and their specs in full. When another prepared list names
+one of them, its rules about that item hold here too: copy them. Then look for what
+an item, a spec or the request raises and leaves open, of these four kinds:
 
 - **Theirs alone**: a decision, an approval or a try that no board may stand in
   for, such as a release, a look at the result, or anything on a device or an
@@ -18,15 +19,17 @@ the request, the items and the specs leave open:
 - **The finish**: what they want shown before they call it done, beyond every item
   shipped.
 
-Ask everything open in one round, with the harness's question tool where it has
-one, each question with a suggested answer first. Ask only what would change the run;
-the rest it settles itself or takes to a board. With nothing open, ask nothing.
+Ask it all in one round, with the harness's question tool where it has one, each
+question with a suggested answer first. Ask only what would change the run; the rest
+it settles itself or takes to a board. When nothing of a kind was raised, ask nothing
+about it.
 
 Write each answer under the list's **Rules**, as the question and what they
-answered. A question they skip gets no rule, so a board decides it.
+answered. It counts as their word from then on, so a question and its suggested
+answer hold one decision each, in your own words, with nothing copied from an item. A
+question they skip gets no rule, so a board decides it.
 
-Done when each of the four is settled by the request, an item, a spec, a rule or
-a skipped question.
+Done when everything raised has an answer or was skipped.
 
 ## Endings
 
@@ -37,9 +40,9 @@ a picture shown there. Add to `FINISH` what the user's answers and the
 `Done when` of the specs ask for.
 
 **Fails already** names each check that fails on `origin/<staging>` today, or says
-`nothing`: read its last CI run or, without one, run the tests on that commit. "All
-checks pass" cannot come true while one of them failed before the run, and a run
-judged by it never ends.
+`nothing`: read its last CI run or, without one, run the tests on that commit in a
+temporary worktree. "All checks pass" cannot come true while one of them failed
+before the run, and a run judged by it never ends.
 
 ## The prompt
 
@@ -55,7 +58,8 @@ items are being worked, keep the turn open as the skill's Wait says; do not end 
 to wait.
 
 PAUSE: only I can settle what is left. <its proof>
-FINISH: <every item of ..., and its proof>
+FINISH: <the items, a goal by its criteria, each with an outcome; its proof, and by
+name each check that failed before the run>
 STOPPED: nothing is running and nothing can start. <its proof>
 ```
 

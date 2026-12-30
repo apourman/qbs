@@ -124,6 +124,7 @@ way:
   each run could have its own copy, log a backlog item for that and name it on
   the line.
 - When a test fails on time alone, rerun it by itself before you count it.
+- Failing before this run, so not yours to fix: <the list's **Fails already**>.
 
 ## From the user
 
