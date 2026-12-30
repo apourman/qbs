@@ -45,8 +45,9 @@ type Instances interface {
 
 // Successor is the program that an update put in the place of this one.
 type Successor interface {
-	// Start has it go on in this very process, with the ports of listeners, which stay open. It
-	// returns only when that fails, and this program can then go on.
+	// Start has it go on with the ports of listeners, which stay open. Whoever started this
+	// program sees no change: its process goes on, and ends when that one does. It returns only
+	// when that fails, and this program can then go on.
 	Start(listeners []net.Listener) error
 	// Handed returns the listeners that such a start handed to this program, and whether there
 	// was one.

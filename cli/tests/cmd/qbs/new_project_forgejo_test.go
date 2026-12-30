@@ -173,7 +173,7 @@ func TestNewProjectWithARealForgejo(t *testing.T) {
 	script := "#!/bin/sh\nout=$(printf '%s\\n' \"$@\" | curl -s -w '\\n%{http_code}' --data-binary @- " + gh.URL + ")\ncode=${out##*\n}; out=${out%\n*}\n[ \"$code\" -lt 400 ] || { echo \"$out\" >&2; exit 1; }\nprintf '%s\\n' \"$out\"\n"
 	machine.Script(t, c.Path("bin", "gh"), script)
 	// This qbs takes the real one for the address Forgejo gives itself.
-	c.Page = page(t, sync.OnceValues(func() (string, error) { return build(version, url, taken) }), c.Path("repos"))
+	c.Page = page(t, sync.OnceValues(func() (string, error) { return build(version, url, taken, nil) }), c.Path("repos"))
 
 	c.change("disconnect-forgejo", "{}")
 	if got := c.setup(); !strings.Contains(got, `"nearby":{"address":"`+url+`","version":"1`) {

@@ -75,7 +75,9 @@ works well enough.
   holds although an older window is installed: someone may run the command because that one
   no longer works.
 - **An open window makes way.** Windows lets a program that runs be renamed, but not
-  replaced. So the old one gets another name, and is deleted once it no longer runs.
+  replaced, unless its file has a second name. So the old one gets one, and then the new one
+  takes its place in one step: at no moment is there none. The file under the second name is
+  deleted once it no longer runs. qbs replaces itself on Windows in the same way (Backlog 219).
 
 ## How there is one window
 

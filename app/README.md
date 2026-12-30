@@ -59,7 +59,8 @@ nothing of the internet.
 Only a click on **Check for updates** there asks GitHub for the latest release, with nothing in
 the request about you or your projects. The answer stays in `~/.config/qbs/update-check.json`.
 
-In WSL, the [Windows window](windows/README.md) has a row there too. qbs writes down beside it
+In WSL, and on Windows where it is beside qbs, the [Windows window](windows/README.md) has a row
+there too. qbs writes down beside it
 which release it came from. While that is older than qbs, or was never written, the line says
 "Update unfinished".
 
