@@ -117,7 +117,7 @@ func TestSetupStartsTheForgejoThatComesWithQbs(t *testing.T) {
 		f.contentWindow.onfocus();
 		await says('Starting Forgejo. The first time, this takes about a minute');
 		check('it can be started twice', !$('#start-forgejo'));
-		check('sandboxes can be removed under it', !$('#change-remove-sandboxes'));
+		await until('sandboxes that cannot be removed under it', () => !$('#change-remove-sandboxes'));
 		await fetch('/go-on');
 		await says('Running at http://127.0.0.1:20431, for this computer only.');
 		await says('It uses 233 MB of memory, and can take 1.0 GB. What is saved in it takes 61.0 MB on this computer.');
