@@ -1,4 +1,3 @@
-// Package presentation runs qbs bring, which brings in a project from elsewhere.
 package presentation
 
 import (
@@ -18,10 +17,6 @@ import (
 
 // The use cases behind qbs bring.
 type (
-	// FindProject finds the project that a directory is in.
-	FindProject interface {
-		Execute(dir string) (root string, err error)
-	}
 	// LookAtOriginal says what bringing in a project copies.
 	LookAtOriginal interface {
 		Execute(making.LookAtOriginalInput) (workflows.LookedAtOriginal, error)
@@ -31,13 +26,6 @@ type (
 		Execute(workflows.BringInProjectInput) workflows.BroughtInProject
 	}
 )
-
-// Commands runs qbs bring.
-type Commands struct {
-	FindProject FindProject
-	// Bringing returns what brings projects in to folder.
-	Bringing func(folder string) (LookAtOriginal, BringInProject)
-}
 
 // usage is how it is called.
 const usage = "bring takes the project's folder, or the address of its repository, then a name for it if it is to have another, --with <path> for each file or folder to take that Git leaves out, and --apply to start"

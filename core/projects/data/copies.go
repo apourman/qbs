@@ -301,6 +301,8 @@ type route struct {
 	server, url string
 	env         []string
 	settings    []string
+	// webOnly says that no key opens it, so that a project has to sign in at its web address.
+	webOnly bool
 	// clean takes secrets out of what Git says, and keep signs in from then on.
 	clean func(error) error
 	keep  func(dir string) error
@@ -336,7 +338,7 @@ func (c CodeServers) to(address string) (route, error) {
 		to = there
 	}
 	// GitHub's web address needs gh to sign in there, also where the keys are.
-	if !c.Moved && (host != "github.com" || !strings.HasPrefix(address, "http")) {
+	if !c.Moved && !to.webOnly && (host != "github.com" || !strings.HasPrefix(address, "http")) {
 		to.keep = asItIs // the keys that it is reached with are here
 	}
 	return to, nil

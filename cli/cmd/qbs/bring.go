@@ -1,9 +1,7 @@
 package main
 
 import (
-	"context"
 	"os"
-	"path/filepath"
 	"runtime"
 	"time"
 
@@ -28,14 +26,10 @@ type bringCases struct {
 // codeServers are the Forgejo and the GitHub that the user connected.
 func codeServers(sandboxes sandboxCases) projectfiles.CodeServers {
 	home, _ := os.UserHomeDir()
-	ours := sandboxes.Forgejo
 	return projectfiles.CodeServers{
-		Forgejo: projectfiles.Forgejo{TokenFile: filepath.Join(home, ".config", "qbs", "forgejo-token"), Usual: usualForgejo,
-			SignsIn: runtime.GOOS == "windows", WithoutSSH: ours.At, Absent: func(address string) bool {
-				return ours.Absent(context.Background(), address)
-			}},
-		GitHub: projectfiles.GitHub{Settings: projectfiles.Settings{Home: home}},
-		Moved:  runtime.GOOS == "windows",
+		Forgejo: forgejoHost(sandboxes),
+		GitHub:  projectfiles.GitHub{Settings: projectfiles.Settings{Home: home}},
+		Moved:   runtime.GOOS == "windows",
 	}
 }
 

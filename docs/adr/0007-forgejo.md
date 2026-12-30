@@ -75,11 +75,38 @@ and never makes an empty Forgejo in its place.
   connects it. `UseOwnForgejoUseCase` and `StopUsingForgejoUseCase` change the connection, then
   stop the one that no longer counts.
 
+## Saving projects in it
+
+New projects go to it unless the user chose otherwise, and `CreateProjectUseCase` sets it up and
+starts it first. Where this computer cannot run sandboxes they go to GitHub, as before.
+
+- **Git asks qbs for the key.** A project saved in it names `qbs git-credential` as its credential
+  helper, in the project's own Git settings. qbs answers only for the address of this Forgejo,
+  while qbs works with it and its sandbox runs, so a `git push` asks for nothing then and sends no
+  key otherwise. The key stays in qbs's file and in no Git setting. The same holds for
+  `forgejo-api.sh`, which asks in the same way.
+- **What a worker brought in is sent by itself,** by a look every 20 seconds at the branches that
+  have a worker's commit which `origin` lacks. It is a look and no step of bringing in, so it
+  also tries again after a failure, and after a restart. Only `next` and the main branch go,
+  each only when it has such a commit, and without tags. Commits of the user's own are theirs to
+  send, and the page counts them.
+- **Nothing of a project runs** while qbs sends without being asked: hooks and the file monitor are
+  off, as for bringing in ([ADR 0006](0006-workers.md)).
+- **The copy on GitHub is Forgejo's push mirror** with a key of its own, as New project made it
+  already. The page reads it back from Forgejo, which says why the last one failed, and asks GitHub
+  for its branches only for a project whose copy is on. A repository on GitHub that was there is
+  taken only when Forgejo has all its branches and tags, since a mirror overwrites and deletes
+  (`git push --mirror`). Sending again goes where the copy already goes.
+- **A runner runs what arrives.** The Forgejo that comes with qbs has none. A Forgejo of the
+  user's own, or a GitHub copy, that has one runs the project's workflows on what qbs sends by
+  itself, a worker's changes to them included.
+
 ## What later work builds on
 
-- **Saving projects in it.** New project already works with it, over the web address, since it has no
-  SSH. Git on the command line has no key for it yet.
-- **Saving notes** is built: [ADR 0008](0008-saving-notes.md).
+- **Saving notes** is built: [ADR 0008](0008-saving-notes.md). No project takes the repository for
+  them, also while it is empty, since its copy on GitHub would send the notes on.
 - **Updating it.** Raising the digest alone would change everyone's data at their next start, with no
   way back. So copy `data/` while it is stopped, then start the newer image. A running one keeps its
   older image until it is stopped. The disk cannot be made larger yet.
+- **The lane.** `ShowCopiesUseCase` says how a project's copies are, and asks GitHub at each call for
+  a project whose copy is on.

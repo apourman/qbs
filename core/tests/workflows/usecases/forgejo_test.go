@@ -8,6 +8,7 @@ import (
 
 	forgejo "github.com/apourman/qbs/core/forgejo/usecases"
 	projects "github.com/apourman/qbs/core/projects/domain"
+	making "github.com/apourman/qbs/core/projects/usecases"
 	sandboxfacts "github.com/apourman/qbs/core/sandboxes/domain"
 	sandboxes "github.com/apourman/qbs/core/sandboxes/usecases"
 	"github.com/apourman/qbs/core/workflows/usecases"
@@ -20,6 +21,7 @@ type servers struct {
 	refuses, fails string
 	did            []string
 	login          projects.Login
+	signedIn       bool
 }
 
 func (f *servers) step(name string) (string, error) {
@@ -48,9 +50,13 @@ func (f showsSandboxes) Execute(context.Context) (sandboxes.ShownSandboxes, erro
 func (f setsUpSandboxes) Execute(context.Context, sandboxes.SetUpSandboxesInput) (string, error) {
 	return f.step("sandboxes")
 }
-func (f setsUpForgejo) Execute(context.Context) (forgejo.SetUpForgejoOutput, error) {
+func (f setsUpForgejo) Execute(_ context.Context, in forgejo.SetUpForgejoInput) (forgejo.SetUpForgejoOutput, error) {
 	refusal, err := f.step("forgejo")
-	return forgejo.SetUpForgejoOutput{Refusal: refusal, Address: "http://127.0.0.1:20001", Key: "key"}, err
+	key := "key"
+	if in.KeepSignIn && f.signedIn {
+		key = ""
+	}
+	return forgejo.SetUpForgejoOutput{Refusal: refusal, Address: "http://127.0.0.1:20001", Key: key}, err
 }
 func (f connects) Execute(login projects.Login) (string, error) {
 	f.login = login
@@ -83,6 +89,66 @@ func TestStartForgejo(t *testing.T) {
 		}
 		if c.says == "" && c.f.login != (projects.Login{Address: "http://127.0.0.1:20001", Token: "key"}) {
 			t.Errorf("%s: it is connected with %+v", name, c.f.login)
+		}
+	}
+}
+
+// A project that is saved in the Forgejo that qbs is signed in to already only needs it to run.
+func TestStartForgejoKeepsTheSignInItHas(t *testing.T) {
+	for name, signedIn := range map[string]bool{"signed in": true, "not yet": false} {
+		f := servers{ready: sandboxfacts.Current, signedIn: signedIn}
+		refusal, err := usecases.NewStartForgejoUseCase(showsSandboxes{&f}, setsUpSandboxes{&f}, setsUpForgejo{&f}, connects{&f}).Execute(t.Context(), usecases.StartForgejoInput{Report: func(string) {}, KeepSignIn: true})
+		want := []string{"forgejo"}
+		if !signedIn {
+			want = append(want, "connect")
+		}
+		if refusal != "" || err != nil || !slices.Equal(f.did, want) {
+			t.Errorf("%s: %q, %v, and it did %v", name, refusal, err, f.did)
+		}
+	}
+}
+
+// shows says how the Forgejo that comes with qbs stands, and starts and saves note that they ran.
+type (
+	stands struct {
+		*servers
+		own string
+	}
+	begin struct{ *servers }
+	saves struct{ *servers }
+)
+
+func (s stands) Execute(context.Context) (forgejo.ShownForgejo, error) {
+	return forgejo.ShownForgejo{Own: s.own}, nil
+}
+func (b begin) Execute(context.Context, usecases.StartForgejoInput) (string, error) {
+	return b.step("start")
+}
+func (s saves) Execute(making.SaveProjectInput) (making.SavedProject, error) {
+	refusal, err := s.step("save")
+	return making.SavedProject{Refusal: refusal}, err
+}
+
+func TestSaveInForgejo(t *testing.T) {
+	for name, c := range map[string]struct {
+		own  string
+		f    servers
+		did  []string
+		says string
+	}{
+		"the one with qbs":   {"", servers{}, []string{"start", "save"}, ""},
+		"a user's own":       {"https://forge", servers{}, []string{"save"}, ""},
+		"it cannot be":       {"", servers{refuses: "start"}, []string{"start"}, "no"},
+		"it does not start":  {"", servers{fails: "start"}, []string{"start"}, "it broke"},
+		"nothing to save":    {"https://forge", servers{refuses: "save"}, []string{"save"}, "no"},
+		"the push is failed": {"https://forge", servers{fails: "save"}, []string{"save"}, "it broke"},
+	} {
+		refusal, err := usecases.NewSaveInForgejoUseCase(stands{&c.f, c.own}, begin{&c.f}, saves{&c.f}).Execute(t.Context(), usecases.SaveInForgejoInput{Report: func(string) {}})
+		if err != nil {
+			refusal = err.Error()
+		}
+		if refusal != c.says || !slices.Equal(c.f.did, c.did) {
+			t.Errorf("%s: %q, and it did %v", name, refusal, c.f.did)
 		}
 	}
 }

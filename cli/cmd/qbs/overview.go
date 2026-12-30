@@ -112,8 +112,8 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 	// The automatic save keeps its note in the folder it saves.
 	saving := overviewfiles.SavingNotes(settings.NotesFolders)
 	disk, checkout := projectfiles.Disk{Folder: folder, Settings: settings}, projectfiles.Checkout{}
-	ours, hosts := sandboxes.Forgejo, codeServers(sandboxes)
-	forgejo, github := hosts.Forgejo, hosts.GitHub
+	ours, forgejo := sandboxes.Forgejo, forgejoHost(sandboxes)
+	github := projectfiles.GitHub{Settings: settings}
 	connectForgejo, restForgejo := making.NewConnectForgejoUseCase(forgejo), forgejocases.NewRestForgejoUseCase(ours, forgejo)
 	changing, writing := &sync.Mutex{}, &sync.Mutex{}
 	versions := &notefiles.Histories{Dir: shelf.Versions(), Folder: folder, FindNotes: findNotes, Disk: shelf}
@@ -140,10 +140,15 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 	servers := map[notesdomain.SavingPlace]notesdomain.Server{notesdomain.InForgejo: projectfiles.NotesInForgejo{Forgejo: forgejo}, notesdomain.OnGitHub: projectfiles.NotesOnGitHub{GitHub: github}}
 	targets, saves := &notefiles.Targets{Path: filepath.Join(home, ".config", "qbs", "saving.json")}, &sync.Mutex{}
 	workers := lanes.page(store)
+	// Both save, and a page says why either failed.
+	reports := &projectfiles.Reports{}
+	showForgejo := forgejocases.NewShowForgejoUseCase(ours, forgejo)
+	startForgejo := overviewpage.NewStarter(workflows.NewStartForgejoUseCase(sandboxes.ShowSandboxes, sandboxes.SetUpSandboxes, forgejocases.NewSetUpForgejoUseCase(ours, forgejo), connectForgejo))
+	copyCode := making.NewCopyCodeUseCase(checkout, forgejo, github, func() { time.Sleep(beforeLookingAgain) })
 	return overviewpage.Page{
 		Lanes: workers.Handler(), OpenLanes: workers.Open, CloseLanes: workers.Close,
 		Changing:          changing,
-		ShowSetup:         making.NewShowSetupUseCase(disk, settings, projectfiles.Git{}, forgejo, github),
+		ShowSetup:         making.NewShowSetupUseCase(disk, settings, projectfiles.Git{}, forgejo, github, bundled{sandboxes}),
 		ChooseCodeHome:    making.NewChooseCodeHomeUseCase(settings),
 		ChangeNotesFolder: making.NewChangeNotesFolderUseCase(disk, settings),
 		NameAuthor:        making.NewNameAuthorUseCase(disk, projectfiles.Git{}),
@@ -151,12 +156,27 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 		DisconnectForgejo: workflows.NewStopUsingForgejoUseCase(making.NewDisconnectForgejoUseCase(forgejo), restForgejo),
 		ConnectGitHub:     making.NewConnectGitHubUseCase(github, settings, changing),
 		DisconnectGitHub:  making.NewDisconnectGitHubUseCase(settings),
+		Copies: overviewpage.CopySetup{
+			Project: func(name string) (string, string, error) {
+				project, err := store.Project(name)
+				if err != nil {
+					return "", "", err
+				}
+				return project.Dir, store.Profile(project).About, nil
+			},
+			ShowCopies:      making.NewShowCopiesUseCase(checkout, forgejo, github, bundled{sandboxes}, reports),
+			SaveInForgejo:   workflows.NewSaveInForgejoUseCase(showForgejo, startForgejo, making.NewSaveProjectUseCase(checkout, forgejo, reports)),
+			CopyCode:        copyCode,
+			StopCopy:        making.NewStopCopyUseCase(checkout, forgejo),
+			SendBroughtWork: making.NewSendBroughtWorkUseCase(checkout, forgejo, codeFolders{store}, reports, workerMark),
+		},
 		CreateProject: workflows.NewCreateProjectUseCase(
+			startForgejo,
 			making.NewMakeHomeUseCase(disk, forgejo, github),
 			making.NewMakeCodeUseCase(disk),
 			making.NewHostCodeUseCase(checkout, forgejo),
 			making.NewHostCodeOnGitHubUseCase(checkout, github),
-			making.NewCopyCodeUseCase(checkout, forgejo, github, func() { time.Sleep(beforeLookingAgain) }),
+			copyCode,
 			initWorkspace,
 			overview.NewRestoreProjectUseCase(store),
 			findBacklog,
@@ -201,8 +221,8 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 			ChangeSandboxSize: sandboxes.ChangeSandboxSize,
 		},
 		Forgejo: overviewpage.ForgejoSetup{
-			ShowForgejo:           forgejocases.NewShowForgejoUseCase(ours, forgejo),
-			StartForgejo:          workflows.NewStartForgejoUseCase(sandboxes.ShowSandboxes, sandboxes.SetUpSandboxes, forgejocases.NewSetUpForgejoUseCase(ours, forgejo), connectForgejo),
+			ShowForgejo:           showForgejo,
+			StartForgejo:          startForgejo,
 			ReadForgejoPassword:   forgejocases.NewReadForgejoPasswordUseCase(ours),
 			ChangeForgejoPassword: forgejocases.NewChangeForgejoPasswordUseCase(ours),
 			KeepForgejo:           forgejocases.NewKeepForgejoUseCase(ours, forgejo),

@@ -88,7 +88,7 @@ type Original struct {
 	// Server is its code server.
 	Server OriginalServer
 	// What stays behind.
-	Behind Behind
+	Behind StaysBehind
 	// Ignored is what Git leaves out of the project. The user picks what comes along.
 	Ignored []Ignored
 	// Links counts the links among its files. Modules are the folders of other repositories
@@ -108,8 +108,8 @@ type OriginalServer struct {
 	Problem string
 }
 
-// Behind is what stays in the original's folder.
-type Behind struct {
+// StaysBehind is what stays in the original's folder.
+type StaysBehind struct {
 	// Unsaved are files with changes that no commit has.
 	Unsaved []string
 	Stashes int
@@ -151,9 +151,9 @@ func (b Branch) FromServer() bool { return b.Ahead == 0 && (b.Behind > 0 || b.Ne
 // Apart reports whether both have commits that the other lacks. The lane keeps the folder's.
 func (b Branch) Apart() bool { return b.Ahead > 0 && (b.Behind > 0 || b.Newer) }
 
-// Shown returns the branch whose files a project shows: the one that it is on or, when that is "" or
+// ShownBranch returns the branch whose files a project shows: the one that it is on or, when that is "" or
 // gone, its usual one.
-func Shown(on string, branches []Branch) string {
+func ShownBranch(on string, branches []Branch) string {
 	has := func(name string) bool {
 		return slices.ContainsFunc(branches, func(b Branch) bool { return b.Name == name })
 	}

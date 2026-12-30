@@ -92,7 +92,7 @@ func (u BringCodeUseCase) fromServer(dir, address string) (string, error) {
 	for name := range heads.Commits {
 		branches = append(branches, projects.Branch{Name: name})
 	}
-	branch := projects.Shown(heads.Usual, branches)
+	branch := projects.ShownBranch(heads.Usual, branches)
 	return branch, u.copies.Take(dir, branch)
 }
 
@@ -115,5 +115,5 @@ func (u BringCodeUseCase) branches(dir, on string, answered bool, done *BroughtC
 			done.Apart = append(done.Apart, branch)
 		}
 	}
-	return projects.Shown(on, branches), nil
+	return projects.ShownBranch(on, branches), nil
 }

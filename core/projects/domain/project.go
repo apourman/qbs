@@ -44,7 +44,7 @@ func Tidy(p NewProject) NewProject {
 	}
 	p.Name, p.BuiltWith, p.First = line(p.Name), line(p.BuiltWith), first
 	p.About = strings.TrimSpace(p.About)
-	p.Copy = p.Copy && p.Code == OnServer
+	p.Copy = p.Copy && (p.Code == OnServer || p.Code == WithQbs)
 	p.SaveOnline = p.SaveOnline && !p.SaveOnlineNotOffered
 	return p
 }

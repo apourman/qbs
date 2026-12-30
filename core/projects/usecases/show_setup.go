@@ -19,10 +19,18 @@ type Setup struct {
 	Forgejo, GitHub Ready
 	// Nearby is a Forgejo on this computer the user could connect, or nothing.
 	Nearby projects.Server
-	Author projects.Author
+	// Bundled is about the Forgejo that comes with qbs.
+	Bundled Bundled
+	Author  projects.Author
 	// GitProblem says why Git cannot be used, and SettingsProblem why the user's
 	// choices cannot be read, or "".
 	GitProblem, SettingsProblem string
+}
+
+// Bundled says how the Forgejo that comes with qbs stands to new projects.
+type Bundled struct {
+	// Possible says that this computer can run it, and Connected that qbs works with it now.
+	Possible, Connected bool
 }
 
 // Ready says whether a host can be used.
@@ -49,17 +57,21 @@ type ShowSetupUseCase struct {
 	git      projects.Git
 	forgejo  projects.Forgejo
 	github   projects.GitHub
+	bundled  projects.Bundled
 }
 
-// NewShowSetupUseCase returns the use case over disk, settings, git and the two hosts.
-func NewShowSetupUseCase(disk projects.Disk, settings projects.SettingsStore, git projects.Git, forgejo projects.Forgejo, github projects.GitHub) ShowSetupUseCase {
-	return ShowSetupUseCase{disk, settings, git, forgejo, github}
+// NewShowSetupUseCase returns the use case over disk, settings, git, the two hosts and
+// bundled.
+func NewShowSetupUseCase(disk projects.Disk, settings projects.SettingsStore, git projects.Git, forgejo projects.Forgejo, github projects.GitHub, bundled projects.Bundled) ShowSetupUseCase {
+	return ShowSetupUseCase{disk, settings, git, forgejo, github, bundled}
 }
 
 // Execute asks both hosts who the user is.
 func (u ShowSetupUseCase) Execute() Setup {
 	setup := Setup{Forgejo: ready(u.forgejo), GitHub: ready(u.github)}
 	setup.Forgejo.Address = u.forgejo.Address()
+	own := u.bundled.Address()
+	setup.Bundled = Bundled{Possible: u.bundled.Possible(), Connected: own != "" && own == setup.Forgejo.Address && setup.Forgejo.Account != ""}
 	if setup.Forgejo.Account == "" {
 		setup.Nearby = u.forgejo.Nearby()
 	}
@@ -74,7 +86,11 @@ func (u ShowSetupUseCase) Execute() Setup {
 	}
 	if setup.Code, setup.Chosen = settings.Code, settings.Code != ""; !setup.Chosen {
 		// A server that stopped working is still where the user's code is.
-		setup.Code = projects.UsualCodeHome(setup.Forgejo.Broken || setup.Forgejo.Address != "")
+		// The address of the one that comes with qbs stays known after it was turned off, and
+		// says nothing of a server of the user's.
+		server := setup.Forgejo.Address
+		hasServer := (setup.Forgejo.Broken || server != "") && (own == "" || server != own)
+		setup.Code = projects.UsualCodeHome(hasServer, setup.Bundled.Possible)
 	}
 
 	if setup.Author, err = u.git.Author(setup.Folder); err != nil {
