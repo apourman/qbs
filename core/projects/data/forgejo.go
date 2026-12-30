@@ -280,6 +280,8 @@ type repository struct {
 	Private  bool   `json:"private"`
 	Empty    bool   `json:"empty"`
 	SSH      string `json:"ssh_url"`
+	// Description tells the repository that qbs saves notes in.
+	Description string `json:"description"`
 }
 
 // withoutSSH reports whether the Forgejo at address is the one that comes with qbs.
@@ -293,7 +295,9 @@ func (f Forgejo) repository(r repository) projects.Repository {
 	if f.SignsIn || f.withoutSSH(at) { // at the address that the project's sign-in is set for
 		address = at + "/" + r.FullName + ".git"
 	}
-	return projects.Repository{Name: r.FullName, Private: r.Private, Empty: r.Empty, Address: address}
+	// The one for the notes is never empty, also before they arrive: a project that took it
+	// could send them on, with its copy.
+	return projects.Repository{Name: r.FullName, Private: r.Private, Empty: r.Empty && r.Description != aboutNotes, Address: address}
 }
 
 // Repository returns the user's repository called slug.
