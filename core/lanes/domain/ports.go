@@ -89,6 +89,8 @@ type Lanes interface {
 	SaveLane(project Project, lane Lane) error
 	// Workers returns those of project, the oldest first.
 	Workers(project Project) ([]Worker, error)
+	// Worker returns the one called id, or an error matching fs.ErrNotExist.
+	Worker(project Project, id string) (Worker, error)
 	// Add keeps a new one, which gets its ID.
 	Add(project Project, worker Worker) (Worker, error)
 	// Update changes the worker called id, one change at a time, and returns it. When change

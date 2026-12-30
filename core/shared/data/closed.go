@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
-	"strings"
 
 	shared "github.com/apourman/qbs/core/shared/domain"
 )
@@ -24,41 +23,29 @@ type Closed struct {
 func (c Closed) open(folders []shared.SharedFolder) ([]shared.SharedFolder, error) {
 	opened := make([]shared.SharedFolder, len(folders))
 	for i, folder := range folders {
-		refused := func(why string) error {
-			return fmt.Errorf("a sandbox cannot be given the folder %s: %s", folder.Here, why)
-		}
+		asked := folder.Here
+		refused := func(why string) error { return fmt.Errorf("a sandbox cannot be given the folder %s: %s", asked, why) }
 		here, err := realPath(folder.Here)
 		if err != nil {
 			return nil, refused(err.Error())
-		}
-		if filepath.Dir(here) == here {
-			return nil, refused("it is a whole disk")
 		}
 		home, err := realPlace(c.Home)
 		if err != nil {
 			return nil, refused(err.Error())
 		}
-		if within(home, here) {
-			return nil, refused("your home folder is in it")
-		}
-		for _, own := range c.Own {
-			if own, err = realPlace(own); err != nil {
+		own := make([]string, len(c.Own))
+		for n, one := range c.Own {
+			if own[n], err = realPlace(one); err != nil {
 				return nil, refused(err.Error())
-			}
-			if within(own, here) || within(here, own) {
-				return nil, refused("it holds qbs's own files")
 			}
 		}
 		folder.Here = here
+		if why := folder.Closed(home, own); why != "" {
+			return nil, refused(why)
+		}
 		opened[i] = folder
 	}
 	return opened, nil
-}
-
-// within reports whether path is folder or in it. Both are real.
-func within(path, folder string) bool {
-	rel, err := filepath.Rel(folder, path)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // realPlace is realPath, also for a folder that is not there yet.

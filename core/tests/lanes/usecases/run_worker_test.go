@@ -22,8 +22,9 @@ type memory struct {
 	worker lanes.Worker
 }
 
-func (m *memory) Lane(lanes.Project) (lanes.Lane, error)          { return m.lane, nil }
-func (m *memory) SaveLane(_ lanes.Project, lane lanes.Lane) error { m.lane = lane; return nil }
+func (m *memory) Lane(lanes.Project) (lanes.Lane, error)             { return m.lane, nil }
+func (m *memory) SaveLane(_ lanes.Project, lane lanes.Lane) error    { m.lane = lane; return nil }
+func (m *memory) Worker(lanes.Project, string) (lanes.Worker, error) { return m.worker, nil }
 func (m *memory) Update(_ lanes.Project, _ string, change func(*lanes.Worker) bool) (lanes.Worker, error) {
 	change(&m.worker)
 	return m.worker, nil
@@ -46,6 +47,10 @@ type room struct {
 	there    bool
 	told     chan struct{}
 	closed   bool
+	// watching is what the sandbox is watched for, and watched whether it still was when the
+	// work was saved.
+	watching context.Context
+	watched  bool
 }
 
 func (r *room) Open(context.Context, string) error { return nil }
@@ -54,13 +59,15 @@ func (r *room) Put(_ context.Context, _ string, bundle io.Reader) error {
 	return err
 }
 func (r *room) Take(_ context.Context, _, _ string, bundle io.Writer) error {
+	r.watched = r.watching.Err() == nil
 	_, err := io.WriteString(bundle, "made")
 	return err
 }
 func (r *room) Report(context.Context, string) (lanes.Report, bool, error) {
 	return r.report, r.there, nil
 }
-func (r *room) Watch(_ context.Context, _ string, tell func(lanes.Space)) {
+func (r *room) Watch(ctx context.Context, _ string, tell func(lanes.Space)) {
+	r.watching = ctx
 	for _, space := range r.spaces {
 		tell(space)
 	}
@@ -111,6 +118,9 @@ func run(t *testing.T, r *room, ends error) *memory {
 	}
 	if !r.closed {
 		t.Error("its sandbox still runs")
+	}
+	if !r.watched {
+		t.Error("its sandbox could not grow while the work was saved")
 	}
 	return kept
 }

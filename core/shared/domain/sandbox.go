@@ -8,6 +8,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -54,6 +55,27 @@ type SharedFolder struct {
 	// Write lets the sandbox change what is in it. Without it not even the sandbox's
 	// administrator can.
 	Write bool
+}
+
+// Closed says why no sandbox gets f, or "". Here, home and own are real paths, without links.
+// Home is not shared whole, nor a folder around it. Own are qbs's own folders, with settings,
+// tokens and what belongs to every project: nothing in or around one is shared.
+func (f SharedFolder) Closed(home string, own []string) string {
+	switch {
+	case filepath.Dir(f.Here) == f.Here:
+		return "it is a whole disk"
+	case within(home, f.Here):
+		return "your home folder is in it"
+	case slices.ContainsFunc(own, func(folder string) bool { return within(folder, f.Here) || within(f.Here, folder) }):
+		return "it holds qbs's own files"
+	}
+	return ""
+}
+
+// within reports whether path is folder or in it.
+func within(path, folder string) bool {
+	rel, err := filepath.Rel(folder, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // MadeSandbox is one that exists.

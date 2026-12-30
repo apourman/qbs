@@ -17,7 +17,7 @@
     get at() { return `/api/lanes/${encodeURIComponent(this.getAttribute('project'))}`; }
     connectedCallback() { this.onclick = e => { const b = e.target.closest('[data-do]'); if (b) this.act(b.dataset.do, b); }; this.draw(); this.load(); }
     disconnectedCallback() { clearTimeout(this.next); this.turn = 0; }
-    attributeChangedCallback(name, was, is) { if (this.isConnected && was !== is) { if (name !== 'status') this.said = ''; this.draw(); this.load(); } }
+    attributeChangedCallback(name, was, is) { if (this.isConnected && was !== is) { if (name !== 'status') this.said = this.clash = ''; this.draw(); this.load(); } }
     async load() {
       clearTimeout(this.next);
       const source = this.source, turn = this.turn = (this.turn ?? 0) + 1;
@@ -115,7 +115,7 @@
       else if (what === 'bring-in') {
         const said = await this.during(button, 'Bringing it in…', () => this.post('bring-in', { worker: w.id }));
         if (said.clash?.length) this.clash = `<div class="check"><h3>Nothing changed in the project</h3><p>Newer work changed the same places in these files:</p>${list(said.clash)}<p>Give it to a worker again, which then starts from the newest version.</p></div>`;
-        if (said.unsaved?.length) this.clash = `<div class="check"><h3>Nothing changed in the project</h3><p>You have changes in these files that you did not commit yet:</p>${list(said.unsaved)}<p>Commit or undo them, then bring it in again.</p></div>`;
+        if (said.unsaved?.length) this.clash = `<div class="check"><h3>Nothing changed in the project</h3><p>These files on your computer are in the way. You changed them and did not commit that yet, or Git ignores them:</p>${list(said.unsaved)}<p>Commit, undo or move them, then bring it in again.</p></div>`;
       }
       else if (what === 'copy-command' || what === 'copy-path') {
         const text = what === 'copy-path' ? w.copy : 'qbs workers sign-in';

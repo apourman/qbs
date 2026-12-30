@@ -2,6 +2,7 @@ package main
 
 import (
 	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 
@@ -38,10 +39,21 @@ func wireLanes(sandboxes sandboxCases) laneCases {
 	}
 }
 
-func (l laneCases) signIn() workers.SignInUseCase { return workers.NewSignInUseCase(l.rooms, l.agent) }
+func (l laneCases) signIn() workers.SignInToAgentUseCase {
+	return workers.NewSignInToAgentUseCase(l.rooms, l.agent)
+}
 
 func (l laneCases) clearLane() workers.ClearLaneUseCase {
 	return workers.NewClearLaneUseCase(l.kept, l.shift, l.rooms)
+}
+
+// inBackground runs what a worker does, which goes on after the click that began it.
+func inBackground(run func() error) {
+	go func() {
+		if err := run(); err != nil {
+			log.Print("a worker: ", err)
+		}
+	}()
 }
 
 // projectIn finds the projects of store.
@@ -67,20 +79,20 @@ func (l laneCases) page(store overviewfiles.Store) lanespage.Lanes {
 			}
 			listItems, updateItem := listItemsIn(itemsDir(found)), backlog.NewUpdateItemUseCase(backlogfiles.Store{Dir: itemsDir(found)})
 			return lanespage.Items{
-				GiveItemToWorker: workflows.NewGiveItemToWorkerUseCase(listItems, workers.NewStartWorkerUseCase(l.kept, l.shift, l.agent), updateItem),
-				BuildItem:        workflows.NewBuildItemUseCase(workers.NewRunWorkerUseCase(l.kept, l.shift, l.code, l.rooms, l.agent), listItems, updateItem),
-				BringInItem:      workflows.NewBringInItemUseCase(workers.NewBringInWorkUseCase(l.kept, l.code), updateItem),
-				CheckItem:        workflows.NewCheckItemUseCase(workers.NewConfirmCheckUseCase(l.kept), updateItem),
+				GiveItemToWorker: workflows.NewGiveItemToWorkerUseCase(listItems, workers.NewStartWorkerUseCase(l.kept, l.shift, l.agent), updateItem,
+					workflows.NewBuildItemUseCase(workers.NewRunWorkerUseCase(l.kept, l.shift, l.code, l.rooms, l.agent), listItems, updateItem), inBackground),
+				BringInItem: workflows.NewBringInItemUseCase(workers.NewBringInWorkUseCase(l.kept, l.code), updateItem),
+				CheckItem:   workflows.NewCheckItemUseCase(workers.NewConfirmCheckUseCase(l.kept), updateItem),
 			}, nil
 		},
-		ShowLane:   workers.NewShowLaneUseCase(l.kept, l.shift, l.rooms),
-		ShowItem:   workers.NewShowItemUseCase(l.kept, l.shift),
-		ShowChange: workers.NewShowChangeUseCase(l.kept, l.code),
-		CopyWork:   workers.NewCopyWorkUseCase(l.kept, l.code),
-		StopWorker: workers.NewStopWorkerUseCase(l.shift),
-		TryAgain:   workers.NewTryAgainUseCase(l.kept),
-		ClearLane:  l.clearLane(),
-		TidyLanes:  workers.NewTidyLanesUseCase(l.kept, l.shift, l.rooms),
+		ShowLane:        workers.NewShowLaneUseCase(l.kept, l.shift, l.rooms),
+		ShowItem:        workers.NewShowItemUseCase(l.kept, l.shift),
+		ShowChange:      workers.NewShowChangeUseCase(l.kept, l.code),
+		CopyWork:        workers.NewCopyWorkUseCase(l.kept, l.code),
+		StopWorker:      workers.NewStopWorkerUseCase(l.shift),
+		TryProjectAgain: workers.NewTryProjectAgainUseCase(l.kept),
+		ClearLane:       l.clearLane(),
+		TidyLanes:       workers.NewTidyLanesUseCase(l.kept, l.shift, l.rooms),
 	}
 }
 

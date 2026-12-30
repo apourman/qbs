@@ -39,11 +39,17 @@ func end(text string, bad bool) {
 }
 
 func main() {
-	args := os.Args[1:]
+	// What qbs says about which settings to read comes first, and is all there.
+	args, found := strings.CutPrefix(strings.Join(os.Args[1:], "\x00"), "--setting-sources\x00project,local\x00--strict-mcp-config\x00")
+	if !found {
+		fmt.Fprintln(os.Stderr, "unexpected: claude without the settings it may read", os.Args[1:])
+		os.Exit(2)
+	}
+	words := strings.Split(args, "\x00")
 	mark := filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), "signed-in")
 	_, err := os.Stat(mark)
 	signedIn := err == nil
-	switch command := strings.Join(args, " "); {
+	switch command := strings.ReplaceAll(args, "\x00", " "); {
 	case command == "auth status":
 		fmt.Printf(`{"loggedIn": %v}`+"\n", signedIn)
 		if !signedIn {
@@ -61,7 +67,7 @@ func main() {
 			os.Exit(1)
 		}
 		fmt.Println("Signed in.")
-	case slices.Contains(args, "-p") && slices.Contains(args, "stream-json") && slices.Contains(args, "--verbose"):
+	case slices.Contains(words, "-p") && slices.Contains(words, "stream-json") && slices.Contains(words, "--verbose"):
 		if !signedIn {
 			end("Not logged in · Please run /login", true)
 		}

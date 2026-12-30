@@ -1,6 +1,7 @@
 package data
 
 import (
+	"bufio"
 	"bytes"
 	"cmp"
 	"context"
@@ -142,17 +143,14 @@ func (c *Code) Newest(ctx context.Context, project lanes.Project) (lanes.Start, 
 	for _, name := range names {
 		here, isHere := has("refs/heads/" + name)
 		there, isThere := has("refs/remotes/origin/" + name)
-		start.Branch = name
-		switch {
-		case !isHere && !isThere:
+		if !isHere && !isThere {
 			continue
-		case !isThere:
-			start.Commit = here
-		case !isHere, c.holds(ctx, project, there, here):
-			start.Commit = there
-		case c.holds(ctx, project, here, there): // with work that was brought in and not sent yet
-			start.Commit = here
-		default:
+		}
+		start.Branch = name
+		if start.Choose(here, there,
+			func(commit, earlier string) bool { return c.holds(ctx, project, commit, earlier) },
+			func(earlier, commit string) bool { return c.broughtIn(ctx, project, earlier, commit) },
+		) {
 			return lanes.Start{}, fmt.Sprintf("The branch %s on this computer and the one on the code server have each changed. Join them first, for example with git pull in the project's folder.", name), nil
 		}
 		return start, "", nil
@@ -164,6 +162,13 @@ func (c *Code) Newest(ctx context.Context, project lanes.Project) (lanes.Start, 
 func (c *Code) holds(ctx context.Context, project lanes.Project, commit, earlier string) bool {
 	_, err := c.at(ctx, project.Code, "merge-base", "--is-ancestor", earlier, commit)
 	return err == nil
+}
+
+// broughtIn reports whether the history of commit has, after earlier, work of a worker that
+// was brought in.
+func (c *Code) broughtIn(ctx context.Context, project lanes.Project, earlier, commit string) bool {
+	found, err := c.at(ctx, project.Code, "rev-list", "-1", "--fixed-strings", "--grep="+lanes.ByWorker, earlier+".."+commit)
+	return err == nil && found != ""
 }
 
 // keepStart copies commit with its history into made.git, where a ref then holds it.
@@ -201,6 +206,9 @@ func (c *Code) Pack(ctx context.Context, project lanes.Project, commit string, b
 	return gitTo(ctx, "", alone, nil, bundle, "--git-dir", c.made(project), "bundle", "create", "--quiet", "-", "refs/qbs/from/"+commit)
 }
 
+// bundleHead is the first line of a bundle.
+const bundleHead = "# v2 git bundle\n"
+
 // Keep implements lanes.Code.
 func (c *Code) Keep(ctx context.Context, project lanes.Project, worker, base string, bundle io.Reader) (string, []lanes.Change, error) {
 	file, err := os.CreateTemp(c.Folder.of(project), "made-")
@@ -208,15 +216,22 @@ func (c *Code) Keep(ctx context.Context, project lanes.Project, worker, base str
 		return "", nil, err
 	}
 	defer os.Remove(file.Name())
-	size, err := io.Copy(file, io.LimitReader(bundle, anything+1))
+	// Git would take another file for a pointer to a repository, and follow it anywhere.
+	sent := bufio.NewReader(bundle)
+	if head, _ := sent.Peek(len(bundleHead)); len(head) > 0 && string(head) != bundleHead && string(head) != "# v3 git bundle\n" {
+		_ = file.Close()
+		return "", nil, errors.New("qbs does not take what the worker made: it is not a Git bundle")
+	}
+	size, err := io.Copy(file, io.LimitReader(sent, anything+1))
 	if err = errors.Join(err, file.Close()); err != nil || size == 0 {
 		return "", nil, err
 	}
 	if size > anything {
 		return "", nil, errors.New("the worker made more than 4 GB, which qbs does not take")
 	}
-	// Git checks what comes from the sandbox as it does what a stranger sends: no file can
-	// have a name that leads out of the project or into .git.
+	// Git is asked to check what comes from the sandbox as it does what a stranger sends. Git
+	// 2.43 does not for a bundle, and then refuses a name that leads out of the project or into
+	// .git when it would write the file.
 	came := "refs/qbs/came/" + worker
 	if _, err := c.in(ctx, project, nil, "-c", "fetch.fsckObjects=true", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--force", file.Name(), "refs/qbs/made:"+came); err != nil {
 		return "", nil, fmt.Errorf("qbs does not take what the worker made: %w", err)
@@ -292,6 +307,10 @@ func (c *Code) BringIn(ctx context.Context, project lanes.Project, w lanes.Worke
 	if err != nil || refusal != "" {
 		return lanes.Merged{Refusal: refusal}, err
 	}
+	// The work goes on top of what only this computer has, also where it did not start from that.
+	if here, err := c.at(ctx, project.Code, "rev-parse", "--quiet", "--verify", "refs/heads/"+now.Branch); err == nil && c.holds(ctx, project, here, now.Commit) {
+		now.Commit = here
+	}
 	if err := c.keepStart(ctx, project, now.Commit); err != nil {
 		return lanes.Merged{}, err
 	}
@@ -341,7 +360,7 @@ func (c *Code) person(ctx context.Context, project lanes.Project, who string) (n
 }
 
 // move puts branch, which commit adds one step to, on commit. Where it is checked out, the
-// files there follow, unless that would lose changes of the user's.
+// files there follow, unless that would lose changes of the user's, or a file that Git ignores.
 func (c *Code) move(ctx context.Context, project lanes.Project, branch, commit string) (lanes.Merged, error) {
 	ref := "refs/heads/" + branch
 	brought := lanes.Merged{Brought: lanes.Brought{Branch: branch, Commit: commit}}
@@ -359,7 +378,7 @@ func (c *Code) move(ctx context.Context, project lanes.Project, branch, commit s
 		if err != nil {
 			return lanes.Merged{}, err
 		}
-		_, err = c.at(ctx, dir, append(settings, "-c", "merge.autoStash=false", "merge", "--quiet", "--ff-only", "--no-verify-signatures", commit)...)
+		_, err = c.at(ctx, dir, append(settings, "-c", "merge.autoStash=false", "merge", "--quiet", "--ff-only", "--no-verify-signatures", "--no-overwrite-ignore", commit)...)
 		if err == nil {
 			return brought, nil
 		}

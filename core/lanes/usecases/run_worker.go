@@ -40,12 +40,15 @@ const saving = 10 * time.Minute
 func (u RunWorkerUseCase) Execute(in RunWorkerInput) (*lanes.WorkerEnded, error) {
 	ctx, sandbox, end := u.shift.Work(in.Project, in.ID)
 	defer end()
-	worker, err := u.lanes.Update(in.Project, in.ID, func(*lanes.Worker) bool { return false })
+	worker, err := u.lanes.Worker(in.Project, in.ID)
 	if err != nil {
 		return nil, err
 	}
 	var full atomic.Bool
-	started, trouble := u.work(ctx, in, worker, sandbox, &full)
+	// The sandbox grows also while what was made is saved, after a stop too.
+	watching, enough := context.WithCancel(context.WithoutCancel(ctx))
+	defer enough()
+	started, trouble := u.work(ctx, watching, in, worker, sandbox, &full)
 	stopped := ctx.Err() != nil
 	report, made, changes := lanes.NoReport(), "", []lanes.Change(nil)
 	after, cancel := context.WithTimeout(context.WithoutCancel(ctx), saving)
@@ -57,6 +60,7 @@ func (u RunWorkerUseCase) Execute(in RunWorkerInput) (*lanes.WorkerEnded, error)
 			trouble = errors.Join(trouble, problem)
 		}
 	}
+	enough()
 	// Its memory is free for others then. The tools that it installed stay for the next.
 	_ = u.rooms.Close(after, sandbox)
 	worker, err = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool {
@@ -86,7 +90,7 @@ func (u RunWorkerUseCase) Execute(in RunWorkerInput) (*lanes.WorkerEnded, error)
 
 // work gets everything ready and lets the agent work. started says from where, once there is a
 // copy to save.
-func (u RunWorkerUseCase) work(ctx context.Context, in RunWorkerInput, worker lanes.Worker, sandbox string, full *atomic.Bool) (started lanes.Start, err error) {
+func (u RunWorkerUseCase) work(ctx, watching context.Context, in RunWorkerInput, worker lanes.Worker, sandbox string, full *atomic.Bool) (started lanes.Start, err error) {
 	u.did(in, "Looking for the newest version of the project")
 	start, refusal, err := u.code.Newest(ctx, in.Project)
 	if err != nil {
@@ -109,6 +113,7 @@ func (u RunWorkerUseCase) work(ctx context.Context, in RunWorkerInput, worker la
 	if !signedIn {
 		return started, lanes.Trouble{Text: u.agent.Name() + " is not signed in yet.", Help: lanes.SignIn}
 	}
+	go u.rooms.Watch(watching, sandbox, u.growing(watching, sandbox, full))
 	u.did(in, "Copying the project into it, from "+start.Branch)
 	if err := through(
 		func(bundle io.Writer) error { return u.code.Pack(ctx, in.Project, start.Commit, bundle) },
@@ -116,9 +121,6 @@ func (u RunWorkerUseCase) work(ctx context.Context, in RunWorkerInput, worker la
 	); err != nil {
 		return started, err
 	}
-	watching, enough := context.WithCancel(ctx)
-	defer enough()
-	go u.rooms.Watch(watching, sandbox, u.growing(watching, sandbox, full))
 	u.did(in, u.agent.Name()+" is at work")
 	return start, u.agent.Work(ctx, sandbox, lanes.Briefed(worker.Task), func(step lanes.Step) {
 		_, _ = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool { w.Did(step); return true })

@@ -44,8 +44,8 @@ type (
 	StopWorker interface {
 		Execute(in workers.StopWorkerInput)
 	}
-	// TryAgain forgets what workers cannot do.
-	TryAgain interface {
+	// TryProjectAgain forgets what workers cannot do.
+	TryProjectAgain interface {
 		Execute(project lanes.Project) error
 	}
 	// ClearLane removes the sandboxes of a project.
@@ -60,10 +60,6 @@ type (
 	GiveItemToWorker interface {
 		Execute(in workflows.GiveItemToWorkerInput) (workflows.GivenItem, error)
 	}
-	// BuildItem has it built, which takes as long as that does.
-	BuildItem interface {
-		Execute(in workers.RunWorkerInput) error
-	}
 	// BringInItem puts what was made in the project.
 	BringInItem interface {
 		Execute(ctx context.Context, in workers.BringInWorkInput) (lanes.Merged, error)
@@ -77,7 +73,6 @@ type (
 // Items are the use cases that change the backlog of one project too.
 type Items struct {
 	GiveItemToWorker GiveItemToWorker
-	BuildItem        BuildItem
 	BringInItem      BringInItem
 	CheckItem        CheckItem
 }
@@ -89,15 +84,15 @@ type Lanes struct {
 	// Find returns the project called name, or an error matching fs.ErrNotExist.
 	Find func(name string) (lanes.Project, error)
 	// Items returns the use cases for the backlog of project.
-	Items      func(project lanes.Project) (Items, error)
-	ShowLane   ShowLane
-	ShowItem   ShowItem
-	ShowChange ShowChange
-	CopyWork   CopyWork
-	StopWorker StopWorker
-	TryAgain   TryAgain
-	ClearLane  ClearLane
-	TidyLanes  TidyLanes
+	Items           func(project lanes.Project) (Items, error)
+	ShowLane        ShowLane
+	ShowItem        ShowItem
+	ShowChange      ShowChange
+	CopyWork        CopyWork
+	StopWorker      StopWorker
+	TryProjectAgain TryProjectAgain
+	ClearLane       ClearLane
+	TidyLanes       TidyLanes
 }
 
 type laneView struct {
@@ -277,13 +272,6 @@ func (l Lanes) Handler() http.Handler {
 			return nil, err
 		}
 		given, err := items.GiveItemToWorker.Execute(workflows.GiveItemToWorkerInput{Project: project, Item: what.Item})
-		if given.Worker != "" {
-			go func() {
-				if err := items.BuildItem.Execute(workers.RunWorkerInput{Project: project, ID: given.Worker}); err != nil {
-					log.Print("a worker: ", err)
-				}
-			}()
-		}
 		return refused(given.Refusal), err
 	})
 	do("bring-in", func(ctx context.Context, project lanes.Project, what chosen) (any, error) {
@@ -306,7 +294,7 @@ func (l Lanes) Handler() http.Handler {
 		return refused(refusal), err
 	})
 	do("try-again", func(_ context.Context, project lanes.Project, _ chosen) (any, error) {
-		return refused(""), l.TryAgain.Execute(project)
+		return refused(""), l.TryProjectAgain.Execute(project)
 	})
 	do("clear", func(ctx context.Context, project lanes.Project, _ chosen) (any, error) {
 		return refused(""), l.ClearLane.Execute(ctx, project)

@@ -33,7 +33,7 @@ func NewBringInWorkUseCase(kept lanes.Lanes, code lanes.Code) BringInWorkUseCase
 // Execute makes it one step in the project's history on this computer, and sends nothing
 // anywhere. Unless all of it fits, the project stays as it is.
 func (u BringInWorkUseCase) Execute(ctx context.Context, in BringInWorkInput) (BroughtInWork, error) {
-	worker, err := u.lanes.Update(in.Project, in.ID, func(*lanes.Worker) bool { return false })
+	worker, err := u.lanes.Worker(in.Project, in.ID)
 	if err != nil {
 		return BroughtInWork{}, err
 	}

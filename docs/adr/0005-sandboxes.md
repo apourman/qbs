@@ -52,7 +52,7 @@ update themselves in a new sandbox. Debian's own packages are those of the day t
   said otherwise. The computer enforces that, not the sandbox, so its administrator cannot
   change it.
 - Never a whole disk, the home folder or a folder around it, or `~/.config/qbs`, the sandboxes
-  themselves or the versions of notes, nor anything in those three. Links are followed first, and the
+  themselves, the versions of notes or what qbs keeps of workers, nor anything in those four. Links are followed first, and the
   sandbox gets the folder that they lead to. Every start goes through `Counted`, which checks this.
 - The public internet. Not the computer, private addresses, or the public addresses of a network
   the computer is in, which most networks with IPv6 have. Those are read when a sandbox

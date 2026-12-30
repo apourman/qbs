@@ -25,7 +25,7 @@ func NewShowChangeUseCase(kept lanes.Lanes, code lanes.Code) ShowChangeUseCase {
 
 // Execute returns it as Git writes it, or "" for a file that the worker did not change.
 func (u ShowChangeUseCase) Execute(ctx context.Context, in ShowChangeInput) (string, error) {
-	worker, err := u.lanes.Update(in.Project, in.ID, func(*lanes.Worker) bool { return false })
+	worker, err := u.lanes.Worker(in.Project, in.ID)
 	if err != nil || worker.Made == "" {
 		return "", err
 	}

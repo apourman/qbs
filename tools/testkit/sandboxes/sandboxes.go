@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sync"
 	"testing"
 )
@@ -27,7 +28,7 @@ func Build(t *testing.T, name, system string) []byte {
 	if built[name+system] == "" {
 		path := filepath.Join(t.TempDir(), name)
 		cmd := exec.Command("go", "build", "-o", path, "github.com/apourman/qbs/tools/testkit/"+name)
-		cmd.Dir, cmd.Env = here, append(env[:len(env):len(env)], "CGO_ENABLED=0", "GOOS="+system)
+		cmd.Dir, cmd.Env = here, slices.Concat(env, []string{"CGO_ENABLED=0", "GOOS=" + system})
 		if said, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("building the stand-in %s: %v\n%s", name, err, said)
 		}

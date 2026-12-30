@@ -54,15 +54,28 @@ func TestGivingAnItemToAWorker(t *testing.T) {
 		"one that waits already": {"001-crane", "doing", "", "7", "doing"},
 	} {
 		list, asked := backlogOf(c.status), workers.StartWorkerInput{}
-		given, err := workflows.NewGiveItemToWorkerUseCase(listsCrane{list}, starts{c.refusal, &asked}, updatesCrane{list}).Execute(workflows.GiveItemToWorkerInput{Item: c.item})
+		built := 0
+		now := func(run func() error) {
+			if err := run(); err != nil {
+				t.Error(err)
+			}
+		}
+		given, err := workflows.NewGiveItemToWorkerUseCase(listsCrane{list}, starts{c.refusal, &asked}, updatesCrane{list}, builds{&built}, now).Execute(workflows.GiveItemToWorkerInput{Item: c.item})
 		if err != nil || given.Worker != c.worker || (given.Refusal == "") != (c.worker != "") || list.item["status"] != c.then {
 			t.Errorf("%s: %+v, %v, and it is %s", name, given, err, list.item["status"])
+		}
+		if (built == 1) != (c.worker != "") {
+			t.Errorf("%s: it was built %d times", name, built)
 		}
 		if c.worker != "" && (asked.Title != "Crane: lift" || !strings.Contains(asked.Task, "It lifts.")) {
 			t.Errorf("%s: the worker was asked %+v", name, asked)
 		}
 	}
 }
+
+type builds struct{ times *int }
+
+func (b builds) Execute(workers.RunWorkerInput) error { *b.times++; return nil }
 
 type ends struct{ ended *lanes.WorkerEnded }
 

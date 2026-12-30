@@ -134,7 +134,7 @@ func commands() Commands {
 		Overview:  overview,
 		Notes:     notescli.Commands{FindProject: workspace.NewFindProjectUseCase(repositories), FindNotes: findNotes},
 		Sandboxes: sandboxescli.Commands{ShowSandboxes: sandboxes.ShowSandboxes, SetUpSandboxes: sandboxes.SetUpSandboxes, RemoveSandboxes: sandboxes.RemoveSandboxes},
-		Workers:   lanescli.Commands{SignIn: lanes.signIn(), Terminal: lanesdomain.Terminal{In: os.Stdin, Out: os.Stdout, Err: os.Stderr}},
+		Workers:   lanescli.Commands{SignInToAgent: lanes.signIn(), Terminal: lanesdomain.Terminal{In: os.Stdin, Out: os.Stdout, Err: os.Stderr}},
 		Leftovers: leftoverscli.Commands{
 			CleanLeftovers: func(dir string) (leftoverscli.CleanLeftovers, error) {
 				store, err := leftoverfiles.Open(dir, sessionTemp(), findNotes)

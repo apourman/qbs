@@ -26,7 +26,7 @@ func NewCopyWorkUseCase(kept lanes.Lanes, code lanes.Code) CopyWorkUseCase {
 // Execute writes the files to a folder of their own. No setting, hook or history comes along,
 // and nothing in it was run.
 func (u CopyWorkUseCase) Execute(ctx context.Context, in CopyWorkInput) (refusal string, err error) {
-	worker, err := u.lanes.Update(in.Project, in.ID, func(*lanes.Worker) bool { return false })
+	worker, err := u.lanes.Worker(in.Project, in.ID)
 	if err != nil {
 		return "", err
 	}

@@ -33,7 +33,7 @@ func (u BuildItemUseCase) Execute(in workers.RunWorkerInput) error {
 	}
 	list, err := u.listItems.Execute()
 	for _, item := range list {
-		if item["id"] == ended.Item && item["status"] == "doing" {
+		if item["id"] == ended.Item && item.BeingBuilt() {
 			_, err := u.updateItem.Execute(items.UpdateItemInput{ID: ended.Item, Changes: backlog.Item{"status": "open"}})
 			return err
 		}

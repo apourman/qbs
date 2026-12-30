@@ -21,7 +21,7 @@ through the input and output of a command, as Git bundles.
    a password, stay out.
 3. When the agent ends, what its copy is then becomes one commit. qbs fetches that into `made.git`,
    a repository of its own for each project, which has no files, hooks or settings of anyone's.
-   Git checks it as it does what a stranger sends.
+   Only a bundle is taken, and Git is asked to check it as it does what a stranger sends.
 4. Changes are compared and merged in `made.git`. The project gets one finished commit on its
    staging branch, by a fast-forward, or nothing. Nothing is sent anywhere.
 
@@ -52,6 +52,9 @@ terminal in a sandbox. qbs hands the terminal over and reads nothing of it. The 
 sign-in in a folder that every worker's sandbox gets, and `core/lanes/data/signins.go` is the only
 place that says where. So a worker can read it, and what the agent kept of other projects. Anthropic's
 terms do not let qbs handle it, so qbs never opens a file there.
+
+A worker can also write there, so Claude is told to read no settings, hooks, instructions, skills,
+MCP servers or memory from that folder. Otherwise one project's worker would steer the next one's.
 
 ## What a sandbox cannot check
 

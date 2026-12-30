@@ -193,6 +193,11 @@ func (f *Folder) workers(project lanes.Project) ([]lanes.Worker, error) {
 	return workers, nil
 }
 
+// Worker implements lanes.Lanes.
+func (f *Folder) Worker(project lanes.Project, id string) (lanes.Worker, error) {
+	return f.Update(project, id, func(*lanes.Worker) bool { return false })
+}
+
 // Add implements lanes.Lanes.
 func (f *Folder) Add(project lanes.Project, worker lanes.Worker) (lanes.Worker, error) {
 	f.mu.Lock()

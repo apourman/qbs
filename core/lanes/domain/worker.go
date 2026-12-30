@@ -103,6 +103,28 @@ type Start struct {
 	Behind string
 }
 
+// Choose sets the commit that a worker starts from, of the branch on this computer and on the
+// code server, each "" where it is not: the server's, unless this computer's is further on
+// with work that was brought in and not sent yet. It reports whether both went on apart.
+func (s *Start) Choose(here, there string, holds func(commit, earlier string) bool, brought func(earlier, commit string) bool) (apart bool) {
+	switch {
+	case there == "":
+		s.Commit = here
+	case here == "" || holds(there, here):
+		s.Commit = there
+	case !holds(here, there):
+		return true
+	case brought(there, here):
+		s.Commit = here
+	default:
+		s.Commit = there
+	}
+	return false
+}
+
+// ByWorker is in the message of every commit that holds a worker's work.
+const ByWorker = "by a worker of qbs ("
+
 // Brought is where a worker's work is in the project.
 type Brought struct{ Branch, Commit string }
 
@@ -176,9 +198,9 @@ func (w *Worker) Message() string {
 	title := strings.Join(strings.Fields(w.Title), " ")
 	number, _, _ := strings.Cut(w.Item, "-")
 	if number == "" {
-		return fmt.Sprintf("%s\n\nBuilt by a worker of qbs (%s).\n", title, w.Agent)
+		return fmt.Sprintf("%s\n\nBuilt "+ByWorker+"%s).\n", title, w.Agent)
 	}
-	return fmt.Sprintf("%s\n\nBacklog %s, built by a worker of qbs (%s).\n", title, number, w.Agent)
+	return fmt.Sprintf("%s\n\nBacklog %s, built "+ByWorker+"%s).\n", title, number, w.Agent)
 }
 
 // Cut shortens text to at most most characters.

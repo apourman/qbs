@@ -2,6 +2,7 @@
 package data_test
 
 import (
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -440,5 +441,58 @@ func TestClearingALaneKeepsWhatWasMade(t *testing.T) {
 	}
 	if kept, _ := l.rooms.Kept(t.Context()); len(kept) != 0 {
 		t.Errorf("the project is gone, and left %v", kept)
+	}
+}
+
+// A file that Git ignores is in no history, so bringing in must not write over it.
+func TestAnIgnoredFileOfTheUserStays(t *testing.T) {
+	l := newLane(t)
+	id := l.start("012-crane", "!run mkdir -p built; echo theirs >built/out; git add -f built/out", allChecked)
+	l.run(id)
+	l.write("built/out", "mine\n")
+	if brought := l.bringIn(id); !slices.Equal(brought.Merged.Unsaved, []string{"built/out"}) || brought.Done != nil {
+		t.Errorf("bringing it in: %+v", brought)
+	}
+	l.says("built/out", "mine\n")
+}
+
+// Commits that the user has not sent yet are no part of what a worker starts from, and stay
+// below what it brings in.
+func TestCommitsNotSentAreNotWhereAWorkerStarts(t *testing.T) {
+	l := newLane(t)
+	sent := l.git(l.project.Code, "rev-parse", "next")
+	l.write("mine.txt", "mine\n")
+	l.git(l.project.Code, "add", "-A")
+	l.git(l.project.Code, "commit", "-qm", "Not sent")
+	id := l.start("012-crane", "!run ! test -f mine.txt && echo crane >crane.txt", allChecked)
+	if worker, _ := l.run(id); worker.State != domain.Finished || worker.From.Commit != sent {
+		t.Fatalf("it is %+v", worker)
+	}
+	if brought := l.bringIn(id); brought.Done == nil {
+		t.Fatalf("bringing it in: %+v", brought)
+	}
+	l.says("mine.txt", "mine\n")
+	l.says("crane.txt", "crane\n")
+	// Once qbs's own work waits to be sent, the next one starts from it.
+	now := l.git(l.project.Code, "rev-parse", "next")
+	if next, _ := l.run(l.start("013-rope", "!run test -f crane.txt", allChecked)); next.From.Commit != now {
+		t.Errorf("the next one started from %s, not %s", next.From.Commit, now)
+	}
+}
+
+// Git takes a file that is no bundle for a pointer to a repository.
+func TestOnlyABundleIsTaken(t *testing.T) {
+	l := newLane(t)
+	id := l.start("012-crane")
+	if err := os.MkdirAll(filepath.Join(l.kept.Dir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	base := l.git(l.project.Code, "rev-parse", "next")
+	if err := l.code.Pack(t.Context(), l.project, base, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := l.code.Keep(t.Context(), l.project, id, base, strings.NewReader("gitdir: "+filepath.Join(l.project.Code, ".git")+"\n"))
+	if err == nil || !strings.Contains(err.Error(), "not a Git bundle") {
+		t.Errorf("it took it: %v", err)
 	}
 }

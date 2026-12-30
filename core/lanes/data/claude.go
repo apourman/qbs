@@ -23,9 +23,12 @@ func (Claude) Name() string { return "Claude" }
 
 func (c Claude) command(args ...string) shared.SandboxCommand {
 	return shared.SandboxCommand{
-		Args: append([]string{"claude"}, args...), Folder: lanes.Home,
+		// Every worker can write into the folder of the sign-in, so no settings, hooks,
+		// instructions, skills, servers or memory are read from there: one project's worker
+		// would steer the next one's.
+		Args: append([]string{"claude", "--setting-sources", "project,local", "--strict-mcp-config"}, args...), Folder: lanes.Home,
 		// qbs brings newer versions with the starting image.
-		Env: map[string]string{"CLAUDE_CONFIG_DIR": c.SignIns.inside(claudeSignIn), "DISABLE_AUTOUPDATER": "1"},
+		Env: map[string]string{"CLAUDE_CONFIG_DIR": signInInside, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "DISABLE_AUTOUPDATER": "1"},
 	}
 }
 
