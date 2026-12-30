@@ -40,6 +40,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: window
+      # For good, since nothing restarts this machine: qbs beside the window needs no WSL.
+      - name: Switch WSL off
+        run: |
+          wsl.exe --status
+          Get-WindowsOptionalFeature -Online | Where-Object FeatureName -match 'Subsystem-Linux|VirtualMachinePlatform' | Format-Table FeatureName, State
+          Get-Service wslservice, LxssManager, vmcompute -ErrorAction Ignore | Format-Table Name, Status, StartType
       - run: ./window-test.exe '-test.v' '-test.timeout=10m'
         env:
           QBS_WINDOW: ${{ github.workspace }}\qbs-window.exe
+          QBS_PROGRAM: ${{ github.workspace }}\qbs.exe
