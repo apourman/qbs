@@ -29,6 +29,8 @@ const (
 	NotText Refusal = "This file is not plain text, so qbs does not change it."
 	Linked  Refusal = "This note is a link to another file, so qbs does not change it."
 	TooBig  Refusal = "This is over 4 MB, which is more than qbs reads of a note."
+	// InProject says that a loose note was to go into a project's folder by its name.
+	InProject Refusal = "That folder is a project's. Use Move to a project."
 )
 
 var (
@@ -36,6 +38,8 @@ var (
 	ErrChanged = errors.New("the note changed")
 	// ErrLinked says that there is a link, or something else that is no file of its own.
 	ErrLinked = errors.New("the note is a link")
+	// ErrInProject says that a loose note would be in a project's folder.
+	ErrInProject = errors.New("the folder is a project's")
 )
 
 // Files are the notes of one project. A path is as people see it, without a leading dot:
@@ -63,9 +67,12 @@ func Version(content []byte) string {
 }
 
 // Writable reports whether path can name a note that qbs changes: Markdown in one of the
-// note folders. Backlog items have a page of their own.
+// note folders of a project, or of no project. Backlog items have a page of their own.
 func Writable(path string) bool {
-	folder, _, _ := strings.Cut(path, "/")
+	folder, rest, _ := strings.Cut(path, "/")
+	if folder == Loose {
+		return IsLoose(rest) && strings.HasSuffix(rest, ".md")
+	}
 	return fs.ValidPath(path) && folder != "backlog" && (folder == shared.Memory || slices.Contains(shared.NoteFolders, folder)) &&
 		strings.HasSuffix(path, ".md") && !slices.Contains(shared.NoteLists, path)
 }
@@ -94,7 +101,8 @@ func Written(was []byte, text string) []byte {
 }
 
 // New returns the path and the first text of a note called title. The folder is specs or
-// research. A spec is alone in the directory of its area, which may be named after it.
+// research of a project, or Loose for a note of no project, which has no area. A spec is
+// alone in the directory of its area, which may be named after it.
 func New(folder, area, title string) (path, text string, refusal Refusal) {
 	title = strings.Join(strings.Fields(title), " ")
 	name, area := slug(title), slug(area)
@@ -109,6 +117,8 @@ func New(folder, area, title string) (path, text string, refusal Refusal) {
 		path = "research/" + area + "/" + name + ".md"
 	case folder == "research":
 		path = "research/" + name + ".md"
+	case folder == Loose:
+		path = Loose + "/" + shared.LooseFolder + "/" + name + ".md"
 	default:
 		return "", "", NoKind
 	}

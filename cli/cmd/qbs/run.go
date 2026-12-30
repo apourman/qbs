@@ -10,6 +10,7 @@ import (
 	leftoverscli "github.com/apourman/qbs/cli/leftovers/presentation"
 	notescli "github.com/apourman/qbs/cli/notes/presentation"
 	overviewcli "github.com/apourman/qbs/cli/overview/presentation"
+	sandboxescli "github.com/apourman/qbs/cli/sandboxes/presentation"
 	updatecli "github.com/apourman/qbs/cli/selfupdate/presentation"
 	skillscli "github.com/apourman/qbs/cli/skills/presentation"
 	usagecli "github.com/apourman/qbs/cli/usage/presentation"
@@ -28,6 +29,7 @@ Usage:
   qbs backlog new <title>
   qbs notes [kind]
   qbs notes move [--apply | --back | --delete-old [--with-missing]]
+  qbs sandboxes [setup | remove]
   qbs clean [--apply]
   qbs usage [--days N]
   qbs skills import <path> [--force]
@@ -56,6 +58,9 @@ Commands:
                    the new place. The old folder stays: --back uses it again, and
                    --delete-old deletes it, unless it alone has some notes, which
                    --with-missing then deletes too
+  sandboxes        say how the small virtual machines that agents work in are on
+                   this computer; setup makes them ready, and remove takes
+                   everything about them away
   clean            list the worktrees, build output and temp folders old
                    sessions left; --apply removes those that may go
   usage            show the tokens Claude Code and Codex used in the last 7 days,
@@ -78,6 +83,8 @@ type Commands struct {
 	Overview overviewcli.Commands
 	// Notes runs the qbs notes command.
 	Notes notescli.Commands
+	// Sandboxes runs the qbs sandboxes command.
+	Sandboxes sandboxescli.Commands
 	// Leftovers runs the qbs clean command.
 	Leftovers leftoverscli.Commands
 	// Usage runs the qbs usage command.
@@ -118,6 +125,8 @@ func (c Commands) Run(args []string, input io.Reader, stdout, stderr io.Writer) 
 		return c.Backlog.Run(args[1:], currentDirectory, stdout)
 	case "notes":
 		return c.Notes.Notes(args[1:], currentDirectory, stdout)
+	case "sandboxes":
+		return c.Sandboxes.Sandboxes(args[1:], input, stdout)
 	case "clean":
 		return c.Leftovers.Clean(args[1:], currentDirectory, stdout)
 	case "usage":

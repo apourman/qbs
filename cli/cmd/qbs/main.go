@@ -18,6 +18,7 @@ import (
 	backlogcli "github.com/apourman/qbs/cli/backlog/presentation"
 	leftoverscli "github.com/apourman/qbs/cli/leftovers/presentation"
 	notescli "github.com/apourman/qbs/cli/notes/presentation"
+	sandboxescli "github.com/apourman/qbs/cli/sandboxes/presentation"
 	updatecli "github.com/apourman/qbs/cli/selfupdate/presentation"
 	shared "github.com/apourman/qbs/cli/shared/presentation"
 	skillscli "github.com/apourman/qbs/cli/skills/presentation"
@@ -108,7 +109,8 @@ func commands() Commands {
 	executable := executablefiles.Executable{Path: os.Executable}
 	window, releases := &overviewfiles.InstalledWindow{}, releasefiles.GitHub{Client: http.DefaultClient}
 	updateWindow := overviewcases.NewUpdateWindowUseCase(window, overviewfiles.Desktop{Notices: qbs.Notices}, releases, version)
-	overview := overviewCommands(initWorkspace, findBacklog, findNotes, usualAddress, []overviewpage.ComparePart{compareSkills, compareAgents, compareInstructions}, executable)
+	sandboxes := wireSandboxes()
+	overview := overviewCommands(initWorkspace, findBacklog, findNotes, usualAddress, []overviewpage.ComparePart{compareSkills, compareAgents, compareInstructions}, executable, sandboxes)
 	return Commands{
 		Version:       version,
 		InitWorkspace: initWorkspace,
@@ -136,6 +138,7 @@ func commands() Commands {
 			MoveNotesBack: notes.NewMoveNotesBackUseCase(notesDisk(), noteMoves()),
 			LetOldNotesGo: notes.NewLetOldNotesGoUseCase(notesDisk(), noteMoves()),
 		},
+		Sandboxes: sandboxescli.Commands{ShowSandboxes: sandboxes.ShowSandboxes, SetUpSandboxes: sandboxes.SetUpSandboxes, RemoveSandboxes: sandboxes.RemoveSandboxes},
 		Leftovers: leftoverscli.Commands{
 			CleanLeftovers: func(dir string) (leftoverscli.CleanLeftovers, error) {
 				store, err := leftoverfiles.Open(dir, sessionTemp(), findNotes)

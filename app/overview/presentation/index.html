@@ -23,6 +23,7 @@
   .sq { width:22px; height:22px; border-radius:6px; background:var(--c); color:var(--on); font-weight:650; font-size:12px; line-height:1; display:inline-grid; place-items:center; flex:none; }
   .sq.sm { width:16px; height:16px; border-radius:4px; font-size:10px; }
   .sq.xl { width:44px; height:44px; border-radius:10px; font-size:22px; }
+  .sq.own { background:var(--sunk); box-shadow:inset 0 0 0 1px var(--line-strong); } .sq.own .i { width:11px; height:11px; }
 
   .in { padding:0 44px 44px; max-width:1240px; display:grid; gap:34px; align-content:start; }
   .top { height:46px; margin-bottom:-20px; display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted); } .top b { font-weight:500; color:var(--ink); }
@@ -137,18 +138,22 @@
 <script src="markdown.js"></script>
 <script src="notes.js"></script>
 <script src="move.js"></script>
+<script src="sandboxes.js"></script>
 <script src="versions.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const FOLDERS = ['backlog', 'specs', 'research', 'artifacts', 'memory'];
 const NOTE = { spec:'spec', research:'research', page:'page', ticket:'old ticket', memory:'Claude memory' };
+const LOOSE = ':notes'; // stands in place of a project for the notes that belong to none
+const calls = project => project === LOOSE ? 'Your notes' : project;
 const PAGE = 6; // rows shown before "Show more"
 // The URL's query holds the view, so links, reload and Back restore it:
 // project, page (notes, new for a new project, setup, or none for the overview), tab
 // (ready, waiting or finished), notes (a kind), made (1 when the project is just
-// made), first (1 when Setup opened by itself), open (project/path), edit (1 while the
-// open note is being changed) and versions (1 while what it was shows).
-let view = {}, data = { projects:[], removed:[], items:[], notes:[], saved:[] }, loaded = '', opened = null;
+// made), first (1 when Setup opened by itself), open (project/path, where the project may
+// be LOOSE), edit (1 while the open note is being changed) and versions (1 while what it was
+// shows).
+let view = {}, data = { projects:[], removed:[], items:[], notes:[], loose:[], saved:[] }, loaded = '', opened = null;
 const more = new Set();
 
 const finished = i => i.status === 'done' || i.status === 'dropped';
@@ -186,14 +191,14 @@ function pickColours() {
   }
   try { localStorage.setItem('qbs.colours', JSON.stringify(kept)); } catch {}
 }
-const square = (name, size = 'sm') => { const [c, on] = colours[name] ?? ['var(--faint)', '#fff']; return `<span class="sq ${size}" style="--c:${c};--on:${on}" aria-hidden="true">${esc([...name || '!'][0].toUpperCase())}</span>`; };
+const square = (name, size = 'sm') => { if (name === LOOSE) return `<span class="sq ${size} own" aria-hidden="true"><svg class="i" viewBox="0 0 16 16"><path d="M3.5 2h6l3 3v9h-9zM5.5 8h5M5.5 11h5"/></svg></span>`; const [c, on] = colours[name] ?? ['var(--faint)', '#fff']; return `<span class="sq ${size}" style="--c:${c};--on:${on}" aria-hidden="true">${esc([...name || '!'][0].toUpperCase())}</span>`; };
 
 const pill = (cls, text) => text ? `<span class="pill ${esc(cls)}">${esc(text)}</span>` : '';
 const waits = i => i.waitsOn ? pill('', `waiting on ${i.waitsOn}`) : '';
 const status = i => `<span class="status st ${esc(i.status)}">${esc(i.status || 'no status')}</span>`;
-const about = d => d.id ? [i => i.waitsOn && `waiting on ${i.waitsOn}`, i => (i.needsYou || i.status === 'dropped') && (i.status || 'no status'), i => i.kind === 'bug' && 'bug'].map(f => f(d)).filter(Boolean).join(', ') : [d.kind === 'memory' && view.project ? '' : NOTE[d.kind], view.page === 'notes' && d.area].filter(Boolean).join(', ');
+const about = d => d.id ? [i => i.waitsOn && `waiting on ${i.waitsOn}`, i => (i.needsYou || i.status === 'dropped') && (i.status || 'no status'), i => i.kind === 'bug' && 'bug'].map(f => f(d)).filter(Boolean).join(', ') : [d.kind === 'memory' && view.project ? '' : NOTE[d.kind], (view.page === 'notes' || d.project === LOOSE) && d.area].filter(Boolean).join(', ');
 // Projects reuse the same numbers, so a number never stands without its project.
-const where = (d, name = !view.project) => [name ? d.project : '', d.id ? number(d) : day(d.changed)].filter(Boolean).join(d.id ? ' ' : ', ');
+const where = (d, name = !view.project && d.project !== LOOSE) => [name ? calls(d.project) : '', d.id ? number(d) : day(d.changed)].filter(Boolean).join(d.id ? ' ' : ', ');
 const row = (d, title = esc(d.title), extra = '', end = `<span class="w">${esc(where(d))}</span>`) => beside(d, `<a class="r ${view.open === key(d) ? 'sel' : ''}" ${link(d)}>${view.project === d.project ? '' : square(d.project)}<span class="b"><span class="t">${title}</span>${about(d) ? `<span class="s">${esc(about(d))}</span>` : ''}${extra}</span>${end}</a>`);
 const card = i => `<a class="card ${view.open === key(i) ? 'sel' : ''}" ${link(i)}>${view.project ? '' : `<span class="o">${square(i.project)}${esc(i.project)}</span>`}<span class="t">${esc(i.title)}</span><span class="m">${esc([number(i), i.kind, i.waitsOn && `waiting on ${i.waitsOn}`].filter(Boolean).join(' · '))}</span></a>`;
 const rows = (id, list, size = PAGE) => `<div class="rows">${(more.has(id) ? list : list.slice(0, size)).map(d => row(d)).join('') || '<div class="none">Nothing here</div>'}</div>${list.length > size ? `<button class="more" data-more="${esc(id)}">${more.has(id) ? 'Show fewer' : `Show ${list.length - size} more`}</button>` : ''}`;
@@ -242,6 +247,7 @@ function home(bySize, count) {
     ${waiting()}
     ${section('Projects', '', `<div class="projects">${bySize.map(p => { const doing = count(p.name, 'doing'); return `<button class="p" data-set="project" data-value="${esc(p.name)}"><span class="n">${square(p.name, '')}${esc(p.name)}</span><span class="d">${esc(p.about)}</span><span class="f"><span>${doing ? `<b>${doing} in progress</b>, ` : ''}${count(p.name)} to do</span>${codeAt(p)}</span></button>`; }).join('')}</div>`)}
     ${section('In progress', w.doing.length, w.doing.length ? `<div class="strip">${w.doing.map(card).join('')}</div>` : '<div class="rows"><div class="none">Nothing in progress</div></div>')}
+    <section><h2 class="sec">Your notes${data.loose.length ? ` <span class="c">${data.loose.length}</span>` : ''}<span class="spacer"></span><button class="btn" id="new-loose">New note</button></h2>${data.loose.length ? rows('loose', data.loose) : '<div class="rows"><div class="none">Nothing yet. Write down an idea that belongs to no project.</div></div>'}</section>
     <div class="two">
       ${section(`Up next ${tabs('tab', tab, Object.entries(lists).map(([k, l]) => [k, `${capital(k)} ${l.length}`]))}`, '', rows(`tab-${tab}`, lists[tab]))}
       ${section(`Latest notes ${tabs('notes', kind, Object.entries(kinds))}`, '', rows(`notes-${kind}`, data.notes.filter(n => kind ? n.kind === kind : !isMemory(n))))}
@@ -586,8 +592,9 @@ function setupPage() {
     cons('This computer', setup.gitProblem ? [con('bad', 'Git', `${capital(setup.gitProblem)}. Projects cannot be made without it.`)] : [con('ok', 'Git', 'Installed'),
       con(named() ? 'ok' : 'bad', 'Your name on your work', named() ? `${name}, ${email}` : 'Git writes it on every change. Projects cannot be made without it.', button('author', named() ? 'Change' : 'Add'),
         form('author', () => field('name', 'Name') + field('email', 'Email', 'Seen by anyone who can see the code.')))]),
+    sandboxes ? cons('Sandboxes', sandboxRows(con, button, form)) : '',
     cons('Your notes', [setup.settingsProblem ? con('bad', 'Notes folder', setup.settingsProblem)
-      : con('ok', 'Notes folder', setup.notes + (setup.notesNew ? ', a new folder' : ''), button('notes', 'Change'), form('notes', () => field('folder', 'Folder', 'For the notes of new projects. Notes you already have stay where they are.'))),
+      : con('ok', 'Notes folder', setup.notes + (setup.notesNew ? ', a new folder' : ''), button('notes', 'Change'), form('notes', () => field('folder', 'Folder', 'For your own notes and those of new projects. Projects you have keep theirs where they are, and your own notes are read from the new folder.'))),
       ...data.saved.map(s => con(failing(s) ? 'bad' : 'ok', 'Online backup', backup(s))),
       // Without settings qbs does not know which folder that would be about.
       currentSave() || setup.settingsProblem ? '' : con('no', 'Online backup', `${data.saved.length ? `The notes in ${setup.notes}` : 'Your notes'} are on this computer only. A backup built into qbs comes later.`)]),
@@ -685,7 +692,7 @@ async function choose(code) {
 }
 function startEdit(what) {
   stopEdit();
-  edit = { what, values: { author:{ ...setup.author }, notes:{ folder: setup.notes }, forgejo:{ address: setup.forgejo.address || setup.nearby.address, token:'' } }[what] ?? {} };
+  edit = { what, values: { author:{ ...setup.author }, notes:{ folder: setup.notes }, forgejo:{ address: setup.forgejo.address || setup.nearby.address, token:'' } }[what] ?? sandboxValues(what) ?? {} };
   showSetup();
   ($('edit').querySelector('input') ?? $('cancel')).focus();
   if (what === 'github') saveEdit();
@@ -698,7 +705,7 @@ async function saveEdit() {
   now.busy = true; showSetup();
   now.refusal = await (now.what === 'github' ? signIn(now) : change(now.what, now.values));
   if (now.stop?.signal.aborted) return;
-  if (!now.refusal) await loadSetup();
+  if (!now.refusal) await Promise.all([loadSetup(), loadSandboxes()]);
   if (now.what === 'notes') load(); // whether notes are backed up depends on their folder
   now.busy = false;
   if (!now.refusal && edit === now) edit = null;
@@ -775,16 +782,20 @@ function render() {
 // anything local outside them to #outside.
 function resolve(href) {
   if (/^([a-z][a-z+.-]*:|#|\/\/)/i.test(href)) return href;
-  const [target] = href.split(/[?#]/), rooted = target.replace(/^\.?\//, '');
+  const [target] = href.split(/[?#]/), rooted = target.replace(/^\.?\//, ''), loose = opened.project === LOOSE;
   let path = [];
-  if (FOLDERS.some(f => rooted.startsWith(`.${f}/`))) path = rooted.split('/');
+  if (!loose && FOLDERS.some(f => rooted.startsWith(`.${f}/`))) path = rooted.split('/');
   else for (const part of [...opened.path.split('/').slice(0, -1), ...target.split('/')]) {
     if (part === '..') path.pop(); else if (part && part !== '.') path.push(part);
   }
-  path[0] = path[0]?.replace(/^\./, '');
-  if (!FOLDERS.includes(path[0])) return '#outside';
+  if (!loose) {
+    path[0] = path[0]?.replace(/^\./, '');
+    if (!FOLDERS.includes(path[0])) return '#outside';
+  }
   try { path = path.map(decodeURIComponent); } catch { return '#outside'; }
-  const to = `${opened.project}/${path.join('/')}`;
+  // A note of your own may link to one in a project's folder of the notes folder.
+  const inProject = loose && data.projects.some(p => p.name === path[0]) && FOLDERS.includes(path[1]);
+  const to = inProject ? path.join('/') : `${opened.project}/${path.join('/')}`;
   return to.endsWith('.md') ? url({ open: to }) : `/files/${enc(to)}`;
 }
 
@@ -801,10 +812,10 @@ function renderReader() {
   const at = document.activeElement, mark = ['id', 'data-open', 'href'].find(a => at.getAttribute(a));
   const held = $('drawer').contains(at) && at !== $('drawer') && mark && `[${mark}="${CSS.escape(at.getAttribute(mark))}"]`;
   $('drawer').innerHTML = `<div class="scroll"><div class="dhead">
-      <div class="row">${square(d.project)}<span>${esc(d.project)}</span><span class="num">${esc(item ? number(d) : d.path)}</span><div class="spacer"></div>
+      <div class="row">${square(d.project)}<span>${esc(calls(d.project))}</span><span class="num">${esc(item ? number(d) : d.path)}</span><div class="spacer"></div>
         ${item ? `<a class="btn" href="/p/${encodeURIComponent(d.project)}/items/${encodeURIComponent(d.id)}/edit">Edit</a>` : noteButtons(d)}<button class="btn ghost" id="close">Close ✕</button></div>
       <h2>${esc(d.title)}</h2>
-      <div class="props">${item ? status(d) + pill(d.kind, d.kind) + waits(d) : `<span>${NOTE[d.kind] ?? ''}</span>${d.changed ? `<span><span class="k">changed</span>${day(d.changed)}</span>` : ''}`}${d.area ? `<span><span class="k">area</span>${esc(d.area)}</span>` : ''}${noteChanges(d)}${item ? '<div class="spacer"></div>' : ''}${versionsButton(d)}</div></div>
+      <div class="props">${item ? status(d) + pill(d.kind, d.kind) + waits(d) : `${NOTE[d.kind] ? `<span>${NOTE[d.kind]}</span>` : ''}${d.changed ? `<span><span class="k">changed</span>${day(d.changed)}</span>` : ''}`}${d.area ? `<span><span class="k">${d.project === LOOSE ? 'folder' : 'area'}</span>${esc(d.area)}</span>` : ''}${noteChanges(d)}${item ? '<div class="spacer"></div>' : ''}${versionsButton(d)}</div></div>
     ${unsavedBanner(d)}<div class="doc"><div class="md">${d.error ? `<p class="blank">${esc(d.error)}</p>` : d.text ? md(d.text, resolve) : '<p class="blank">No text yet.</p>'}</div>
       ${related.length ? `<div class="rel"><h2 class="sec">${item ? 'Notes about' : 'Unfinished work on'} ${esc(d.area)}</h2>${rows('about', related)}</div>` : ''}</div></div>`;
   $('drawer').querySelectorAll('.md input').forEach(box => { box.disabled = true; });
@@ -822,7 +833,7 @@ async function get(path) {
 async function read() {
   const at = view.open;
   if (!at) { opened = null; return; }
-  const [project, ...rest] = at.split('/'), path = rest.join('/'), id = path.match(/^backlog\/items\/([^/]+)\.md$/)?.[1];
+  const [project, ...rest] = at.split('/'), path = rest.join('/'), id = project !== LOOSE && path.match(/^backlog\/items\/([^/]+)\.md$/)?.[1];
   let doc;
   try { doc = JSON.parse(await get(id ? `/api/items/${enc(`${project}/${id}`)}` : `/api/notes/${enc(at)}`)); }
   catch (e) { doc = { project, path, title: path.split('/').pop(), error: e.message === 'not found' ? 'This note is not there any more.' : e.message }; }
@@ -837,7 +848,7 @@ async function load() {
   } catch (e) { data.problem = navigator.onLine === false || e instanceof TypeError ? 'qbs app is not running. Start it again to refresh this page.' : e.message; loaded = ''; }
   const was = JSON.stringify(opened);
   await read();
-  loadSetup(); loadVersions(); loadSkills(); loadUpdate(); loadUpdating(); loadPlace();
+  loadSetup(); loadVersions(); loadSkills(); loadUpdate(); loadUpdating(); loadPlace(); if (view.page === 'setup') loadSandboxes();
   if (loaded !== load.shown || was !== JSON.stringify(opened)) { load.shown = loaded; render(); }
 }
 
@@ -849,7 +860,7 @@ async function go(change) {
   history.pushState(null, '', url(change)); fromUrl();
   if (view.open !== from) { more.delete('about'); await read(); }
   render();
-  loadSetup(); loadPlace();
+  loadSetup(); loadPlace(); if (view.page === 'setup') loadSandboxes();
   if (view.open && view.open !== from) $('drawer').focus();
   else if (edited && !view.edit && view.open) ($('edit-note') ?? $('drawer')).focus();
   else if (from && !view.open) document.querySelector(`[data-open="${CSS.escape(from)}"]`)?.focus({ preventScroll: true });
@@ -898,7 +909,8 @@ document.addEventListener('click', e => {
     edit.refusal = page ? '' : 'Write where your Forgejo is first.'; showSetup();
     $(page ? 'edit-token' : 'edit-address').focus();
   }
-  else if (b?.id === 'check') { checking = true; showSetup(); loadSetup().then(() => { checking = false; showSetup(); $('check')?.focus(); }); }
+  else if (b?.id === 'check') { checking = true; showSetup(); Promise.all([loadSetup(), loadSandboxes()]).then(() => { checking = false; showSetup(); $('check')?.focus(); }); }
+  else if (b?.id === 'set-up-sandboxes') setUpSandboxes();
   else if (b?.id === 'check-updates') checkForUpdates();
   else if (b?.id === 'update') startUpdate();
   else if (b?.id === 'go-on') { comeBack(updating); $('update')?.focus(); }
