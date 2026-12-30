@@ -278,15 +278,18 @@ func open(project overview.Project, path string) (root *os.Root, name string, er
 	return root, name, err
 }
 
-// openLoose returns the notes folder as such a root, for a file in it that is not hidden,
-// such as a picture that a note of no project shows.
+// openLoose returns the notes folder as such a root, for a file that a note of no project
+// may show.
 func (s Store) openLoose(path string) (*os.Root, string, error) {
+	// What cannot be read of the other folders does not matter here.
 	found, _ := s.FindLooseNotes.Execute()
-	if found.Dir == "" || path == "" || strings.HasPrefix(path, ".") || strings.Contains(path, "/.") {
+	// It refuses what means something else on Windows, such as a backslash.
+	name, err := filepath.Localize(path)
+	if found.Dir == "" || err != nil || !overview.Shows(path, found.Left) {
 		return nil, "", fmt.Errorf("%q: %w", path, fs.ErrNotExist)
 	}
 	root, err := os.OpenRoot(found.Dir)
-	return root, path, err
+	return root, name, err
 }
 
 // read reads the note at path of project from the file at name in root.

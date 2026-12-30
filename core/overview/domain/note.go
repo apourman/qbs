@@ -53,6 +53,14 @@ var (
 	marks       = strings.NewReplacer("`", "", "**", "")
 )
 
+// Shows reports whether a note of no project may show the file at path below the notes
+// folder, such as a picture: one that is not hidden, and not in a folder of left, which
+// names those at the top that hold no such note.
+func Shows(path string, left []string) bool {
+	parts := strings.Split(path, "/")
+	return !slices.ContainsFunc(parts, Hidden) && (len(parts) == 1 || !slices.Contains(left, parts[0]))
+}
+
 // IsNote reports whether the file at path, as in Note.Path, is a note.
 func IsNote(path string) bool {
 	folder, name, _ := strings.Cut(path, "/")
@@ -116,9 +124,13 @@ func NewNote(project, path string, changed time.Time, content string) Note {
 		}
 		note.Text = strings.TrimSpace(content)
 		if heading, rest, ok := heading(note.Text); ok {
-			note.Text = rest
+			named := marks.Replace(heading)
 			if note.Title == "" {
-				note.Title = marks.Replace(heading)
+				note.Title = named
+			}
+			// A note of no project may become an item, which must lose no line of it.
+			if note.Kind != Own || note.Title == named {
+				note.Text = rest
 			}
 		}
 	}

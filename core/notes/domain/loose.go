@@ -48,9 +48,8 @@ func Searched(dir string, has func(name string) bool) bool {
 	if dir != name || name == shared.LooseFolder {
 		return true
 	}
-	return !has(shared.NotesCard) && !slices.ContainsFunc(append([]string{shared.Memory}, shared.NoteFolders...), func(kind string) bool {
-		return has(kind) || has("."+kind)
-	})
+	holds := func(kind string) bool { return has(kind) || has("."+kind) }
+	return !has(shared.NotesCard) && !holds(shared.Memory) && !slices.ContainsFunc(shared.NoteFolders, holds)
 }
 
 // Filed returns where the loose note at path goes in a project, in its specs or research.

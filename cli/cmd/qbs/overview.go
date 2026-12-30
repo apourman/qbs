@@ -158,7 +158,7 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 			}
 			editor.MoveNote = notes.NewMoveNoteUseCase(loose, files)
 			if project.Folders["backlog"] != "" {
-				editor.MakeItem = workflows.NewMakeItemOfNoteUseCase(notes.NewOpenNoteUseCase(loose),
+				editor.MakeItemOfNote = workflows.NewMakeItemOfNoteUseCase(notes.NewOpenNoteUseCase(loose),
 					backlog.NewCreateItemUseCase(backlogfiles.Store{Dir: itemsDir(project)}), notes.NewDeleteNoteUseCase(loose))
 			}
 			return editor, nil

@@ -26,6 +26,10 @@ func TestLooseNotesAreWhatNoProjectHolds(t *testing.T) {
 	if want := []string{"Ideas/deep/three.md", "Loose notes/two.md", "idea.md"}; err != nil || found.Dir != folder || !slices.Equal(found.Paths, want) {
 		t.Errorf("%+v %v", found, err)
 	}
+	slices.Sort(found.Left)
+	if want := []string{".obsidian", "app", "other"}; !slices.Equal(found.Left, want) {
+		t.Errorf("left out %v, want %v", found.Left, want)
+	}
 
 	files, err := disk.LooseFiles(&sync.Mutex{})
 	if err != nil {

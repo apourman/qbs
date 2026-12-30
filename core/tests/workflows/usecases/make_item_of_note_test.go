@@ -44,8 +44,8 @@ func (l remove) Execute(input changes.DeleteNoteInput) (notes.Refusal, error) {
 func TestALooseNoteBecomesAnItem(t *testing.T) {
 	const path = "loose/Loose notes/idea.md"
 	l := &loose{note: changes.OpenedNote{Text: "---\ntags: x\n---\n# Cheaper: shipping\n\nAsk the carrier.\n", Version: "v"}}
-	makeItem := app.NewMakeItemOfNoteUseCase(open{l}, create{l}, remove{l})
-	made, err := makeItem.Execute(app.MakeItemOfNoteInput{Path: path})
+	makeItemOfNote := app.NewMakeItemOfNoteUseCase(open{l}, create{l}, remove{l})
+	made, err := makeItemOfNote.Execute(app.MakeItemOfNoteInput{Path: path})
 	if err != nil || made != (app.MadeItem{ID: "007-idea"}) || len(l.items) != 1 {
 		t.Fatalf("%+v %v %v", made, err, l.items)
 	}
@@ -57,19 +57,30 @@ func TestALooseNoteBecomesAnItem(t *testing.T) {
 	}
 }
 
+func TestAnItemKeepsAHeadingThatIsNotItsTitle(t *testing.T) {
+	l := &loose{note: changes.OpenedNote{Text: "---\ntitle: Shipping\n---\n# Ask the carrier\n\nSoon.\n"}}
+	makeItemOfNote := app.NewMakeItemOfNoteUseCase(open{l}, create{l}, remove{l})
+	if _, err := makeItemOfNote.Execute(app.MakeItemOfNoteInput{Path: "loose/idea.md"}); err != nil || len(l.items) != 1 {
+		t.Fatal(err, l.items)
+	}
+	if item := l.items[0]; item["body"] != "# Ask the carrier\n\nSoon." {
+		t.Errorf("%q", item)
+	}
+}
+
 func TestANoteIsNotLostWhenItsItemCannotBeMade(t *testing.T) {
 	input := app.MakeItemOfNoteInput{Path: "loose/idea.md"}
 	l := &loose{note: changes.OpenedNote{Text: "idea"}, failing: errors.New("full disk")}
-	makeItem := app.NewMakeItemOfNoteUseCase(open{l}, create{l}, remove{l})
-	if _, err := makeItem.Execute(input); err == nil || len(l.deleted) != 0 {
+	makeItemOfNote := app.NewMakeItemOfNoteUseCase(open{l}, create{l}, remove{l})
+	if _, err := makeItemOfNote.Execute(input); err == nil || len(l.deleted) != 0 {
 		t.Error(err, l.deleted)
 	}
 	l.failing, l.refusal = nil, notes.Changed
-	if made, err := makeItem.Execute(input); err != nil || made.ID == "" || !made.Kept {
+	if made, err := makeItemOfNote.Execute(input); err != nil || made.ID == "" || !made.Kept {
 		t.Errorf("%+v %v", made, err)
 	}
 	l.note, l.items = changes.OpenedNote{Refusal: notes.Missing}, nil
-	if made, err := makeItem.Execute(input); err != nil || made.Refusal == "" || l.items != nil {
+	if made, err := makeItemOfNote.Execute(input); err != nil || made.Refusal == "" || l.items != nil {
 		t.Errorf("%+v %v", made, err)
 	}
 }

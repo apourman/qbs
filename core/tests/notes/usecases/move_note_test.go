@@ -19,14 +19,14 @@ func TestMovingALooseNoteKeepsItAndSparesOtherNotes(t *testing.T) {
 		}
 	}
 	loose, project := &files{notes: map[string]string{jotted: "one"}}, &files{notes: map[string]string{"research/idea.md": "theirs"}}
-	move := app.NewMoveNoteUseCase(loose, project)
+	moveNote := app.NewMoveNoteUseCase(loose, project)
 	for input, want := range map[app.MoveNoteInput]notes.Refusal{
 		{Path: jotted, Folder: "research"}:          notes.Taken,
 		{Path: jotted, Folder: "backlog"}:           notes.NoKind,
 		{Path: "loose/gone.md", Folder: "research"}: notes.Missing,
 		{Path: "research/idea.md", Folder: "specs"}: notes.Missing,
 	} {
-		if moved, err := move.Execute(input); err != nil || moved.Refusal != want {
+		if moved, err := moveNote.Execute(input); err != nil || moved.Refusal != want {
 			t.Errorf("%+v: %+v %v, want %q", input, moved, err, want)
 		}
 	}

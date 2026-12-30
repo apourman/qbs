@@ -25,7 +25,8 @@ message box when started from the icon (run `qbs app --icon` again for an icon m
 this). WSL can fall back to that mode by itself: if `wslinfo --networking-mode` prints either
 name, set `networkingMode=mirrored` in `.wslconfig`, which needs Windows 11 22H2 or later, and
 restart WSL.
-Addresses under `/open/` open one folder of a project's files, for artifact pages.
+Addresses under `/open/` open one folder of a project's files, or your own notes, for HTML
+pages.
 
 `qbs backlog` opens the project's board in the `qbs app` of the folder around it. It uses one
 that runs already, unless that is older than itself; then it starts another beside it.

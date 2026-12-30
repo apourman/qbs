@@ -156,7 +156,7 @@ reserved directories need none.
 
 ```structure
 package core/
-integration core/workflows/ making a project runs projects, workspace, overview and backlog in order; updating from the page runs selfupdate; finishing an update runs overview, skills, agents and workspace; a loose note becomes an item with notes and backlog
+integration core/workflows/ making a project runs projects, workspace, overview and backlog in order; updating from the page runs selfupdate; finishing an update runs overview, skills, agents and workspace; a loose note becomes an item with notes and backlog, read as overview reads one
 allow core/README.md the package README
 allow core/tests/** the tests
 package cli/

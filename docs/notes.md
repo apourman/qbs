@@ -4,8 +4,8 @@
 
 **Your notes**, on Home, holds the notes that belong to no project: every Markdown and HTML
 file in your notes folder that is in no project's folder, and what **New note** there makes, in
-`Loose notes/`. Search finds them, and each can be changed, moved to a project's research or
-specs, or made into a backlog item. A project's folder is one with a card or with a
+`Loose notes/`. Search finds them. A Markdown one can be changed, moved to a project's research
+or specs, or made into a backlog item; an HTML page is only shown. A project's folder is one with a card or with a
 `backlog`, `specs`, `research`, `artifacts` or `memory` in it. Change the notes folder in
 Setup, and this list is that of the new folder.
 

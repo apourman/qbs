@@ -55,13 +55,13 @@ type (
 // NoteEditor changes the notes of one project, or of overview.Loose. MoveNote and
 // MakeItemOfNote take a loose note to the project, so overview.Loose has neither.
 type NoteEditor struct {
-	OpenNote   OpenNote
-	SaveNote   SaveNote
-	CreateNote CreateNote
-	RenameNote RenameNote
-	DeleteNote DeleteNote
-	MoveNote   MoveNote
-	MakeItem   MakeItemOfNote
+	OpenNote       OpenNote
+	SaveNote       SaveNote
+	CreateNote     CreateNote
+	RenameNote     RenameNote
+	DeleteNote     DeleteNote
+	MoveNote       MoveNote
+	MakeItemOfNote MakeItemOfNote
 }
 
 // inCore is path as the use cases take it. The page names a loose note by its path in the
@@ -142,11 +142,11 @@ func addNotes(mux *http.ServeMux, editor func(project string) (NoteEditor, error
 		answer(w, http.StatusOK, map[string]string{"path": moved.Path}, moved.Refusal, err)
 	}))
 	mux.HandleFunc("POST /api/item-of-note/{project}/{path...}", editing(editor, func(w http.ResponseWriter, r *http.Request, to NoteEditor, _ struct{}) {
-		if to.MakeItem == nil {
+		if to.MakeItemOfNote == nil {
 			fail(w, fs.ErrNotExist)
 			return
 		}
-		made, err := to.MakeItem.Execute(workflows.MakeItemOfNoteInput{Path: inCore(overview.Loose, r.PathValue("path"))})
+		made, err := to.MakeItemOfNote.Execute(workflows.MakeItemOfNoteInput{Path: inCore(overview.Loose, r.PathValue("path"))})
 		answer(w, http.StatusCreated, map[string]any{"id": made.ID, "kept": made.Kept}, notes.Refusal(made.Refusal), err)
 	}))
 }

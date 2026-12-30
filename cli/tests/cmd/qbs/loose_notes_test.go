@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/apourman/qbs/tools/testkit/browser"
@@ -115,8 +116,51 @@ func TestAWindowSaysThatAnotherHasUnsavedTextAndLeavesIt(t *testing.T) {
 		await until('Saved', () => said() === 'Saved');
 		check('saving leaves the other text', localStorage.getItem(kept).includes('Of another window'));
 		localStorage.removeItem(kept);
+
+		// A window that opens the note while another one is writing in it, which holds the lock.
+		await visit('/');
+		const { version } = await (await fetch('/api/text/:notes/before.md')).json();
+		localStorage.setItem(kept, JSON.stringify({ text:'Not saved there', version }));
+		let leave;
+		navigator.locks.request(kept, { mode:'shared' }, () => new Promise(done => { leave = done; }));
+		await until('that window', () => leave);
+		await visit('/?open=:notes/before.md&edit=1'); await editor();
+		await until('the warning at once', () => $('#write-note').textContent.includes('Another window has unsaved text'));
+		check('it starts from that text', text() === 'Not saved there');
+		write(' And mine.');
+		await until('not kept', () => said().includes('not kept'));
+		check('the text of the other stays', JSON.parse(localStorage.getItem(kept)).text === 'Not saved there');
+		leave();
+		localStorage.removeItem(kept);
 	`, looseNotes(t))
 	if wrong != "" {
 		t.Error(wrong)
+	}
+}
+
+func TestAPageOfNoProjectShowsItsPicturesAndNothingOfAProject(t *testing.T) {
+	home := machine.Projects(t, map[string]string{
+		"repos/app/.research/a.md": "# Refunds\n",
+		"vault/Clips/page.html":    "<title>Clip</title><img src=shape.png>",
+		"vault/Clips/shape.png":    "a picture",
+		"vault/app/research/b.md":  "of a project",
+	})
+	t.Setenv("HOME", home)
+	app := startServing(t, program, filepath.Join(home, "repos"))
+	mine, stranger := app.Browser(), app.Browser()
+	app.Get(mine, app.Opened)
+
+	_, body, at := app.Get(mine, "/files/:notes/Clips/page.html")
+	base, found := strings.CutSuffix(at, "Clips/page.html")
+	if !strings.Contains(body, "Clip") || !found || !strings.Contains(base, "/open/") {
+		t.Fatalf("the page: %s at %s", body, at)
+	}
+	if status, body, _ := app.Get(stranger, base+"Clips/shape.png"); status != http.StatusOK || body != "a picture" {
+		t.Errorf("its picture without the pass = %d %s", status, body)
+	}
+	for _, path := range []string{"app/research/b.md", "..%2Frepos/app/.research/a.md"} {
+		if status, body, _ := app.Get(mine, base+path); status != http.StatusNotFound {
+			t.Errorf("%s = %d %s", path, status, body)
+		}
 	}
 }

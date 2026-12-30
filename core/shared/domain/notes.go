@@ -23,6 +23,8 @@ type LooseNotes struct {
 	Dir string
 	// Paths are theirs below Dir, with slashes.
 	Paths []string
+	// Left names the folders at the top of Dir that hold none, such as those of projects.
+	Left []string
 }
 
 // BuildOutput names the folders that hold what a build made, so nothing in them is a note.

@@ -39,6 +39,9 @@ func (d Disk) Loose() (names.LooseNotes, error) {
 		case path == ".":
 		case entry.IsDir():
 			if !searched(found.Dir, path, "") {
+				if !strings.Contains(path, "/") {
+					found.Left = append(found.Left, path)
+				}
 				return fs.SkipDir
 			}
 		case notes.IsLoose(path):

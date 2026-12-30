@@ -10,6 +10,7 @@
 //   other     the file, when somebody changed it and there is unsaved text
 //   comparing whether box shows both
 //   kept      the unsaved text this window last kept
+//   theirs    the unsaved text it started from, of a window that is still writing
 let writing = null;
 
 // Unsaved text is kept by this browser, so that it is there after a window was closed.
@@ -72,6 +73,7 @@ function stopWriting() {
   const now = writing;
   if (now.box) { keep(now); now.box.destroy(); }
   clearTimeout(now.timer);
+  now.release?.();
   writing = null;
 }
 
@@ -83,7 +85,7 @@ async function startWriting(key) {
     <div class="banner" id="write-note" role="alert" hidden></div>
     <div id="write-body" style="display:contents"></div>
     <div class="savebar"><span id="write-said" role="status"></span><div class="spacer"></div><span class="keys" id="write-keys"><kbd>Ctrl</kbd> <kbd>S</kbd> save · <kbd>Esc</kbd> back to reading</span><button class="btn primary" id="save-note">Save</button></div></div>`;
-  const [file, made] = await Promise.all([askQbs('GET', textAt(key)), import('/codemirror.js').catch(() => null)]);
+  const [file, made, locks] = await Promise.all([askQbs('GET', textAt(key)), import('/codemirror.js').catch(() => null), navigator.locks?.query()]);
   if (writing !== now) return;
   now.made = made;
   const draft = drafts.get(key), there = file.status === 200;
@@ -95,7 +97,11 @@ async function startWriting(key) {
   // A text that somebody else has saved too is no longer unsaved.
   const own = draft && !(there && draft.text === file.text) ? draft : null;
   if (draft && !own) drafts.drop(key, draft.text);
-  now.kept = own?.text;
+  // Each window holds this while it writes in the note. The text of one that still does is
+  // not this one's to replace, though this one starts from it.
+  if (locks?.held.some(l => l.name === DRAFT + key)) now.theirs = own?.text;
+  hold(now);
+  now.kept = now.theirs === undefined ? own?.text : undefined;
   now.version = own ? own.version : file.version;
   now.saved = there && now.version === file.version ? file.text : null;
   if (own && there && now.version !== file.version) now.other = file;
@@ -103,6 +109,12 @@ async function startWriting(key) {
   plain(now, own ? own.text : file.text);
   if (/^# [^\n]*\n+$/.test(now.box.text())) now.box.toEnd(); // a note that is only a title yet
   now.box.focus();
+}
+
+// hold says to the other windows of this browser that this one writes in the note.
+function hold(now) {
+  const done = new Promise(resolve => { now.release = resolve; });
+  navigator.locks?.request(DRAFT + now.key, { mode:'shared' }, () => done);
 }
 
 // plain puts text in an editor with how it will read beside it.
@@ -145,7 +157,7 @@ function settle(now) {
 // text only for as long as it is open, and says so.
 function keep(now) {
   const text = now.box.text(), there = drafts.stored(now.key)?.text;
-  const another = there !== undefined && there !== now.kept && there !== text;
+  const another = there !== undefined && there !== now.kept && (there !== text || there === now.theirs && dirty(now));
   now.beside = another && dirty(now);
   now.lost = false;
   if (!dirty(now)) {
@@ -323,7 +335,7 @@ function moveNote(key) {
   $('ask').querySelector('select').focus();
 }
 function itemOfNote(key) {
-  asking('Make a backlog item', `<p>“${esc(titled(key))}” becomes an open item with this title and text, and leaves your notes.</p>${pick(data.projects.filter(p => p.board))}`,
+  asking('Make a backlog item', `<p>“${esc(titled(key))}” becomes an open item with this title and text, and leaves your notes. Pictures and files beside it stay where they are, so the item’s links to them will not open.</p>${pick(data.projects.filter(p => p.board))}`,
   'Make item', async ({ project }) => {
     if (drafts.get(key)) return 'Save or throw away what you wrote and did not save first.';
     const made = await askQbs('POST', `/api/item-of-note/${enc(`${project.value}/${pathOf(key)}`)}`, {});
@@ -384,6 +396,9 @@ function noteKey(e) {
 }
 // What another window keeps or forgets shows at once.
 window.addEventListener('storage', e => { if (writing?.box && e.key === DRAFT + writing.key) settle(writing); });
-window.addEventListener('pagehide', () => { if (writing?.box) keep(writing); });
+// A page that is left lets go of the note, or one that the browser keeps for Back would
+// count as another window.
+window.addEventListener('pagehide', () => { if (writing?.box) keep(writing); writing?.release?.(); });
+window.addEventListener('pageshow', e => { if (e.persisted && writing) hold(writing); });
 // The browser asks only when it could not keep the text itself.
 window.addEventListener('beforeunload', e => { if (writing?.box) keep(writing); if (held.size) e.preventDefault(); });

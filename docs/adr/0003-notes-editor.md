@@ -43,5 +43,6 @@ every contributor, the release and `go install` would need Node and the npm regi
   such as a browser instead of the Windows window, does not show it.
 - The browser keeps one unsaved text for each note. A window that finds another's there leaves
   it, holds its own text in memory, says so, and has the browser ask before it closes.
-- A path comes from the page, so the core checks it: only Markdown in a note folder, opened
-  with Go's `os.Root`, which no link leads out of. New names work on Windows and Linux.
+- A path comes from the page, so the core checks it: only Markdown in a note folder, or of no
+  project, opened with Go's `os.Root`, which no link leads out of. New names work on Windows and
+  Linux.

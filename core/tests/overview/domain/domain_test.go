@@ -149,3 +149,14 @@ func TestSavedIsOldAfterAWeek(t *testing.T) {
 		}
 	}
 }
+
+func TestANoteOfNoProjectShowsNoHiddenFileAndNoneOfAProject(t *testing.T) {
+	for path, want := range map[string]bool{
+		"pic.png": true, "app": true, "Ideas/pic.png": true, "Ideas/app/pic.png": true,
+		"app/research/a.md": false, "app/memory/x.md": false, ".git/config": false, "Ideas/.env": false, "Ideas/../x": false,
+	} {
+		if got := overview.Shows(path, []string{"app", ".obsidian"}); got != want {
+			t.Errorf("Shows(%q) = %v", path, got)
+		}
+	}
+}
