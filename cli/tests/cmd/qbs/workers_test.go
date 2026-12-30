@@ -130,6 +130,32 @@ func TestAWorkerBuildsAnItemFromItsPage(t *testing.T) {
 	}
 }
 
+// The item is open again only once the sandbox of its worker is closed, which takes a while.
+func TestThePageFollowsAnItemUntilItIsOpenAgain(t *testing.T) {
+	folder := harbor(t, map[string]string{"001-crane": "Nobody is signed in."})
+	slow := filepath.Join(os.Getenv("HOME"), ".qbs", "sandboxes", "slow-stop")
+	if err := os.WriteFile(slow, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Remove(slow) })
+	wrong := browser.Play(t, `f.src = '/p/harbor/items/001-crane'; await new Promise(r => { f.onload = r; });`+worker+`
+		await until('a button', () => says('Give it to a worker'));
+		press('Give it to a worker');
+		await until('that nobody is signed in', () => says('Claude is not signed in yet.') && status() === 'doing');
+		await wait(3000);
+		await fetch('/test/closed');
+		await until('the item to be open again', () => status() === 'open');`, func() http.Handler {
+		return does(page(t, program, folder), "/test/closed", func() {
+			if err := os.Remove(slow); err != nil {
+				t.Error(err)
+			}
+		})
+	})
+	if wrong != "" {
+		t.Error(wrong)
+	}
+}
+
 func TestClosingQbsEndsItsWorkers(t *testing.T) {
 	t.Run("told to stop", func(t *testing.T) { closing(t, func(a *app) { a.stop(t) }) })
 	t.Run("with Ctrl+C", func(t *testing.T) {
