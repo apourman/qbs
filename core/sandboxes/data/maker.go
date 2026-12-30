@@ -36,10 +36,12 @@ const (
 	agents = "CLAUDE=2.1.352 CODEX=0.180.0 OPENCODE=1.19.6\n"
 )
 
-// image makes the starting image.
-//
 //go:embed image.sh
-var image string
+var imageScript string
+
+// image makes the starting image. Git on Windows may write its lines with a carriage return,
+// which bash does not take.
+var image = strings.ReplaceAll(imageScript, "\r\n", "\n")
 
 // Release is a file of a release of microsandbox.
 type Release struct{ URL, SHA256 string }
