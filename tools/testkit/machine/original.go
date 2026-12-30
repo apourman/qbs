@@ -114,11 +114,12 @@ func claudeName(dir string) string {
 func Snapshot(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	all := map[string]string{}
-	err := filepath.WalkDir(dir, func(at string, entry fs.DirEntry, err error) error {
+	err := filepath.WalkDir(dir, func(at string, _ fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		info, err := entry.Info()
+		// Not entry's: a folder of Windows can list an older date than the file has.
+		info, err := os.Lstat(at)
 		if err != nil {
 			return err
 		}

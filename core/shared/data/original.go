@@ -66,7 +66,11 @@ func OpenOriginal(place shared.Place) Original {
 	if place.WSL {
 		return linux{place.Distro}
 	}
-	return here{filepath.VolumeName(place.Folder)}
+	volumes := []string{filepath.VolumeName(place.Folder)}
+	if real, err := RealPath(place.Folder); err == nil { // a drive can stand for a shared folder
+		volumes = append(volumes, filepath.VolumeName(real))
+	}
+	return here{volumes}
 }
 
 // quiet is what keeps Git there from writing in a repository that it only looks at, and from
@@ -74,13 +78,13 @@ func OpenOriginal(place shared.Place) Original {
 var quiet = []string{"GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1", "GIT_TERMINAL_PROMPT=0", "LC_ALL=C"}
 
 // here is this computer. A project can name folders of another one, where Windows would sign the
-// user in, so qbs goes to none but the one that the user named, volume.
-type here struct{ volume string }
+// user in, so qbs goes to none but the one that the user named, on volumes.
+type here struct{ volumes []string }
 
 // far reports whether path is on another computer than the project.
 func (h here) far(path string) bool {
 	volume := filepath.VolumeName(path)
-	return len(volume) > 2 && !strings.EqualFold(volume, h.volume)
+	return len(volume) > 2 && !slices.ContainsFunc(h.volumes, func(known string) bool { return strings.EqualFold(volume, known) })
 }
 
 func (here) Home() (string, error)       { return os.UserHomeDir() }
@@ -95,9 +99,9 @@ func (h here) Real(paths ...string) ([]Real, error) {
 			continue
 		}
 		if info, err := os.Stat(path); err == nil {
-			// One that cannot be followed by name, such as a drive that stands for a folder, is itself.
+			// One that this user may not open is itself.
 			found[i] = Real{path, info.IsDir()}
-			if real, err := filepath.EvalSymlinks(path); err == nil {
+			if real, err := RealPath(path); err == nil {
 				found[i].Path = real
 			}
 		}

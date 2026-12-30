@@ -9,6 +9,7 @@ import (
 	projects "github.com/apourman/qbs/core/projects/domain"
 	making "github.com/apourman/qbs/core/projects/usecases"
 	shared "github.com/apourman/qbs/core/shared/domain"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // copies stands in for the projects that are brought in, and server for their code server.
@@ -96,7 +97,7 @@ func TestWhatStandsInTheWayOfBringingIn(t *testing.T) {
 		"unfit names": {projects.Original{Name: "box", Unfit: []string{"a:b"}}, projects.Found{}, "a:b"},
 	} {
 		look := making.NewLookAtOriginalUseCase(false, nobody{found: c.found}, originals{c.original}, server{}, &copies{})
-		looked, err := look.Execute(making.LookAtOriginalInput{From: "/old/box"})
+		looked, err := look.Execute(making.LookAtOriginalInput{From: machine.Rooted("/old/box")})
 		if err != nil || (c.want == "") != (looked.Refusal == "") || !strings.Contains(looked.Refusal, c.want) {
 			t.Errorf("%s: %q, %v", name, looked.Refusal, err)
 		}
