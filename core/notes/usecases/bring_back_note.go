@@ -3,6 +3,7 @@ package usecases
 import (
 	"errors"
 	"io/fs"
+	"slices"
 
 	notes "github.com/apourman/qbs/core/notes/domain"
 )
@@ -29,8 +30,9 @@ func NewBringBackNoteUseCase(files notes.Files, history notes.History) BringBack
 	return BringBackNoteUseCase{files, history}
 }
 
-// Execute brings the version back. It replaces only what it has kept, so that it can always
-// be taken back.
+// Execute brings the version back, to a path where a note had it, so that a request can put
+// nothing anywhere else. It replaces only what it has kept, so that it can always be taken
+// back.
 func (u BringBackNoteUseCase) Execute(input BringBackNoteInput) (BroughtBack, error) {
 	refused := func(refusal notes.Refusal) (BroughtBack, error) { return BroughtBack{Refusal: refusal}, nil }
 	was, err := u.history.Keep(input.Path)
@@ -41,6 +43,13 @@ func (u BringBackNoteUseCase) Execute(input BringBackNoteInput) (BroughtBack, er
 	}
 	if was == input.Version {
 		return BroughtBack{Was: was}, nil
+	}
+	had, err := u.history.Of(input.Path)
+	if err != nil {
+		return BroughtBack{}, err
+	}
+	if !slices.ContainsFunc(had, func(past notes.Past) bool { return past.ID == input.Version }) {
+		return refused(notes.NoSuchPast)
 	}
 	now, err := u.files.Read(input.Path)
 	there := !errors.Is(err, fs.ErrNotExist)
