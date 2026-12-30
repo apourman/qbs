@@ -62,11 +62,13 @@ below 5 is dropped.
 ## 5. Report
 
 Write `<research>/security/audit-<YYYY-MM-DD>.md`, where `<research>` stands for
-the folder that `qbs notes research` prints. First make sure that the project's
-repository cannot take it in: the folder, with its links followed, is outside every
-checkout that `git worktree list` names, or `git check-ignore`, run in the checkout
-that holds it, confirms that the path is ignored. If neither holds, ask where to put the report, because a
-vulnerability list should stay out of the repository. Name leaked secrets by file, commit, and type, and leave out their
+the folder that `qbs notes research` prints. First make sure that no Git repository
+can take it in, neither the project's nor one that saves the notes. Check from the
+report's own folder or, only while that is missing, its nearest parent that exists,
+with links resolved. There, `git rev-parse --show-toplevel` must fail with
+`not a git repository`, or `git check-ignore -q <the report's resolved path>` must
+exit 0. If neither holds, ask where to put the report, because a vulnerability list
+should stay out of every repository. Name leaked secrets by file, commit, and type, and leave out their
 values.
 
 Sections, in order:
