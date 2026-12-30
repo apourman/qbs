@@ -1,7 +1,7 @@
 # Sandboxes
 
 Sandboxes are small Linux virtual machines for agents to work in, apart from your files and your
-home network. Starting agents in them comes later. Setup makes them ready with one press, and
+home network. [Workers](workers.md) are agents that build backlog items in them. Setup makes them ready with one press, and
 `qbs sandboxes setup` does the same.
 
 - **It needs** Windows 10 or 11 with Windows Hypervisor Platform switched on, or Linux with KVM.
@@ -12,6 +12,7 @@ home network. Starting agents in them comes later. Setup makes them ready with o
   takes now.
 - **Each sandbox gets** 4 GB of memory, up to 8 while it runs, and at most 32 GB of disk. You can
   change that. qbs starts none that the computer has no memory left for.
-- **Remove** ends every sandbox and deletes all of it, `~/.qbs/sandboxes`.
+- **Remove** ends every sandbox and deletes all of it, `~/.qbs/sandboxes`. The
+  [Forgejo that comes with qbs](forgejo.md) runs in one too: it stops, and keeps what is saved in it.
 
 [docs/adr/0005-sandboxes.md](adr/0005-sandboxes.md) has the reasons.

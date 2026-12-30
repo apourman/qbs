@@ -33,8 +33,9 @@ that runs already, unless that is older than itself; then it starts another besi
 
 The pages show only what is in a project's own folders: a link in them that leads elsewhere
 does not open. A project's note folders may be links, or
-[in the notes folder](../cli/README.md#where-the-notes-are). An item or note over 4 MB, and what
-comes after the first 64 MB of a project's items or of its notes, is left out, and the page
+[in the notes folder](../cli/README.md#where-the-notes-are); **Move…** [does that](../docs/moving-notes.md).
+An item or note over 4 MB, and
+what comes after 64 MB of a project's items or notes, is left out, and the page
 names it. Of an HTML page only the start is read, whatever its size.
 
 Each `qbs app` records its port in `~/.config/qbs/apps/`, in a file for its folder, so that
@@ -44,8 +45,9 @@ that it has the same key and shows the same folder. Closing a window leaves `qbs
 ## Removing a project
 
 **Remove from qbs**, at the end of a project's page, only takes it off the list, by a file in
-`~/.config/qbs/removed/`. **Removed projects** on Home brings it back, as New project with its
-name does. `qbs backlog` still opens its board.
+`~/.config/qbs/removed/`, and deletes the sandboxes kept for its
+[workers](../docs/workers.md). **Removed projects** on Home brings it back, as New project with
+its name does. `qbs backlog` still opens its board.
 
 ## The version
 
@@ -82,14 +84,14 @@ Windows, and how to remove it.
 
 ## What a new project uses
 
-The Setup page of `qbs app` shows which of these are there, and changes them.
+Setup shows which of these are there, and changes them.
 
 | Setting | What it is for |
 | --- | --- |
-| Where code should live, in `~/.config/qbs/settings.json` | What New project starts from: on GitHub, on your own Forgejo, or only on this computer. One project can differ. |
+| Where code should live, in `~/.config/qbs/settings.json` | What New project starts from: in the [Forgejo that comes with qbs](../docs/forgejo.md), on GitHub, on your own Forgejo, or only on this computer. One project can differ. |
 | The notes folder, in the same file: `~/qbs-notes/` until you choose, or `~/vault/` if you have one | The project's notes, in a folder with its name. Its code folder gets none, and no links. |
 | Git's `user.name` and `user.email` | Any project: Git writes them on its first commit. One that Git sets for the code folder alone, with `includeIf "gitdir:..."`, counts too, and Setup leaves it as it is. |
-| Git's global `forgejo.url` and a token in `~/.config/qbs/forgejo-token` | A private Forgejo repository. The token needs `chmod 600` and may read and write repositories and the user. The address must use `https` unless it is on this computer. qbs takes `localhost` to be `127.0.0.1` only. Setup finds a Forgejo at `http://localhost:3000`, opens its token page filled in (Forgejo 15 or newer), and saves nothing until Forgejo says who the user is. Disconnecting deletes the token and keeps the address. |
+| Git's global `forgejo.url` and a token in `~/.config/qbs/forgejo-token` | A private Forgejo repository. qbs writes both itself for the Forgejo that comes with it. The token needs `chmod 600` and may read and write repositories and the user. The address must use `https` unless it is on this computer. qbs takes `localhost` to be `127.0.0.1` only. Setup finds a Forgejo at `http://localhost:3000`, opens its token page filled in (Forgejo 15 or newer), and saves nothing until Forgejo says who the user is. Disconnecting deletes the token and keeps the address. |
 | `gh`, signed in | A private GitHub repository, or a private copy of the one on Forgejo, which Forgejo keeps up to date. For its own repository, the project's Git settings also let Git sign in through `gh`. Setup starts `gh auth login` for whoever is not signed in and shows its code. That sign-in also asks for the `workflow` right, which pushing GitHub Actions files needs. If you signed in to `gh` without qbs, `gh auth refresh --hostname github.com --scopes workflow` adds it. Without `gh` it shows the command that installs it, or a link to GitHub's instructions. Disconnecting leaves `gh` signed in and sets `noGitHub` in `~/.config/qbs/settings.json`. |
 
 ## Notes of your own, and backups

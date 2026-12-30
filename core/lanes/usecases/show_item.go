@@ -1,0 +1,63 @@
+package usecases
+
+import lanes "github.com/apourman/qbs/core/lanes/domain"
+
+// ShowItemInput names a backlog item.
+type ShowItemInput struct {
+	Project lanes.Project
+	Item    string
+}
+
+// ShownItem is what workers did for an item.
+type ShownItem struct {
+	// Worker is the latest that was given it, or has no ID when there was none.
+	Worker lanes.Worker
+	Lane   lanes.Lane
+}
+
+// ShowItemUseCase says how an item is coming on.
+type ShowItemUseCase struct {
+	lanes lanes.Lanes
+	shift lanes.Shift
+}
+
+// NewShowItemUseCase returns the use case over kept.
+func NewShowItemUseCase(kept lanes.Lanes, shift lanes.Shift) ShowItemUseCase {
+	return ShowItemUseCase{kept, shift}
+}
+
+// Execute looks among the workers of the project.
+func (u ShowItemUseCase) Execute(in ShowItemInput) (ShownItem, error) {
+	lane, err := u.lanes.Lane(in.Project)
+	if err != nil {
+		return ShownItem{}, err
+	}
+	workers, err := present(u.lanes, u.shift, in.Project)
+	shown := ShownItem{Lane: lane}
+	for _, worker := range workers {
+		if worker.Item == in.Item {
+			shown.Worker = worker
+		}
+	}
+	return shown, err
+}
+
+// present returns the workers of project, without calling one at work whose qbs is gone.
+func present(kept lanes.Lanes, shift lanes.Shift, project lanes.Project) ([]lanes.Worker, error) {
+	workers, err := kept.Workers(project)
+	for i, worker := range workers {
+		if worker.State == lanes.Working && !shift.On(project, worker.ID) {
+			// It may have ended by itself since.
+			if workers[i], err = kept.Update(project, worker.ID, func(w *lanes.Worker) bool {
+				lost := w.State == lanes.Working
+				if lost {
+					w.Lost()
+				}
+				return lost
+			}); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return workers, err
+}

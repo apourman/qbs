@@ -12,10 +12,11 @@ import (
 	"time"
 )
 
-// Git runs git in dir and returns what it says.
+// Git runs git in dir and returns what it says. The folders of tests are deeper than Git
+// goes on Windows unless told to.
 func Git(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	cmd := exec.Command("git", args...)
+	cmd := exec.Command("git", append([]string{"-c", "core.longpaths=true"}, args...)...)
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
 	if err != nil {

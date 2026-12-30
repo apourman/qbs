@@ -5,6 +5,7 @@ package domain
 import (
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -17,17 +18,23 @@ var appMade = regexp.MustCompile(`-[0-9a-fA-F]{6}$`)
 
 var buildNames = []string{"target", "bin", "obj", "node_modules", "build", "dist", ".gradle"}
 
+// Removing ends the name that a folder gets just before its removal, on a system where that
+// can stop half-way. What still has such a name was to go.
+const Removing = ".qbs-removing"
+
 // Folder is one folder a session may have left: a linked worktree, a folder in
 // .claude/worktrees that Git no longer lists, or a session's temp folder.
 type Folder struct {
 	Path string
 	Name string
-	// Size is the disk space of everything in it besides Build and Worktrees.
+	// Size is the disk space of everything in it besides Build and Worktrees, or on
+	// Windows the size of its files.
 	Size  int64
 	Build []Build
 	// Changed is when something in it last changed.
 	Changed time.Time
-	// InUse means a running process has its working directory inside.
+	// InUse means a running process has its working directory inside or, on Windows,
+	// anything in it open, which is not looked into for a folder that stays anyway.
 	InUse bool
 	// Outside means it is not in the repository's own folder, as with the
 	// worktrees Codex makes.
@@ -117,14 +124,18 @@ type Directory struct {
 	Untracked func() (bool, error)
 	// Tagged means it carries a CACHEDIR.TAG.
 	Tagged bool
-	// Ignored asks Git whether it ignores the directory.
+	// Ignored asks Git whether it ignores the directory, by its name without Removing.
 	Ignored func() (bool, error)
 }
 
 // IsBuildOutput reports whether a build can make the directory again.
 func (d Directory) IsBuildOutput() (bool, error) {
-	if d.Tracked || !d.Tagged && !slices.Contains(buildNames, d.Name) {
+	name, halfway := strings.CutSuffix(d.Name, Removing)
+	if d.Tracked || !d.Tagged && !slices.Contains(buildNames, name) {
 		return false, nil
+	}
+	if halfway {
+		return d.Ignored() // Git does not know its files by this name
 	}
 	if untracked, err := d.Untracked(); err != nil || untracked {
 		return false, err
@@ -182,6 +193,8 @@ func (f Folder) keep(now time.Time) string {
 	switch {
 	case f.Stays != "":
 		return "holds a worktree that stays: " + f.Stays
+	case f.Session && strings.HasSuffix(f.Name, Removing):
+		return "" // the worktrees and repositories in it still name each other by its old name
 	case f.Session && f.Nested != "":
 		return "holds a worktree of another repository: " + f.Nested
 	case f.Session && f.Backs != "":
@@ -190,7 +203,7 @@ func (f Folder) keep(now time.Time) string {
 		return ""
 	case f.Nested != "":
 		return "holds another Git repository: " + f.Nested
-	case f.Unlisted && f.Unique != "":
+	case f.Unlisted && f.Unique != "" && !strings.HasSuffix(f.Name, Removing):
 		return "Git no longer lists it, and it holds other files: " + f.Unique
 	case f.Unlisted:
 		return ""

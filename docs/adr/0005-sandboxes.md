@@ -19,7 +19,7 @@ and on Linux. [microsandbox](https://github.com/superradcompany/microsandbox) ma
 | --- | --- |
 | `Sandboxes` in `shared/domain/` | The interface for whoever uses sandboxes: start, resume, stop, remove, resize, list, and run a command with its input and output connected. |
 | `shared/data/microsandbox.go` | Implements it with `msb`. |
-| `shared/data/counted.go` | Wraps it, whoever makes the sandboxes: starts and grows only what the computer has memory for. `cli/cmd/qbs/sandboxes.go` wires it, and gives whatever starts sandboxes this one, and one alone in a program, so that two starts at once are counted in turn. |
+| `shared/data/counted.go` | Wraps it, whoever makes the sandboxes: starts and grows only what the computer has memory for. `shared/data/closed.go` has it refuse folders that no sandbox may see, below. `cli/cmd/qbs/sandboxes.go` wires it, and gives whatever starts sandboxes this one, and one alone in a program, so that two starts at once are counted in turn. |
 | `sandboxes/` | What the user does with them: seeing what the computer lacks, making them ready, choosing what each gets, removing everything. Its interface `Maker` is implemented by `sandboxes/data/`. |
 
 Another maker of sandboxes replaces `microsandbox.go` and `sandboxes/data/`, and nothing else.
@@ -51,12 +51,29 @@ update themselves in a new sandbox. Debian's own packages are those of the day t
 - Of the computer's files, only the folders that are named when it starts, to read only unless
   said otherwise. The computer enforces that, not the sandbox, so its administrator cannot
   change it.
+- Never a whole disk, the home folder or a folder around it, or `~/.config/qbs`, the sandboxes
+  themselves, the versions of notes or what qbs keeps of workers, nor anything in those four. Links are followed first, and the
+  sandbox gets the folder that they lead to. Every start goes through `Counted`, which checks this.
 - The public internet. Not the computer, private addresses, or the public addresses of a network
   the computer is in, which most networks with IPv6 have. Those are read when a sandbox
   starts, so a laptop that joins another such network meanwhile is not covered.
-- No ports are open to the computer yet. The item that needs them adds them to `Sandbox`.
+- Nothing in it can be reached, unless `Ports` of `Sandbox` names a port when it starts. Then this
+  computer reaches it at `127.0.0.1`, and no other does. Forgejo uses that ([ADR 0007](0007-forgejo.md)).
 
 `core/tests/sandbox_test.go` holds this with real sandboxes, as administrator.
+
+## Other images, and disks that stay
+
+- `Image` of `Sandbox` starts it from another image than the one with the agents, named by its digest.
+- `Disks` gives it a disk that stays when it goes: a file on this computer that one sandbox at a time
+  can have. A database belongs on one, not in a shared folder.
+
+## Removing them when something is broken
+
+Setup's Remove deletes the folder whatever is wrong with it, since a broken program is a reason to
+remove it. What could not be ended is named. It may go on without its files until the computer
+restarts, which is why each sandbox is ended first. On Windows its files cannot be deleted while it
+runs, and qbs then says to restart first.
 
 ## Memory and disk
 
@@ -70,6 +87,6 @@ update themselves in a new sandbox. Debian's own packages are those of the day t
 ## Where the test runs
 
 Only with `QBS_TEST_SANDBOXES=1`, since it downloads the image and takes 3 GB of memory for some
-minutes. GitHub's `ubuntu-latest` and `windows-latest` can both run sandboxes, and
+minutes. Those of Forgejo take 1 GB. GitHub's `ubuntu-latest` and `windows-latest` can both run sandboxes, and
 `.github/workflows/sandbox.yml` does so when a pull request changes what makes them, and at every
 promotion. On Ubuntu the workflow first lets everybody use KVM.

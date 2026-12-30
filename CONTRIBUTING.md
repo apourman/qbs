@@ -31,10 +31,18 @@ The tests that play a person on qbs's pages run in chrome-headless-shell, and ar
 `core/sandboxes/data/maker.go` names the exact versions of microsandbox, Debian and the agents that
 sandboxes get. Raise them there: nothing else brings users newer ones. The checksums of microsandbox are
 in its release. Then run the test that starts real sandboxes, on Windows or on Linux with KVM. It takes a
-few minutes and 3 GB of memory:
+few minutes and 3 GB of memory. It also has a worker build an item, with a stand-in for Claude:
 
 ```sh
 QBS_TEST_SANDBOXES=1 go test ./core/tests -run TestARealSandbox -v -count=1
+```
+
+`core/forgejo/data/server.go` names the version of Forgejo and the digest of its image. The tests of it
+download about 110 MB each, and take 1 GB of memory and one to two minutes:
+
+```sh
+QBS_TEST_SANDBOXES=1 go test ./core/tests -run TestARealForgejo -v -count=1
+QBS_TEST_SANDBOXES=1 go test ./cli/tests/cmd/qbs -run 'TestForgejo$' -v -count=1
 ```
 
 ## Releases

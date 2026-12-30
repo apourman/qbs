@@ -35,7 +35,7 @@ func (s Settings) Settings() (projects.Settings, error) {
 	}
 	switch {
 	case err != nil:
-	case file.Code != "" && file.Code.Refusal() != "":
+	case file.Code != "" && file.Code.ChoiceRefusal() != "":
 		err = fmt.Errorf("it has no such code as %q", file.Code)
 	case file.Notes != "" && !filepath.IsAbs(file.Notes):
 		err = fmt.Errorf("its notes folder %q must start with /", file.Notes)
