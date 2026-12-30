@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -86,7 +87,8 @@ func (s synced) files() map[string]string {
 			if err != nil {
 				return err
 			}
-			info, err := entry.Info()
+			// Not entry.Info(): Windows lists a folder's time of change late.
+			info, err := os.Lstat(path)
 			if err != nil {
 				return err
 			}
@@ -106,7 +108,10 @@ func (s synced) files() map[string]string {
 }
 
 func TestTheSkillsRowFollowsWhatQbsSyncInstalled(t *testing.T) {
+	// qbs does not replace itself on Windows before Backlog 219, so the row has a command there
+	// where it has the button elsewhere.
 	wrong := browser.Play(t, skillsRow+`
+		const replaces = `+strconv.FormatBool(runtime.GOOS != "windows")+`;
 		await until('the row', () => says() === 'Not installed');
 		check('not installed has no triangle', marked('Not installed').querySelector('.ring') && !skills().querySelector('.tri') && !skills().querySelector('button'));
 		check('and no complaint: ' + line(), line() === fine);
@@ -121,7 +126,9 @@ func TestTheSkillsRowFollowsWhatQbsSyncInstalled(t *testing.T) {
 			await fetch('/test/' + path);
 			comeBack();
 			await until(path, () => says() === 'Older than qbs' + notes && line() === 'Update unfinished');
-			check(path + ' has a triangle and the button', marked('Needs attention').querySelector('.tri') && !skills().querySelector('code') && $('#update').textContent === 'Update');
+			check(path + ' has a triangle and the button', marked('Needs attention').querySelector('.tri') && (replaces
+				? !skills().querySelector('code') && $('#update').textContent === 'Update'
+				: skills().querySelector('code')?.textContent === 'qbs sync' && !$('#update')));
 		};
 		await current('the first sync');
 		for (const path of ['earlier', 'missing', 'agent', 'instructions', 'rules']) {
