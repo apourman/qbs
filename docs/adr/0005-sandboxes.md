@@ -19,7 +19,7 @@ and on Linux. [microsandbox](https://github.com/superradcompany/microsandbox) ma
 | --- | --- |
 | `Sandboxes` in `shared/domain/` | The interface for whoever uses sandboxes: start, resume, stop, remove, resize, list, and run a command with its input and output connected. |
 | `shared/data/microsandbox.go` | Implements it with `msb`. |
-| `shared/data/counted.go` | Wraps it, whoever makes the sandboxes: starts and grows only what the computer has memory for. The composition root hands out only the wrapped one. |
+| `shared/data/counted.go` | Wraps it, whoever makes the sandboxes: starts and grows only what the computer has memory for. `cli/cmd/qbs/sandboxes.go` wires it, and gives whatever starts sandboxes this one, and one alone in a program, so that two starts at once are counted in turn. |
 | `sandboxes/` | What the user does with them: seeing what the computer lacks, making them ready, choosing what each gets, removing everything. Its interface `Maker` is implemented by `sandboxes/data/`. |
 
 Another maker of sandboxes replaces `microsandbox.go` and `sandboxes/data/`, and nothing else.

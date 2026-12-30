@@ -97,7 +97,7 @@ const open = `
 func TestSetupMakesSandboxesReadyAndRemovesThem(t *testing.T) {
 	c := &computer{shown: sandboxes.ShownSandboxes{Size: shared.UsualSandboxSize}}
 	if wrong := browser.Play(t, open+`
-		await says('downloads about 400 MB');
+		await says('downloads about 0.9 GB');
 		$('#set-up-sandboxes').click();
 		// The clock of this browser stands still until the setup answers, so nothing looks by itself.
 		for (let doing = ''; !doing.startsWith('Step 2');) ({ doing } = await (await fetch('/api/sandboxes')).json());
@@ -120,7 +120,7 @@ func TestSetupMakesSandboxesReadyAndRemovesThem(t *testing.T) {
 		$('#change-remove-sandboxes').click();
 		await says('Remove sandboxes?');
 		$('#edit .btn.primary').click();
-		await says('downloads about 400 MB');
+		await says('downloads about 0.9 GB');
 	`, c.page); wrong != "" {
 		t.Error(wrong)
 	}

@@ -24,9 +24,10 @@ func wireSandboxes() sandboxCases {
 	made := files.Microsandbox{Dir: filepath.Join(cmp.Or(os.Getenv("QBS_HOME"), filepath.Join(home, ".qbs")), "sandboxes")}
 	maker, computer := sandboxfiles.NewMaker(made), sandboxfiles.Computer{}
 	sizes := sandboxfiles.Sizes{Path: filepath.Join(home, ".config", "qbs", "sandboxes.json")}
+	counted := &files.Counted{Sandboxes: made, Memory: files.MemoryHere, Size: sizes.Size}
 	return sandboxCases{
-		Show:       sandboxes.NewShowSandboxesUseCase(maker, made, sizes),
-		SetUp:      sandboxes.NewSetUpSandboxesUseCase(maker, made, computer),
+		Show:       sandboxes.NewShowSandboxesUseCase(maker, counted, sizes),
+		SetUp:      sandboxes.NewSetUpSandboxesUseCase(maker, counted, computer),
 		Remove:     sandboxes.NewRemoveSandboxesUseCase(maker),
 		ChangeSize: sandboxes.NewChangeSandboxSizeUseCase(sizes, computer),
 	}

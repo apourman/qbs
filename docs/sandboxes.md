@@ -7,7 +7,7 @@ home network. Starting agents in them comes later. Setup makes them ready with o
 - **It needs** Windows 10 or 11 with Windows Hypervisor Platform switched on, or Linux with KVM.
   Setup says what is missing and how to switch it on.
 - **It downloads** what runs them, Debian, and Claude, Codex and OpenCode from their makers.
-  That takes a few minutes, once. Nobody is signed in to anything. A second sandbox then starts in seconds.
+  That is about 0.9 GB and takes a few minutes, once. Nobody is signed in to anything. A second sandbox then starts in seconds.
 - **It takes** about 2 GB of disk, and about as much for each sandbox. Setup shows what everything
   takes now.
 - **Each sandbox gets** 4 GB of memory, up to 8 while it runs, and at most 32 GB of disk. You can

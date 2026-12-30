@@ -21,7 +21,7 @@ import (
 )
 
 // TestARealSandbox makes sandboxes ready in a folder of its own and uses them. That downloads
-// about 400 MB and takes 3 GB of memory for some minutes, so it runs only when asked to, as
+// about 0.9 GB and takes 3 GB of memory for some minutes, so it runs only when asked to, as
 // .github/workflows/sandbox.yml does.
 func TestARealSandbox(t *testing.T) {
 	if os.Getenv("QBS_TEST_SANDBOXES") == "" {
