@@ -35,16 +35,16 @@ since the user's last words here: a message from another session breaks the
 chain until the user speaks again. So an item session ends its turn with its
 result or question, and this session reads it there.
 
-Files beside this one hold what its steps point to. Read
-[`PACE.md`](PACE.md) before writing or resuming a list: how many run at once, on which
-model, how a list grows, limits, keeping the computer awake and refused starts. Read
+Files beside this one hold what its steps point to. Read [`PACE.md`](PACE.md) before
+writing or resuming a list: how many run at once, on which model, how a list grows,
+limits, keeping the computer awake and refused starts. Read
 [`PREPARE.md`](PREPARE.md) when writing one: the questions, the endings and the
 prompt. Read [`BRIEF.md`](BRIEF.md) when resuming one: the brief every item session
-shares and the format of its closing edits. [`RESTART.md`](RESTART.md) is for a
-run that must start again by itself after a limit, a crash or a restart, and for
-a session in a terminal or one the harness started on a schedule. `dispatch.py`
-below is `python3 -B <this skill's directory>/scripts/dispatch.py`, run from the
-primary checkout.
+shares and the format of its closing edits. [`RESTART.md`](RESTART.md) is for a run
+that must start again by itself after a limit, a crash or a restart, and for a
+session in a terminal or one the harness started on a schedule. `dispatch.py` below
+is `python3 -B <this skill's directory>/scripts/dispatch.py`, run from the primary
+checkout, and `<staging>` the branch `ship-staged` ships to, `next` by default.
 
 ## 1. Check sessions can be started
 
