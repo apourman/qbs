@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	crand "crypto/rand"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -148,7 +149,9 @@ func (s *Server) Make(ctx context.Context) (account domain.Account, err error) {
 		return account, err
 	}
 	// The password that Forgejo makes up here is seen by nobody, and gives way to one from qbs.
-	if err := s.run(ctx, false, nil, nil, "forgejo admin user create --username "+user+" --email "+user+"@qbs.invalid --admin --random-password --must-change-password=false >/dev/null"); err != nil {
+	soon, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	if err := s.run(soon, false, nil, nil, "forgejo admin user create --username "+user+" --email "+user+"@qbs.invalid --admin --random-password --must-change-password=false >/dev/null"); err != nil {
 		return account, fmt.Errorf("make the account: %w", err)
 	}
 	if account, err = s.setPassword(ctx, folder, account, crand.Text()[:20]); err != nil {
@@ -425,28 +428,39 @@ func (s *Server) Use(ctx context.Context) (domain.Use, error) {
 
 // Key makes one with the rights that Setup asks of a user's own Forgejo.
 func (s *Server) Key(ctx context.Context) (string, error) {
-	return s.key(ctx, "qbs, "+time.Now().UTC().Format("2006-01-02 15:04:05.000"), "write:repository,write:user")
+	key, _, err := s.key(ctx, "qbs, "+time.Now().UTC().Format("2006-01-02 15:04:05.000"), "write:repository,write:user")
+	return key, err
 }
 
 // hide runs a command and prints the 40 digits that are a line of what it printed, each mixed
 // with one that it read before. microsandbox keeps a log of what commands print, but not of what
 // they read. A busy Forgejo prints warnings beside the key.
-const hide = `read -r pad; said=$("$@" | grep -xE '[0-9a-f]{40}'); [ ${#said} = 40 ] || exit 1
+const hide = `read -r pad && [ ${#pad} = 40 ] || exit 1
+said=$("$@" | grep -xE '[0-9a-f]{40}'); [ ${#said} = 40 ] || { echo "Forgejo gave none" >&2; exit 1; }
 i=0; while [ $i -lt 40 ]; do printf %x $((0x${said:$i:1} ^ 0x${pad:$i:1})); i=$((i+1)); done`
 
 // key tries again for a while: Forgejo's command opens the database beside the server, and finds
-// it locked while that one is busy.
-func (s *Server) key(ctx context.Context, called, scopes string) (key string, err error) {
+// it locked while that one is busy. It returns the name the key got: a try that lost what it made
+// has taken the one before.
+func (s *Server) key(ctx context.Context, called, scopes string) (key, as string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	for try := 0; ; try++ {
-		if key, err = s.keyOnce(ctx, called, scopes); err == nil {
-			return key, nil
+	for try := 1; ; try++ {
+		as = called
+		if try > 1 {
+			as = fmt.Sprintf("%s, try %d", called, try)
 		}
-		if try == 9 || ctx.Err() != nil {
-			return "", fmt.Errorf("make a key for qbs: %w", err)
+		if key, err = s.keyOnce(ctx, as, scopes); err == nil {
+			return key, as, nil
 		}
-		time.Sleep(time.Second)
+		if try < 10 {
+			select {
+			case <-time.After(time.Second):
+				continue
+			case <-ctx.Done():
+			}
+		}
+		return "", "", fmt.Errorf("make a key for qbs: %w", err)
 	}
 }
 
@@ -464,9 +478,7 @@ func (s *Server) keyOnce(ctx context.Context, called, scopes string) (string, er
 	if err != nil || len(key) != len(pad) {
 		return "", errors.New("Forgejo gave none")
 	}
-	for i := range key {
-		key[i] ^= pad[i]
-	}
+	subtle.XORBytes(key, key, pad)
 	return hex.EncodeToString(key), nil
 }
 
@@ -547,7 +559,7 @@ func (s *Server) ChangePassword(ctx context.Context, password string) error {
 // argument, which other programs can read.
 func (s *Server) setPassword(ctx context.Context, folder string, account domain.Account, password string) (domain.Account, error) {
 	called := "qbs changes the password, " + time.Now().UTC().Format("2006-01-02 15:04:05.000")
-	key, err := s.key(ctx, called, "write:admin")
+	key, called, err := s.key(ctx, called, "write:admin")
 	if err != nil {
 		return account, err
 	}

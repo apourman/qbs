@@ -85,7 +85,8 @@ type MadeSandbox struct {
 
 // SandboxCommand is a program to run in a sandbox. Whoever is allowed to list this computer's
 // programs can read Args and Env while it runs, so neither may hold a secret. What it writes is
-// also kept in a file, which only the user can read, until the sandbox is removed.
+// also kept in a file, which only the user can read, until the sandbox is removed, so it must
+// print no secret.
 type SandboxCommand struct {
 	Args []string
 	// Folder is where it runs, or "" for the home folder.
