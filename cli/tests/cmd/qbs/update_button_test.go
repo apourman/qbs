@@ -102,6 +102,7 @@ func TestOnePressUpdatesEveryPartToTheReleaseThatThePageShows(t *testing.T) {
 		same('a line for each part', told(), lines);
 		check('with a tick', $('#updated svg') && !$('.updated .bad'));
 		check('nothing is left to press', !update() && !copies());
+		check('what is new stays until it runs: ' + box().textContent, $('.new b')?.textContent === 'New in 1.3.0' && says() === 'Last checked today.');
 		same('and the line', line(), '1.3.0 is installed. Stop qbs in its terminal and start it again to finish updating.');
 		for (const step of ['Updating qbs to 1.3.0…', 'Updating the Windows window…', almost + '\n' + lines.join('\n')]) check('a screen reader hears ' + step + ', of ' + JSON.stringify(heard), heard.includes(step));
 
@@ -114,7 +115,7 @@ func TestOnePressUpdatesEveryPartToTheReleaseThatThePageShows(t *testing.T) {
 		await wait(50);
 		await until('the new version', () => line() === 'Version 1.3.0' && rows());
 		await until('each row', () => rows() === 'App1.3.0 · Current|Windows window1.3.0 · Current|SkillsCurrentponytail was not updated because you changed it.');
-		check('nothing more', !over() && !update());`, func() http.Handler {
+		check('nothing more', !over() && !update() && !$('.new'));`, func() http.Handler {
 		c := newComputer(t)
 		standInWSL(t, "nat")
 		own = standInWindows(t).ownWindow(t)

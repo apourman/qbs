@@ -433,7 +433,8 @@ function updateNow() {
 const updates = () => `<div class="updates">${checks()}${updateNow()}</div>`;
 function checks() {
   if (!update) return '';
-  const { at, latest, newer, news, page, command } = update;
+  // What is new stays until that version runs.
+  const { at, latest, news, page, command } = update, newer = update.newer || at && latest === versions.installed;
   const found = !at ? 'Not checked' : `Last checked ${day(at) === 'today' ? '' : 'on '}${day(at)}.${newer ? '' : latest === versions.version ? ' You have the latest version.' : ` The latest release is ${latest}.`}`;
   return `<div class="codeline"><button class="btn" id="check-updates" aria-describedby="checked" ${asked.busy ? 'disabled' : ''}>${asked.busy ? 'Checking…' : 'Check for updates'}</button><small id="checked">${esc(found)}</small></div>
     ${asked.problem ? `<div role="alert"><span class="bad">${esc(asked.problem)}</span></div>` : ''}
