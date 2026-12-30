@@ -700,6 +700,9 @@ func TestGoingOnAfterAFailedPart(t *testing.T) {
 		update().click();
 		await until('the end', () => over() && goOn());
 		check('it says why: ' + told()[1], told()[1].startsWith('could not update the Windows window: '));
+		await until('the rows say so too', () => rows().startsWith('App1.3.0 is installed. Press "Go on to 1.3.0" to start it.|Windows windowOlder than qbs'));
+		same('what is left', after(), 'Updates the Windows window.' + then);
+		check('any page can still say to click the icon: ' + line(), line().startsWith('1.3.0 is installed. Stop qbs in its terminal'));
 		goOn().focus();
 		goOn().click();
 		check('the focus stays on what runs', doing() === 'Restarting qbs…' && f.contentDocument.activeElement === update());
@@ -707,8 +710,10 @@ func TestGoingOnAfterAFailedPart(t *testing.T) {
 		check('not everything is updated: ' + line(), line() === 'Update unfinished' && !back() && update() && after() === 'Updates the Windows window.');`, func() http.Handler {
 		c := newComputer(t)
 		standInWSL(t, "nat")
-		standInWindows(t).ownWindow(t).put("an earlier window")
-		publishNewest(t) // without a window
+		own := standInWindows(t).ownWindow(t)
+		own.put("the window of " + version)
+		own.note(version) // as old as the qbs that runs, and older than the one that waits
+		publishNewest(t)  // without a window
 		return page(t, install(t, version).bin, c.Path("repos"))
 	})
 	if wrong != "" {

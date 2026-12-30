@@ -33,7 +33,7 @@ type Window struct {
 	Version string
 }
 
-// Behind reports whether w is older than the qbs of version, which runs. One that qbs wrote
+// Behind reports whether w is older than the qbs of version. One that qbs wrote
 // no version down for is. A newer one works with it, since two Ubuntus can share one. A qbs
 // that is not from a release compares nothing.
 func (w Window) Behind(version string) bool {
