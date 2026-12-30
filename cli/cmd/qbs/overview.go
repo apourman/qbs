@@ -46,6 +46,8 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 	instances, records := overviewfiles.Instances{Key: appKey}, overviewfiles.Records{Dir: filepath.Join(home, ".config", "qbs", "apps")}
 	checks := executablefiles.Checks{Path: filepath.Join(home, ".config", "qbs", "update-check.json")}
 	showCheck := selfupdate.NewShowCheckUseCase(checks, executable, version)
+	path, _ := os.Executable() // without it, the icon starts the new qbs
+	successor := overviewfiles.Successor{Path: path}
 	return overviewcli.Commands{
 		CheckWindowsBrowser: overview.NewCheckWindowsBrowserUseCase(overviewfiles.Networking{}),
 		ShowMessage:         overview.NewShowMessageUseCase(desktop),
@@ -63,12 +65,14 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 			UpdateEverything: workflows.NewUpdateEverythingUseCase(showCheck,
 				selfupdate.NewUpdateQbsUseCase(releasefiles.GitHub{Client: http.DefaultClient}, executable, version),
 				selfupdate.NewHandOverUpdateUseCase(executable)),
+			StartSuccessor: overview.NewStartSuccessorUseCase(successor),
 		},
 		OpenPage:        openPage(),
 		OpenWindow:      overview.NewOpenWindowUseCase(desktop, overviewfiles.Browser{}),
 		HoldFolder:      overview.NewHoldFolderUseCase(records),
 		FindApp:         overview.NewFindAppUseCase(instances, records, usual),
 		FindCurrentApp:  overview.NewFindCurrentAppUseCase(instances, records, usual),
+		TakePlace:       overview.NewTakePlaceUseCase(successor),
 		RecordApp:       overview.NewRecordAppUseCase(instances, records),
 		AddIcon:         overview.NewAddIconUseCase(desktop, releasefiles.GitHub{Client: http.DefaultClient}, version),
 		Address:         address,

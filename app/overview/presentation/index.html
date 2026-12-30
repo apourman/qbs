@@ -87,6 +87,7 @@
   .mark { width:16px; flex:none; display:grid; place-items:center; } .mark .i { color:var(--ink); stroke-width:2; } .ring { width:11px; height:11px; border:2px solid var(--faint); border-radius:50%; } .tri { width:0; height:0; border:7px solid transparent; border-top:0; border-bottom:12px solid #e39b00; } .side .tri { margin-left:auto; }
   .updates { display:grid; gap:14px; padding:14px 0 0; } .updates small { color:var(--muted); font-size:13px; } .new ul { margin:4px 0 0; padding-left:20px; overflow-wrap:anywhere; } .new .more { display:inline-block; padding:6px 0 0; } .new b { font-weight:600; }
   .updates .btn[aria-disabled=true] { opacity:.6; cursor:not-allowed; } .updated b { font-weight:600; display:flex; gap:7px; align-items:center; } .updated .i { color:var(--ink); stroke-width:2; } .updated .bad::before { flex:none; margin:0; } .updated ul { margin:4px 0 0; padding-left:20px; overflow-wrap:anywhere; }
+  .back { position:sticky; top:12px; z-index:2; display:flex; gap:7px; align-items:center; background:var(--sunk); color:var(--ink); font-weight:600; } .back .i { stroke-width:2; }
   .unseen { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
   .edit { margin:0 0 18px 28px; background:var(--sunk); border-radius:10px; padding:18px 20px 20px; display:grid; gap:18px; } .edit .fl { margin:0; } .edit .fl small { margin:6px 0 0; } .edit .end { display:flex; gap:10px; align-items:center; flex-wrap:wrap; } .edit small { color:var(--muted); font-size:13px; } .edit p { margin:0; }
   .edit ol { margin:0 0 12px; padding-left:20px; color:var(--muted); font-size:13.5px; line-height:1.9; } .edit ol b { color:var(--ink); font-weight:600; } .found { display:flex; gap:7px; align-items:center; color:var(--ink); margin-bottom:4px; } .found .i { color:inherit; stroke-width:2; }
@@ -114,7 +115,7 @@
     <div id="nav"></div>
   </nav>
   <main>
-    <div class="scroll" id="scroll" style="height:100%"><div class="banner" id="problem" role="alert" hidden></div><div class="in" id="lists"></div></div>
+    <div class="scroll" id="scroll" style="height:100%"><div class="banner back" id="back" hidden></div><div class="banner" id="problem" role="alert" hidden></div><div class="in" id="lists"></div></div>
     <aside class="drawer" id="drawer" tabindex="-1" aria-label="Reader" hidden></aside>
     <div id="results" aria-live="polite" hidden></div>
     <div id="said" class="unseen" role="status"></div>
@@ -354,6 +355,19 @@ let versions = null;
 async function loadVersions() {
   try { versions = JSON.parse(await get('/api/versions')); } catch {} // what it said last stays
   showSetup();
+  if (back && versions) { cameBack(back.version); back = null; }
+}
+// back is what comeBack left for the page it opened: the version that every part was updated
+// to, or '' when one failed, and what the user had filled in.
+let back = JSON.parse(sessionStorage.back ?? 'null');
+delete sessionStorage.back; // it is said once
+if (back) draft = back.draft;
+function cameBack(version) {
+  if (view.page === 'setup') openVersions(); // where the user pressed the button
+  if (!version || version !== versions.version) return;
+  const text = `Updated to ${version}.`;
+  $('back').innerHTML = `${CHECK}<span>${esc(text)}</span>`; $('back').hidden = false;
+  say(text);
 }
 // skills is what qbs says of all that qbs sync installs. It is null until qbs said so.
 let skills = null;
@@ -379,12 +393,14 @@ async function checkForUpdates() {
 // updating is the update that runs, or how the last one ended. It is null until qbs said so.
 let updating = null, following = 0, follows = 0;
 async function loadUpdating() {
-  if (updating?.starting) return; // qbs knows nothing of it yet
+  if (updating?.starting) return; // qbs knows nothing of it yet, or starts anew
   const turn = ++follows; // an earlier answer says less
   clearTimeout(following);
-  let got = null;
-  try { got = JSON.parse(await get('/api/update')); } catch {}
+  let got = null, another = false;
+  try { got = JSON.parse(await get('/api/update')); } catch (e) { another = !(e instanceof TypeError); }
   if (turn !== follows) return;
+  // Another page had the new qbs start, and gets in there first when both are in one browser.
+  if (got?.restart && !got.failed || updating?.busy && (another || got && !got.busy && !got.ended)) return comeBack(got);
   if (updating?.busy) {
     // What it changed shows together with how it ended.
     if (got && !got.busy) await Promise.all([loadVersions(), loadSkills(), loadUpdate()]);
@@ -395,6 +411,32 @@ async function loadUpdating() {
   if (got) updating = got;
   if (updating?.busy) { following = setTimeout(loadUpdating, 500); say(doing()); }
   showSetup();
+}
+// comeBack has the installed qbs start in the place of this one, and opens this page again in
+// it. was is how the update ended, if this page knows. gone says that this qbs has gone.
+let gone = false;
+async function comeBack(was) {
+  const show = what => { updating = { ...updating, ...was, busy:true, starting:true, doing:what }; showSetup(); say(doing()); };
+  show('restarting qbs');
+  await Promise.all([loadVersions(), loadSkills(), loadUpdate()]); // for how it ends if the new one does not start
+  const version = was && !was.failed ? versions?.installed : '', slow = setTimeout(show, 1000, ''); // it finishes what it was asked before
+  let ticket;
+  try { ({ ticket } = await (await fetch('/api/restart', { method:'POST', headers:{ 'content-type':'application/json' }, body:'{}' })).json()); } catch {}
+  clearTimeout(slow); show('restarting qbs'); gone = true;
+  let now = { ...updating, busy:false, starting:false, restart:false, almost:true, ended:updating.ended ?? new Date().toISOString() };
+  for (const end = Date.now() + 30000; Date.now() < end; await new Promise(r => setTimeout(r, 150))) {
+    let res, got = null;
+    try { res = await fetch('/api/update', { signal:AbortSignal.timeout(2000) }); if (res.ok) got = await res.json(); } catch { continue; }
+    if (got?.ended && !got.restart) { now = got; break; } // the new one does not start, so this one goes on
+    // The new one knows of no update. It refuses this browser's pass, unless another tab got a new one.
+    if (got ? got.ended : res.status !== 403 || !ticket) continue;
+    sessionStorage.back = JSON.stringify({ version, draft });
+    const to = new URL(location.href);
+    if (ticket) to.searchParams.set('ticket', ticket);
+    location.replace(to);
+    return;
+  }
+  gone = false; ended(now);
 }
 // ended shows how the update that ran came out, to a screen reader too.
 function ended(now) {
@@ -418,16 +460,17 @@ async function startUpdate() {
 // offered says whether there is a release that is not installed yet.
 const offered = () => update?.newer;
 const doing = () => updating.doing ? `${capital(updating.doing)}…` : 'Waiting for qbs to finish something else, such as making a project…';
-const outcome = () => updating.refusal || (updating.failed ? 'Not everything is updated. Press Update again to finish.' : versions.installed ? `Almost done. ${restart(versions)} to finish.` : 'The update is done.');
+const outcome = () => updating.refusal || (!updating.almost && updating.failed ? 'Not everything is updated. Press Update again to finish.' : updating.almost || versions.installed ? `Almost done. ${restart(versions ?? {})} to finish.` : 'The update is done.');
 // updateNow is the button that updates, with what it does or how it went.
 function updateNow() {
   if (!updating) return '';
   if (updating.busy) return `<div class="codeline"><button class="btn primary" id="update" aria-disabled="true" aria-describedby="doing">Updating…</button><span class="wait"><span class="spin"></span><span id="doing">${esc(doing())}</span></span></div>`;
-  const { button, ended, refusal, failed, lines } = updating, over = ended || refusal, bad = refusal || failed;
+  const { button, ended, refusal, failed, lines, restart } = updating, over = ended || refusal, bad = refusal || failed;
   const parts = [versions.window?.command && 'the Windows window', skills?.command && !versions.installed && 'the skills'].filter(Boolean);
-  const after = `${offered() ? `Updates everything to ${update.latest}.` : `Updates ${parts.join(' and ') || 'what is left'}.`}${offered() || versions.installed ? ` ${restart(versions)} afterwards to finish.` : ''}`;
+  const after = `${offered() ? `Updates everything to ${update.latest}.` : `Updates ${parts.join(' and ') || 'what is left'}.`}${offered() || versions.installed ? ' Then qbs restarts, and this page comes back.' : ''}`;
   return `${over ? `<div class="updated"><b id="updated" tabindex="-1" class="${bad ? 'bad' : ''}">${bad ? '' : CHECK}<span>${esc(outcome())}</span></b>${refusal ? '' : `${lines.length ? `<ul>${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}<small>${capital(ago(ended))}</small>`}</div>` : ''}
-    ${button && (offered() || parts.length || failed) ? `<div class="codeline"><button class="btn primary" id="update" aria-describedby="afterwards">Update</button><small id="afterwards">${esc(after)}</small></div>` : ''}`;
+    ${button && (offered() || parts.length || failed) ? `<div class="codeline"><button class="btn primary" id="update" aria-describedby="afterwards">Update</button><small id="afterwards">${esc(after)}</small></div>` : ''}
+    ${restart ? `<div class="codeline"><button class="btn" id="go-on">Go on to ${esc(versions.installed)}</button></div>` : ''}`;
 }
 // updates is the button that checks, with what came of it, and the one that updates.
 const updates = () => `<div class="updates">${checks()}${updateNow()}</div>`;
@@ -757,6 +800,7 @@ async function read() {
 }
 
 async function load() {
+  if (gone) return;
   try {
     const body = await get('/api/overview');
     if (body !== loaded) { loaded = body; data = JSON.parse(body); pickColours(); }
@@ -771,6 +815,7 @@ const fromUrl = () => { view = Object.fromEntries(new URLSearchParams(location.s
 // go changes the view and adds it to the browser's history.
 async function go(change) {
   const from = view.open;
+  $('back').hidden = true;
   history.pushState(null, '', url(change)); fromUrl();
   if (view.open !== from) { more.delete('about'); await read(); }
   render();
@@ -824,6 +869,7 @@ document.addEventListener('click', e => {
   else if (b?.id === 'check') { checking = true; showSetup(); loadSetup().then(() => { checking = false; showSetup(); $('check')?.focus(); }); }
   else if (b?.id === 'check-updates') checkForUpdates();
   else if (b?.id === 'update') startUpdate();
+  else if (b?.id === 'go-on') { comeBack(updating); $('update')?.focus(); }
   else if (b?.id === 'done') choose(setup.code).then(() => { if (!refused) go(HOME); });
   else if (b?.dataset.more) { more.has(b.dataset.more) ? more.delete(b.dataset.more) : more.add(b.dataset.more); render(); }
   else if (b?.dataset.set) { go({ ...{ project: HOME, page: { made: '', notes: b.dataset.kind ?? '' } }[b.dataset.set], [b.dataset.set]: b.dataset.value }); if (b.dataset.set !== 'tab' && b.dataset.set !== 'notes') $('scroll').scrollTop = 0; }

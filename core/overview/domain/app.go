@@ -18,6 +18,8 @@ type Running struct {
 	// InTerminal says that it was started in a terminal, not from an icon or a window. Only
 	// that qbs itself knows it.
 	InTerminal bool
+	// Updating says that it is updating qbs, or about to start the new one in its place.
+	Updating bool
 }
 
 // Outdated reports whether qbs was built after r started, as after an update.
@@ -39,6 +41,16 @@ type Instances interface {
 	// Stop ends the one at port once it is done with what it is doing. It fails when
 	// that takes too long.
 	Stop(port string) error
+}
+
+// Successor is the program that an update put in the place of this one.
+type Successor interface {
+	// Start has it go on in this very process, with the ports of listeners, which stay open. It
+	// returns only when that fails, and this program can then go on.
+	Start(listeners []net.Listener) error
+	// Handed returns the listeners that such a start handed to this program, and whether there
+	// was one. It says so once.
+	Handed() (listeners []net.Listener, restarted bool)
 }
 
 // Records keep where the app for each folder listens. A record may be out of date, so

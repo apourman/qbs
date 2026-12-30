@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	web "github.com/apourman/qbs/app/shared/presentation"
@@ -44,6 +45,16 @@ type CheckForUpdates interface {
 // ShowUpdateWay says how the user updates the qbs that runs.
 type ShowUpdateWay interface{ Execute() selfupdate.Way }
 
+// StartSuccessor has the qbs that an update installed go on in this process with listeners. It
+// returns only when that fails.
+type StartSuccessor interface {
+	Execute(listeners []net.Listener) error
+}
+
+// comesBack is how long the page waits for the new qbs, as index.html has it. Its ticket is
+// dated that far ahead, since a qbs takes only one that was signed since it started.
+const comesBack = 30 * time.Second
+
 // App is the page of the projects in a folder.
 type App struct {
 	// Open wires the page to the projects in folder.
@@ -59,6 +70,8 @@ type App struct {
 	ShowUpdateWay   ShowUpdateWay
 	// UpdateEverything runs when the user presses Update.
 	UpdateEverything UpdateEverything
+	// StartSuccessor runs when that is done, and the page asks for the new qbs.
+	StartSuccessor StartSuccessor
 }
 
 // versionsView is which qbs runs, which one waits for it to start again, and each part
@@ -167,15 +180,21 @@ func (a App) window() *windowView {
 }
 
 // Serve answers as running, with the page of its folder, on listeners, which are at port,
-// until it is told to stop, which a newer qbs does. Only browsers with an address signed
-// with key get in.
+// until it is told to stop, which a newer qbs does, or the qbs that an update installed takes
+// over. Only browsers with an address signed with key get in.
 func (a App) Serve(listeners []net.Listener, port string, key overview.Key, running overview.Running) error {
 	stop := make(chan struct{}, 1)
 	mux := http.NewServeMux()
 	page := a.Open(running.Folder)
+	update := updating{
+		updateEverything: a.UpdateEverything, changing: page.Changing, now: updateView{Lines: []string{}},
+		waits:   func() bool { return a.ShowVersion.Execute(running).Installed != "" },
+		ticket:  func() string { return key.Ticket(port, time.Now().Add(comesBack)) },
+		restart: make(chan struct{}, 1),
+	}
 	mux.Handle("/", Handler(page))
 	mux.HandleFunc("GET /api/app", func(w http.ResponseWriter, _ *http.Request) {
-		web.Send(w, http.StatusOK, map[string]any{"folder": running.Folder, "started": running.Started})
+		web.Send(w, http.StatusOK, map[string]any{"folder": running.Folder, "started": running.Started, "updating": update.busy()})
 	})
 	mux.HandleFunc("GET /api/versions", func(w http.ResponseWriter, _ *http.Request) {
 		qbs := a.ShowVersion.Execute(running)
@@ -194,7 +213,6 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	mux.HandleFunc("POST /api/update-check", change(&sync.Mutex{}, func(struct{}) (string, error) {
 		return a.CheckForUpdates.Execute()
 	}))
-	update := updating{updateEverything: a.UpdateEverything, changing: page.Changing, now: updateView{Lines: []string{}}}
 	mux.HandleFunc("GET /api/update", func(w http.ResponseWriter, _ *http.Request) {
 		view := update.view()
 		view.Button = a.ShowUpdateWay.Execute() == selfupdate.ByButton
@@ -205,6 +223,7 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 		update.start(body.Version)
 		return "", nil
 	}))
+	mux.HandleFunc("POST /api/restart", update.leave)
 	mux.HandleFunc("POST /api/stop", func(w http.ResponseWriter, _ *http.Request) {
 		web.Send(w, http.StatusOK, map[string]any{})
 		select {
@@ -212,11 +231,32 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 		default: // it is stopping
 		}
 	})
-	guard := newGuard(key, port, running.Started, mux)
-	server := http.Server{Handler: web.LocalOnly(guard)}
+	handler := web.LocalOnly(newGuard(key, port, running.Started, update.counting(mux)))
+	for {
+		restart, err := serve(listeners, handler, stop, &update)
+		if err != nil || !restart {
+			return err
+		}
+		_ = a.StartSuccessor.Execute(listeners) // the page says how to finish
+		for _, listener := range listeners {
+			_ = kept{listener, nil}.rest(time.Time{})
+		}
+		update.stays()
+	}
+}
+
+// serve answers with handler until stop or the update tells it to end. For a restart the
+// listeners stay open, so that no other program gets the port.
+func serve(listeners []net.Listener, handler http.Handler, stop <-chan struct{}, update *updating) (restart bool, err error) {
+	var keep atomic.Bool
+	server := http.Server{Handler: handler}
 	done := make(chan error, 1)
 	go func() {
-		<-stop
+		select {
+		case <-stop:
+		case <-update.restart:
+			keep.Store(true)
+		}
 		// It finishes what it was asked before, such as making a project or an update.
 		err := server.Shutdown(context.Background())
 		update.running.Wait()
@@ -224,10 +264,30 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	}()
 	failed := make(chan error, len(listeners))
 	for _, listener := range listeners {
-		go func() { failed <- server.Serve(listener) }()
+		go func() { failed <- server.Serve(kept{listener, &keep}) }()
 	}
-	if err := <-failed; !errors.Is(err, http.ErrServerClosed) {
-		return err
+	for range listeners {
+		if err := <-failed; !errors.Is(err, http.ErrServerClosed) {
+			return false, err
+		}
 	}
-	return <-done
+	return keep.Load(), <-done
+}
+
+// kept is a listener that only rests, instead of closing, while keep is set.
+type kept struct {
+	net.Listener
+	keep *atomic.Bool
+}
+
+func (k kept) Close() error {
+	if k.keep.Load() {
+		return k.rest(time.Now())
+	}
+	return k.Listener.Close()
+}
+
+// rest has it take no connection from since on, or go on when that is the zero time.
+func (k kept) rest(since time.Time) error {
+	return k.Listener.(interface{ SetDeadline(time.Time) error }).SetDeadline(since)
 }

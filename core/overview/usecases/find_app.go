@@ -20,7 +20,8 @@ func NewFindAppUseCase(instances overview.Instances, records overview.Records, u
 }
 
 // Execute returns the port of an app for folder, and when it started: the recorded one,
-// or one at the usual port. It stops one from before an update, so that the new one can take its place.
+// or one at the usual port. It stops one from before an update, so that the new one can take its
+// place, but not while that one is at the update itself: it starts the new one when it is done.
 func (u FindAppUseCase) Execute(folder string) (port string, started time.Time, ok bool) {
 	for _, port := range overview.Ports(u.records, folder, u.usual) {
 		running, ok := u.instances.Find(port)
@@ -28,7 +29,7 @@ func (u FindAppUseCase) Execute(folder string) (port string, started time.Time, 
 			continue
 		}
 		// One that does not stop still shows the right projects.
-		if !running.Outdated(u.instances.Built()) || u.instances.Stop(port) != nil {
+		if !running.Outdated(u.instances.Built()) || running.Updating || u.instances.Stop(port) != nil {
 			return port, running.Started, true
 		}
 	}

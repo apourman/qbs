@@ -48,6 +48,7 @@ var (
 	noon    = time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
 	current = overview.Running{Folder: "/repos", Started: noon.Add(time.Hour)}
 	old     = overview.Running{Folder: "/repos", Started: noon.Add(-time.Hour)}
+	busy    = overview.Running{Folder: "/repos", Started: noon.Add(-time.Hour), Updating: true}
 	other   = overview.Running{Folder: "/other", Started: noon.Add(time.Hour)}
 )
 
@@ -67,6 +68,7 @@ func TestFindAppReusesOnlyTheSameUpToDateApp(t *testing.T) {
 		"another folder":             {running: running{usual: other}},
 		"qbs was updated since":      {running: running{usual: old}, stopped: []string{usual}},
 		"an old one won't leave":     {running: running{usual: old}, stuck: []string{usual}, port: usual, stopped: []string{usual}},
+		"it is at the update":        {running: running{usual: busy}, port: usual},
 		"it is recorded":             {running: running{usual: other, "50000": current}, recorded: "50000", port: "50000"},
 		"the record comes first":     {running: running{usual: old, "50000": current}, recorded: "50000", port: "50000"},
 		"nothing at the record":      {running: running{usual: current}, recorded: "50000", port: usual},

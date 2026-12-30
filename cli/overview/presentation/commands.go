@@ -41,6 +41,11 @@ type (
 	FindApp interface {
 		Execute(folder string) (port string, started time.Time, ok bool)
 	}
+	// TakePlace finds out whether this qbs took the place of an older one after an update, and
+	// returns what that one listened on.
+	TakePlace interface {
+		Execute() (listeners []net.Listener, restarted bool)
+	}
 	// RecordApp records where an app listens, for FindApp.
 	RecordApp interface {
 		Execute(in app.RecordAppInput) error
@@ -83,6 +88,8 @@ type Commands struct {
 	FindApp FindApp
 	// FindCurrentApp finds the one that a board can open in, and stops none.
 	FindCurrentApp FindApp
+	// TakePlace goes on in the place of an older one.
+	TakePlace TakePlace
 	// RecordApp records where this one listens.
 	RecordApp RecordApp
 	// AddIcon adds the icon of --icon.
@@ -235,7 +242,8 @@ func (c Commands) Board(root string, stdout io.Writer) error {
 // one, which it then serves until it is stopped. It first tells say an address that lets
 // one browser in, when that app started, why a browser in Windows would be refused, or
 // "", and whether the app ran already. Then it writes that reason on stdout. InTerminal says
-// that a person at a terminal asked for it. OpenPage and findApp may be nil.
+// that a person at a terminal asked for it. OpenPage and findApp may be nil. One that took the
+// place of an older qbs says and opens nothing: whoever started that one has the page already.
 func (c Commands) show(stdout io.Writer, folder, path string, inTerminal bool, openPage OpenPage, findApp FindApp, say func(address string, started time.Time, problem string, reused bool) error) error {
 	key, err := c.ReadKey.Execute()
 	if err != nil {
@@ -245,7 +253,11 @@ func (c Commands) show(stdout io.Writer, folder, path string, inTerminal bool, o
 	page := func(port string) string {
 		return "http://" + net.JoinHostPort(overview.Host, port) + path + "?ticket=" + key.Ticket(port, time.Now())
 	}
-	port, started, listeners, err := c.place(folder, findApp)
+	handed, restarted := c.TakePlace.Execute()
+	if restarted {
+		stdout, openPage, say = io.Discard, nil, func(string, time.Time, string, bool) error { return nil }
+	}
+	port, started, listeners, err := c.place(folder, handed, findApp)
 	if err != nil {
 		return err
 	}
@@ -272,15 +284,19 @@ func (c Commands) show(stdout io.Writer, folder, path string, inTerminal bool, o
 		go openPage.Execute(page(port)) // it may take a while, and the page must answer meanwhile
 	}
 	for i, listener := range listeners {
-		listeners[i] = ownListener{listener, c.CheckConnection}
+		listeners[i] = ownListener{listener.(*net.TCPListener), c.CheckConnection}
 	}
 	return c.ServePage.Serve(listeners, port, key, overview.Running{Folder: folder, Started: started, InTerminal: inTerminal})
 }
 
 // place returns the port of the app for folder: one that findApp finds, unless it is nil,
 // with when it started, or else this one, with what it listens on. Another start for
-// folder waits meanwhile, so that two clicks at once end up with one app.
-func (c Commands) place(folder string, findApp FindApp) (port string, started time.Time, listeners []net.Listener, err error) {
+// folder waits meanwhile, so that two clicks at once end up with one app. With the listeners that
+// an older qbs handed over it asks for none, since it would be asking itself.
+func (c Commands) place(folder string, handed []net.Listener, findApp FindApp) (port string, started time.Time, listeners []net.Listener, err error) {
+	if len(handed) > 0 {
+		return portOf(handed), time.Now(), handed, nil
+	}
 	// One folder can have several names.
 	if folder, err = filepath.EvalSymlinks(folder); err != nil {
 		return "", started, nil, err
@@ -297,10 +313,14 @@ func (c Commands) place(folder string, findApp FindApp) (port string, started ti
 			return "", started, nil, err
 		}
 	}
-	port = strconv.Itoa(listeners[0].Addr().(*net.TCPAddr).Port)
+	port = portOf(listeners)
 	// Without a record the page works as well; the icon may start another app later.
 	_ = c.RecordApp.Execute(app.RecordAppInput{Folder: folder, Port: port})
 	return port, time.Now(), listeners, nil
+}
+
+func portOf(listeners []net.Listener) string {
+	return strconv.Itoa(listeners[0].Addr().(*net.TCPAddr).Port)
 }
 
 // listen takes the port of address, one of 127.0.0.1, there and at ::1. A browser takes
@@ -335,13 +355,13 @@ func hasLoopback6() bool {
 // ownListener hangs up on every program of another user. Such a one may have seen the
 // ticket in the command that opens a window, and be the first to use it.
 type ownListener struct {
-	net.Listener
+	*net.TCPListener
 	connections CheckConnection
 }
 
 func (l ownListener) Accept() (net.Conn, error) {
 	for {
-		conn, err := l.Listener.Accept()
+		conn, err := l.TCPListener.Accept()
 		if err != nil || l.connections.Execute(conn) {
 			return conn, err
 		}
