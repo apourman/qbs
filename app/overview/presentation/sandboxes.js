@@ -37,19 +37,19 @@ const sandboxValues = what => what === 'sandbox-size' && sandboxes ? { ...sandbo
 function sandboxRows(con, button, form) {
   const at = sandboxes;
   if (!at) return [];
-  const setUp = (text, look = 'primary') => `<button class="btn ${look}" id="set-up-sandboxes">${text}</button>`, name = 'Sandboxes';
+  const setUp = (text, look = 'primary') => `<button class="btn ${look}" id="set-up-sandboxes">${text}</button>`;
   const remove = () => form('remove-sandboxes', () => `<p><b>Remove sandboxes?</b><br><small>${at.kept ? `${at.kept === 1 ? 'The one there is' : `All ${at.kept}`} will be ended and deleted, with any work in ${at.kept === 1 ? 'it' : 'them'} that was not brought into a project. ` : ''}Your projects and notes stay. You can make sandboxes ready again later, which downloads everything anew.</small></p>`, 'Remove', 'Removing…');
-  if (at.doing) return [`<div class="con"><div><span class="mark"><span class="spin"></span></span><span><b>${name}</b><small id="sandboxes-doing">${esc(at.doing)}…</small><small>You can close this page or go on with something else.</small></span></div></div>`];
-  if (at.problem) return [con('bad', name, at.problem, button('remove-sandboxes', 'Remove'), remove())];
-  if (at.lacks) return [con('bad', name, at.lacks.what, at.disk ? button('remove-sandboxes', 'Remove') : '', (at.lacks.steps.length ? `<div class="edit lacks">${at.lacks.command ? `<div class="codeline"><code class="command">${esc(at.lacks.command)}</code><button class="btn" data-copy="${esc(at.lacks.command)}">Copy</button></div>` : ''}<ol>${at.lacks.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol></div>` : '') + remove())];
-  const failed = at.failed ? `<div class="edit" role="alert"><span class="bad">${esc(at.failed)}</span></div>` : '';
-  if (!at.ready) return [con(failed ? 'bad' : 'no', name, ['Small virtual machines that agents work in, apart from your files and your home network.', 'Making them ready downloads about 400 MB, takes a few minutes and about 2 GB of disk.'], (at.disk ? button('remove-sandboxes', 'Remove') : '') + setUp(failed ? 'Try again' : 'Make ready'), failed + remove())];
+  if (at.doing) return [`<div class="con"><div><span class="mark"><span class="spin"></span></span><span><b>${at.doing.startsWith('Removing') ? 'Being removed' : 'Being made ready'}</b><small id="sandboxes-doing">${esc(at.doing)}…</small><small>You can close this page or go on with something else.</small></span></div></div>`];
+  if (at.problem) return [con('bad', 'Unknown', at.problem, button('remove-sandboxes', 'Remove'), remove())];
+  if (at.lacks) return [con('bad', 'Not possible yet', at.lacks.what, at.disk ? button('remove-sandboxes', 'Remove') : '', (at.lacks.steps.length ? `<div class="edit lacks">${at.lacks.command ? `<div class="codeline"><code class="command">${esc(at.lacks.command)}</code><button class="btn" data-copy="${esc(at.lacks.command)}">Copy</button></div>` : ''}<ol>${at.lacks.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol></div>` : '') + remove())];
+  const failed = at.failed ? `<div class="edit" role="alert"><span class="bad">${esc(capital(at.failed))}</span></div>` : '';
+  if (!at.ready) return [con(failed ? 'bad' : 'no', 'Not ready yet', ['Small virtual machines that agents work in, apart from your files and your home network.', 'Making them ready downloads about 400 MB, takes a few minutes and about 2 GB of disk.'], (at.disk ? button('remove-sandboxes', 'Remove') : '') + setUp(failed ? 'Try again' : 'Make ready'), failed + remove())];
   const running = at.running ? `${at.running} running, with ${+(at.memoryMB / 1024).toFixed(1)} GB of memory` : 'None running';
   const older = at.ready === 'older', { memory, mostMemory, disk } = at.size;
   const number = (key, label, note, min) => `<label class="fl"><b>${label}</b><input id="edit-${key}" name="${key}" type="number" inputmode="numeric" required min="${min}" step="1" value="${esc(edit.values[key])}"><small>${note}</small></label>`;
   return [
-    con(older || failed ? 'bad' : 'ok', name, [older ? 'They work, and this qbs brings a newer starting image' : 'Ready', `${running}. Everything takes ${gigabytes(at.disk)} on this computer`], button('remove-sandboxes', 'Remove') + (older || failed ? setUp(failed ? 'Try again' : 'Get it') : ''), failed + remove()),
-    con('ok', 'What each new one gets', `${memory} GB of memory, up to ${mostMemory} GB while it runs, and at most ${disk} GB of disk`, button('sandbox-size', 'Change'),
+    con(older || failed ? 'bad' : 'ok', 'Ready', [...older ? ['This qbs brings a newer starting image.'] : [], `${running}. Everything takes ${gigabytes(at.disk)} on this computer.`], button('remove-sandboxes', 'Remove') + (older || failed ? setUp(failed ? 'Try again' : 'Get it') : ''), failed + remove()),
+    con('ok', 'What each new one gets', `${memory} GB of memory, up to ${mostMemory} GB while it runs, and at most ${disk} GB of disk.`, button('sandbox-size', 'Change'),
       form('sandbox-size', () => number('memory', 'Memory at the start, in GB', 'Taken from this computer while a sandbox runs. qbs starts none that it has no room for.', 1) + number('mostMemory', 'Most memory, in GB', 'It can grow to this while it runs, if there is room.', 1) + number('disk', 'Most disk, in GB', 'Only what is written takes space.', 8))),
   ];
 }

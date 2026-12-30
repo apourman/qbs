@@ -99,7 +99,7 @@ func TestANoteIsMadeChangedRenamedAndDeletedOnThePage(t *testing.T) {
 		check('the old file is gone', await file('app/.research/shop/how-shipping-works.md') === 'no file');
 
 		$('#delete-note').click();
-		check('it asks first', $('#ask').textContent.includes('cannot bring it back'));
+		await until('what becomes of it', () => $('#ask-back').textContent.startsWith('You can bring it back later'));
 		$('#ask form').requestSubmit();
 		await until('the reader to close', () => $('#drawer').hidden);
 		check('the file is gone', await file('app/.research/post/shipping.md') === 'no file');

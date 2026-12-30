@@ -37,7 +37,7 @@ comes after the first 64 MB of a project's items or of its notes, is left out, a
 names it. Of an HTML page only the start is read, whatever its size.
 
 Each `qbs app` records its port in `~/.config/qbs/apps/`, in a file for its folder, so that
-the icon opens the one that runs already. A record counts only when what answers there proves
+the icon opens the one that runs. A record counts only when what answers there proves
 that it has the same key and shows the same folder. Closing a window leaves `qbs app` running.
 
 ## Removing a project
@@ -88,12 +88,12 @@ The Setup page of `qbs app` shows which of these are there, and changes them.
 | Where code should live, in `~/.config/qbs/settings.json` | What New project starts from: on GitHub, on your own Forgejo, or only on this computer. One project can differ. |
 | The notes folder, in the same file: `~/qbs-notes/` until you choose, or `~/vault/` if you have one | The project's notes, in a folder with its name. Its code folder gets none, and no links. |
 | Git's `user.name` and `user.email` | Any project: Git writes them on its first commit. One that Git sets for the code folder alone, with `includeIf "gitdir:..."`, counts too, and Setup leaves it as it is. |
-| Git's global `forgejo.url` and a token in `~/.config/qbs/forgejo-token` | A private Forgejo repository. The token needs `chmod 600` and may read and write repositories and the user. The address must use `https` unless it is on this computer. qbs takes `localhost` to be `127.0.0.1` only. Setup finds a Forgejo at `http://localhost:3000` by itself, opens its token page filled in (Forgejo 15 or newer), and saves nothing until Forgejo says who the user is. Disconnecting deletes the token and keeps the address. |
+| Git's global `forgejo.url` and a token in `~/.config/qbs/forgejo-token` | A private Forgejo repository. The token needs `chmod 600` and may read and write repositories and the user. The address must use `https` unless it is on this computer. qbs takes `localhost` to be `127.0.0.1` only. Setup finds a Forgejo at `http://localhost:3000`, opens its token page filled in (Forgejo 15 or newer), and saves nothing until Forgejo says who the user is. Disconnecting deletes the token and keeps the address. |
 | `gh`, signed in | A private GitHub repository, or a private copy of the one on Forgejo, which Forgejo keeps up to date. For its own repository, the project's Git settings also let Git sign in through `gh`. Setup starts `gh auth login` for whoever is not signed in and shows its code. That sign-in also asks for the `workflow` right, which pushing GitHub Actions files needs. If you signed in to `gh` without qbs, `gh auth refresh --hostname github.com --scopes workflow` adds it. Without `gh` it shows the command that installs it, or a link to GitHub's instructions. Disconnecting leaves `gh` signed in and sets `noGitHub` in `~/.config/qbs/settings.json`. |
 
 ## Backups of notes
 
-qbs backs nothing up. A backup of your own can say how it went in `Saving status.md`, in
+qbs keeps [versions](../docs/adr/0004-note-versions.md), but no backup. A backup of your own can say how it went in `Saving status.md`, in
 the folder it saves: `**No problems.**`, or `**Needs attention.**` and what is wrong on the
 same line. `qbs app` reads that file in the notes folder, in the folders you moved from and
 in `~/vault/` and `~/qbs-notes/`, and shows a problem, or a report more than 7 days old.

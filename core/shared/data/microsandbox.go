@@ -136,7 +136,7 @@ func (m Microsandbox) Start(ctx context.Context, sandbox shared.Sandbox) error {
 
 // StartWith makes the sandbox with use.
 func (m Microsandbox) StartWith(ctx context.Context, use InUse, sandbox shared.Sandbox) error {
-	made, err := m.list(ctx, use.Program)
+	made, err := m.ListWith(ctx, use.Program)
 	if err != nil {
 		return err
 	}
@@ -160,7 +160,7 @@ func (m Microsandbox) StartWith(ctx context.Context, use InUse, sandbox shared.S
 	}
 	if _, err := m.Do(ctx, use.Program, args...); err != nil {
 		// What is left of it would keep its name and disk. ctx may be what ended it.
-		_ = m.removeWith(context.WithoutCancel(ctx), use.Program, sandbox.Name)
+		_ = m.RemoveWith(context.WithoutCancel(ctx), use.Program, sandbox.Name)
 		return fmt.Errorf("the sandbox %s did not start: %w", sandbox.Name, err)
 	}
 	return nil
@@ -213,10 +213,11 @@ func (m Microsandbox) Remove(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	return m.removeWith(ctx, use.Program, name)
+	return m.RemoveWith(ctx, use.Program, name)
 }
 
-func (m Microsandbox) removeWith(ctx context.Context, program, name string) error {
+// RemoveWith ends one and deletes it with msb of the folder program.
+func (m Microsandbox) RemoveWith(ctx context.Context, program, name string) error {
 	_, err := m.Do(ctx, program, "remove", "--quiet", "--force", name)
 	return err
 }
@@ -236,10 +237,11 @@ func (m Microsandbox) List(ctx context.Context) ([]shared.MadeSandbox, error) {
 	if err != nil {
 		return nil, err
 	}
-	return m.list(ctx, use.Program)
+	return m.ListWith(ctx, use.Program)
 }
 
-func (m Microsandbox) list(ctx context.Context, program string) ([]shared.MadeSandbox, error) {
+// ListWith asks msb of the folder program.
+func (m Microsandbox) ListWith(ctx context.Context, program string) ([]shared.MadeSandbox, error) {
 	said, err := m.Do(ctx, program, "list", "--format", "json")
 	if err != nil {
 		return nil, err

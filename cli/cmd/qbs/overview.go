@@ -106,6 +106,15 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 	forgejo, github := projectfiles.Forgejo{TokenFile: filepath.Join(home, ".config", "qbs", "forgejo-token"), Usual: usualForgejo}, projectfiles.GitHub{Settings: settings}
 	changing, writing := &sync.Mutex{}, &sync.Mutex{}
 	sandboxes := wireSandboxes()
+	versions := &notefiles.Histories{Dir: filepath.Join(home, ".local", "share", "qbs", "versions"), Folder: folder, FindNotes: findNotes}
+	editable := func(name string) (notefiles.KeptFiles, error) {
+		history, err := versions.Of(name)
+		if err != nil {
+			return notefiles.KeptFiles{}, err
+		}
+		found, err := findNotes.Execute(filepath.Join(folder, name))
+		return notefiles.KeptFiles{Files: notefiles.Files{Folders: found.Folders, Writing: writing}, History: history}, err
+	}
 	return overviewpage.Page{
 		Changing:          changing,
 		ShowSetup:         making.NewShowSetupUseCase(disk, settings, projectfiles.Git{}, forgejo, github),
@@ -144,15 +153,13 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 			ChangeSandboxSize: sandboxes.ChangeSize,
 		},
 		EditNotes: func(name string) (overviewpage.NoteEditor, error) {
-			project, err := store.Project(name)
+			if _, err := store.Project(name); err != nil {
+				return overviewpage.NoteEditor{}, err
+			}
+			files, err := editable(name)
 			if err != nil {
 				return overviewpage.NoteEditor{}, err
 			}
-			found, err := findNotes.Execute(project.Dir)
-			if err != nil {
-				return overviewpage.NoteEditor{}, err
-			}
-			files := notefiles.Files{Folders: found.Folders, Writing: writing}
 			return overviewpage.NoteEditor{
 				OpenNote:   notes.NewOpenNoteUseCase(files),
 				SaveNote:   notes.NewSaveNoteUseCase(files),
@@ -161,6 +168,21 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 				DeleteNote: notes.NewDeleteNoteUseCase(files),
 			}, nil
 		},
+		Versions: func(name string) (overviewpage.NoteVersions, error) {
+			files, err := editable(name)
+			if err != nil {
+				return overviewpage.NoteVersions{}, err
+			}
+			return overviewpage.NoteVersions{
+				ListVersions:     notes.NewListVersionsUseCase(files.History),
+				ReadVersion:      notes.NewReadVersionUseCase(files.History),
+				CompareVersions:  notes.NewCompareVersionsUseCase(files.History),
+				BringBackNote:    notes.NewBringBackNoteUseCase(files, files.History),
+				ListDeletedNotes: notes.NewListDeletedNotesUseCase(files.History),
+			}, nil
+		},
+		KeepVersions:  notes.NewKeepVersionsUseCase(versions),
+		ListLostNotes: notes.NewListLostNotesUseCase(versions),
 		Board: func(name, base, home string) (http.Handler, error) {
 			project, err := store.Project(name)
 			if err != nil {

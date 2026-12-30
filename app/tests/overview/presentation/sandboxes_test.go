@@ -139,7 +139,7 @@ func TestSetupSaysWhatSandboxesNeed(t *testing.T) {
 	if wrong := browser.Play(t, open+`
 		(await until('the button', () => $('#set-up-sandboxes'))).click();
 		await fetch('/go-on');
-		await says('the first sandbox did not work: <b>it broke</b>');
+		await says('The first sandbox did not work: <b>it broke</b>');
 		check('it cannot be tried again', $('#set-up-sandboxes').textContent === 'Try again');
 	`, c.page); wrong != "" {
 		t.Error("a setup that fails: ", wrong)

@@ -242,10 +242,7 @@ func (m Maker) Prepare(ctx context.Context) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
 	defer cancel()
-	remove := func() {
-		_, _ = m.Sandboxes.Do(context.WithoutCancel(ctx), want.Program, "remove", "--quiet", "--force", base)
-	}
-	defer remove()
+	defer func() { _ = m.Sandboxes.RemoveWith(context.WithoutCancel(ctx), want.Program, base) }()
 	// The disk is as small as a sandbox's may be, since it can only grow from here.
 	if _, err := m.Sandboxes.Do(ctx, want.Program, "create", "--quiet", "--replace", "--name", base, "--cpus", "4", "--memory", "2G",
 		"--root-disk", fmt.Sprintf("%dG", shared.LeastSandboxDisk), "--net", "public", debian); err != nil {
@@ -291,9 +288,7 @@ func (m Maker) Try(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
 	want := wanted()
-	remove := func() {
-		_, _ = m.Sandboxes.Do(context.WithoutCancel(ctx), want.Program, "remove", "--quiet", "--force", trial)
-	}
+	remove := func() { _ = m.Sandboxes.RemoveWith(context.WithoutCancel(ctx), want.Program, trial) }
 	remove() // one that a setup left when it was ended
 	defer remove()
 	if err := m.Sandboxes.StartWith(ctx, want, shared.Sandbox{Name: trial, Size: shared.SandboxSize{Memory: 1, MostMemory: 1, Disk: shared.LeastSandboxDisk}}); err != nil {
@@ -317,24 +312,25 @@ func (m Maker) Try(ctx context.Context) error {
 }
 
 // Remove ends the sandboxes first: one that ran on without its files could not be ended by
-// qbs any more.
+// qbs any more. A setup that was cut off has some too, with nothing in use yet.
 func (m Maker) Remove(ctx context.Context) error {
-	made, err := m.Sandboxes.List(ctx)
-	if err != nil {
-		return err
+	program := wanted().Program
+	if use, err := m.Sandboxes.InUse(); err == nil {
+		program = use.Program
 	}
-	for _, sandbox := range made {
-		if err := m.Sandboxes.Remove(ctx, sandbox.Name); err != nil {
-			return fmt.Errorf("the sandbox %s could not be ended: %w", sandbox.Name, err)
+	if _, err := os.Stat(filepath.Join(m.Sandboxes.Dir, program)); err == nil {
+		made, err := m.Sandboxes.ListWith(ctx, program)
+		if err != nil {
+			return err
 		}
-	}
-	// A setup that was cut off has a sandbox but nothing in use.
-	if _, err := os.Stat(filepath.Join(m.Sandboxes.Dir, wanted().Program)); err == nil {
-		for _, name := range []string{base, trial} {
-			_, _ = m.Sandboxes.Do(ctx, wanted().Program, "remove", "--quiet", "--force", name)
+		for _, sandbox := range made {
+			if err := m.Sandboxes.RemoveWith(ctx, program, sandbox.Name); err != nil {
+				return fmt.Errorf("the sandbox %s could not be ended: %w", sandbox.Name, err)
+			}
 		}
 	}
 	// Windows lets go of the files of a program a moment after it ended.
+	var err error
 	for range 20 {
 		if err = os.RemoveAll(m.Sandboxes.Dir); err == nil {
 			return nil
