@@ -25,7 +25,7 @@ func (u FindNotesUseCase) Execute(project string) (shared.Notes, error) {
 	claude := u.disk.ClaudeMemory(project)
 	found := shared.Notes{Folders: map[string]shared.NoteFolder{shared.Memory: {Path: claude, There: u.disk.HasNotes(claude, project)}}}
 	for _, name := range shared.NoteFolders {
-		folder := u.beside(project, name)
+		folder := beside(u.disk, project, name)
 		found.Folders[name] = folder
 		if folder.There && found.Dir == "" {
 			found.Dir = u.disk.Parent(folder.Path)
@@ -56,10 +56,10 @@ func (u FindNotesUseCase) Execute(project string) (shared.Notes, error) {
 }
 
 // beside returns the folder called name beside project's code.
-func (u FindNotesUseCase) beside(project, name string) shared.NoteFolder {
-	names := notes.Beside(name, u.disk.IsRepository(project))
+func beside(disk notes.Disk, project, name string) shared.NoteFolder {
+	names := notes.Beside(name, disk.IsRepository(project))
 	for _, called := range names {
-		if path := filepath.Join(project, called); u.disk.HasNotes(path, project) {
+		if path := filepath.Join(project, called); disk.HasNotes(path, project) {
 			return shared.NoteFolder{Path: path, There: true}
 		}
 	}

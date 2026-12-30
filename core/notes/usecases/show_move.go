@@ -1,0 +1,187 @@
+package usecases
+
+import (
+	"fmt"
+	"path/filepath"
+	"slices"
+	"time"
+
+	notes "github.com/apourman/qbs/core/notes/domain"
+	shared "github.com/apourman/qbs/core/shared/domain"
+)
+
+// ShownMove is where a project's notes are and what moving them, or letting the old folder go,
+// is about.
+type ShownMove struct {
+	State notes.State
+	// Home is the project's folder in the notes folder, there or not.
+	Home string
+	// Beside are the folders beside the code with notes or a link to them, and Links those
+	// of them that are links.
+	Beside, Links []string
+	// Files and Bytes count what is in Beside, without what is at Home already.
+	Files int
+	Bytes int64
+	// Here counts the files that are at Home already, by a link.
+	Here int
+	// Tracked counts the files that the project's Git keeps.
+	Tracked int
+	// Working says that a session may work in the project now. Last is when it last wrote.
+	Working bool
+	Last    time.Time
+	// CutOff says that an earlier move, or the way back, was not finished.
+	CutOff bool
+	// Changed are the notes that something wrote in the old folder after the move.
+	Changed []string
+	// Refusal says why the notes cannot be moved, or "".
+	Refusal string
+}
+
+// ShowMoveUseCase looks at what moving a project's notes would do. It changes nothing.
+type ShowMoveUseCase struct {
+	disk  notes.Disk
+	moves notes.Moves
+	now   func() time.Time
+}
+
+// NewShowMoveUseCase returns the use case over disk and moves, at the time now returns.
+func NewShowMoveUseCase(disk notes.Disk, moves notes.Moves, now func() time.Time) ShowMoveUseCase {
+	return ShowMoveUseCase{disk, moves, now}
+}
+
+// Execute looks at the project whose code is in the folder project.
+func (u ShowMoveUseCase) Execute(project string) (ShownMove, error) {
+	plan, err := planned(u.disk, u.moves, project)
+	shown := ShownMove{State: plan.state, Home: plan.move.Home, CutOff: plan.known && plan.state == notes.WithCode, Refusal: plan.refusal}
+	if err != nil || plan.state == notes.NoNotes || plan.state == notes.InNotes {
+		return shown, err
+	}
+	for _, kind := range shared.NoteFolders {
+		if folder := plan.move.Beside[kind]; u.moves.Linked(folder) {
+			shown.Beside, shown.Links = append(shown.Beside, folder), append(shown.Links, folder)
+		} else if u.disk.HasNotes(folder, project) {
+			shown.Beside = append(shown.Beside, folder)
+		}
+	}
+	old, err := u.moves.List(plan.move.Way(project, false), false)
+	if err != nil {
+		return shown, err
+	}
+	here, err := u.moves.List(inPlace(plan.move), false)
+	if err != nil {
+		return shown, err
+	}
+	shown.Files, shown.Here = len(old.Files), len(here.Files)
+	shown.Last = u.moves.Worked(project)
+	for path, file := range old.Files {
+		shown.Bytes += file.Size
+		if file.Changed.After(shown.Last) {
+			shown.Last = file.Changed
+		}
+		if plan.state == notes.OldKept && !file.Same(plan.move.Files[path]) {
+			shown.Changed = append(shown.Changed, path)
+		}
+	}
+	for _, file := range here.Files {
+		if file.Changed.After(shown.Last) {
+			shown.Last = file.Changed
+		}
+	}
+	slices.Sort(shown.Changed)
+	shown.Working = notes.Working(shown.Last, u.now())
+	shown.Tracked = u.moves.Tracked(project, plan.move.Way(project, false).From)
+	return shown, nil
+}
+
+// plan is where a project's notes are and where they belong.
+type plan struct {
+	state notes.State
+	move  notes.Move
+	// known says that qbs remembers move.
+	known   bool
+	refusal string
+}
+
+// inPlace is the way of the notes that are in the notes folder already, whose links alone
+// change.
+func inPlace(move notes.Move) notes.Way {
+	at := notes.Folders{}
+	for _, kind := range move.Linked {
+		at[kind] = filepath.Join(move.Home, kind)
+	}
+	return notes.Way{From: at, To: at, Links: notes.NewLinks(move.Beside, "")}
+}
+
+// planned looks where the notes of project are, and where they would go.
+func planned(disk notes.Disk, moves notes.Moves, project string) (plan, error) {
+	move, known, err := moves.Remember(project)
+	if err != nil {
+		return plan{}, err
+	}
+	homes, err := disk.Homes(filepath.Base(project))
+	if err != nil {
+		return plan{}, err
+	}
+	if home := notes.Settled(homes, func(code string) bool { return disk.Same(code, project) }); home != "" {
+		found := plan{state: notes.InNotes, move: move, known: known}
+		if known && disk.Same(move.Home, home) {
+			for _, folder := range move.Beside {
+				if moves.Linked(folder) || disk.HasNotes(folder, project) {
+					found.state = notes.OldKept
+				}
+			}
+		}
+		found.move.Home = home
+		return found, nil
+	}
+	folders := notes.Folders{}
+	there := false
+	for _, kind := range shared.NoteFolders {
+		at := beside(disk, project, kind)
+		folders[kind] = at.Path
+		there = there || at.There
+		if !at.There && moves.Linked(at.Path) {
+			return plan{state: notes.WithCode, refusal: fmt.Sprintf("%s is a link that leads to no folder of notes now. Bring back what it leads to, or remove it.", at.Path)}, nil
+		}
+	}
+	places, err := moves.Places(filepath.Base(project))
+	if err != nil || !there {
+		return plan{state: notes.NoNotes}, err
+	}
+	// Notes that are in a notes folder already, by links, stay in that one.
+	home := places[0]
+	if i := slices.IndexFunc(places, func(place string) bool {
+		return slices.ContainsFunc(shared.NoteFolders, func(kind string) bool {
+			return moves.Linked(folders[kind]) && disk.Same(folders[kind], filepath.Join(place, kind))
+		})
+	}); i >= 0 {
+		home = places[i]
+	}
+	found := plan{state: notes.WithCode, known: known, move: notes.Move{Home: home, Beside: folders, Files: move.Files}}
+	for _, kind := range shared.NoteFolders {
+		to := filepath.Join(home, kind)
+		if moves.Linked(folders[kind]) && disk.Same(folders[kind], to) {
+			found.move.Linked = append(found.move.Linked, kind)
+		} else if moves.Within(to, project) {
+			found.refusal = fmt.Sprintf("%s is inside the project's own folder, so the notes would not leave it. Remove it if it is a link, or choose another notes folder in Setup.", to)
+		}
+	}
+	if !known || !samePlace(move, found.move) {
+		found.move.Files = map[string]notes.Copied{}
+	}
+	for _, at := range homes {
+		if disk.Same(at.Dir, home) && at.Code != "" && !disk.Same(at.Code, project) {
+			found.refusal = fmt.Sprintf("The notes in %s are of a project whose code is in %s. If that is this one, change code: in its %s.", home, at.Code, shared.NotesCard)
+		}
+	}
+	return found, nil
+}
+
+func samePlace(a, b notes.Move) bool {
+	for kind, folder := range b.Beside {
+		if a.Beside[kind] != folder {
+			return false
+		}
+	}
+	return a.Home == b.Home && slices.Equal(a.Linked, b.Linked)
+}
