@@ -230,7 +230,8 @@ type chatView struct {
 	// Question is the number of the entry that waits for an answer, or 0.
 	Question int         `json:"question"`
 	Entries  []entryView `json:"entries"`
-	Lane     laneView    `json:"lane"`
+	// Waits names the workers whose work waits for the user's check.
+	Waits []string `json:"waits"`
 }
 
 type entryView struct {
@@ -324,11 +325,10 @@ func (l Lanes) Handler() http.Handler {
 		if n := len(entries); n > 0 {
 			entries = entries[min(max(after-entries[0].N+1, 0), n):]
 		}
-		lane, err := l.lane(r.Context(), project)
 		return chatView{
 			Busy: shown.Now.Busy, Typing: shown.Now.Typing, Trouble: shown.Chat.Trouble.Text, Help: shown.Chat.Trouble.Help, Question: shown.Chat.Question,
-			Entries: views(entries, func(e lanes.Entry) entryView { return entryView{e.N, e.Kind, e.Text, texts(e.List), e.Worker} }), Lane: lane,
-		}, err
+			Entries: views(entries, func(e lanes.Entry) entryView { return entryView{e.N, e.Kind, e.Text, texts(e.List), e.Worker} }), Waits: texts(shown.Waits),
+		}, nil
 	})
 	show("/items/{item}", func(r *http.Request, project lanes.Project) (any, error) {
 		shown, err := l.ShowItem.Execute(workers.ShowItemInput{Project: project, Item: r.PathValue("item")})

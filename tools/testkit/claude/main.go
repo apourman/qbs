@@ -25,6 +25,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -224,11 +225,15 @@ func (c *conversation) do(told string) {
 	c.remember(told)
 	say(object{"type": "system", "subtype": "init", "model": "stand-in", "tools": c.has()})
 	lines := strings.Split(told, "\n")
-	for text, instead := range c.on {
+	instead := []string(nil)
+	for _, text := range slices.Sorted(maps.Keys(c.on)) {
 		if strings.Contains(told, text) {
-			lines = instead
+			instead = append(instead, c.on[text]...)
 			delete(c.on, text)
 		}
+	}
+	if instead != nil {
+		lines = instead
 	}
 	for _, line := range lines {
 		if !c.line(strings.TrimSpace(line)) {

@@ -1,19 +1,32 @@
 // What the pages show of a project's workers, as two elements that any page of qbs can hold:
-// <qbs-worker project item status> on a backlog item, and <qbs-lane project> on a project.
+// <qbs-worker project item status> on a backlog item, or <qbs-worker project worker> for one worker
+// whatever it is for, and <qbs-lane project> on a project, with inchat on the page of its chat.
 // They use esc of markdown.js. When something changed that the backlog shows too, they send
 // the page a "lanes" event.
+// showWorker shows one worker over the page.
+function showWorker(project, id) {
+  const box = document.createElement('dialog');
+  box.className = 'worker-box';
+  box.innerHTML = `<div class="top"><button class="btn ghost" autofocus>Close ✕</button></div><qbs-worker project="${esc(project)}" worker="${esc(id)}"></qbs-worker>`;
+  box.querySelector('button').onclick = () => box.close();
+  box.onclick = e => { if (e.target === box) box.close(); };
+  box.onclose = () => box.remove();
+  document.body.append(box);
+  box.showModal();
+}
 {
   // A page draws its elements anew whenever it likes, so what is known and open stays here.
   const known = new Map(), opened = new Map();
   const list = (items, cls = 'plain') => `<ul class="${cls}">${items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`;
   const lasted = s => s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`;
+  const who = w => w.model ? `${w.agent} ${w.model[0].toUpperCase()}${w.model.slice(1)}` : w.agent;
   const STATES = { working:'At work', finished:'Finished', failed:'Did not finish', stopped:'Stopped' };
   const state = w => w.state === 'working' ? STATES.working : w.waits ? 'Waiting for your check' : w.brought ? 'In the project' : w.made ? 'Ready to bring in' : STATES[w.state];
   const limits = l => `<p class="quiet">Part of this project can't be checked in a sandbox: ${esc(sentence(l))} Workers do the rest, then list what's left for you to check.</p>`;
   const sentence = l => l.map(x => x.replace(/\.$/, '')).join('; ') + '.';
 
   class Lane extends HTMLElement {
-    static observedAttributes = ['project', 'item', 'status'];
+    static observedAttributes = ['project', 'item', 'worker', 'status'];
     get at() { return `/api/lanes/${encodeURIComponent(this.getAttribute('project'))}`; }
     connectedCallback() { this.onclick = e => { const b = e.target.closest('[data-do]'); if (b) this.act(b.dataset.do, b); }; this.draw(); this.load(); }
     disconnectedCallback() { clearTimeout(this.next); this.turn = 0; }
@@ -60,20 +73,21 @@
   }
 
   class Worker extends Lane {
-    get source() { return `${this.at}/items/${encodeURIComponent(this.getAttribute('item'))}`; }
+    get source() { const id = this.getAttribute('worker'); return id ? `${this.at}/workers/${encodeURIComponent(id)}` : `${this.at}/items/${encodeURIComponent(this.getAttribute('item'))}`; }
     busy(got) { return got?.worker?.state === 'working'; }
     html(got) {
-      const w = got.worker, over = ['done', 'dropped'].includes(this.getAttribute('status')), problem = this.said ? `<p class="bad" role="alert">${esc(this.said)}</p>` : '';
+      const w = got.worker, alone = this.hasAttribute('worker'), over = alone || ['done', 'dropped'].includes(this.getAttribute('status')), problem = this.said ? `<p class="bad" role="alert">${esc(this.said)}</p>` : '';
       const give = (text, look = '') => got.refusal || over ? '' : `<button class="btn ${look}" data-do="give">${text}</button>`;
       const refused = got.refusal && !over ? `<p>${esc(got.refusal)} <a href="/?project=${encodeURIComponent(this.getAttribute('project'))}">See why</a></p>` : '';
       if (!w) return over ? '' : `<div class="wk">${refused || `<div class="acts">${give('Give it to a worker', 'primary')}</div><p class="quiet">Claude builds it in a sandbox, on its own copy. The project stays as it is until you bring the work in.</p>${got.limits.length ? limits(got.limits) : ''}`}${problem}</div>`;
+      const what = alone ? `<h2 class="what">${esc(w.title)}</h2>${w.item ? `<p class="quiet"><a href="/p/${encodeURIComponent(this.getAttribute('project'))}/items/${encodeURIComponent(w.item)}">Backlog item ${esc(w.item.split('-')[0])}</a></p>` : ''}` : '';
       const steps = `<ol class="steps" tabindex="0" aria-label="What the worker does">${w.steps.map(s => `<li class="${s.said ? 'said' : ''}">${esc(s.text)}</li>`).join('')}</ol>`;
       const behind = w.behind ? `<p class="quiet">${esc(w.behind)}</p>` : '';
-      if (w.state === 'working') return `<div class="wk"><h3><span class="turning"></span>A worker is at this <span class="n">${lasted(w.seconds)}</span></h3>${behind}${steps}<div class="acts"><button class="btn" data-do="stop">Stop</button><span class="quiet">You can close this page.</span></div>${problem}</div>`;
+      if (w.state === 'working') return `<div class="wk">${what}<h3><span class="turning"></span>A worker is at this <span class="n">${lasted(w.seconds)}</span></h3>${behind}${steps}<div class="acts"><button class="btn" data-do="stop">Stop</button><span class="quiet">You can close this page.</span></div>${problem}</div>`;
       const r = w.report, brought = w.brought ? `<p class="ok">In the project, on the branch ${esc(w.brought)}, as one step in its history. Nothing was sent anywhere.</p>` : '';
       const trouble = w.trouble ? `<p class="bad">${esc(w.trouble)}</p>` : '';
       const help = { 'sign-in': `<p class="quiet">Run this in a terminal. Claude's own command then lets you sign in, once for every project, and qbs sees nothing of it.</p><div class="acts"><code class="command">qbs workers sign-in</code><button class="btn" data-do="copy-command">Copy</button></div>`, setup: '<div class="acts"><a class="btn" href="/?page=setup">Open Setup</a></div>' }[w.help] ?? '';
-      const head = `<h3>${esc(w.waits ? STATES[w.state] : state(w))} <span class="n">${esc(w.agent)}, ${lasted(w.seconds)}</span></h3>`;
+      const head = `${what}<h3>${esc(w.waits ? STATES[w.state] : state(w))} <span class="n">${esc(who(w))}, ${lasted(w.seconds)}</span></h3>`;
       const did = `<details data-open="steps" ${this.open('steps')}><summary class="quiet">What it did</summary>${steps}</details>`;
       if (!w.made) return `<div class="wk">${head}${trouble}${help}${w.state === 'finished' ? `<p>It changed nothing.${r.summary ? ` ${esc(r.summary)}` : ''}</p>${r.left.length ? `<p>What is missing:</p>${list(r.left)}` : ''}` : ''}${did}${refused}<div class="acts">${give('Give it to a worker again', 'primary')}</div>${problem}</div>`;
       const runs = w.changes.some(c => c.runs);
@@ -130,16 +144,19 @@
     get source() { return this.at; }
     busy(got) { return got?.workers?.some(w => w.state === 'working'); }
     html(got) {
-      const problem = this.said ? `<p class="bad" role="alert">${esc(this.said)}</p>` : '', board = `/p/${encodeURIComponent(this.getAttribute('project'))}/items/`;
+      const problem = this.said ? `<p class="bad" role="alert">${esc(this.said)}</p>` : '', inchat = this.hasAttribute('inchat'), of = this.getAttribute('project');
       const kind = got.missing ? `<p>This project can't be built in a sandbox: ${esc(sentence([got.missing]))} So it has no workers. Chat, notes and backlog still work.</p><div class="acts"><button class="btn" data-do="try-again">Try again</button></div>`
         : got.limits.length ? `<p>Part of this project can't be checked in a sandbox: ${esc(sentence(got.limits))} Workers do the rest, then list what's left for you to check.</p><p><button class="link" data-do="try-again">That is not so any more</button></p>`
         : got.known ? '<p class="quiet">Workers met nothing here that they could not build and test in a sandbox.</p>'
         : '<p class="quiet">No worker has reported on this project yet, so qbs does not know if all of it can be built and tested in a sandbox. The first one finds out, and it then says so here.</p>';
-      const rows = got.workers.length ? `<ul class="rowed">${got.workers.slice(0, 6).map(w => `<li><a href="${board}${encodeURIComponent(w.item)}">${esc(w.title)}</a><span class="quiet">${esc(state(w))}</span></li>`).join('')}</ul>` : '';
+      const card = w => `<button class="card-w ${w.state === 'working' ? 'on' : w.waits ? 'waits' : ''}" data-do="open" data-id="${esc(w.id)}"><b>${esc(w.title)}</b><span class="how ${w.state === 'working' ? 'on' : w.brought && !w.waits ? 'ok' : ''}">${esc(w.state === 'working' ? w.steps.at(-1)?.text ?? STATES.working : state(w))}</span><small>${esc(who(w))}, ${lasted(w.seconds)}</small></button>`;
+      const rows = got.workers.length ? `<div class="cards">${got.workers.slice(0, inchat ? 12 : 6).map(card).join('')}</div>` : '';
       const kept = got.sandboxes ? `<p class="quiet">${got.sandboxes === 1 ? 'A sandbox is' : `${got.sandboxes} sandboxes are`} kept for the next worker, with the tools that were fetched. <button class="link" data-do="clear">Clear ${got.sandboxes === 1 ? 'it' : 'them'}</button></p>` : '';
-      return `<section><h2 class="sec">Workers</h2><div class="wk">${kind}${rows}${kept}${problem}</div></section>`;
+      const chat = inchat ? '' : `<div class="acts"><a class="btn" href="/chat/${encodeURIComponent(of)}">Open the chat</a></div>`;
+      return `<section><h2 class="sec">Workers</h2><div class="wk">${chat}${kind}${rows}${kept}${problem}</div></section>`;
     }
     async act(what, button) {
+      if (what === 'open') { showWorker(this.getAttribute('project'), button.dataset.id); return; }
       if (what === 'clear' && !confirm(`Clear what is kept for workers?${this.busy(known.get(this.source)) ? ' The one that is at work is stopped.' : ''} The next one fetches its tools again. Copies you made to check are deleted. What workers made can still be brought in.`)) return;
       await this.during(button, what === 'clear' ? 'Clearing…' : 'One moment…', () => this.post(what));
       await this.load(); this.draw(); this.tell();

@@ -10,6 +10,8 @@ import (
 type ShownChat struct {
 	Chat lanes.Chat
 	Now  lanes.Now
+	// Waits has the ids of the workers whose work waits for the user's check.
+	Waits []string
 }
 
 // ShowChatUseCase shows the conversation of a project.
@@ -30,5 +32,15 @@ func (u ShowChatUseCase) Execute(project lanes.Project) (ShownChat, error) {
 	if n := len(chat.Entries); n > 0 && chat.Entries[n-1].Kind == lanes.FromChat && strings.HasPrefix(chat.Entries[n-1].Text, strings.TrimSpace(now.Typing)) {
 		now.Typing = "" // it has been said since
 	}
-	return ShownChat{Chat: chat, Now: now}, err
+	if err != nil {
+		return ShownChat{}, err
+	}
+	shown := ShownChat{Chat: chat, Now: now}
+	workers, err := u.lanes.Workers(project)
+	for _, worker := range workers {
+		if worker.WaitsForCheck() {
+			shown.Waits = append(shown.Waits, worker.ID)
+		}
+	}
+	return shown, err
 }
