@@ -83,11 +83,12 @@ func (n Notes) folders(project lanes.Project, name string) (folders []shared.Sha
 				return nil, given, err
 			}
 		} else if safe {
-			if folder.Write, err = n.spare(name, kind, here, big, &taken); err != nil {
+			refusal, err := n.spare(name, kind, here, big, &taken)
+			if err != nil {
 				return nil, given, err
 			}
-			if !folder.Write {
-				given.Lacks = append(given.Lacks, "It can only read the "+kind+": there is a Git repository in it, or more big files than qbs keeps a copy of.")
+			if folder.Write = refusal == ""; !folder.Write {
+				given.Lacks = append(given.Lacks, "It can only read the "+kind+": "+refusal)
 			}
 		}
 		if kind == shared.Memory && folder.Write {
@@ -119,23 +120,26 @@ func (n Notes) own(project lanes.Project, found shared.Notes, path string) (here
 	return "", "it is a link to a folder that no card says is this project's"
 }
 
-// spare copies the files among big that are in the folder here, with the notes of that kind. It
-// returns false when the worker may not write there: nothing could bring back what it spoils.
-func (n Notes) spare(name, kind, here string, big []string, taken *int64) (bool, error) {
+// spare copies the files among big that are in the folder here, with the notes of that kind, or
+// says why the worker may not write there: nothing could bring back what it spoils.
+func (n Notes) spare(name, kind, here string, big []string, taken *int64) (refusal string, err error) {
 	repository := false
-	err := filepath.WalkDir(here, func(_ string, entry fs.DirEntry, err error) error {
+	err = filepath.WalkDir(here, func(_ string, entry fs.DirEntry, err error) error {
 		if err == nil && lanes.Repository(entry.Name()) {
 			repository = true
 			return fs.SkipAll
 		}
 		return err
 	})
-	if err != nil || repository {
-		return false, err
+	if err != nil {
+		return "", err
+	}
+	if repository {
+		return "there is a Git repository in it.", nil
 	}
 	root, err := os.OpenRoot(here)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	defer root.Close()
 	for _, big := range big {
@@ -148,23 +152,23 @@ func (n Notes) spare(name, kind, here string, big []string, taken *int64) (bool,
 			continue
 		}
 		if err != nil {
-			return false, err
+			return "", err
 		}
 		if *taken += info.Size(); *taken > mostSpare {
-			return false, os.RemoveAll(filepath.Join(n.Spare, name, kind))
+			return "there are more big files in it than qbs keeps a copy of meanwhile.", os.RemoveAll(filepath.Join(n.Spare, name, kind))
 		}
 		from, err := root.Open(filepath.FromSlash(rest))
 		if err != nil {
-			return false, err
+			return "", err
 		}
 		to := filepath.Join(n.Spare, name, kind, filepath.FromSlash(rest))
 		err = errors.Join(os.MkdirAll(filepath.Dir(to), 0o700), copyTo(to, from, info.ModTime()))
 		from.Close()
 		if err != nil {
-			return false, fmt.Errorf("keep a copy of %s: %w", big, err)
+			return "", fmt.Errorf("keep a copy of %s: %w", big, err)
 		}
 	}
-	return true, nil
+	return "", nil
 }
 
 func copyTo(path string, from io.Reader, at time.Time) error {
