@@ -3,9 +3,7 @@ package qbs_test
 import (
 	"bytes"
 	"io"
-	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -20,11 +18,22 @@ import (
 // output and local settings of its own.
 func cleanRepo(t *testing.T) string {
 	t.Helper()
-	if runtime.GOOS != "linux" {
-		t.Skip("qbs clean needs /proc")
+	if runtime.GOOS != "linux" && runtime.GOOS != "windows" {
+		t.Skip("qbs clean cannot tell where programs work here")
 	}
-	repo, err := filepath.EvalSymlinks(t.TempDir())
+	// Not t.TempDir, whose long name is in that of a session's folder too: Git on Windows
+	// does not work in a folder of more than 220 characters.
+	root, err := os.MkdirTemp("", "qbs-")
 	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(root); err != nil {
+			t.Error(err)
+		}
+	})
+	repo := filepath.Join(machine.Resolved(t, root), "repo")
+	if err := os.Mkdir(repo, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	machine.Git(t, repo, "init", "-q", "-b", "main")
@@ -64,25 +73,6 @@ func addWorktree(t *testing.T, repo, name string) string {
 	machine.Git(t, repo, "worktree", "add", "-q", "-b", "work/"+name, path)
 	writeFiles(t, path, map[string]string{"target/CACHEDIR.TAG": "", "target/out": "built\n"})
 	return path
-}
-
-// age makes everything in dir look untouched for four days.
-func age(t *testing.T, dir string) {
-	t.Helper()
-	old := time.Now().Add(-4 * 24 * time.Hour)
-	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.Type()&fs.ModeSymlink != 0 {
-			return err
-		}
-		return os.Chtimes(path, old, old)
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	// A link keeps its own time, which Go cannot set.
-	if out, err := exec.Command("find", dir, "-type", "l", "-exec", "touch", "-h", "-d", old.Format(time.RFC3339), "{}", "+").CombinedOutput(); err != nil {
-		t.Fatalf("touch: %v\n%s", err, out)
-	}
 }
 
 // clean runs the command as if from dir, without changing the directory every
@@ -129,10 +119,8 @@ func TestCleanListsThenRemovesAnIdleWorktree(t *testing.T) {
 	if err := os.Link(filepath.Join(old, "target/big"), filepath.Join(old, "target/again")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(filepath.Join(repo, "target"), filepath.Join(old, ".shared")); err != nil {
-		t.Fatal(err)
-	}
-	age(t, old)
+	machine.Link(t, filepath.Join(repo, "target"), filepath.Join(old, ".shared"))
+	machine.Age(t, old)
 
 	out := mustClean(t, repo)
 	if l := line(t, out, filepath.Join(old, "target")); !strings.HasPrefix(l, "remove ") || !strings.Contains(l, " 1.0 MB ") {
@@ -188,15 +176,8 @@ func TestCleanKeepsWorktreeAndSaysWhy(t *testing.T) {
 			want: "changed within 3 days", keepsBuild: true,
 		},
 		"running process": {
-			afterAge: func(t *testing.T, _, path string) {
-				cmd := exec.Command("sleep", "60")
-				cmd.Dir = filepath.Join(path, "tools")
-				if err := cmd.Start(); err != nil {
-					t.Fatal(err)
-				}
-				t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
-			},
-			want: "a running process works in it", keepsBuild: true,
+			afterAge: func(t *testing.T, _, path string) { machine.Wait(t, "", filepath.Join(path, "tools")) },
+			want:     "a running process works in it", keepsBuild: true,
 		},
 		"uncommitted": {
 			beforeAge: func(t *testing.T, _, path string) { writeFiles(t, path, map[string]string{"main.rs": "changed\n"}) },
@@ -259,9 +240,7 @@ func TestCleanKeepsWorktreeAndSaysWhy(t *testing.T) {
 				if err := os.Remove(filepath.Join(repo, ".env")); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.Symlink(filepath.Join(path, ".env"), filepath.Join(repo, ".env")); err != nil {
-					t.Fatal(err)
-				}
+				machine.Symlink(t, filepath.Join(path, ".env"), filepath.Join(repo, ".env"))
 			},
 			want: "ignored file unlike the primary checkout's: .env",
 		},
@@ -285,7 +264,7 @@ func TestCleanKeepsWorktreeAndSaysWhy(t *testing.T) {
 			if test.beforeAge != nil {
 				test.beforeAge(t, repo, path)
 			}
-			age(t, path)
+			machine.Age(t, path)
 			if test.afterAge != nil {
 				test.afterAge(t, repo, path)
 			}
@@ -309,7 +288,7 @@ func TestCleanKeepsWorktreeOutsideTheRepository(t *testing.T) {
 	outside := filepath.Join(filepath.Dir(repo), "codex")
 	machine.Git(t, repo, "worktree", "add", "-q", "-b", "codex", outside)
 	writeFiles(t, outside, map[string]string{"target/CACHEDIR.TAG": ""})
-	age(t, outside)
+	machine.Age(t, outside)
 	if l := line(t, mustClean(t, repo, "--apply"), outside); !strings.HasSuffix(l, "(outside the repository's folder)") {
 		t.Errorf("line = %q", l)
 	}
@@ -329,8 +308,8 @@ func TestCleanNeverLooksForBuildOutputInAnotherRepository(t *testing.T) {
 	writeFiles(t, inner, map[string]string{"tools/bin/run.sh": "changed\n"})
 	clone := filepath.Join(repo, ".claude", "worktrees", "clone")
 	machine.Git(t, repo, "clone", "-q", repo, clone)
-	age(t, outer)
-	age(t, clone)
+	machine.Age(t, outer)
+	machine.Age(t, clone)
 
 	out := mustClean(t, repo, "--apply")
 	if l := line(t, out, outer); !strings.HasSuffix(l, "(holds another Git repository: .claude/worktrees/inner/.git)") {
@@ -367,8 +346,8 @@ func TestCleanFoldersGitNoLongerLists(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeFiles(t, worktrees, map[string]string{"a-file.log": "not a folder\n", "recent/target/CACHEDIR.TAG": ""})
-	age(t, empty)
-	age(t, notes)
+	machine.Age(t, empty)
+	machine.Age(t, notes)
 
 	out := mustClean(t, repo, "--apply")
 	if present(empty) {
@@ -395,7 +374,7 @@ func TestCleanKeepsATaggedFolderGitDoesNotIgnore(t *testing.T) {
 	listed, unlisted := addWorktree(t, repo, "listed"), addWorktree(t, repo, "unlisted")
 	for _, path := range []string{listed, unlisted} {
 		writeFiles(t, path, map[string]string{"results/CACHEDIR.TAG": "", "results/analysis.txt": "mine\n"})
-		age(t, path)
+		machine.Age(t, path)
 	}
 	if err := os.RemoveAll(filepath.Join(repo, ".git", "worktrees", "unlisted")); err != nil {
 		t.Fatal(err)
@@ -418,7 +397,7 @@ func TestCleanKeepsATaggedFolderGitDoesNotIgnore(t *testing.T) {
 func TestCleanFromALinkedWorktree(t *testing.T) {
 	repo := cleanRepo(t)
 	here, other := addWorktree(t, repo, "here"), addWorktree(t, repo, "other")
-	age(t, repo)
+	machine.Age(t, repo)
 
 	var stdout bytes.Buffer
 	if err := runQbs(filepath.Join(here, "tools"), []string{"clean", "--apply"}, nil, &stdout, &bytes.Buffer{}); err != nil {
@@ -436,7 +415,7 @@ func TestCleanFromALinkedWorktree(t *testing.T) {
 			t.Errorf("the primary checkout lost %s", name)
 		}
 	}
-	if strings.Contains(out, "  "+repo+"\n") || strings.Contains(out, "  "+repo+"/target") {
+	if strings.Contains(out, "  "+repo+"\n") || strings.Contains(out, "  "+filepath.Join(repo, "target")) {
 		t.Errorf("the primary checkout is listed:\n%s", out)
 	}
 }
@@ -446,10 +425,13 @@ func TestCleanReportsAFailedRemovalAndGoesOn(t *testing.T) {
 	if os.Getuid() == 0 {
 		t.Skip("root can delete anything")
 	}
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows refuses to look at what it would refuse to remove; core/tests/leftovers/data removes under a running program")
+	}
 	repo := cleanRepo(t)
 	stuck, other := addWorktree(t, repo, "a-stuck"), addWorktree(t, repo, "b-other")
-	age(t, stuck)
-	age(t, other)
+	machine.Age(t, stuck)
+	machine.Age(t, other)
 	target := filepath.Join(stuck, "target")
 	if err := os.Chmod(target, 0o555); err != nil {
 		t.Fatal(err)
@@ -483,10 +465,8 @@ func TestCleanDoesNotFollowALinkedWorktreesFolder(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(repo, ".claude"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(elsewhere, filepath.Join(repo, ".claude", "worktrees")); err != nil {
-		t.Fatal(err)
-	}
-	age(t, elsewhere)
+	machine.Link(t, elsewhere, filepath.Join(repo, ".claude", "worktrees"))
+	machine.Age(t, elsewhere)
 	if out := mustClean(t, repo, "--apply"); !strings.HasPrefix(out, "Nothing to clean.") {
 		t.Errorf("out = %s", out)
 	}
@@ -510,7 +490,7 @@ func TestCleanKeepsWhatItCannotAccountFor(t *testing.T) {
 	if err := os.Remove(filepath.Join(lost, ".git")); err != nil {
 		t.Fatal(err)
 	}
-	age(t, filepath.Join(repo, ".claude"))
+	machine.Age(t, filepath.Join(repo, ".claude"))
 
 	out := mustClean(t, repo, "--apply")
 	for _, path := range []string{filepath.Join(nested, "web/node_modules/pages/.git"), filepath.Join(partial, "bin/deploy.sh"), filepath.Join(lost, "tools/bin/run.sh")} {
@@ -538,7 +518,7 @@ func TestCleanKeepsAFileExceptedFromAnIgnorePatternInAnUnlistedFolder(t *testing
 	if err := os.RemoveAll(filepath.Join(repo, ".git", "worktrees", "unlisted")); err != nil {
 		t.Fatal(err)
 	}
-	age(t, path)
+	machine.Age(t, path)
 	if out := mustClean(t, repo, "--apply"); !present(filepath.Join(path, "dist/notes.txt")) {
 		t.Errorf("the excepted file is gone:\n%s", out)
 	}
@@ -552,7 +532,7 @@ func TestCleanKeepsAWorktreeGitListsAtAnotherPath(t *testing.T) {
 	if err := os.Rename(before, after); err != nil {
 		t.Fatal(err)
 	}
-	age(t, after)
+	machine.Age(t, after)
 	out := mustClean(t, repo, "--apply")
 	if l := line(t, out, after); !strings.HasSuffix(l, "(Git lists it at another path: run git worktree repair)") {
 		t.Errorf("line = %q", l)
@@ -570,7 +550,7 @@ func TestCleanLeavesAFolderThePrimaryCheckoutTracks(t *testing.T) {
 	machine.Git(t, repo, "add", "-f", ".claude")
 	machine.Git(t, repo, "commit", "-qm", "track")
 	writeFiles(t, repo, map[string]string{".claude/worktrees/kept/bin/tool": "edited\n"})
-	age(t, filepath.Join(repo, ".claude"))
+	machine.Age(t, filepath.Join(repo, ".claude"))
 	if out := mustClean(t, repo, "--apply"); !present(tool) {
 		t.Errorf("a tracked file of the primary checkout is gone:\n%s", out)
 	}
