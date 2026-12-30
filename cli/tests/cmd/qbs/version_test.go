@@ -222,27 +222,42 @@ func TestVersionLineLeadsThroughAnUpdate(t *testing.T) {
 	}
 }
 
-// Setup's parts arrive one by one. One that arrives above the part the user went to leaves it there.
+// Setup's parts arrive one by one. One that arrives above the part the user went to leaves what
+// they see where it is: that part, or what they went on to read above it.
 func TestVersionPartStaysPutWhenMoreArrivesAboveIt(t *testing.T) {
-	wrong := browser.Play(t, comeBack+`
-		await until('the version', () => line().startsWith('Version'));
-		const real = f.contentWindow.fetch;
-		let arrive;
-		const held = new Promise(go => { arrive = go; });
-		f.contentWindow.fetch = async (to, how) => {
-			if (to === '/api/sandboxes') await held;
-			return real.call(f.contentWindow, to, how);
-		};
-		$('#version').click();
-		await until('its part of Setup', () => f.contentDocument.activeElement === $('#versions') && $('#code-server'));
-		const top = () => Math.round($('#versions').getBoundingClientRect().top), was = top(), height = $('#scroll').scrollHeight;
-		arrive();
-		await until('the sandboxes above it', () => $('#scroll').scrollHeight > height);
-		check('it was at ' + was + ' and is at ' + top(), Math.abs(top() - was) < 2);`, func() http.Handler {
-		return newComputer(t).Page
-	})
-	if wrong != "" {
-		t.Error("wrong:", wrong)
+	for name, user := range map[string]struct{ then, sees string }{
+		"the part is in view": {``, `Math.abs(top() - was) < 2`},
+		"the user reads above it": {
+			then: `f.height = 300;
+				$('#scroll').scrollTop = 0;
+				check('the part is out of view', top() > $('#scroll').getBoundingClientRect().bottom);`,
+			sees: `$('#scroll').scrollTop === 0`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wrong := browser.Play(t, comeBack+`
+				await until('the version', () => line().startsWith('Version'));
+				const real = f.contentWindow.fetch;
+				let arrive;
+				const held = new Promise(go => { arrive = go; });
+				f.contentWindow.fetch = async (to, how) => {
+					if (to === '/api/sandboxes') await held;
+					return real.call(f.contentWindow, to, how);
+				};
+				$('#version').click();
+				await until('its part of Setup', () => f.contentDocument.activeElement === $('#versions') && $('#code-server'));
+				const top = () => Math.round($('#versions').getBoundingClientRect().top);
+				`+user.then+`
+				const was = top();
+				arrive();
+				await until('the sandboxes above it', () => [...f.contentDocument.querySelectorAll('#setup h2')].some(h => h.textContent === 'Sandboxes'));
+				check('it was at ' + was + ' and is at ' + top() + ', scrolled ' + $('#scroll').scrollTop, `+user.sees+`);`, func() http.Handler {
+				return newComputer(t).Page
+			})
+			if wrong != "" {
+				t.Error("wrong:", wrong)
+			}
+		})
 	}
 }
 
