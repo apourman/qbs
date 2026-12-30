@@ -83,20 +83,16 @@ type SettingsStore interface {
 	Save(Settings) error
 }
 
-// wholePath is how a whole path starts on this system.
-func wholePath() string {
-	if filepath.Separator == '\\' {
-		return `a drive, such as C:\`
-	}
-	return "/"
-}
-
 // NotesRefusal says why path cannot be the notes folder of a computer whose code
 // folders are in code, or "" when it can.
 func NotesRefusal(path, code string) string {
 	switch {
 	case !filepath.IsAbs(path) || strings.ContainsFunc(path, unicode.IsControl):
-		return "Write the whole path of the folder, starting with ~ or " + wholePath() + "."
+		start := "/"
+		if filepath.Separator == '\\' {
+			start = `a drive, such as C:\`
+		}
+		return "Write the whole path of the folder, starting with ~ or " + start + "."
 	case filepath.Clean(path) == filepath.Clean(code):
 		return "Your code folders are in that folder. Choose another one for your notes."
 	}

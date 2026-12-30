@@ -83,6 +83,10 @@ func installed() error {
 		}
 	}
 	for _, installer := range installers {
+		// Some other program may bring an apt or a pacman to Windows.
+		if (installer[0] == "winget") != (runtime.GOOS == "windows") {
+			continue
+		}
 		if _, err := exec.LookPath(installer[0]); err == nil {
 			return projects.NotInstalled(installer[1])
 		}

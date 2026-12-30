@@ -128,6 +128,7 @@ func TestSetupShowsWhatThisComputerHas(t *testing.T) {
 		name, command := "apt", `sudo apt update \u0026\u0026 sudo apt install gh`
 		if runtime.GOOS == "windows" {
 			name, command = installer()
+			c.has("apt") // some other program's, which adds no gh to Windows
 		}
 		c.has(name)
 		if got := c.setup(); !strings.Contains(got, `"install":"`+command+`"`) {

@@ -326,9 +326,10 @@ func (f Forgejo) Push(dir string, to projects.Repository) error {
 // own settings stay as they are. Git sends it only while web is the Forgejo that is
 // connected, since the file holds that one's token.
 func (f Forgejo) keepSignedIn(dir, web, owner, address string) error {
+	// Without a token, after Disconnect, it answers nothing, so that Git asks.
 	helper := fmt.Sprintf(`!f() { test "$1" = get || return 0; u=$(git config --global --get forgejo.url); test "${u%%/}" = %s || return 0; `+
-		`printf 'username=%%s\npassword=%%s\n' %s "$(tr -d '[:space:]' < %s)"; }; f`,
-		quoted(web), quoted(owner), quoted(filepath.ToSlash(f.TokenFile)))
+		`t=$(tr -d '[:space:]' < %s) && test -n "$t" || return 0; printf 'username=%%s\npassword=%%s\n' %s "$t"; }; f`,
+		quoted(web), quoted(filepath.ToSlash(f.TokenFile)), quoted(owner))
 	if err := signsIn(dir, web, helper, address); err != nil {
 		return err
 	}

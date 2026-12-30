@@ -78,6 +78,17 @@ func TestForgejoProjectPushesLaterWithoutAPassword(t *testing.T) {
 		t.Errorf("Git kept %q", kept)
 	}
 
+	// Disconnecting deletes the token. Git is then left to ask, and is given no empty password.
+	if err := os.Rename(forgejo.TokenFile, forgejo.TokenFile+".gone"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := push("feat: after disconnecting"); err == nil || !strings.Contains(out, "could not read Username") {
+		t.Errorf("without a token Git was not left to ask: %v\n%s", err, out)
+	}
+	if err := os.Rename(forgejo.TokenFile+".gone", forgejo.TokenFile); err != nil {
+		t.Fatal(err)
+	}
+
 	// The token in the file belongs to the Forgejo that is connected now.
 	machine.Git(t, c.Home, "config", "--global", "forgejo.url", "https://git.example.invalid")
 	if out, err := push("feat: more work"); err == nil {
