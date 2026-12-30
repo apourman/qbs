@@ -91,6 +91,9 @@ type Desktop interface {
 	// OwnWindowRuns returns the processor, as Go names it, that qbs's own window has to be
 	// built for, or false where there is no such window: anywhere but in WSL.
 	OwnWindowRuns() (processor string, ok bool)
+	// StartMenuIcon returns the qbs icon of the Windows Start menu, or false when there is
+	// none, and anywhere but in WSL.
+	StartMenuIcon() (Icon, bool, error)
 	// AddIcon adds an icon called qbs that runs this program with args where the
 	// user starts programs, and says where that is. It replaces an earlier one.
 	AddIcon(args ...string) (where string, err error)
@@ -99,12 +102,18 @@ type Desktop interface {
 	// icon like AddIcon, to show folder in that window.
 	AddWindowIcon(program []byte, version, folder string) (where string, err error)
 	// ReplaceWindow installs program like AddWindowIcon, and leaves the icon as it is. It
-	// also fails when the version could not be kept.
+	// also fails when the version could not be kept, with an UnnotedWindow.
 	ReplaceWindow(program []byte, version string) error
 	// Tell shows message in a box of Windows, and returns once it is closed. It fails
 	// where there is no Windows.
 	Tell(message string) error
 }
+
+// UnnotedWindow is the error of ReplaceWindow where the window is in place, and only its
+// version could not be kept.
+type UnnotedWindow struct{ Why error }
+
+func (u UnnotedWindow) Error() string { return u.Why.Error() }
 
 // NetworkingMode is how WSL connects Linux to the network, such as nat, or "" outside
 // WSL.

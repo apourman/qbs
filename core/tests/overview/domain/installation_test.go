@@ -22,6 +22,9 @@ func TestAnIconFromWSLNamesItsDistribution(t *testing.T) {
 		if got := c.icon.Distribution(); got != c.want {
 			t.Errorf("%s: %q, want %q", name, got, c.want)
 		}
+		if got, want := c.icon.OpensWindows(), name == "the window beside qbs" || name == "a browser window of qbs.exe"; got != want {
+			t.Errorf("%s: opens a qbs on Windows: %v, want %v", name, got, want)
+		}
 	}
 }
 
