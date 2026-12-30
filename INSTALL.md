@@ -158,7 +158,8 @@ its window, and removes all of the above and qbs's settings in `%USERPROFILE%\.c
 so text not yet saved in the window is lost. Your projects, saved notes and what `qbs sync`
 installed stay, as do the [versions of your notes](docs/adr/0004-note-versions.md) in
 `%USERPROFILE%\.local\share\qbs\versions`, and so do the icon and `webview` of a qbs in WSL.
-[Sandboxes](docs/sandboxes.md) stay too: to delete them, run `qbs sandboxes remove` first.
+[Sandboxes](docs/sandboxes.md) stay too: to delete them, run `qbs sandboxes remove` first. So does
+what is saved in the [Forgejo that comes with qbs](docs/forgejo.md).
 
 ### With qbs in WSL
 

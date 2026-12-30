@@ -54,9 +54,23 @@ update themselves in a new sandbox. Debian's own packages are those of the day t
 - The public internet. Not the computer, private addresses, or the public addresses of a network
   the computer is in, which most networks with IPv6 have. Those are read when a sandbox
   starts, so a laptop that joins another such network meanwhile is not covered.
-- No ports are open to the computer yet. The item that needs them adds them to `Sandbox`.
+- Nothing in it can be reached, unless `Ports` of `Sandbox` names a port when it starts. Then this
+  computer reaches it at `127.0.0.1`, and no other does. Forgejo uses that ([ADR 0007](0007-forgejo.md)).
 
 `core/tests/sandbox_test.go` holds this with real sandboxes, as administrator.
+
+## Other images, and disks that stay
+
+- `Image` of `Sandbox` starts it from another image than the one with the agents, named by its digest.
+- `Disks` gives it a disk that stays when it goes: a file on this computer that one sandbox at a time
+  can have. A database belongs on one, not in a shared folder.
+
+## Removing them when something is broken
+
+Setup's Remove deletes the folder whatever is wrong with it, since a broken program is a reason to
+remove it. What could not be ended is named. It may go on without its files until the computer
+restarts, which is why each sandbox is ended first. On Windows its files cannot be deleted while it
+runs, and qbs then says to restart first.
 
 ## Memory and disk
 
@@ -70,6 +84,6 @@ update themselves in a new sandbox. Debian's own packages are those of the day t
 ## Where the test runs
 
 Only with `QBS_TEST_SANDBOXES=1`, since it downloads the image and takes 3 GB of memory for some
-minutes. GitHub's `ubuntu-latest` and `windows-latest` can both run sandboxes, and
+minutes. Those of Forgejo take 1 GB. GitHub's `ubuntu-latest` and `windows-latest` can both run sandboxes, and
 `.github/workflows/sandbox.yml` does so when a pull request changes what makes them, and at every
 promotion. On Ubuntu the workflow first lets everybody use KVM.

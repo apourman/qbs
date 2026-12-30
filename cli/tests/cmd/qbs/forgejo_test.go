@@ -1,6 +1,7 @@
 package qbs_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	sandboxfiles "github.com/apourman/qbs/core/sandboxes/data"
 	files "github.com/apourman/qbs/core/shared/data"
@@ -38,7 +40,7 @@ func TestForgejo(t *testing.T) {
 	sandboxes := files.Microsandbox{Dir: filepath.Join(own, "sandboxes")}
 	maker := sandboxfiles.NewMaker(sandboxes)
 	t.Cleanup(func() {
-		if err := maker.Remove(t.Context()); err != nil {
+		if err := maker.Remove(context.Background()); err != nil {
 			t.Error("removing everything:", err)
 		}
 	})
@@ -85,10 +87,16 @@ func TestForgejo(t *testing.T) {
 		return setup.Forgejo.Account + setup.Forgejo.Problem
 	}
 
+	began := time.Now()
+	step := func(what string) {
+		t.Logf("%s: after %.1f s", what, time.Since(began).Seconds())
+		began = time.Now()
+	}
 	start()
 	if said := post("/api/forgejo/start", "{}"); said != nothingWrong {
 		t.Fatal(said)
 	}
+	step("started from the page")
 	first := show()
 	if !first.Connected || !first.Running || first.Problem != "" || account() != "me" {
 		t.Fatalf("after pressing the button it is %+v, with the account %q", first, account())
@@ -116,6 +124,7 @@ func TestForgejo(t *testing.T) {
 		}
 	}
 	saved("after making a project")
+	step("made a project")
 	gone := func(when string) {
 		t.Helper()
 		if _, err := http.Get(first.Address); err == nil {
@@ -130,11 +139,13 @@ func TestForgejo(t *testing.T) {
 		_ = qbs.cmd.Wait() // its code says that it was interrupted
 		qbs.ended = true
 		gone("after Ctrl+C")
+		step("ended with Ctrl+C")
 		start()
 		if got := account(); got != "me" || show().Address != first.Address {
 			t.Errorf("after starting again there is %q, at %s", got, show().Address)
 		}
 		saved("after starting again")
+		step("started again")
 	}
 	qbs.kill()
 	start()
@@ -144,6 +155,7 @@ func TestForgejo(t *testing.T) {
 	saved("after qbs was killed")
 	qbs.stop(t)
 	gone("after qbs was told to stop")
+	step("killed, started and stopped")
 
 	// Somebody connects a Forgejo of their own.
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"login":"sam"}`)) }))

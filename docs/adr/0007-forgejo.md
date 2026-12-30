@@ -1,0 +1,80 @@
+# The Forgejo that comes with qbs
+
+Someone new has a home for code and notes from the first minute: a [Forgejo](https://forgejo.org)
+that qbs runs in a sandbox of its own ([ADR 0005](0005-sandboxes.md)), since its makers offer
+no Windows program. Who has a Forgejo connects that one, and qbs starts no second.
+
+## What runs
+
+The official image, unchanged, by its digest: 15.0.15, the long-term version, without root.
+`core/forgejo/data/server.go` names it. qbs is MIT and Forgejo GPL; qbs downloads the image from
+its makers and runs it as a program of its own. Nobody with legal knowledge has checked that yet.
+
+- **Reached from this computer only,** at `http://127.0.0.1:<port>`. qbs picks the port once, among
+  those that systems do not hand out by themselves, and keeps it: every project saved there names
+  it. A number and not `localhost`, so that it shares no cookies with a Forgejo of the user's own.
+- **Nobody signs up, and nothing is shown without signing in.** SSH, Forgejo's own test runs and its
+  daily look for updates are off. It reaches the internet, for copies on GitHub, but not the
+  computer's network.
+- **The account** `me` is Forgejo's administrator, with a password that Forgejo makes up. Setup
+  shows it and changes it, for which qbs makes an administrator's key and deletes it again.
+- **The key** of qbs has the rights that Setup asks of a user's own Forgejo and is kept as that
+  one is, by the same use case. So the rest of qbs sees one connected Forgejo, whosever it is.
+- **No secret is in a command's arguments or environment.** Password and key are made inside, and
+  come back in what the command prints. A changed password goes over the local address.
+
+## It runs while qbs works with it
+
+It runs exactly while it is the one that is connected and a qbs runs. There is no other switch:
+turning it off is disconnecting it. `app/`'s page starts it, looks after it every minute, and ends
+it when qbs is told to stop, with Ctrl+C included. The qbs that takes over after an update finds
+it running.
+
+Several qbs can run, one for each folder. Each holds a lock on `users.lock`, which the system
+lets go of when a qbs dies, and the last one ends Forgejo. Starting and stopping take turns with
+`turn.lock`. When qbs is killed, Forgejo goes on until the next qbs has started and ended.
+
+Each start is a new sandbox and each stop deletes it, so that nothing is kept in one. It has 1 GB
+of memory, which was enough for a push of 300 MB, and uses 230 to 370 MB.
+
+## Where its data is, and why it is safe
+
+`~/.qbs/forgejo/data/` holds all of it: `disk.raw`, a disk with a file system of its own, and
+`account.json` with port, name and password, which only the user can read. It is beside
+`sandboxes/` and not in it, so removing sandboxes leaves it. The file says 256 GB and takes what
+is written.
+
+A database breaks when two machines write to one shared folder. This is no shared folder: the disk
+belongs to one sandbox, whose own Linux keeps the locks, and microsandbox refuses it to a second
+one while the first has it.
+
+**A sandbox that is ended hard loses nothing** that Forgejo had confirmed. By itself that was not
+so. In a trial with Forgejo's own settings, repositories made in the last seconds were gone, some of
+Git's files were empty, and one that was killed right after its first start never started again. So:
+
+- SQLite's journal is `DELETE` in place of `WAL`, with which this Forgejo waits for the disk at each
+  change, and Git gets `core.fsync=all`.
+- What nobody waits for, such as large files, is written after a second in place of up to 30.
+- A new Forgejo is made in `new/`, stopped, and only then renamed to `data/`. One that was cut off
+  is begun anew. While it is made it does not wait for the disk, which takes 5 seconds in place
+  of 20.
+
+`core/tests/forgejo_test.go` kills the machine while repositories are made, and wants each one that
+was confirmed to be there and whole. Where the disk or the account file is missing, qbs says so
+and never makes an empty Forgejo in its place.
+
+## Where the code is
+
+- `core/forgejo/`: the Forgejo that comes with qbs, and only that. `projects/` works with whichever
+  is connected, and `Connected` is the port through which `forgejo/` asks it where that is.
+- `core/workflows/`: `StartForgejoUseCase` makes sandboxes ready if they are not, sets Forgejo up and
+  connects it. `UseOwnForgejoUseCase` and `StopUsingForgejoUseCase` change the connection, then
+  stop the one that no longer counts.
+
+## What later work builds on
+
+- **Saving projects in it.** New project already works with it, over the web address, since it has no
+  SSH. Git on the command line has no key for it yet.
+- **Saving notes.** `Forgejo` of `projects/data/` has the address and the key.
+- **Updating it.** Copy `data/` while it is stopped, change version and digest, and start. A running
+  one keeps its older image until it is stopped. The disk cannot be made larger yet.

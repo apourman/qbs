@@ -60,6 +60,6 @@ function forgejoRow(con, button, form) {
   const account = () => { const now = edit.account; return !now ? edit.refusal ? '' : '<div class="wait" role="status"><span class="spin"></span>Asking Forgejo…</div>'
     : `<small>Forgejo asks for these when you open it. Tick “Remember this device” there, and it asks once.</small>${line('Name', now.user, 'forgejo-user')}${now.changed ? '<p><span class="bad">You changed the password in Forgejo, so qbs does not know it.</span><br><small>Forgotten? Choose a new one here.</small></p>' : line('Password', now.password, 'forgejo-password')}<label class="fl"><b>A new password</b><input id="edit-password" name="password" required minlength="8" maxlength="200" autocomplete="off" spellcheck="false" value="${esc(edit.values.password)}"><small>At least 8 characters. qbs stays connected.</small></label>`; };
   return con('ok', 'Forgejo', [`Running at ${at.address}, for this computer only. It starts and stops with qbs.`, `It uses ${at.memoryMB} MB of memory, and can take ${gigabytes(at.mostMemoryMB * 2 ** 20)}. ${takes[0]}`],
-    button('forgejo-password', 'Name and password') + button('disconnect-forgejo', 'Turn off') + `<a class="btn primary" id="open-forgejo" href="${esc(at.address)}/" target="_blank" rel="noopener">Open</a>`,
-    failed + form('forgejo-password', account, 'Change the password', 'Changing…') + off);
+    `<a class="btn primary" id="open-forgejo" href="${esc(at.address)}/" target="_blank" rel="noopener">Open</a>`,
+    `<div class="ways">${button('forgejo-password', 'Name and password')}${button('disconnect-forgejo', 'Turn off')}</div>` + failed + form('forgejo-password', account, 'Change the password', 'Changing…') + off);
 }
