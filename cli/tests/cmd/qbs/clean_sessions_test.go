@@ -129,13 +129,13 @@ func TestCleanSessionFolderHoldingWorktrees(t *testing.T) {
 	// A clone with a worktree elsewhere stays, and so does a worktree whose
 	// repository is gone, which may only have moved.
 	backs, orphan := start("backs"), start("orphan")
-	clone, outside := filepath.Join(backs, "scratchpad/clone"), filepath.Join(t.TempDir(), "outside")
+	clone, outside := filepath.Join(backs, "scratchpad/clone"), filepath.Join(machine.Resolved(t, t.TempDir()), "outside")
 	machine.Git(t, repo, "clone", "-q", repo, clone)
 	machine.Git(t, clone, "worktree", "add", "-q", "--detach", outside)
 	writeFiles(t, orphan, map[string]string{"scratchpad/wt/.git": "gitdir: " + filepath.Join(t.TempDir(), "gone") + "\n"})
 	// So does one whose worktree elsewhere reaches it through a linked .git file.
 	linked := start("linked")
-	clone, outsideLinked := filepath.Join(linked, "scratchpad/clone"), filepath.Join(t.TempDir(), "outside")
+	clone, outsideLinked := filepath.Join(linked, "scratchpad/clone"), filepath.Join(machine.Resolved(t, t.TempDir()), "outside")
 	machine.Git(t, repo, "clone", "-q", repo, clone)
 	machine.Git(t, clone, "worktree", "add", "-q", "--detach", outsideLinked)
 	gitFile := filepath.Join(t.TempDir(), "git-file")
