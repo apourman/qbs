@@ -324,7 +324,7 @@ func TestUpdateFinishesTheNextTimeWhenThePartFailed(t *testing.T) {
 		t.Fatal(err)
 	}
 	said, err := qbs.run("update")
-	if err == nil || !strings.HasPrefix(said, "updated qbs to 1.3.0\ncould not update the skills: ") || !strings.Contains(said, inTheWay) || !strings.HasSuffix(said, "\nupdated the agents\nupdated the shared instructions\nqbs: not everything is updated; run qbs update again to finish\n") {
+	if err == nil || !strings.HasPrefix(said, "updated qbs to 1.3.0\ncould not update the skills: ") || !strings.Contains(said, filepath.FromSlash(inTheWay)) || !strings.HasSuffix(said, "\nupdated the agents\nupdated the shared instructions\nqbs: not everything is updated; run qbs update again to finish\n") {
 		t.Errorf("it says %q, %v", said, err)
 	}
 	qbs.is(newest)

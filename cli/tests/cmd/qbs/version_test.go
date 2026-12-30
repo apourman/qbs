@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -41,11 +42,28 @@ func (i installed) bin() (string, error) { return i.path, nil }
 // update puts release version in place of the qbs that is there, as qbs update does.
 func (i installed) update(version string) {
 	i.t.Helper()
-	built, err := build(version, usual.url, taken, nil)
+	next, err := releaseOf(version)
+	if err == nil {
+		err = os.WriteFile(i.path+".next", next, 0o755)
+	}
 	if err != nil {
 		i.t.Fatal(err)
 	}
-	i.replace(built)
+	i.replace(i.path + ".next")
+}
+
+var releases sync.Map
+
+// releaseOf returns the qbs of version, built once for this run.
+func releaseOf(version string) ([]byte, error) {
+	once, _ := releases.LoadOrStore(version, sync.OnceValues(func() ([]byte, error) {
+		built, err := build(version, usual.url, taken, nil)
+		if err != nil {
+			return nil, err
+		}
+		return os.ReadFile(built)
+	}))
+	return once.(func() ([]byte, error))()
 }
 
 func (i installed) replace(with string) {

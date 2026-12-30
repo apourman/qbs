@@ -117,13 +117,23 @@ func init() {
 	if err != nil {
 		return
 	}
-	// It is read by sh from a file, or from its own end.
+	// The script is that file, or at the end of this one.
 	var script []string
+	written := ""
 	beside := strings.TrimSuffix(self, ".exe")
 	if head, err := os.ReadFile(beside); err == nil && strings.HasPrefix(string(head), "#!/bin/sh") {
 		script = []string{beside}
 	} else if carried, ok := carriedBy(self); ok {
-		script = []string{"-c", carried, beside}
+		file, err := os.CreateTemp("", "carried-")
+		if err == nil {
+			_, err = file.WriteString(carried)
+			err = errors.Join(err, file.Close())
+		}
+		if err != nil {
+			os.Stderr.WriteString(err.Error() + "\n")
+			os.Exit(127)
+		}
+		script, written = []string{file.Name()}, file.Name()
 	} else {
 		return
 	}
@@ -134,8 +144,12 @@ func init() {
 	// sh finds sleep, cat and the rest beside itself. It takes its arguments as they are:
 	// left to itself it reads one like .[].key as a pattern for file names, and crashes.
 	cmd.Env = append(os.Environ(), "PATH="+os.Getenv("PATH")+string(os.PathListSeparator)+filepath.Dir(sh), "QBS_TEST_PID="+strconv.Itoa(os.Getpid()), "MSYS=noglob")
+	err = cmd.Run()
+	if written != "" {
+		_ = os.Remove(written)
+	}
 	var ended *exec.ExitError
-	if err := cmd.Run(); errors.As(err, &ended) {
+	if errors.As(err, &ended) {
 		os.Exit(ended.ExitCode())
 	} else if err != nil {
 		os.Stderr.WriteString(err.Error() + "\n")
