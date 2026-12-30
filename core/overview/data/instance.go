@@ -31,15 +31,16 @@ func (i Instances) Find(port string) (overview.Running, bool) {
 	}
 	defer res.Body.Close()
 	var said struct {
-		Folder  string    `json:"folder"`
-		Started time.Time `json:"started"`
+		Folder   string    `json:"folder"`
+		Started  time.Time `json:"started"`
+		Updating bool      `json:"updating"`
 	}
 	err = json.NewDecoder(res.Body).Decode(&said)
 	folder := said.Folder
 	if real, err := filepath.EvalSymlinks(folder); err == nil {
 		folder = real
 	}
-	return overview.Running{Folder: folder, Started: said.Started}, err == nil && res.StatusCode == http.StatusOK && folder != ""
+	return overview.Running{Folder: folder, Started: said.Started, Updating: said.Updating}, err == nil && res.StatusCode == http.StatusOK && folder != ""
 }
 
 // ask sends a request that only a holder of the key can make, and takes only the

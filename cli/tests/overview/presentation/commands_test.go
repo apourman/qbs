@@ -30,6 +30,11 @@ type running struct{}
 
 func (running) Execute(string) (string, time.Time, bool) { return "50000", time.Time{}, true }
 
+// firstRun took no other qbs's place.
+type firstRun struct{}
+
+func (firstRun) Execute() ([]net.Listener, bool) { return nil, false }
+
 type anyKey struct{}
 
 func (anyKey) Execute() (overview.Key, error) { return overview.Key("key"), nil }
@@ -46,6 +51,7 @@ func TestStartSaysWhenTheWindowsBrowserIsRefused(t *testing.T) {
 		FindBacklog:         noProject{},
 		OpenWindow:          noWindow{},
 		HoldFolder:          noHold{},
+		TakePlace:           firstRun{},
 		FindApp:             running{},
 		FindCurrentApp:      running{},
 		ReadKey:             anyKey{},
@@ -120,6 +126,7 @@ func TestOnlyTheIconSaysWhyTheWindowStaysEmpty(t *testing.T) {
 			FindBacklog:         noProject{},
 			OpenWindow:          &screen,
 			HoldFolder:          noHold{},
+			TakePlace:           firstRun{},
 			FindApp:             running{},
 			ReadKey:             anyKey{},
 			CheckWindowsBrowser: app.NewCheckWindowsBrowserUseCase(c.mode),
@@ -165,6 +172,7 @@ func TestAppKeepsAFolderNameToItsLine(t *testing.T) {
 		FindBacklog:    noProject{},
 		AddIcon:        icon{},
 		HoldFolder:     noHold{},
+		TakePlace:      firstRun{},
 		FindCurrentApp: running{},
 		RecordApp:      noRecord{},
 		ReadKey:        anyKey{},
@@ -197,13 +205,16 @@ func TestAppKeepsAFolderNameToItsLine(t *testing.T) {
 }
 
 // served keeps what qbs app would serve its page as.
-type served struct{ as overview.Running }
+type served struct {
+	as   overview.Running
+	port string
+}
 
-func (s *served) Serve(listeners []net.Listener, _ string, _ overview.Key, as overview.Running) error {
+func (s *served) Serve(listeners []net.Listener, port string, _ overview.Key, as overview.Running) error {
 	for _, listener := range listeners {
 		listener.Close()
 	}
-	s.as = as
+	s.as, s.port = as, port
 	return nil
 }
 
@@ -217,7 +228,7 @@ func TestPageKnowsWhetherItWasStartedInATerminal(t *testing.T) {
 	for start, want := range map[string]bool{"": true, "backlog": true, "--window": false, "--from-icon": false, "--address": false} {
 		page := &served{}
 		commands := presentation.Commands{
-			FindBacklog: noProject{}, ServePage: page, OpenWindow: noWindow{}, HoldFolder: noHold{}, FindApp: noApp{}, FindCurrentApp: noApp{},
+			FindBacklog: noProject{}, ServePage: page, OpenWindow: noWindow{}, HoldFolder: noHold{}, TakePlace: firstRun{}, FindApp: noApp{}, FindCurrentApp: noApp{},
 			RecordApp: noRecord{}, ReadKey: anyKey{}, Address: "127.0.0.1:0", CheckWindowsBrowser: app.NewCheckWindowsBrowserUseCase(mode("")),
 		}
 		var err error
@@ -231,3 +242,46 @@ func TestPageKnowsWhetherItWasStartedInATerminal(t *testing.T) {
 		}
 	}
 }
+
+// after is the start of a qbs that took the place of another, which listened on port.
+type after struct{ port net.Listener }
+
+func (a after) Execute() ([]net.Listener, bool) { return []net.Listener{a.port}, true }
+
+// asksNobody fails when it is asked, since the qbs at the port is the one that asks.
+type asksNobody struct{ *testing.T }
+
+func (a asksNobody) Execute(string) (string, time.Time, bool) {
+	a.Error("it asked what is at its port")
+	return "", time.Time{}, false
+}
+
+func TestOneThatTookAnothersPlaceSaysAndOpensNothing(t *testing.T) {
+	folder := t.TempDir()
+	for _, start := range []string{"", "--window", "--from-icon", "--address"} {
+		port, err := net.Listen("tcp4", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var (
+			page   served
+			screen shown
+			out    strings.Builder
+		)
+		commands := presentation.Commands{
+			FindBacklog: noProject{}, ServePage: &page, OpenWindow: &screen, OpenPage: opensPage{&screen}, HoldFolder: noHold{}, TakePlace: after{port},
+			FindApp: asksNobody{t}, FindCurrentApp: asksNobody{t}, ReadKey: anyKey{}, Address: "127.0.0.1:0", CheckWindowsBrowser: app.NewCheckWindowsBrowserUseCase(mode("consomme")), ShowMessage: box{&screen},
+		}
+		err = commands.Run(strings.Fields(start+" "+folder), func() (string, error) { return folder, nil }, &out)
+		if _, at, _ := net.SplitHostPort(port.Addr().String()); err != nil || page.port != at || page.as.Folder != folder || page.as.InTerminal != (start == "") {
+			t.Errorf("%q serves %+v at %s, %v, want at %s", start, page.as, page.port, err, at)
+		}
+		if len(screen) != 0 || out.Len() != 0 {
+			t.Errorf("%q opened %q and said %q", start, screen, out.String())
+		}
+	}
+}
+
+type opensPage struct{ *shown }
+
+func (o opensPage) Execute(string) { *o.shown = append(*o.shown, "page") }

@@ -73,9 +73,17 @@ When only the window or the skills are older, qbs itself is neither downloaded n
 
 - It waits its turn behind whatever else changes something, such as a project being made.
 - It goes on when the page is closed, and each page of this qbs shows how far it is, or how the last
-  one ended. Pressing twice, also in two windows, starts one update. A qbs told to stop ends it first.
-- The old qbs goes on running. The page says how to start the new one: a click on the icon, or a new
-  start in the terminal. When a part failed, another press finishes it.
+  one ended. Pressing twice, also in two windows, starts one update. A click on the icon meanwhile
+  shows that page and starts no other qbs. A qbs told to stop ends the update first.
+- When every part is done and a page shows it, qbs finishes what else it was asked, and the new one
+  takes its place, in the same process and at the same address. The page comes back where you are,
+  and says so once. With no page open, the next click on the icon starts the new one.
+  Other tabs and windows may have to be opened again.
+  With only the window or the skills older, nothing restarts.
+- When a part failed, the page shows each part's line. Another press finishes it, and **Go on to**
+  the new version restarts without it.
+- When the new qbs does not answer within 30 seconds, the page says how to start it: a click on the
+  icon, or a new start in the terminal. [contracts/restart.md](../contracts/restart.md) has the rest.
 - Where qbs may not write to its own folder, the page shows `sudo qbs update` in place of the
   button, and on Windows itself a link to the release.
 

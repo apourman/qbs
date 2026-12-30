@@ -35,7 +35,8 @@ take the first line that is a JSON object with a `contract` field.
 **`address`.** Have the browser or web view open it as a page, within 10 minutes. Do not
 fetch it first, which would use it up, and do not build or change one. The browser is then
 let in by a cookie, until that qbs stops. The pages of qbs are those with the scheme, host
-and port of `address`.
+and port of `address`. After an update from its page, qbs starts anew in the same process and at the
+same address, and that page then moves itself to a new address of this kind.
 
 **`started`.** Compare it as text. When it equals the one of the page you already show,
 that browser is still let in, so you may leave the page as it is. When it differs, qbs
@@ -50,7 +51,7 @@ which qbs refuses every browser in Windows.
 | What happened | Standard output | The process |
 | --- | --- | --- |
 | A qbs ran already | The line | Ends with status 0. |
-| None ran | The line | Is qbs from now on, and runs until it is stopped, such as by a newer qbs. |
+| None ran | The line | Is qbs from now on, and runs until it is stopped, such as by a newer qbs. An update from its page puts a newer qbs in the same process, which prints no line. |
 | qbs cannot start | No line | Ends with a status other than 0. Standard error says why, for the user. |
 
 So read the line without waiting for the process to end. Do not kill it, or what you

@@ -14,7 +14,7 @@ flowchart LR
 
 ## Who can use the page
 
-`qbs app` lets in only the browser it opened, until it stops. It opens one with a ticket
+`qbs app` lets in only the browser it opened, until it stops or an update restarts it. It opens one with a ticket
 that works once, signed with a key in `~/.config/qbs/app-key` that only the user can
 read; a cookie does the rest. On Linux and WSL it also hangs up on programs of other
 users. With WSL's `networkingMode=mirrored`, what connects from Windows belongs to no program
@@ -49,8 +49,8 @@ name does. `qbs backlog` still opens its board.
 
 The line above Setup names the qbs that runs, and opens **Version and updates** in Setup. When
 the program file changed since the start, as after `qbs update`, the page asks that file for its
-version and says how to finish: a click on the icon, or a new start in the terminal. It looks
-again whenever you come back to the page, which asks nothing of the internet.
+version and says how to finish. It looks again whenever you come back to the page, which asks
+nothing of the internet.
 
 Only a click on **Check for updates** there asks GitHub for the latest release, with nothing in
 the request about you or your projects. The answer stays in `~/.config/qbs/update-check.json`.

@@ -114,6 +114,10 @@ func newLinked(t *testing.T, home string) *linked {
 			http.Redirect(w, r, other.URL+"/led", http.StatusSeeOther)
 			return
 		}
+		if r.URL.Query().Get("ticket") == "2" { // as qbs lets a browser in
+			http.Redirect(w, r, r.URL.Path, http.StatusSeeOther)
+			return
+		}
 		kind := "text/html"
 		if strings.HasSuffix(r.URL.Path, ".svg") {
 			kind = "image/svg+xml"
@@ -223,6 +227,25 @@ steps.forEach((step, i) => setTimeout(step, 500 * i));
 	m.staysAway()
 	if got, want := m.noted(), []string{"/goes", "/sends?"}; !slices.Equal(got, want) {
 		t.Errorf("the browser was given %q, not %q", got, want)
+	}
+}
+
+// After an update qbs starts anew at the same address, and its page moves itself there.
+func TestTheWindowStaysOnQbsWhenItsPageMovesToANewAddress(t *testing.T) {
+	m := newLinked(t, `<script>
+setTimeout(() => { const to = new URL('/board', location.href); to.searchParams.set('ticket', '2'); location.replace(to); }, 500);
+</script>`)
+	m.startNoting()
+	m.shows("board")
+	m.staysAway()
+	if told := m.told(); !slices.Contains(told, "GET /board?ticket=2") || !slices.Contains(told, "GET /board") {
+		t.Errorf("it moved there by another way: %q", told)
+	}
+	if got := m.noted(); len(got) != 0 {
+		t.Errorf("the browser was given %q", got)
+	}
+	if shown := m.windows(); len(shown) != 1 || w32.GetWindowText(shown[0]) != "qbs" {
+		t.Errorf("%d windows, or one not named qbs", len(shown))
 	}
 }
 

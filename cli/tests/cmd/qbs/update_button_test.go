@@ -1,8 +1,12 @@
 package qbs_test
 
 import (
+	"encoding/json"
+	"io"
+	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -21,6 +25,8 @@ const pressing = checking + `const update = () => $('#update'), after = () => $(
 	const told = () => $$('.updated li').map(li => li.textContent), rows = () => $$('#versions').length && [...$('#versions').closest('section').querySelectorAll('.con')].map(c => c.textContent).join('|');
 	const heard = [], listen = () => new f.contentWindow.MutationObserver(() => heard.push($('#said').textContent)).observe($('#said'), { childList:true });
 	const same = (what, got, want) => check(what + ': ' + JSON.stringify(got), JSON.stringify(got) === JSON.stringify(want));
+	const back = () => $('#back:not([hidden])')?.textContent, at = () => f.contentWindow.location.pathname + f.contentWindow.location.search, goOn = () => $('#go-on');
+	const then = ' Then qbs restarts, and this page comes back.';
 	const post = version => fetch('/api/update', { method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify({ version }) });
 `
 
@@ -72,7 +78,7 @@ func TestOnePressUpdatesEveryPartToTheReleaseThatThePageShows(t *testing.T) {
 		$('#version').click();
 		await until('the unfinished part', () => rows().includes('Older than qbs'));
 		await click();
-		same('before the press', after(), 'Updates everything to 1.3.0. Stop qbs in its terminal and start it again afterwards to finish.');
+		same('before the press', after(), 'Updates everything to 1.3.0.' + then);
 		check('a black button', update().tagName === 'BUTTON' && f.contentWindow.getComputedStyle(update()).backgroundColor === 'rgb(31, 39, 48)' && update().getAttribute('aria-describedby') === 'afterwards');
 		await fetch('/test/later');
 
@@ -95,26 +101,19 @@ func TestOnePressUpdatesEveryPartToTheReleaseThatThePageShows(t *testing.T) {
 		await wait(300);
 		check('nobody is sent away meanwhile: ' + line(), line() === 'Version 1.2.3' && rows().startsWith('App1.2.3 · Current'));
 		await fetch('/test/next');
-		await until('the end', over);
-		const lines = ['updated qbs to 1.3.0', 'updated the Windows window', 'updated the skills. ponytail was not updated because you changed it. qbs sync asks before it replaces what you changed', 'updated the agents', 'updated the shared instructions'];
-		const almost = 'Almost done. Stop qbs in its terminal and start it again to finish.';
-		same('the end', over(), almost);
-		same('a line for each part', told(), lines);
-		check('with a tick', $('#updated svg') && !$('.updated .bad'));
-		check('nothing is left to press', !update() && !copies());
-		check('what is new stays until it runs: ' + box().textContent, $('.new b')?.textContent === 'New in 1.3.0' && says() === 'Last checked today.');
-		same('and the line', line(), '1.3.0 is installed. Stop qbs in its terminal and start it again to finish updating.');
-		for (const step of ['Updating qbs to 1.3.0…', 'Updating the Windows window…', almost + '\n' + lines.join('\n')]) check('a screen reader hears ' + step + ', of ' + JSON.stringify(heard), heard.includes(step));
-
-		f.contentWindow.location.reload();
-		await wait(50);
-		await until('how it ended is still there after a reload', () => over() === almost && told().length === 5);
-		check('which is no news to a screen reader', !$('#said').textContent);
-		await fetch('/test/restart');
-		f.contentWindow.location.reload();
-		await wait(50);
+		await until('it comes back', () => back() === 'Updated to 1.3.0.');
+		check('with a tick, on the same page: ' + at(), $('#back svg') && at() === '/?page=setup');
 		await until('the new version', () => line() === 'Version 1.3.0' && rows());
 		await until('each row', () => rows() === 'App1.3.0 · Current|Windows window1.3.0 · Current|SkillsCurrentponytail was not updated because you changed it.');
+		check('where the button was', f.contentDocument.activeElement === $('#versions'));
+		for (const step of ['Updating qbs to 1.3.0…', 'Updating the Windows window…', 'Restarting qbs…']) check('a screen reader hears ' + step + ', of ' + JSON.stringify(heard), heard.includes(step));
+		same('and hears', $('#said').textContent, 'Updated to 1.3.0.');
+		check('nothing is left to press', !over() && !update() && !goOn() && !$('.new'));
+		f.contentWindow.location.reload();
+		await wait(50);
+		await until('the page again', () => line() === 'Version 1.3.0' && rows());
+		await wait(300);
+		check('it says so once', !back() && !$('#said').textContent);
 		check('nothing more', !over() && !update() && !$('.new'));`, func() http.Handler {
 		c := newComputer(t)
 		standInWSL(t, "nat")
@@ -129,8 +128,7 @@ func TestOnePressUpdatesEveryPartToTheReleaseThatThePageShows(t *testing.T) {
 		qbs = install(t, version)
 		h := page(t, qbs.bin, c.Path("repos"))
 		h = does(h, "/test/later", func() { release.Later = "1.4.0" })
-		h = does(h, "/test/next", func() { sent.next <- struct{}{} })
-		return does(h, "/test/restart", restarts(t))
+		return does(h, "/test/next", func() { sent.next <- struct{}{} })
 	})
 	if wrong != "" {
 		t.Error("wrong:", wrong)
@@ -143,27 +141,39 @@ func TestOnePressUpdatesEveryPartToTheReleaseThatThePageShows(t *testing.T) {
 	}
 }
 
-func TestOnePressAndOneClickOnTheIconBringTheNewVersion(t *testing.T) {
+// The user goes elsewhere meanwhile, and the icon started qbs.
+func TestOnePressBringsBackThePageWhereTheUserIs(t *testing.T) {
 	wrong := browser.Play(t, pressing+`
 		await until('the version', () => line() === 'Version 1.2.3');
 		$('#version').click();
 		await until('the check', button);
 		await click();
-		same('before the press', after(), 'Updates everything to 1.3.0. Click the qbs icon afterwards to finish.');
+		same('before the press', after(), 'Updates everything to 1.3.0.' + then);
 		update().click();
-		await until('the end', over);
-		same('the end', over(), 'Almost done. Click the qbs icon to finish.');
-		await fetch('/test/click');
-		f.contentWindow.location.reload();
-		await wait(50);
-		await until('the new version', () => line() === 'Version 1.3.0');`, func() http.Handler {
+		$('#new').click();
+		await until('another page', () => $('#form [name=name]'));
+		const lines = []; new f.contentWindow.MutationObserver(() => lines.push(line())).observe($('#version'), { childList:true, characterData:true, subtree:true });
+		type($('#form [name=name]'), 'Recipe box');
+		await until('it comes back', () => back() === 'Updated to 1.3.0.' && line() === 'Version 1.3.0');
+		check('there: ' + at(), at() === '/?page=new');
+		check('it said there what it did: ' + lines, lines.includes('Restarting qbs…'));
+		same('with what was typed', $('#form [name=name]').value, 'Recipe box');
+		$('[data-to=setup]').click();
+		await until('it is not said on the next page', () => rows() && !back());`, func() http.Handler {
 		c := newComputer(t)
 		publishNewest(t)
-		h, click := fromIcon(t, install(t, version), c.Path("repos"))
-		return does(h, "/test/click", click)
+		h, _ := fromIcon(t, install(t, version), c.Path("repos"))
+		return h
 	})
 	if wrong != "" {
 		t.Error("wrong:", wrong)
+	}
+	opened, err := exec.LookPath("google-chrome")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if windows, err := os.ReadFile(opened + ".log"); err != nil || strings.Count(string(windows), "--app=") != 1 {
+		t.Errorf("not one window was opened: %s, %v", windows, err)
 	}
 }
 
@@ -226,7 +236,7 @@ func TestOnePressFinishesWhatIsBehindAndWaitsForAProject(t *testing.T) {
 		return does(h, "/test/go-on", func() { close(goOn) })
 	})
 	if wrong != "" {
-		t.Error("wrong:", wrong)
+		t.Fatal("wrong:", wrong)
 	}
 	if <-made; !strings.Contains(project, `{"project":"recipe-box"}`) {
 		t.Errorf("the project is not whole: %s", project)
@@ -255,12 +265,18 @@ func TestPressingAgainFinishesWhatFailed(t *testing.T) {
 		await press();
 		same('the window fails', [over(), told()[0], ...told().slice(2)], [failed, 'updated qbs to 1.3.0', 'updated the skills', 'updated the agents', 'updated the shared instructions']);
 		check('and says why: ' + told()[1], told()[1].startsWith('could not update the Windows window: ') && told()[1].includes('404'));
-		same('what is left', after(), 'Updates the Windows window. Stop qbs in its terminal and start it again afterwards to finish.');
+		same('what is left', after(), 'Updates the Windows window.' + then);
+		check('the page waits, so that it can be read: ' + line(), goOn().textContent === 'Go on to 1.3.0' && line().startsWith('1.3.0 is installed.') && !back());
+		f.contentWindow.location.reload();
+		await wait(50);
+		await until('it is still there after a reload', () => over() === failed && told().length === 5 && goOn());
+		check('which is no news to a screen reader', !$('#said').textContent);
 
 		await fetch('/test/window');
-		await press();
-		same('the end', [over(), ...told()], ['Almost done. Stop qbs in its terminal and start it again to finish.', 'updated the Windows window', 'the skills were up to date', 'the agents were up to date', 'the shared instructions were up to date']);
-		check('nothing is left', !update());`, func() http.Handler {
+		update().click();
+		await until('the new version', () => back() === 'Updated to 1.3.0.' && line() === 'Version 1.3.0');
+		await until('each row', () => rows() === 'App1.3.0 · Current|Windows window1.3.0 · Current|SkillsCurrent');
+		check('nothing is left', !update() && !goOn());`, func() http.Handler {
 		c := newComputer(t)
 		standInWSL(t, "nat")
 		standInWindows(t).ownWindow(t).put("an earlier window")
@@ -439,4 +455,404 @@ func TestAnUpdateIsFinishedBeforeQbsStops(t *testing.T) {
 	serving.ends(t)
 	own.holds(window)
 	s.marked(true, slices.Concat(wizards, others)...)
+}
+
+// midUpdate is a qbs that has replaced itself, and is held back at its window until next.
+type midUpdate struct {
+	serving *app
+	browser *http.Client
+	folder  string
+	next    func()
+}
+
+func (m midUpdate) post(path, body string) (status int, said string) {
+	m.serving.T.Helper()
+	res, err := m.browser.Post("http://qbs.localhost:"+m.serving.port()+path, "application/json", strings.NewReader(body))
+	if err != nil {
+		m.serving.T.Error(err)
+		return 0, ""
+	}
+	defer res.Body.Close()
+	text, _ := io.ReadAll(res.Body)
+	return res.StatusCode, string(text)
+}
+
+// untilSays waits until the page is told want of the update.
+func (m midUpdate) untilSays(want string) {
+	m.serving.T.Helper()
+	said := ""
+	for range 500 {
+		if _, said, _ = m.serving.Get(m.browser, "/api/update"); strings.Contains(said, want) {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	m.serving.T.Fatalf("it never says %s: %s", want, said)
+}
+
+func newMidUpdate(t *testing.T, serve func(*computer) http.Handler) midUpdate {
+	t.Helper()
+	c := newComputer(t)
+	standInWSL(t, "nat")
+	standInWindows(t).ownWindow(t).put("an earlier window")
+	newSynced(t, c.Path(".")).sync("")
+	if serve != nil {
+		usual.serve(t, serve(c))
+	}
+	release := publishNewest(t)
+	holdWindow(release, newest)
+	sent := watch(release, windowFile)
+	qbs := install(t, version)
+	serving := startServing(t, qbs.bin, c.Path("repos"))
+	m := midUpdate{serving, serving.Browser(), c.Path("repos"), func() { sent.next <- struct{}{} }}
+	serving.Get(m.browser, serving.Opened)
+	m.post("/api/update-check", "{}")
+	m.post("/api/update", `{"version":"1.3.0"}`)
+	m.untilSays("updating the Windows window")
+	qbs.is(newest)
+	return m
+}
+
+// The icon asks for the address in this way, and the qbs that it starts is the new one already.
+func TestAClickOnTheIconDuringAnUpdateStartsNoOther(t *testing.T) {
+	m := newMidUpdate(t, nil)
+	click := func() addressLine {
+		t.Helper()
+		cmd := exec.Command(m.serving.cmd.Path, "app", "--address", m.folder)
+		cmd.Env = environment()
+		said, err := cmd.Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fitsContract(t, string(said))
+	}
+	_, app, _ := m.serving.Get(m.browser, "/api/versions")
+	if !strings.Contains(app, `"version":"1.2.3"`) {
+		t.Fatalf("not the old one: %s", app)
+	}
+	line := click()
+	b := m.serving.Browser()
+	if status, _, at := m.serving.Get(b, line.Address); status != http.StatusOK || !strings.HasPrefix(at, "http://qbs.localhost:"+m.serving.port()+"/") {
+		t.Errorf("the click leads to %s, %d", at, status)
+	}
+	if _, said, _ := m.serving.Get(b, "/api/update"); !strings.Contains(said, `"busy":true`) {
+		t.Errorf("the click does not show the update: %s", said)
+	}
+
+	m.next()
+	m.untilSays(`"restart":"1.3.0"`)
+	if late := click(); late.Started != line.Started {
+		t.Errorf("a click just after the update leads to %+v, before to %+v", late, line)
+	}
+	m.post("/api/restart", "{}")
+	if again := click(); again.Started == line.Started || !strings.Contains(again.Address, ":"+m.serving.port()+"/") {
+		t.Errorf("after the update the icon leads to %+v, before to %+v", again, line)
+	}
+}
+
+func TestTheNewQbsHasThePortFromTheOldAndLetsInAnew(t *testing.T) {
+	m := newMidUpdate(t, nil)
+	m.next()
+	m.untilSays(`"restart":"1.3.0"`)
+
+	// Another program wants the port, at each of its addresses, as fast as it can.
+	taking, stop, taken := sync.WaitGroup{}, make(chan struct{}), make(chan string, 2)
+	for network, host := range map[string]string{"tcp4": "127.0.0.1", "tcp6": "::1"} {
+		if network == "tcp6" {
+			if probe, err := net.Listen("tcp6", "[::1]:0"); err != nil {
+				continue // this computer has none
+			} else {
+				probe.Close()
+			}
+		}
+		taking.Go(func() {
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				if got, err := net.Listen(network, net.JoinHostPort(host, m.serving.port())); err == nil {
+					got.Close()
+					taken <- host
+					return
+				}
+			}
+		})
+	}
+	old := m.browser
+	status, said := m.post("/api/restart", "{}")
+	var answer struct{ Ticket string }
+	if err := json.Unmarshal([]byte(said), &answer); err != nil || status != http.StatusOK || answer.Ticket == "" {
+		t.Fatalf("%d %s, %v", status, said, err)
+	}
+	for range 500 {
+		if status, said, _ = m.serving.Get(old, "/api/update"); status == http.StatusForbidden {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	close(stop)
+	taking.Wait()
+	select {
+	case host := <-taken:
+		t.Errorf("another program got the port at %s", host)
+	default:
+	}
+	if status != http.StatusForbidden {
+		t.Fatalf("the pass of the old qbs still counts: %d %s", status, said)
+	}
+
+	if status, _, at := m.serving.Get(old, "/?page=setup&ticket="+answer.Ticket); status != http.StatusOK || !strings.HasSuffix(at, "/?page=setup") {
+		t.Errorf("the ticket leads to %s, %d", at, status)
+	}
+	if status, _, _ := m.serving.Get(m.serving.Browser(), "/?ticket="+answer.Ticket); status != http.StatusForbidden {
+		t.Errorf("the ticket works again: %d", status)
+	}
+	if _, said, _ := m.serving.Get(old, "/api/versions"); !strings.Contains(said, `"version":"1.3.0"`) || !strings.Contains(said, `"inTerminal":true`) {
+		t.Errorf("not the new one, in the same terminal: %s", said)
+	}
+	if status, said := m.post("/api/restart", "{}"); status != http.StatusConflict {
+		t.Errorf("without an update it starts anew: %d %s", status, said)
+	}
+}
+
+func TestWhatQbsWasAskedIsFinishedBeforeItStartsAnew(t *testing.T) {
+	asked, goOn := make(chan struct{}), make(chan struct{})
+	m := newMidUpdate(t, func(c *computer) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method+" "+r.URL.Path == "POST /api/v1/user/repos" {
+				close(asked)
+				<-goOn
+			}
+			c.ServeHTTP(w, r)
+		})
+	})
+	made, ticket := make(chan string, 1), make(chan string, 1)
+	go func() { // it waits for the update, then runs
+		_, said := m.post("/api/projects", recipeBox)
+		made <- said
+	}()
+	time.Sleep(200 * time.Millisecond)
+	m.next()
+	<-asked
+	m.untilSays(`"restart":"1.3.0"`)
+	go func() {
+		_, said := m.post("/api/restart", "{}")
+		ticket <- said
+	}()
+	time.Sleep(500 * time.Millisecond)
+	select {
+	case said := <-ticket:
+		t.Errorf("it did not wait for the project: %s", said)
+	default:
+	}
+	if status, _, _ := m.serving.Get(m.browser, "/api/overview"); status != http.StatusOK {
+		t.Errorf("it does not answer meanwhile: %d", status)
+	}
+	m.post("/api/update", `{"version":""}`) // from another tab
+	if _, said, _ := m.serving.Get(m.browser, "/api/update"); !strings.Contains(said, `"busy":false`) {
+		t.Errorf("another update holds up the restart: %s", said)
+	}
+	close(goOn)
+	if said := <-made; !strings.Contains(said, `{"project":"recipe-box"}`) {
+		t.Errorf("the project is not whole: %s", said)
+	}
+	if said := <-ticket; !strings.Contains(said, `"ticket":"`) {
+		t.Errorf("no ticket after it: %s", said)
+	}
+}
+
+// Two tabs of one browser show the page. One of them started the update.
+func TestAnotherTabThatFollowsTheUpdateComesBackToo(t *testing.T) {
+	var sent *sending
+	wrong := browser.Play(t, pressing+`
+		await until('the version', () => line() === 'Version 1.2.3');
+		$('#version').click();
+		await until('the check', button);
+		await click();
+		update().click();
+		await until('qbs is named', () => doing() === 'Updating qbs to 1.3.0…');
+		const tab = Object.assign(document.createElement('iframe'), { src:'/?page=setup', width:1280, height:900 });
+		document.body.append(tab);
+		const other = id => tab.contentDocument.getElementById(id);
+		await until('the other tab follows', () => other('doing').textContent === doing());
+		await fetch('/test/next');
+		await until('this one comes back', () => back() === 'Updated to 1.3.0.' && line() === 'Version 1.3.0');
+		await until('and the other', () => other('version').textContent === 'Version 1.3.0' && !other('doing') && other('versions'));
+		await wait(3000);
+		check('both stay: ' + other('updated')?.textContent, !other('updated') && !over() && other('version').textContent === 'Version 1.3.0');`, func() http.Handler {
+		c := newComputer(t)
+		sent = watch(publishNewest(t), qbsFile)
+		return does(page(t, install(t, version).bin, c.Path("repos")), "/test/next", func() { sent.next <- struct{}{} })
+	})
+	if wrong != "" {
+		t.Error("wrong:", wrong)
+	}
+}
+
+func TestGoingOnAfterAFailedPart(t *testing.T) {
+	wrong := browser.Play(t, pressing+`
+		await until('the version', () => line() === 'Version 1.2.3' || line() === 'Update unfinished');
+		$('#version').click();
+		await until('the check', button);
+		await click();
+		update().click();
+		await until('the end', () => over() && goOn());
+		check('it says why: ' + told()[1], told()[1].startsWith('could not update the Windows window: '));
+		goOn().focus();
+		goOn().click();
+		check('the focus stays on what runs', doing() === 'Restarting qbs…' && f.contentDocument.activeElement === update());
+		await until('the new version', () => rows().startsWith('App1.3.0 · Current|Windows windowOlder than qbs'));
+		check('not everything is updated: ' + line(), line() === 'Update unfinished' && !back() && update() && after() === 'Updates the Windows window.');`, func() http.Handler {
+		c := newComputer(t)
+		standInWSL(t, "nat")
+		standInWindows(t).ownWindow(t).put("an earlier window")
+		publishNewest(t) // without a window
+		return page(t, install(t, version).bin, c.Path("repos"))
+	})
+	if wrong != "" {
+		t.Error("wrong:", wrong)
+	}
+}
+
+// The new qbs says its version and finishes the update, but ends as soon as it takes over.
+func TestWhenTheNewQbsEndsAtOnceTheIconFinishes(t *testing.T) {
+	wrong := browser.Play(t, pressing+`
+		await until('the version', () => line() === 'Version 1.2.3');
+		$('#version').click();
+		await until('the check', button);
+		await click();
+		update().click();
+		await until('it starts anew', () => doing() === 'Restarting qbs…');
+		await wait(25000);
+		check('it still waits', doing() === 'Restarting qbs…' && !over());
+		await wait(6000);
+		await until('the end', () => over() && !doing());
+		same('it says what to do', [over(), $('#said').textContent.split('\n')[0]], Array(2).fill('Almost done. Click the qbs icon to finish.'));
+		check('the page is whole', button() && !goOn() && !back() && !update());
+		await fetch('/test/click');
+		f.contentWindow.location.reload();
+		await wait(50);
+		await until('the click works', () => line() === 'Version 1.3.0');`, func() http.Handler {
+		c := newComputer(t)
+		program, err := newestProgram()
+		if err != nil {
+			t.Fatal(err)
+		}
+		real := filepath.Join(t.TempDir(), "qbs")
+		if err := os.WriteFile(real, program, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		publish(t, newest, []byte("#!/bin/sh\n[ -z \"$QBS_RESTARTED\" ] || exit 1\nexec '"+real+"' \"$@\"\n"))
+		h, click := fromIcon(t, install(t, version), c.Path("repos"))
+		return does(h, "/test/click", click)
+	})
+	if wrong != "" {
+		t.Error("wrong:", wrong)
+	}
+}
+
+// The new qbs cannot be started any more once the old one is done with a project.
+func TestWhenTheNewQbsCannotBeStartedTheOldGoesOn(t *testing.T) {
+	const almost = "Almost done. Click the qbs icon to finish."
+	wrong := browser.Play(t, pressing+`
+		await until('the version', () => line() === 'Version 1.2.3');
+		$('#version').click();
+		await until('the check', button);
+		await click();
+		update().click();
+		await until('qbs is named', () => doing() === 'Updating qbs to 1.3.0…');
+		await fetch('/test/project');
+		await until('it waits', () => doing() === 'Restarting qbs…');
+		await fetch('/test/break');
+		await until('the end', () => over() && !doing());
+		same('it says what to do', over(), '`+almost+`');
+		check('no button leads nowhere', !goOn() && !back() && !update());
+		comeBack();
+		await wait(300);
+		await until('the old one goes on', () => rows().startsWith('App1.2.3') || rows().startsWith('App1.3.0 is installed.'));
+		await fetch('/test/click');
+		f.contentWindow.location.reload();
+		await wait(50);
+		await until('the click works', () => line() === 'Version 1.3.0');`, func() http.Handler {
+		c := newComputer(t)
+		asked, goOn := make(chan struct{}), make(chan struct{})
+		usual.serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method+" "+r.URL.Path == "POST /api/v1/user/repos" {
+				close(asked)
+				<-goOn
+			}
+			c.ServeHTTP(w, r)
+		}))
+		sent := watch(publishNewest(t), qbsFile)
+		qbs := install(t, version)
+		mode := func(mode os.FileMode) {
+			if err := os.Chmod(qbs.path, mode); err != nil {
+				t.Error(err)
+			}
+		}
+		way, click := fromIcon(t, qbs, c.Path("repos"))
+		h := does(way, "/test/project", func() {
+			go machine.Request(way, "POST", "http://localhost/api/projects", recipeBox)
+			time.Sleep(200 * time.Millisecond) // it waits for the update by now
+			sent.next <- struct{}{}
+			<-asked
+		})
+		h = does(h, "/test/break", func() { mode(0o600); close(goOn) })
+		return does(h, "/test/click", func() { mode(0o755); click() })
+	})
+	if wrong != "" {
+		t.Error("wrong:", wrong)
+	}
+}
+
+// It is started here as contracts/restart.md says, without a folder, so that it first asks git.
+func TestOneThatTakesAnothersPlaceKeepsThePortToItself(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("only Linux shows what a program has open")
+	}
+	c := newComputer(t)
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	started := machine.Program(t, bin, "git", "QBS_RESTARTED", "readlink /proc/$$/fd/* >>'"+filepath.Join(bin, "open")+"'\nexec '"+git+"' \"$@\"")
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	port, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := port.(*net.TCPListener).File()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, err := program()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(path, "app")
+	var said strings.Builder
+	cmd.Dir, cmd.Stdout, cmd.Stderr = c.Path("repos"), &said, &said
+	cmd.Env, cmd.ExtraFiles = append(environment(), "QBS_RESTARTED=3"), []*os.File{file}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	_ = file.Close()
+	_ = port.Close()
+	a := &app{T: t, Address: port.Addr().String(), cmd: cmd, home: os.Getenv("HOME")}
+	if running, ok := (overviewfiles.Instances{Key: a.key}).Find(a.port()); !ok || running.Folder == "" {
+		t.Errorf("it does not serve at the port it was handed: %+v", running)
+	}
+	a.stop(t)
+	if said.Len() != 0 {
+		t.Errorf("it said %q", said.String())
+	}
+	if text, err := os.ReadFile(started); err != nil || !strings.Contains(string(text), "QBS_RESTARTED=\n") {
+		t.Errorf("git was started with %q, %v", text, err)
+	}
+	if text, err := os.ReadFile(filepath.Join(bin, "open")); err != nil || strings.Contains(string(text), "socket:") {
+		t.Errorf("git has the port too: %s, %v", text, err)
+	}
 }

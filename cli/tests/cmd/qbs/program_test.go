@@ -357,13 +357,15 @@ func (a *app) ends(t *testing.T) {
 
 // pass opens the address the app printed, as a browser does, and returns what lets that
 // browser in from then on.
-func (a *app) pass() (*http.Cookie, error) {
+func (a *app) pass() (*http.Cookie, error) { return a.passFor(a.Opened) }
+
+func (a *app) passFor(address string) (*http.Cookie, error) {
 	client := &http.Client{
 		Timeout:       10 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		Transport:     &http.Transport{DisableKeepAlives: true},
 	}
-	req, err := http.NewRequest("GET", strings.Replace(a.Opened, "//qbs.localhost:", "//127.0.0.1:", 1), nil)
+	req, err := http.NewRequest("GET", strings.Replace(address, "//qbs.localhost:", "//127.0.0.1:", 1), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -375,26 +377,44 @@ func (a *app) pass() (*http.Cookie, error) {
 	}
 	res.Body.Close()
 	if len(res.Cookies()) != 1 {
-		return nil, fmt.Errorf("opening %s = %d with no pass", a.Opened, res.StatusCode)
+		return nil, fmt.Errorf("opening %s = %d with no pass", address, res.StatusCode)
 	}
 	return res.Cookies()[0], nil
 }
 
 // letIn opens the address the app printed, and returns its pages as that browser gets them.
+// A ticket that a page then opens gets the browser a new pass, as after a restart.
 func (a *app) letIn() (http.Handler, error) {
-	pass, err := a.pass()
+	first, err := a.pass()
 	if err != nil {
 		return nil, err
 	}
-	return &httputil.ReverseProxy{
+	var pass atomic.Pointer[http.Cookie]
+	pass.Store(first)
+	pages := &httputil.ReverseProxy{
 		Transport: artifactPages{},
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.Out.URL.Scheme, r.Out.URL.Host, r.Out.Host = "http", a.Address, r.In.Host
-			r.Out.AddCookie(pass)
+			r.Out.AddCookie(pass.Load())
 		},
 		FlushInterval: -1,
 		ErrorLog:      log.New(io.Discard, "", 0), // a test that gives up on an answer
-	}, nil
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query := r.URL.Query()
+		if !query.Has("ticket") {
+			pages.ServeHTTP(w, r)
+			return
+		}
+		next, err := a.passFor("http://qbs.localhost:" + a.port() + r.URL.String())
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusForbidden)
+			return
+		}
+		pass.Store(next)
+		query.Del("ticket")
+		http.Redirect(w, r, r.URL.Path+"?"+query.Encode(), http.StatusSeeOther)
+	}), nil
 }
 
 // artifactPages goes where the app sends a browser for an artifact's page, which has
