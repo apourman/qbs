@@ -9,6 +9,42 @@ import (
 	"github.com/apourman/qbs/core/backlog/usecases"
 )
 
+// lane keeps every item from being done for one reason, or for none.
+type lane backlog.Refusal
+
+func (l lane) Execute(string) (backlog.Refusal, error) { return backlog.Refusal(l), nil }
+
+type brokenLane struct{}
+
+func (brokenLane) Execute(string) (backlog.Refusal, error) { return "", errors.New("unreadable") }
+
+func TestAnItemIsNotDoneBeforeItsLaneSaysSo(t *testing.T) {
+	for name, c := range map[string]struct {
+		was     string
+		changes backlog.Item
+		want    backlog.Refusal
+	}{
+		"done":                         {"open", backlog.Item{"status": "done"}, backlog.Unchecked},
+		"done, with spaces":            {"open", backlog.Item{"status": " done\n"}, backlog.Unchecked},
+		"done, in a field like status": {"open", backlog.Item{"status ": "done"}, backlog.Unchecked},
+		"done, inside another field":   {"open", backlog.Item{"x\nstatus": "done"}, backlog.BadField},
+		"done, as a name":              {"open", backlog.Item{"status: done\nx": "y"}, backlog.BadField},
+		"something else":               {"open", backlog.Item{"status": "dropped", "title": "B"}, ""},
+		"it was done before":           {"done", backlog.Item{"status": "done", "title": "B"}, ""},
+	} {
+		s := two()
+		s.items["001-a"]["status"] = c.was
+		updated, err := usecases.NewUpdateItemUseCase(s, lane(backlog.Unchecked)).Execute(usecases.UpdateItemInput{ID: "001-a", Changes: c.changes})
+		if err != nil || updated.Refusal != c.want || (s.saved == 0) != (c.want != "") {
+			t.Errorf("%s: %q, %v, saved %d times", name, updated.Refusal, err, s.saved)
+		}
+	}
+	s := two()
+	if _, err := usecases.NewUpdateItemUseCase(s, brokenLane{}).Execute(usecases.UpdateItemInput{ID: "001-a", Changes: backlog.Item{"status": "done"}}); err == nil || s.saved != 0 {
+		t.Errorf("with a lane that cannot be read: %v, saved %d times", err, s.saved)
+	}
+}
+
 func TestUpdateItemRefusesUnknownItemsAndStaleCopies(t *testing.T) {
 	for name, c := range map[string]struct {
 		id      string
@@ -23,7 +59,7 @@ func TestUpdateItemRefusesUnknownItemsAndStaleCopies(t *testing.T) {
 		"unknown, stale": {"009-z", backlog.Item{"version": "v0"}, backlog.Unknown},
 	} {
 		s := two()
-		updated, err := usecases.NewUpdateItemUseCase(s).Execute(usecases.UpdateItemInput{ID: c.id, Changes: c.changes})
+		updated, err := usecases.NewUpdateItemUseCase(s, lane("")).Execute(usecases.UpdateItemInput{ID: c.id, Changes: c.changes})
 		if err != nil || updated.Refusal != c.want {
 			t.Errorf("%s: refusal %q, %v, want %q", name, updated.Refusal, err, c.want)
 		}
@@ -42,7 +78,7 @@ func TestUpdateItemRefusesUnknownItemsAndStaleCopies(t *testing.T) {
 func TestUpdateItemReportsAnItemItCannotRead(t *testing.T) {
 	s := two()
 	s.err = errors.New("too large")
-	updated, err := usecases.NewUpdateItemUseCase(s).Execute(usecases.UpdateItemInput{ID: "001-a"})
+	updated, err := usecases.NewUpdateItemUseCase(s, lane("")).Execute(usecases.UpdateItemInput{ID: "001-a"})
 	if err != s.err || updated.Refusal != "" || s.saved != 0 {
 		t.Errorf("Execute() = %+v, %v, want the failure and nothing saved", updated, err)
 	}
@@ -54,7 +90,7 @@ type vanishing struct{ *store }
 func (vanishing) Put(backlog.Item) (backlog.Item, error) { return nil, fs.ErrNotExist }
 
 func TestUpdateItemGoneBeforeTheSaveIsUnknown(t *testing.T) {
-	updated, err := usecases.NewUpdateItemUseCase(vanishing{two()}).Execute(usecases.UpdateItemInput{ID: "001-a"})
+	updated, err := usecases.NewUpdateItemUseCase(vanishing{two()}, lane("")).Execute(usecases.UpdateItemInput{ID: "001-a"})
 	if err != nil || updated.Refusal != backlog.Unknown {
 		t.Errorf("Execute() = %+v, %v, want the unknown-item refusal", updated, err)
 	}
