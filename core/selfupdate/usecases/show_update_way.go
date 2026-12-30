@@ -19,6 +19,5 @@ func NewShowUpdateWayUseCase(executable selfupdate.Executable, running string) S
 
 // Execute says which way fits the installed qbs and who runs it.
 func (u ShowUpdateWayUseCase) Execute() selfupdate.Way {
-	supported := u.executable.Platform().CheckSupported() == nil
-	return selfupdate.WayOf(shared.Released(u.running), supported, u.executable.BySudo(), u.executable.Replaceable())
+	return selfupdate.WayOf(u.executable.Platform(), shared.Released(u.running), u.executable.BySudo(), u.executable.Replaceable())
 }

@@ -2,9 +2,9 @@ package qbs_test
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
-	"encoding/json"
 	"errors"
 	"maps"
 	"os"
@@ -27,7 +27,7 @@ const (
 // newestProgram returns a real qbs of release newest, whose wizard skill, agents and shared
 // instructions are others than those of program.
 var newestProgram = sync.OnceValues(func() ([]byte, error) {
-	overlay := struct{ Replace map[string]string }{map[string]string{}}
+	replace := map[string]string{}
 	for path, change := range map[string]func(string) string{
 		".agents/skills/wizard/SKILL.md":                          func(s string) string { return s + "\n" + mark + "\n" },
 		"core/workspace/data/templates/canonical/instructions.md": func(s string) string { return s + "\n" + mark + "\n" },
@@ -50,17 +50,9 @@ var newestProgram = sync.OnceValues(func() ([]byte, error) {
 		if err := changed.Close(); err != nil {
 			return nil, err
 		}
-		overlay.Replace[path] = changed.Name()
+		replace[path] = changed.Name()
 	}
-	list, err := json.Marshal(overlay)
-	if err != nil {
-		return nil, err
-	}
-	path := filepath.Join(temp, "overlay.json")
-	if err := os.WriteFile(path, list, 0o644); err != nil {
-		return nil, err
-	}
-	built, err := build(newest, usual.url, taken, "-overlay", path)
+	built, err := build(newest, usual.url, taken, replace)
 	if err != nil {
 		return nil, err
 	}
@@ -71,17 +63,30 @@ var newestProgram = sync.OnceValues(func() ([]byte, error) {
 func publish(t *testing.T, version string, program []byte) *machine.Release {
 	t.Helper()
 	var archive bytes.Buffer
-	packed := gzip.NewWriter(&archive)
-	files := tar.NewWriter(packed)
-	if err := files.WriteHeader(&tar.Header{Name: "qbs", Typeflag: tar.TypeReg, Mode: 0o755, Size: int64(len(program))}); err != nil {
-		t.Fatal(err)
+	ends := ".tar.gz"
+	if runtime.GOOS == "windows" {
+		ends = ".zip"
+		files := zip.NewWriter(&archive)
+		file, err := files.Create("qbs.exe")
+		if err == nil {
+			_, err = file.Write(program)
+		}
+		if err := errors.Join(err, files.Close()); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		packed := gzip.NewWriter(&archive)
+		files := tar.NewWriter(packed)
+		if err := files.WriteHeader(&tar.Header{Name: "qbs", Typeflag: tar.TypeReg, Mode: 0o755, Size: int64(len(program))}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := files.Write(program); err != nil {
+			t.Fatal(err)
+		}
+		files.Close()
+		packed.Close()
 	}
-	if _, err := files.Write(program); err != nil {
-		t.Fatal(err)
-	}
-	files.Close()
-	packed.Close()
-	release := machine.Releases(t, version, map[string]string{"qbs_" + version + "_" + runtime.GOOS + "_" + runtime.GOARCH + ".tar.gz": archive.String()})
+	release := machine.Releases(t, version, map[string]string{"qbs_" + version + "_" + runtime.GOOS + "_" + runtime.GOARCH + ends: archive.String()})
 	release.Files["SHA256SUMS"] = sums(release.Files)
 	return release
 }
@@ -171,15 +176,14 @@ var (
 
 func TestOneUpdateBringsEveryPartToTheNewestRelease(t *testing.T) {
 	c := newComputer(t)
-	standInWSL(t, "nat")
-	w := standInWindows(t)
-	own := w.ownWindow(t)
+	qbs := install(t, version)
+	own := qbs.window(t)
 	own.put("an earlier window")
 	s := newSynced(t, c.Path("."))
 	s.sync("")
 	const ponytail = ".claude/skills/ponytail/SKILL.md"
 	s.add(ponytail, "My own line.\n")
-	release, qbs := publishNewest(t), install(t, version)
+	release := publishNewest(t)
 	_, window := holdWindow(release, newest)
 	s.marked(false, append(wizards, others...)...)
 
@@ -190,8 +194,10 @@ func TestOneUpdateBringsEveryPartToTheNewestRelease(t *testing.T) {
 	}
 	qbs.is(newest)
 	own.holds(window)
-	if icons := w.icons(t); len(icons) != 0 {
-		t.Errorf("it changed the Start menu's icon to start %q", icons)
+	if own.windows != nil {
+		if icons := own.windows.icons(t); len(icons) != 0 {
+			t.Errorf("it changed the Start menu's icon to start %q", icons)
+		}
 	}
 	s.marked(true, append(wizards, others...)...)
 	if text, err := os.ReadFile(filepath.Join(s.home, ponytail)); err != nil || !strings.HasSuffix(string(text), "My own line.\n") {
@@ -229,12 +235,12 @@ func TestUpdateFinishesTheNextTimeWhenTheWindowsDownloadFailed(t *testing.T) {
 	} {
 		t.Run(why, func(t *testing.T) {
 			c := newComputer(t)
-			standInWSL(t, "nat")
-			own := standInWindows(t).ownWindow(t)
+			qbs := install(t, version)
+			own := qbs.window(t)
 			own.put("an earlier window")
 			s := newSynced(t, c.Path("."))
 			s.sync("")
-			release, qbs := publishNewest(t), install(t, version)
+			release := publishNewest(t)
 			name, window := holdWindow(release, newest)
 			spoil(release, name)
 
@@ -406,11 +412,13 @@ func TestUpdateThatCannotReplaceQbsLeavesEverythingAsItWas(t *testing.T) {
 
 func TestUpdateInstallsNoPartThatWasNeverThere(t *testing.T) {
 	c := newComputer(t)
-	standInWSL(t, "nat")
-	w := standInWindows(t)
+	qbs := install(t, version)
+	own := qbs.window(t)
+	if err := os.Remove(filepath.Dir(own.exe)); runtime.GOOS != "windows" && err != nil {
+		t.Fatal(err)
+	}
 	s := newSynced(t, c.Path("."))
 	publishNewest(t)
-	qbs := install(t, version)
 	if said, err := qbs.run("update"); err != nil || said != "updated qbs to 1.3.0\n" {
 		t.Errorf("it says %q, %v", said, err)
 	}
@@ -419,21 +427,28 @@ func TestUpdateInstallsNoPartThatWasNeverThere(t *testing.T) {
 			t.Errorf("%s is there: %v", dir, err)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(w.folder, "qbs")); !os.IsNotExist(err) {
-		t.Errorf("something of the window is in Windows: %v", err)
+	for _, path := range []string{own.exe, own.version} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("something of the window is in Windows: %v", err)
+		}
+	}
+	if own.windows != nil {
+		if _, err := os.Stat(filepath.Dir(own.exe)); !os.IsNotExist(err) {
+			t.Errorf("a folder for the window is in Windows: %v", err)
+		}
 	}
 }
 
 // The earlier version answers as each did that does not know qbs finish-update.
 func TestUpdateToAnEarlierVersionNamesTheRest(t *testing.T) {
 	c := newComputer(t)
-	standInWSL(t, "nat")
-	standInWindows(t).ownWindow(t).put("an earlier window")
+	qbs := install(t, version)
+	qbs.window(t).put("an earlier window")
 	s := newSynced(t, c.Path("."))
 	s.sync("")
 	s.earlier("wizard")
-	publish(t, "1.0.0", []byte("#!/bin/sh\n[ \"$*\" = --version ] && echo qbs 1.0.0 && exit\necho \"qbs: unknown command \\\"$1\\\"\" >&2\nexit 1\n"))
-	qbs, before := install(t, version), s.files()
+	publish(t, "1.0.0", machine.Carrying(t, "#!/bin/sh\n[ \"$*\" = --version ] && echo qbs 1.0.0 && exit\necho \"qbs: unknown command \\\"$1\\\"\" >&2\nexit 1\n"))
+	before := s.files()
 
 	said, err := qbs.run("update", "1.0.0")
 	if err != nil {

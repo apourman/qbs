@@ -6,10 +6,12 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
@@ -19,7 +21,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -130,11 +134,12 @@ func anotherProgram() string {
 }
 
 // program returns the real qbs, built once for this run.
-var program = sync.OnceValues(func() (string, error) { return build(version, usual.url, taken) })
+var program = sync.OnceValues(func() (string, error) { return build(version, usual.url, taken, nil) })
 
 // build builds qbs as release version is built, with forgejo as the address Forgejo gives
-// itself and address as the usual one of qbs app. flags go to go build too.
-func build(version, forgejo, address string, flags ...string) (string, error) {
+// itself and address as the usual one of qbs app. Changed names the file that stands in for each
+// of those source files.
+func build(version, forgejo, address string, changed map[string]string) (string, error) {
 	if err := readSources(); err != nil {
 		return "", err
 	}
@@ -142,9 +147,27 @@ func build(version, forgejo, address string, flags ...string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	replace := maps.Clone(changed)
+	if runtime.GOOS == "windows" {
+		if replace == nil {
+			replace = map[string]string{}
+		}
+		trust := filepath.Join(dir, "trust.go")
+		if err := os.WriteFile(trust, []byte(machine.TrustNamed), 0o644); err != nil {
+			return "", err
+		}
+		replace[filepath.Join(source, "..", "..", "..", "cmd", "qbs", "trust_of_this_test.go")] = trust
+	}
+	list, err := json.Marshal(struct{ Replace map[string]string }{replace})
+	if err != nil {
+		return "", err
+	}
+	overlay := filepath.Join(dir, "overlay.json")
+	if err := os.WriteFile(overlay, list, 0o644); err != nil {
+		return "", err
+	}
 	path := filepath.Join(dir, machine.Exe("qbs"))
-	args := append([]string{"build", "-ldflags", "-X main.version=" + version + " -X main.usualForgejo=" + forgejo + " -X main.usualAddress=" + address, "-o", path}, flags...)
-	_, err = goSays(append(args, pkg)...)
+	_, err = goSays("build", "-ldflags", "-X main.version="+version+" -X main.usualForgejo="+forgejo+" -X main.usualAddress="+address, "-overlay", overlay, "-o", path, pkg)
 	return path, err
 }
 
@@ -323,8 +346,17 @@ func (a *app) key() (overview.Key, error) {
 
 func (a *app) kill() {
 	a.ended = true
-	_ = a.cmd.Process.Kill()
+	killAll(a.cmd)
 	_ = a.cmd.Wait()
+}
+
+// killAll ends cmd, and on Windows what it started too: after an update the qbs that serves
+// is another process there.
+func killAll(cmd *exec.Cmd) {
+	if runtime.GOOS == "windows" {
+		_ = exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(cmd.Process.Pid)).Run()
+	}
+	_ = cmd.Process.Kill()
 }
 
 // stop asks the app to end, as a newer qbs does, and wants it to end well.

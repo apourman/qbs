@@ -83,6 +83,7 @@ func main() {
 	// may steer the terminal.
 	stdout, stderr := shared.Terminal(os.Stdout), shared.Terminal(os.Stderr)
 	log.SetOutput(stderr) // the web server's own messages
+	selfupdate.NewClearReplacedUseCase(executablefiles.Executable{Path: os.Executable}).Execute()
 	if err := commands().Run(os.Args[1:], os.Stdin, stdout, stderr); err != nil {
 		fmt.Fprintln(stderr, "qbs:", err)
 		if errors.Is(err, updatecli.ErrPartFailed) {

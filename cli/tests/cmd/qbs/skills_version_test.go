@@ -9,7 +9,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -108,10 +107,7 @@ func (s synced) files() map[string]string {
 }
 
 func TestTheSkillsRowFollowsWhatQbsSyncInstalled(t *testing.T) {
-	// qbs does not replace itself on Windows before Backlog 219, so the row has a command there
-	// where it has the button elsewhere.
 	wrong := browser.Play(t, skillsRow+`
-		const replaces = `+strconv.FormatBool(runtime.GOOS != "windows")+`;
 		await until('the row', () => says() === 'Not installed');
 		check('not installed has no triangle', marked('Not installed').querySelector('.ring') && !skills().querySelector('.tri') && !skills().querySelector('button'));
 		check('and no complaint: ' + line(), line() === fine);
@@ -126,9 +122,7 @@ func TestTheSkillsRowFollowsWhatQbsSyncInstalled(t *testing.T) {
 			await fetch('/test/' + path);
 			comeBack();
 			await until(path, () => says() === 'Older than qbs' + notes && line() === 'Update unfinished');
-			check(path + ' has a triangle and the button', marked('Needs attention').querySelector('.tri') && (replaces
-				? !skills().querySelector('code') && $('#update').textContent === 'Update'
-				: skills().querySelector('code')?.textContent === 'qbs sync' && !$('#update')));
+			check(path + ' has a triangle and the button', marked('Needs attention').querySelector('.tri') && !skills().querySelector('code') && $('#update').textContent === 'Update');
 		};
 		await current('the first sync');
 		for (const path of ['earlier', 'missing', 'agent', 'instructions', 'rules']) {
@@ -215,11 +209,7 @@ func TestLookingAtTheSkillsChangesNoFile(t *testing.T) {
 	serving := startServing(t, program, c.Path("repos"))
 	b := serving.Browser()
 	serving.Get(b, serving.Opened)
-	command := "qbs update"
-	if runtime.GOOS == "windows" { // qbs does not replace itself there before Backlog 219
-		command = "qbs sync"
-	}
-	if _, said, _ := serving.Get(b, "/api/skills"); strings.TrimSpace(said) != `{"installed":true,"changed":["ponytail"],"command":"`+command+`"}` {
+	if _, said, _ := serving.Get(b, "/api/skills"); strings.TrimSpace(said) != `{"installed":true,"changed":["ponytail"],"command":"qbs update"}` {
 		t.Errorf("it says %s", said)
 	}
 	if said, err := asksAboutSkills(t, c, "1.2.4-0.20261229120000-abcdef123456"); err != nil || !strings.Contains(said, `"command":"qbs sync"`) {

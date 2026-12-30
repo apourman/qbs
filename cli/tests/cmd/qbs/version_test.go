@@ -1,6 +1,7 @@
 package qbs_test
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -40,7 +41,7 @@ func (i installed) bin() (string, error) { return i.path, nil }
 // update puts release version in place of the qbs that is there, as qbs update does.
 func (i installed) update(version string) {
 	i.t.Helper()
-	built, err := build(version, usual.url, taken)
+	built, err := build(version, usual.url, taken, nil)
 	if err != nil {
 		i.t.Fatal(err)
 	}
@@ -95,32 +96,58 @@ const comeBack = `const comeBack = () => f.contentWindow.dispatchEvent(new Event
 	const line = () => $('#version').textContent, row = () => $('#versions').closest('section').querySelector('.con');
 `
 
-// fromIcon is the page of qbs as a click on its icon opens it. Each click opens it anew.
+// fromIcon is the page of qbs as a click on its icon opens it. Each click opens it anew. On
+// Windows the icon starts qbs's own window, which asks qbs for an address.
 func fromIcon(t *testing.T, qbs installed, folder string) (h http.Handler, click func()) {
 	t.Helper()
-	standInWSL(t, "nat")
-	t.Setenv("WSL_DISTRO_NAME", "")
-	opened := machine.Program(t, t.TempDir(), "google-chrome", "", "")
-	t.Setenv("PATH", filepath.Dir(opened)+string(os.PathListSeparator)+os.Getenv("PATH"))
 	var page atomic.Pointer[http.Handler]
-	clicks := 0
-	click = func() {
-		clicks++
-		_, kill := inBackground(t, qbs.bin, "app", "--from-icon", folder)
-		t.Cleanup(kill)
-		lines := strings.Fields(machine.Eventually(t, opened, clicks))
-		at, err := url.Parse(strings.TrimPrefix(lines[len(lines)-1], "--app="))
+	opens := func(address string) {
+		at, err := url.Parse(address)
 		if err != nil {
 			t.Error(err)
 			return
 		}
-		a := &app{T: t, Address: net.JoinHostPort("127.0.0.1", at.Port()), Opened: at.String()}
+		a := &app{T: t, Address: net.JoinHostPort("127.0.0.1", at.Port()), Opened: address}
 		h, err := a.letIn()
 		if err != nil {
 			t.Error(err)
 			return
 		}
 		page.Store(&h)
+	}
+	if runtime.GOOS == "windows" {
+		click = func() {
+			cmd := exec.Command(qbs.path, "app", "--address", folder)
+			cmd.Env, cmd.WaitDelay = environment(), time.Second
+			out, err := cmd.StdoutPipe()
+			if err == nil {
+				err = cmd.Start()
+			}
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			t.Cleanup(func() { killAll(cmd); _ = cmd.Wait() })
+			line, err := bufio.NewReader(out).ReadString('\n')
+			if err != nil {
+				t.Errorf("qbs said %q, %v", line, err)
+				return
+			}
+			opens(fitsContract(t, line).Address)
+		}
+	} else {
+		standInWSL(t, "nat")
+		t.Setenv("WSL_DISTRO_NAME", "")
+		opened := machine.Program(t, t.TempDir(), "google-chrome", "", "")
+		t.Setenv("PATH", filepath.Dir(opened)+string(os.PathListSeparator)+os.Getenv("PATH"))
+		clicks := 0
+		click = func() {
+			clicks++
+			_, kill := inBackground(t, qbs.bin, "app", "--from-icon", folder)
+			t.Cleanup(kill)
+			lines := strings.Fields(machine.Eventually(t, opened, clicks))
+			opens(strings.TrimPrefix(lines[len(lines)-1], "--app="))
+		}
 	}
 	click()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { (*page.Load()).ServeHTTP(w, r) }), click
