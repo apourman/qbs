@@ -1,7 +1,8 @@
 # The qbs app
 
 What opens from the icon of qbs: the page, with Home, New project, Setup and each project's
-[chat](../docs/chat.md), board and [notes](../docs/adr/0003-notes-editor.md), in a browser on this computer only. The
+[chat](../docs/chat.md), board, [notes](../docs/adr/0003-notes-editor.md) and where its code is
+[saved](../docs/forgejo.md), in a browser on this computer only. The
 page is a library, which [`qbs`](../cli/README.md) serves for `qbs app` and `qbs backlog`. On
 Windows its own program shows it in one window.
 
@@ -44,8 +45,6 @@ the icon opens the one that runs. A record counts only when what answers there p
 that it has the same key and shows the same folder. Closing a window leaves `qbs app` running.
 
 ## Removing a project
-
-A project's page also says where its code is [saved](../docs/forgejo.md).
 
 **Remove from qbs**, at the end of a project's page, only takes it off the list, by a file in
 `~/.config/qbs/removed/`, and deletes the sandboxes kept for its

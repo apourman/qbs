@@ -15,6 +15,7 @@ account. In Setup, **In the Forgejo that comes with qbs** and **Start it** do th
 - **You have a Forgejo already?** Choose **On my own server** and connect it. qbs then turns its own
   off and starts no second one. On Windows, a new project's later pushes to yours use the token
   that you gave qbs, with no SSH key.
+
 ## Your projects in it
 
 - **A new project** is saved there, as a private repository with `main` and `next`.
