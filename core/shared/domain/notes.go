@@ -1,5 +1,10 @@
 package domain
 
+import (
+	"bytes"
+	"encoding/json"
+)
+
 // NoteFolders names the folders a project's work and notes are in. Beside its code each
 // starts with a dot, as in a repository.
 var NoteFolders = []string{"backlog", "specs", "research", "artifacts"}
@@ -7,6 +12,24 @@ var NoteFolders = []string{"backlog", "specs", "research", "artifacts"}
 // Memory names what Claude remembers about a project. It is read like one of NoteFolders,
 // but makes nothing a project.
 const Memory = "memory"
+
+// MemorySetting is Claude Code's own setting for the folder of a project's memories. Without it
+// Claude names that folder after the path of the code, which every sandbox shares.
+const MemorySetting = "autoMemoryDirectory"
+
+// MemorySettings returns settings for Claude Code that have it keep memories in the folder dir,
+// for claude --settings or as a whole settings file. dir is a whole path without links in it:
+// Claude reads through a link, and refuses to write.
+func MemorySettings(dir string) string { return "{" + MemoryLine(dir) + "}" }
+
+// MemoryLine is what MemorySettings says, as one member of a settings file.
+func MemoryLine(dir string) string {
+	var text bytes.Buffer
+	to := json.NewEncoder(&text)
+	to.SetEscapeHTML(false)
+	_ = to.Encode(dir) // a string always has one
+	return `"` + MemorySetting + `": ` + string(bytes.TrimSpace(text.Bytes()))
+}
 
 // NoteLists are the files in which agents list a project's notes. They are no notes.
 var NoteLists = []string{"artifacts/index.md", Memory + "/MEMORY.md"}

@@ -30,6 +30,6 @@ type Disk interface {
 	Same(path, project string) bool
 	// Another reports whether path is a folder, and not project.
 	Another(path, project string) bool
-	// ClaudeMemory returns where Claude keeps what it remembers about project.
+	// ClaudeMemory returns where Claude keeps what it remembers about project, by its settings.
 	ClaudeMemory(project string) string
 }
