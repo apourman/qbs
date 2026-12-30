@@ -51,9 +51,12 @@ update themselves in a new sandbox. Debian's own packages are those of the day t
 - Of the computer's files, only the folders that are named when it starts, to read only unless
   said otherwise. The computer enforces that, not the sandbox, so its administrator cannot
   change it.
-- Never a whole disk, the home folder or a folder around it, or `~/.config/qbs`, the sandboxes
-  themselves, the versions of notes or what qbs keeps of workers, nor anything in those four. Links are followed first, and the
-  sandbox gets the folder that they lead to. Every start goes through `Counted`, which checks this.
+- Never a whole disk, the home folder or a folder around it, or a folder of qbs's own:
+  `~/.config/qbs`, `~/.qbs`, `~/.local/share/qbs`, and on Windows its program and its window.
+  Open in those are only the skills and the agents' sign-ins. `ClosedHere` in `shared/data/closed.go` is the one place that
+  names them all, so a folder that is new in one of them is closed until it is named there as open.
+  Links are followed first, and the sandbox gets the folder that they lead to. Every start goes
+  through `Counted`, which checks this.
 - The public internet. Not the computer, private addresses, or the public addresses of a network
   the computer is in, which most networks with IPv6 have. Those are read when a sandbox
   starts, so a laptop that joins another such network meanwhile is not covered.

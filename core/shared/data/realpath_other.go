@@ -4,5 +4,5 @@ package data
 
 import "path/filepath"
 
-// realPath is path with every link in it followed.
-func realPath(path string) (string, error) { return filepath.EvalSymlinks(path) }
+// RealPath is path with every link in it followed.
+func RealPath(path string) (string, error) { return filepath.EvalSymlinks(path) }

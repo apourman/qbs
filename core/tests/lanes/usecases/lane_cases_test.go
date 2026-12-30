@@ -105,6 +105,23 @@ func TestAnItemWithSomethingLeftIsDoneOnlyOnceCheckedAndIn(t *testing.T) {
 	}
 }
 
+// A new worker would hide what is left to check of the one before.
+func TestNoWorkerTakesOverWhatWaitsInTheProject(t *testing.T) {
+	kept := &shelf{workers: []lanes.Worker{ready("1", "Windows")}}
+	kept.workers[0].Brought.Commit = "def"
+	give := usecases.NewStartWorkerUseCase(kept, &crew{}, agent{})
+	if started, err := give.Execute(usecases.StartWorkerInput{Project: harbor, Item: "001-crane"}); err != nil || started.Refusal == "" {
+		t.Errorf("unchecked: %+v, %v", started, err)
+	}
+	if started, err := give.Execute(usecases.StartWorkerInput{Project: harbor, Item: "002-rope"}); err != nil || started.Refusal != "" {
+		t.Errorf("another item: %+v, %v", started, err)
+	}
+	kept.workers[0].Checked = true
+	if started, err := give.Execute(usecases.StartWorkerInput{Project: harbor, Item: "001-crane"}); err != nil || started.Refusal != "" {
+		t.Errorf("checked: %+v, %v", started, err)
+	}
+}
+
 func TestOnlyFinishedWorkIsCopied(t *testing.T) {
 	kept := &shelf{workers: []lanes.Worker{ready("1"), {ID: "2", State: lanes.Working, Made: "abc"}}}
 	copies := usecases.NewCopyWorkUseCase(kept, merges{})

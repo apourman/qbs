@@ -102,7 +102,33 @@ var still = []string{"-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=fal
 
 // at runs Git in the project, or in a worktree of it.
 func (c *Code) at(ctx context.Context, dir string, args ...string) (string, error) {
-	return git(ctx, dir, nil, nil, append(slices.Clone(still), args...)...)
+	// Since 2.54 Git runs hooks that stand in its settings too, wherever core.hooksPath leads.
+	hooks, err := off(ctx, dir, `^hook\..*\.event$`, "enabled=false")
+	if err != nil {
+		return "", err
+	}
+	return git(ctx, dir, nil, nil, slices.Concat(still, hooks, args)...)
+}
+
+// off are settings that switch off everything that has a name of its own in the settings of
+// dir that match pattern.
+func off(ctx context.Context, dir, pattern string, how ...string) ([]string, error) {
+	names, err := git(ctx, dir, nil, nil, append(slices.Clone(still), "config", "--name-only", "--get-regexp", pattern)...)
+	if err != nil && code(err) != 1 { // 1 is that there is none
+		return nil, err
+	}
+	var settings []string
+	for name := range strings.Lines(names) {
+		name = strings.TrimSpace(name)
+		one := name[:strings.LastIndex(name, ".")]
+		if strings.Contains(one, "=") {
+			return nil, fmt.Errorf("the Git setting %s has a name that qbs cannot switch off", name)
+		}
+		for _, setting := range how {
+			settings = append(settings, "-c", one+"."+setting)
+		}
+	}
+	return settings, nil
 }
 
 // staging is the name of the branch that finished work goes to, where a project has it.
@@ -184,18 +210,40 @@ func (c *Code) keepStart(ctx context.Context, project lanes.Project, commit stri
 	}
 	if _, err := c.in(ctx, project, nil, "cat-file", "-e", commit+"^{commit}"); err != nil {
 		// Only a ref can be fetched for sure, so the project's own Git sends it.
-		reader, writer := io.Pipe()
-		go func() {
-			writer.CloseWithError(gitTo(ctx, project.Code, nil, strings.NewReader(commit+"\n"), writer, append(slices.Clone(still), "pack-objects", "--quiet", "--stdout", "--revs", "--delta-base-offset")...))
-		}()
-		_, err := c.in(ctx, project, reader, "index-pack", "--stdin")
-		reader.CloseWithError(io.ErrClosedPipe)
-		if err != nil {
+		if err := c.index(ctx, project, func(pack io.Writer) error {
+			return gitTo(ctx, project.Code, nil, strings.NewReader(commit+"\n"), pack, append(slices.Clone(still), packed...)...)
+		}); err != nil {
 			return fmt.Errorf("qbs could not copy the project's history: %w", err)
 		}
 	}
 	_, err := c.in(ctx, project, nil, "update-ref", "refs/qbs/from/"+commit, commit)
 	return err
+}
+
+// packed is the command that writes the objects of the commits it reads.
+var packed = []string{"pack-objects", "--quiet", "--stdout", "--revs", "--delta-base-offset"}
+
+// index has the Git of made.git take the objects that pack writes.
+func (c *Code) index(ctx context.Context, project lanes.Project, pack func(io.Writer) error, args ...string) error {
+	reader, writer := io.Pipe()
+	go func() { writer.CloseWithError(pack(writer)) }()
+	_, err := c.in(ctx, project, reader, append([]string{"index-pack", "--stdin"}, args...)...)
+	reader.CloseWithError(io.ErrClosedPipe)
+	return err
+}
+
+// check has Git look at all that made adds to base as it does at what a stranger sends. It
+// refuses names that lead out of the project or into .git, for example.
+func (c *Code) check(ctx context.Context, project lanes.Project, base, made string) error {
+	// What it reads is in made.git already, so it writes that to a folder that goes again.
+	dir, err := os.MkdirTemp(c.Folder.of(project), "checked-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	return c.index(ctx, project, func(pack io.Writer) error {
+		return gitTo(ctx, "", alone, strings.NewReader(made+"\n^"+base+"\n"), pack, append([]string{"--git-dir", c.made(project)}, packed...)...)
+	}, "--strict", filepath.Join(dir, "made.pack"))
 }
 
 // Pack implements lanes.Code.
@@ -230,9 +278,8 @@ func (c *Code) Keep(ctx context.Context, project lanes.Project, worker, base str
 	if size > anything {
 		return "", nil, errors.New("the worker made more than 4 GB, which qbs does not take")
 	}
-	// Git is asked to check what comes from the sandbox as it does what a stranger sends. Git
-	// 2.43 does not for a bundle, and then refuses a name that leads out of the project or into
-	// .git when it would write the file.
+	// Newer versions of Git check what is in the bundle here. Older ones, 2.43 too, do not
+	// for a bundle, so check does below.
 	came := "refs/qbs/came/" + worker
 	if _, err := c.in(ctx, project, nil, "-c", "fetch.fsckObjects=true", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--force", file.Name(), "refs/qbs/made:"+came); err != nil {
 		return "", nil, fmt.Errorf("qbs does not take what the worker made: %w", err)
@@ -249,6 +296,10 @@ func (c *Code) Keep(ctx context.Context, project lanes.Project, worker, base str
 	made, err := c.in(ctx, project, strings.NewReader("A worker's work"), "commit-tree", is, "-p", base)
 	if err != nil {
 		return "", nil, err
+	}
+	if err := c.check(ctx, project, base, made); err != nil {
+		_, forgot := c.in(ctx, project, nil, "update-ref", "-d", came)
+		return "", nil, errors.Join(fmt.Errorf("qbs does not take what the worker made: %w", err), forgot)
 	}
 	if _, err := c.in(ctx, project, nil, "update-ref", "refs/qbs/made/"+worker, made); err != nil {
 		return "", nil, err
@@ -375,7 +426,9 @@ func (c *Code) move(ctx context.Context, project lanes.Project, branch, commit s
 		if !ok || !slices.Contains(fields, "branch "+ref) {
 			continue
 		}
-		settings, err := c.unfiltered(ctx, dir)
+		// Every filter is off, since one may run a program of the project's. A file that Git LFS
+		// keeps then shows as its pointer until the user fetches it.
+		settings, err := off(ctx, dir, `^filter\.`, "clean=", "smudge=", "process=", "required=false")
 		if err != nil {
 			return lanes.Merged{}, err
 		}
@@ -407,25 +460,6 @@ func (c *Code) move(ctx context.Context, project lanes.Project, branch, commit s
 		_, _ = c.at(ctx, project.Code, "branch", "--quiet", "--set-upstream-to=origin/"+branch, branch)
 	}
 	return brought, nil
-}
-
-// unfiltered are settings that switch off every filter there is, since one may run a program of
-// the project's. A file that Git LFS keeps then shows as its pointer until the user fetches it.
-func (c *Code) unfiltered(ctx context.Context, dir string) ([]string, error) {
-	names, err := c.at(ctx, dir, "config", "--name-only", "--get-regexp", `^filter\.`)
-	if err != nil && code(err) != 1 { // 1 is that there is none
-		return nil, err
-	}
-	var settings []string
-	for name := range strings.Lines(names) {
-		name = strings.TrimSpace(name)
-		filter := name[:strings.LastIndex(name, ".")]
-		if strings.Contains(filter, "=") {
-			return nil, fmt.Errorf("the Git setting %s has a name that qbs cannot switch off", name)
-		}
-		settings = append(settings, "-c", filter+".clean=", "-c", filter+".smudge=", "-c", filter+".process=", "-c", filter+".required=false")
-	}
-	return settings, nil
 }
 
 // Copy implements lanes.Code. A link becomes a small file that says where it led, so none leads

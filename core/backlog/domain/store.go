@@ -13,3 +13,9 @@ type Store interface {
 	// and version. Concurrent adds never share a number.
 	Add(item Item) (Item, error)
 }
+
+// AskLane says what keeps the item with id from being done, or "". The project's lane knows:
+// only the user's own click on "I checked it" ends the wait for their check.
+type AskLane interface {
+	Execute(id string) (Refusal, error)
+}
