@@ -43,7 +43,7 @@ var beforeLookingAgain = 3 * time.Second
 var usualForgejo = "http://localhost:3000"
 
 // overviewCommands wires qbs app, which serves its page at address.
-func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overviewcli.FindBacklog, findNotes overviewdomain.FindNotes, address string, synced []overviewpage.ComparePart, executable executablefiles.Executable) overviewcli.Commands {
+func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overviewcli.FindBacklog, findNotes overviewdomain.FindNotes, address string, synced []overviewpage.ComparePart, executable executablefiles.Executable, sandboxes sandboxCases) overviewcli.Commands {
 	desktop := overviewfiles.Desktop{Icon: web.Icon, Notices: qbs.Notices}
 	_, usual, _ := net.SplitHostPort(address)
 	home, _ := os.UserHomeDir()
@@ -58,7 +58,7 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 		FindBacklog:         findBacklog,
 		ServePage: overviewpage.App{
 			Open: func(folder string) overviewpage.Page {
-				return overviewPage(initWorkspace, findBacklog, findNotes, folder)
+				return overviewPage(initWorkspace, findBacklog, findNotes, folder, sandboxes)
 			},
 			ShowVersion: overview.NewShowVersionUseCase(overviewfiles.Program{}, version),
 			ShowWindow:  overview.NewShowWindowUseCase(&overviewfiles.InstalledWindow{}, version),
@@ -97,7 +97,7 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 var appKey = overviewfiles.UserKey{}.Key
 
 // overviewPage wires the Overview page to the projects in folder.
-func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.FindBacklog, findNotes overviewdomain.FindNotes, folder string) overviewpage.Page {
+func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.FindBacklog, findNotes overviewdomain.FindNotes, folder string, sandboxes sandboxCases) overviewpage.Page {
 	home, _ := os.UserHomeDir()
 	shelf := notesDisk()
 	store := overviewfiles.Store{Folder: folder, FindNotes: findNotes, FindLooseNotes: notes.NewFindLooseNotesUseCase(shelf), Removed: filepath.Join(home, ".config", "qbs", "removed")}
@@ -147,6 +147,12 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 		OpenFile:         overview.NewOpenFileUseCase(store),
 		RemoveProject:    overview.NewRemoveProjectUseCase(store),
 		RestoreProject:   overview.NewRestoreProjectUseCase(store),
+		Sandboxes: overviewpage.SandboxSetup{
+			ShowSandboxes:     sandboxes.ShowSandboxes,
+			SetUpSandboxes:    sandboxes.SetUpSandboxes,
+			RemoveSandboxes:   sandboxes.RemoveSandboxes,
+			ChangeSandboxSize: sandboxes.ChangeSandboxSize,
+		},
 		EditNotes: func(name string) (overviewpage.NoteEditor, error) {
 			if name == overviewdomain.Loose {
 				files, err := shelf.LooseFiles(writing)

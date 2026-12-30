@@ -12,16 +12,18 @@ flowchart LR
     Q -->|new repository and first commit| F[Forgejo]
     Q -->|new repository with its first commit, or a deploy key for the copy| G[GitHub]
     F -->|keeps the copy| G
+    Q <-->|makes and runs sandboxes| M[microsandbox]
 ```
 
 Each directory is a feature: `workspace/`, `skills/`, `agents/`, `backlog/`, `notes/` (where a
 project's notes are, which every other feature asks, changing them,
 [keeping their versions](../docs/adr/0004-note-versions.md), and the loose ones of no project), `overview/` (every project on one page,
 qbs's icon and its installation on Windows), `projects/` (making a new project, and the setup it needs),
-`leftovers/`, `usage/` and `selfupdate/`. `shared/` holds how features start Git, the limit on
+`leftovers/`, `sandboxes/` (making small virtual machines ready for agents), `usage/` and `selfupdate/`. `shared/` holds how features start Git, the limit on
 reading a project's files, how a file of a qbs release is downloaded and checked, which of two
 releases is older, how a qbs says which version it is, and how a feature says whether what it
-installed is older than qbs.
+installed is older than qbs, and how sandboxes are started
+([docs/adr/0005-sandboxes.md](../docs/adr/0005-sandboxes.md)).
 `workflows/` runs several features in order to make a project, to update from the page, to finish an update and to make a backlog item of a loose note. The
 layer rules are in
 [docs/adr/0001-project-structure.md](../docs/adr/0001-project-structure.md).
