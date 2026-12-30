@@ -122,7 +122,6 @@ func commands() Commands {
 	overview := overviewCommands(initWorkspace, findBacklog, findNotes, usualAddress, []overviewpage.ComparePart{compareSkills, compareAgents, compareInstructions}, executable, sandboxes, lanes)
 	forgejo := forgejoHost(sandboxes)
 	return Commands{
-		Projects:         projectscli.Commands{FindProject: workspace.NewFindProjectUseCase(repositories), SaveProject: saveProject(sandboxes)},
 		Forgejo:          forgejocli.Commands{ReadForgejoKey: forgejocases.NewReadForgejoKeyUseCase(sandboxes.Forgejo, forgejo, forgejo)},
 		Version:          version,
 		ClearReplacedQbs: selfupdate.NewClearReplacedQbsUseCase(executable),
@@ -149,6 +148,14 @@ func commands() Commands {
 			OpenBoard: overview.Board,
 		},
 		Overview: overview,
+		Projects: projectscli.Commands{
+			FindProject: workspace.NewFindProjectUseCase(repositories),
+			SaveProject: saveProject(sandboxes),
+			Bringing: func(folder string) (projectscli.LookAtOriginal, projectscli.BringInProject) {
+				bring := bringing(folder, projectStore(folder, findNotes), sandboxes)
+				return bring.look, bring.bringIn
+			},
+		},
 		Notes: notescli.Commands{
 			FindProject:   workspace.NewFindProjectUseCase(repositories),
 			FindNotes:     findNotes,

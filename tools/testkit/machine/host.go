@@ -254,10 +254,11 @@ func CloseFolder(t *testing.T, dir string) (open func()) {
 			}
 			return os.Chmod(dir, mode)
 		}
-		// Everyone, administrators too, is denied to write data, which is to add a file.
+		// Everyone, administrators too, is denied to write data, which is to add a file, and to
+		// append, which is to add a folder.
 		args := []string{dir, "/remove:d", "*S-1-1-0"}
 		if closed {
-			args = []string{dir, "/deny", "*S-1-1-0:(WD)"}
+			args = []string{dir, "/deny", "*S-1-1-0:(WD,AD)"}
 		}
 		if said, err := exec.Command("icacls", args...).CombinedOutput(); err != nil {
 			return fmt.Errorf("icacls: %w: %s", err, said)

@@ -97,11 +97,17 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 // appKey is the user's own, so it stays the same when qbs starts again.
 var appKey = overviewfiles.UserKey{}.Key
 
+// projectStore has the projects in folder.
+func projectStore(folder string, findNotes overviewdomain.FindNotes) overviewfiles.Store {
+	home, _ := os.UserHomeDir()
+	return overviewfiles.Store{Folder: folder, FindNotes: findNotes, FindLooseNotes: notes.NewFindLooseNotesUseCase(notesDisk()), Removed: filepath.Join(home, ".config", "qbs", "removed")}
+}
+
 // overviewPage wires the Overview page to the projects in folder.
 func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.FindBacklog, findNotes overviewdomain.FindNotes, folder string, sandboxes sandboxCases, lanes laneCases) overviewpage.Page {
 	home, _ := os.UserHomeDir()
 	shelf := notesDisk()
-	store := overviewfiles.Store{Folder: folder, FindNotes: findNotes, FindLooseNotes: notes.NewFindLooseNotesUseCase(shelf), Removed: filepath.Join(home, ".config", "qbs", "removed")}
+	store := projectStore(folder, findNotes)
 	settings := projectfiles.Settings{Home: home}
 	// The automatic save keeps its note in the folder it saves.
 	saving := overviewfiles.SavingNotes(settings.NotesFolders)
@@ -130,6 +136,7 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 		found, err := findNotes.Execute(filepath.Join(folder, name))
 		return notefiles.KeptFiles{Files: notefiles.Files{Folders: found.Folders, Writing: writing}, History: history}, err
 	}
+	bring := bringing(folder, store, sandboxes)
 	servers := map[notesdomain.SavingPlace]notesdomain.Server{notesdomain.InForgejo: projectfiles.NotesInForgejo{Forgejo: forgejo}, notesdomain.OnGitHub: projectfiles.NotesOnGitHub{GitHub: github}}
 	targets, saves := &notefiles.Targets{Path: filepath.Join(home, ".config", "qbs", "saving.json")}, &sync.Mutex{}
 	workers := lanes.page(store)
@@ -178,6 +185,8 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 				return backlog.NewCreateItemUseCase(backlogfiles.Store{Dir: items})
 			},
 		),
+		LookAtOriginal:   bring.look,
+		BringInProject:   bring.bringIn,
 		ShowOverview:     overview.NewShowOverviewUseCase(store, work{}, saving),
 		SearchEverything: overview.NewSearchEverythingUseCase(store, work{}),
 		ReadItem:         overview.NewReadItemUseCase(store, work{}),
