@@ -10,6 +10,7 @@ import (
 
 	projects "github.com/apourman/qbs/core/projects/domain"
 	making "github.com/apourman/qbs/core/projects/usecases"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 type settings struct {
@@ -29,13 +30,13 @@ type git struct{ author, folder projects.Author }
 
 func (g *git) Author(folder string) (projects.Author, error) {
 	author := g.author
-	if folder == "/repos" {
+	if folder == machine.Rooted("/repos") {
 		author.Name, author.Email = cmp.Or(g.folder.Name, author.Name), cmp.Or(g.folder.Email, author.Email)
 	}
 	return author, nil
 }
 func (g *git) FolderAuthor(folder string) (projects.Author, error) {
-	if folder == "/repos" {
+	if folder == machine.Rooted("/repos") {
 		return g.folder, nil
 	}
 	return projects.Author{}, nil
@@ -67,22 +68,22 @@ func TestShowSetupGuessesWhereTheCodeLives(t *testing.T) {
 }
 
 func TestSetupKeepsWhatWasThereWhenItRefuses(t *testing.T) {
-	was := projects.Settings{Code: projects.OnServer, Notes: "/notes"}
+	was := projects.Settings{Code: projects.OnServer, Notes: machine.Rooted("/notes")}
 	kept := &settings{now: was}
 	choose, changeNotesFolder := making.NewChooseCodeHomeUseCase(kept), making.NewChangeNotesFolderUseCase(&disk{}, kept)
 	if refusal, err := choose.Execute("elsewhere"); refusal == "" || err != nil || !reflect.DeepEqual(kept.now, was) {
 		t.Errorf("an unknown place: %q, %v, %+v", refusal, err, kept.now)
 	}
-	if refusal, err := changeNotesFolder.Execute("/repos/"); refusal == "" || err != nil || !reflect.DeepEqual(kept.now, was) {
+	if refusal, err := changeNotesFolder.Execute(machine.Rooted("/repos/")); refusal == "" || err != nil || !reflect.DeepEqual(kept.now, was) {
 		t.Errorf("the code folder: %q, %v, %+v", refusal, err, kept.now)
 	}
-	if refusal, err := changeNotesFolder.Execute("/locked"); refusal == "" || err != nil || !reflect.DeepEqual(kept.now, was) {
+	if refusal, err := changeNotesFolder.Execute(machine.Rooted("/locked")); refusal == "" || err != nil || !reflect.DeepEqual(kept.now, was) {
 		t.Errorf("a folder qbs cannot write in: %q, %v, %+v", refusal, err, kept.now)
 	}
-	if refusal, err := changeNotesFolder.Execute("/new/"); refusal != "" || err != nil || !reflect.DeepEqual(kept.now, projects.Settings{Code: projects.OnServer, Notes: "/new", EarlierNotes: []string{"/notes"}}) {
+	if refusal, err := changeNotesFolder.Execute(machine.Rooted("/new/")); refusal != "" || err != nil || !reflect.DeepEqual(kept.now, projects.Settings{Code: projects.OnServer, Notes: machine.Rooted("/new"), EarlierNotes: []string{machine.Rooted("/notes")}}) {
 		t.Errorf("another folder: %q, %v, %+v", refusal, err, kept.now)
 	}
-	if refusal, err := choose.Execute(projects.OnlyHere); refusal != "" || err != nil || !reflect.DeepEqual(kept.now, projects.Settings{Code: projects.OnlyHere, Notes: "/new", EarlierNotes: []string{"/notes"}}) {
+	if refusal, err := choose.Execute(projects.OnlyHere); refusal != "" || err != nil || !reflect.DeepEqual(kept.now, projects.Settings{Code: projects.OnlyHere, Notes: machine.Rooted("/new"), EarlierNotes: []string{machine.Rooted("/notes")}}) {
 		t.Errorf("another place: %q, %v, %+v", refusal, err, kept.now)
 	}
 

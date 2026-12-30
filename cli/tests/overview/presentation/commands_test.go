@@ -47,7 +47,7 @@ func (noWindow) Execute(app.OpenWindowInput) {}
 
 func TestStartSaysWhenTheWindowsBrowserIsRefused(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("wslinfo is stood in for by a shell script")
+		t.Skip("Windows has no wslinfo: this is what qbs does in WSL")
 	}
 	commands := presentation.Commands{
 		FindBacklog:         noProject{},
@@ -148,7 +148,7 @@ func TestOnlyTheIconSaysWhyTheWindowStaysEmpty(t *testing.T) {
 
 type icon struct{}
 
-func (icon) Execute(string) (app.AddIconOutput, error) {
+func (icon) Execute(app.AddIconInput) (app.AddIconOutput, error) {
 	return app.AddIconOutput{Where: "the menu"}, nil
 }
 
@@ -168,7 +168,7 @@ func (noRecord) Execute(app.RecordAppInput) error { return nil }
 func TestAppKeepsAFolderNameToItsLine(t *testing.T) {
 	folder := filepath.Join(t.TempDir(), "a\x1b[2J\nb")
 	if err := os.Mkdir(folder, 0o700); err != nil {
-		t.Skip("this system has no such folder names:", err)
+		t.Skip("this system has no such folder names, as Windows has no control characters in them:", err)
 	}
 	commands := presentation.Commands{
 		FindBacklog:    noProject{},
@@ -293,7 +293,7 @@ type installing struct{ choices *[]app.IconChoice }
 
 func (i installing) Execute(in app.InstallQbsInput) (app.InstalledQbs, error) {
 	*i.choices = append(*i.choices, in.Icon)
-	return app.InstalledQbs{WSL: "Ubuntu", Asks: in.Icon == app.AskWhichQbs, Kept: in.Icon == app.IconStaysWithWSL, Folder: "folder of qbs"}, nil
+	return app.InstalledQbs{WSL: "Ubuntu", Asks: in.Icon == app.AskWhichQbs, Kept: in.Icon == app.IconStays, Folder: "folder of qbs"}, nil
 }
 
 func TestAppIconOnWindowsAsksWhichQbsTheIconOpens(t *testing.T) {
@@ -305,8 +305,8 @@ func TestAppIconOnWindowsAsksWhichQbsTheIconOpens(t *testing.T) {
 	}{
 		"y\n":   {app.IconOpensThisQbs, "qbs in Ubuntu still opens with: qbs app --window"},
 		"YES\n": {app.IconOpensThisQbs, "Added qbs to the Windows Start menu"},
-		"n\n":   {app.IconStaysWithWSL, "still opens qbs in Ubuntu. This qbs opens with: qbs app --window"},
-		"":      {app.IconStaysWithWSL, "still opens qbs in Ubuntu"}, // nobody there to ask
+		"n\n":   {app.IconStays, "still opens qbs in Ubuntu. This qbs opens with: qbs app --window"},
+		"":      {app.IconStays, "still opens qbs in Ubuntu"}, // nobody there to ask
 	} {
 		var choices []app.IconChoice
 		var said strings.Builder

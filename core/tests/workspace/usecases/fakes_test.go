@@ -2,6 +2,7 @@ package usecases_test
 
 import (
 	"io/fs"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing/fstest"
@@ -11,7 +12,8 @@ import (
 )
 
 // disk keeps files in memory, under their absolute paths without the leading
-// slash. A symbolic link is a path in links, and a Windows junction one in
+// slash. Paths are kept and answered with slashes, as Windows takes them too. A
+// symbolic link is a path in links, and a Windows junction one in
 // junctions, with what it leads to. A path in opens opens that folder, whatever
 // Resolve says of it.
 type disk struct {
@@ -29,7 +31,7 @@ func newDisk(contents map[string]string) disk {
 	return d
 }
 
-func key(path string) string { return strings.TrimPrefix(path, "/") }
+func key(path string) string { return strings.TrimPrefix(filepath.ToSlash(path), "/") }
 
 // text is the file at path, or "(none)".
 func (d disk) text(path string) string {
@@ -54,6 +56,7 @@ func (d disk) Stat(path string) (fs.FileInfo, error) {
 }
 
 func (d disk) Lstat(path string) (fs.FileInfo, error) {
+	path = filepath.ToSlash(path)
 	if _, link := d.links[path]; link {
 		return fstest.MapFS{"link": {Mode: fs.ModeSymlink}}.Lstat("link")
 	}
@@ -65,6 +68,7 @@ func (d disk) Lstat(path string) (fs.FileInfo, error) {
 }
 
 func (d disk) Resolve(path string) (string, error) {
+	path = filepath.ToSlash(path)
 	if target, link := d.links[path]; link {
 		path = target
 	}
@@ -79,7 +83,7 @@ func (d disk) Resolve(path string) (string, error) {
 func (d disk) SameFile(a, b string) (bool, error) {
 	var opened []string
 	for _, path := range []string{a, b} {
-		to, elsewhere := d.opens[path]
+		to, elsewhere := d.opens[filepath.ToSlash(path)]
 		if !elsewhere {
 			var err error
 			if to, err = d.Resolve(path); err != nil {

@@ -55,7 +55,7 @@ type (
 	}
 	// AddIcon adds an icon that starts the app.
 	AddIcon interface {
-		Execute(folder string) (app.AddIconOutput, error)
+		Execute(in app.AddIconInput) (app.AddIconOutput, error)
 	}
 	// InstallQbs installs qbs on Windows.
 	InstallQbs interface {
@@ -109,7 +109,7 @@ type Commands struct {
 	// UninstallQbs are nil elsewhere.
 	InstallQbs   InstallQbs
 	UninstallQbs UninstallQbs
-	// Input is where the answer to a question of InstallQbs is read.
+	// Input is where the answer to a question of AddIcon or InstallQbs is read.
 	Input io.Reader
 	// Address is where the page is served, unless something else uses it.
 	Address string
@@ -202,15 +202,7 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 		return c.install(folder, stdout)
 	}
 	if option == "--icon" {
-		added, err := c.AddIcon.Execute(folder)
-		if err != nil {
-			return err
-		}
-		_, err = fmt.Fprintf(stdout, "Added qbs to %s. It opens the projects in %s.\n", added.Where, shared.Printable(folder))
-		if err == nil && added.NoWindow != nil {
-			_, err = fmt.Fprintf(stdout, "It opens them in a browser window, because qbs's own window was not installed: %v.\n", added.NoWindow)
-		}
-		return err
+		return c.addIcon(folder, stdout)
 	}
 
 	openPage, findApp := c.OpenPage, FindApp(nil)
@@ -231,22 +223,70 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 	})
 }
 
+// addIcon adds an icon for the projects in folder. In WSL, where the icon there is opens a
+// qbs on Windows, it asks first, and leaves it unless the answer is yes.
+func (c Commands) addIcon(folder string, stdout io.Writer) error {
+	in := app.AddIconInput{Folder: folder}
+	added, err := c.AddIcon.Execute(in)
+	if err == nil && added.Asks {
+		if in.Icon, err = c.askWhichQbs(stdout, "on Windows", "in WSL"); err != nil {
+			return err
+		}
+		added, err = c.AddIcon.Execute(in)
+	}
+	if err != nil {
+		return err
+	}
+	var said []string
+	if added.Kept {
+		said = stillOpens("on Windows", folder, added.NoWindow)
+	} else {
+		said = append(said, fmt.Sprintf("Added qbs to %s. It opens the projects in %s.", added.Where, shared.Printable(folder)))
+		if added.NoWindow != nil {
+			said = append(said, fmt.Sprintf("It opens them in a browser window, because qbs's own window was not installed: %v.", added.NoWindow))
+		}
+		if added.Windows {
+			said = append(said, "qbs on Windows still opens with: qbs app --window")
+		}
+	}
+	_, err = fmt.Fprintln(stdout, strings.Join(said, "\n"))
+	return err
+}
+
+// askWhichQbs asks whether the icon of the Start menu, which opens the qbs that has names,
+// should open this one instead. Only yes does that: Enter, and no answer at all, is a no.
+func (c Commands) askWhichQbs(stdout io.Writer, has, this string) (app.IconChoice, error) {
+	if _, err := fmt.Fprintf(stdout, "The qbs icon in your Start menu opens qbs %s. Should it open this qbs %s instead? [y/N] ", has, this); err != nil {
+		return app.AskWhichQbs, err
+	}
+	answer, _ := bufio.NewReader(c.Input).ReadString('\n') // no answer is a no
+	if !strings.HasSuffix(answer, "\n") {
+		fmt.Fprintln(stdout)
+	}
+	if word := strings.ToLower(strings.TrimSpace(answer)); word == "y" || word == "yes" {
+		return app.IconOpensThisQbs, nil
+	}
+	return app.IconStays, nil
+}
+
+// stillOpens says that the icon stays with the qbs that has names, how this one opens, and,
+// with noWindow, why it has no window of its own.
+func stillOpens(has, folder string, noWindow error) []string {
+	said := []string{fmt.Sprintf("The icon in your Start menu still opens qbs %s. This qbs opens with: qbs app --window \"%s\"", has, shared.Printable(folder))}
+	if noWindow != nil {
+		said = append(said, fmt.Sprintf("qbs's own window was not installed: %s.", strings.TrimSuffix(noWindow.Error(), ".")))
+	}
+	return said
+}
+
 // install installs qbs on Windows, with an icon for the projects in folder. Where the icon
 // there is opens a qbs in WSL, it asks first, and leaves it unless the answer is yes.
 func (c Commands) install(folder string, stdout io.Writer) error {
 	in := app.InstallQbsInput{Projects: folder}
 	done, err := c.InstallQbs.Execute(in)
 	if err == nil && done.Asks {
-		if _, err := fmt.Fprintf(stdout, "The qbs icon in your Start menu opens qbs in %s. Should it open this qbs on Windows instead? [y/N] ", shared.Printable(done.WSL)); err != nil {
+		if in.Icon, err = c.askWhichQbs(stdout, "in "+shared.Printable(done.WSL), "on Windows"); err != nil {
 			return err
-		}
-		answer, _ := bufio.NewReader(c.Input).ReadString('\n') // no answer is a no
-		if !strings.HasSuffix(answer, "\n") {
-			fmt.Fprintln(stdout)
-		}
-		in.Icon = app.IconStaysWithWSL
-		if word := strings.ToLower(strings.TrimSpace(answer)); word == "y" || word == "yes" {
-			in.Icon = app.IconOpensThisQbs
 		}
 		done, err = c.InstallQbs.Execute(in)
 	}
@@ -255,10 +295,7 @@ func (c Commands) install(folder string, stdout io.Writer) error {
 	}
 	said := []string{fmt.Sprintf("Installed qbs in %s. In a new terminal, qbs runs it.", shared.Printable(done.Folder))}
 	if done.Kept {
-		said = append(said, fmt.Sprintf("The icon in your Start menu still opens qbs in %s. This qbs opens with: qbs app --window \"%s\"", shared.Printable(done.WSL), shared.Printable(folder)))
-		if done.NoWindow != nil {
-			said = append(said, fmt.Sprintf("qbs's own window was not installed: %s.", strings.TrimSuffix(done.NoWindow.Error(), ".")))
-		}
+		said = append(said, stillOpens("in "+shared.Printable(done.WSL), folder, done.NoWindow)...)
 	} else {
 		said = append(said, fmt.Sprintf("Added qbs to the Windows Start menu. It opens the projects in %s.", shared.Printable(folder)))
 		if done.NoWindow != nil {

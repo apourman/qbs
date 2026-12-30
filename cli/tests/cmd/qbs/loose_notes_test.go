@@ -26,7 +26,7 @@ func looseNotes(t *testing.T) func() http.Handler {
 			"vault/Saving status.md":            "**No problems.**\n",
 			"vault/Ideas/clip.html":             "<title>Clipping</title>",
 		})
-		t.Setenv("HOME", home)
+		machine.Home(t, home)
 		h := page(t, program, filepath.Join(home, "repos"))
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path != "/outside" {
@@ -160,7 +160,7 @@ func TestAPageOfNoProjectShowsItsPicturesAndNothingOfAProject(t *testing.T) {
 		"vault/Clips/shape.png":    "a picture",
 		"vault/app/research/b.md":  "of a project",
 	})
-	t.Setenv("HOME", home)
+	machine.Home(t, home)
 	app := startServing(t, program, filepath.Join(home, "repos"))
 	mine, stranger := app.Browser(), app.Browser()
 	app.Get(mine, app.Opened)

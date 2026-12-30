@@ -8,11 +8,13 @@ import (
 
 	"github.com/apourman/qbs/core/projects/data"
 	projects "github.com/apourman/qbs/core/projects/domain"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 func TestAuthorIsWhatANewProjectInTheFolderGets(t *testing.T) {
-	home, folder := t.TempDir(), t.TempDir()
-	t.Setenv("HOME", home)
+	home := t.TempDir()
+	folder := machine.Resolved(t, t.TempDir()) // Git compares the folder's long name
+	machine.Home(t, home)
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(home, ".gitconfig"))
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")

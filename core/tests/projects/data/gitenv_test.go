@@ -8,6 +8,7 @@ import (
 
 	"github.com/apourman/qbs/core/projects/data"
 	projects "github.com/apourman/qbs/core/projects/domain"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 type settings struct{ projects.SettingsStore }
@@ -19,7 +20,7 @@ func (s settings) Settings() (projects.Settings, error) {
 // Inside a Git hook or alias, GIT_DIR names the repository qbs was started from.
 func TestAProjectIsMadeInItsOwnFolderWithGitDirSet(t *testing.T) {
 	home, folder, other := t.TempDir(), t.TempDir(), t.TempDir()
-	t.Setenv("HOME", home)
+	machine.Home(t, home)
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(home, ".gitconfig"))
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")

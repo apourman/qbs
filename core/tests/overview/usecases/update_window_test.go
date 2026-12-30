@@ -17,6 +17,9 @@ func (m *menu) ReplaceWindow(program []byte, version string) error {
 		return errors.New("no space left")
 	}
 	m.added = append(m.added, string(program)+" "+version)
+	if m.unnoted {
+		return overview.UnnotedWindow{Why: errors.New("no note")}
+	}
 	return nil
 }
 

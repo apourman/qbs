@@ -15,6 +15,13 @@ will produce `0.x.0`. After 1.0, breaking changes use the usual major bump.
 `make build` needs only Go. The editor of the notes pages is a bundle that is committed; whoever
 changes `tools/editor/` runs `tools/build-editor.sh`, which needs Node, and commits what it makes.
 
+## Tests
+
+`make test` runs them on Linux. Each pull request, and each push to `next` or `master`, also runs the Go tests on
+plain Windows, with WSL switched off: [.github/workflows/test.yml](.github/workflows/test.yml). A test skipped
+there says what Windows lacks. Wait for every check before merging. `tools/testkit/machine` gives a test a home
+folder and stand-in programs that work on both.
+
 ## Sandboxes
 
 `core/sandboxes/data/maker.go` names the exact versions of microsandbox, Debian and the agents that

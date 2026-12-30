@@ -13,7 +13,7 @@ type Icon struct{ Target, Arguments string }
 // before the two paths. Beside qbs on Windows the window gets a path in quotes alone.
 func (i Icon) Distribution() string {
 	words := strings.Fields(i.Arguments)
-	switch program := strings.ToLower(i.Target[strings.LastIndex(i.Target, `\`)+1:]); {
+	switch program := i.program(); {
 	case len(words) < 2:
 	case program == "wslg.exe" && words[0] == "-d":
 		return words[1]
@@ -21,6 +21,18 @@ func (i Icon) Distribution() string {
 		return words[0]
 	}
 	return ""
+}
+
+// OpensWindows reports whether the icon opens a qbs on Windows itself: its window, which
+// gets a folder in quotes, or qbs.exe.
+func (i Icon) OpensWindows() bool {
+	program := i.program()
+	return program == "qbs.exe" || program == "qbs-window.exe" && strings.HasPrefix(i.Arguments, `"`)
+}
+
+// program is the file name of what the icon starts, in small letters.
+func (i Icon) program() string {
+	return strings.ToLower(i.Target[strings.LastIndex(i.Target, `\`)+1:])
 }
 
 // Starts reports whether the icon starts a program in folder.
