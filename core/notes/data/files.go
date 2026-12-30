@@ -88,7 +88,10 @@ func expect(root *os.Root, name, version string) error {
 func (f Files) Write(path string, content []byte, version string) error {
 	f.Writing.Lock()
 	defer f.Writing.Unlock()
-	folder, _, _ := strings.Cut(path, "/")
+	folder, rest, _ := strings.Cut(path, "/")
+	if f.refuses(rest) {
+		return fmt.Errorf("%s: %w: %w", path, notes.ErrInProject, fs.ErrNotExist)
+	}
 	if at, known := f.Folders[folder]; version == "" && known && !at.There {
 		// Mkdir fails where anything is, such as a link that FindNotes did not follow.
 		if err := os.Mkdir(at.Path, 0o755); err != nil {
