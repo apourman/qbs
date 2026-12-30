@@ -12,7 +12,8 @@ downloads about 80 MB more, and makes your account.
   shows both.
 - **If this computer breaks, what is in it is gone.** A copy on GitHub is the way to have a second one.
 - **You have a Forgejo already?** Choose **On my own server** and connect it. qbs then turns its own
-  off and starts no second one.
+  off and starts no second one. On Windows, a new project's later pushes to yours use the token
+  that you gave qbs, with no SSH key.
 - **Turn off** stops it and keeps everything. To delete it for good, turn it off and delete
   `~/.qbs/forgejo`. That deletes every project that is saved nowhere else.
 

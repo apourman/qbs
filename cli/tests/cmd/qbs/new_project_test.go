@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -85,13 +86,28 @@ func TestNewProjectSetsUpEverything(t *testing.T) {
 		}
 	}
 	config := c.Read("repos", "recipe-box", ".git", "config")
-	for _, want := range []string{"ssh://git@localhost:2222/me/recipe-box.git", "https://github.com/octo/recipe-box.git", "merge = refs/heads/main"} {
+	// Windows may have no SSH key for Forgejo, so the project reaches it at the web address,
+	// with the token.
+	origin, signsIn := "ssh://git@localhost:2222/me/recipe-box.git", runtime.GOOS == "windows"
+	if signsIn {
+		origin = c.URL + "/me/recipe-box.git"
+	}
+	for _, want := range []string{origin, "https://github.com/octo/recipe-box.git", "merge = refs/heads/main"} {
 		if !strings.Contains(config, want) {
 			t.Errorf("no %s in\n%s", want, config)
 		}
 	}
-	if strings.Contains(config, forgejoToken) || strings.Contains(config, c.URL) {
+	if strings.Contains(config, forgejoToken) || !signsIn && strings.Contains(config, c.URL) {
 		t.Errorf("the push address or token was kept:\n%s", config)
+	}
+	if signsIn { // later work needs no password
+		t.Setenv("GIT_TERMINAL_PROMPT", "0")
+		t.Setenv("GIT_ASKPASS", "")
+		machine.Git(t, code, "commit", "-q", "--allow-empty", "-m", "feat: later work")
+		machine.Git(t, code, "push", "-q")
+		if got := gitSays(t, c.Path("forge", "me", "recipe-box.git"), "log", "-1", "--format=%s", "main"); got != "feat: later work" {
+			t.Errorf("after a push Forgejo has %q", got)
+		}
 	}
 
 	overview := machine.Request(c.Page, "GET", "http://localhost/api/overview", "").Body.String()
