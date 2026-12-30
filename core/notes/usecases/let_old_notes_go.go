@@ -58,42 +58,9 @@ func (u LetOldNotesGoUseCase) Execute(in LetOldNotesGoInput) (LetGo, error) {
 	if refusal := changed(u.moves, plan.move); refusal != "" {
 		return LetGo{Refusal: refusal}, nil
 	}
-	way := plan.move.Way(project, false)
-	before := map[string]string{}
-	for path, copied := range plan.move.Files {
-		before[path] = copied.Old
-	}
-	list, now, err := bring(u.moves, project, way, plan.move.Files, false, false)
-	if refusal, err := refused(err); refusal != "" || err != nil {
-		return LetGo{Refusal: refusal}, err
-	}
-	gone := LetGo{Missing: notes.MissingNotes(list.Files, now.Files, plan.move.Files)}
-	for _, path := range gone.Missing {
-		if !in.AllMissing && !slices.Contains(in.Missing, path) {
-			gone.Refusal = fmt.Sprintf("Nothing was deleted, since these notes are not in the notes folder any more and would be gone for good: %s.", notes.Some(gone.Missing))
-			return gone, nil
-		}
-	}
-	folders := notes.Folders{}
-	for kind, folder := range way.From {
-		if !u.moves.Linked(folder) {
-			folders[kind] = folder
-		}
-	}
-	for path, file := range list.Files {
-		if kind, _, _ := strings.Cut(path, "/"); folders[kind] != "" {
-			gone.Deleted++
-		}
-		if file.Sum != before[path] {
-			gone.Brought++
-		}
-	}
-	left, err := u.moves.Remove(folders, list.Files)
-	if err != nil {
-		return LetGo{}, err
-	}
-	if len(left) > 0 {
-		return LetGo{Refusal: fmt.Sprintf("Something wrote in the old folder just now, so what it wrote is still there: %s. Try again once nothing works in this project.", notes.Some(left))}, nil
+	gone, err := letGo(u.moves, in, plan.move, plan.move.Way(project, false))
+	if err != nil || gone.Refusal != "" {
+		return gone, err
 	}
 	for kind, folder := range plan.move.Beside {
 		// A link that leads elsewhere now is not one that was there at the move.
@@ -105,4 +72,46 @@ func (u LetOldNotesGoUseCase) Execute(in LetOldNotesGoInput) (LetGo, error) {
 		}
 	}
 	return gone, u.moves.Forget(project)
+}
+
+// letGo deletes what is at the start of way, the old folders of move, once what something still
+// wrote there is at its end. It leaves links to the caller.
+func letGo(moves notes.Moves, in LetOldNotesGoInput, move notes.Move, way notes.Way) (LetGo, error) {
+	before := map[string]string{}
+	for path, copied := range move.Files {
+		before[path] = copied.Old
+	}
+	list, now, err := bring(moves, in.Project, way, move.Files, false, false)
+	if refusal, err := refused(err); refusal != "" || err != nil {
+		return LetGo{Refusal: refusal}, err
+	}
+	gone := LetGo{Missing: notes.MissingNotes(list.Files, now.Files, move.Files)}
+	for _, path := range gone.Missing {
+		if !in.AllMissing && !slices.Contains(in.Missing, path) {
+			gone.Refusal = fmt.Sprintf("Nothing was deleted, since these notes are not in the notes folder any more and would be gone for good: %s.", notes.Some(gone.Missing))
+			return gone, nil
+		}
+	}
+	folders := notes.Folders{}
+	for kind, folder := range way.From {
+		if !moves.Linked(folder) {
+			folders[kind] = folder
+		}
+	}
+	for path, file := range list.Files {
+		if kind, _, _ := strings.Cut(path, "/"); folders[kind] != "" {
+			gone.Deleted++
+		}
+		if file.Sum != before[path] {
+			gone.Brought++
+		}
+	}
+	left, err := moves.Remove(folders, list.Files)
+	if err != nil {
+		return LetGo{}, err
+	}
+	if len(left) > 0 {
+		return LetGo{Refusal: fmt.Sprintf("Something wrote in the old folder just now, so what it wrote is still there: %s. Try again once nothing works in this project.", notes.Some(left))}, nil
+	}
+	return gone, nil
 }

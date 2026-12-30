@@ -33,19 +33,11 @@ func (u FindNotesUseCase) Execute(project string) (shared.Notes, error) {
 			found.Dir = u.disk.Parent(folder.Path)
 		}
 	}
-	// They have the name of the code's folder.
-	homes, err := u.disk.Homes(filepath.Base(project))
-	home := notes.Settled(homes, func(code string) bool { return u.disk.Same(code, project) })
+	home, err := apart(u.disk, project, found.Dir != "")
 	if home == "" {
 		if found.Dir != "" {
 			return found, nil
 		}
-		another := func(code string) bool { return u.disk.Another(code, project) }
-		if home = notes.Own(homes, another); home == "" {
-			home = notes.Own(u.disk.Last(project), another)
-		}
-	}
-	if home == "" {
 		return found, err
 	}
 	found.Dir, found.Apart = home, true
@@ -58,6 +50,22 @@ func (u FindNotesUseCase) Execute(project string) (shared.Notes, error) {
 		found.Folders[name] = folder
 	}
 	return found, nil
+}
+
+// apart returns the project's folder in the notes folder, or "" when its notes are not there.
+// withCode says that there are notes beside the code. Then only a card that says where they
+// are counts.
+func apart(disk notes.Disk, project string, withCode bool) (home string, err error) {
+	// It has the name of the code's folder.
+	homes, err := disk.Homes(filepath.Base(project))
+	home = notes.Settled(homes, func(code string) bool { return disk.Same(code, project) })
+	if home == "" && !withCode {
+		another := func(code string) bool { return disk.Another(code, project) }
+		if home = notes.Own(homes, another); home == "" {
+			home = notes.Own(disk.Last(project), another)
+		}
+	}
+	return home, err
 }
 
 // beside returns the folder called name beside project's code.
