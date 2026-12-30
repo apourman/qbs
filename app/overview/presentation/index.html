@@ -935,6 +935,7 @@ document.addEventListener('click', e => {
     const to = new URL(a.href, location.href);
     if (a.getAttribute('href') === '#outside') { e.preventDefault(); a.replaceWith(...a.childNodes, ' (outside your notes)'); return; }
     if (to.origin === location.origin && to.pathname === '/' && to.searchParams.has('open')) { e.preventDefault(); endSearch(); go({ open: to.searchParams.get('open'), edit: to.searchParams.get('edit'), versions: to.searchParams.get('versions') }); return; }
+    if (to.origin === location.origin && to.pathname === '/' && a.closest('.lane')) { e.preventDefault(); go({ ...HOME, ...Object.fromEntries(to.searchParams) }); $('scroll').scrollTop = 0; return; }
   }
   if (homeClick(b) || noteClick(b) || moveClick(b) || memoryClick(b) || pastClick(b)) return;
   if (b?.id === 'close') go({ open: '' });

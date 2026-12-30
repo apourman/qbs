@@ -32,6 +32,9 @@ func NewShowLanesUseCase(kept lanes.Lanes, shift lanes.Shift, calls lanes.Calls)
 
 // Execute reads the lane of each of projects. It counts no sandboxes, which takes a program of
 // its own to answer: the page asks this again and again.
+//
+// ponytail: it reads every worker the projects ever had, about 0.15 s for 12 projects with 30 long
+// ones each. Keep what was read until its file changes once somebody has more.
 func (u ShowLanesUseCase) Execute(projects []lanes.Project) []GlimpsedLane {
 	all := make([]GlimpsedLane, len(projects))
 	for i, project := range projects {

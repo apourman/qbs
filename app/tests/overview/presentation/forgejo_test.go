@@ -98,7 +98,7 @@ func (h *host) page() http.Handler {
 	c := &computer{shown: sandboxes.ShownSandboxes{Ready: domain.Current, Disk: 1843 << 20, Size: shared.UsualSandboxSize}}
 	mux := http.NewServeMux()
 	mux.Handle("/", presentation.Handler(presentation.Page{
-		Changing: &sync.Mutex{}, ShowOverview: noProjects{}, ListLostNotes: noneLost{}, ShowSetup: setupOf{h}, DisconnectForgejo: stopUsing{h}, ChooseCodeHome: chooseHome{},
+		Lanes: noLanes{}.Handler(), Changing: &sync.Mutex{}, ShowOverview: noProjects{}, ListLostNotes: noneLost{}, ShowSetup: setupOf{h}, DisconnectForgejo: stopUsing{h}, ChooseCodeHome: chooseHome{},
 		Sandboxes: presentation.SandboxSetup{ShowSandboxes: show{c}},
 		Forgejo:   presentation.ForgejoSetup{ShowForgejo: showForgejo{h}, StartForgejo: startForgejo{h}, ReadForgejoPassword: readPassword{h}, ChangeForgejoPassword: changePassword{h}},
 	}))

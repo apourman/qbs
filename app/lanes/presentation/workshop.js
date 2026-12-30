@@ -9,7 +9,7 @@
 const workshop = { lanes: new Map() };
 // keep brings the children of box in line with list, a key and HTML of one element for each. What
 // stays the same is not touched, so nobody loses their place, or a click, to an answer of qbs's.
-function keep(box, list) {
+workshop.keep = (box, list) => {
   const had = new Map([...box.children].map(child => [child.dataset.key, child]));
   let last = null;
   for (const [key, html] of list) {
@@ -24,7 +24,7 @@ function keep(box, list) {
     last = child;
   }
   for (const child of had.values()) child.remove();
-}
+};
 {
   let next = 0, turn = 0, told = '';
   const working = lane => lane.workers.filter(w => w.state === 'working').length;
@@ -93,7 +93,7 @@ function keep(box, list) {
     }
     draw() {
       const lane = this.lane, chat = `/?project=${encodeURIComponent(this.project)}&page=chat`;
-      if (!lane) { keep(this, []); return; }
+      if (!lane) { workshop.keep(this, []); return; }
       const { question:q, last } = lane, waits = lane.workers.filter(w => w.waits), others = lane.workers.filter(w => !w.waits);
       const list = [];
       if (q) list.push([`question ${q.n}`, `<div class="ask" data-n="${q.n}"><b>${esc(q.text)}</b><div class="acts">${q.list.map((a, i) => `<button class="btn ${i ? '' : 'primary'}" data-answer="${esc(a)}">${esc(a)}</button>`).join('')}</div></div>`]);
@@ -105,7 +105,7 @@ function keep(box, list) {
       else if (others.length) list.push(['h-workers', '<h3>Workers</h3>']);
       list.push(...others.map(w => [`worker ${w.id}`, workerCard(w)]));
       if (last && !q) list.push(['last', `<a class="last" href="${esc(chat)}"><b>${last.kind === 'user' ? 'You' : 'Chat'}</b> ${esc(plain(last.text))}</a>`]);
-      keep(this, list);
+      workshop.keep(this, list);
     }
   }
   // plain is what a chat wrote without the marks of its Markdown, for a few lines of a lane.

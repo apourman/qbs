@@ -26,7 +26,7 @@ function showHome(bySize, count) {
   // Lanes keep the order they had when the page was opened, or one would move while the user is in it.
   const order = [...lanes.children].map(lane => lane.dataset.key).filter(name => names.includes(name));
   order.push(...names.filter(name => !order.includes(name)));
-  keep(lanes, order.map(name => [name, `<section class="lane" data-project="${esc(name)}" aria-label="${esc(name)}"><header>${square(name, 'md')}<h2><a href="${esc(url({ ...HOME, project:name, page:'chat' }))}">${esc(name)}</a></h2><span class="at-work"></span></header>
+  workshop.keep(lanes, order.map(name => [name, `<section class="lane" data-project="${esc(name)}" aria-label="${esc(name)}"><header>${square(name, 'md')}<h2><a href="${esc(url({ ...HOME, project:name, page:'chat' }))}">${esc(name)}</a></h2><span class="at-work"></span></header>
     <div class="in-lane"><qbs-now project="${esc(name)}"></qbs-now><div class="upnext"></div></div><footer><div class="hosts"></div><qbs-say project="${esc(name)}"></qbs-say></footer></section>`]));
   lanes.classList.toggle('stacked', asRows());
   const ready = work().ready;
@@ -36,7 +36,7 @@ function showHome(bySize, count) {
     fill(lane.querySelector('.upnext'), !p.board ? '' : `<h3>Next in the backlog <span>${left}</span></h3>${next.map(i => `<a class="t" ${link(i)}>${esc(i.title)}</a>`).join('') || `<p class="none">${left ? 'Nothing is ready to start' : 'Nothing to do'}</p>`}`);
     fill(lane.querySelector('.hosts'), hosts(p));
   }
-  if (!names.length) keep(lanes, [['none', '<div class="empty"><p>Every project gets a lane here, with a chat and its own workers.</p><button class="btn primary" id="first-project">New project</button></div>']]);
+  if (!names.length) workshop.keep(lanes, [['none', '<div class="empty"><p>Every project gets a lane here, with a chat and its own workers.</p><button class="btn primary" id="first-project">New project</button></div>']]);
   const w = work();
   fill($('home-rest'), `${waiting()}
     ${section('In progress', w.doing.length, w.doing.length ? `<div class="strip">${w.doing.map(card).join('')}</div>` : '<div class="rows"><div class="none">Nothing in progress</div></div>')}
