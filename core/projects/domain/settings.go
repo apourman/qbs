@@ -15,8 +15,8 @@ const (
 	OnGitHub CodeHome = "github"
 	// OnServer is the user's own Forgejo, which can keep a copy on GitHub.
 	OnServer CodeHome = "server"
-	// WithQbs is the Forgejo that comes with qbs. It is only what the user chose in Setup: a
-	// project in it is OnServer like any other in a Forgejo.
+	// WithQbs is the Forgejo that comes with qbs. A project in it is OnServer like any other in
+	// a Forgejo, once qbs has that one running.
 	WithQbs CodeHome = "qbs"
 	// OnlyHere is this computer and nowhere else.
 	OnlyHere CodeHome = "here"
@@ -40,10 +40,14 @@ func (h CodeHome) Refusal() string {
 }
 
 // UsualCodeHome is where code goes until the user chooses: their server when they have
-// one, and otherwise GitHub.
-func UsualCodeHome(hasServer bool) CodeHome {
-	if hasServer {
+// one, otherwise the Forgejo that comes with qbs, and GitHub where this computer cannot run
+// that.
+func UsualCodeHome(hasServer, canRunOwn bool) CodeHome {
+	switch {
+	case hasServer:
 		return OnServer
+	case canRunOwn:
+		return WithQbs
 	}
 	return OnGitHub
 }

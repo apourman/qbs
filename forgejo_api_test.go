@@ -53,6 +53,58 @@ func TestForgejoAPIRefusesATokenOthersCanRead(t *testing.T) {
 	}
 }
 
+// The Forgejo that comes with qbs gets the token only while qbs says that it runs: any program
+// can answer on its port while it is off.
+func TestForgejoAPISendsTheKeyOfTheForgejoWithQbsOnlyWhileItRuns(t *testing.T) {
+	sent := 0
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { sent++ }))
+	defer server.Close()
+	_, port, err := net.SplitHostPort(server.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	home, repo, git := forgejoAPIDirs(t, server.URL)
+	saved, bin := filepath.Join(home, ".qbs", "forgejo", "data"), t.TempDir()
+	if err := os.MkdirAll(saved, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	account := filepath.Join(saved, "account.json")
+	if err := os.WriteFile(account, []byte(`{"port":`+port+`,"user":"me","password":"x"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A qbs that knows the port it is asked about, and whether that Forgejo runs.
+	runs := filepath.Join(bin, "runs")
+	qbs := "#!/bin/sh\n[ \"$1 $2\" = 'git-credential get' ] || exit 2\ngrep -qx 'host=127.0.0.1:" + port + "' || exit 3\n[ -f \"$(dirname \"$0\")/runs\" ] && printf 'username=me\\npassword=secret\\n'\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(bin, "qbs"), []byte(qbs), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	call := func(url string) (string, error) {
+		git("config", "forgejo.url", url)
+		cmd := forgejoAPI(t, home, repo, "GET", "/api/v1/version")
+		cmd.Env = append(cmd.Env, "QBS_HOME=", "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	for _, url := range []string{server.URL, "http://localhost:" + port} {
+		if out, err := call(url); err == nil || sent != 0 || !strings.Contains(out, "not running") {
+			t.Errorf("%s while it is off: sent %d, %v\n%s", url, sent, err, out)
+		}
+	}
+	if err := os.WriteFile(runs, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := call(server.URL); err != nil || sent != 1 {
+		t.Errorf("while it runs: sent %d, %v\n%s", sent, err, out)
+	}
+	// A file that does not say which port is no reason to send it.
+	if err := os.WriteFile(account, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := call(server.URL); err == nil || sent != 1 {
+		t.Errorf("with an account that cannot be read: sent %d, %v\n%s", sent, err, out)
+	}
+}
+
 // forgejoAPI returns ship-staged's forgejo-api.sh, ready to run with args in
 // repo and with home as HOME.
 func forgejoAPI(t *testing.T, home, repo string, args ...string) *exec.Cmd {

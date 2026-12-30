@@ -62,6 +62,16 @@ type Checkout interface {
 	// DeclineCopy records whether the user wants no copy on GitHub, so that
 	// ship-staged does not offer one.
 	DeclineCopy(dir string, declined bool) error
+	// RemoveRemote forgets the remote called name.
+	RemoveRemote(dir, name string) error
+	// Branches returns the names of the branches in dir, and the one that is its main one:
+	// origin's, or else main, master or the one checked out.
+	Branches(dir string) (names []string, byDefault string, err error)
+	// Unsent returns what branch has that no branch of origin has. mark is looked for in the
+	// messages of those commits, unless it is "".
+	Unsent(dir, branch, mark string) (Unsent, error)
+	// Holds reports whether the history of branch has commit in it.
+	Holds(dir, branch, commit string) (bool, error)
 }
 
 // Repository is a project's repository on a host.
@@ -90,10 +100,12 @@ func (r Repository) Refusal(host string, mine bool) string {
 
 // Copy is a repository on GitHub that Forgejo keeps up to date.
 type Copy struct {
-	// Key is the public key Forgejo signs in to it with.
+	// Key is the public key Forgejo signs in to it with, or "" where it signs in otherwise.
 	Key string
 	// Problem is what went wrong the last time, or "".
 	Problem string
+	// To is its owner and name on GitHub, and ID what Forgejo calls the sending there.
+	To, ID string
 }
 
 // NotConnected is the error of a Host the user has not connected, and says what is
@@ -162,6 +174,21 @@ type Forgejo interface {
 	// Update brings repository's copies up to date. When it fails, their Problem
 	// says why.
 	Update(repository Repository) error
+	// Named returns the repository of this Forgejo that the remote at address leads to.
+	Named(address string) (Repository, bool)
+	// Branches returns each branch of repository with its latest commit.
+	Branches(repository Repository) (map[string]string, error)
+	// Has reports whether repository has commit.
+	Has(repository Repository, commit string) (bool, error)
+	// Send pushes branches of dir to repository as they are, with the tags on them when tags
+	// says so, overwriting nothing there, for dir to know it as origin. Git in dir may sign in
+	// by itself from then on.
+	Send(dir string, repository Repository, branches []string, tags bool) error
+	// Tags returns each tag of repository with its commit.
+	Tags(repository Repository) (map[string]string, error)
+	// Copies returns every copy of repository on GitHub, and StopCopy ends one.
+	Copies(repository Repository) ([]Copy, error)
+	StopCopy(repository Repository, copied Copy) error
 }
 
 // GitHubSignIn is how the user signs in to GitHub on this computer.
@@ -178,4 +205,11 @@ type GitHub interface {
 	Host
 	// Allow lets the holder of key write to repository, and to nothing else.
 	Allow(repository Repository, key string) error
+	// Branches returns each branch of repository with its latest commit.
+	Branches(repository Repository) (map[string]string, error)
+	// Tags returns each tag of repository with its commit.
+	Tags(repository Repository) (map[string]string, error)
+	// Look returns the repository called by its owner and name, or an error matching
+	// fs.ErrNotExist.
+	Look(name string) (Repository, error)
 }

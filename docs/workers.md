@@ -23,8 +23,10 @@ update that starts it again, ends the worker and keeps what it had made.
 
 - **What it changed** lists every file. Open one to see the change.
 - **Bring it into the project** adds the work to the staging branch on your computer, as one step in
-  its history. Nothing is sent to your code server. When newer work, changes that you did not
-  commit yet or files that Git ignores are in the way, nothing happens and qbs names the files.
+  its history. That step sends nothing. In a project saved in the Forgejo that qbs works with,
+  [its own](forgejo.md) or yours, qbs then sends the branch there by itself, within a minute, while
+  it runs. When newer work, changes that you did not commit yet or files that Git ignores are in the
+  way, nothing happens and qbs names the files.
 - **Put a copy in a folder** gives you the files to look at or try first.
 - **Give it to a worker again** starts anew, and leaves the earlier work behind.
 
