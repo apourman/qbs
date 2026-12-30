@@ -111,7 +111,8 @@ type Page struct {
 	Sandboxes SandboxSetup
 	// EditNotes returns what changes the notes of project, or of overview.Loose.
 	EditNotes func(project string) (NoteEditor, error)
-	// Versions returns what the notes of project were, also when they are all gone.
+	// Versions returns what the notes of project, or of overview.Loose, were, also when they
+	// are all gone.
 	Versions func(project string) (NoteVersions, error)
 	// KeepVersions runs again and again while the page is served.
 	KeepVersions  KeepVersions

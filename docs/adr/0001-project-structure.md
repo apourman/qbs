@@ -48,9 +48,11 @@ running app, and `contracts/restart.md` is what the two versions agree on. `qbs 
 `shared/domain/`. Notes are beside the code, in folders whose names start with a dot or in
 links, or in the notes folder, in a folder with the project's name and its card. A card that
 says `notes: here` and names the project's own code folder counts first, so that a stray folder
-beside the code hides nothing. New project writes that line, and so does moving a project's notes. Without it those beside the code count first, so a project that was not moved stays
-where it was. `projects/` writes the card and looks whose it is, and `notes/` reads it and, at a move, changes it, so
-both are in `shared/data/`. `workspace/`,
+beside the code hides nothing. New project writes that line, and so does moving a project's
+notes. Without it those beside the code count first, so a project that was not moved stays where
+it was. `projects/` writes the card and looks whose it is, and `notes/` reads it and, at a move,
+changes it, so both are in `shared/data/`. `notes/` also writes it back, from what its versions
+remember, when the project's folder in the notes folder was deleted. `workspace/`,
 `overview/` and `leftovers/` each declare `FindNotes` in their own `domain/`, a port that only
 reads, and `cli/cmd/qbs/` gives them all the same use case. `qbs notes` prints its answer for
 agents and scripts. Nothing else in qbs joins a project's folder with the name of a note
@@ -62,7 +64,7 @@ hides them from Git and gives a worktree its own when a project has its notes be
 The other use cases of `notes/` open, save, make, rename and delete one note, and move a loose one to a project. They reach the
 files through `Files`, a port that `cli/cmd/qbs/` gives the folders that `FindNotesUseCase`
 found, and its `KeptFiles`, which keeps a version before and after each change. What notes were
-is behind `History`, one for each project, and `Histories`, all of them
+is behind `History`, one for each project and one for the loose notes, and `Histories`, all of them
 ([ADR 0004](0004-note-versions.md)). `app/`'s `overview/` runs `KeepVersionsUseCase` every minute.
 `overview/` only reads notes, to list, search and show them.
 
@@ -81,7 +83,7 @@ are (`Shelf`), and `overview/` asks through a port of its own, `FindLooseNotes`.
 them by `:notes` where a note has its project, a name that no project is listed under, and the
 use cases that change them take paths that begin with `loose/`, as a project's begin with a note
 folder. No name given on the page puts one into a project's folder, or makes a folder a
-project's. Versions are kept of a project's notes only.
+project's.
 
 ## Deviations
 

@@ -53,6 +53,9 @@ qbs looks in this order:
    then count for nothing.
 2. Beside the code, as folders or links. Projects from before that are there.
 3. The card's folder without that line, unless `code` names another project's folder.
+4. Without any of these, the folder that had them when qbs last
+   [kept versions](../docs/adr/0004-note-versions.md) of them, as after the project was renamed
+   or its folder in the notes folder was deleted.
 
 [Moving a project's notes](../docs/moving-notes.md) there is `qbs notes move`.
 

@@ -61,6 +61,12 @@ func searched(folder, path, also string) bool {
 	})
 }
 
+// looseFolder has the notes folder in place of a project's note folders.
+func looseFolder(folder string) map[string]names.NoteFolder {
+	info, err := os.Stat(folder)
+	return map[string]names.NoteFolder{notes.Loose: {Path: folder, There: err == nil && info.IsDir()}}
+}
+
 // LooseFiles returns the loose notes to change, whose paths begin with notes.Loose.
 func (d Disk) LooseFiles(writing sync.Locker) (Files, error) {
 	folders, err := d.NotesFolders()
@@ -68,9 +74,8 @@ func (d Disk) LooseFiles(writing sync.Locker) (Files, error) {
 		return Files{}, err
 	}
 	folder := folders[0]
-	info, err := os.Stat(folder)
 	return Files{
-		Folders: map[string]names.NoteFolder{notes.Loose: {Path: folder, There: err == nil && info.IsDir()}},
+		Folders: looseFolder(folder),
 		Writing: writing,
 		// Nor one that would make a folder a project's, where it would be found no more.
 		Refuses: func(rest string) bool {

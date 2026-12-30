@@ -17,7 +17,9 @@ func NewFindNotesUseCase(disk notes.Disk) FindNotesUseCase { return FindNotesUse
 // Execute finds the notes of the project whose code is in the folder project, which is the
 // primary checkout of a repository with several. A card that puts them in the notes folder
 // counts first, so a stray folder beside the code hides nothing. Then those beside the code
-// count, so a project that was not moved is where it always was.
+// count, so a project that was not moved is where it always was. Without any of these, they
+// are where they were last, such as when their whole folder was deleted, or the project was
+// renamed and its card has the old name.
 //
 // When the notes folders cannot be read, it returns an error with where the notes would
 // be beside the code, but only for a project that has none there.
@@ -38,7 +40,10 @@ func (u FindNotesUseCase) Execute(project string) (shared.Notes, error) {
 		if found.Dir != "" {
 			return found, nil
 		}
-		home = notes.Own(homes, func(code string) bool { return u.disk.Another(code, project) })
+		another := func(code string) bool { return u.disk.Another(code, project) }
+		if home = notes.Own(homes, another); home == "" {
+			home = notes.Own(u.disk.Last(project), another)
+		}
 	}
 	if home == "" {
 		return found, err
