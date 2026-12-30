@@ -65,7 +65,14 @@ type room struct {
 	watched  bool
 }
 
-func (r *room) Open(context.Context, lanes.Project, string) error { return nil }
+func (r *room) Open(context.Context, lanes.Project, string) (lanes.Given, error) {
+	return lanes.Given{}, nil
+}
+func (*room) Answer(context.Context, string, func([]byte) []byte) {}
+
+type noDesk struct{}
+
+func (noDesk) For(lanes.Project, lanes.Worker) func([]byte) []byte { return nil }
 func (r *room) Put(_ context.Context, _ string, bundle io.Reader) error {
 	_, err := io.Copy(io.Discard, bundle)
 	return err
@@ -128,7 +135,7 @@ func run(t *testing.T, r *room, ends error) *memory {
 	t.Helper()
 	r.told = make(chan struct{})
 	kept := &memory{worker: lanes.Worker{ID: "1", Item: "001-crane", State: lanes.Working}}
-	if _, err := usecases.NewRunWorkerUseCase(kept, always{}, &bells{}, gitless{}, r, agent{room: r, ends: ends}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
+	if _, err := usecases.NewRunWorkerUseCase(kept, always{}, &bells{}, gitless{}, r, noDesk{}, agent{room: r, ends: ends}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
 		t.Fatal(err)
 	}
 	if !r.closed {
@@ -195,7 +202,7 @@ func TestAStoppedWorkerSaysWhenItsWorkIsLost(t *testing.T) {
 	}{"saved": {nil, lanes.Stopped, ""}, "lost": {errors.New("no more room"), lanes.Failed, "no more room"}} {
 		r := &room{lost: c.lost, told: make(chan struct{})}
 		kept := &memory{worker: lanes.Worker{ID: "1", State: lanes.Working}}
-		if _, err := usecases.NewRunWorkerUseCase(kept, always{stop: true}, &bells{}, gitless{}, r, stoppable{agent{room: r}}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
+		if _, err := usecases.NewRunWorkerUseCase(kept, always{stop: true}, &bells{}, gitless{}, r, noDesk{}, stoppable{agent{room: r}}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
 			t.Fatal(err)
 		}
 		if kept.worker.State != c.state || kept.worker.Trouble.Text != c.says {

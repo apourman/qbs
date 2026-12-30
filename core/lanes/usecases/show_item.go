@@ -12,7 +12,10 @@ type ShowItemInput struct {
 type ShownItem struct {
 	// Worker is the latest that was given it, or has no ID when there was none.
 	Worker lanes.Worker
-	Lane   lanes.Lane
+	// Closing says that its work is over and its sandbox is not closed yet. The item is as it was
+	// before only after that.
+	Closing bool
+	Lane    lanes.Lane
 }
 
 // ShowItemUseCase says how an item is coming on.
@@ -39,6 +42,7 @@ func (u ShowItemUseCase) Execute(in ShowItemInput) (ShownItem, error) {
 			shown.Worker = worker
 		}
 	}
+	shown.Closing = shown.Worker.ID != "" && shown.Worker.State != lanes.Working && u.shift.On(in.Project, shown.Worker.ID)
 	return shown, err
 }
 

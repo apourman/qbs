@@ -36,6 +36,9 @@ type Talk struct {
 	Session string
 	// Model is the one to use, or "" for the agent's usual one.
 	Model string
+	// Memory is the folder inside where it keeps what it remembers about the project, or "" when
+	// it is to remember nothing.
+	Memory string
 	// Listen waits for what the agent is told next. One that is at work hears it as soon as it
 	// can. more is false when there is nothing more to say to it.
 	Listen func() (message string, more bool)
@@ -66,13 +69,34 @@ type Terminal struct {
 	Out, Err io.Writer
 }
 
+// FindNotes says where the notes are of the project whose code is in the folder project, as the
+// notes feature does.
+type FindNotes interface {
+	Execute(project string) (shared.Notes, error)
+}
+
+// KeepNotes keeps a version of each of a project's notes as it is now, so that it can come back,
+// and returns the paths of those that are too big for one, such as artifacts/ship/hull.png.
+type KeepNotes interface {
+	Execute(project Project) (tooBig []string, err error)
+}
+
+// BacklogDesk is where workers ask for what they may not write themselves.
+type BacklogDesk interface {
+	// For returns what answers worker, who works on project.
+	For(project Project, worker Worker) (answer func(asked []byte) []byte)
+}
+
 // Rooms are the sandboxes of workers. Each holds a copy of one project, and is kept for the
 // next worker.
 type Rooms interface {
-	// Open starts the sandbox called name, and makes it if there is none. It shares what the
-	// agents keep of project, or nothing of that when project is empty. It fails with a Trouble
-	// that says so when sandboxes are not ready.
-	Open(ctx context.Context, project Project, name string) error
+	// Open starts the sandbox called name for as long as ctx goes on, and makes it if there is none. It shares the notes of
+	// project and what the agents keep of it, or nothing of that when project is empty. It
+	// fails with a Trouble that says so when sandboxes are not ready.
+	Open(ctx context.Context, project Project, name string) (Given, error)
+	// Answer has answer say what qbs answers to each thing that the qbs in the sandbox asks,
+	// until ctx ends.
+	Answer(ctx context.Context, name string, answer func(asked []byte) []byte)
 	// Put makes the copy in it what the bundle holds, without what an earlier worker left.
 	Put(ctx context.Context, name string, bundle io.Reader) error
 	// Take saves what the copy is now, and writes what is new since base to bundle.

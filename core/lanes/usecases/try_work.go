@@ -43,8 +43,9 @@ func NewTryWorkUseCase(kept lanes.Lanes, shift lanes.Shift, code lanes.Code, roo
 // trying is how long one command may take.
 const trying = 3 * time.Minute
 
-// Execute keeps nothing of what the command changes, unless the worker is still at work: then
-// it runs beside it, on the same copy.
+// Execute keeps nothing of what the command changes in the copy, unless the worker is still at
+// work: then it runs beside it, on the same one. The notes in the sandbox are the project's own, as
+// for a worker.
 func (u TryWorkUseCase) Execute(ctx context.Context, in TryWorkInput) (TriedWork, error) {
 	if _, err := u.lanes.UpdateChat(in.Project, func(c *lanes.Chat) { c.Note("Checked: " + in.Why) }); err != nil {
 		return TriedWork{}, err
@@ -82,7 +83,7 @@ func (u TryWorkUseCase) Execute(ctx context.Context, in TryWorkInput) (TriedWork
 func (u TryWorkUseCase) on(ctx context.Context, in TryWorkInput, commit string) (TriedWork, error) {
 	turn := u.shift.Visit(ctx, in.Project)
 	defer turn.End()
-	if err := u.rooms.Open(turn.Ctx, in.Project, turn.Sandbox); err != nil {
+	if _, err := u.rooms.Open(turn.Ctx, in.Project, turn.Sandbox); err != nil {
 		return TriedWork{}, err
 	}
 	defer func() { _ = u.rooms.Close(context.WithoutCancel(ctx), turn.Sandbox) }()
