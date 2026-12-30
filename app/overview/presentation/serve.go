@@ -47,7 +47,7 @@ type CheckForUpdates interface {
 // ShowUpdateWay says how the user updates the qbs that runs.
 type ShowUpdateWay interface{ Execute() selfupdate.Way }
 
-// StartSuccessor has the qbs that an update installed go on in this process with listeners. It
+// StartSuccessor has the qbs that an update installed go on in this one's place with listeners. It
 // returns only when that fails.
 type StartSuccessor interface {
 	Execute(listeners []net.Listener) error
@@ -188,11 +188,12 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	stop := make(chan struct{}, 1)
 	mux := http.NewServeMux()
 	page := a.Open(running.Folder)
-	go watchNotes(page.KeepVersions)
+	var replaced atomic.Bool
+	go watchNotes(page.KeepVersions, &replaced)
 	page.Saving.soon = make(chan struct{}, 1)
-	go page.Saving.watch()
+	go page.Saving.watch(&replaced)
 	page.OpenLanes()
-	kept := page.Forgejo.keep()
+	kept := page.Forgejo.keep(&replaced)
 	kept.leaveOnSignal(page.CloseLanes)
 	page.Forgejo.kept = kept
 	update := updating{
@@ -255,7 +256,11 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 			kept.leave()
 			return err
 		}
+		// On Windows this process stays, and only waits for the new one, which has the rest.
+		replaced.Store(true)
+		kept.handOver()
 		log.Print("the new qbs does not start: ", a.StartSuccessor.Execute(listeners)) // the page says how to finish
+		replaced.Store(false)
 		for _, listener := range listeners {
 			_ = rest(listener, time.Time{})
 		}

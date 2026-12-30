@@ -1,0 +1,147 @@
+package data_test
+
+import (
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/apourman/qbs/core/shared/data"
+	"github.com/apourman/qbs/tools/testkit/machine"
+)
+
+func filesIn(t *testing.T, dir string) (names []string) {
+	t.Helper()
+	files, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		names = append(names, file.Name())
+	}
+	return names
+}
+
+// An update that is cut off at any moment leaves a program that starts, so there must be none
+// at which the path has no program, or half of one.
+func TestARunningProgramIsReplacedWithoutAMomentWithoutOne(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, machine.Exe("qbs"))
+	waits := machine.Carrying(t, "#!/bin/sh\necho runs\nread nothing\n")
+	if err := data.PutProgram(waits, path, 0o755, nil); err != nil {
+		t.Fatal(err)
+	}
+	running := exec.Command(path)
+	in, err := running.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := running.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := running.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = running.Process.Kill() })
+	if _, err := io.ReadAtLeast(out, make([]byte, 16), 4); err != nil {
+		t.Fatal(err)
+	}
+
+	next := [][]byte{append(slices.Clone(waits), "# two\n"...), append(slices.Clone(waits), "# three\n"...)}
+	stop, looked := make(chan struct{}), make(chan int)
+	go func() {
+		times := 0
+		defer func() { looked <- times }()
+		for ; ; times++ {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Errorf("there is no program: %v", err)
+				return
+			}
+			if size := info.Size(); size != int64(len(waits)) && size != int64(len(next[0])) && size != int64(len(next[1])) {
+				t.Errorf("the program is %d bytes", size)
+				return
+			}
+		}
+	}()
+	for i := range 40 {
+		if err := data.PutProgram(next[i%2], path, 0o755, nil); err != nil {
+			t.Error(err)
+			break
+		}
+	}
+	close(stop)
+	if times := <-looked; times < 40 {
+		t.Errorf("it looked only %d times", times)
+	}
+
+	files := filesIn(t, dir)
+	if want := map[bool]int{true: 2, false: 1}[runtime.GOOS == "windows"]; len(files) != want {
+		t.Errorf("while the first one runs: %q, want %d", files, want)
+	}
+	_ = in.Close()
+	_ = running.Wait()
+	for range 50 { // Windows keeps the file of a program a moment past its end
+		if data.ClearReplaced(path); len(filesIn(t, dir)) == 1 {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if files := filesIn(t, dir); len(files) != 1 {
+		t.Errorf("after it: %q", files)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != string(next[1]) {
+		t.Errorf("the last one is not in place: %v", err)
+	}
+}
+
+func TestAProgramThatIsRefusedLeavesTheEarlierOne(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "qbs.exe")
+	if err := os.WriteFile(path, []byte("earlier"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	refused := errors.New("refused")
+	err := data.PutProgram([]byte("later"), path, 0o755, func(file string) error {
+		if got, err := os.ReadFile(file); err != nil || string(got) != "later" || filepath.Ext(file) != ".exe" {
+			t.Errorf("%s holds %q, %v", file, got, err)
+		}
+		return refused
+	})
+	if got, _ := os.ReadFile(path); err != refused || string(got) != "earlier" || len(filesIn(t, dir)) != 1 {
+		t.Errorf("%v, leaving %q in %q", err, got, filesIn(t, dir))
+	}
+}
+
+func TestClearReplacedDeletesOnlyWhatAnUpdateLeft(t *testing.T) {
+	dir := t.TempDir()
+	keeps := []string{"qbs-12.new.exe", "qbs-2.0.old", "qbs-backup.old", "qbs-window-3.old", "qbs.exe", "qbs.old"}
+	for _, name := range append([]string{"qbs-1.old", "qbs-7.new.exe", "qbs-8.new"}, keeps...) {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, nil, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if name == "qbs-12.new.exe" {
+			continue // another qbs is putting it there now
+		}
+		hourAgo := time.Now().Add(-time.Hour)
+		if err := os.Chtimes(path, hourAgo, hourAgo); err != nil {
+			t.Fatal(err)
+		}
+	}
+	data.ClearReplaced(filepath.Join(dir, "qbs.exe"))
+	if files := filesIn(t, dir); !slices.Equal(files, keeps) {
+		t.Errorf("it left %q, want %q", files, keeps)
+	}
+}

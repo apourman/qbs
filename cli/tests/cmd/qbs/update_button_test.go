@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -117,8 +118,8 @@ func TestOnePressUpdatesEveryPartToTheReleaseThatThePageShows(t *testing.T) {
 		check('it says so once', !back() && !$('#said').textContent);
 		check('nothing more', !over() && !update() && !$('.new'));`, func() http.Handler {
 		c := newComputer(t)
-		standInWSL(t, "nat")
-		own = standInWindows(t).ownWindow(t)
+		qbs = install(t, version)
+		own = qbs.window(t)
 		own.put("an earlier window")
 		s = newSynced(t, c.Path("."))
 		s.sync("")
@@ -126,7 +127,6 @@ func TestOnePressUpdatesEveryPartToTheReleaseThatThePageShows(t *testing.T) {
 		release := publishNewest(t)
 		_, now = holdWindow(release, newest)
 		sent = watch(release, "qbs")
-		qbs = install(t, version)
 		h := page(t, qbs.bin, c.Path("repos"))
 		h = does(h, "/test/later", func() { release.Later = "1.4.0" })
 		return does(h, "/test/next", func() { sent.next <- struct{}{} })
@@ -169,6 +169,9 @@ func TestOnePressBringsBackThePageWhereTheUserIs(t *testing.T) {
 	if wrong != "" {
 		t.Error("wrong:", wrong)
 	}
+	if runtime.GOOS == "windows" {
+		return // qbs's own window asked, as fromIcon has it, and qbs opens none
+	}
 	opened, err := exec.LookPath("google-chrome")
 	if err != nil {
 		t.Fatal(err)
@@ -208,8 +211,8 @@ func TestOnePressFinishesWhatIsBehindAndWaitsForAProject(t *testing.T) {
 		check('nothing is left: ' + line(), line() === 'Version 1.2.3' && !update());
 		check('the focus went on to the end', f.contentDocument.activeElement === $('#updated'));`, func() http.Handler {
 		c := newComputer(t)
-		standInWSL(t, "nat")
-		own = standInWindows(t).ownWindow(t)
+		qbs := install(t, version)
+		own = qbs.window(t)
 		own.put("an earlier window")
 		s := newSynced(t, c.Path("."))
 		s.sync("")
@@ -226,7 +229,7 @@ func TestOnePressFinishesWhatIsBehindAndWaitsForAProject(t *testing.T) {
 			}
 			c.ServeHTTP(w, r)
 		}))
-		way := page(t, install(t, version).bin, c.Path("repos"))
+		way := page(t, qbs.bin, c.Path("repos"))
 		h := does(way, "/test/project", func() {
 			go func() {
 				defer close(made)
@@ -279,12 +282,12 @@ func TestPressingAgainFinishesWhatFailed(t *testing.T) {
 		await until('each row', () => rows() === 'App1.3.0 · Current|Windows window1.3.0 · Current|SkillsCurrent');
 		check('nothing is left', !update() && !goOn());`, func() http.Handler {
 		c := newComputer(t)
-		standInWSL(t, "nat")
-		standInWindows(t).ownWindow(t).put("an earlier window")
+		qbs := install(t, version)
+		qbs.window(t).put("an earlier window")
 		s := newSynced(t, c.Path("."))
 		s.sync("")
 		release := publishNewest(t)
-		h := page(t, install(t, version).bin, c.Path("repos"))
+		h := page(t, qbs.bin, c.Path("repos"))
 		h = does(h, "/test/offline", func() { release.Offline = true })
 		h = does(h, "/test/online", func() { release.Offline = false })
 		return does(h, "/test/window", func() {
@@ -298,18 +301,21 @@ func TestPressingAgainFinishesWhatFailed(t *testing.T) {
 }
 
 func TestWhereQbsMayNotReplaceItselfThePageHasTheCommand(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows has no permission bits that close a folder, and qbs does not replace itself there before Backlog 219")
-	}
 	if os.Geteuid() == 0 {
 		t.Skip("no folder is closed to this user")
 	}
 	wrong := browser.Play(t, pressing+`
+		const windows = `+strconv.FormatBool(runtime.GOOS == "windows")+`; // which has no sudo
 		await until('the version', () => line() === 'Update unfinished');
 		$('#version').click();
-		await until('the command of the row', () => rows().includes('Older than qbsqbs updateCopy'));
+		await until('the command of the row', () => rows().includes('Older than qbsqbs ' + (windows ? 'sync' : 'update') + 'Copy'));
 		check('no button', !update());
 		await click();
+		if (windows) {
+			await until('what to do', () => $('.new')?.nextElementSibling?.textContent === 'To update, download the new version there.');
+			check('neither a button nor a command: ' + box().textContent, !update() && !copies());
+			return;
+		}
 		await until('the command for qbs', () => $('#copy-update')?.dataset.copy === 'sudo qbs update');
 		check('no button now', !update() && box().textContent.includes('qbs may not replace itself in its folder. Run this in a terminal.'));`, func() http.Handler {
 		c := newComputer(t)
@@ -318,10 +324,7 @@ func TestWhereQbsMayNotReplaceItselfThePageHasTheCommand(t *testing.T) {
 		s.earlier("wizard")
 		publishNewest(t)
 		qbs := install(t, version)
-		if err := os.Chmod(filepath.Dir(qbs.path), 0o555); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = os.Chmod(filepath.Dir(qbs.path), 0o755) })
+		machine.CloseFolder(t, filepath.Dir(qbs.path))
 		return page(t, qbs.bin, c.Path("repos"))
 	})
 	if wrong != "" {
@@ -334,10 +337,11 @@ func TestOnWindowsThePageLeadsToTheRelease(t *testing.T) {
 		await until('the version', () => $('#version') && !$('#version').hidden);
 		$('#version').click();
 		await until('the release', () => $('.new a')?.href === 'https://github.com/apourman/qbs/releases/tag/v1.3.0');
-		check('neither a button nor a command: ' + box().textContent, !update() && !copies() && $('.new').nextElementSibling.textContent === 'To update, download the new version there.');`, func() http.Handler {
+		await until('what to do', () => $('.new').nextElementSibling?.textContent === 'To update, download the new version there.');
+		check('neither a button nor a command: ' + box().textContent, !update() && !copies());`, func() http.Handler {
 		c := newComputer(t)
 		h := page(t, program, c.Path("repos"))
-		// What qbs answers on Windows.
+		// What qbs answers on Windows from a folder that is not the user's.
 		for path, says := range map[string]string{
 			"/api/update":       `{"button":false,"busy":false,"doing":"","ended":null,"refusal":"","lines":[],"failed":false}`,
 			"/api/update-check": `{"at":"2026-12-29T10:00:00Z","latest":"1.3.0","newer":true,"news":[],"page":"https://github.com/apourman/qbs/releases/tag/v1.3.0","command":""}`,
@@ -425,15 +429,14 @@ func TestOnlyALetInBrowserCanInstallOnlyWhatWasFound(t *testing.T) {
 // is done.
 func TestAnUpdateIsFinishedBeforeQbsStops(t *testing.T) {
 	c := newComputer(t)
-	standInWSL(t, "nat")
-	own := standInWindows(t).ownWindow(t)
+	qbs := install(t, version)
+	own := qbs.window(t)
 	own.put("an earlier window")
 	s := newSynced(t, c.Path("."))
 	s.sync("")
 	release := publishNewest(t)
 	_, window := holdWindow(release, newest)
 	sent := watch(release, windowFile)
-	qbs := install(t, version)
 	serving := startServing(t, qbs.bin, c.Path("repos"))
 	b := serving.Browser()
 	serving.Get(b, serving.Opened)
@@ -497,8 +500,8 @@ func (m midUpdate) untilSays(want string) {
 func newMidUpdate(t *testing.T, serve func(*computer) http.Handler) midUpdate {
 	t.Helper()
 	c := newComputer(t)
-	standInWSL(t, "nat")
-	standInWindows(t).ownWindow(t).put("an earlier window")
+	qbs := install(t, version)
+	qbs.window(t).put("an earlier window")
 	newSynced(t, c.Path(".")).sync("")
 	if serve != nil {
 		usual.serve(t, serve(c))
@@ -506,7 +509,6 @@ func newMidUpdate(t *testing.T, serve func(*computer) http.Handler) midUpdate {
 	release := publishNewest(t)
 	holdWindow(release, newest)
 	sent := watch(release, windowFile)
-	qbs := install(t, version)
 	serving := startServing(t, qbs.bin, c.Path("repos"))
 	m := midUpdate{serving, serving.Browser(), c.Path("repos"), func() { sent.next <- struct{}{} }}
 	serving.Get(m.browser, serving.Opened)
@@ -783,14 +785,13 @@ func TestGoingOnAfterAFailedPart(t *testing.T) {
 		await until('the new version', () => rows().startsWith('App1.3.0 · Current|Windows windowOlder than qbs'));
 		check('not everything is updated: ' + line(), line() === 'Update unfinished' && !back() && update() && after() === 'Updates the Windows window.');`, func() http.Handler {
 		c := newComputer(t)
-		standInWSL(t, "nat")
-		own := standInWindows(t).ownWindow(t)
+		qbs := install(t, version)
+		own := qbs.window(t)
 		own.put("the window of " + version)
 		own.note(version) // as old as the qbs that runs, and older than the one that waits
 		publishNewest(t)  // without a window
-		qbs := install(t, version)
 		h := page(t, qbs.bin, c.Path("repos"))
-		updated := filepath.Join(t.TempDir(), "qbs")
+		updated := filepath.Join(t.TempDir(), machine.Exe("qbs"))
 		h = does(h, "/test/another", func() {
 			if err := os.Rename(qbs.path, updated); err != nil {
 				t.Error(err)
@@ -828,11 +829,11 @@ func TestWhenTheNewQbsEndsAtOnceTheIconFinishes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		real := filepath.Join(t.TempDir(), "qbs")
+		real := filepath.Join(t.TempDir(), machine.Exe("qbs"))
 		if err := os.WriteFile(real, program, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		publish(t, newest, []byte("#!/bin/sh\n[ -z \"$QBS_RESTARTED\" ] || exit 1\nexec '"+real+"' \"$@\"\n"))
+		publish(t, newest, machine.Carrying(t, "#!/bin/sh\n[ -z \"$QBS_RESTARTED\" ] || exit 1\nexec '"+real+"' \"$@\"\n"))
 		h, click := fromIcon(t, install(t, version), c.Path("repos"))
 		return does(h, "/test/click", click)
 	})
@@ -875,8 +876,19 @@ func TestWhenTheNewQbsCannotBeStartedTheOldGoesOn(t *testing.T) {
 		}))
 		sent := watch(publishNewest(t), qbsFile)
 		qbs := install(t, version)
-		mode := func(mode os.FileMode) {
-			if err := os.Chmod(qbs.path, mode); err != nil {
+		away := filepath.Join(t.TempDir(), "away")
+		starts := func(can bool) {
+			mode, from, to := os.FileMode(0o600), qbs.path, away
+			if can {
+				mode, from, to = 0o755, away, qbs.path
+			}
+			var err error
+			if runtime.GOOS == "windows" { // which has no such modes
+				err = os.Rename(from, to)
+			} else {
+				err = os.Chmod(qbs.path, mode)
+			}
+			if err != nil {
 				t.Error(err)
 			}
 		}
@@ -887,8 +899,8 @@ func TestWhenTheNewQbsCannotBeStartedTheOldGoesOn(t *testing.T) {
 			sent.next <- struct{}{}
 			<-asked
 		})
-		h = does(h, "/test/break", func() { mode(0o600); close(goOn) })
-		return does(h, "/test/click", func() { mode(0o755); click() })
+		h = does(h, "/test/break", func() { starts(false); close(goOn) })
+		return does(h, "/test/click", func() { starts(true); click() })
 	})
 	if wrong != "" {
 		t.Error("wrong:", wrong)

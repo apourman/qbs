@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -114,6 +115,10 @@ func TestRunSaysHowFarTheUpdateCame(t *testing.T) {
 		return app.UpdatedQbs{}, fmt.Errorf("create updated qbs: %w", fs.ErrPermission)
 	}
 	const lines = "updated the skills\n"
+	again := "run it again with sudo"
+	if runtime.GOOS == "windows" {
+		again = "run it again in a terminal that you open as administrator"
+	}
 	for name, c := range map[string]struct {
 		args   []string
 		qbs    updateQbs
@@ -130,7 +135,7 @@ func TestRunSaysHowFarTheUpdateCame(t *testing.T) {
 		"sudo and a window":                {nil, replaced, handOver{Finish: selfupdate.NotAsRoot}, window{installed: true}, "updated qbs to 1.2.3\nTo update the skills, agents, shared instructions and Windows window, run qbs update again without sudo.\n", ""},
 		"a version with sudo and a window": {[]string{"1.2.3"}, replaced, handOver{Finish: selfupdate.NotAsRoot}, window{installed: true}, "updated qbs to 1.2.3\nTo finish updating without sudo, run qbs sync for the skills, agents and shared instructions, and qbs app --icon <folder> for the Windows window, with the folder that your icon opens.\n", ""},
 		"sudo and a silent Windows":        {[]string{"1.2.3"}, replaced, handOver{Finish: selfupdate.NotAsRoot}, window{installed: true, err: errors.New("unreadable")}, "updated qbs to 1.2.3\nTo update the skills, agents and shared instructions, run qbs sync without sudo.\n", ""},
-		"needs sudo":                       {nil, unwritable, handOver{Lines: lines}, window{}, "", "run it again with sudo"},
+		"needs sudo":                       {nil, unwritable, handOver{Lines: lines}, window{}, "", again},
 	} {
 		var out bytes.Buffer
 		err := presentation.Commands{UpdateQbs: c.qbs, HandOverUpdate: c.rest, ShowWindow: c.window}.Run(c.args, &out)

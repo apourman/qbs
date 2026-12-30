@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	web "github.com/apourman/qbs/app/shared/presentation"
@@ -66,14 +67,18 @@ const (
 	afterFailure = 5 * time.Minute
 )
 
-// watch saves the notes for as long as qbs runs, a while after versions are kept.
-func (s NoteSaving) watch() {
+// watch saves the notes for as long as qbs runs, a while after versions are kept, but not while
+// another qbs is in its place.
+func (s NoteSaving) watch(replaced *atomic.Bool) {
 	said := ""
 	wait := 3 * firstLook // so that the Forgejo that comes with qbs can start first
 	for {
 		select {
 		case <-time.After(wait):
 		case <-s.soon:
+		}
+		if replaced.Load() {
+			continue
 		}
 		problem := ""
 		wait = eachSave

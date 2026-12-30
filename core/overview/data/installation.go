@@ -10,6 +10,7 @@ import (
 	"time"
 
 	overview "github.com/apourman/qbs/core/overview/domain"
+	shared "github.com/apourman/qbs/core/shared/data"
 )
 
 // Installation keeps qbs in Windows, in folders of this user's own, for which Windows asks
@@ -90,7 +91,7 @@ func (i Installation) Put() (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if err := install(whole, program); err != nil {
+		if err := shared.PutProgram(whole, program, 0o755, nil); err != nil {
 			return "", err
 		}
 	}
@@ -213,7 +214,7 @@ func (i Installation) Remove(icon bool) error {
 		files[n] = filepath.Join(folder, name)
 	}
 	// No name of a Windows user holds what Glob would take for a pattern.
-	for _, pattern := range []string{"qbs-*.old", "qbs-*.new"} {
+	for _, pattern := range []string{"qbs-*.old", "qbs-*.new", "qbs-*.new.exe"} {
 		found, _ := filepath.Glob(filepath.Join(folder, pattern))
 		files = append(files, found...)
 	}
@@ -246,15 +247,15 @@ func removeWindowData() error {
 	if _, err := os.Stat(window); !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	shared := filepath.Dir(window)
+	folder := filepath.Dir(window)
 	// The web view of a window that was just closed holds its files for a moment.
 	for try := 0; ; try++ {
-		if err = os.RemoveAll(filepath.Join(shared, "webview")); err == nil || try == 50 {
+		if err = os.RemoveAll(filepath.Join(folder, "webview")); err == nil || try == 50 {
 			break
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	_ = os.Remove(shared) // it stays when something else is in it
+	_ = os.Remove(folder) // it stays when something else is in it
 	return err
 }
 

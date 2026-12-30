@@ -27,6 +27,8 @@ type Executable interface {
 	// permissions, once that one has started. When it fails, the installed one is
 	// unchanged.
 	Replace(archive []byte) error
+	// ClearReplaced deletes what is left of earlier updates, but for a qbs that still runs.
+	ClearReplaced()
 	// Replaceable reports whether the user may replace it.
 	Replaceable() bool
 	// BySudo reports whether the user runs it as root with sudo.
