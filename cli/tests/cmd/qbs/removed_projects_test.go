@@ -105,7 +105,7 @@ func TestRemovingAProjectOnItsPage(t *testing.T) {
 		check('the keyboard is at the way back', f.contentDocument.activeElement === back);
 		$('#nav button').click();
 		await until('Home', () => $('.projects'));
-		check('Home names it only as removed', !$('.p[data-value=one]') && $('#lists').textContent.includes('Removed projects'));
+		check('Home names it only as removed', !$('.lane[data-project=one]') && $('#lists').textContent.includes('Removed projects'));
 
 		const fetched = f.contentWindow.fetch;
 		f.contentWindow.fetch = async () => { throw new TypeError('gone'); };

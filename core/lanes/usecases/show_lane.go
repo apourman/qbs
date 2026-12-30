@@ -1,7 +1,6 @@
 package usecases
 
 import (
-	"cmp"
 	"context"
 
 	lanes "github.com/apourman/qbs/core/lanes/domain"
@@ -39,12 +38,7 @@ func (u ShowLaneUseCase) Execute(ctx context.Context, project lanes.Project) (Sh
 	if err != nil || len(workers) == 0 {
 		return shown, err
 	}
-	seen := map[string]bool{}
-	for i := len(workers) - 1; i >= 0; i-- {
-		if item := cmp.Or(workers[i].Item, "worker "+workers[i].ID); !seen[item] {
-			seen[item], shown.Workers = true, append(shown.Workers, workers[i])
-		}
-	}
+	shown.Workers = lanes.Latest(workers)
 	// A sandbox that cannot be counted is no reason to hide the rest.
 	kept, _ := u.rooms.Kept(ctx)
 	delete(kept, project.ChatSandbox())
