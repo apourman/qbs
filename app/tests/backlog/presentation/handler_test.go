@@ -26,13 +26,35 @@ func serve(t *testing.T, root string) (http.Handler, string) {
 	return board(root).Handler(filepath.Base(root), "/", "/"), dir
 }
 
+// lane keeps the item 009-waits from being done, and no other.
+type lane struct{}
+
+func (lane) Execute(id string) (backlog.Refusal, error) {
+	return map[string]backlog.Refusal{"009-waits": backlog.Unchecked}[id], nil
+}
+
+func TestAnItemThatWaitsForTheUserIsNotDone(t *testing.T) {
+	h, dir := serve(t, t.TempDir())
+	const waits = "---\ntitle: Crane\nstatus: doing\n---\n"
+	if err := os.WriteFile(filepath.Join(dir, "009-waits.md"), []byte(waits), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, said := do(t, h, "PUT", "/api/items/009-waits", `{"status":"done"}`)
+	if data, err := os.ReadFile(filepath.Join(dir, "009-waits.md")); code != http.StatusConflict || said["error"] != string(backlog.Unchecked) || err != nil || string(data) != waits {
+		t.Errorf("PUT = %d %v, and the file says %q, %v", code, said, data, err)
+	}
+	if code, said := do(t, h, "PUT", "/api/items/009-waits", `{"x\nstatus":"done"}`); code != http.StatusBadRequest {
+		t.Errorf("PUT of a field over two lines = %d %v", code, said)
+	}
+}
+
 // board is the board of the project at root.
 func board(root string) backlogweb.Board {
 	items, specs := backlogfiles.Store{Dir: filepath.Join(root, ".backlog", "items")}, backlogfiles.Specs{Dir: filepath.Join(root, ".specs")}
 	return backlogweb.Board{
 		ListItems:  app.NewListItemsUseCase(items),
 		CreateItem: app.NewCreateItemUseCase(items),
-		UpdateItem: app.NewUpdateItemUseCase(items),
+		UpdateItem: app.NewUpdateItemUseCase(items, lane{}),
 		ListSpecs:  app.NewListSpecsUseCase(specs),
 		GetSpec:    app.NewGetSpecUseCase(specs),
 		GetAsset:   app.NewGetAssetUseCase(backlogfiles.Images{Dir: filepath.Join(root, ".backlog")}),
