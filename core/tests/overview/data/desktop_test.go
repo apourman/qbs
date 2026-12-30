@@ -12,16 +12,11 @@ import (
 
 // The message is for Windows to show, never for PowerShell to read.
 func TestTellPassesTheMessageBesideTheScript(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("powershell.exe is stood in for by a shell script")
-	}
 	// Only the stand-in is on the PATH, so no box opens on this computer.
 	bin := t.TempDir()
 	log := filepath.Join(bin, "log")
 	script := "#!/bin/sh\nfor last; do :; done\ncase $last in *injected*) exit 1 ;; esac\nprintf '%s|%s' \"$QBS_MESSAGE\" \"$WSLENV\" >'" + log + "'\n"
-	if err := os.WriteFile(filepath.Join(bin, "powershell.exe"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	machine.Script(t, filepath.Join(bin, "powershell.exe"), script)
 	t.Setenv("PATH", bin)
 	t.Setenv("WSLENV", "")
 	const message = `say "$(injected)"; injected`
@@ -34,6 +29,9 @@ func TestTellPassesTheMessageBesideTheScript(t *testing.T) {
 }
 
 func TestAppWindowStartsNoProgramOfAnotherUser(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no wslpath: this stands in for Windows from WSL, with drives that are folders")
+	}
 	bin, drive := t.TempDir(), t.TempDir()
 	machine.Program(t, bin, "wslpath", "", `case $2 in 'C:\') echo '`+drive+`' ;; 'C:\Users\me\Local') echo '`+drive+`/Users/me/AppData/Local' ;; *) echo . ;; esac`)
 	windows := machine.Program(t, bin, "powershell.exe", "", `printf 'C:\\Users\\me\\Local\r\n'`)

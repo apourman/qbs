@@ -79,8 +79,7 @@ func TestRunSkillsImportPromptsForExistingTarget(t *testing.T) {
 
 func TestRunSyncPreservesImportedSameNameSkill(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("HOME", root)
-	t.Setenv("USERPROFILE", root)
+	machine.Home(t, root)
 	t.Setenv("CODEX_HOME", "")
 	t.Setenv("QBS_HOME", filepath.Join(root, "qbs-home"))
 	target := filepath.Join(root, "managed-skills")
@@ -115,8 +114,7 @@ func TestRunSyncPreservesImportedSameNameSkill(t *testing.T) {
 
 func TestRunSyncCountsSkippedSkillsAndInstallsGlobalAgents(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("HOME", root)
-	t.Setenv("USERPROFILE", root)
+	machine.Home(t, root)
 	t.Setenv("CODEX_HOME", "")
 	t.Setenv("QBS_HOME", filepath.Join(root, "qbs-home"))
 	source := filepath.Join(root, "source", "review")

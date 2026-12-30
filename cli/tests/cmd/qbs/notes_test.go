@@ -19,8 +19,7 @@ func twoProjects(t *testing.T) (home string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home) // the same on Windows
+	machine.Home(t, home)
 	item := func(title string) string { return "---\ntitle: " + title + "\nstatus: open\n---\n" }
 	writeFiles(t, home, map[string]string{
 		"repos/beside/src/main.go":                  "package main\n",

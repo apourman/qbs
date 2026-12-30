@@ -3,11 +3,13 @@ package usecases_test
 import (
 	"errors"
 	"io/fs"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	projects "github.com/apourman/qbs/core/projects/domain"
 	making "github.com/apourman/qbs/core/projects/usecases"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // host is a Forgejo or GitHub holding at most one repository.
@@ -143,10 +145,10 @@ type disk struct {
 }
 
 func (disk) Places() (projects.Places, error) {
-	return projects.Places{Folder: "/repos", Notes: "/notes"}, nil
+	return projects.Places{Folder: machine.Rooted("/repos"), Notes: machine.Rooted("/notes")}, nil
 }
 func (disk) MakeNotes(path string) error {
-	if path == "/locked" {
+	if filepath.ToSlash(path) == filepath.VolumeName(path)+"/locked" {
 		return errors.New("qbs cannot write there")
 	}
 	return nil

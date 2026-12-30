@@ -17,3 +17,12 @@ func TestRenamingANoteSparesOtherNotes(t *testing.T) {
 		t.Errorf("%+v %v", named, err)
 	}
 }
+
+func TestANoteIsNotRenamedIntoAProjectsFolder(t *testing.T) {
+	const path = notes.Loose + "/idea.md"
+	f := &files{notes: map[string]string{path: "one"}, taken: notes.Loose + "/app/"}
+	renameNote := app.NewRenameNoteUseCase(f)
+	if named, err := renameNote.Execute(app.RenameNoteInput{Path: path, Name: "app/research/idea"}); err != nil || named.Refusal != notes.InProject || f.notes[path] != "one" {
+		t.Errorf("%+v %v", named, err)
+	}
+}

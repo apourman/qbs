@@ -11,7 +11,7 @@ import (
 
 func TestRunReportsWorkingDirectoryFailure(t *testing.T) {
 	if runtime.GOOS != "linux" {
-		t.Skip("only Linux is sure to lose a working directory that is removed")
+		t.Skip("only Linux is sure to lose a working directory that is removed; Windows does not let one be removed")
 	}
 	path, err := program()
 	if err != nil {

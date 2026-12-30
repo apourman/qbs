@@ -281,7 +281,7 @@ func TestOverviewSaysWhereTheCodeIsWithoutItsAddress(t *testing.T) {
 		machine.Git(t, filepath.Join(folder, name), "init", "-q")
 	}
 	machine.Git(t, filepath.Join(folder, "copied"), "remote", "add", "origin", "https://me:hunter2@example.com/x.git")
-	t.Setenv("HOME", home)
+	machine.Home(t, home)
 	note := filepath.Join(home, "vault", "Saving status.md")
 	if err := os.MkdirAll(filepath.Dir(note), 0o755); err != nil {
 		t.Fatal(err)

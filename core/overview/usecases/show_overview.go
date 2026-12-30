@@ -21,6 +21,8 @@ type Overview struct {
 	Items []overview.Item
 	// Notes are latest changed first.
 	Notes []overview.Note
+	// Loose are the notes of no project, latest changed first.
+	Loose []overview.Note
 	// Saved is the last automatic save of each folder of notes that has a report of one.
 	Saved []overview.Saved
 	// Problem names what could not be read, or is nil.
@@ -75,8 +77,15 @@ func (u ShowOverviewUseCase) Execute() (Overview, error) {
 			}
 		}
 	}
+	_, loose, problem := read(u.store, u.work, overview.Project{Name: overview.Loose})
+	all.Problem = errors.Join(all.Problem, problem)
+	for _, note := range loose {
+		note.Text = ""
+		all.Loose = append(all.Loose, note)
+	}
 	slices.SortStableFunc(all.Items, newest)
 	slices.SortStableFunc(all.Notes, latest)
+	slices.SortStableFunc(all.Loose, latest)
 	all.Saved = u.saving.Saved()
 	for i, saved := range all.Saved {
 		all.Saved[i].Old = saved.OldAt(time.Now())
@@ -92,6 +101,9 @@ func read(store overview.Store, work overview.Work, project overview.Project) ([
 	err := errors.Join(itemsErr, notesErr)
 	if err != nil { // Home shows a line for each file, so each line names the project
 		prefix := project.Name + ": "
+		if project.Name == overview.Loose {
+			prefix = "Your notes: "
+		}
 		err = errors.New(prefix + strings.ReplaceAll(err.Error(), "\n", "\n"+prefix))
 	}
 	return items, notes, err

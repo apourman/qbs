@@ -21,7 +21,7 @@ func TestErrorsNameALinkWithoutItsControlCharacters(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.Symlink("SKILL.md", filepath.Join(source, clears)); err != nil {
-		t.Skip("this system makes no such links:", err)
+		t.Skip("this system makes no such links, as Windows has no control characters in names:", err)
 	}
 	var out, errs bytes.Buffer
 	// run turns the line qbs ends with into the error.
@@ -34,7 +34,7 @@ func TestErrorsNameALinkWithoutItsControlCharacters(t *testing.T) {
 func TestOutputNamesAFolderWithoutItsControlCharacters(t *testing.T) {
 	repo := filepath.Join(t.TempDir(), clears+"\nc")
 	if err := os.Mkdir(repo, 0o700); err != nil {
-		t.Skip("this system has no such folder names:", err)
+		t.Skip("this system has no such folder names, as Windows has no control characters in them:", err)
 	}
 	machine.Git(t, repo, "init", "-q")
 	t.Chdir(repo)

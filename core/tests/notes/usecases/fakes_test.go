@@ -2,6 +2,7 @@ package usecases_test
 
 import (
 	"io/fs"
+	"strings"
 
 	notes "github.com/apourman/qbs/core/notes/domain"
 )
@@ -10,6 +11,8 @@ import (
 type files struct {
 	notes     map[string]string
 	meanwhile func()
+	// taken is a folder of a project, which no note may be moved into.
+	taken string
 }
 
 func (f *files) Read(path string) ([]byte, error) {
@@ -36,6 +39,9 @@ func (f *files) Write(path string, content []byte, version string) error {
 }
 
 func (f *files) Move(from, to string) error {
+	if f.taken != "" && strings.HasPrefix(to, f.taken) {
+		return notes.ErrInProject
+	}
 	if _, ok := f.notes[to]; ok {
 		return fs.ErrExist
 	}

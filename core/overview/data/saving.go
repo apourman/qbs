@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	overview "github.com/apourman/qbs/core/overview/domain"
+	names "github.com/apourman/qbs/core/shared/domain"
 )
 
 // SavingNotes returns the folders where an automatic save may keep the note it rewrites
@@ -24,7 +25,7 @@ func (n SavingNotes) Saved() []overview.Saved {
 		if !filepath.IsAbs(folder) {
 			continue // or it would be looked for where qbs was started
 		}
-		path := filepath.Join(folder, "Saving status.md")
+		path := filepath.Join(folder, names.SavingReport)
 		info, err := os.Stat(path)
 		// Reading anything but a file, such as a pipe, could hold up the whole page.
 		if err != nil || !info.Mode().IsRegular() || slices.ContainsFunc(read, func(other fs.FileInfo) bool { return os.SameFile(info, other) }) {
