@@ -26,12 +26,20 @@ type FindNotes interface {
 type Commands struct {
 	FindProject FindProject
 	FindNotes   FindNotes
+	// These run qbs notes move.
+	ShowMove      ShowMove
+	MoveNotes     MoveNotes
+	MoveNotesBack MoveNotesBack
+	LetOldNotesGo LetOldNotesGo
 }
 
 // Notes runs qbs notes args from the directory cwd returns. It prints one line, for
 // scripts: the folder of the project's notes, or that of the kind args names, which need
-// not be there yet.
+// not be there yet. With move it moves them instead.
 func (c Commands) Notes(args []string, cwd func() (string, error), stdout io.Writer) error {
+	if len(args) > 0 && args[0] == "move" {
+		return c.move(args[1:], cwd, stdout)
+	}
 	switch {
 	case len(args) > 1:
 		return errors.New("notes takes one kind of note at most: " + kinds("or"))

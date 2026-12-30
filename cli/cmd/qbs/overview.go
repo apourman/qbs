@@ -165,6 +165,16 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 		OpenFile:         overview.NewOpenFileUseCase(store),
 		RemoveProject:    overview.NewRemoveProjectUseCase(store),
 		RestoreProject:   overview.NewRestoreProjectUseCase(store),
+		MoveNotes: func(name string) (string, overviewpage.NoteMover, error) {
+			project, err := store.Project(name)
+			disk, moves := notesDisk(), noteMoves()
+			return project.Dir, overviewpage.NoteMover{
+				ShowMove:      notes.NewShowMoveUseCase(disk, moves, time.Now),
+				MoveNotes:     notes.NewMoveNotesUseCase(disk, moves),
+				MoveNotesBack: notes.NewMoveNotesBackUseCase(disk, moves),
+				LetOldNotesGo: notes.NewLetOldNotesGoUseCase(disk, moves),
+			}, err
+		},
 		Sandboxes: overviewpage.SandboxSetup{
 			ShowSandboxes:     sandboxes.ShowSandboxes,
 			SetUpSandboxes:    sandboxes.SetUpSandboxes,
