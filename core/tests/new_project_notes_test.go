@@ -3,6 +3,7 @@ package tests
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	notesfiles "github.com/apourman/qbs/core/notes/data"
@@ -60,6 +61,22 @@ func TestANewProjectsNotesAreInTheNotesFolderAndNothingIsBesideItsCode(t *testin
 		}
 	}
 
+	// Run again, the project keeps its home, despite the stray file and another notes folder.
+	if err := os.WriteFile(filepath.Join(code, ".research", "one", "stray.md"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, chosen := range []string{vault, filepath.Join(home, "notes")} {
+		again := making.Disk{Folder: repos, Settings: notesIn{folder: chosen}}
+		dir, err := again.MakeHome(projects.Card{Slug: "box", Name: "Box"})
+		if err != nil || dir != filepath.Join(vault, "box") {
+			t.Errorf("with notes in %s, run again: %q, %v", chosen, dir, err)
+		}
+		card, err := os.ReadFile(filepath.Join(vault, "box", "project.md"))
+		if err != nil || !strings.Contains(string(card), "\nnotes: here\n") {
+			t.Errorf("the card: %s, %v", card, err)
+		}
+	}
+
 	if err := os.RemoveAll(code); err != nil {
 		t.Fatal(err)
 	}
@@ -68,5 +85,10 @@ func TestANewProjectsNotesAreInTheNotesFolderAndNothingIsBesideItsCode(t *testin
 	}
 	if again, err := disk.Find("box"); err != nil || !again.Notes {
 		t.Errorf("another project may take its notes: %+v, %v", again, err)
+	}
+	// The vault counts also for someone who keeps their notes elsewhere now.
+	elsewhere := making.Disk{Folder: repos, Settings: notesIn{folder: filepath.Join(home, "notes")}}
+	if again, err := elsewhere.Find("box"); err != nil || !again.Notes {
+		t.Errorf("another project may take its notes in the vault: %+v, %v", again, err)
 	}
 }

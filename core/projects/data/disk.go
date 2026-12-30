@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	projects "github.com/apourman/qbs/core/projects/domain"
@@ -88,13 +89,43 @@ func (d Disk) Find(slug string) (projects.Found, error) {
 		return found, err
 	}
 	settings, err := d.Settings.Settings()
+	// One that cannot be read, as on a drive that is away, stops nothing.
 	for _, earlier := range settings.EarlierNotes {
-		// One that cannot be read, as on a drive that is away, stops nothing.
 		if there, err := holdsNotes(earlier, slug); err == nil && there {
 			found.Notes = true
 		}
 	}
+	// The usual folders may hold other things, so there only a home with a card counts.
+	for _, usual := range usualNotesFolders() {
+		if _, carded := shared.ReadCard(filepath.Join(usual, slug, names.NotesCard), userHome); carded {
+			if there, err := holdsNotes(usual, slug); err == nil && there {
+				found.Notes = true
+			}
+		}
+	}
 	return found, err
+}
+
+// usualNotesFolders returns both usual notes folders, which qbs looks in also after the
+// user moved from one before qbs remembered that.
+func usualNotesFolders() []string {
+	userHome, _ := os.UserHomeDir()
+	own, vault := Settings{Home: userHome}.usualFolders()
+	return []string{vault, own}
+}
+
+// settled returns the home called slug whose card already puts the notes of the code in
+// code there, or "". It looks in the order qbs finds notes in: current first.
+func (d Disk) settled(current, slug, code string) (string, error) {
+	settings, err := d.Settings.Settings()
+	userHome, _ := os.UserHomeDir()
+	for _, folder := range slices.Concat([]string{current}, settings.EarlierNotes, usualNotesFolders()) {
+		home := filepath.Join(folder, slug)
+		if card, ok := shared.ReadCard(filepath.Join(home, names.NotesCard), userHome); ok && card.NotesHere && shared.SameFolder(card.Code, code) {
+			return home, err
+		}
+	}
+	return "", err
 }
 
 // holdsNotes reports whether a home called slug, in any capitals, in the notes folder at
@@ -124,21 +155,29 @@ func holdsNotes(notes, slug string) (there bool, err error) {
 }
 
 // MakeHome makes the note folders, and writes the card anew so that it says
-// what the user chose last.
+// what the user chose last. A project that was only started keeps the home its card
+// put its notes in.
 func (d Disk) MakeHome(about projects.Card) (string, error) {
 	places, err := d.Places()
 	if err != nil {
 		return "", err
 	}
-	home := filepath.Join(places.Notes, about.Slug)
+	code := filepath.Join(d.Folder, about.Slug)
+	home, err := d.settled(places.Notes, about.Slug, code)
+	if err != nil {
+		return "", err
+	}
+	settled := home != ""
+	if !settled {
+		home = filepath.Join(places.Notes, about.Slug)
+	}
 	for _, name := range names.NoteFolders {
 		if err := os.MkdirAll(filepath.Join(home, name), 0o755); err != nil {
 			return "", err
 		}
 	}
-	code := filepath.Join(d.Folder, about.Slug)
 	here, means := shared.NotesHere+"\n", "All of the project's notes are here: while `notes` is `here`, qbs looks for none beside its code."
-	if _, kept := beside(code, home); kept {
+	if _, kept := beside(code, home); kept && !settled {
 		here, means = "", "The project's notes are beside its code."
 	}
 	if user, err := os.UserHomeDir(); err == nil {
@@ -199,20 +238,17 @@ func (d Disk) MakeCode(slug, name, about string) (string, error) {
 }
 
 // beside looks at the note folders beside the code in dir, for a project whose home is home.
-// It reports whether it kept notes there: a folder with a file in it, or a link to anywhere
-// but home. Otherwise it returns the folders and links that hold nothing of their own.
+// It answers as projects.Useless does.
 func beside(dir, home string) (useless []string, kept bool) {
+	var folders []projects.Beside
 	for _, name := range names.NoteFolders {
 		at := filepath.Join(dir, "."+name)
 		if !shared.SameFolder(at, at) {
 			continue // no folder, nor a link to one
 		}
-		if !shared.SameFolder(at, filepath.Join(home, name)) && !empty(at) {
-			return nil, true
-		}
-		useless = append(useless, at)
+		folders = append(folders, projects.Beside{Path: at, OwnHome: shared.SameFolder(at, filepath.Join(home, name)), Empty: empty(at)})
 	}
-	return useless, false
+	return projects.Useless(folders)
 }
 
 // empty reports whether at is a folder, and no link, without a file in it or below.

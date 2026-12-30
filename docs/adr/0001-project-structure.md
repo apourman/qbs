@@ -56,7 +56,8 @@ says is read in `shared/data/`. `workspace/`,
 reads, and `cli/cmd/qbs/` gives them all the same use case. `qbs notes` prints its answer for
 agents and scripts. Nothing else in qbs joins a project's folder with the name of a note
 folder, except `projects/`, which makes the folders of a new project in the notes folder and
-clears empty ones and old links beside code that was only started, and `workspace/`, which
+for code that was only started says whether the notes beside it are kept, and
+clears empty folders and old links there, and `workspace/`, which
 hides them from Git and gives a worktree its own when a project has its notes beside its code.
 
 ## Deviations
