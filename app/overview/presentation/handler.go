@@ -105,6 +105,8 @@ type Page struct {
 	// second click finds what the first one made, and the notes folder stays the same
 	// while a project is made. ConnectGitHub holds it too.
 	Changing sync.Locker
+	// Sandboxes is their part of Setup.
+	Sandboxes SandboxSetup
 	// EditNotes returns what changes the notes of project.
 	EditNotes func(project string) (NoteEditor, error)
 	// Board serves the backlog board of project under base, a path ending in a
@@ -285,6 +287,7 @@ func Handler(page Page) http.Handler {
 	mux := http.NewServeMux()
 	web.Assets(mux)
 	addNotes(mux, page.EditNotes)
+	addSandboxes(mux, page.Sandboxes)
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("content-type", "text/html; charset=utf-8")
 		_, _ = w.Write(index)

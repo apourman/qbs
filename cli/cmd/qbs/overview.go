@@ -105,6 +105,7 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 	disk, checkout := projectfiles.Disk{Folder: folder, Settings: settings}, projectfiles.Checkout{}
 	forgejo, github := projectfiles.Forgejo{TokenFile: filepath.Join(home, ".config", "qbs", "forgejo-token"), Usual: usualForgejo}, projectfiles.GitHub{Settings: settings}
 	changing, writing := &sync.Mutex{}, &sync.Mutex{}
+	sandboxes := wireSandboxes()
 	return overviewpage.Page{
 		Changing:          changing,
 		ShowSetup:         making.NewShowSetupUseCase(disk, settings, projectfiles.Git{}, forgejo, github),
@@ -136,6 +137,12 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 		OpenFile:         overview.NewOpenFileUseCase(store),
 		RemoveProject:    overview.NewRemoveProjectUseCase(store),
 		RestoreProject:   overview.NewRestoreProjectUseCase(store),
+		Sandboxes: overviewpage.SandboxSetup{
+			ShowSandboxes:     sandboxes.Show,
+			SetUpSandboxes:    sandboxes.SetUp,
+			RemoveSandboxes:   sandboxes.Remove,
+			ChangeSandboxSize: sandboxes.ChangeSize,
+		},
 		EditNotes: func(name string) (overviewpage.NoteEditor, error) {
 			project, err := store.Project(name)
 			if err != nil {

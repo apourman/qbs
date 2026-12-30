@@ -1,0 +1,52 @@
+name: Sandbox
+
+# The test that starts real sandboxes: when what makes them changes, and at every promotion,
+# for which test.yml calls this.
+on:
+  pull_request:
+    branches-ignore: [master]
+    paths:
+      - core/sandboxes/**
+      - core/shared/data/**
+      - core/shared/domain/sandbox.go
+      - core/tests/sandbox_test.go
+      - .github/workflows/sandbox.yml
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  sandbox:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: What this machine has (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          ls -l /dev/kvm || true
+          grep -E -o -m1 'vmx|svm' /proc/cpuinfo || echo 'no virtualization'
+          free -m; df -h .
+          # Setup tells a person to join the group of KVM. This machine lets everybody in.
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm; sleep 1
+          ls -l /dev/kvm
+      - name: What this machine has (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          Get-CimInstance Win32_ComputerSystem | Format-List Manufacturer,Model,HypervisorPresent,TotalPhysicalMemory
+          Get-CimInstance Win32_Processor | Format-List Name,VirtualizationFirmwareEnabled,VMMonitorModeExtensions
+          foreach ($name in 'HypervisorPlatform','VirtualMachinePlatform','Microsoft-Hyper-V-All') { Get-WindowsOptionalFeature -Online -FeatureName $name | Format-List FeatureName,State }
+          Test-Path $env:SystemRoot\System32\WinHvPlatform.dll
+          Get-PSDrive C | Format-List Used,Free
+      - run: go test ./core/tests -run TestARealSandbox -v -count=1 -timeout 25m
+        env:
+          QBS_TEST_SANDBOXES: '1'
