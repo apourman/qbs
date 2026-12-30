@@ -30,7 +30,7 @@ func (p Project) sandboxes() string {
 // Sandbox names the nth sandbox of the project's workers.
 func (p Project) Sandbox(n int) string { return p.sandboxes() + fmt.Sprint(n) }
 
-// Sandboxes returns those of kept that are the project's.
+// Sandboxes returns those of kept that are the project's, that of its chat included.
 func (p Project) Sandboxes(kept map[string]bool) []string {
 	return slices.DeleteFunc(slices.Sorted(maps.Keys(kept)), func(name string) bool { return !strings.HasPrefix(name, p.sandboxes()) })
 }

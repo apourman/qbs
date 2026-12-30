@@ -31,6 +31,7 @@ type lane struct {
 	home    string
 	kept    *data.Folder
 	shift   *data.Shift
+	calls   *data.Calls
 	code    *data.Code
 	rooms   data.Rooms
 	agent   data.Claude
@@ -92,7 +93,7 @@ func newLane(t *testing.T) lane {
 	signIns := data.SignIns{Dir: filepath.Join(home, "sign-ins")}
 	kept := &data.Folder{Dir: filepath.Join(home, "lanes")}
 	l := lane{T: t, home: home, server: filepath.Join(home, "server.git"), project: domain.Project{Name: "harbor", Code: filepath.Join(home, "repos", "harbor")},
-		kept: kept, shift: &data.Shift{}, code: &data.Code{Folder: kept}, rooms: data.Rooms{Sandboxes: made, SignIns: signIns, Size: size}, agent: data.Claude{Sandboxes: made, SignIns: signIns}}
+		kept: kept, shift: &data.Shift{}, calls: &data.Calls{}, code: &data.Code{Folder: kept}, rooms: data.Rooms{Sandboxes: made, SignIns: signIns, Size: size}, agent: data.Claude{Sandboxes: made, SignIns: signIns}}
 	if err := os.MkdirAll(l.project.Code, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +131,7 @@ func (l lane) start(item string, task ...string) string {
 
 func (l lane) run(id string) (domain.Worker, *domain.WorkerEnded) {
 	l.Helper()
-	ended, err := usecases.NewRunWorkerUseCase(l.kept, l.shift, l.code, l.rooms, l.agent).Execute(usecases.RunWorkerInput{Project: l.project, ID: id})
+	ended, err := usecases.NewRunWorkerUseCase(l.kept, l.shift, l.calls, l.code, l.rooms, l.agent).Execute(usecases.RunWorkerInput{Project: l.project, ID: id})
 	if err != nil {
 		l.Fatal(err)
 	}
@@ -148,7 +149,7 @@ func (l lane) worker(id string) domain.Worker {
 
 func (l lane) bringIn(id string) usecases.BroughtInWork {
 	l.Helper()
-	brought, err := usecases.NewBringInWorkUseCase(l.kept, l.code).Execute(l.Context(), usecases.BringInWorkInput{Project: l.project, ID: id})
+	brought, err := usecases.NewBringInWorkUseCase(l.kept, l.shift, l.code).Execute(l.Context(), usecases.BringInWorkInput{Project: l.project, ID: id})
 	if err != nil {
 		l.Fatal(err)
 	}
@@ -407,7 +408,8 @@ func TestStoppingAWorkerKeepsWhatItMade(t *testing.T) {
 
 // second ends the worker called id before it began, and returns the sandbox it had.
 func second(l lane, id string) string {
-	_, sandbox, end := l.shift.Work(l.project, id)
+	turn := l.shift.Work(l.project, id)
+	sandbox, end := turn.Sandbox, turn.End
 	end()
 	return sandbox
 }
@@ -420,7 +422,7 @@ func TestClearingALaneKeepsWhatWasMade(t *testing.T) {
 		t.Fatal(err)
 	}
 	folder := l.worker(id).Copy
-	if err := usecases.NewClearLaneUseCase(l.kept, l.shift, l.rooms).Execute(t.Context(), l.project); err != nil {
+	if err := usecases.NewClearLaneUseCase(l.kept, l.shift, l.calls, l.rooms).Execute(t.Context(), l.project); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(folder); err == nil || l.worker(id).Copy != "" {
@@ -437,7 +439,7 @@ func TestClearingALaneKeepsWhatWasMade(t *testing.T) {
 	if err := os.RemoveAll(l.project.Code); err != nil {
 		t.Fatal(err)
 	}
-	if err := usecases.NewTidyLanesUseCase(l.kept, l.shift, l.rooms).Execute(t.Context(), filepath.Dir(l.project.Code)); err != nil {
+	if err := usecases.NewTidyLanesUseCase(l.kept, l.shift, l.calls, l.rooms, data.Booths{Rooms: l.rooms}).Execute(t.Context(), filepath.Dir(l.project.Code)); err != nil {
 		t.Fatal(err)
 	}
 	if kept, _ := l.rooms.Kept(t.Context()); len(kept) != 0 {
