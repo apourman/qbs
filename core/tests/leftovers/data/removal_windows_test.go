@@ -145,6 +145,32 @@ func TestARemovalThatCannotStartLeavesAll(t *testing.T) {
 	}
 }
 
+// Git keeps the repository of a submodule with the worktree, and it may hold commits that
+// are nowhere else.
+func TestAWorktreeThatHadSubmodulesStays(t *testing.T) {
+	primary, tree := repository(t)
+	run := func(args ...string) {
+		t.Helper()
+		machine.Git(t, tree, append([]string{"-c", "protocol.file.allow=always", "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
+	}
+	run("submodule", "add", "-q", primary, "part")
+	run("commit", "-qm", "part")
+	run("submodule", "deinit", "-q", "-f", "part")
+	store := open(t, primary)
+	if folder := store.Inspect(tree); folder.Uncommitted != "" || folder.Nested != "" {
+		t.Fatalf("nothing in it shows the submodule any more: %+v", folder)
+	}
+	if err := store.RemoveWorktree(tree); err == nil || !strings.HasPrefix(err.Error(), "it had submodules, ") {
+		t.Error(err)
+	}
+	if folder := store.Inspect(tree); folder.Unread != "" {
+		t.Error(folder.Unread)
+	}
+	if _, err := os.Stat(filepath.Join(primary, ".git", "worktrees", "tree", "modules", "part", "HEAD")); err != nil {
+		t.Error(err)
+	}
+}
+
 // Windows moves a program that runs, but does not delete it.
 func TestARemovalThatStopsHalfwaySaysWhatIsLeft(t *testing.T) {
 	store, folder := lost(t)
@@ -185,7 +211,10 @@ func TestInspectDoesNotFollowAPathToAnotherComputer(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(names), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{`\\127.0.0.1\nothing\tree\.git`, "//127.0.0.1/nothing/tree/.git", `\\.\pipe\tree\.git`} {
+	// Which computer a link leads to shows only by going there.
+	link := filepath.Join(session, "clone", "way-out")
+	machine.Link(t, primary, link)
+	for _, path := range []string{filepath.Join(link, "tree", ".git"), "../../way-out/tree/.git", `\\127.0.0.1\nothing\tree\.git`, "//127.0.0.1/nothing/tree/.git", `\\.\pipe\tree\.git`} {
 		if err := os.WriteFile(names, []byte(path+"\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}

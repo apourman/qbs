@@ -50,7 +50,7 @@ func TestCleanListsThenRemovesIdleSessionFolders(t *testing.T) {
 	inside := addSession(t, repo+"/web", sessionA)
 	notes := addSession(t, repo, "shared-notes")
 	for _, dir := range []string{big, small, next, inside, notes} {
-		age(t, dir)
+		machine.Age(t, dir)
 	}
 
 	out := mustClean(t, repo)
@@ -85,8 +85,8 @@ func TestCleanKeepsSessionFoldersInUse(t *testing.T) {
 	t.Parallel()
 	repo := cleanRepo(t)
 	recent, running := addSession(t, repo, sessionA), addSession(t, repo, sessionB)
-	age(t, recent)
-	age(t, running)
+	machine.Age(t, recent)
+	machine.Age(t, running)
 	changed := time.Now().Add(-2 * 24 * time.Hour)
 	if err := os.Chtimes(filepath.Join(recent, "scratchpad/notes.txt"), changed, changed); err != nil {
 		t.Fatal(err)
@@ -144,7 +144,7 @@ func TestCleanSessionFolderHoldingWorktrees(t *testing.T) {
 	}
 	machine.Symlink(t, gitFile, filepath.Join(outsideLinked, ".git"))
 	for _, dir := range []string{goes, stays, foreign, busy, backs, orphan, linked} {
-		age(t, dir)
+		machine.Age(t, dir)
 	}
 	writeFiles(t, busy, map[string]string{"tasks/log": "still writing\n"})
 
@@ -191,7 +191,7 @@ func TestCleanSessionFolderHoldingWorktrees(t *testing.T) {
 func TestCleanDoesNotFollowALinkToSessionFolders(t *testing.T) {
 	repo := cleanRepo(t)
 	session := addSession(t, repo, sessionA)
-	age(t, session)
+	machine.Age(t, session)
 	temp := t.TempDir()
 	machine.Link(t, sessionTemp(), filepath.Join(temp, filepath.Base(sessionTemp())))
 	t.Setenv("CLAUDE_CODE_TMPDIR", temp)

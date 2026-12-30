@@ -90,8 +90,8 @@ func TestCleanEveryKindOfLeftover(t *testing.T) {
 			t.Run("goes", func(t *testing.T) {
 				t.Parallel()
 				repo, elsewhere, left := start(t)
-				age(t, repo)
-				age(t, left.path)
+				machine.Age(t, repo)
+				machine.Age(t, left.path)
 				if l := line(t, mustClean(t, repo), left.path); !strings.HasPrefix(l, "remove ") {
 					t.Errorf("line = %q", l)
 				}
@@ -107,8 +107,8 @@ func TestCleanEveryKindOfLeftover(t *testing.T) {
 			t.Run("a program works in it", func(t *testing.T) {
 				t.Parallel()
 				repo, _, left := start(t)
-				age(t, repo)
-				age(t, left.path)
+				machine.Age(t, repo)
+				machine.Age(t, left.path)
 				machine.Wait(t, "", left.in)
 				stays(t, repo, left, "a running process works in it")
 			})
@@ -116,8 +116,8 @@ func TestCleanEveryKindOfLeftover(t *testing.T) {
 				t.Parallel()
 				repo, _, left := start(t)
 				left.unsaved(t)
-				age(t, repo)
-				age(t, left.path)
+				machine.Age(t, repo)
+				machine.Age(t, left.path)
 				stays(t, repo, left, left.why)
 			})
 		})

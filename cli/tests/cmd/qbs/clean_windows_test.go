@@ -19,7 +19,7 @@ func TestCleanKnowsATrackedFolderInOtherCase(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeFiles(t, path, map[string]string{"Tools/bin/run.sh": "changed\n"})
-	age(t, path)
+	machine.Age(t, path)
 	out := mustClean(t, repo, "--apply")
 	if l := line(t, out, path); !strings.HasSuffix(l, "(uncommitted or untracked file: tools/bin/run.sh)") {
 		t.Errorf("line = %q", l)
@@ -39,7 +39,7 @@ func TestCleanFindsSessionsInTheUsualTempFolder(t *testing.T) {
 	}
 	t.Setenv("CLAUDE_CODE_TMPDIR", temp)
 	session := addSession(t, repo, sessionA)
-	age(t, session)
+	machine.Age(t, session)
 	t.Setenv("CLAUDE_CODE_TMPDIR", "")
 	t.Setenv("TEMP", short(t, temp))
 	t.Setenv("TMP", short(t, temp))

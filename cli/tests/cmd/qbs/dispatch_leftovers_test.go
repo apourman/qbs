@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // TestDispatchLeftoversScript runs backlog-dispatch's leftovers.sh, which reads
@@ -15,7 +17,7 @@ func TestDispatchLeftoversScript(t *testing.T) {
 	repo := cleanRepo(t)
 	addWorktree(t, repo, "idle")
 	writeFiles(t, repo, map[string]string{".claude/worktrees/lost/notes.txt": "mine\n"})
-	age(t, filepath.Join(repo, ".claude"))
+	machine.Age(t, filepath.Join(repo, ".claude"))
 	recent := addWorktree(t, repo, "recent")
 	// Git does not list it either, and it is kept for another reason.
 	writeFiles(t, repo, map[string]string{".claude/worktrees/new/notes.txt": "mine\n"})

@@ -61,9 +61,11 @@ func inUse(folder leftovers.Folder) (bool, error) {
 	return false, nil
 }
 
-func removeDirectory(path string) error { return os.RemoveAll(path) }
+// RemoveDirectory implements leftovers.Store.
+func (s Store) RemoveDirectory(path string) error { return os.RemoveAll(path) }
 
-func (s Store) removeWorktree(path string) error {
+// RemoveWorktree implements leftovers.Store.
+func (s Store) RemoveWorktree(path string) error {
 	_, err := git(s.primary, "worktree", "remove", "--", path)
 	return err
 }

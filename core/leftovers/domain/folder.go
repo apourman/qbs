@@ -27,13 +27,14 @@ const Removing = ".qbs-removing"
 type Folder struct {
 	Path string
 	Name string
-	// Size is the disk space of everything in it besides Build and Worktrees.
+	// Size is the disk space of everything in it besides Build and Worktrees, or on
+	// Windows the size of its files.
 	Size  int64
 	Build []Build
 	// Changed is when something in it last changed.
 	Changed time.Time
 	// InUse means a running process has its working directory inside or, on Windows,
-	// anything in it open.
+	// anything in it open, which is not looked into for a folder that stays anyway.
 	InUse bool
 	// Outside means it is not in the repository's own folder, as with the
 	// worktrees Codex makes.
@@ -123,17 +124,18 @@ type Directory struct {
 	Untracked func() (bool, error)
 	// Tagged means it carries a CACHEDIR.TAG.
 	Tagged bool
-	// Ignored asks Git whether it ignores the directory.
+	// Ignored asks Git whether it ignores the directory, by its name without Removing.
 	Ignored func() (bool, error)
 }
 
 // IsBuildOutput reports whether a build can make the directory again.
 func (d Directory) IsBuildOutput() (bool, error) {
-	if !d.Tracked && strings.HasSuffix(d.Name, Removing) {
-		return true, nil
-	}
-	if d.Tracked || !d.Tagged && !slices.Contains(buildNames, d.Name) {
+	name, halfway := strings.CutSuffix(d.Name, Removing)
+	if d.Tracked || !d.Tagged && !slices.Contains(buildNames, name) {
 		return false, nil
+	}
+	if halfway {
+		return d.Ignored() // Git does not know its files by this name
 	}
 	if untracked, err := d.Untracked(); err != nil || untracked {
 		return false, err

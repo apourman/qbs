@@ -194,10 +194,11 @@ func soon(try func() error) error {
 	return try()
 }
 
-// removeDirectory gives the directory another name before it removes it. Windows does that
-// only while no program has anything in it open, so it goes as a whole or not at all, and
-// what a removal that stops half-way leaves is not taken for the directory it was.
-func removeDirectory(path string) error {
+// RemoveDirectory implements leftovers.Store. It gives the directory another name before it
+// removes it. Windows does that only while no program has anything in it open, so all of it
+// goes or nothing does, and what a removal that stops half-way leaves is not taken for the
+// directory it was.
+func (s Store) RemoveDirectory(path string) error {
 	if strings.HasSuffix(path, leftovers.Removing) {
 		return removeAside(path)
 	}
@@ -208,16 +209,26 @@ func removeDirectory(path string) error {
 	return removeAside(aside)
 }
 
-// removeWorktree does what git worktree remove does, which on Windows forgets the worktree
-// and says nothing when a junction or an open file in it made it leave the folder there.
-func (s Store) removeWorktree(path string) error {
+// RemoveWorktree implements leftovers.Store. It does what git worktree remove does, which on
+// Windows leaves the folder of a worktree with a junction in it there, forgets the worktree
+// all the same, and says nothing.
+func (s Store) RemoveWorktree(path string) error {
+	gitDir, err := git(path, "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return err
+	}
+	gitDir = strings.TrimSuffix(gitDir, "\n")
+	// Git checks for these itself, but only while the folder is where it was.
+	if exists(filepath.Join(gitDir, "modules")) {
+		return errors.New("it had submodules, whose repositories would go with it")
+	}
 	aside, err := setAside(path)
 	if err != nil {
 		return err
 	}
 	// No program can write to it by its name any more. Git gets told where it is, or it
 	// would list the worktree at its other name.
-	files, err := uncommitted(aside, "--git-dir="+pointer(filepath.Join(aside, ".git")), "--work-tree="+aside)
+	files, err := uncommitted(aside, "--git-dir="+gitDir, "--work-tree="+aside)
 	if err == nil && len(files) > 0 {
 		err = errors.New("uncommitted or untracked file: " + files[0])
 	}

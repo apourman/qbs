@@ -285,7 +285,10 @@ func (s Store) inspectSession(folder *leftovers.Folder) error {
 			// A copy of a repository names worktrees that lead back to the
 			// original, so only one that leads here counts, or one that nobody
 			// should look at.
-			tree := backlink(path)
+			tree := path
+			if !foreign(path, path) {
+				tree = backlink(path)
+			}
 			if foreign(path, tree) || !inside(folder.Path, tree) && inside(folder.Path, pointer(tree)) {
 				folder.Backs = filepath.Dir(tree)
 			}
@@ -294,7 +297,7 @@ func (s Store) inspectSession(folder *leftovers.Folder) error {
 	})
 }
 
-// walk calls visit for the folder and everything in it, with the disk space
+// walk calls visit for the folder and everything in it, with the space
 // each takes, and records when any of it last changed.
 func walk(folder *leftovers.Folder, visit func(path string, info fs.FileInfo, size int64) error) error {
 	seen := map[fileID]bool{}
@@ -347,7 +350,7 @@ func (s Store) scan(folder *leftovers.Folder, base string, idx index, untracked 
 				Tracked:   idx.dirs[fold(rel)],
 				Untracked: func() (bool, error) { return untracked(rel) },
 				Tagged:    exists(filepath.Join(path, "CACHEDIR.TAG")),
-				Ignored:   func() (bool, error) { return ignored(base, rel) },
+				Ignored:   func() (bool, error) { return ignored(base, strings.TrimSuffix(rel, leftovers.Removing)) },
 			}.IsBuildOutput()
 			if err != nil {
 				return err
@@ -447,10 +450,12 @@ func alive(path string) bool {
 // nowhere, somewhere foreign, or cannot be read.
 func pointer(path string) string {
 	target, ok := strings.CutPrefix(readPath(path), "gitdir: ")
-	if !ok || foreign(path, target) {
+	if !ok {
 		return ""
 	}
-	target = named(path, target)
+	if target = named(path, target); foreign(path, target) {
+		return ""
+	}
 	if real, err := resolve(target); err == nil {
 		return real
 	}
@@ -474,12 +479,27 @@ func named(path, target string) string {
 	return filepath.Clean(target)
 }
 
-// foreign reports whether target is on another computer than path, or a device. Windows
+// foreign reports whether target may be on another computer than path, or a device. Windows
 // signs the user in to any computer that a path names, so a repository someone else wrote
-// does not get to choose one.
+// does not get to choose one, nor to lead there through a link.
 func foreign(path, target string) bool {
 	volume := filepath.VolumeName(target)
-	return volume != "" && !(len(volume) == 2 && volume[1] == ':') && !strings.EqualFold(volume, filepath.VolumeName(path))
+	if volume == "" {
+		return false // not on Windows
+	}
+	if !(len(volume) == 2 && volume[1] == ':') && !strings.EqualFold(volume, filepath.VolumeName(path)) {
+		return true
+	}
+	target = filepath.Clean(target)
+	for i := len(volume) + 1; i <= len(target); i++ {
+		if i < len(target) && !os.IsPathSeparator(target[i]) {
+			continue
+		}
+		if _, err := os.Readlink(target[:i]); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 // readPath returns what the small file at path holds, in which Git keeps a path.
@@ -487,7 +507,7 @@ func foreign(path, target string) bool {
 // the next one to read, so only an ordinary file is read, and only its start:
 // some under /proc say they are empty and go on for gigabytes.
 func readPath(path string) string {
-	if link, err := os.Readlink(path); err == nil && foreign(path, link) {
+	if foreign(path, path) {
 		return ""
 	}
 	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
@@ -511,12 +531,6 @@ func exists(path string) bool {
 func inside(dir, path string) bool {
 	return path == dir || strings.HasPrefix(path, dir+string(filepath.Separator))
 }
-
-// RemoveDirectory implements leftovers.Store.
-func (s Store) RemoveDirectory(path string) error { return removeDirectory(path) }
-
-// RemoveWorktree implements leftovers.Store.
-func (s Store) RemoveWorktree(path string) error { return s.removeWorktree(path) }
 
 // WSL reports whether this Linux runs inside Windows, whose disk gets freed
 // space back only once the WSL disk is compacted.
