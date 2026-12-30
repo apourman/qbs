@@ -515,6 +515,13 @@ func TestALinkToAnotherProjectsNotesTakesNoneAlong(t *testing.T) {
 	}
 	_, paths = k.arrives(c, k.build(c))
 	k.same("once the user says so", paths, "backlog/items/001-a.md", "research/later.md", "research/plan.md", "specs/a.md")
+	if err := os.WriteFile(filepath.Join(other, "keys.md"), []byte(secret), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	all, _ = k.arrives(c, k.build(c))
+	if left = c.LeftOut(); len(left) != 1 || left[0].Path != "research/keys.md" || strings.Contains(all, "hunter2") {
+		t.Errorf("a password in that folder: %+v", left)
+	}
 }
 
 // Claude's settings can name one folder for the memories of all projects, which has those of
@@ -551,5 +558,50 @@ func TestMemoriesOfAllProjectsInOneFolderStayHere(t *testing.T) {
 		if strings.Contains(all, "pays late") != (c.at == usual) {
 			t.Errorf("with memories in %s they went, or did not", c.at)
 		}
+	}
+}
+
+func TestAFolderThatBecomesTheProjectsOwnTakesNothingOldAlong(t *testing.T) {
+	k := keeps(t)
+	other, link := filepath.Join(filepath.Dir(k.dir), "client", ".research"), filepath.Join(k.dir, ".research")
+	k.write("backlog/items/001-a.md", "One.\n")
+	put := func(dir string, files map[string]string) {
+		t.Helper()
+		for name, text := range files {
+			if err := errors.Join(os.MkdirAll(dir, 0o755), os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	put(other, map[string]string{"a.md": "The client's.\n", "b.md": "The client's too.\n", "keys.md": "Of the client. " + secret})
+	machine.Link(t, other, link)
+	c := k.copyOf(k.open(), "shop")
+	k.build(c)
+	left := c.LeftOut()
+	if len(left) != 3 {
+		t.Fatalf("left out %+v", left)
+	}
+	// A yes for the folder says nothing of the password in one of its files.
+	if marks := left[2].Allows(); len(left[2].Found) != 2 || len(marks) != 1 {
+		t.Errorf("a yes about %+v allows %d", left[2], len(marks))
+	}
+	if err := c.Settle("research/a.md", left[0].ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	put(link, map[string]string{"a.md": "The shop's.\n", "b.md": "The shop's too.\n"})
+	k.build(c)
+	if left = c.LeftOut(); len(left) != 2 || !left[0].Chosen {
+		t.Fatalf("what was kept here still is: %+v", left)
+	}
+	if err := c.Settle("research/a.md", left[0].ID, true); err != nil {
+		t.Fatal(err)
+	}
+	all, paths := k.arrives(c, k.build(c))
+	k.same("a yes for one file", paths, "backlog/items/001-a.md", "research/a.md")
+	if strings.Contains(all, "client") || !strings.Contains(all, "The shop's.") {
+		t.Error("what was kept while it was the client's folder went along")
 	}
 }

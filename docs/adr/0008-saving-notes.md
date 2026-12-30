@@ -43,7 +43,8 @@ it does not hear whether that arrived, asks before it goes on.
 - files in a note folder that is not the project's own: neither with its code, nor in its folder in the
   notes folder, nor where Claude keeps its memories by itself. A link can come with the code and lead to
   the notes of a project that stays here, and Claude's settings can name one folder for the memories of
-  all projects. The user's yes for one of them counts for all in that folder, which the page says;
+  all projects. The user's yes or no for one of them counts for all in that folder, but for
+  files with a key. Once such a folder is the project's own again, what was kept meanwhile does not go;
 - files that it cannot look into, such as an archive or a PDF. Pictures go, and qbs looks through
   the text in them but does not see what they show.
 

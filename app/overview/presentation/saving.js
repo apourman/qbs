@@ -45,8 +45,8 @@ function savingHome() {
   const look = `<a class="btn" href="${lookAt}">Look</a>`;
   const first = savedIn().filter(p => p.attention).map(p => line(`Your notes are not saved ${SAVED[p.place][0]}`, `${p.problem} ${lastSaved(p)}`, look));
   if (saving.problem) first.unshift(line('qbs does not know whether your notes are saved', saving.problem, look));
-  const n = savedIn().length ? saving.projects.reduce((sum, c) => sum + seemKeys(c).length, 0) : 0;
-  const last = n ? [n === 1 ? line('A file is only on this computer', 'qbs did not save it, since it may hold a key or a password', look) : line(`${n} files are only on this computer`, 'qbs did not save them, since they may hold a key or a password', look)] : [];
+  const n = savedIn().length ? saving.projects.reduce((sum, c) => sum + seemKeys(c).reduce((n, l) => n + (l.files ?? 1), 0), 0) : 0;
+  const last = n ? [n === 1 ? line('A file is only on this computer', `qbs did not save it, since it may hold a key or a password, or is not in the project's own folder`, look) : line(`${n} files are only on this computer`, `qbs did not save them, since they may hold a key or a password, or are not in the project's own folder`, look)] : [];
   if (offers()) for (const c of saving.projects.filter(c => !c.online)) last.push(line(`Save ${c.project === LOOSE ? 'your own notes' : `the notes of ${c.project}`} online?`, 'Until you say so, they stay on this computer',
     `<button class="btn" data-online="yes" data-of="${esc(c.project)}">Save them</button><button class="btn" data-online="no" data-of="${esc(c.project)}">Keep them here</button><span class="bad" role="alert" hidden></span>`));
   return { first, last };
@@ -114,7 +114,7 @@ function savingPage() {
     : con('no', `Your notes ${SAVED[p.place][0]}`, `They are not saved ${SAVED[p.place][0]}.`, '<button class="btn" data-to="setup">Open Setup</button>'));
   const of = pick => saving.projects.flatMap(c => pick(c).map(l => ({ ...l, project:c.project })));
   const keys = of(seemKeys), chosen = of(c => folded(c.leftOut.filter(l => l.chosen))), large = of(c => c.large);
-  const said = l => l.files > 1 ? `And ${l.files - 1} more in a folder that is not the project's own` : l.closed ? 'qbs cannot look into this kind of file' : l.found.map(f => `${capital(f.what)}${f.line ? `, line ${f.line}` : ''}`).slice(0, 3).join('; ') + (l.found.length > 3 ? `, and ${l.found.length - 3} more` : '');
+  const said = l => finding(l) + (l.files > 1 ? `, and ${l.files - 1} more in this folder` : ''), finding = l => l.closed ? 'qbs cannot look into this kind of file' : l.found.map(f => `${capital(f.what)}${f.line ? `, line ${f.line}` : ''}`).slice(0, 3).join('; ') + (l.found.length > 3 ? `, and ${l.found.length - 3} more` : '');
   const file = (l, text, end) => `<div class="r">${square(l.project)}<a class="b" ${link({ project:l.project, path:l.path })}><span class="t">${esc(l.path)}</span><span class="s">${esc(text)}</span></a><span class="w"></span>${end}</div>`;
   const settle = (l, save, label) => `<button class="btn" data-settle="${save}" data-away="${save && l.away ? 'yes' : ''}" data-of="${esc(l.project)}" data-path="${esc(l.path)}" data-id="${esc(l.id)}">${label}</button>`;
   const project = c => {
@@ -146,7 +146,7 @@ function savingClick(b) {
   };
   if (online) send('project', { project:of, online: online === 'yes' });
   else if (settle === 'false') send('file', { project:of, path, id, save:false });
-  else if (shared) asking('Save every file in this folder?', `<p>${esc(path)} is in a folder that is not the project's own, by a link or by Claude's settings. qbs then saves all files in that folder, those that come later too, wherever the notes of ${esc(of === LOOSE ? 'your own' : of)} are. Say yes only if they may go there, and this one holds no key or password. What was once sent cannot be taken back.</p>`, 'Save them', () => send('file', { project:of, path, id, save:true }));
+  else if (shared) asking('Save every file in this folder?', `<p>${esc(path)} is in a folder that is not the project's own, by a link or by Claude's settings. qbs then saves all files in that folder, those that come later too, wherever the notes of ${esc(of === LOOSE ? 'your own' : of)} are. Files that seem to hold a key or a password still stay here. What was once sent cannot be taken back.</p>`, 'Save them', () => send('file', { project:of, path, id, save:true }));
   else if (settle) asking('Is there no key or password in it?', `<p>${esc(path)} is then saved wherever the notes of ${esc(of === LOOSE ? 'your own' : of)} are, as it is now. What was once sent cannot be taken back.</p>`, 'There is none, save it', () => send('file', { project:of, path, id, save:true }));
   else if (does === 'again') asking(`Begin again ${SAVED[place][0]}?`, '<p>qbs makes what is missing there anew, private as before, and saves all notes that may go there. If somebody changed what was saved, that stays as it is, and your notes go beside it.</p>', 'Begin again', async () => { const refusal = await send('again', { place }); if (!refusal) await send('now', {}); return refusal; });
   else send(does, {});

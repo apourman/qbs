@@ -116,8 +116,13 @@ type chosen struct {
 	// None are the marks of findings that are no secret, by the user's word.
 	None []string `json:",omitempty"`
 	// Here are the files that stay on this computer, by the user's word.
-	Here []string                   `json:",omitempty"`
-	Sent map[notes.SavingPlace]sent `json:",omitempty"`
+	Here []string `json:",omitempty"`
+	// Foreign are the kinds of notes that were in a folder that is not the project's own at the
+	// last look, and From is when each of them last ended to be. What was kept until then can be
+	// another project's, so it never goes.
+	Foreign []string                   `json:",omitempty"`
+	From    map[string]time.Time       `json:",omitempty"`
+	Sent    map[notes.SavingPlace]sent `json:",omitempty"`
 }
 
 // sent is a notes.Sent in that file.
@@ -315,14 +320,23 @@ func (c *Copy) Settle(path, id string, save bool) error {
 		return notes.ErrChanged
 	}
 	err := c.choose(func(is *chosen) {
+		about := left[i].Settles()
+		folder := slices.ContainsFunc(is.Here, func(at string) bool { return at != path && notes.StaysBy(at, path) })
 		is.Here = slices.DeleteFunc(is.Here, func(at string) bool { return notes.StaysBy(at, path) })
 		if !save {
-			is.Here = append(is.Here, left[i].Settles())
+			is.Here = append(is.Here, about)
 			return
 		}
-		for _, found := range left[i].Found {
-			if !slices.Contains(is.None, found.Mark) {
-				is.None = append(is.None, found.Mark)
+		if folder && about == path { // the folder is the project's own now, and this is about one file
+			for _, l := range left {
+				if l.Chosen && l.Path != path && !slices.Contains(is.Here, l.Path) {
+					is.Here = append(is.Here, l.Path)
+				}
+			}
+		}
+		for _, mark := range left[i].Allows() {
+			if !slices.Contains(is.None, mark) {
+				is.None = append(is.None, mark)
 			}
 		}
 	})
@@ -360,6 +374,9 @@ func (c *Copy) Build(place notes.SavingPlace, arrived notes.Sent) (notes.Made, e
 	}
 	same := notes.Made{Commit: arrived.Commit, Of: head}
 	away := c.away()
+	if is, err = c.foreign(is, away); err != nil {
+		return none, err
+	}
 	by := fmt.Sprintf("%s %s %q %q %q", head, arrived.Commit, is.None, is.Here, away)
 	c.mu.Lock()
 	known := c.built[place] == by
@@ -388,6 +405,10 @@ func (c *Copy) Build(place notes.SavingPlace, arrived notes.Sent) (notes.Made, e
 	if copying.At, copying.Since, err = h.versionsSince(arrived.Of, head); err != nil {
 		return none, err
 	}
+	copying.Since = slices.DeleteFunc(copying.Since, func(v notes.CopyVersion) bool {
+		kind, _, _ := strings.Cut(v.Path, "/")
+		return !v.At.After(is.From[kind])
+	})
 	if err := c.lookThrough(copying.News()); err != nil {
 		return none, err
 	}
@@ -406,6 +427,36 @@ func (c *Copy) Build(place notes.SavingPlace, arrived notes.Sent) (notes.Made, e
 		c.built[place] = by
 	}
 	return next, nil
+}
+
+// foreign brings chosen.Foreign and From up to date with the folders that are away now, but for
+// those that the user said yes to.
+func (c *Copy) foreign(is chosen, away map[string]string) (chosen, error) {
+	var now []string
+	for _, kind := range slices.Sorted(maps.Keys(away)) {
+		if !slices.Contains(is.None, notes.AwayIn(away[kind]).Mark) {
+			now = append(now, kind)
+		}
+	}
+	if slices.Equal(now, is.Foreign) {
+		return is, nil
+	}
+	err := c.choose(func(is *chosen) {
+		for _, kind := range is.Foreign {
+			if slices.Contains(now, kind) || slices.Contains(is.None, notes.AwayIn(away[kind]).Mark) {
+				continue // it still is, or the user said yes to it
+			}
+			if is.From == nil {
+				is.From = map[string]time.Time{}
+			}
+			is.From[kind] = time.Now()
+		}
+		is.Foreign = now
+	})
+	if err != nil {
+		return is, err
+	}
+	return c.chosen()
 }
 
 // away returns where the note folders really are that are not the project's own: neither in the

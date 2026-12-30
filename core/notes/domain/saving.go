@@ -195,6 +195,18 @@ func (l LeftOut) Settles() string {
 	return l.Path
 }
 
+// Allows returns the marks that a yes of the user's about l counts for. About a folder that is not
+// the project's own it says nothing of a key in one of its files.
+func (l LeftOut) Allows() (marks []string) {
+	folder := l.Settles() != l.Path
+	for _, found := range l.Found {
+		if !folder || found.What == Away {
+			marks = append(marks, found.Mark)
+		}
+	}
+	return marks
+}
+
 // Sent is what one SavingPlace has of a project's notes.
 type Sent struct {
 	Server, Repository, Branch string
