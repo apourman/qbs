@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -55,11 +56,15 @@ func TestForgejo(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// This one asks the computer whether it can run Forgejo, as a release does.
+	released := sync.OnceValues(func() (string, error) {
+		return build(version, usual.url, taken, nil, "-X main.canRunForgejo=")
+	})
 	var qbs *app
 	var page http.Handler
 	start := func() {
 		t.Helper()
-		qbs = startServing(t, program, repos)
+		qbs = startServing(t, released, repos)
 		var err error
 		if page, err = qbs.letIn(); err != nil {
 			t.Fatal(err)

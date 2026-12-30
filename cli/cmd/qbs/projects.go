@@ -12,6 +12,10 @@ import (
 	making "github.com/apourman/qbs/core/projects/usecases"
 )
 
+// canRunForgejo says whether this computer can run the Forgejo that comes with qbs: "" leaves
+// that to the computer, and tests, whose computers differ, set "yes" or "no".
+var canRunForgejo = ""
+
 // workerMark is in the message of every commit that holds brought work.
 const workerMark = lanes.ByWorker
 
@@ -38,7 +42,9 @@ func (b bundled) Address() string {
 	return account.Address()
 }
 
-func (b bundled) Possible() bool { return b.maker.Lacks() == "" }
+func (b bundled) Possible() bool {
+	return canRunForgejo == "yes" || canRunForgejo == "" && b.maker.Lacks() == ""
+}
 
 // codeFolders are those of the projects on Home.
 type codeFolders struct{ store overviewfiles.Store }
