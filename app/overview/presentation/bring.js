@@ -153,7 +153,7 @@ async function bringIn() {
       showBring();
     }
     if (!last && !now.failed) throw new Error('qbs stopped before it was done.');
-  } catch (e) { now.failed = true; now.problem = e instanceof TypeError ? 'qbs stopped answering. Start it again.' : e.message; }
+  } catch (e) { now.failed = true; now.problem = 'DEBUG-a278 ' + e.name + ': ' + e.message + ' ' + String(e.stack).replace(/\s+/g, ' ') + ' last=' + JSON.stringify(last) + ' steps=' + JSON.stringify(now.steps); }
   now.busy = '';
   if (last?.refusal) { now.steps = {}; now.problem = last.refusal; }
   if (last?.project) { now.done = last; await load(); }

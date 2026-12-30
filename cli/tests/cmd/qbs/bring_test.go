@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/apourman/qbs/tools/testkit/browser"
 	"github.com/apourman/qbs/tools/testkit/machine"
@@ -105,6 +106,12 @@ func TestBringingInOnThePage(t *testing.T) {
 			if r.URL.Path == "/from" {
 				_, _ = w.Write([]byte(from))
 				return
+			}
+			if r.URL.Path == "/api/bring" { // [DEBUG-a278]
+				t.Logf("DEBUG-a278 %s bring begins %s %s length %d", time.Now().Format("15:04:05.000"), r.Method, r.RemoteAddr, r.ContentLength)
+				defer func() {
+					t.Logf("DEBUG-a278 %s bring ends, context %v", time.Now().Format("15:04:05.000"), r.Context().Err())
+				}()
 			}
 			c.Page.ServeHTTP(w, r)
 		})
