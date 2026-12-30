@@ -75,26 +75,24 @@ one against yet. Done when `git status --short` is empty.
 
 ## 5. Forgejo
 
-When `git config forgejo.url` prints nothing, ask the user for Forgejo's web
-URL (`http://localhost:3000` for a Forgejo on this machine) and set it with
-`git config --global forgejo.url <url>`, so later projects skip the question.
-The token is the one in `forgejo.md`'s **Setup**, which needs the **user**
-scope as well as **repository** to create repositories.
-
-Create the repository, then push `main` and the staging branch:
-
 ```bash
-jq -n --arg name <name> '{name: $name, private: true, default_branch: "main"}' | $F POST /api/v1/user/repos | jq -r .ssh_url
-git remote add origin <the ssh_url it printed>
-git push -u origin main
+qbs save <name>
 git push origin main:next
 ```
 
-If it printed no `ssh_url`, read the error and do not add `origin`. A 403 means
-the token lacks the user scope: send the user to **Setup** for a new one. A 409 means the name is taken: ask for another.
+`qbs save` creates a private repository in the Forgejo that qbs works with,
+pushes `main`, and sets `origin` to the address that this computer pushes to
+with no further questions: SSH for a Forgejo of the user's own on Linux, and
+otherwise the web address with qbs's own sign-in. Run it again after a failure.
 
-Done when `$F GET '' | jq -r .default_branch` prints `main` and
-`git ls-remote origin main next` lists both branches.
+When it says that Forgejo is not connected, send the user to `qbs app`'s Setup,
+which offers the Forgejo that comes with qbs or connects one of their own, and
+wait. When it says that Forgejo does not answer, the one that comes with qbs
+runs only while `qbs app` does: start it. Do not add `origin` by hand.
+
+`ship-staged` talks to Forgejo with `$F`, which reads `git config forgejo.url`
+and the token that Setup saved. Done when `$F GET '' | jq -r .default_branch`
+prints `main` and `git ls-remote origin main next` lists both branches.
 
 ## 6. GitHub backup copy
 

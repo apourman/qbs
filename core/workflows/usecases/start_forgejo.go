@@ -21,7 +21,7 @@ type (
 	}
 	// SetUpForgejo starts the Forgejo that comes with qbs, and makes it the first time.
 	SetUpForgejo interface {
-		Execute(ctx context.Context) (forgejo.SetUpForgejoOutput, error)
+		Execute(ctx context.Context, in forgejo.SetUpForgejoInput) (forgejo.SetUpForgejoOutput, error)
 	}
 	// ConnectForgejo has qbs work with a Forgejo.
 	ConnectForgejo interface {
@@ -39,6 +39,8 @@ type (
 type StartForgejoInput struct {
 	// Report is told what happens now, in words for the user.
 	Report func(doing string)
+	// KeepSignIn leaves qbs signed in as it is when it works with this Forgejo already.
+	KeepSignIn bool
 }
 
 // StartForgejoUseCase has qbs work with the Forgejo that comes with it, from nothing.
@@ -62,13 +64,13 @@ func (u StartForgejoUseCase) Execute(ctx context.Context, in StartForgejoInput) 
 		return "", err
 	}
 	if shown.Ready == domain.No {
-		if refusal, err := u.setUpSandboxes.Execute(ctx, sandboxes.SetUpSandboxesInput(in)); refusal != "" || err != nil {
+		if refusal, err := u.setUpSandboxes.Execute(ctx, sandboxes.SetUpSandboxesInput{Report: in.Report}); refusal != "" || err != nil {
 			return refusal, err
 		}
 	}
 	in.Report("Starting Forgejo. The first time, this takes about a minute")
-	made, err := u.setUpForgejo.Execute(ctx)
-	if made.Refusal != "" || err != nil {
+	made, err := u.setUpForgejo.Execute(ctx, forgejo.SetUpForgejoInput{KeepSignIn: in.KeepSignIn})
+	if made.Refusal != "" || err != nil || made.Key == "" { // without a key qbs is signed in
 		return made.Refusal, err
 	}
 	return u.connectForgejo.Execute(projects.Login{Address: made.Address, Token: made.Key})

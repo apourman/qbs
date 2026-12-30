@@ -159,6 +159,8 @@ func TestAReplacedQbsLetsGoOfForgejoAndTakesItBack(t *testing.T) {
 
 	close(r.goOn) // the other one does not start, so this one goes on
 	until("it answers again", func() bool { return strings.Contains(ask("GET", "/api/update"), `"busy":false`) })
+	// It takes Forgejo back without waiting for the next look.
+	until("it looks after Forgejo again", func() bool { return r.looks.Load() == 2 && r.running.Load() == 1 })
 	ask("POST", "/api/stop")
 	select {
 	case err := <-ended:

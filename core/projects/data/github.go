@@ -174,7 +174,19 @@ func (g GitHub) Repository(slug string) (projects.Repository, error) {
 	if err != nil {
 		return projects.Repository{}, err
 	}
-	found := named(owner, slug)
+	return view(named(owner, slug))
+}
+
+// Look returns the repository called by its owner and name.
+func (g GitHub) Look(name string) (projects.Repository, error) {
+	if _, err := g.Account(); err != nil {
+		return projects.Repository{}, err
+	}
+	return view(projects.Repository{Name: name, Address: web + "/" + name + ".git"})
+}
+
+// view asks GitHub about found.
+func view(found projects.Repository) (projects.Repository, error) {
 	none := fmt.Errorf("GitHub has no %s: %w", found.Name, fs.ErrNotExist)
 	out, err := gh("repo", "view", found.Name, "--json", "nameWithOwner,isPrivate,isEmpty")
 	if err != nil {
@@ -293,4 +305,19 @@ func (GitHub) Head(of projects.Repository, branch string) (string, error) {
 		return "", nil
 	}
 	return head, err
+}
+
+// Branches returns each branch of of with its latest commit.
+func (GitHub) Branches(of projects.Repository) (map[string]string, error) {
+	out, err := gh("api", "repos/"+of.Name+"/branches", "--paginate", "--jq", `.[] | .name + " " + .commit.sha`)
+	if err != nil {
+		return nil, err
+	}
+	branches := map[string]string{}
+	for line := range strings.Lines(out) {
+		if name, head, ok := strings.Cut(strings.TrimSpace(line), " "); ok {
+			branches[name] = head
+		}
+	}
+	return branches, nil
 }

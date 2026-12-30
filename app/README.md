@@ -45,6 +45,8 @@ that it has the same key and shows the same folder. Closing a window leaves `qbs
 
 ## Removing a project
 
+A project's page also says where its code is [saved](../docs/forgejo.md).
+
 **Remove from qbs**, at the end of a project's page, only takes it off the list, by a file in
 `~/.config/qbs/removed/`, and deletes the sandboxes kept for its
 [workers](../docs/workers.md). **Removed projects** on Home brings it back, as New project with

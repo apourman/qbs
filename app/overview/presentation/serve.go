@@ -189,15 +189,20 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	mux := http.NewServeMux()
 	page := a.Open(running.Folder)
 	var replaced atomic.Bool
-	watch := &noteWatch{}
-	go watch.run(page.KeepVersions)
+	noted, saved := &watch{}, &watch{}
+	go noted.run(page.KeepVersions.Execute, eachLook, "qbs keeps no versions of some notes")
+	if page.Copies.KeepSaved != nil {
+		go saved.run(page.Copies.KeepSaved.Execute, eachSave, "qbs cannot send work to Forgejo")
+	}
 	page.OpenLanes()
 	kept := page.Forgejo.keep(&replaced)
 	// What runs in this process ends before qbs does or makes way for a newer one.
 	end := func() {
-		watch.leaving.Store(true) // no project is begun while the workers are ended
+		noted.leaving.Store(true) // no project is begun while the workers are ended
+		saved.leaving.Store(true)
 		page.CloseLanes()
-		watch.leave()
+		noted.leave()
+		saved.leave()
 	}
 	kept.leaveOnSignal(end)
 	page.Forgejo.kept = kept
@@ -266,10 +271,12 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 		kept.handOver()
 		log.Print("the new qbs does not start: ", a.StartSuccessor.Execute(listeners)) // the page says how to finish
 		replaced.Store(false)
+		kept.look()
 		for _, listener := range listeners {
 			_ = rest(listener, time.Time{})
 		}
-		watch.stays()
+		noted.stays()
+		saved.stays()
 		update.stays()
 	}
 }

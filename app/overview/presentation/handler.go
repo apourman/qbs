@@ -1,6 +1,7 @@
 package presentation
 
 import (
+	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -79,7 +80,7 @@ type (
 	DisconnectGitHub interface{ Execute() error }
 	// CreateProject makes a project and reports each step.
 	CreateProject interface {
-		Execute(workflows.CreateProjectInput) workflows.CreatedProject
+		Execute(ctx context.Context, in workflows.CreateProjectInput) workflows.CreatedProject
 	}
 )
 
@@ -113,6 +114,8 @@ type Page struct {
 	Sandboxes SandboxSetup
 	// Forgejo is the part about the one that comes with qbs.
 	Forgejo ForgejoSetup
+	// Copies is about where each project's code is saved.
+	Copies CopySetup
 	// EditNotes returns what changes the notes of project, or of overview.Loose.
 	EditNotes func(project string) (NoteEditor, error)
 	// Versions returns what the notes of project, or of overview.Loose, were, also when they
@@ -199,6 +202,13 @@ type setupView struct {
 	Author          authorView        `json:"author"`
 	GitProblem      string            `json:"gitProblem"`
 	SettingsProblem string            `json:"settingsProblem"`
+	Bundled         bundledView       `json:"bundled"`
+}
+
+// bundledView is how the Forgejo that comes with qbs stands to new projects.
+type bundledView struct {
+	Possible  bool `json:"possible"`
+	Connected bool `json:"connected"`
 }
 
 type readyView struct {
@@ -307,6 +317,7 @@ func Handler(page Page) http.Handler {
 	addMove(mux, page)
 	addMemories(mux, page)
 	addForgejo(mux, page.Forgejo, addSandboxes(mux, page.Sandboxes))
+	addCopies(mux, page.Copies)
 	addVersions(mux, page.Versions)
 	if page.Lanes != nil {
 		for _, path := range []string{"GET /lanes.js", "GET /lanes.css", "/api/lanes/"} {
@@ -370,6 +381,7 @@ func Handler(page Page) http.Handler {
 			Folder: short(setup.Folder), Notes: short(setup.Notes), NotesNew: setup.NotesNew,
 			Code: setup.Code, Chosen: setup.Chosen, Forgejo: readyView(setup.Forgejo), GitHub: readyView(setup.GitHub), Nearby: serverView(setup.Nearby),
 			Author: authorView(setup.Author), GitProblem: setup.GitProblem, SettingsProblem: setup.SettingsProblem,
+			Bundled: bundledView(setup.Bundled),
 		})
 	})
 	mux.HandleFunc("POST /api/setup/code", change(page.Changing, func(body struct{ Code projects.CodeHome }) (string, error) {
@@ -413,7 +425,7 @@ func Handler(page Page) http.Handler {
 		// It goes on when the browser stops listening, since a project is better
 		// whole than half made.
 		say := lines(w)
-		created := page.CreateProject.Execute(workflows.CreateProjectInput{
+		created := page.CreateProject.Execute(context.Background(), workflows.CreateProjectInput{
 			Project: projects.NewProject(body),
 			Report: func(step workflows.Step) {
 				say(createView{Step: step.Name, State: step.State, Text: short(step.Text)})
