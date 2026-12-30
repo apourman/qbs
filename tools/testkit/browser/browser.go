@@ -45,7 +45,8 @@ const $ = s => f.contentDocument.querySelector(s), $$ = s => [...f.contentDocume
 // clock stands still meanwhile, so it counts its looks.
 const until = async (what, yes) => {
   for (let i = 0; i < 3000; i++) { try { const found = yes(); if (found) return found; } catch {} await fetch('/tick'); }
-  throw new Error('it never came to this: ' + what);
+  const says = f.contentDocument.body.innerText.replace(/\s+/g, ' ').slice(0, 2000);
+  throw new Error('it never came to this: ' + what + '; the page says: ' + says);
 };
 const type = (box, text) => { box.focus(); box.value = text; box.dispatchEvent(new f.contentWindow.Event('input', { bubbles: true })); };
 const wrong = [], check = (what, yes) => { if (!yes) wrong.push(what); };
