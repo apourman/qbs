@@ -31,6 +31,7 @@ type Commands struct {
 	MoveNotes     MoveNotes
 	MoveNotesBack MoveNotesBack
 	LetOldNotesGo LetOldNotesGo
+	Memories      Memories
 }
 
 // Notes runs qbs notes args from the directory cwd returns. It prints one line, for

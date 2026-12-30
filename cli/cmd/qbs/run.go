@@ -29,7 +29,7 @@ Usage:
   qbs backlog
   qbs backlog new <title>
   qbs notes [kind]
-  qbs notes move [--apply | --back | --delete-old [--with-missing]]
+  qbs notes move [memory] [--apply | --back | --delete-old [--with-missing]]
   qbs sandboxes [setup | remove]
   qbs workers sign-in
   qbs clean [--apply]
@@ -59,7 +59,9 @@ Commands:
                    notes folder would do; --apply copies and compares them and uses
                    the new place. The old folder stays: --back uses it again, and
                    --delete-old deletes it, unless it alone has some notes, which
-                   --with-missing then deletes too
+                   --with-missing then deletes too.
+                   move memory does the same with what Claude remembers about the
+                   project, and changes Claude's own settings for it
   sandboxes        say how the small virtual machines that agents work in are on
                    this computer; setup makes them ready, and remove takes
                    everything about them away
