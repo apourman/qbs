@@ -14,8 +14,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/apourman/qbs/app/windows/page/data"
 )
 
 // Every click ends in a working page, or in a sentence that says what is wrong.
@@ -69,13 +67,17 @@ func TestASecondStartShowsTheQbsThatRunsNow(t *testing.T) {
 	m.answer("2", m.page.URL+"/?ticket=3", "")
 	ends(t, m.start())
 	within(t, 30*time.Second, "the page of the new qbs", func() bool { return slices.Contains(m.told(), "GET /?ticket=3") })
-	if asked := m.asked(); !slices.Contains(asked, data.Command(m.place)) {
+	if asked := m.asked(); !slices.Contains(asked, m.question()) {
 		t.Errorf("the qbs that moved was not asked: %q", asked)
 	}
 }
 
 func TestAFailureIsShownAndTheNextStartTriesAgain(t *testing.T) {
-	m := newMachine(t)
+	atEachPlace(t, showsAFailureAndTriesAgain)
+}
+
+func showsAFailureAndTriesAgain(m *machine) {
+	t := m.T
 	fails := filepath.Join(m.folder, "fails")
 	if err := os.WriteFile(fails, []byte("qbs: the stand-in cannot start"), 0o600); err != nil {
 		t.Fatal(err)

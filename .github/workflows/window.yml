@@ -40,6 +40,16 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: window
+      # The window and the qbs beside it need no WSL. This machine is thrown away afterwards.
+      - name: Switch WSL off
+        run: |
+          Set-Service wslservice -StartupType Disabled
+          Stop-Service wslservice -Force
+          $env:WSL_UTF8 = 1
+          wsl.exe --status
+          if ($LASTEXITCODE -eq 0) { throw 'WSL still works' }
+          exit 0
       - run: ./window-test.exe '-test.v' '-test.timeout=10m'
         env:
           QBS_WINDOW: ${{ github.workspace }}\qbs-window.exe
+          QBS_PROGRAM: ${{ github.workspace }}\qbs.exe
