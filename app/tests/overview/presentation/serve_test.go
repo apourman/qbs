@@ -95,6 +95,7 @@ func TestAReplacedQbsLetsGoOfForgejoAndTakesItBack(t *testing.T) {
 	qbs := presentation.App{
 		Open: func(string) presentation.Page {
 			return presentation.Page{Changing: &sync.Mutex{}, KeepVersions: keepNoVersions{}, OpenLanes: func() {}, CloseLanes: func() {},
+				Saving: presentation.NoteSaving{SaveNotes: keepNoVersions{}},
 				Forgejo: presentation.ForgejoSetup{KeepForgejo: keepForgejo{r}, LeaveForgejo: leaveForgejo{r}, HandOverForgejo: handOverForgejo{r}}}
 		},
 		ShowVersion: aNewerIsThere{}, ShowUpdateWay: updatesByButton{}, UpdateEverything: updateAtOnce{}, StartSuccessor: startSuccessor{r},
