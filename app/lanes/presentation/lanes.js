@@ -3,6 +3,14 @@
 // whatever it is for, and <qbs-lane project> on a project, with inchat on the page of its chat.
 // They use esc of markdown.js. When something changed that the backlog shows too, they send
 // the page a "lanes" event.
+
+// How the numbers of models are written, here and in numbers.js.
+// modelName is what people call a model of Claude's, and another one keeps its name.
+const modelName = id => { const m = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[1m\])?$/.exec(id); return m ? `Claude ${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ''}` : id; };
+const tokenCount = n => n < 1000 ? `${n}` : n < 1e6 ? `${+(n / 1000).toFixed(n < 10000 ? 1 : 0)}k` : `${+(n / 1e6).toFixed(1)}M`;
+const tokenTotal = list => list.reduce((sum, t) => sum + t.in + t.out + t.cacheRead + t.cacheWritten, 0);
+const tokenSplit = t => [[t.in, 'in'], [t.out, 'out'], [t.cacheRead, 'cache read'], [t.cacheWritten, 'cache written']].filter(([n]) => n).map(([n, what]) => `${tokenCount(n)} ${what}`).join(' · ');
+
 // showWorker shows one worker over the page.
 function showWorker(project, id) {
   const box = document.createElement('dialog');
@@ -19,7 +27,9 @@ function showWorker(project, id) {
   const known = new Map(), opened = new Map();
   const list = (items, cls = 'plain') => `<ul class="${cls}">${items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`;
   const lasted = s => s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`;
-  const who = w => w.model ? `${w.agent} ${w.model[0].toUpperCase()}${w.model.slice(1)}` : w.agent;
+  const who = w => w.uses ? modelName(w.uses) : w.model ? `${w.agent} ${w.model[0].toUpperCase()}${w.model.slice(1)}` : w.agent;
+  // Which model, how long, and the tokens once its agent counted any.
+  const facts = w => `${esc(who(w))}, ${lasted(w.seconds)}${w.tokens.length ? `, ${tokenCount(tokenTotal(w.tokens))} tokens` : ''}`;
   const STATES = { working:'At work', finished:'Finished', failed:'Did not finish', stopped:'Stopped' };
   const state = w => w.state === 'working' ? STATES.working : w.waits ? 'Waiting for your check' : w.brought ? 'In the project' : w.made ? 'Ready to bring in' : STATES[w.state];
   const limits = l => `<p class="quiet">Part of this project can't be checked in a sandbox: ${esc(sentence(l))} Workers do the rest, then list what's left for you to check.</p>`;
@@ -83,11 +93,12 @@ function showWorker(project, id) {
       const what = alone ? `<h2 class="what">${esc(w.title)}</h2>${w.item ? `<p class="quiet"><a href="/p/${encodeURIComponent(this.getAttribute('project'))}/items/${encodeURIComponent(w.item)}">Backlog item ${esc(w.item.split('-')[0])}</a></p>` : ''}` : '';
       const steps = `<ol class="steps" tabindex="0" aria-label="What the worker does">${w.steps.map(s => `<li class="${s.said ? 'said' : ''}">${esc(s.text)}</li>`).join('')}</ol>`;
       const behind = w.behind ? `<p class="quiet">${esc(w.behind)}</p>` : '';
-      if (w.state === 'working') return `<div class="wk">${what}<h3><span class="turning"></span>A worker is at this <span class="n">${lasted(w.seconds)}</span></h3>${behind}${steps}<div class="acts"><button class="btn" data-do="stop">Stop</button><span class="quiet">You can close this page.</span></div>${problem}</div>`;
+      const used = w.tokens.length ? `<ul class="tokens">${w.tokens.map(t => `<li>${esc(modelName(t.model))}: ${esc(tokenSplit(t))}</li>`).join('')}</ul>` : '';
+      if (w.state === 'working') return `<div class="wk">${what}<h3><span class="turning"></span>A worker is at this <span class="n">${facts(w)}</span></h3>${used}${behind}${steps}<div class="acts"><button class="btn" data-do="stop">Stop</button><span class="quiet">You can close this page.</span></div>${problem}</div>`;
       const r = w.report, brought = w.brought ? `<p class="ok">In the project, on the branch ${esc(w.brought)}, as one step in its history. Nothing was sent anywhere.</p>` : '';
       const trouble = w.trouble ? `<p class="bad">${esc(w.trouble)}</p>` : '';
       const help = { 'sign-in': `<p class="quiet">Run this in a terminal. Claude's own command then lets you sign in, once for every project, and qbs sees nothing of it.</p><div class="acts"><code class="command">qbs workers sign-in</code><button class="btn" data-do="copy-command">Copy</button></div>`, setup: '<div class="acts"><a class="btn" href="/?page=setup">Open Setup</a></div>' }[w.help] ?? '';
-      const head = `${what}<h3>${esc(w.waits ? STATES[w.state] : state(w))} <span class="n">${esc(who(w))}, ${lasted(w.seconds)}</span></h3>`;
+      const head = `${what}<h3>${esc(w.waits ? STATES[w.state] : state(w))} <span class="n">${facts(w)}</span></h3>${used}`;
       const did = `<details data-open="steps" ${this.open('steps')}><summary class="quiet">What it did</summary>${steps}</details>`;
       if (!w.made) return `<div class="wk">${head}${trouble}${help}${w.state === 'finished' ? `<p>It changed nothing.${r.summary ? ` ${esc(r.summary)}` : ''}</p>${r.left.length ? `<p>What is missing:</p>${list(r.left)}` : ''}` : ''}${did}${refused}<div class="acts">${give('Give it to a worker again', 'primary')}</div>${problem}</div>`;
       const runs = w.changes.some(c => c.runs);
@@ -149,7 +160,7 @@ function showWorker(project, id) {
         : got.limits.length ? `<p>Part of this project can't be checked in a sandbox: ${esc(sentence(got.limits))} Workers do the rest, then list what's left for you to check.</p><p><button class="link" data-do="try-again">That is not so any more</button></p>`
         : got.known ? '<p class="quiet">Workers met nothing here that they could not build and test in a sandbox.</p>'
         : '<p class="quiet">No worker has reported on this project yet, so qbs does not know if all of it can be built and tested in a sandbox. The first one finds out, and it then says so here.</p>';
-      const card = w => `<button class="card-w ${w.state === 'working' ? 'on' : w.waits ? 'waits' : ''}" data-do="open" data-id="${esc(w.id)}"><b>${esc(w.title)}</b><span class="how ${w.state === 'working' ? 'on' : w.brought && !w.waits ? 'ok' : ''}">${esc(w.state === 'working' ? w.steps.at(-1)?.text ?? STATES.working : state(w))}</span><small>${esc(who(w))}, ${lasted(w.seconds)}</small></button>`;
+      const card = w => `<button class="card-w ${w.state === 'working' ? 'on' : w.waits ? 'waits' : ''}" data-do="open" data-id="${esc(w.id)}"><b>${esc(w.title)}</b><span class="how ${w.state === 'working' ? 'on' : w.brought && !w.waits ? 'ok' : ''}">${esc(w.state === 'working' ? w.steps.at(-1)?.text ?? STATES.working : state(w))}</span><small>${facts(w)}</small></button>`;
       const rows = got.workers.length ? `<div class="cards">${got.workers.slice(0, inchat ? 12 : 6).map(card).join('')}</div>` : '';
       const kept = got.sandboxes ? `<p class="quiet">${got.sandboxes === 1 ? 'A sandbox is' : `${got.sandboxes} sandboxes are`} kept for the next worker, with the tools that were fetched. <button class="link" data-do="clear">Clear ${got.sandboxes === 1 ? 'it' : 'them'}</button></p>` : '';
       const chat = inchat ? '' : `<div class="acts"><a class="btn" href="/chat/${encodeURIComponent(of)}">Open the chat</a></div>`;

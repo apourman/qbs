@@ -75,6 +75,10 @@ type Worker struct {
 	Checked bool
 	// Copy is a folder with its work for the user to look at, or "".
 	Copy string
+	// Running is the model and effort that its agent said it runs on, and Tokens what it used
+	// in all.
+	Running Running
+	Tokens  Spent
 }
 
 // Step is one thing that a worker did or said.

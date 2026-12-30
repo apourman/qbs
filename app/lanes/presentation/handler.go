@@ -21,7 +21,7 @@ import (
 	workflows "github.com/apourman/qbs/core/workflows/usecases"
 )
 
-//go:embed lanes.js lanes.css chat.js chat.css
+//go:embed lanes.js lanes.css chat.js chat.css numbers.js numbers.css
 var files embed.FS
 
 //go:embed chat.html
@@ -44,6 +44,14 @@ type (
 	// ShowChat shows the conversation of a project.
 	ShowChat interface {
 		Execute(project lanes.Project) (workers.ShownChat, error)
+	}
+	// ShowNumbers shows the model, the tokens and what is left of the plan.
+	ShowNumbers interface {
+		Execute(project lanes.Project) (workers.ShownNumbers, error)
+	}
+	// ChooseModel sets the model and effort of a chat.
+	ChooseModel interface {
+		Execute(in workers.ChooseModelInput) (refusal string, err error)
 	}
 	// SayToChat takes what the user says or answers.
 	SayToChat interface {
@@ -116,6 +124,8 @@ type Lanes struct {
 	ShowItem        ShowItem
 	ShowWorker      ShowWorker
 	ShowChat        ShowChat
+	ShowNumbers     ShowNumbers
+	ChooseModel     ChooseModel
 	SayToChat       SayToChat
 	TryChatAgain    TryChatAgain
 	CloseChats      CloseChats
@@ -167,6 +177,9 @@ type workerView struct {
 	Checked bool   `json:"checked"`
 	Brought string `json:"brought"`
 	Copy    string `json:"copy"`
+	// Uses is the model that its agent said it runs on, or "", and Tokens what it used.
+	Uses   string       `json:"uses"`
+	Tokens []tokensView `json:"tokens"`
 }
 
 type stepView struct {
@@ -215,6 +228,7 @@ func viewWorker(w lanes.Worker) workerView {
 		}),
 		Report: reportView{w.Report.Summary, texts(w.Report.Checked), texts(w.Report.Left), texts(w.Report.Look)},
 		Waits:  w.WaitsForCheck(), Checked: w.Checked, Brought: w.Brought.Branch, Copy: w.Copy,
+		Uses: w.Running.Model, Tokens: viewSpent(w.Tokens),
 	}
 }
 
@@ -269,12 +283,13 @@ func (l Lanes) lane(ctx context.Context, project lanes.Project) (laneView, error
 	}), shown.Sandboxes}, err
 }
 
-// Handler serves /lanes.js, /lanes.css and what they ask for below /api/lanes/, and the page of a
-// project's chat at /chat/<project> with /chat.js and /chat.css.
+// Handler serves /lanes.js, /lanes.css and what they ask for below /api/lanes/, the parts that
+// show the numbers with /numbers.js and /numbers.css, and the page of a project's chat at
+// /chat/<project> with /chat.js and /chat.css.
 func (l Lanes) Handler() http.Handler {
 	mux := http.NewServeMux()
 	served := http.FileServerFS(files)
-	for _, name := range []string{"lanes.js", "lanes.css", "chat.js", "chat.css"} {
+	for _, name := range []string{"lanes.js", "lanes.css", "chat.js", "chat.css", "numbers.js", "numbers.css"} {
 		mux.Handle("GET /"+name, served)
 	}
 	mux.HandleFunc("GET /chat/{project}", func(w http.ResponseWriter, r *http.Request) {
@@ -329,6 +344,10 @@ func (l Lanes) Handler() http.Handler {
 			Busy: shown.Now.Busy, Typing: shown.Now.Typing, Trouble: shown.Chat.Trouble.Text, Help: shown.Chat.Trouble.Help, Question: shown.Chat.Question,
 			Entries: views(entries, func(e lanes.Entry) entryView { return entryView{e.N, e.Kind, e.Text, texts(e.List), e.Worker} }), Waits: texts(shown.Waits),
 		}, nil
+	})
+	show("/numbers", func(_ *http.Request, project lanes.Project) (any, error) {
+		shown, err := l.ShowNumbers.Execute(project)
+		return viewNumbers(shown), err
 	})
 	show("/items/{item}", func(r *http.Request, project lanes.Project) (any, error) {
 		shown, err := l.ShowItem.Execute(workers.ShowItemInput{Project: project, Item: r.PathValue("item")})
@@ -401,7 +420,25 @@ func (l Lanes) Handler() http.Handler {
 		l.TryChatAgain.Execute(project)
 		return refused(""), nil
 	})
-	// Neither what the user says nor stopping waits for the others.
+	// Neither what the user says, their choice of model nor stopping waits for the others.
+	mux.HandleFunc("POST /api/lanes/{project}/model", func(w http.ResponseWriter, r *http.Request) {
+		var chosen struct{ Model, Effort string }
+		project, err := l.Find(r.PathValue("project"))
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if err := json.NewDecoder(r.Body).Decode(&chosen); err != nil {
+			web.Fail(w, http.StatusBadRequest, "this is not a choice")
+			return
+		}
+		refusal, err := l.ChooseModel.Execute(workers.ChooseModelInput{Project: project, Choice: lanes.Choice{Model: chosen.Model, Effort: chosen.Effort}})
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		web.Send(w, http.StatusOK, refused(refusal))
+	})
 	mux.HandleFunc("POST /api/lanes/{project}/chat", func(w http.ResponseWriter, r *http.Request) {
 		var said struct {
 			Text     string

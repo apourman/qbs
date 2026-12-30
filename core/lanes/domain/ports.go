@@ -34,8 +34,11 @@ type Model struct {
 type Talk struct {
 	// Session is the conversation it carries on, or "" for a new one.
 	Session string
-	// Model is the one to use, or "" for the agent's usual one.
-	Model string
+	// Model is the one to use, and Effort how hard it thinks, each "" for the agent's usual one.
+	Model, Effort string
+	// Chosen returns what the user chose by now, or is nil where that cannot change. It holds
+	// from the next message on.
+	Chosen func() Choice
 	// Listen waits for what the agent is told next. One that is at work hears it as soon as it
 	// can. more is false when there is nothing more to say to it.
 	Listen func() (message string, more bool)
@@ -55,6 +58,8 @@ type Heard struct {
 	// Ended says that it did what it was told, and waits. Wrong is why it could not.
 	Ended bool
 	Wrong string
+	// Measure comes by itself, with nothing else set.
+	Measure *Measure
 }
 
 // ErrForgotten says that an agent does not have the conversation that it was to carry on.
@@ -152,6 +157,15 @@ type Lanes interface {
 	// Update changes the worker called id, one change at a time, and returns it. When change
 	// returns false, it stays as it was.
 	Update(project Project, id string, change func(*Worker) bool) (Worker, error)
+	// Account returns that of the agent called name, which is empty before it was asked.
+	Account(name string) (Account, error)
+	// UpdateAccount changes it, one change at a time.
+	UpdateAccount(name string, change func(*Account)) error
+	// Counted returns what the chat and workers of project used on the last day that they used
+	// something.
+	Counted(project Project) (Counts, error)
+	// Count changes that, one change at a time.
+	Count(project Project, change func(*Counts)) error
 	// Chat returns that of project, which is empty before the first message.
 	Chat(project Project) (Chat, error)
 	// UpdateChat changes it, one change at a time, and returns it.

@@ -50,6 +50,10 @@ type Chat struct {
 	Unheard []string
 	// Trouble is why the chat does not go on.
 	Trouble Trouble
+	// Chosen is the model and effort that the user chose, and Running what it really ran on
+	// when the agent was asked last.
+	Chosen  Choice
+	Running Running
 }
 
 const (

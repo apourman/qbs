@@ -166,6 +166,15 @@ func (u RunWorkerUseCase) work(ctx context.Context, in RunWorkerInput, turn lane
 		}
 	}
 	return u.agent.Work(ctx, turn.Sandbox, lanes.Talk{Session: worker.Session, Model: worker.Model, Listen: listen, Heard: func(heard lanes.Heard) {
+		if measure := heard.Measure; measure != nil {
+			_, _ = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool {
+				w.Running.Learn(measure.Running)
+				w.Tokens = w.Tokens.Add(measure.Used)
+				return true
+			})
+			count(u.lanes, in.Project, u.agent.Name(), *measure)
+			return
+		}
 		session = cmp.Or(heard.Session, session)
 		if heard.Took || heard.Step.Text != "" {
 			_, _ = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool {

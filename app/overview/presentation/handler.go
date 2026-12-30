@@ -121,7 +121,8 @@ type Page struct {
 	// KeepVersions runs again and again while the page is served.
 	KeepVersions  KeepVersions
 	ListLostNotes ListLostNotes
-	// Lanes serves /lanes.js, /lanes.css and /api/lanes/, what the pages show of workers, and the
+	// Lanes serves /lanes.js, /lanes.css and /api/lanes/, what the pages show of workers, the
+	// parts with the numbers, and the
 	// page of each project's chat at /chat/<project>.
 	Lanes http.Handler
 	// OpenLanes runs when the page is served, and CloseLanes before qbs ends or makes way for
@@ -310,7 +311,7 @@ func Handler(page Page) http.Handler {
 	addForgejo(mux, page.Forgejo, addSandboxes(mux, page.Sandboxes))
 	addVersions(mux, page.Versions)
 	if page.Lanes != nil {
-		for _, path := range []string{"GET /lanes.js", "GET /lanes.css", "GET /chat.js", "GET /chat.css", "GET /chat/", "/api/lanes/"} {
+		for _, path := range []string{"GET /lanes.js", "GET /lanes.css", "GET /chat.js", "GET /chat.css", "GET /numbers.js", "GET /numbers.css", "GET /chat/", "/api/lanes/"} {
 			mux.Handle(path, page.Lanes)
 		}
 	}
