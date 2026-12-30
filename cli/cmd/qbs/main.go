@@ -53,6 +53,10 @@ import (
 // supplied.
 var version = "dev"
 
+// installName is that of qbs's folder and icon on Windows. A test or a trial gives its
+// build one of its own.
+var installName = "qbs"
+
 // usualAddress is where qbs app serves its page unless something else is there. Tests
 // give their build one of their own, so that they leave this one alone.
 var usualAddress = "127.0.0.1:4318"

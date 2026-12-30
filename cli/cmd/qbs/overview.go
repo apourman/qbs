@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"sync"
 	"time"
@@ -47,7 +48,8 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 	checks := executablefiles.Checks{Path: filepath.Join(home, ".config", "qbs", "update-check.json")}
 	showCheck := selfupdate.NewShowCheckUseCase(checks, executable, version)
 	successor := overviewfiles.NewSuccessor()
-	return overviewcli.Commands{
+	commands := overviewcli.Commands{
+		Input:               os.Stdin,
 		CheckWindowsBrowser: overview.NewCheckWindowsBrowserUseCase(overviewfiles.Networking{}),
 		ShowMessage:         overview.NewShowMessageUseCase(desktop),
 		FindBacklog:         findBacklog,
@@ -80,6 +82,12 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 		ReadKey:         overview.NewReadKeyUseCase(overviewfiles.UserKey{}),
 		CheckConnection: overview.NewCheckConnectionUseCase(overviewfiles.Connections{}),
 	}
+	if runtime.GOOS == "windows" {
+		installation := overviewfiles.Installation{Name: installName, Desktop: desktop, Settings: filepath.Join(home, ".config", "qbs")}
+		commands.InstallQbs = overview.NewInstallQbsUseCase(installation, releasefiles.GitHub{Client: http.DefaultClient}, version, runtime.GOARCH)
+		commands.UninstallQbs = overview.NewUninstallQbsUseCase(installation)
+	}
+	return commands
 }
 
 // appKey is the user's own, so it stays the same when qbs starts again.
