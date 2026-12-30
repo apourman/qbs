@@ -6,11 +6,13 @@ import (
 	"compress/gzip"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/apourman/qbs/core/selfupdate/data"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // archiveOf is a release archive with content in a file called name.
@@ -37,6 +39,9 @@ func archiveOf(t *testing.T, name, content string) []byte {
 }
 
 func TestReplacePutsANewQbsThatStartsWhereTheLinkPoints(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows runs no shell script as a program, and qbs does not replace itself there before Backlog 219")
+	}
 	dir := t.TempDir()
 	path, link := filepath.Join(dir, "bin", "qbs"), filepath.Join(dir, "qbs")
 	if err := os.Mkdir(filepath.Dir(path), 0o755); err != nil {
@@ -94,6 +99,9 @@ func TestReplacePutsANewQbsThatStartsWhereTheLinkPoints(t *testing.T) {
 }
 
 func TestReplaceableLooksAtTheFolderThatTheLinkPointsTo(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no permission bits that close a folder, and qbs does not replace itself there before Backlog 219")
+	}
 	if os.Geteuid() == 0 {
 		t.Skip("root may write everywhere")
 	}
@@ -123,11 +131,8 @@ func TestReplaceableLooksAtTheFolderThatTheLinkPointsTo(t *testing.T) {
 }
 
 func TestFinishTellsWhatIsBeingDoneFromWhatWasDone(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "qbs")
 	long := strings.Repeat("x", 1<<20) // more than fits in a pipe
-	if err := os.WriteFile(path, []byte("#!/bin/sh\n[ \"$*\" = finish-update ] || exit 9\necho updating the skills >&2\necho updated the skills\necho something else >&2\necho "+long+" >&2\nexit 3\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	path := machine.Script(t, filepath.Join(t.TempDir(), "qbs"), "#!/bin/sh\n[ \"$*\" = finish-update ] || exit 9\necho updating the skills >&2\necho updated the skills\necho something else >&2\necho "+long+" >&2\nexit 3\n")
 	var doing []string
 	report := func(what string) { doing = append(doing, what) }
 	executable := data.Executable{Path: func() (string, error) { return path, nil }}

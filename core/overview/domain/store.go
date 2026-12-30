@@ -6,7 +6,8 @@ import (
 	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
-// Store reads the projects in a folder and their files, which it never changes.
+// Store reads the projects in a folder and their files, which it never changes. Notes,
+// Note and Open take the Project called Loose too, for the notes of no project.
 type Store interface {
 	// Projects returns every project, by name, the removed ones too.
 	Projects() ([]Project, error)
@@ -31,6 +32,11 @@ type Store interface {
 // which another feature decides.
 type FindNotes interface {
 	Execute(project string) (shared.Notes, error)
+}
+
+// FindLooseNotes says which notes belong to no project, which another feature decides.
+type FindLooseNotes interface {
+	Execute() (shared.LooseNotes, error)
 }
 
 // Work reads the backlog items of a project, which another feature owns.

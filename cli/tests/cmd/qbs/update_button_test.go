@@ -298,7 +298,10 @@ func TestPressingAgainFinishesWhatFailed(t *testing.T) {
 }
 
 func TestWhereQbsMayNotReplaceItselfThePageHasTheCommand(t *testing.T) {
-	if os.Geteuid() == 0 || runtime.GOOS == "windows" {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no permission bits that close a folder, and qbs does not replace itself there before Backlog 219")
+	}
+	if os.Geteuid() == 0 {
 		t.Skip("no folder is closed to this user")
 	}
 	wrong := browser.Play(t, pressing+`
@@ -895,7 +898,7 @@ func TestWhenTheNewQbsCannotBeStartedTheOldGoesOn(t *testing.T) {
 // It is started here as contracts/restart.md says, without a folder, so that it first asks git.
 func TestOneThatTakesAnothersPlaceKeepsThePortToItself(t *testing.T) {
 	if runtime.GOOS != "linux" {
-		t.Skip("only Linux shows what a program has open")
+		t.Skip("Windows has no /proc, which shows what a program has open")
 	}
 	c := newComputer(t)
 	git, err := exec.LookPath("git")

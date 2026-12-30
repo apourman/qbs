@@ -103,7 +103,7 @@ func got(t *testing.T, h http.Handler, path string) string {
 // Nobody has the page open, and the change is made by another program.
 func TestQbsKeepsVersionsWhileItRuns(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	machine.Home(t, home)
 	folder := machine.Projects(t, map[string]string{"app/.research/a.md": "# A\n\nOne.\n"})
 	got(t, page(t, program, folder), "/api/app")
 	for range 300 {

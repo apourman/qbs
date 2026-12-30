@@ -18,11 +18,7 @@ func NewOpenFileUseCase(store overview.Store) OpenFileUseCase { return OpenFileU
 
 // Execute opens the file, for the caller to close.
 func (u OpenFileUseCase) Execute(input OpenFileInput) (fs.File, error) {
-	projects, err := u.store.Projects()
-	if err != nil {
-		return nil, err
-	}
-	project, err := overview.Find(projects, input.Project)
+	project, err := find(u.store, input.Project)
 	if err != nil {
 		return nil, err
 	}

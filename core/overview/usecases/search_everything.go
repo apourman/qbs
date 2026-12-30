@@ -13,7 +13,8 @@ type Found struct {
 	Notes []overview.Note
 }
 
-// SearchEverythingUseCase searches the work and notes of every project on the list.
+// SearchEverythingUseCase searches the work and notes of every project on the list, and
+// the notes of none.
 type SearchEverythingUseCase struct {
 	store overview.Store
 	work  overview.Work
@@ -38,7 +39,7 @@ func (u SearchEverythingUseCase) Execute(query string) (Found, error) {
 	}
 	var items [4][]overview.Item
 	var notes [4][]overview.Note
-	for _, project := range projects {
+	for _, project := range append(projects, overview.Project{Name: overview.Loose}) {
 		if project.Removed {
 			continue
 		}
@@ -52,7 +53,11 @@ func (u SearchEverythingUseCase) Execute(query string) (Found, error) {
 			}
 		}
 		for _, note := range papers {
-			snippet, inTitle, ok := overview.Match(query, note.Title, project.Name+" "+note.Path, note.Text)
+			about := project.Name + " " + note.Path
+			if project.Name == overview.Loose {
+				about = note.Path // or every one of them would match "notes"
+			}
+			snippet, inTitle, ok := overview.Match(query, note.Title, about, note.Text)
 			if ok {
 				note.Text = snippet
 				at := rank(note.Kind == overview.Ticket, inTitle)

@@ -31,7 +31,7 @@ func realForgejo(t *testing.T) (url string, token func(user, scopes string) stri
 	t.Helper()
 	program, err := exec.LookPath("podman")
 	if err != nil {
-		t.Skip("no podman to run a Forgejo with")
+		t.Skip("no podman to run a Forgejo with; a plain Windows has no Linux containers")
 	}
 	env := os.Environ() // the test changes HOME, where podman keeps its images
 	podman := func(args ...string) (string, error) {
@@ -170,9 +170,7 @@ func TestNewProjectWithARealForgejo(t *testing.T) {
 		return said
 	}
 	script := "#!/bin/sh\nout=$(printf '%s\\n' \"$@\" | curl -s -w '\\n%{http_code}' --data-binary @- " + gh.URL + ")\ncode=${out##*\n}; out=${out%\n*}\n[ \"$code\" -lt 400 ] || { echo \"$out\" >&2; exit 1; }\nprintf '%s\\n' \"$out\"\n"
-	if err := os.WriteFile(c.Path("bin", "gh"), []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	machine.Script(t, c.Path("bin", "gh"), script)
 	// This qbs takes the real one for the address Forgejo gives itself.
 	c.Page = page(t, sync.OnceValues(func() (string, error) { return build(version, url, taken) }), c.Path("repos"))
 

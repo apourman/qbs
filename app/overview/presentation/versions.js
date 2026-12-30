@@ -10,14 +10,16 @@
 let past = null;
 
 const clock = iso => `${capital(day(iso))}, ${new Date(iso).toLocaleTimeString(undefined, { hour:'2-digit', minute:'2-digit' })}`;
-const versionsButton = d => d.error ? '' : '<button class="more" id="show-versions">Versions</button>';
+// Notes of no project have no versions yet.
+const versioned = project => project !== LOOSE;
+const versionsButton = d => d.error || !versioned(d.project) ? '' : '<button class="more" id="show-versions">Versions</button>';
 const bringBackTo = (key, version) => askQbs('POST', `/api/bring-back/${enc(key)}`, { version });
 // beside puts a link to its versions after the row of a page, since that opens by itself.
-const beside = (d, row) => view.page === 'notes' && isPage(d.path) ? `<div class="pair">${row}<a class="more" href="${esc(url({ open:key(d), versions:'1' }))}" aria-label="Versions of ${esc(d.title)}">Versions</a></div>` : row;
+const beside = (d, row) => view.page === 'notes' && versioned(d.project) && isPage(d.path) ? `<div class="pair">${row}<a class="more" href="${esc(url({ open:key(d), versions:'1' }))}" aria-label="Versions of ${esc(d.title)}">Versions</a></div>` : row;
 
 // showVersions shows the versions of the open note, if the address says so.
 function showVersions() {
-  if (!view.versions || !view.open) { past = null; return false; }
+  if (!view.versions || !view.open || !versioned(view.open.split('/')[0])) { past = null; return false; }
   $('drawer').classList.add('wide');
   if (past?.key !== view.open) startPast(view.open);
   else if (past.seen !== opened?.text) loadPast(past); // somebody changed the note
@@ -167,6 +169,7 @@ const lostProject = name => `<div class="title">${square(name, 'xl')}<div><h1>${
 
 // willComeBack says in box whether the note could be brought back once it is deleted.
 async function willComeBack(key, box) {
+  if (!versioned(key.split('/')[0])) { box.textContent = 'qbs cannot bring it back.'; return; }
   const said = await askQbs('GET', `/api/versions/${enc(key)}`);
   box.textContent = said.status === 200 && !said.refusal && said.versions[0]?.id ? 'You can bring it back later, under Deleted in this project’s notes.'
     : `qbs cannot bring it back. ${said.refusal || said.error || ''}`;

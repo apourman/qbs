@@ -34,6 +34,8 @@ func (u RenameNoteUseCase) Execute(input RenameNoteInput) (NamedNote, error) {
 		return NamedNote{Refusal: notes.Missing}, nil
 	case errors.Is(err, notes.ErrLinked):
 		return NamedNote{Refusal: notes.Linked}, nil
+	case errors.Is(err, notes.ErrInProject):
+		return NamedNote{Refusal: notes.InProject}, nil
 	}
 	return NamedNote{Path: to}, err
 }
