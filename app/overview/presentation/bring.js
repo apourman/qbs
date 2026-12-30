@@ -147,13 +147,14 @@ async function bringIn() {
   let last = null;
   try {
     const res = await fetch('/api/bring', { method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify({ from:now.from, name:now.name, paths:[...now.picked] }) });
+    now.debug = res.status + ' ' + res.type + ' ' + JSON.stringify([...res.headers]) + ' at ' + Math.round(performance.now());
     if (!res.ok) throw new Error((await res.json()).error);
     for await (const line of lines(res)) {
       if (line.step) { now.steps[line.step] = line; now.failed = line.state === 'failed'; } else last = line;
       showBring();
     }
     if (!last && !now.failed) throw new Error('qbs stopped before it was done.');
-  } catch (e) { now.failed = true; now.problem = 'DEBUG-a278 ' + e.name + ': ' + e.message + ' ' + String(e.stack).replace(/\s+/g, ' ') + ' last=' + JSON.stringify(last) + ' steps=' + JSON.stringify(now.steps); }
+  } catch (e) { now.failed = true; now.problem = 'DEBUG-a278 ' + e.name + ': ' + e.message + ' ' + String(e.stack).replace(/\s+/g, ' ') + ' last=' + JSON.stringify(last) + ' steps=' + JSON.stringify(now.steps) + ' res=' + now.debug + ' now ' + Math.round(performance.now()); }
   now.busy = '';
   if (last?.refusal) { now.steps = {}; now.problem = last.refusal; }
   if (last?.project) { now.done = last; await load(); }

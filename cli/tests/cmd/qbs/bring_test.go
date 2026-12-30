@@ -107,11 +107,19 @@ func TestBringingInOnThePage(t *testing.T) {
 				_, _ = w.Write([]byte(from))
 				return
 			}
-			if r.URL.Path == "/api/bring" { // [DEBUG-a278]
-				t.Logf("DEBUG-a278 %s bring begins %s %s length %d", time.Now().Format("15:04:05.000"), r.Method, r.RemoteAddr, r.ContentLength)
-				defer func() {
-					t.Logf("DEBUG-a278 %s bring ends, context %v", time.Now().Format("15:04:05.000"), r.Context().Err())
-				}()
+			dirs := func() (names []string) { // [DEBUG-a278]
+				found, _ := os.ReadDir(c.Path("repos"))
+				for _, d := range found {
+					names = append(names, d.Name())
+				}
+				return names
+			}
+			t.Logf("DEBUG-a278 %s > %s %s %s %v", time.Now().Format("05.000"), r.Method, r.URL.Path, r.RemoteAddr, dirs())
+			defer func() {
+				t.Logf("DEBUG-a278 %s < %s %s %s %v", time.Now().Format("05.000"), r.Method, r.URL.Path, r.RemoteAddr, dirs())
+			}()
+			if r.URL.Path == "/api/bring" {
+				w = &spied{w, t}
 			}
 			c.Page.ServeHTTP(w, r)
 		})
@@ -126,3 +134,21 @@ func TestBringingInOnThePage(t *testing.T) {
 		t.Error("node_modules came along")
 	}
 }
+
+type spied struct {
+	http.ResponseWriter
+	t *testing.T
+}
+
+func (s *spied) Write(p []byte) (int, error) {
+	n, err := s.ResponseWriter.Write(p)
+	s.t.Logf("DEBUG-a278 wrote %d %v %.300s", n, err, p)
+	return n, err
+}
+
+func (s *spied) WriteHeader(status int) {
+	s.t.Logf("DEBUG-a278 status %d", status)
+	s.ResponseWriter.WriteHeader(status)
+}
+
+func (s *spied) Unwrap() http.ResponseWriter { return s.ResponseWriter }
