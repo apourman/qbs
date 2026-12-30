@@ -103,6 +103,17 @@ def test_watches_only_the_named_list(p):
     assert p.run("nope")[0] == 2 and p.run("../crash")[0] == 2
 
 
+def test_starts_a_prepared_list_only_by_name(p):
+    p.list("later", "- prepared: 2026-01-01\n")
+    code, out = p.run(do=FINISH)
+    assert code == 0 and not p.started() and "only prepared, so not started: later" in out, out
+    p.list()
+    assert p.run(do='echo "- finished: 2026-01-01" >> .backlog/dispatch/crash.md')[0] == 0
+    assert p.started() == ["3|--mode mine /backlog-dispatch resume crash"], p.started()
+    assert p.run("later", do=FINISH)[0] == 0
+    assert p.started()[1:] == ["3|--mode mine /backlog-dispatch resume later"], p.started()
+
+
 def test_leaves_a_list_someone_works_on(p):
     tree = p.root.parent / "tree"
     git = ["git", "-C", p.root, "-c", "user.name=t", "-c", "user.email=t@example.com"]

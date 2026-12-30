@@ -20,8 +20,9 @@ agent that can start sessions from a terminal, as Claude Code can.
 
 It runs until every list is finished, or until each one left had a few starts in
 a row without a new outcome or is one that Git tracks, which it never starts, and
-says which. `--help` has the numbers. Beside a run in the desktop app it only
-watches, and takes over once that run has stopped.
+says which. A list that was only prepared starts when the command names it.
+`--help` has the numbers. Beside a run in the desktop app it only watches, and takes
+over once that run has stopped.
 
 Give the user this to run in a terminal that stays open, from the project's
 primary checkout, with this skill's real path filled in:

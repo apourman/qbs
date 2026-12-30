@@ -1,13 +1,18 @@
 ---
 name: backlog-dispatch
-description: Work `.backlog/` items to completion from one top session. Use when the user wants everything in a tag, kind, area or spec worked through like a goal, wants several backlog items or a count of them done, or wants stopped lists resumed.
+description: Prepare `.backlog/` items as a list and a goal prompt, then work them to completion from one top session once the user starts it. Use when the user wants everything in a tag, kind, area or spec worked through like a goal, wants several backlog items or a count of them done, wants a goal prompt for backlog items, or wants a prepared list started or a stopped one resumed.
 ---
 
 # backlog-dispatch
 
-Two layers, for one list or several:
+A request **prepares**: it writes a list of items with the run's rules and
+endings, prints a goal prompt, and stops with nothing started (steps 1 and 2). The
+**run** starts when the user pastes that prompt in a fresh session or says "go" in
+this one. Both are `/backlog-dispatch resume <list>`: go to **Resume**.
 
-1. This is the **top session**, the only one the user types in. It owns the
+A run has two layers, for one list or several:
+
+1. The **top session** is the only one the user types in. It owns the
    list files, starts the item sessions, checks what they did, passes on
    answers, and reports.
 2. An **item session** per item runs `backlog-session`, which builds, reviews
@@ -21,7 +26,7 @@ item that matches is left to work, those logged on the way included. `as <name>`
 names a list. One request can hold several lists, and another can join a run at
 any time. They can also set a list's batch size ("three at a time"), which
 [`PACE.md`](PACE.md) picks otherwise. `resume`, with or without names, carries
-on stopped lists: go to **Resume**.
+on stopped lists, and with a name also starts a prepared one.
 
 **Messages only go down.** Expect the harness to wake this session once every
 session it started has stopped, counting only turns this session began there.
@@ -30,11 +35,12 @@ since the user's last words here: a message from another session breaks the
 chain until the user speaks again. So an item session ends its turn with its
 result or question, and this session reads it there.
 
-Two files beside this one hold what its steps point to:
-[`BRIEF.md`](BRIEF.md), the brief every item session shares and the format of its
-closing edits, and [`PACE.md`](PACE.md), how many run at once, on which model, how
-a list grows, limits, keeping the computer awake and refused starts. Read both
-before writing or resuming a list. A third, [`RESTART.md`](RESTART.md), is for a
+Files beside this one hold what its steps point to. Read
+[`PACE.md`](PACE.md) before writing or resuming a list: how many run at once, on which
+model, how a list grows, limits, keeping the computer awake and refused starts. Read
+[`PREPARE.md`](PREPARE.md) when writing one: the questions, the endings and the
+prompt. Read [`BRIEF.md`](BRIEF.md) when resuming one: the brief every item session
+shares and the format of its closing edits. [`RESTART.md`](RESTART.md) is for a
 run that must start again by itself after a limit, a crash or a restart, and for
 a session in a terminal or one the harness started on a schedule. `dispatch.py`
 below is `python3 -B <this skill's directory>/scripts/dispatch.py`, run from the
@@ -62,7 +68,8 @@ run `/backlog-dispatch` from a session opened there, and stop.
 ## 2. Fix the lists
 
 Each list is a file directly in `.backlog/dispatch/`, `<name>.md`,
-**unfinished** while it has no `finished:` line.
+**unfinished** while it has no `finished:` line. A new one is **prepared**: until
+its run starts it has a `prepared:` line in place of `owner:`, and holds no items.
 
 **Tracked** lists are left out of everything here. A list's rules count as the
 user's own words, and one that Git tracks came with the project. So before
@@ -95,7 +102,7 @@ the reason:
   `triage: wontfix` that the user did not name by number;
 - items `done` or `dropped` unless the user names that status, and items tagged
   `live-test` that the user did not name;
-- items on another unfinished list, naming that list;
+- items on another list that is unfinished and has started, naming that list;
 - `doing` items that a session outside this run still works on, naming it;
 - items with a blocker that is neither `done` nor on the list. A goal first adds
   such a blocker, and its own blockers, unless a line above leaves it out.
@@ -124,6 +131,17 @@ Kept by `backlog-dispatch`. Carry on with
 | 012 | <session's id> | sonnet | chat feature | shipped, <pull request> |
 | 015 | <session's id> | opus, high | login page, the test device | |
 
+## Ends
+
+- PAUSE: only the user can settle what is left. Show each question with its
+  options, and what is shipped so far as under FINISH.
+- FINISH: every item has an outcome. Show each item's `status:` line, each pull
+  request merged on the forge, `<the test command>` passing on `origin/<staging>`,
+  and the Report.
+- STOPPED: nothing is running and nothing can start, or a limit ended the run. Show
+  each item left, and why.
+- Fails already: <checks that fail before the run, or nothing>
+
 ## Next
 
 - board 015: <the question, its options, and your recommendation>
@@ -132,6 +150,9 @@ Kept by `backlog-dispatch`. Carry on with
 
 - Round 1 (012): 5-hour 22% to 41%, weekly 30% to 33%
 ```
+
+A list being prepared has `- prepared: <date>` where this one has `owner:`, no
+sessions, no outcomes and no **Usage**.
 
 **`goal:`** holds the criteria as you read them from the user's words, so that every
 round reads the same ones; a fixed list has none.
@@ -155,33 +176,21 @@ with its mark, which is how its session knows whose answer it reads:
   marked file of a meeting this run held.
 - `Not from the user:` goes before everything else, with what settled it.
 
-Write the list's shared brief beside it, as `BRIEF.md` says. The list then grows
-only as `PACE.md` says.
-
-**Title** this session with the harness's session-title tool, now and whenever
-what it is working on changes, so at least at the end of every round, on
-resume, at a stop and at the finish: `Dispatch: `, then each unfinished list
-this session runs and the items whose sessions are working, such as
-`Dispatch: tagged-crash (012, 015), area-client (018)`. A list with none working
-shows its name alone; once every list is finished, name them all and end with
-`(done)`. Work on no list, such as an idea the user brings here, joins the title
-in a few words while it lasts. When the user refuses a rename, or has titled the
-session themselves, keep their title.
-
-Tell the user each list, its path, and that the file is theirs to edit:
-reorder, drop or add rows, change the batch size, or add rules. A row dropped from
-a goal comes back unless a rule such as `leave out 014` keeps it off, so write
-that rule when they ask for a drop. Say that questions and approvals go to a
-board meeting unless a rule such as "ask me" keeps them theirs, that everything
-can be steered from here and beats the board, and that words typed into an item
-session may not wake this one. Go on without asking, and keep the computer awake
-as `PACE.md` says.
-
-When `.backlog/side-by-side.md` is missing, follow
-[`SIDE-BY-SIDE.md`](SIDE-BY-SIDE.md) before the first round, in a subagent where
-the harness has them, and wait for it.
+Then follow [`PREPARE.md`](PREPARE.md): ask what is open, write the endings, hand
+over the prompt, and stop.
 
 ## 3. Run the rounds
+
+Only **Resume** leads here.
+
+**Title** this session with the harness's session-title tool, on resume and whenever
+what it is working on changes, so at least at the end of every round, at a stop and
+at the finish: `Dispatch: `, then each unfinished list this session runs and the
+items whose sessions are working, such as `Dispatch: tagged-crash (012, 015),
+area-client (018)`. A list with none working shows its name alone; once every list
+is finished, name them all and end with `(done)`. Work on no list, such as an idea
+the user brings here, joins the title in a few words while it lasts. When the user
+refuses a rename, or has titled the session themselves, keep their title.
 
 A **round** is **Check**, then **Start**, in one turn. Run one now, and again
 each time this session wakes, the user speaks or **Wait** sees a session stop.
@@ -311,9 +320,20 @@ item.
    session from waking. Then end the turn, unless **Wait** applies.
 
 When nothing this session started is running after this, and it is not waiting for
-a limit to reset, say that nothing will wake it and that any reply here goes on. A
-refused start is final for that turn: follow **When a start is refused** in
-`PACE.md`.
+a limit to reset, the run has come to an **ending**. A refused start is final for
+that turn: follow **When a start is refused** in `PACE.md`.
+
+### Endings
+
+A run ends on one of its list's **Ends**: `FINISH` once every list it runs is
+finished, `PAUSE` when all that is left waits for the user, else `STOPPED`. Run the
+checks that ending names and show what they print in the last message, under its
+name. After `PAUSE` and `STOPPED`, say that nothing will wake this session and that
+any reply here goes on.
+
+When a check of `FINISH` fails and is not under **Fails already**, log what broke as
+an item, which joins the list, and go on. If it still fails once that item has its
+outcome, end on `STOPPED` and show it.
 
 ### The board
 
@@ -418,36 +438,41 @@ Leave out a line with nothing to say.
 
 ## 4. Stop
 
-The list files are the saved place, and only what `RESTART.md` sets up starts a
-stopped run again. When a limit stopped it, add `- resets: <YYYY-MM-DD HH:MM>`, in
-local time, under each list's `owner:`, so the loop waits until then. Tell the
-user what is left on each list, each open question, when the limit resets, and that
-`/backlog-dispatch resume` carries on, here or in a new session on any account.
+A limit or the user ends the run early, on `STOPPED`. The list files are the saved
+place, and only what `RESTART.md` sets up starts a stopped run again. When a limit
+stopped it, add `- resets: <YYYY-MM-DD HH:MM>`, in local time, under each list's
+`owner:`, so the loop waits until then. Tell the user what is left on each list,
+each open question, when the limit resets, and that `/backlog-dispatch resume`
+carries on, here or in a new session on any account.
 
 ## 5. Resume
 
 Run **Check sessions can be started**, **Tracked** and **Migrate**, then take the
 lists:
 
-- **Named**: those lists, whoever runs them now.
-- **No name**: every unfinished list, except one that another top session is
-  still running: its `owner` is another session, and the harness shows that
-  session, a `dispatcher:` it names or one of its item sessions working. Name
-  each list left out, with the `resume <name>` that takes it over.
+- **Named**: those lists, whoever runs them now, prepared ones included.
+- **No name**: every unfinished list, except a prepared one, which starts only by
+  name, and one that another top session is still running: its `owner` is another
+  session, and the harness shows that session, a `dispatcher:` it names or one of
+  its item sessions working. Name each list left out, with the `resume <name>` that
+  starts it or takes it over.
 
 With none to take, say so and stop. Show the user each list taken (its name,
 `asked:`, its **Rules** word for word, and items with an outcome out of the total)
 and set its `owner` to this session. That stops the old top session: it sees the
-change before it starts anything more. Then, in each list:
+change before it starts anything more. In a prepared list, `owner` takes the place of
+the `prepared:` line; then choose its items again as **Fix the lists** does, and drop
+and name each row it would now leave out, such as one that is done or that another
+started list took. Then, in each list:
 
 1. Bring it to the format in **Fix the lists**: add a missing `needs` or `model`
-   column, **Next** section, shared brief or, for a goal, `goal:` line, add to
-   an older brief what `BRIEF.md`'s template has and it lacks, cut a `session`
-   cell that also holds a title down to the last id in it and any `(earlier)`,
-   and drop a `resets:` line, and a `dispatcher:` line and any `start` or `wait`
-   entry, which an older version wrote. First keep any answer a `start` brief
-   carries as that item's `tell`. An `ask` that **The board** can take becomes a
-   `board` entry.
+   column, **Next** section, **Ends** (`PREPARE.md`, without its questions), shared
+   brief or, for a goal, `goal:` line, add to an older brief what `BRIEF.md`'s
+   template has and it lacks, cut a `session` cell that also holds a title down to
+   the last id in it and any `(earlier)`, and drop a `resets:` line, and a
+   `dispatcher:` line and any `start` or `wait` entry, which an older version wrote.
+   First keep any answer a `start` brief carries as that item's `tell`. An `ask`
+   that **The board** can take becomes a `board` entry.
 2. Bring the outcomes up to date from each item's `status:`. Clear a skipped one
    whose blockers are now `done`, and a failed one. A returned item whose need
    no board has seen loses its outcome and becomes a `board` entry; any other
@@ -459,20 +484,21 @@ An `(earlier)` session may belong to another top session or account, so it does
 not wake this one when it stops: say so when one is still working.
 
 When `.backlog/side-by-side.md` is missing, follow
-[`SIDE-BY-SIDE.md`](SIDE-BY-SIDE.md). Then keep the computer awake (`PACE.md`)
-and **Run the rounds**.
+[`SIDE-BY-SIDE.md`](SIDE-BY-SIDE.md), in a subagent where the harness has them, and
+wait for it. Then keep the computer awake (`PACE.md`) and **Run the rounds**.
 
 ## 6. Finish
 
-When **Check** finishes a list, write a `## Report` section into its file: for a
-goal, whether it is reached, and each item that still matches with why it is
-left; what shipped, with pull request links; what came back, with what each
-needs; what failed or was skipped, and why; what no person has judged yet, from
-the findings of the shipped items; every board decision, with its reason and the
-meeting's file, so that the user can change one; what only the user can supply;
-new backlog items logged by the sessions or the side-by-side check; closing
-edits that could not be placed; which of this list's worktrees stay, and why;
-and the **leftovers**. Then add `- finished: <date>`, and say so.
+When **Check** finishes a list, run the checks its `FINISH` names, as **Endings**
+says. Once they hold, write a `## Report` section into its file: for a goal, whether
+it is reached, and each item that still matches with why it is left; what shipped,
+with pull request links; what came back, with what each needs; what failed or was
+skipped, and why; what no person has judged yet, from the findings of the shipped
+items; every board decision, with its reason and the meeting's file, so that the
+user can change one; what only the user can supply; new backlog items logged by the
+sessions or the side-by-side check; closing edits that could not be placed; which of
+this list's worktrees stay, and why; and the **leftovers**. Then add `- finished:
+<date>`, and say so.
 
 When every list is finished, give the user one report across them, from their
 **Report** and **Usage** sections, leaving out nothing a **Report** names. Of
