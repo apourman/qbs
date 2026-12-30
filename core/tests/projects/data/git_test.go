@@ -13,10 +13,7 @@ import (
 
 func TestAuthorIsWhatANewProjectInTheFolderGets(t *testing.T) {
 	home := t.TempDir()
-	folder, err := filepath.EvalSymlinks(t.TempDir()) // Git compares the folder's long name
-	if err != nil {
-		t.Fatal(err)
-	}
+	folder := machine.Resolved(t, t.TempDir()) // Git compares the folder's long name
 	machine.Home(t, home)
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(home, ".gitconfig"))

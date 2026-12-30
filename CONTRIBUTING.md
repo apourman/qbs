@@ -18,9 +18,9 @@ changes `tools/editor/` runs `tools/build-editor.sh`, which needs Node, and comm
 ## Tests
 
 `make test` runs them on Linux. Each pull request, and each push to `next` or `master`, also runs the Go tests on
-plain Windows: [.github/workflows/test.yml](.github/workflows/test.yml). A test skipped there says what Windows
-lacks. Wait for both before merging. A test that needs a home folder or a stand-in program gets them from
-`tools/testkit/machine`, which makes them work on both.
+plain Windows, with WSL switched off: [.github/workflows/test.yml](.github/workflows/test.yml). A test skipped
+there says what Windows lacks. Wait for every check before merging. `tools/testkit/machine` gives a test a home
+folder and stand-in programs that work on both.
 
 ## Releases
 

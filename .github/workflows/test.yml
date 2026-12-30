@@ -33,6 +33,15 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      # qbs on Windows needs no WSL. This machine is thrown away afterwards.
+      - name: Switch WSL off
+        run: |
+          Set-Service wslservice -StartupType Disabled
+          Stop-Service wslservice -Force
+          $env:WSL_UTF8 = 1
+          wsl.exe --status
+          if ($LASTEXITCODE -eq 0) { throw 'WSL still works' }
+          exit 0
       # The pages' tests play a person in this browser, and are skipped without one.
       - name: A browser for the pages
         shell: bash

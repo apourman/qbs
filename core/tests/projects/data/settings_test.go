@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	projectfiles "github.com/apourman/qbs/core/projects/data"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 func TestSettingsSayWhereAReportOfASaveMayBe(t *testing.T) {
@@ -17,14 +18,14 @@ func TestSettingsSayWhereAReportOfASaveMayBe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Save(chosen.WithNotes(rooted("/moved"))); err != nil {
+	if err := store.Save(chosen.WithNotes(machine.Rooted("/moved"))); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Save(chosen.WithNotes(rooted("/first")).WithNotes(rooted("/second"))); err != nil {
+	if err := store.Save(chosen.WithNotes(machine.Rooted("/first")).WithNotes(machine.Rooted("/second"))); err != nil {
 		t.Fatal(err)
 	}
 	current, others := store.NotesFolders()
-	if current != rooted("/second") || !slices.Equal(others, []string{own, rooted("/first"), vault, own}) {
+	if current != machine.Rooted("/second") || !slices.Equal(others, []string{own, machine.Rooted("/first"), vault, own}) {
 		t.Errorf("got %q and %q", current, others)
 	}
 
@@ -35,10 +36,4 @@ func TestSettingsSayWhereAReportOfASaveMayBe(t *testing.T) {
 	if current, others := store.NotesFolders(); current != "" || !slices.Equal(others, []string{vault, own}) {
 		t.Errorf("unreadable choices: %q and %q", current, others)
 	}
-}
-
-// rooted is path, written with slashes from the root, as a whole path of this system:
-// Windows wants a drive before it, and \ between its names.
-func rooted(path string) string {
-	return filepath.FromSlash(filepath.VolumeName(os.TempDir()) + path)
 }

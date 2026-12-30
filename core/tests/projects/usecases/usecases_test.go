@@ -9,6 +9,7 @@ import (
 
 	projects "github.com/apourman/qbs/core/projects/domain"
 	making "github.com/apourman/qbs/core/projects/usecases"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // host is a Forgejo or GitHub holding at most one repository.
@@ -144,7 +145,7 @@ type disk struct {
 }
 
 func (disk) Places() (projects.Places, error) {
-	return projects.Places{Folder: rooted("/repos"), Notes: rooted("/notes")}, nil
+	return projects.Places{Folder: machine.Rooted("/repos"), Notes: machine.Rooted("/notes")}, nil
 }
 func (disk) MakeNotes(path string) error {
 	if filepath.ToSlash(path) == filepath.VolumeName(path)+"/locked" {

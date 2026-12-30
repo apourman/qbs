@@ -424,19 +424,6 @@ func TestInitAcceptsLinkedContextDirectories(t *testing.T) {
 	}
 }
 
-// docsRepository is a new repository, in a folder of its own, that commits docs
-// as a link to target.
-// resolved is dir by the name qbs says it by, which on Windows may not be the one it
-// has in the environment.
-func resolved(t *testing.T, dir string) string {
-	t.Helper()
-	long, err := filepath.EvalSymlinks(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return long
-}
-
 // inside makes the folder that docs is going to link to, since Windows makes a link to
 // a folder only when the folder is there.
 func inside(t *testing.T, repo, target string) {
@@ -446,6 +433,8 @@ func inside(t *testing.T, repo, target string) {
 	}
 }
 
+// docsRepository is a new repository, in a folder of its own, that commits docs
+// as a link to target.
 func docsRepository(t *testing.T, repo, target string) {
 	t.Helper()
 	machine.Git(t, filepath.Dir(repo), "init", "-q", repo)
@@ -468,7 +457,7 @@ func TestInitStopsBeforeChangingAnythingWhenDocsLeadsOutOfTheRepository(t *testi
 		{"through a link inside", func(string) string { return "hop" }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			parent := resolved(t, t.TempDir())
+			parent := machine.Resolved(t, t.TempDir())
 			repo := filepath.Join(parent, "repo")
 			outside := []string{filepath.Join(parent, "elsewhere"), filepath.Join(parent, "repo-docs")}
 			for _, dir := range outside {

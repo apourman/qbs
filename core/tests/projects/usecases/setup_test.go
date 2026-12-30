@@ -4,14 +4,13 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"os"
-	"path/filepath"
 	"reflect"
 	"sync"
 	"testing"
 
 	projects "github.com/apourman/qbs/core/projects/domain"
 	making "github.com/apourman/qbs/core/projects/usecases"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 type settings struct {
@@ -31,13 +30,13 @@ type git struct{ author, folder projects.Author }
 
 func (g *git) Author(folder string) (projects.Author, error) {
 	author := g.author
-	if folder == rooted("/repos") {
+	if folder == machine.Rooted("/repos") {
 		author.Name, author.Email = cmp.Or(g.folder.Name, author.Name), cmp.Or(g.folder.Email, author.Email)
 	}
 	return author, nil
 }
 func (g *git) FolderAuthor(folder string) (projects.Author, error) {
-	if folder == rooted("/repos") {
+	if folder == machine.Rooted("/repos") {
 		return g.folder, nil
 	}
 	return projects.Author{}, nil
@@ -69,22 +68,22 @@ func TestShowSetupGuessesWhereTheCodeLives(t *testing.T) {
 }
 
 func TestSetupKeepsWhatWasThereWhenItRefuses(t *testing.T) {
-	was := projects.Settings{Code: projects.OnServer, Notes: rooted("/notes")}
+	was := projects.Settings{Code: projects.OnServer, Notes: machine.Rooted("/notes")}
 	kept := &settings{now: was}
 	choose, changeNotesFolder := making.NewChooseCodeHomeUseCase(kept), making.NewChangeNotesFolderUseCase(&disk{}, kept)
 	if refusal, err := choose.Execute("elsewhere"); refusal == "" || err != nil || !reflect.DeepEqual(kept.now, was) {
 		t.Errorf("an unknown place: %q, %v, %+v", refusal, err, kept.now)
 	}
-	if refusal, err := changeNotesFolder.Execute(rooted("/repos/")); refusal == "" || err != nil || !reflect.DeepEqual(kept.now, was) {
+	if refusal, err := changeNotesFolder.Execute(machine.Rooted("/repos/")); refusal == "" || err != nil || !reflect.DeepEqual(kept.now, was) {
 		t.Errorf("the code folder: %q, %v, %+v", refusal, err, kept.now)
 	}
-	if refusal, err := changeNotesFolder.Execute(rooted("/locked")); refusal == "" || err != nil || !reflect.DeepEqual(kept.now, was) {
+	if refusal, err := changeNotesFolder.Execute(machine.Rooted("/locked")); refusal == "" || err != nil || !reflect.DeepEqual(kept.now, was) {
 		t.Errorf("a folder qbs cannot write in: %q, %v, %+v", refusal, err, kept.now)
 	}
-	if refusal, err := changeNotesFolder.Execute(rooted("/new/")); refusal != "" || err != nil || !reflect.DeepEqual(kept.now, projects.Settings{Code: projects.OnServer, Notes: rooted("/new"), EarlierNotes: []string{rooted("/notes")}}) {
+	if refusal, err := changeNotesFolder.Execute(machine.Rooted("/new/")); refusal != "" || err != nil || !reflect.DeepEqual(kept.now, projects.Settings{Code: projects.OnServer, Notes: machine.Rooted("/new"), EarlierNotes: []string{machine.Rooted("/notes")}}) {
 		t.Errorf("another folder: %q, %v, %+v", refusal, err, kept.now)
 	}
-	if refusal, err := choose.Execute(projects.OnlyHere); refusal != "" || err != nil || !reflect.DeepEqual(kept.now, projects.Settings{Code: projects.OnlyHere, Notes: rooted("/new"), EarlierNotes: []string{rooted("/notes")}}) {
+	if refusal, err := choose.Execute(projects.OnlyHere); refusal != "" || err != nil || !reflect.DeepEqual(kept.now, projects.Settings{Code: projects.OnlyHere, Notes: machine.Rooted("/new"), EarlierNotes: []string{machine.Rooted("/notes")}}) {
 		t.Errorf("another place: %q, %v, %+v", refusal, err, kept.now)
 	}
 
@@ -226,10 +225,4 @@ func TestDisconnectGitHubKeepsTheOtherChoices(t *testing.T) {
 	if err := disconnectGitHub.Execute(); err != nil || !reflect.DeepEqual(kept.now, projects.Settings{Code: projects.OnServer, Notes: "/notes", NoGitHub: true}) {
 		t.Errorf("%v, %+v", err, kept.now)
 	}
-}
-
-// rooted is path, written with slashes from the root, as a whole path of this system:
-// Windows wants a drive before it, and \ between its names.
-func rooted(path string) string {
-	return filepath.FromSlash(filepath.VolumeName(os.TempDir()) + path)
 }

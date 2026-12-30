@@ -5,7 +5,6 @@ package machine
 
 import (
 	"errors"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -75,24 +74,14 @@ func Script(t *testing.T, path, script string) string {
 	}
 	program := path + ".exe"
 	// A copy, not a link: Windows keeps the file of a program that runs, as the test does.
-	if err := copyFile(program, self); err != nil {
+	data, err := os.ReadFile(self)
+	if err == nil {
+		err = os.WriteFile(program, data, 0o755)
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 	return program
-}
-
-func copyFile(to, from string) error {
-	in, err := os.Open(from)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	out, err := os.OpenFile(to, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(out, in)
-	return errors.Join(err, out.Close())
 }
 
 // Exe is name as this system names a program.
@@ -120,6 +109,23 @@ func Home(t *testing.T, home string) {
 		name, value, _ := strings.Cut(entry, "=")
 		t.Setenv(name, value)
 	}
+}
+
+// Rooted is path, written with slashes from the root, as a whole path of this system:
+// Windows wants a drive before it, and \ between its names.
+func Rooted(path string) string {
+	return filepath.FromSlash(filepath.VolumeName(os.TempDir()) + path)
+}
+
+// Resolved is dir by the name programs say it by, which on Windows may not be the one it
+// has in the environment.
+func Resolved(t *testing.T, dir string) string {
+	t.Helper()
+	long, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return long
 }
 
 // Running reports whether the program with this process id still runs.
