@@ -20,7 +20,9 @@ changes `tools/editor/` runs `tools/build-editor.sh`, which needs Node, and comm
 `make test` runs them on Linux. Each pull request, and each push to `next` or `master`, also runs the Go tests on
 plain Windows, with WSL switched off: [.github/workflows/test.yml](.github/workflows/test.yml). A test skipped
 there says what Windows lacks. Wait for every check before merging. `tools/testkit/machine` gives a test a home
-folder and stand-in programs that work on both.
+folder and stand-in programs that work on both. A test waits for what it needs with `machine.Until`, or for a
+channel up to `machine.Patience`, and never for a fixed time or up to a limit of its own: a busy computer needs many
+times longer than an idle one.
 
 The tests that play a person on qbs's pages run in chrome-headless-shell, and are skipped without one. Point
 `QBS_TEST_CHROME` at it. CI installs the version that the workflow names on both systems and sets
