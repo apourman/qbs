@@ -1,6 +1,7 @@
 package qbs_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -37,6 +38,16 @@ func newComputer(t *testing.T) *computer {
 	return c
 }
 
+// notes is what qbs notes says about the project called name, asked in its code folder.
+func (c *computer) notes(name, kind string) string {
+	c.T.Helper()
+	var out bytes.Buffer
+	if err := runQbs(c.Path("repos", name), []string{"notes", kind}, nil, &out, &bytes.Buffer{}); err != nil {
+		c.T.Fatal(err)
+	}
+	return strings.TrimSuffix(out.String(), "\n")
+}
+
 func TestNewProjectSetsUpEverything(t *testing.T) {
 	c := newComputer(t)
 	steps, last := c.Create(recipeBox)
@@ -55,15 +66,13 @@ func TestNewProjectSetsUpEverything(t *testing.T) {
 		t.Errorf("Git sees what it should ignore: %s", got)
 	}
 	card := c.Read("vault", "recipe-box", "project.md")
-	for _, want := range []string{"name: \"Recipe box\"\n", "code: \"~/repos/recipe-box\"\n", "save-online: true\n"} {
+	for _, want := range []string{"name: \"Recipe box\"\n", "code: \"~/repos/recipe-box\"\n", "notes: here\n", "save-online: true\n"} {
 		if !strings.Contains(card, want) {
 			t.Errorf("no %q in the card:\n%s", want, card)
 		}
 	}
-	for _, folder := range []string{"backlog", "specs", "research", "artifacts"} {
-		if to, _ := os.Readlink(filepath.Join(code, "."+folder)); to != c.Path("vault", "recipe-box", folder) {
-			t.Errorf(".%s leads to %q", folder, to)
-		}
+	if made, _ := os.ReadDir(code); len(made) != 3 { // .git, README.md and docs
+		t.Errorf("the code folder holds %v", made)
 	}
 	if _, err := os.Stat(filepath.Join(code, "docs", "agents", "backlog.md")); err != nil {
 		t.Error("qbs init did not run:", err)
@@ -128,8 +137,8 @@ func TestNewProjectDoesOnlyWhatIsAskedFor(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.Create(`{"name":"no vault","about":"A thing.","code":"here"}`)
-	if to, err := os.Readlink(c.Path("repos", "no-vault", ".backlog")); to != c.Path("qbs-notes", "no-vault", "backlog") {
-		t.Errorf("without a vault the notes are in %q: %v", to, err)
+	if to := c.notes("no-vault", "backlog"); to != c.Path("qbs-notes", "no-vault", "backlog") {
+		t.Errorf("without a vault the notes are in %q", to)
 	}
 }
 
@@ -422,7 +431,111 @@ func TestNewProjectCanBeTriedAgainAfterGitHubFails(t *testing.T) {
 	}
 }
 
-func TestNewProjectLinksAFolderThatWasOnlyStarted(t *testing.T) {
+func TestNewProjectKeepsItsNotesInTheNotesFolder(t *testing.T) {
+	c := newComputer(t)
+	if steps, last := c.Create(`{"name":"box","about":"A box.","code":"here","first":["Open it"]}`); last["project"] != "box" {
+		t.Fatalf("got %v, then %v", steps, last)
+	}
+	home, code, tree := c.Path("vault", "box"), c.Path("repos", "box"), c.Path("trees", "side")
+	machine.Git(t, code, "worktree", "add", "-q", "-b", "side", tree)
+	// An old skill may leave folders in the code. They hide nothing.
+	writeFiles(t, code, map[string]string{".research/one/stray.md": "# Stray", ".backlog/items/001-stray.md": "---\ntitle: Stray\nstatus: open\n---\n"})
+	writeFiles(t, home, map[string]string{"specs/one/spec.md": "# The spec", "research/one/note.md": "# The research"})
+
+	var out bytes.Buffer
+	if err := runQbs(tree, []string{"backlog", "new", "From a worktree"}, nil, &out, &bytes.Buffer{}); err != nil || out.String() != filepath.Join(home, "backlog", "items", "003-from-a-worktree.md")+"\n" {
+		t.Errorf("backlog new in a worktree: %q, %v", out.String(), err)
+	}
+	overview := machine.Request(c.Page, "GET", "http://localhost/api/overview", "").Body.String()
+	for _, want := range []string{"Open it", "From a worktree", "The spec", "The research", `"notesDir":"~/vault/box"`} {
+		if !strings.Contains(overview, want) {
+			t.Errorf("no %q in %s", want, overview)
+		}
+	}
+	if strings.Contains(overview, "Stray") {
+		t.Errorf("the page shows what lies beside the code: %s", overview)
+	}
+
+	if err := os.RemoveAll(code); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Read("vault", "box", "specs", "one", "spec.md"); got != "# The spec" {
+		t.Errorf("the notes went with the code: %q", got)
+	}
+	if steps, last := c.Create(`{"name":"box","about":"Another box.","code":"here"}`); len(steps) > 0 || last["refusal"] == "" {
+		t.Errorf("another project got its notes: %v, then %v", steps, last)
+	}
+	// Nor once new notes go elsewhere, since the user may come back to this folder.
+	c.change("notes-folder", fmt.Sprintf(`{"path":%q}`, c.Path("elsewhere")))
+	if steps, last := c.Create(`{"name":"box","about":"Another box.","code":"here"}`); len(steps) > 0 || last["refusal"] == "" {
+		t.Errorf("with its notes in an earlier folder: %v, then %v", steps, last)
+	}
+}
+
+// Two projects may have one name in two folders, but only one folder of notes.
+func TestNewProjectLeavesTheCardOfAnotherProjectAlone(t *testing.T) {
+	c := newComputer(t)
+	card := "---\nname: \"Box\"\ncode: \"~/work/box\"\nnotes: here\n---\n"
+	writeFiles(t, c.Home, map[string]string{"work/box/README.md": "# Box", "vault/box/project.md": card})
+	body := `{"name":"box","about":"A box.","code":"here"}`
+	if steps, last := c.Create(body); len(steps) > 0 || last["refusal"] == "" {
+		t.Errorf("got %v, then %v", steps, last)
+	}
+	dir := c.Path("repos", "box")
+	machine.Git(t, c.Home, "init", "-q", "-b", "main", dir)
+	machine.Git(t, dir, "commit", "-q", "--allow-empty", "-m", "chore: start the project")
+	if steps, last := c.Create(body); len(steps) > 0 || last["refusal"] == "" {
+		t.Errorf("one that was started: %v, then %v", steps, last)
+	}
+	if got := c.Read("vault", "box", "project.md"); got != card {
+		t.Errorf("the card now says %s", got)
+	}
+}
+
+// What an earlier qbs or the new-project skill made goes on working.
+func TestNewProjectFinishesOneThatHasNotesBesideItsCode(t *testing.T) {
+	c := newComputer(t)
+	dir := c.Path("repos", "box")
+	machine.Git(t, c.Home, "init", "-q", "-b", "main", dir)
+	machine.Git(t, dir, "commit", "-q", "--allow-empty", "-m", "chore: start the project")
+	writeFiles(t, dir, map[string]string{".specs/one/spec.md": "# Mine"})
+	if steps, last := c.Create(`{"name":"box","about":"A box.","code":"here"}`); last["project"] != "box" {
+		t.Fatalf("got %v, then %v", steps, last)
+	}
+	if got := c.notes("box", "specs"); got != filepath.Join(dir, ".specs") {
+		t.Errorf("its specs are now in %s", got)
+	}
+	if items, _ := os.ReadDir(filepath.Join(dir, ".backlog", "items")); len(items) != 1 {
+		t.Errorf("%d items with them, want 1", len(items))
+	}
+}
+
+func TestNewProjectDropsTheLinksOfAnEarlierQbs(t *testing.T) {
+	c := newComputer(t)
+	dir := c.Path("repos", "box")
+	machine.Git(t, c.Home, "init", "-q", "-b", "main", dir)
+	machine.Git(t, dir, "commit", "-q", "--allow-empty", "-m", "chore: start the project")
+	writeFiles(t, c.Home, map[string]string{"vault/box/specs/one/spec.md": "# Mine"})
+	for _, kind := range []string{"specs", "backlog"} {
+		if err := os.MkdirAll(c.Path("vault", "box", kind), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(c.Path("vault", "box", kind), filepath.Join(dir, "."+kind)); err != nil {
+			t.Skip("no symbolic links here: ", err)
+		}
+	}
+	if steps, last := c.Create(`{"name":"box","about":"A box.","code":"here"}`); last["project"] != "box" {
+		t.Fatalf("got %v, then %v", steps, last)
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, ".[^g]*")); len(left) > 0 {
+		t.Errorf("left %v in the code", left)
+	}
+	if got := c.Read("vault", "box", "specs", "one", "spec.md"); got != "# Mine" {
+		t.Errorf("the spec is now %q", got)
+	}
+}
+
+func TestNewProjectClearsAFolderThatWasOnlyStarted(t *testing.T) {
 	c := newComputer(t)
 	dir := c.Path("repos", "recipe-box")
 	machine.Git(t, c.Home, "init", "-q", "-b", "main", dir)
@@ -435,6 +548,9 @@ func TestNewProjectLinksAFolderThatWasOnlyStarted(t *testing.T) {
 	}
 	if items, _ := os.ReadDir(c.Path("vault", "recipe-box", "backlog", "items")); len(items) != 3 {
 		t.Errorf("%d items in the vault, want 3", len(items))
+	}
+	if _, err := os.Lstat(filepath.Join(dir, ".backlog")); err == nil {
+		t.Error("an empty .backlog is left in the code")
 	}
 }
 

@@ -146,7 +146,7 @@ func TestSetupChanges(t *testing.T) {
 	}
 
 	c.Create(`{"name":"box","about":"A box.","code":"here"}`)
-	if to, _ := os.Readlink(c.Path("repos", "box", ".specs")); to != c.Path("new", "notes", "box", "specs") {
+	if to := c.notes("box", "specs"); to != c.Path("new", "notes", "box", "specs") {
 		t.Errorf("a new project's notes are in %q", to)
 	}
 	if got := gitSays(t, c.Path("repos", "box"), "log", "--format=%an %ae"); got != "--unset sam@example.com" {

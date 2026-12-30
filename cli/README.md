@@ -39,9 +39,19 @@ $ qbs notes specs
   you write there.
 - Without notes, or outside a Git repository, it says so in one sentence and fails.
 
-Notes beside the code, as folders or links, count first. Otherwise they are in the notes folder,
-in the folder with the project's name and its `project.md`, unless that names the code of another
-project.
+In the notes folder, a project has a folder with its name and a card, `project.md`:
+
+```yaml
+code: "~/repos/recipe-box"
+notes: here
+```
+
+qbs looks in this order:
+
+1. The card's folder, when `code` is the project's own folder and `notes` is `here`. New project
+   writes such a card. Folders beside the code then count for nothing.
+2. Beside the code, as folders or links. Projects from before that are there.
+3. The card's folder without that line, unless `code` names another project's folder.
 
 ## A skill you changed
 

@@ -126,7 +126,7 @@ func TestSetupNamesNoFolderWhenItsSettingsCannotBeRead(t *testing.T) {
 func TestNewProjectMarksNotesThatNoBackupWasOfferedFor(t *testing.T) {
 	c := newComputer(t)
 	c.Create(`{"name":"unasked","about":"A thing.","code":"here","saveOnline":false,"saveOnlineNotOffered":true}`)
-	want := "save-online: false\nsave-online-asked: false\n---\n\nqbs made this card. No backup was set up when qbs made this project, so its notes stay on this computer. To let a backup save them, change `save-online` to true.\n"
+	want := "save-online: false\nsave-online-asked: false\n---\n\nqbs made this card. All of the project's notes are here: while `notes` is `here`, qbs looks for none beside its code.\n\nNo backup was set up when qbs made this project, so its notes stay on this computer. To let a backup save them, change `save-online` to true.\n"
 	if card := c.Read("vault", "unasked", "project.md"); !strings.HasSuffix(card, want) {
 		t.Errorf("the card:\n%s", card)
 	}
