@@ -1,0 +1,106 @@
+package usecases
+
+import (
+	"cmp"
+	"context"
+	"io"
+	"time"
+
+	lanes "github.com/apourman/qbs/core/lanes/domain"
+)
+
+// TryWorkInput is a command to check something with.
+type TryWorkInput struct {
+	Project lanes.Project
+	// ID names the worker whose work it is run on, or is "" for the project as it is.
+	ID string
+	// Command is for sh, and Why says to the user what it checks.
+	Command, Why string
+}
+
+// TriedWork is how that went.
+type TriedWork struct {
+	Said    string
+	Code    int
+	Refusal string
+}
+
+// TryWorkUseCase runs a command on a copy of what a worker made or of the project, for the
+// project's chat. It does so in a sandbox of the workers, never in that of the chat, whose
+// conversation it could change there.
+type TryWorkUseCase struct {
+	lanes lanes.Lanes
+	shift lanes.Shift
+	code  lanes.Code
+	rooms lanes.Rooms
+}
+
+// NewTryWorkUseCase returns the use case over rooms.
+func NewTryWorkUseCase(kept lanes.Lanes, shift lanes.Shift, code lanes.Code, rooms lanes.Rooms) TryWorkUseCase {
+	return TryWorkUseCase{kept, shift, code, rooms}
+}
+
+// trying is how long one command may take.
+const trying = 3 * time.Minute
+
+// Execute keeps nothing of what the command changes, unless the worker is still at work: then
+// it runs beside it, on the same copy.
+func (u TryWorkUseCase) Execute(ctx context.Context, in TryWorkInput) (TriedWork, error) {
+	if _, err := u.lanes.UpdateChat(in.Project, func(c *lanes.Chat) { c.Note("Checked: " + in.Why) }); err != nil {
+		return TriedWork{}, err
+	}
+	if in.ID == "" {
+		start, refusal, err := u.code.Newest(ctx, in.Project)
+		if err != nil || refusal != "" {
+			return TriedWork{Refusal: refusal}, err
+		}
+		return u.on(ctx, in, start.Commit)
+	}
+	if sandbox := u.shift.Sandbox(in.Project, in.ID); sandbox != "" {
+		return u.run(ctx, sandbox, in.Command)
+	}
+	worker, err := u.lanes.Worker(in.Project, in.ID)
+	if err != nil {
+		return TriedWork{}, err
+	}
+	commit := cmp.Or(worker.Made, worker.From.Commit)
+	if commit == "" {
+		return TriedWork{Refusal: "This worker never got a copy of the project."}, nil
+	}
+	tried, err := u.on(ctx, in, commit)
+	if err == nil && tried.Refusal == "" && tried.Code == 0 {
+		_, err = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool {
+			same := w.State != lanes.Working && w.Made == worker.Made
+			w.Tried = w.Tried || same
+			return same
+		})
+	}
+	return tried, err
+}
+
+// on runs the command on a copy of commit.
+func (u TryWorkUseCase) on(ctx context.Context, in TryWorkInput, commit string) (TriedWork, error) {
+	turn := u.shift.Visit(ctx, in.Project)
+	defer turn.End()
+	if err := u.rooms.Open(turn.Ctx, in.Project, turn.Sandbox); err != nil {
+		return TriedWork{}, err
+	}
+	defer func() { _ = u.rooms.Close(context.WithoutCancel(ctx), turn.Sandbox) }()
+	if err := through(
+		func(bundle io.Writer) error { return u.code.Pack(turn.Ctx, in.Project, commit, bundle) },
+		func(bundle io.Reader) error { return u.rooms.Put(turn.Ctx, turn.Sandbox, bundle) },
+	); err != nil {
+		return TriedWork{}, err
+	}
+	return u.run(turn.Ctx, turn.Sandbox, in.Command)
+}
+
+func (u TryWorkUseCase) run(ctx context.Context, sandbox, command string) (TriedWork, error) {
+	limited, cancel := context.WithTimeout(ctx, trying)
+	defer cancel()
+	said, code, err := u.rooms.Try(limited, sandbox, command)
+	if limited.Err() != nil && ctx.Err() == nil {
+		return TriedWork{Said: said, Refusal: "It took longer than " + trying.String() + " and was ended."}, nil
+	}
+	return TriedWork{Said: said, Code: code}, err
+}

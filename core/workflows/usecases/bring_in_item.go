@@ -5,7 +5,6 @@ import (
 
 	backlog "github.com/apourman/qbs/core/backlog/domain"
 	items "github.com/apourman/qbs/core/backlog/usecases"
-	lanes "github.com/apourman/qbs/core/lanes/domain"
 	workers "github.com/apourman/qbs/core/lanes/usecases"
 )
 
@@ -27,11 +26,11 @@ func NewBringInItemUseCase(bringInWork BringInWork, updateItem UpdateItem) Bring
 }
 
 // Execute says what came of it.
-func (u BringInItemUseCase) Execute(ctx context.Context, in workers.BringInWorkInput) (lanes.Merged, error) {
+func (u BringInItemUseCase) Execute(ctx context.Context, in workers.BringInWorkInput) (workers.BroughtInWork, error) {
 	brought, err := u.bringInWork.Execute(ctx, in)
 	if err != nil || brought.Done == nil {
-		return brought.Merged, err
+		return brought, err
 	}
 	_, err = u.updateItem.Execute(items.UpdateItemInput{ID: brought.Done.Item, Changes: backlog.Item{"status": "done"}})
-	return brought.Merged, err
+	return brought, err
 }
