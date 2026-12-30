@@ -19,7 +19,10 @@ func TestInstallationPutsQbsOnWindowsAndTakesItAllAway(t *testing.T) {
 	if runtime.GOOS != "windows" || os.Getenv("GITHUB_ACTIONS") == "" {
 		t.Skip("it changes the Start menu and PATH of a Windows account, so it runs on GitHub's Windows machine only")
 	}
-	local := t.TempDir()
+	local, err := filepath.EvalSymlinks(t.TempDir()) // the icon names folders by their long names
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("LOCALAPPDATA", local)
 	installation := overviewfiles.Installation{
 		Name:     "qbs-test-" + strconv.Itoa(os.Getpid()),
