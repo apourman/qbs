@@ -1,6 +1,9 @@
 package qbs_test
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -8,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -48,6 +52,12 @@ func (i installed) replace(with string) {
 	now := time.Now()
 	if err := os.Chtimes(with, now, now); err != nil {
 		i.t.Fatal(err)
+	}
+	// Windows lets a program that runs be renamed, but not replaced.
+	if runtime.GOOS == "windows" {
+		if err := os.Rename(i.path, fmt.Sprintf("%s.%d.old", i.path, now.UnixNano())); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			i.t.Fatal(err)
+		}
 	}
 	if err := os.Rename(with, i.path); err != nil {
 		i.t.Fatal(err)

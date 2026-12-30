@@ -90,6 +90,9 @@ type icon struct {
 
 func newIcon(t *testing.T) *icon {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no google-chrome on PATH: qbs looks for Chrome in Program Files there, so no stand-in is started")
+	}
 	bin := t.TempDir()
 	machine.Home(t, t.TempDir())
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -455,6 +458,9 @@ func TestBacklogLeavesAnOlderAppAtTheUsualAddressRunning(t *testing.T) {
 }
 
 func TestAppWindowReusesTheAppThatRuns(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no google-chrome on PATH: qbs looks for Chrome in Program Files there, so no stand-in is started")
+	}
 	folder, programs := machine.Projects(t, map[string]string{"one/.specs/x/spec.md": "# X"}), t.TempDir()
 	machine.Home(t, t.TempDir())
 	opened := machine.Program(t, programs, "google-chrome", "", "")

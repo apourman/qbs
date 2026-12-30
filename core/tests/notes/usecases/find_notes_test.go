@@ -35,7 +35,7 @@ func (d disk) ClaudeMemory(project string) string {
 }
 
 func TestFindNotes(t *testing.T) {
-	home := []notes.Home{{Dir: filepath.FromSlash("/notes/x"), Code: "/code/x"}}
+	home := []notes.Home{{Dir: filepath.FromSlash("/notes/x"), Code: filepath.FromSlash("/code/x")}}
 	for name, test := range map[string]struct {
 		disk disk
 		// dir, backlog, specs and memory are where they are.
@@ -63,11 +63,11 @@ func TestFindNotes(t *testing.T) {
 			"/code/x", "/code/x/.backlog", "/code/x/specs", "/claude/x", false, true,
 		},
 		"another project's of the same name": {
-			disk{folders: []string{"/other/x", "/notes/x/backlog"}, homes: []notes.Home{{Dir: "/notes/x", Code: "/other/x"}}},
+			disk{folders: []string{"/other/x", "/notes/x/backlog"}, homes: []notes.Home{{Dir: "/notes/x", Code: filepath.FromSlash("/other/x")}}},
 			"", "/code/x/.backlog", "/code/x/.specs", "/claude/x", false, false,
 		},
 		"an earlier notes folder, after the code moved": {
-			disk{folders: []string{"/other/x", "/old/x/specs"}, homes: []notes.Home{{Dir: "/notes/x", Code: "/other/x"}, {Dir: filepath.FromSlash("/old/x"), Code: "/gone/x"}}},
+			disk{folders: []string{"/other/x", "/old/x/specs"}, homes: []notes.Home{{Dir: "/notes/x", Code: filepath.FromSlash("/other/x")}, {Dir: filepath.FromSlash("/old/x"), Code: filepath.FromSlash("/gone/x")}}},
 			"/old/x", "/old/x/backlog", "/old/x/specs", "/claude/x", true, true,
 		},
 	} {

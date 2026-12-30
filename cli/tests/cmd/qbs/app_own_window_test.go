@@ -23,6 +23,9 @@ type windows struct {
 
 func standInWindows(t *testing.T) windows {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no wslpath: this stands in for Windows from WSL, with drives that are folders")
+	}
 	bin, drive := t.TempDir(), t.TempDir()
 	edge := filepath.Join(drive, "Program Files", "Microsoft", "Edge", "Application")
 	if err := os.MkdirAll(edge, 0o755); err != nil {

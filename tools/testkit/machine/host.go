@@ -38,8 +38,9 @@ func init() {
 	sh := os.Getenv(shell)
 	cmd := exec.Command(sh, append([]string{script}, os.Args[1:]...)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	// sh finds sleep, cat and the rest beside itself.
-	cmd.Env = append(os.Environ(), "PATH="+os.Getenv("PATH")+string(os.PathListSeparator)+filepath.Dir(sh), "QBS_TEST_PID="+strconv.Itoa(os.Getpid()))
+	// sh finds sleep, cat and the rest beside itself. It takes its arguments as they are:
+	// left to itself it reads one like .[].key as a pattern for file names, and crashes.
+	cmd.Env = append(os.Environ(), "PATH="+os.Getenv("PATH")+string(os.PathListSeparator)+filepath.Dir(sh), "QBS_TEST_PID="+strconv.Itoa(os.Getpid()), "MSYS=noglob")
 	var said strings.Builder
 	cmd.Stderr = io.MultiWriter(os.Stderr, &said)
 	var ended *exec.ExitError

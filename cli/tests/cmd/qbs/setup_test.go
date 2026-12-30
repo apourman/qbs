@@ -3,6 +3,7 @@ package qbs_test
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -247,9 +248,17 @@ func TestSetupConnectsForgejo(t *testing.T) {
 		t.Errorf("not connected: %s", got)
 	}
 	token := c.Path(".config", "qbs", "forgejo-token")
-	if info, err := os.Stat(token); err != nil || info.Mode().Perm() != 0o600 || c.Read(".config", "qbs", "forgejo-token") != forgejoToken+"\n" {
-		t.Errorf("the token's file: %v, %v", info, err)
+	if got := c.Read(".config", "qbs", "forgejo-token"); got != forgejoToken+"\n" {
+		t.Errorf("the token's file holds %q", got)
 	}
+	t.Run("the token's file is the user's to read", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows has no permission bits that say who may read a file")
+		}
+		if info, err := os.Stat(token); err != nil || info.Mode().Perm() != 0o600 {
+			t.Errorf("the token's file: %v, %v", info, err)
+		}
+	})
 	if got := gitSays(t, c.Home, "config", "--global", "--get-all", "forgejo.url"); got != c.URL {
 		t.Errorf("forgejo.url = %q", got)
 	}
@@ -529,7 +538,11 @@ func TestSetupScreenForSomeoneNew(t *testing.T) {
 	if wrong != "" {
 		t.Error("wrong:", wrong)
 	}
-	if settings := c.Read(".config", "qbs", "settings.json"); !strings.Contains(settings, `"code": "server"`) || !strings.Contains(settings, c.Path("notes")) {
+	notes, err := json.Marshal(c.Path("notes")) // as it stands in the file
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings := c.Read(".config", "qbs", "settings.json"); !strings.Contains(settings, `"code": "server"`) || !strings.Contains(settings, string(notes)) {
 		t.Errorf("settings = %s", settings)
 	}
 }
@@ -765,6 +778,9 @@ func TestSetupScreenWithABrokenGitHub(t *testing.T) {
 }
 
 func TestSetupScreenWithoutGitHubsProgram(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no pacman, and qbs names no command that installs gh there before Backlog 221")
+	}
 	wrong := browser.Play(t, `
 		await until('the command', () => $('.command'));
 		check('it is the one for this computer', $('.command').textContent === 'sudo pacman -S github-cli' && $('[data-copy="sudo pacman -S github-cli"]'));

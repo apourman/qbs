@@ -30,7 +30,7 @@ func TestFindBacklogUsesTheNotesFolder(t *testing.T) {
 	findBacklog := app.NewFindBacklogUseCase(git{repo: linked}, files, notes{files, "/notes/repo"})
 	_ = files.MkdirAll("/notes/repo/backlog")
 
-	if root, items, err := findBacklog.Execute("/linked"); err != nil || root != "/repo" || items != "/notes/repo/backlog/items" {
+	if root, items, err := findBacklog.Execute("/linked"); err != nil || filepath.ToSlash(root) != "/repo" || filepath.ToSlash(items) != "/notes/repo/backlog/items" {
 		t.Errorf("got %q, %q, %v", root, items, err)
 	}
 }

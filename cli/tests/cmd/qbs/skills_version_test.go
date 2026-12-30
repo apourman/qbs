@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -207,18 +208,31 @@ func TestLookingAtTheSkillsChangesNoFile(t *testing.T) {
 	serving := startServing(t, program, c.Path("repos"))
 	b := serving.Browser()
 	serving.Get(b, serving.Opened)
-	if _, said, _ := serving.Get(b, "/api/skills"); strings.TrimSpace(said) != `{"installed":true,"changed":["ponytail"],"command":"qbs update"}` {
+	command := "qbs update"
+	if runtime.GOOS == "windows" { // qbs does not replace itself there before Backlog 219
+		command = "qbs sync"
+	}
+	if _, said, _ := serving.Get(b, "/api/skills"); strings.TrimSpace(said) != `{"installed":true,"changed":["ponytail"],"command":"`+command+`"}` {
 		t.Errorf("it says %s", said)
 	}
 	if said, err := asksAboutSkills(t, c, "1.2.4-0.20261229120000-abcdef123456"); err != nil || !strings.Contains(said, `"command":"qbs sync"`) {
 		t.Errorf("one built from source, which qbs update would replace with a release, says %s, %v", said, err)
 	}
 	if after := s.files(); len(before) < 100 || !maps.Equal(before, after) {
-		t.Errorf("a look changed a file: %d before, %d after", len(before), len(after))
+		differ := []string{}
+		for path, was := range before {
+			if after[path] != was {
+				differ = append(differ, path)
+			}
+		}
+		t.Errorf("a look changed a file: %d before, %d after, %q", len(before), len(after), differ)
 	}
 }
 
 func TestSlowSkillsHoldNothingElseBack(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no named pipes among its files, which this holds a read up with")
+	}
 	wrong := browser.Play(t, skillsRow+`
 		await until('the version', () => line() === fine);
 		$('#version').click();
