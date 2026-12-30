@@ -114,6 +114,9 @@ func (u BringInProjectUseCase) Execute(in BringInProjectInput) BroughtInProject 
 		{"files", len(in.Paths) > 0, func() (string, error) {
 			files, err := u.bringFiles.Execute(making.BringFilesInput{Source: source, Name: name, Paths: in.Paths, Report: more("files")})
 			done.Left = append(done.Left, files.Left...)
+			if files.Files == 1 {
+				return "1 file", err
+			}
 			return fmt.Sprintf("%d files", files.Files), err
 		}},
 		{"notes", true, func() (string, error) {

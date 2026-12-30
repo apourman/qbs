@@ -177,8 +177,21 @@ func (Copies) Take(dir, branch string) error {
 }
 
 // CheckOut implements projects.Copies.
-func (Copies) CheckOut(dir, branch string) error {
-	return patiently(dir, nil, "checkout", "-q", "-f", branch, "--")
+func (Copies) CheckOut(dir, branch string) (int, error) {
+	if err := patiently(dir, nil, "checkout", "-q", "-f", branch, "--"); err != nil {
+		return 0, err
+	}
+	if linked, err := git(dir, nil, "config", "--type=bool", "--default", "true", "--get", "core.symlinks"); err != nil || linked == "true" {
+		return 0, err
+	}
+	files, err := git(dir, nil, "ls-files", "--stage")
+	texts := 0
+	for line := range strings.Lines(files) {
+		if strings.HasPrefix(line, "120000 ") {
+			texts++
+		}
+	}
+	return texts, err
 }
 
 // Settle implements projects.Copies.

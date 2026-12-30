@@ -24,6 +24,8 @@ type BroughtCode struct {
 	Updated, Apart []projects.Branch
 	// Server names the code server that the project is connected to, or is "" for none.
 	Server string
+	// Texts counts the links among the files that are only small text files here.
+	Texts int
 	// Problem says why the server did not answer, or "". The project is here all the same.
 	Problem string
 }
@@ -77,7 +79,7 @@ func (u BringCodeUseCase) Execute(in BringCodeInput) (BroughtCode, error) {
 		}
 	}
 	done.Branch = branch
-	if err := u.copies.CheckOut(dir, done.Branch); err != nil {
+	if done.Texts, err = u.copies.CheckOut(dir, done.Branch); err != nil {
 		return done, err
 	}
 	if err := u.copies.Settle(in.Name); err != nil {

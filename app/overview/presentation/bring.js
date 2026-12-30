@@ -107,6 +107,7 @@ function broughtIn(d) {
   for (const b of d.apart) add(`${esc(b.name)} went two ways`, `It is as in the folder, with ${some(b.ahead, 'commit')} that the code server lacks. The server’s ${newer(b)} are in origin/${esc(b.name)}. Have an agent bring them together.`);
   if (d.problem) add('Git cannot reach its code server from here yet', `${esc(d.problem)} Connect it in Setup, or have an agent look at it.`);
   else if (d.server) add('Connected', `Git reaches it on ${esc(d.server)} from here.`);
+  if (d.texts) add(`${some(d.texts, 'link')} in the code ${d.texts === 1 ? 'is a small text file' : 'are small text files'} here`, 'Windows lets only some users make links. Git keeps them as links, so nothing is lost. If the project needs them, turn on Developer Mode in Windows and bring it in again under another name.');
   if (d.left.length) add('Links that were not made here', few(d.left));
   return section('What came of it', '', `<div class="rows">${rows.join('') || '<div class="none">All of it is here</div>'}</div>`);
 }

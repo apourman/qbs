@@ -137,7 +137,7 @@ func TestAProjectIsBroughtInWholeAndItsOriginalStaysAsItIs(t *testing.T) {
 				t.Fatalf("%q, %v", found.Refusal, err)
 			}
 			code := found.Original
-			if found.Name != "Lantern" || code.Branch != "main" || len(code.Branches) != 4 || code.Server.Problem != "" {
+			if found.Name != "Lantern" || !code.LargeFiles || code.Branch != "main" || len(code.Branches) != 4 || code.Server.Problem != "" {
 				t.Errorf("found %+v", found)
 			}
 			for _, branch := range code.Branches {
@@ -163,7 +163,7 @@ func TestAProjectIsBroughtInWholeAndItsOriginalStaysAsItIs(t *testing.T) {
 			for _, one := range code.Ignored {
 				kinds[one.Path] = one
 			}
-			if len(kinds) != 3 || kinds[".env"].Kind != projects.IsSettings || kinds["node_modules/"].Kind != projects.IsMade || kinds["data/"] != (projects.Ignored{Path: "data/", Files: 2, Bytes: 3, Kind: projects.IsOther}) {
+			if len(kinds) != 3 || kinds[".env"].Kind != projects.IsSettings || kinds["node_modules/"].Kind != projects.IsMade || kinds["data/map/"] != (projects.Ignored{Path: "data/map/", Files: 2, Bytes: 3, Kind: projects.IsOther}) {
 				t.Errorf("Git leaves out %+v", code.Ignored)
 			}
 			if got := found.Notes; got.Kinds["backlog"] != 1 || got.Kinds["specs"] != 1 || got.Kinds["research"] != 1 || got.Kinds["memory"] != 2 || got.Working {
@@ -173,7 +173,7 @@ func TestAProjectIsBroughtInWholeAndItsOriginalStaysAsItIs(t *testing.T) {
 				t.Errorf("only looking made %v", list)
 			}
 
-			done := h.bring(from, "", ".env", "data/")
+			done := h.bring(from, "", ".env", "data/map/")
 			if len(done.Left) > 0 || done.Code.Problem != "" || done.Code.Server != "Forgejo" || len(done.Code.Updated) != 1 || done.Code.Updated[0] != (projects.Branch{Name: "next", Behind: 1}) {
 				t.Errorf("done: %+v", done)
 			}
@@ -216,6 +216,9 @@ func TestAProjectIsBroughtInWholeAndItsOriginalStaysAsItIs(t *testing.T) {
 			}
 			if got := h.Read("repos", "Lantern", "data", "map", "one.bin") + h.Read("repos", "Lantern", ".env"); got != "\x00\x01\x02PASSWORD=wick\n" {
 				t.Errorf("the picked files hold %q", got)
+			}
+			if got := h.Read("repos", "Lantern", ".git", "lfs", "objects", "4d", "7a", "4d7a"); got != "a large file" {
+				t.Errorf("the large file holds %q", got)
 			}
 			if _, err := os.Stat(filepath.Join(dir, "node_modules")); err == nil {
 				t.Error("node_modules came along though nobody picked it")

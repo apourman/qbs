@@ -189,7 +189,9 @@ func (l linux) Send(dir string, paths []string, take func(string, io.Reader) err
 	from, to := io.Pipe()
 	ended := make(chan error, 1)
 	go func() {
-		err := l.run(to, strings.NewReader(list.String()), "tar", "-C", dir, "--null", "--no-recursion", "--verbatim-files-from", "-T", "-", "--hard-dereference", "--format=posix", "-cf", "-")
+		// tar gets the whole list before it says anything: wsl.exe hands on nothing of what a
+		// program prints while that does not read what wsl.exe has for it.
+		err := l.script(to, strings.NewReader(list.String()), `list=$(mktemp) && trap 'rm -f "$list"' EXIT && cat >"$list" && tar -C "$1" --null --no-recursion --verbatim-files-from -T "$list" --hard-dereference --format=posix -cf -`, dir)
 		if exitCode(err) == 1 || exitCode(err) == 2 {
 			// Files that changed or went meanwhile, which the next look at them finds.
 			err = nil

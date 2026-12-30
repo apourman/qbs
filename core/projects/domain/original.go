@@ -152,9 +152,6 @@ func (b Branch) FromServer() bool { return b.Ahead == 0 && (b.Behind > 0 || b.Ne
 // Apart reports whether both have commits that the other lacks. The lane keeps the folder's.
 func (b Branch) Apart() bool { return b.Ahead > 0 && (b.Behind > 0 || b.Newer) }
 
-// Same reports whether both have the same.
-func (b Branch) Same() bool { return !b.New && b.Ahead == 0 && b.Behind == 0 && !b.Newer }
-
 // Shown returns the branch whose files a project shows: the one that it is on or, when that is "" or
 // gone, its usual one.
 func Shown(on string, branches []Branch) string {

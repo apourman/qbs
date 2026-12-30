@@ -92,6 +92,7 @@ type broughtView struct {
 	Apart   []branchView `json:"apart"`
 	Server  string       `json:"server"`
 	Problem string       `json:"problem"`
+	Texts   int          `json:"texts"`
 	Left    []string     `json:"left"`
 }
 
@@ -160,7 +161,7 @@ func addBring(mux *http.ServeMux, page Page) {
 		})
 		if done.Name != "" || done.Refusal != "" { // a step that failed said so
 			say(broughtView{Project: done.Name, Refusal: brief(done.Refusal), Behind: views(done.Code.Updated, viewBranch), Apart: views(done.Code.Apart, viewBranch),
-				Server: done.Code.Server, Problem: done.Code.Problem, Left: append([]string{}, done.Left...)})
+				Server: done.Code.Server, Problem: done.Code.Problem, Texts: done.Code.Texts, Left: append([]string{}, done.Left...)})
 		}
 	})
 }

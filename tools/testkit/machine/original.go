@@ -43,7 +43,7 @@ func MakeOriginal(t *testing.T, home, dir string) Original {
 	write(in("ünï côde.txt"), "one\ntwo\n")
 	write(in(".gitattributes"), "*.dat filter=spy\n")
 	write(in("level.dat"), "a level\n")
-	write(in(".gitignore"), ".env\nnode_modules/\ndata/\n.backlog\n.research\n.specs\n.claude/\n")
+	write(in(".gitignore"), ".env\nnode_modules/\ndata/map/\n.backlog\n.research\n.specs\n.claude/\n")
 	Git(t, dir, "init", "-q", "-b", "main")
 	Git(t, dir, "add", ".")
 	Git(t, dir, "update-index", "--chmod=+x", "run.sh")
@@ -75,6 +75,8 @@ func MakeOriginal(t *testing.T, home, dir string) Original {
 	write(in(".research/light/oil.md"), "# Oil\n")
 	write(filepath.Join(home, ".claude", "projects", claudeName(dir), "memory", "MEMORY.md"), "- [Wick](wick.md)\n")
 	write(filepath.Join(home, ".claude", "projects", claudeName(dir), "memory", "wick.md"), "The wick is short.\n")
+
+	write(in(".git/lfs/objects/4d/7a/4d7a"), "a large file")
 
 	spy := "#!/bin/sh\necho \"$0\" >>'" + filepath.ToSlash(o.Ran) + "'\ncat\n"
 	for _, hook := range []string{"post-index-change", "reference-transaction", "post-checkout", "pre-push", "pre-auto-gc"} {

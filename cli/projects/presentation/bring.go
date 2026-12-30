@@ -152,6 +152,9 @@ func (c Commands) bring(bring BringInProject, in workflows.BringInProjectInput, 
 	for _, branch := range done.Code.Apart {
 		fmt.Fprintf(&said, "%s is as in the folder, with %s that the code server lacks. The server has %s that it lacks, as origin/%[1]s.\n", shared.Printable(branch.Name), counted(branch.Ahead, "commit"), counted(branch.Behind, "commit"))
 	}
+	if n := done.Code.Texts; n > 0 {
+		fmt.Fprintf(&said, "Windows made %s in the code a small text file, since it lets only some users make links. Git keeps them as links.\n", counted(n, "link"))
+	}
 	for _, link := range done.Left {
 		fmt.Fprintf(&said, "Not made here: %s\n", shared.Printable(link))
 	}

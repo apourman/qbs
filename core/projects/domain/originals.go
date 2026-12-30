@@ -51,8 +51,9 @@ type Copies interface {
 	Compare(dir string) ([]Branch, error)
 	// Take has branch be where origin has it, also one that is not there yet.
 	Take(dir, branch string) error
-	// CheckOut puts the files of branch in dir.
-	CheckOut(dir, branch string) error
+	// CheckOut puts the files of branch in dir. It counts the links among them that are only small
+	// text files here, since Windows lets only some users make links. Git keeps them as links.
+	CheckOut(dir, branch string) (texts int, err error)
 	// Settle puts the code of name in its place.
 	Settle(name string) error
 	// Files copies what Git leaves out of the project in place, at paths, to dir. Report hears

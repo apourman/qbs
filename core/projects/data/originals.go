@@ -455,6 +455,12 @@ func (s *standIn) ignored(trees []string) ([]projects.Ignored, error) {
 			paths = append(paths, at)
 		}
 	}
+	// Git also names a folder in which nothing but what it leaves out is, beside that.
+	paths = slices.DeleteFunc(slices.Clone(paths), func(at string) bool {
+		return slices.ContainsFunc(paths, func(other string) bool {
+			return other != at && strings.HasSuffix(at, "/") && strings.HasPrefix(other, at)
+		})
+	})
 	if len(paths) == 0 {
 		return nil, nil
 	}
