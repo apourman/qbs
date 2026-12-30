@@ -1,0 +1,168 @@
+package qbs_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	sandboxfiles "github.com/apourman/qbs/core/sandboxes/data"
+	files "github.com/apourman/qbs/core/shared/data"
+	"github.com/apourman/qbs/tools/testkit/machine"
+)
+
+// TestForgejo has the real program start the Forgejo that comes with it, as somebody who
+// presses the button does, and end it again in each way that qbs can end. It takes 1 GB of
+// memory, so it runs only when asked to, as .github/workflows/sandbox.yml does.
+func TestForgejo(t *testing.T) {
+	if os.Getenv("QBS_TEST_SANDBOXES") == "" {
+		t.Skip("no real sandbox is started; set QBS_TEST_SANDBOXES=1 on a computer that can run them")
+	}
+	home := t.TempDir()
+	own := filepath.Join(home, "q") // the sockets of sandboxes allow no long path
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("QBS_HOME", own)
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(home, ".gitconfig"))
+	machine.Git(t, home, "config", "--global", "user.name", "Sam")
+	machine.Git(t, home, "config", "--global", "user.email", "sam@example.com")
+	repos := filepath.Join(home, "repos")
+	if err := os.MkdirAll(repos, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// The sandboxes are ready but for the starting image, which Forgejo does not use.
+	sandboxes := files.Microsandbox{Dir: filepath.Join(own, "sandboxes")}
+	maker := sandboxfiles.NewMaker(sandboxes)
+	t.Cleanup(func() {
+		if err := maker.Remove(t.Context()); err != nil {
+			t.Error("removing everything:", err)
+		}
+	})
+	if err := maker.Fetch(t.Context(), func(int) {}); err != nil {
+		t.Fatal(err)
+	}
+	if err := sandboxes.Use(files.InUse{Program: "program-" + sandboxfiles.Version, Image: "none"}); err != nil {
+		t.Fatal(err)
+	}
+
+	var qbs *app
+	var page http.Handler
+	start := func() {
+		t.Helper()
+		qbs = startServing(t, program, repos)
+		var err error
+		if page, err = qbs.letIn(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	type shown struct {
+		Address, Problem, Own string
+		Connected, Running    bool
+	}
+	show := func() (now shown) {
+		t.Helper()
+		if err := json.Unmarshal(machine.Request(page, "GET", "http://localhost/api/forgejo", "").Body.Bytes(), &now); err != nil {
+			t.Fatal(err)
+		}
+		return now
+	}
+	post := func(path, body string) string {
+		t.Helper()
+		return machine.Request(page, "POST", "http://localhost"+path, body).Body.String()
+	}
+	account := func() string {
+		t.Helper()
+		var setup struct {
+			Forgejo struct{ Account, Problem string }
+		}
+		if err := json.Unmarshal(machine.Request(page, "GET", "http://localhost/api/setup", "").Body.Bytes(), &setup); err != nil {
+			t.Fatal(err)
+		}
+		return setup.Forgejo.Account + setup.Forgejo.Problem
+	}
+
+	start()
+	if said := post("/api/forgejo/start", "{}"); said != nothingWrong {
+		t.Fatal(said)
+	}
+	first := show()
+	if !first.Connected || !first.Running || first.Problem != "" || account() != "me" {
+		t.Fatalf("after pressing the button it is %+v, with the account %q", first, account())
+	}
+	key := filepath.Join(home, ".config", "qbs", "forgejo-token")
+	token, err := os.ReadFile(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(key); err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+		t.Errorf("others can read the key: %v, %v", info, err)
+	}
+	if said := post("/api/projects", `{"name":"Recipe box","about":"Keeps our recipes.","first":[],"code":"server"}`); !strings.Contains(said, "First work") && strings.Contains(said, "failed") {
+		t.Fatal(said)
+	}
+	code := filepath.Join(repos, "recipe-box")
+	if origin := gitSays(t, code, "remote", "get-url", "origin"); origin != first.Address+"/me/recipe-box.git" {
+		t.Errorf("the project's origin is %s", origin)
+	}
+	saved := func(when string) {
+		t.Helper()
+		said, status := api(t, first.Address, strings.TrimSpace(string(token)), "GET", "/repos/me/recipe-box/branches/main", nil)
+		if commit, ok := said["commit"].(map[string]any); status != http.StatusOK || !ok || commit["id"] != gitSays(t, code, "rev-parse", "HEAD") {
+			t.Errorf("%s Forgejo has %d, %v", when, status, said)
+		}
+	}
+	saved("after making a project")
+	gone := func(when string) {
+		t.Helper()
+		if _, err := http.Get(first.Address); err == nil {
+			t.Errorf("%s Forgejo still runs", when)
+		}
+	}
+
+	if runtime.GOOS != "windows" {
+		if err := qbs.cmd.Process.Signal(os.Interrupt); err != nil {
+			t.Fatal(err)
+		}
+		_ = qbs.cmd.Wait() // its code says that it was interrupted
+		qbs.ended = true
+		gone("after Ctrl+C")
+		start()
+		if got := account(); got != "me" || show().Address != first.Address {
+			t.Errorf("after starting again there is %q, at %s", got, show().Address)
+		}
+		saved("after starting again")
+	}
+	qbs.kill()
+	start()
+	if got := account(); got != "me" {
+		t.Errorf("after qbs was killed there is %q", got)
+	}
+	saved("after qbs was killed")
+	qbs.stop(t)
+	gone("after qbs was told to stop")
+
+	// Somebody connects a Forgejo of their own.
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"login":"sam"}`)) }))
+	defer other.Close()
+	start()
+	if said := post("/api/setup/forgejo", `{"address":"`+other.URL+`","token":"theirs"}`); said != nothingWrong {
+		t.Fatal(said)
+	}
+	gone("beside a user's own")
+	if now := show(); now.Own != other.URL || now.Connected {
+		t.Errorf("beside a user's own it is %+v", now)
+	}
+	if said := post("/api/forgejo/start", "{}"); !strings.Contains(said, "starts no second one") {
+		t.Errorf("starting a second one: %s", said)
+	}
+	if said := post("/api/setup/disconnect-forgejo", "{}"); said != nothingWrong {
+		t.Fatal(said)
+	}
+	if said := post("/api/forgejo/start", "{}"); said != nothingWrong || account() != "me" {
+		t.Errorf("going back to it: %s, with %q", said, account())
+	}
+}

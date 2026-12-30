@@ -269,15 +269,34 @@ func (m Microsandbox) List(ctx context.Context) ([]shared.MadeSandbox, error) {
 	return m.ListWith(ctx, use.Program)
 }
 
-// ListWith asks msb of the folder program.
-func (m Microsandbox) ListWith(ctx context.Context, program string) ([]shared.MadeSandbox, error) {
+// Names returns the names of all, also when one of them is broken.
+func (m Microsandbox) Names(ctx context.Context, program string) ([]string, error) {
+	listed, err := m.listed(ctx, program)
+	names := make([]string, len(listed))
+	for i, one := range listed {
+		names[i] = one.Name
+	}
+	return names, err
+}
+
+type listedSandbox struct{ Name, Status string }
+
+func (m Microsandbox) listed(ctx context.Context, program string) (listed []listedSandbox, err error) {
 	said, err := m.Do(ctx, program, "list", "--format", "json")
 	if err != nil {
 		return nil, err
 	}
-	var listed []struct{ Name, Status string }
 	if err := json.Unmarshal([]byte(said), &listed); err != nil {
 		return nil, fmt.Errorf("read the list of sandboxes: %w", err)
+	}
+	return listed, nil
+}
+
+// ListWith asks msb of the folder program.
+func (m Microsandbox) ListWith(ctx context.Context, program string) ([]shared.MadeSandbox, error) {
+	listed, err := m.listed(ctx, program)
+	if err != nil {
+		return nil, err
 	}
 	made := make([]shared.MadeSandbox, len(listed))
 	for i, one := range listed {

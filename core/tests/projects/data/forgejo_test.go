@@ -48,7 +48,7 @@ func TestForgejoRepositoryThatMovedLeavesItsNameFree(t *testing.T) {
 			}
 			t.Setenv("GIT_CONFIG_GLOBAL", config)
 
-			_, err := data.Forgejo{TokenFile: token}.Repository("recipe-box")
+			_, err := data.Forgejo{TokenFile: token, WithoutSSH: func(string) bool { return false }}.Repository("recipe-box")
 			if err == nil || errors.Is(err, fs.ErrNotExist) != c.free {
 				t.Errorf("Repository: %v, want the name free: %v", err, c.free)
 			}

@@ -1,0 +1,228 @@
+package presentation
+
+import (
+	"context"
+	_ "embed"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"sync"
+	"syscall"
+	"time"
+
+	web "github.com/apourman/qbs/app/shared/presentation"
+	forgejo "github.com/apourman/qbs/core/forgejo/usecases"
+	workflows "github.com/apourman/qbs/core/workflows/usecases"
+)
+
+//go:embed forgejo.js
+var forgejoScript []byte
+
+// The use cases about the Forgejo that comes with qbs.
+type (
+	// ShowForgejo says how it is.
+	ShowForgejo interface {
+		Execute(ctx context.Context) (forgejo.ShownForgejo, error)
+	}
+	// StartForgejo sets it up and has qbs work with it.
+	StartForgejo interface {
+		Execute(ctx context.Context, in workflows.StartForgejoInput) (refusal string, err error)
+	}
+	// ReadForgejoPassword says how the user signs in to it.
+	ReadForgejoPassword interface {
+		Execute(ctx context.Context) (forgejo.ReadForgejoPasswordOutput, error)
+	}
+	// ChangeForgejoPassword gives the user's account another password.
+	ChangeForgejoPassword interface {
+		Execute(ctx context.Context, password string) (refusal string, err error)
+	}
+	// KeepForgejo has it running if qbs works with it. It runs again and again.
+	KeepForgejo interface {
+		Execute(ctx context.Context) error
+	}
+	// LeaveForgejo ends it when this qbs ends.
+	LeaveForgejo interface {
+		Execute(ctx context.Context) error
+	}
+)
+
+// ForgejoSetup is what the part of Setup about that Forgejo is wired to.
+type ForgejoSetup struct {
+	ShowForgejo           ShowForgejo
+	StartForgejo          StartForgejo
+	ReadForgejoPassword   ReadForgejoPassword
+	ChangeForgejoPassword ChangeForgejoPassword
+	KeepForgejo           KeepForgejo
+	LeaveForgejo          LeaveForgejo
+	// kept is how it runs, or nil while no page is served.
+	kept *keptForgejo
+}
+
+type forgejoView struct {
+	// Address is "" until it was set up.
+	Address   string `json:"address"`
+	User      string `json:"user"`
+	Connected bool   `json:"connected"`
+	Running   bool   `json:"running"`
+	// Own is the user's own Forgejo that qbs works with instead, or "".
+	Own          string `json:"own"`
+	MemoryMB     int    `json:"memoryMB"`
+	MostMemoryMB int    `json:"mostMemoryMB"`
+	Disk         int64  `json:"disk"`
+	// Problem says why it does not run or nothing is known, or is "".
+	Problem string `json:"problem"`
+	// Doing is what a start does now, or "", and Failed why the last one did not work.
+	Doing  string `json:"doing"`
+	Failed string `json:"failed"`
+}
+
+type passwordView struct {
+	User     string `json:"user"`
+	Password string `json:"password"`
+	Changed  bool   `json:"changed"`
+}
+
+// addForgejo adds the part of Setup about the Forgejo that comes with qbs to mux. It can make
+// sandboxes ready, so nothing else is done about those meanwhile.
+func addForgejo(mux *http.ServeMux, setup ForgejoSetup, sandboxes *sandboxing) {
+	starting := &sandboxing{}
+	mux.HandleFunc("GET /forgejo.js", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("content-type", "text/javascript; charset=utf-8")
+		_, _ = w.Write(forgejoScript)
+	})
+	mux.HandleFunc("GET /api/forgejo", func(w http.ResponseWriter, r *http.Request) {
+		view := forgejoView{}
+		if view.Doing, view.Failed = starting.now(); view.Doing != "" {
+			web.Send(w, http.StatusOK, view)
+			return
+		}
+		shown, err := setup.ShowForgejo.Execute(r.Context())
+		if err != nil {
+			view.Problem = err.Error()
+		} else if shown.Connected && !shown.Running && setup.kept != nil {
+			view.Problem = setup.kept.problem()
+		}
+		view.Address, view.User, view.Connected, view.Running, view.Own = shown.Address, shown.User, shown.Connected, shown.Running, shown.Own
+		view.MemoryMB, view.MostMemoryMB, view.Disk = shown.Use.MemoryMB, shown.Use.MostMemoryMB, shown.Use.Disk
+		web.Send(w, http.StatusOK, view)
+	})
+	// Like making sandboxes ready, it answers at the end and goes on when the page is closed.
+	mux.HandleFunc("POST /api/forgejo/start", change(&sync.Mutex{}, func(struct{}) (string, error) {
+		if !sandboxes.begin("Starting") {
+			return "Something else is being done with sandboxes. Start Forgejo when that is done.", nil
+		}
+		defer sandboxes.end("")
+		starting.begin("Starting")
+		refusal, err := setup.StartForgejo.Execute(context.Background(), workflows.StartForgejoInput{Report: func(doing string) {
+			sandboxes.report(doing)
+			starting.report(doing)
+		}})
+		if err != nil {
+			refusal = err.Error()
+		}
+		starting.end(refusal)
+		return refusal, nil
+	}))
+	mux.HandleFunc("GET /api/forgejo/password", func(w http.ResponseWriter, r *http.Request) {
+		said, err := setup.ReadForgejoPassword.Execute(r.Context())
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		w.Header().Set("cache-control", "no-store")
+		web.Send(w, http.StatusOK, passwordView(said))
+	})
+	mux.HandleFunc("POST /api/setup/forgejo-password", change(&sync.Mutex{}, func(body struct{ Password string }) (string, error) {
+		return setup.ChangeForgejoPassword.Execute(context.Background(), body.Password)
+	}))
+}
+
+// keptForgejo is the Forgejo that comes with qbs, as it runs beside this qbs.
+type keptForgejo struct {
+	leaveForgejo LeaveForgejo
+	// first is closed after the first look, and ended after the last.
+	first, ended chan struct{}
+	stop         context.CancelFunc
+	mu           sync.Mutex
+	said         string
+}
+
+// keep has it running until leave. A look finds one that ended by itself, too.
+func (f ForgejoSetup) keep() *keptForgejo {
+	ctx, stop := context.WithCancel(context.Background())
+	k := &keptForgejo{leaveForgejo: f.LeaveForgejo, first: make(chan struct{}), ended: make(chan struct{}), stop: stop}
+	go func() {
+		defer close(k.ended)
+		for look := 0; ctx.Err() == nil; look++ {
+			problem := ""
+			if err := f.KeepForgejo.Execute(ctx); err != nil {
+				problem = err.Error()
+			}
+			k.mu.Lock()
+			if problem != "" && problem != k.said && ctx.Err() == nil {
+				log.Print("Forgejo does not run: ", problem)
+			}
+			k.said = problem
+			k.mu.Unlock()
+			if look == 0 {
+				close(k.first)
+			}
+			select {
+			case <-ctx.Done():
+			case <-time.After(eachLook):
+			}
+		}
+	}()
+	return k
+}
+
+func (k *keptForgejo) problem() string {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.said
+}
+
+// wait has next answer once the first look is done, or it would say that Forgejo is broken
+// while it starts.
+func (k *keptForgejo) wait(next http.Handler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-k.first:
+		case <-time.After(20 * time.Second):
+		}
+		next.ServeHTTP(w, r)
+	}
+}
+
+// leave ends Forgejo with this qbs.
+func (k *keptForgejo) leave() {
+	k.stop()
+	<-k.ended
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if err := k.leaveForgejo.Execute(ctx); err != nil {
+		log.Print("Forgejo was not ended: ", err)
+	}
+}
+
+// leaveOnSignal leaves too when somebody ends qbs from outside, such as with Ctrl+C. A second
+// time ends qbs at once.
+func (k *keptForgejo) leaveOnSignal() {
+	ends := []os.Signal{os.Interrupt, syscall.SIGTERM}
+	if !signal.Ignored(syscall.SIGHUP) { // nohup has a program go on
+		ends = append(ends, syscall.SIGHUP)
+	}
+	told := make(chan os.Signal, 1)
+	signal.Notify(told, ends...)
+	go func() {
+		why := <-told
+		signal.Reset(ends...)
+		k.leave()
+		code := 1
+		if number, ok := why.(syscall.Signal); ok {
+			code = 128 + int(number) // as a shell has it
+		}
+		os.Exit(code)
+	}()
+}

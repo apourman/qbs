@@ -26,6 +26,9 @@ type Forgejo struct {
 	TokenFile string
 	// Usual is where a Forgejo on this computer answers unless it was told otherwise.
 	Usual string
+	// WithoutSSH reports whether the one at address takes Git only at its web address, as the
+	// one that comes with qbs does.
+	WithoutSSH func(address string) bool
 }
 
 // client follows no redirect: it could carry the token somewhere else.
@@ -58,6 +61,16 @@ func (Forgejo) address() (string, error) {
 func (f Forgejo) Address() string {
 	address, _ := f.address()
 	return address
+}
+
+// ConnectedAddress returns the server's address while there is a token for it, or "".
+func (f Forgejo) ConnectedAddress() string {
+	together.RLock()
+	defer together.RUnlock()
+	if _, err := os.Stat(f.TokenFile); err != nil {
+		return ""
+	}
+	return f.Address()
 }
 
 // direct returns where to connect for address. The name localhost also stands for ::1,
@@ -241,10 +254,15 @@ type repository struct {
 	Private  bool   `json:"private"`
 	Empty    bool   `json:"empty"`
 	SSH      string `json:"ssh_url"`
+	Web      string `json:"clone_url"`
 }
 
-func (r repository) domain() projects.Repository {
-	return projects.Repository{Name: r.FullName, Private: r.Private, Empty: r.Empty, Address: r.SSH}
+func (f Forgejo) repository(r repository) projects.Repository {
+	address := r.SSH
+	if f.WithoutSSH(f.Address()) {
+		address = r.Web
+	}
+	return projects.Repository{Name: r.FullName, Private: r.Private, Empty: r.Empty, Address: address}
 }
 
 // Repository returns the user's repository called slug.
@@ -255,14 +273,14 @@ func (f Forgejo) Repository(slug string) (projects.Repository, error) {
 	}
 	var found repository
 	err = f.call("GET", "/repos/"+url.PathEscape(owner)+"/"+url.PathEscape(slug), nil, &found)
-	return found.domain(), err
+	return f.repository(found), err
 }
 
 // Create makes a private repository.
 func (f Forgejo) Create(slug, about string) (projects.Repository, error) {
 	var made repository
 	err := f.call("POST", "/user/repos", map[string]any{"name": slug, "description": about, "private": true, "default_branch": "main"}, &made)
-	return made.domain(), err
+	return f.repository(made), err
 }
 
 // Head returns the latest commit of branch.

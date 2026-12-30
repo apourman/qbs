@@ -307,30 +307,42 @@ func (m Maker) Try(ctx context.Context) error {
 }
 
 // Remove ends the sandboxes first: one that ran on without its files could not be ended by
-// qbs any more. A setup that was cut off has some too, with nothing in use yet.
+// qbs any more. A setup that was cut off has some too, with nothing in use yet. What is broken
+// is what somebody may want to remove, so one that cannot be ended is named and stops nothing.
 func (m Maker) Remove(ctx context.Context) error {
 	program := wanted().Program
 	if use, err := m.Sandboxes.InUse(); err == nil {
 		program = use.Program
 	}
+	var left error
 	if _, err := os.Stat(filepath.Join(m.Sandboxes.Dir, program)); err == nil {
-		made, err := m.Sandboxes.ListWith(ctx, program)
+		names, err := m.Sandboxes.Names(ctx, program)
 		if err != nil {
-			return err
+			left = domain.Unended(nil)
 		}
-		for _, sandbox := range made {
-			if err := m.Sandboxes.RemoveWith(ctx, program, sandbox.Name); err != nil {
-				return fmt.Errorf("the sandbox %s could not be ended: %w", sandbox.Name, err)
+		var unended domain.Unended
+		for _, name := range names {
+			if m.Sandboxes.RemoveWith(ctx, program, name) != nil {
+				unended = append(unended, name)
 			}
 		}
+		if len(unended) > 0 {
+			left = unended
+		}
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
 	}
 	// Windows lets go of the files of a program a moment after it ended.
 	var err error
 	for range 20 {
 		if err = os.RemoveAll(m.Sandboxes.Dir); err == nil {
-			return nil
+			return left
 		}
 		time.Sleep(250 * time.Millisecond)
+	}
+	if left != nil {
+		return fmt.Errorf("a sandbox may still be running. Restart the computer, then remove them again: %w", err)
 	}
 	return err
 }

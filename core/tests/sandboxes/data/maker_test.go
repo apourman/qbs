@@ -11,6 +11,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
+	"runtime"
 	"testing"
 
 	"github.com/apourman/qbs/core/sandboxes/data"
@@ -124,5 +126,47 @@ func TestDiskCountsWhatIsUsed(t *testing.T) {
 	}
 	if disk, err := m.Disk(); disk < 3<<20 || disk > 4<<20 || err != nil {
 		t.Errorf("a file of 3 MB takes %d, %v", disk, err)
+	}
+}
+
+// broken has a program in place of msb that says answers.
+func broken(t *testing.T, script string) (data.Maker, string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the program that stands in is a shell script")
+	}
+	made := files.Microsandbox{Dir: filepath.Join(t.TempDir(), "sandboxes")}
+	bin := filepath.Join(made.Dir, "program-"+data.Version, "bin")
+	if err := os.MkdirAll(bin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "msb"), []byte("#!/bin/sh\n"+script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return data.NewMaker(made), made.Dir
+}
+
+func TestRemoveDeletesWhatIsBroken(t *testing.T) {
+	const listed = `case $1 in list) echo '[{"name":"good","status":"Running"},{"name":"stuck","status":"Running"}]' ;; `
+	for name, c := range map[string]struct {
+		script string
+		want   error
+	}{
+		"nothing is wrong":          {listed + `remove) ;; *) exit 1 ;; esac`, nil},
+		"one cannot be looked into": {listed + `inspect) exit 1 ;; esac`, nil},
+		"one cannot be ended":       {listed + `remove) [ "$4" != stuck ] ;; esac`, domain.Unended{"stuck"}},
+		"they cannot be listed":     {`exit 1`, domain.Unended(nil)},
+		"the list cannot be read":   {`echo nonsense`, domain.Unended(nil)},
+		"the program does not run":  {`kill -9 $$`, domain.Unended(nil)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, dir := broken(t, c.script)
+			if err := m.Remove(t.Context()); !reflect.DeepEqual(err, c.want) {
+				t.Errorf("Remove: %v, want %v", err, c.want)
+			}
+			if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("the folder is still there: %v", err)
+			}
+		})
 	}
 }
