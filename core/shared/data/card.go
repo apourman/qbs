@@ -43,15 +43,21 @@ func ReadCard(path, home string) (card Card, ok bool) {
 	if err != nil {
 		return card, false
 	}
+	return CardIn(text, home, func(parts ...string) string { return filepath.Join(parts...) }), true
+}
+
+// CardIn is what the text of a card says, for the user whose home directory is home, where join
+// joins paths.
+func CardIn(text []byte, home string, join func(parts ...string) string) (card Card) {
 	if field := codeField.FindSubmatch(text); field != nil {
 		card.Code = value(string(field[1]))
 		if rest, inHome := strings.CutPrefix(card.Code, "~/"); inHome {
-			card.Code = filepath.Join(home, filepath.FromSlash(rest))
+			card.Code = join(home, rest)
 		}
 	}
 	field := notesField.FindSubmatch(text)
 	card.NotesHere = field != nil && value(string(field[1])) == "here"
-	return card, true
+	return card
 }
 
 // PutNotes returns the text of a card, which is "" for a new one, that says that the notes of

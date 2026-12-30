@@ -101,3 +101,19 @@ func ClearReplaced(path string) {
 		_ = os.Remove(filepath.Join(filepath.Dir(path), file.Name()))
 	}
 }
+
+// Rename gives the folder at from its place, once no other program, such as a virus scanner, holds
+// a file in it. Windows refuses it until then.
+func Rename(from, to string) error {
+	return untilFree(func() error { return os.Rename(from, to) })
+}
+
+// untilFree renames again until no other program holds what is renamed.
+func untilFree(rename func() error) error {
+	for since := time.Now(); ; time.Sleep(100 * time.Millisecond) {
+		err := rename()
+		if err == nil || time.Since(since) > 5*held {
+			return err
+		}
+	}
+}

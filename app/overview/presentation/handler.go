@@ -102,6 +102,8 @@ type Page struct {
 	ConnectGitHub     ConnectGitHub
 	DisconnectGitHub  DisconnectGitHub
 	CreateProject     CreateProject
+	LookAtOriginal    LookAtOriginal
+	BringInProject    BringInProject
 	// Changing lets one change to the setup or one new project happen at a time, so a
 	// second click finds what the first one made, and the notes folder stays the same
 	// while a project is made. ConnectGitHub holds it too.
@@ -318,6 +320,7 @@ func Handler(page Page) http.Handler {
 	web.Assets(mux)
 	addNotes(mux, page.EditNotes)
 	addMove(mux, page)
+	addBring(mux, page)
 	addMemories(mux, page)
 	addForgejo(mux, page.Forgejo, addSandboxes(mux, page.Sandboxes))
 	addCopies(mux, page.Copies)

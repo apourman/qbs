@@ -363,6 +363,43 @@ func signing(login projects.Login, name string) (env []string, clean *strings.Re
 	return env, strings.NewReplacer(sign, "(token)", token, "(token)")
 }
 
+// reaches returns the route to the repository at address, when that is on the user's Forgejo.
+func (f Forgejo) reaches(address string) (to route, ours bool, err error) {
+	host, name := projects.Owned(address)
+	mine, _ := projects.Owned(f.Address() + "/")
+	login, err := f.login()
+	if err != nil {
+		if mine != host || errors.As(err, new(projects.NotConnected)) {
+			return to, false, nil
+		}
+		return to, true, err
+	}
+	owner, slug, ok := strings.Cut(name, "/")
+	if !ok || strings.Contains(slug, "/") {
+		return to, false, nil
+	}
+	var found repository
+	err = f.call("GET", "/repos/"+url.PathEscape(owner)+"/"+url.PathEscape(slug), nil, &found)
+	byKey, _ := projects.Owned(found.SSH)
+	switch {
+	case err != nil && host != mine:
+		return to, false, nil // it is on another server, whatever is wrong with this one
+	case errors.Is(err, fs.ErrNotExist):
+		return to, true, fmt.Errorf("Forgejo has no repository %s, or you may not see it.", name)
+	case err != nil:
+		return to, true, err
+	case host != mine && host != byKey:
+		return to, false, nil
+	}
+	env, clean := signing(login, found.FullName)
+	to = route{server: "Forgejo", url: direct(login.Address) + "/" + found.FullName + ".git", webOnly: f.withoutSSH(login.Address), env: env, clean: func(err error) error { return errors.New(clean.Replace(err.Error())) }}
+	to.keep = func(dir string) error {
+		here := f.repository(found)
+		return errors.Join(setOrigin(dir, here.Address), f.signIn(dir, login.Address, here))
+	}
+	return to, true, nil
+}
+
 // signIn has Git in dir sign in by itself from then on: to the Forgejo that comes with qbs
 // by asking qbs for the key, which gives it only while that one runs, and to another one with
 // the token's file where the computer may have no SSH key for it.

@@ -101,7 +101,7 @@ func TestRemovingAProjectOnItsPage(t *testing.T) {
 		check('it says what stays', about.textContent.includes('stay'));
 		$('[data-list=remove]').click();
 		const back = await until('the way back', () => $('[data-list=restore]'));
-		check('the page says it is removed', $('h1').textContent.includes('removed one') && !nav().includes('one') && nav().includes('two'));
+		check('the page says it is removed', $('h1').textContent.includes('removed one') && !$('#nav [data-value=one]') && nav().includes('two'));
 		check('the keyboard is at the way back', f.contentDocument.activeElement === back);
 		$('#nav button').click();
 		await until('Home', () => $('.projects'));
@@ -114,7 +114,7 @@ func TestRemovingAProjectOnItsPage(t *testing.T) {
 		f.contentWindow.fetch = fetched;
 		$('[data-list=restore]').click();
 		await until('the project again', () => $('.p[data-value=one]'));
-		check('nothing is left of it', !$('#lists').textContent.includes('Removed projects') && nav().includes('one'));`, func() http.Handler {
+		check('nothing is left of it', !$('#lists').textContent.includes('Removed projects') && $('#nav [data-value=one]'));`, func() http.Handler {
 		c := newComputer(t)
 		for _, name := range []string{"one", "two"} {
 			if err := os.MkdirAll(c.Path("repos", name, ".specs"), 0o755); err != nil {
