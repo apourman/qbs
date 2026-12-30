@@ -53,8 +53,8 @@ notes and bringing a project in. Without it those beside the code count first, s
 it was. `projects/` writes the card and looks whose it is, and `notes/` reads it and, at a move,
 changes it, so both are in `shared/data/`. `notes/` also writes it back, from what its versions
 remember, when the project's folder in the notes folder was deleted. `workspace/`,
-`overview/` and `leftovers/` each declare `FindNotes` in their own `domain/`, a port that only
-reads, and `cli/cmd/qbs/` gives them all the same use case. `qbs notes` prints its answer for
+`overview/`, `leftovers/` and `lanes/` each declare `FindNotes` in their own `domain/`, a port that only
+reads, and `cli/cmd/qbs/` gives them all that use case. `qbs notes` prints its answer for
 agents and scripts. Nothing else in qbs joins a project's folder with the name of a note
 folder, except `projects/`, which makes the folders of a new project in the notes folder and
 for code that was only started says whether the notes beside it are kept, and
@@ -160,6 +160,9 @@ project's.
   `BringInProjectUseCase` runs `projects/`'s steps for code and picked files, then `notes/`'s for the notes and
   what Claude remembers, and `LookAtOriginalUseCase` asks both features what there is to bring in.
   `RemoveProjectUseCase` takes the project off `overview/`'s list and then clears its lane.
+- **`lanes/` declares `KeepNotes`, a port that does not only read.** `notes/` keeps versions through it right
+  before a sandbox gets the notes. That is in the middle of what `Rooms.Open` does, for a worker and for a
+  check of the chat alike, and it changes no note ([ADR 0006](0006-workers.md)).
 - **`CreateProjectUseCase` takes a `Report` callback** and calls it as each
   step starts and ends, because the page ticks the steps off while they run. The two
   that update take one too, for what they do at the moment, and `BringInProjectUseCase` as well. A

@@ -3,6 +3,10 @@ package domain
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // NoteFolders names the folders a project's work and notes are in. Beside its code each
@@ -78,3 +82,21 @@ type NoteFolder struct {
 	Path  string
 	There bool
 }
+
+// Keepable reports whether the file or folder called name, without what it is in, can have
+// versions. Git takes no name that could be its own folder, on any system, and one would
+// keep all others out. The rest is what no person wrote.
+func Keepable(name string) bool {
+	// Some file systems leave out letters that nobody sees.
+	seen := strings.ToLower(strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Cf, r) {
+			return -1
+		}
+		return r
+	}, name))
+	return utf8.ValidString(name) && !strings.HasPrefix(seen, ".git") && !strings.HasPrefix(seen, "git~") &&
+		!strings.HasPrefix(name, Unfinished) && !slices.Contains(BuildOutput, name)
+}
+
+// Unfinished begins the name of a file that qbs still writes, which then takes a note's place.
+const Unfinished = ".qbs-"

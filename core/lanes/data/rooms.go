@@ -9,9 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
+	"slices"
 	"strings"
+	"time"
 
 	lanes "github.com/apourman/qbs/core/lanes/domain"
+	files "github.com/apourman/qbs/core/shared/data"
 	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
@@ -20,41 +24,92 @@ type Rooms struct {
 	Sandboxes shared.Sandboxes
 	SignIns   SignIns
 	// Size is what the user chose for sandboxes.
-	Size func() (shared.SandboxSize, error)
+	Size  func() (shared.SandboxSize, error)
+	Notes Notes
+	Kit   Kit
 }
 
-// Open implements lanes.Rooms.
-func (r Rooms) Open(ctx context.Context, project lanes.Project, name string) error {
-	own := ""
-	if project != (lanes.Project{}) {
-		own = project.Workers()
+// Open implements lanes.Rooms. A sandbox keeps the folders it was made with, so when others are
+// wanted, such as after the notes were moved, a new one takes its place.
+func (r Rooms) Open(ctx context.Context, project lanes.Project, name string) (lanes.Given, error) {
+	if project == (lanes.Project{}) {
+		folders, err := r.SignIns.folders("")
+		if err != nil {
+			return lanes.Given{}, err
+		}
+		return lanes.Given{}, r.open(ctx, shared.Sandbox{Name: name, Folders: folders}, shared.MadeSandbox{})
 	}
-	folders, err := r.SignIns.folders(own)
+	folders, err := r.SignIns.folders(project.Workers())
 	if err != nil {
-		return err
+		return lanes.Given{}, err
 	}
-	return r.open(ctx, shared.Sandbox{Name: name, Folders: folders})
+	made, there, err := r.made(ctx, name)
+	if err != nil {
+		return lanes.Given{}, err
+	}
+	if err := r.Notes.settle(name, made.Folders); err != nil { // of a qbs that ended before it did
+		return lanes.Given{}, err
+	}
+	notes, given, err := r.Notes.folders(project, name)
+	if err != nil {
+		return given, err
+	}
+	kit, lacks, err := r.Kit.lay()
+	if err != nil {
+		return given, fmt.Errorf("get the skills and instructions ready: %w", err)
+	}
+	if lacks != "" {
+		given.Lacks = append(given.Lacks, lacks)
+	}
+	sandbox := shared.Sandbox{Name: name, Folders: append(append(folders, notes...), kit)}
+	if there && !same(made.Folders, sandbox.Folders) {
+		if err := r.Sandboxes.Remove(ctx, name); err != nil {
+			return given, err
+		}
+		made = shared.MadeSandbox{}
+	}
+	if err := r.open(ctx, sandbox, made); err != nil {
+		return given, err
+	}
+	go r.Notes.watch(ctx, notes)
+	return given, r.script(ctx, name, inScript, nil, nil, lanes.Notes, lanes.Copy, lanes.Desk)
 }
 
-// open starts the sandbox, and makes it as given if there is none of its name.
-func (r Rooms) open(ctx context.Context, sandbox shared.Sandbox) error {
-	kept, err := r.Kept(ctx)
-	if err != nil {
-		return err
+// same reports whether both have the same folders in the same places.
+func same(made, wanted []shared.SharedFolder) bool {
+	return len(made) == len(wanted) && !slices.ContainsFunc(wanted, func(folder shared.SharedFolder) bool {
+		if real, err := files.RealPath(folder.Here); err == nil {
+			folder.Here = real // as the sandbox was given it
+		}
+		return !slices.Contains(made, folder)
+	})
+}
+
+// made returns the sandbox called name, and whether there is one.
+func (r Rooms) made(ctx context.Context, name string) (shared.MadeSandbox, bool, error) {
+	all, err := r.Sandboxes.List(ctx)
+	for _, sandbox := range all {
+		if sandbox.Name == name {
+			return sandbox, true, err
+		}
 	}
+	return shared.MadeSandbox{}, false, err
+}
+
+// open starts the sandbox. When there is one of its name, that is made, and otherwise it is made as given.
+func (r Rooms) open(ctx context.Context, sandbox shared.Sandbox, made shared.MadeSandbox) error {
 	name := sandbox.Name
-	running, there := kept[name]
-	if running {
+	if made.Running {
 		return nil
 	}
-	if there {
+	if made.Name != "" {
 		err := r.Sandboxes.Resume(ctx, name)
 		if _, full := errors.AsType[shared.NoRoom](err); err != nil && !full && ctx.Err() == nil {
 			return lanes.Trouble{Text: "Its sandbox does not start any more: " + err.Error() + ". Clear it on the project's page. The next worker then gets a new one."}
 		}
 		return err
 	}
-	err = r.Sandboxes.Start(ctx, sandbox)
+	err := r.Sandboxes.Start(ctx, sandbox)
 	if errors.Is(err, shared.ErrNotSetUp) {
 		return lanes.Trouble{Text: "Sandboxes are not ready on this computer yet.", Help: lanes.SetUp}
 	}
@@ -62,6 +117,10 @@ func (r Rooms) open(ctx context.Context, sandbox shared.Sandbox) error {
 }
 
 var (
+	//go:embed in.sh
+	inScript string
+	//go:embed desk.sh
+	deskScript string
 	//go:embed put.sh
 	putScript string
 	//go:embed take.sh
@@ -81,6 +140,24 @@ func (r Rooms) script(ctx context.Context, name, text string, in io.Reader, out 
 		return errors.New(lanes.Cut(strings.TrimSpace(problem.String()), 400))
 	}
 	return err
+}
+
+// question is what a line of desk.sh is: a name for the question, and the question.
+var question = regexp.MustCompile(`^([a-zA-Z0-9]{1,40}) (.*)$`)
+
+// Answer implements lanes.Rooms.
+func (r Rooms) Answer(ctx context.Context, name string, answer func(asked []byte) []byte) {
+	for ctx.Err() == nil { // it goes on when somebody in the sandbox ends the script
+		_ = r.script(ctx, name, deskScript, nil, &lines{each: func(line []byte) {
+			if parts := question.FindSubmatch(line); parts != nil && ctx.Err() == nil {
+				_ = r.script(ctx, name, `cat >"$1/$2.new" && mv "$1/$2.new" "$1/$2.answer"`, bytes.NewReader(answer(parts[2])), nil, lanes.Desk, string(parts[1]))
+			}
+		}}, lanes.Desk)
+		select {
+		case <-ctx.Done():
+		case <-time.After(time.Second):
+		}
+	}
 }
 
 // Put implements lanes.Rooms.
@@ -196,23 +273,32 @@ func (r Rooms) Grow(ctx context.Context, name string, size shared.SandboxSize) e
 
 // Close implements lanes.Rooms.
 func (r Rooms) Close(ctx context.Context, name string) error {
-	if kept, err := r.Kept(ctx); err != nil || !kept[name] {
+	made, _, err := r.made(ctx, name)
+	if err != nil {
 		return err
 	}
-	if size, err := r.Size(); err == nil {
-		// Otherwise one that grew would need room for all of that to start again.
-		_ = r.Sandboxes.Resize(ctx, name, size.Memory, 0)
+	if made.Running {
+		if size, err := r.Size(); err == nil {
+			// Otherwise one that grew would need room for all of that to start again.
+			_ = r.Sandboxes.Resize(ctx, name, size.Memory, 0)
+		}
+		if err := r.Sandboxes.Stop(ctx, name); err != nil {
+			return err
+		}
 	}
-	return r.Sandboxes.Stop(ctx, name)
+	return r.Notes.settle(name, made.Folders)
 }
 
 // Remove implements lanes.Rooms.
 func (r Rooms) Remove(ctx context.Context, name string) error {
-	kept, err := r.Kept(ctx)
-	if _, there := kept[name]; err != nil || !there {
+	made, there, err := r.made(ctx, name)
+	if err != nil || !there {
 		return err
 	}
-	return r.Sandboxes.Remove(ctx, name)
+	if err := r.Sandboxes.Remove(ctx, name); err != nil {
+		return err
+	}
+	return r.Notes.settle(name, made.Folders)
 }
 
 // Forget implements lanes.Rooms.

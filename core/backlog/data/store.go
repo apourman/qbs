@@ -62,6 +62,14 @@ func (s Store) Get(id string) (backlog.Item, error) {
 	return parse(id, string(data)), nil
 }
 
+// Read implements domain.Store.
+func (Store) Read(text string) backlog.Item {
+	item := parse("", text)
+	delete(item, "id")
+	delete(item, "version")
+	return item
+}
+
 func read(path string, allowance *shared.Allowance) ([]byte, error) {
 	file, err := os.Open(path)
 	if err != nil {

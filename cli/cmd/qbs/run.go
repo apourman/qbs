@@ -31,6 +31,8 @@ Usage:
   qbs bring <folder or address> [name] [--with <path>]... [--apply]
   qbs backlog
   qbs backlog new <title>
+  qbs backlog write <number> <file>
+  qbs backlog add <number> <file>
   qbs notes [kind]
   qbs notes move [memory] [--apply | --back | --delete-old [--with-missing]]
   qbs save [name]
@@ -57,6 +59,9 @@ Commands:
                    puts it on your PATH
   uninstall        take away what app --icon installed on Windows; projects and
                    notes stay
+  backlog          open the board of this project; new adds an item and prints its
+                   file, write puts the text of a file in the place of an item, and
+                   add puts it at the end of one
   bring            show what bringing in a project from another folder, from WSL or
                    from its code server would copy, and what stays there; --apply
                    copies its code with its whole history, its notes and what

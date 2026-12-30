@@ -47,11 +47,11 @@ func aWorkerInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.S
 	signIns := lanefiles.SignIns{Dir: filepath.Join(dir, "sign-ins")}
 	kept, shift := &lanefiles.Folder{Dir: filepath.Join(dir, "lanes")}, &lanefiles.Shift{}
 	code := &lanefiles.Code{Folder: kept}
-	rooms := lanefiles.Rooms{Sandboxes: sandboxes, SignIns: signIns, Size: func() (shared.SandboxSize, error) { return size, nil }}
+	rooms := roomsIn(dir, sandboxes, size, nil)
 	agent := lanefiles.Claude{Sandboxes: sandboxes, SignIns: signIns}
 	name := project.Sandbox(1)
 	// The sandbox that the first worker finds has the stand-in in place of the real one.
-	if err := rooms.Open(ctx, project, name); err != nil {
+	if _, err := rooms.Open(ctx, project, name); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -70,7 +70,7 @@ func aWorkerInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.S
 			t.Fatal(started.Refusal, err)
 		}
 		began := time.Now()
-		if _, err := workers.NewRunWorkerUseCase(kept, shift, &lanefiles.Calls{}, code, rooms, agent).Execute(workers.RunWorkerInput{Project: project, ID: started.Worker.ID}); err != nil {
+		if _, err := workers.NewRunWorkerUseCase(kept, shift, &lanefiles.Calls{}, code, rooms, deskOf(filepath.Join(dir, "no-backlog")), agent).Execute(workers.RunWorkerInput{Project: project, ID: started.Worker.ID}); err != nil {
 			t.Fatal(err)
 		}
 		shown, err := workers.NewShowItemUseCase(kept, shift).Execute(workers.ShowItemInput{Project: project, Item: item})
@@ -91,8 +91,8 @@ func aWorkerInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.S
 	}
 	id, worker := work("001-crane",
 		"!run echo crane >>main.txt && sh check.sh && sudo touch /installed && mkdir -p node_modules && touch node_modules/kept",
-		// Nothing of this computer is here but the sign-in, and what Claude keeps of this project.
-		"!run test -z \"$(findmnt -rno TARGET -t virtiofs | grep -vx -e /sign-in/claude -e /home/worker/.own-claude -e /.msb)\"",
+		// Nothing of this computer is here but the sign-in, the kit, and what Claude keeps of this project, which has no notes.
+		"!run test -z \"$(findmnt -rno TARGET -t virtiofs | grep -vx -e /sign-in/claude -e /home/worker/.own-claude -e /qbs-kit -e /.msb)\"",
 		// Reserving space fills the disk at once, and more comes while the worker is at it.
 		"!run fallocate -l 3G /home/worker/big && for i in $(seq 60); do [ \"$(df -m --output=size / | tail -1)\" -gt 12000 ] && break; sleep 1; done; df -m --output=size / | tail -1 | awk '{ exit $1 < 12000 }' && rm /home/worker/big",
 		// So does more memory.

@@ -53,7 +53,7 @@ update themselves in a new sandbox. Debian's own packages are those of the day t
   change it.
 - Never a whole disk, the home folder or a folder around it, or a folder of qbs's own:
   `~/.config/qbs`, `~/.qbs`, `~/.local/share/qbs`, and on Windows its program and its window.
-  Open in those are only the skills and the agents' sign-ins. `ClosedHere` in `shared/data/closed.go` is the one place that
+  Open in those are only the skills, the agents' sign-ins and the kit that [workers](0006-workers.md) get. `ClosedHere` in `shared/data/closed.go` is the one place that
   names them all, so a folder that is new in one of them is closed until it is named there as open.
   Links are followed first, and the sandbox gets the folder that they lead to. Every start goes
   through `Counted`, which checks this.

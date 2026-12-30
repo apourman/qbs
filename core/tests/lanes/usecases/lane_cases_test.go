@@ -171,6 +171,17 @@ func TestAWorkerWhoseQbsIsGoneIsNotAtWork(t *testing.T) {
 	}
 }
 
+// The page looks again until then: the item changes only once the sandbox is closed.
+func TestAnItemSaysThatItsWorkersSandboxIsStillClosing(t *testing.T) {
+	kept := &shelf{workers: []lanes.Worker{{ID: "1", Item: "001-crane", State: lanes.Finished}}}
+	for closing, shift := range map[bool]*crew{true: {on: []string{"1"}}, false: {}} {
+		shown, err := usecases.NewShowItemUseCase(kept, shift).Execute(usecases.ShowItemInput{Project: harbor, Item: "001-crane"})
+		if err != nil || shown.Closing != closing {
+			t.Errorf("closing is %v, not %v, %v", shown.Closing, closing, err)
+		}
+	}
+}
+
 func TestClearingALaneRemovesItsSandboxesAndCopies(t *testing.T) {
 	kept := &shelf{workers: []lanes.Worker{{ID: "1", Copy: "/copy"}}}
 	there := oneRoom()

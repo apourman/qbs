@@ -31,8 +31,8 @@ func ClosedHere(home, catalog, name string) Closed {
 	closed := Closed{
 		Home: home,
 		Own:  []string{filepath.Join(home, ".config", "qbs"), catalog, kept},
-		// Agents read the skills, and keep their own sign-ins.
-		Open: []string{filepath.Join(catalog, "skills"), filepath.Join(kept, "sign-ins")},
+		// Agents read the skills and what else is in the kit, and keep their own sign-ins.
+		Open: []string{filepath.Join(catalog, "skills"), filepath.Join(kept, "sign-ins"), filepath.Join(kept, "kit")},
 	}
 	// ponytail: the qbs in WSL does not ask Windows where its window is, so it does not close
 	// it. Ask with the call that installs the window, once WSL shares Windows folders.

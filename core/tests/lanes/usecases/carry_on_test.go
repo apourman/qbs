@@ -42,7 +42,7 @@ func TestAWorkerThatWasCutOffIsToldAgainWhatItNeverTook(t *testing.T) {
 	kept := &memory{worker: lanes.Worker{ID: "1", Task: "Build a crane", State: lanes.Working, Unheard: []string{"Make it blue"}}}
 	work := func(shift always, takes int) (told []string) {
 		r := &room{there: true, told: make(chan struct{})}
-		if _, err := usecases.NewRunWorkerUseCase(kept, shift, &bells{}, gitless{}, r, hears{agent: agent{room: r}, takes: takes, told: &told}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
+		if _, err := usecases.NewRunWorkerUseCase(kept, shift, &bells{}, gitless{}, r, noDesk{}, hears{agent: agent{room: r}, takes: takes, told: &told}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
 			t.Fatal(err)
 		}
 		return told
@@ -63,7 +63,7 @@ func TestWhatAWorkerMadeBeforeHoldsWhenMoreCannotBeSaved(t *testing.T) {
 	r := &room{lost: errors.New("no more room"), told: make(chan struct{})}
 	before := lanes.Report{Summary: "A crane.", Left: []string{"Windows"}}
 	kept := &memory{worker: lanes.Worker{ID: "1", State: lanes.Working, Session: "s", From: lanes.Start{Commit: "abc"}, Made: "def", Report: before}}
-	if _, err := usecases.NewRunWorkerUseCase(kept, always{}, &bells{}, gitless{}, r, agent{room: r}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
+	if _, err := usecases.NewRunWorkerUseCase(kept, always{}, &bells{}, gitless{}, r, noDesk{}, agent{room: r}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
 		t.Fatal(err)
 	}
 	if w := kept.worker; w.State != lanes.Failed || w.Made != "def" || w.Report.Summary != "A crane." {
