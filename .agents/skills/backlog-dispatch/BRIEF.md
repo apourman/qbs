@@ -2,10 +2,10 @@
 
 `<backlog>/dispatch/briefs/<list name>.md` holds, once, what every item session of
 a list must know. Write it from the template below when the list's run starts,
-filling in each `<…>`, the notes' folders as the whole paths that `qbs notes`
-prints. It sits one directory below the lists, so it is never
-taken for one, and it stays after the run for a session that starts later or on
-another account.
+filling in each `<…>` but `<kind>` and those of the closing file's example, and
+`<backlog>` as the whole path that `qbs notes backlog` prints. It sits one
+directory below the lists, so it is never taken for one, and it stays after the
+run for a session that starts later or on another account.
 
 When a rule changes, in what the user says or in the list file they edited,
 change this file first. Then send each session of that list
@@ -18,8 +18,7 @@ next `tell`.
 
 For every session `/backlog-dispatch` starts for
 `<backlog>/dispatch/<list name>.md`. Your own brief adds what belongs to your
-item. The primary checkout is `<path>`, and the project's notes are in `<the folder
-that qbs notes prints>`.
+item. The primary checkout is `<path>`.
 
 ## The top session
 
@@ -49,17 +48,16 @@ that qbs notes prints>`.
 ## Backlog writes
 
 Write to the project's notes, in the folders that `qbs notes <kind>` prints, as
-your skills say, with two exceptions that hold however you write:
-only the top session writes `<backlog>/dispatch/`, where the user's rules are, and
-only a board meeting or the top session writes a meeting's file. What should
-change in either goes into your last message. If the harness refuses one, as an
+your skills say, with two exceptions that hold however you write: only the top
+session writes `<backlog>/dispatch/`, where the user's rules are, and only a board
+meeting or the top session writes a meeting's file. What should change in either
+goes into your last message. If the harness refuses one, as an
 isolated-worktree guard or a limit to your own folder does, leave it refused:
-another tool or the shell would
-be a way round it. Put every edit it refused into `.closing.md` at the
-top of your own worktree, which Git ignores, just before your turn ends, and end
-your last message with that file's path. The top session checks the merge, then
-applies the file. Where even that file is refused, put its text in your last
-message, in one fenced block.
+another tool or the shell would be a way round it. Put every edit it refused into
+`.closing.md` at the top of your own worktree, which Git ignores, just before your
+turn ends, and end your last message with that file's path. The top session checks
+the merge, then applies the file. Where even that file is refused, put its text in
+your last message, in one fenced block.
 
 The file holds edits, each a line that starts with `=== ` and the text below it
 exactly as it should stand, with no code fence around it. All of it is applied

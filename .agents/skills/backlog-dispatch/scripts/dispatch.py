@@ -358,10 +358,18 @@ def row(name, *args):
 
 
 def unsaved(tree, root):
-    """The ignored files outside build output that the primary checkout lacks or has otherwise,
-    as (name, whether it has one)."""
+    """The ignored files outside build output that the primary checkout, or for a note the folder
+    of its kind, lacks or has otherwise, as (name, whether it has one)."""
     tracked = {str(d) for f in git("ls-files", "-z", at=tree).split("\0") for d in Path(f).parents}
-    built = {}
+    built, kinds = {}, {}
+
+    def kept(name):
+        kind, _, rest = name.partition("/")
+        if kind[:1] != "." or kind[1:] not in NOTES or not rest:
+            return root / name
+        if kind not in kinds:
+            kinds[kind] = notes(root, kind[1:])
+        return kinds[kind] / rest
 
     def output(folder):
         if folder not in built:
@@ -370,7 +378,7 @@ def unsaved(tree, root):
         return built[folder]
 
     for name in git("ls-files", "-zoi", "--exclude-standard", at=tree).split("\0"):
-        file, copy = tree / name, (root / name).resolve()
+        file, copy = tree / name, kept(name).resolve()
         if not name or any(output(d) for d in Path(name).parents) or file.is_symlink():
             continue
         # A name that is a folder is another repository, which Git does not look into.

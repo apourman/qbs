@@ -247,7 +247,8 @@ legacy context; do not move them unless asked.
 
 ## Agent skills
 
-When the repository has a `docs/agents/` directory:
+When the repository has a `docs/agents/` directory, which Git often ignores and only
+the primary checkout then has:
 
 - Issue tracker: see `docs/agents/issue-tracker.md` for the repository's tracker workflow.
 - Backlog: see `docs/agents/backlog.md` for the item format, `blocked-by` ordering, and how specs use areas.

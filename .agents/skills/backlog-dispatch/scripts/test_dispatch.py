@@ -395,6 +395,20 @@ def test_notes_outside_the_code(repo, items, outside):
     git(repo, "add", "-f", ".closing.md")
     code, out = run(repo, "apply", closing, "001")
     assert code == 1 and "Git tracks it" in out, out
+    git(repo, "rm", "-q", "--cached", "-f", ".closing.md")
+
+    # A note in a worktree is saved once the notes folder has it, and only by the same text.
+    tree = repo / ".claude/worktrees/w"
+    git(repo, "worktree", "add", "-qb", "feat/w", tree)
+    (tree / ".research/w").mkdir(parents=True)
+    (tree / ".research/w/note.md").write_text("mine")
+    for there, why in ((None, "lacks its .research/w/note.md"), ("theirs", "its .research/w/note.md differs"), ("mine", "")):
+        if there:
+            (home / "research/w").mkdir(exist_ok=True)
+            (home / "research/w/note.md").write_text(there)
+        code, out = run(repo, "remove", tree, git(repo, "rev-parse", "HEAD"))
+        assert code == bool(why) and why in out and tree.exists() == bool(why), out
+
     # A list the project brings makes qbs name the folder in the code, and one there is named as before.
     (repo / ".backlog/dispatch").mkdir(parents=True)
     (repo / ".backlog/dispatch/theirs.md").write_text("- rule\n")

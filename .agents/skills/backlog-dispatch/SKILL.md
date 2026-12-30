@@ -60,7 +60,8 @@ cannot open, steer or answer it; it only fills in as `PACE.md` says when a start
 refused midway. Where the descriptions differ from **Messages only go down** on
 when a start is refused or what wakes this session, follow them.
 
-Run in the project's primary checkout: this session's folder must be the top level of the project's own repository
+Run in the project's primary checkout: this session's folder must be the top level
+of the project's own repository
 (`git rev-parse --show-toplevel` equals the parent of
 `git rev-parse --path-format=absolute --git-common-dir`). The harness checks
 commands and session starts against that folder. Otherwise tell the user to
@@ -71,9 +72,10 @@ the primary checkout nor below it, every session of the run reads and writes a
 folder outside its own, and one that is asked for leave to do so waits unseen. So
 find out before any starts: write and delete an empty file in `<backlog>/` with the
 harness's file tool. When it is refused or asked about, have the user allow that
-folder, or start sessions with it added (`--add-dir`, as **In a terminal** in `RESTART.md` says). Item sessions
-that still cannot write there use their closing file, as the brief says; when this
-session cannot, stop and say so, since the lists are there.
+folder, or start sessions with it added (`--add-dir`, as **In a terminal** in
+`RESTART.md` says). Item sessions that still cannot write there use their closing
+file, as the brief says; when this session cannot, stop and say so, since the lists
+are there.
 
 ## 2. Fix the lists
 
@@ -82,10 +84,9 @@ while it has no `finished:` line. A new one is **prepared**: until its run start
 has a `prepared:` line in place of `owner:`, and another list may take its items.
 
 **Tracked** lists are left out of everything here. A list's rules count as the
-user's own words, and one that the project's Git tracks came with the project,
-also when the rest of its notes are elsewhere. So before
-reading any list, run `dispatch.py tracked`; when it fails, read none and tell the
-user why. Leave each file it names unread and unchanged, and a list whose brief it
+user's own words, and one that the project's Git tracks came with the project. So
+before reading any list, run `dispatch.py tracked`; when it fails, read none and
+tell the user why. Leave each file it names unread and unchanged, and a list whose brief it
 names too; tell the user which, and that Git must stop tracking a list before it
 can run. A new list takes a name that none of them has.
 
@@ -104,8 +105,8 @@ Choose from the frontmatter alone, as `backlog-session`'s **Pick** does: list th
 fields with `awk`, since `cat` also prints the body of an item awaiting triage.
 Numbers are taken as given; a count takes that many from Pick's ranking; a goal
 takes every item whose frontmatter matches, `open` and `doing` ones unless the user
-names another status. A spec's items are those whose `area` is the name of
-its directory in `<specs>`. A spec that never had any gets them first: put that to **The
+names another status. A spec's items are those whose `area` is the name of its
+directory in `<specs>`. A spec that never had any gets them first: put that to **The
 board**, once, as the list's `board` entry. Leave out, and name to the user with the
 reason:
 
@@ -277,9 +278,9 @@ does on WSL and SSH. When it is still there, run
 session, or a subagent, that a list of this run started and that has ended for
 good: archived, or finished. It removes the worktree and its local branches when
 they qualify as `ship-staged`'s **Session cleanup** says, and otherwise says why
-it stays. Of the files it says the primary checkout lacks, copy one the user
-would miss there, or a note into the folder of its kind, and give one nobody would, such as a cache, after the SHA,
-quoted as it was printed. A worktree that still does not qualify stays; note the
+it stays. Of the files it says the primary checkout lacks, copy one the user would
+miss there, or into the folder of its kind when it is a note, and give one nobody
+would, such as a cache, after the SHA, quoted as it was printed. A worktree that still does not qualify stays; note the
 reason for the report.
 
 **Goals.** Read each goal's criteria again as **Fix the lists** does, and add a row
@@ -380,7 +381,7 @@ session for all of them, in the primary checkout rather than a worktree, titled
 > Run `/board-meeting` to decide these questions for the user. `backlog-dispatch`
 > calls it: the board's vote is the decision, so ask nobody. Seats: <three or
 > five that fit, from its `ROLES.md`>.
-> Write the meeting's file to `<path under <research>>`. Keep this session's
+> Write the meeting's file to `<a path in the research folder>`. Keep this session's
 > title.
 >
 > - <each question, with its item, options, recommendation and where the facts
@@ -438,8 +439,8 @@ What every item shares is in the list's shared brief. Fill in the rest:
 > in this project. The primary checkout is `<path>`. Keep this session's title.
 >
 > The top session `<this session's id>` started you. First read
-> `<backlog>/dispatch/briefs/<list>.md` in full: its rules hold
-> for you and for any agent you start.
+> `<backlog>/dispatch/briefs/<list>.md` in full: its rules hold for you and for any
+> agent you start.
 >
 > - Files: <what this item changes>. Others are changing <the `needs` of the
 >   running items> now.
