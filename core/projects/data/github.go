@@ -294,10 +294,7 @@ func (GitHub) Allow(to projects.Repository, key string) error {
 	}
 	// A copy that was switched off leaves its key behind, and what takes a name only once, as
 	// a Forgejo does, would refuse the next one under the same.
-	title := "Forgejo, to keep this copy up to date"
-	if len(key) > 12 {
-		title += " (" + key[len(key)-12:] + ")"
-	}
+	title := "Forgejo, to keep this copy up to date (" + key[max(0, len(key)-12):] + ")"
 	_, err = gh("api", keys, "-f", "title="+title, "-f", "key="+key, "-F", "read_only=false")
 	return err
 }
