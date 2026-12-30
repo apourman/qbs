@@ -5,8 +5,9 @@
 Run it in the project and leave it running; ../RESTART.md says how. Times are minutes.
 It adds one argument to the agent command, `/backlog-dispatch resume <list>...`, and that
 command must run until the agent is done, as `claude -p` does. Without a list it watches
-them all. It stops when every list is finished (exit 0), or when each one left is tracked by
-Git, so left alone, or had --tries starts in a row without a new outcome (exit 1).
+them all, but for those only prepared, which start when named. It stops when every list is
+finished (exit 0), or when each one left is tracked by Git, so left alone, or had --tries
+starts in a row without a new outcome (exit 1).
 """
 import argparse
 import datetime
@@ -119,8 +120,11 @@ def watch(root, wanted, agent, every, quiet, after_limit, tries):
     had, starts, ended, said = {}, {}, {}, None
     while True:
         lists = unfinished(folder, wanted)
+        # Nobody has started these. Naming one here is the user's word to start it.
+        prepared = [] if wanted else [name for name, text in lists.items() if re.search(r"^- prepared:", text, re.M)]
+        lists = {name: text for name, text in lists.items() if name not in prepared}
         if not lists:
-            say("every list is finished")
+            say("every list is finished" + (f"; only prepared, so not started: {', '.join(prepared)}" if prepared else ""))
             return 0
         for name, text in lists.items():
             outcomes = {n for n, outcome in rows(text).items() if outcome}

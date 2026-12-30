@@ -1,7 +1,7 @@
 # The shared brief
 
 `.backlog/dispatch/briefs/<list name>.md` holds, once, what every item session of
-a list must know. Write it from the template below when you write the list,
+a list must know. Write it from the template below when the list's run starts,
 filling in each `<…>`. It sits one directory below the lists, so it is never
 taken for one, and it stays after the run for a session that starts later or on
 another account.
@@ -124,6 +124,7 @@ way:
   each run could have its own copy, log a backlog item for that and name it on
   the line.
 - When a test fails on time alone, rerun it by itself before you count it.
+- Failing before this run, so not yours to fix: <the list's **Fails already**>.
 
 ## From the user
 
