@@ -59,12 +59,18 @@ const (
 // passwords matches what people write beside one, such as "Password: x", "**PIN**: `x`" and
 // a row of a table. An address can have one too: https://me:x@host.
 var (
-	passwords = regexp.MustCompile("(?i)(?:^|[^a-z0-9])(?:pass(?:word|wort|phrase|code|wd)?|pwd|pw|kennwort|contraseña|mot de passe)[*_`\"')\\]]*[ \\t]*(?:is\\b|=>|[:=|])[ \\t*_`\"'(\\[|]*([^\\s|]{4,})")
-	pins      = regexp.MustCompile("(?i)(?:^|[^a-z0-9])pin(?: ?code)?[*_`\")]*[ \\t]*(?:is\\b|[:=|])[ \\t*_`\"|]*([0-9]{4,8})(?:[^0-9]|$)")
-	inAddress = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]*://[^\s/:@]*:([^\s/@]{3,})@`)
-	keyHeader = regexp.MustCompile(`-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY`)
+	passwords = regexp.MustCompile("(?i)(?:pass(?:word|wort|phrase|code|wd)|(?:^|[^a-z0-9])(?:ssh)?pass|(?:^|[^a-z0-9])(?:pwd|pw|kennwort|contraseña|mot de passe))s?[*_`\"')\\]]*[ \\t]*(?:is\\b|=>|[:=|])[ \\t*_`\"'(\\[|]*([^\\s|]{4,})")
+	// beneath is a password in the line below, and alone one that is all of the rest of its line.
+	beneath = regexp.MustCompile("(?im)pass(?:word|wort|phrase|code)s?[*_`\"']*[ \\t]*:[*_`]*[ \\t]*\\r?\\n(?:[ \\t]*\\r?\\n)?[ \\t>*_`-]*([^\\s|]{4,})[ \\t]*$")
+	alone   = regexp.MustCompile("(?im)(?:^|[^a-z0-9])(?:pass(?:word|wort|phrase)|kennwort)[*_`\"']*[ \\t]*:[ \\t*_`\"']*(\\pL{6,})[ \\t*_`\"'.]*$")
+	// noPassword are words that people write there about one.
+	noPassword = regexp.MustCompile(`(?i)^(?:required|optional|string|unknown|missing|changed|expired|invalid|correct|incorrect|hidden|secret|stored|encrypted|generated|random|default|see\b.*|same.*|none|.*pass.*)$`)
+	pins       = regexp.MustCompile("(?i)(?:^|[^a-z0-9])pin(?: ?code)?[*_`\")]*[ \\t]*(?:is\\b|[:=|])[ \\t*_`\"|]*([0-9]{4,8})(?:[^0-9]|$)")
+	inAddress  = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]*://[^\s/:@]*:([^\s/@]{3,})@`)
+	keyHeader  = regexp.MustCompile(`-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY`)
 	// keyFiles are the names of files that programs keep keys and passwords in.
 	keyFiles = regexp.MustCompile(`(?i)(?:^|/)(?:\.env(?:\..+)?|.+\.env|\.netrc|_netrc|\.npmrc|\.pypirc|\.pgpass|\.htpasswd|\.git-credentials|id_(?:rsa|dsa|ecdsa|ed25519)|.+\.(?:pem|key|p12|pfx|ppk|jks|keystore|kdbx?|agekey|ovpn))$`)
+	heading  = regexp.MustCompile("(?i)^[ \\t*_`]*(?:pass(?:word|wort|phrase|code)s?|kennwort|pwd|pw|pin)[ \\t*_`]*$")
 	// placeholder is what stands where a password would be.
 	placeholder = regexp.MustCompile(`^[<{]|^[$%]\{?[A-Za-z_]+[%}]?$|^(?:x+|\*+|\.+|_+|-+)$|(?i)^your[-_]|^(?:https?|file)://|^\d{1,2}[-–+]\d{0,3}$`)
 )
@@ -107,6 +113,17 @@ func Secrets(at string, content []byte, rules []SecretRule, common []NoSecret) [
 			}
 		}
 	}
+	for _, i := range beneath.FindAllStringSubmatchIndex(text, -1) {
+		if secret := strings.Trim(text[i[2]:i[3]], "*_`\"'.,;:)]"); passwordLike(secret) {
+			say(aPassword, line(i[2]), secret)
+		}
+	}
+	for _, i := range alone.FindAllStringSubmatchIndex(text, -1) {
+		if secret := text[i[2]:i[3]]; !noPassword.MatchString(secret) {
+			say(aPassword, line(i[2]), secret)
+		}
+	}
+	inTables(text, func(at int, cell string) { say(aPassword, line(at), cell) })
 	small := strings.ToLower(text)
 	for _, rule := range rules {
 		if !slices.ContainsFunc(rule.Near, func(word string) bool { return strings.Contains(small, word) }) {
@@ -138,6 +155,26 @@ func Secrets(at string, content []byte, rules []SecretRule, common []NoSecret) [
 		}
 	}
 	return found
+}
+
+// inTables calls say with each cell that seems to be a password below a heading that says so,
+// and where its line begins.
+func inTables(text string, say func(at int, cell string)) {
+	column, at := -1, 0
+	for line := range strings.Lines(text) {
+		cells := strings.Split(strings.Trim(strings.TrimSpace(line), "|"), "|")
+		switch {
+		case len(cells) < 2:
+			column = -1
+		case column < 0:
+			column = slices.IndexFunc(cells, func(cell string) bool { return heading.MatchString(cell) })
+		case column < len(cells):
+			if cell := strings.Trim(cells[column], " \t*_`"); len(cell) >= 4 && !strings.Contains(cell, " ") && passwordLike(cell) {
+				say(at, cell)
+			}
+		}
+		at += len(line)
+	}
 }
 
 func (n NoSecret) tells(text string) bool {

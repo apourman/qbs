@@ -4,6 +4,8 @@ package domain
 type Parcel struct {
 	// Dir is the folder of the repository, which has no files checked out.
 	Dir, Commit string
+	// Server is the one that the user chose, so it goes to no other.
+	Server string
 	// Branch is where it goes, and Last the commit that qbs sent there before it, or "".
 	Branch, Last string
 }
@@ -25,6 +27,9 @@ const (
 	// OtherReason is the rest, such as a sign-in that has ended.
 	OtherReason WhyNotSent = "other"
 )
+
+// OfBranch reports whether it is about one branch, so that others can go.
+func (w WhyNotSent) OfBranch() bool { return w == BranchGone || w == BranchChanged }
 
 // NotSent is the error of a Parcel that did not arrive.
 type NotSent struct {

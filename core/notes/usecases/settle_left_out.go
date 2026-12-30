@@ -2,7 +2,6 @@ package usecases
 
 import (
 	"errors"
-	"slices"
 
 	notes "github.com/apourman/qbs/core/notes/domain"
 )
@@ -27,16 +26,14 @@ type SettleLeftOutInput struct {
 
 // Execute sends nothing itself.
 func (u SettleLeftOutUseCase) Execute(in SettleLeftOutInput) (notes.Refusal, error) {
-	copies, err := u.copies.Copies()
-	i := slices.IndexFunc(copies, func(c notes.Copy) bool { return c.Project() == in.Project })
-	if i < 0 {
+	copy, err := copyOf(u.copies, in.Project)
+	if copy == nil {
 		return notes.NoSuchCopy, err
 	}
-	if err := copies[i].Settle(in.Path, in.ID, in.Save); errors.Is(err, notes.ErrChanged) {
+	if err := copy.Settle(in.Path, in.ID, in.Save); errors.Is(err, notes.ErrChanged) {
 		return notes.OtherNow, nil
 	} else if err != nil {
 		return "", err
 	}
-	_, err = copies[i].Build() // so that the page shows it at once
-	return "", err
+	return "", nil
 }

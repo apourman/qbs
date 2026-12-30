@@ -20,7 +20,7 @@ module, `github.com/apourman/qbs`, whose `go.mod` is at the root, and build one 
 | `app/windows/` | The package of the Windows window. It has two features. `page/` is the page of qbs that it shows: `domain/` says what may be shown, `usecases/` opens it, `data/` asks the qbs beside the window, or one in WSL, for its address, and `presentation/` is the Wails window and keeps it to one. `links/` keeps the window on qbs and opens links to other sites in the user's browser. `app/windows/cmd/qbs-window/` is the composition root, with the icon and the words in the file's properties. `app/windows/tests/` is the test directory; `app/windows/tests/cmd/qbs-window/` holds the tests of the built program, and of its links in a window of the test's own, which run on Windows. |
 | `contracts/` | Reserved: what programs say to each other. `contracts/app-address.md` is the line `qbs app --address` prints for another program, `contracts/window-start.md` how the Windows window is started, `contracts/finish-update.md` how one version of qbs has another finish an update, `contracts/restart.md` how it has that one take its place, and `contracts/release-notes.md` the "What's new" part that a GitHub release begins with. |
 | `docs/` | Reserved: repo-wide docs and these ADRs |
-| `tools/` | Reserved: `tools/check-structure.sh`, `tools/check-readmes.sh`, the release, window-build and local-update scripts, `tools/editor/`, from which `tools/build-editor.sh` makes the editor of the notes, and `tools/testkit/`, what the tests of several packages share, which only tests import: `machine/`, a computer to run qbs on, and `browser/` |
+| `tools/` | Reserved: `tools/check-structure.sh`, `tools/check-readmes.sh`, the release, window-build and local-update scripts, `tools/editor/`, from which `tools/build-editor.sh` makes the editor of the notes, `tools/build-secret-rules.sh`, which makes the rules that tell keys in notes, and `tools/testkit/`, what the tests of several packages share, which only tests import: `machine/`, a computer to run qbs on, and `browser/` |
 | `.agents/` | The skill catalog, embedded into the binary by the root `builtin_skills.go` |
 | `.github/` | CI workflows |
 
@@ -90,6 +90,10 @@ project's.
 
 ## Deviations
 
+- **`notes/`'s port `Server` also writes**: it makes a repository and sends notes to it, and `projects/`
+  implements it. The sign-in and the address of Forgejo and GitHub belong to `projects/`, and a
+  sequence in `workflows/` would have to know what `notes/` alone decides, which notes may go where
+  ([ADR 0008](0008-saving-notes.md)).
 - **The core is a package that others import**, not one reached through `contracts/`, and
   `cli/` and `app/` have no `domain/`, `usecases/` or `data/`. Every rule is in the core, so
   the commands and the page show the same thing. A front end's `presentation/` holds the

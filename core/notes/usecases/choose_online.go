@@ -22,10 +22,18 @@ type ChooseOnlineInput struct {
 
 // Execute leaves what was saved elsewhere before as it is.
 func (u ChooseOnlineUseCase) Execute(in ChooseOnlineInput) (notes.Refusal, error) {
-	copies, err := u.copies.Copies()
-	i := slices.IndexFunc(copies, func(c notes.Copy) bool { return c.Project() == in.Project })
-	if i < 0 {
+	copy, err := copyOf(u.copies, in.Project)
+	if copy == nil {
 		return notes.NoSuchCopy, err
 	}
-	return "", copies[i].Choose(notes.ChoiceOf(in.Online))
+	return "", copy.Choose(notes.ChoiceOf(in.Online))
+}
+
+// copyOf returns that of project, or nil when there is none, or none could be read.
+func copyOf(copies notes.Copies, project string) (notes.Copy, error) {
+	all, err := copies.Copies()
+	if i := slices.IndexFunc(all, func(c notes.Copy) bool { return c.Project() == project }); i >= 0 {
+		return all[i], nil // what is wrong with others does not matter
+	}
+	return nil, err
 }

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -81,6 +82,26 @@ func (t Target) Works() Target {
 // Notes are to be saved within ten minutes.
 const patience = 10 * time.Minute
 
+// Is reports whether t is about the connected server, or about the last one while none is.
+func (t Target) Is(connected string) bool {
+	return t.Server != "" && (connected == "" || t.Server == connected)
+}
+
+// On reports whether notes are saved in place, or are to be, while the connected server is
+// here, on this computer, or not. A Forgejo here needs no word of the user's, since nothing
+// leaves the computer.
+func (t Target) On(place SavingPlace, connected string, here bool) bool {
+	switch {
+	case t.Off:
+		return false
+	case place == InForgejo && connected == "": // the user disconnected it
+		return false
+	case place == InForgejo && here:
+		return true
+	}
+	return t.Repository != "" && t.Is(connected)
+}
+
 // NeedsAttention reports whether the user should know at now that saving does not work.
 func (t Target) NeedsAttention(now time.Time) bool {
 	return t.Problem != "" && (t.Why != shared.NoAnswer || now.Sub(t.Since) >= patience)
@@ -106,6 +127,9 @@ type Server interface {
 	// Make makes the private repository called name, unless it is there, and returns its
 	// whole name. It fails when others can see that one.
 	Make(name string) (repository string, made bool, err error)
+	// Tip returns the commit that the parcel's branch has there, or "". It sends nothing of the
+	// parcel, and fails with a shared.NotSent.
+	Tip(repository string, parcel shared.Parcel) (string, error)
 	// Send asks the server whether only the user can see the repository, and only then sends
 	// the parcel. It overwrites and deletes nothing there. It fails with a shared.NotSent.
 	Send(repository string, parcel shared.Parcel) error
@@ -120,6 +144,21 @@ const (
 	Online   Choice = "yes"
 	OnlyHere Choice = "no"
 )
+
+// Leaves reports whether notes may go to a server that is here, on this computer, or not.
+func (c Choice) Leaves(here bool) bool { return here || c == Online }
+
+// Decide returns the choice when cards say what they do, NotAsked for one that says nothing.
+// One no among them is a no. When none says anything, what was remembered counts.
+func Decide(cards []Choice, remembered Choice) Choice {
+	switch {
+	case slices.Contains(cards, OnlyHere):
+		return OnlyHere
+	case slices.Contains(cards, Online):
+		return Online
+	}
+	return remembered
+}
 
 // ChoiceOf is Online or OnlyHere.
 func ChoiceOf(online bool) Choice {
@@ -142,13 +181,18 @@ type LeftOut struct {
 // Sent is what one SavingPlace has of a project's notes.
 type Sent struct {
 	Server, Repository, Branch string
-	// Commit is the last one that arrived there, at At.
-	Commit string
-	At     time.Time
+	// Commit is the last one that arrived there, at At, and Of the version that it was made of.
+	Commit, Of string
+	At         time.Time
+	// Trying is what was last tried, while qbs does not know whether it arrived.
+	Trying Made
 	// Stuck is shared.BranchGone or shared.BranchChanged when somebody did that to the branch.
 	// BeginSavingAgainUseCase goes by it.
-	Stuck shared.WhyNotSent `json:",omitempty"`
+	Stuck shared.WhyNotSent
 }
+
+// Made is a commit to be sent, and the version that it was made of.
+type Made struct{ Commit, Of string }
 
 // Next returns the branch to go on with when somebody changed the one there was.
 func (s Sent) Next() string {
@@ -165,23 +209,25 @@ func (s Sent) Next() string {
 type Copy interface {
 	// Project is its name, or "" for the notes of no project.
 	Project() string
-	// Folder is where its notes are.
-	Folder() string
+	// FolderOf returns the folder that the file at path is in or below.
+	FolderOf(path string) string
 	Choice() (Choice, error)
 	Choose(Choice) error
-	// Build takes in what changed in the notes and brings the copy up to date. It returns its
-	// latest commit, or "" when there is nothing to save. Nothing that seems to be a key or a
-	// password is in any of its commits.
-	Build() (commit string, err error)
+	// Build takes in what changed in the notes, and makes what place gets after what arrived
+	// there. Its Commit is that of arrived when there is nothing new, and "" when there is
+	// nothing to save at all. Nothing that Copying leaves out is in any of its commits.
+	Build(place SavingPlace, arrived Sent) (Made, error)
 	// Dir is the repository that has it.
 	Dir() string
-	// LeftOut returns the files that the last Build left out, and ready whether there was one.
-	LeftOut() (list []LeftOut, ready bool)
+	// LeftOut returns the files that the last Build left out.
+	LeftOut() []LeftOut
 	// Large returns the files that are too big to keep versions of.
 	Large() []Large
 	// Settle has the file at path go into the copy, though it seems to hold a key, or stay out
 	// of it. It fails with ErrChanged when the file no longer has the content called id.
 	Settle(path, id string, save bool) error
+	// Hold waits until no other qbs sends this copy, and lets none until release.
+	Hold() (release func())
 	Sent(SavingPlace) (Sent, error)
 	Remember(SavingPlace, Sent) error
 }

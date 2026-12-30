@@ -56,7 +56,8 @@ func (u BeginSavingAgainUseCase) Execute(place notes.SavingPlace) (notes.Refusal
 			continue
 		}
 		if made || sent.Stuck != "" {
-			sent.Commit = "" // so a branch that is not there is no surprise
+			// So a branch that is not there is no surprise, and nothing that was deleted since goes.
+			sent.Commit, sent.Of, sent.Trying = "", "", notes.Made{}
 		}
 		if sent.Stuck == shared.BranchChanged {
 			sent.Branch = sent.Next()

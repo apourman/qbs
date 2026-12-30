@@ -20,6 +20,14 @@ func TestPasswordsThatPeopleWriteAreFound(t *testing.T) {
 		"PIN: 4821",
 		"The pin code is 90210.",
 		"pw = 12345678",
+		"PGPASSWORD=hunter2!",
+		"adminPassword: Summer2024!",
+		"Passwords: x9!kq",
+		"SSHPASS=Summer24!",
+		"dbPassword: \"S3cret!pw\"",
+		"Password: Sommerferien",
+		"## Password:\n\n`hunter2!`\n",
+		"| User | Password |\n| --- | --- |\n| me | hunter2! |",
 		"postgres://me:kitchen@db.example.com/recipes",
 		"https://me:x9y8z7@example.com",
 		"-----BEGIN OPENSSH PRIVATE KEY-----\nb3Bl",
@@ -36,6 +44,11 @@ func TestPasswordsThatPeopleWriteAreFound(t *testing.T) {
 		"password: <your password>",
 		"password: ${DB_PASSWORD}",
 		"password: ********",
+		"password: string",
+		"Password: see the vault",
+		"## Password:\n\nAsk Sam for it.\n",
+		"| Field | Password |\n| --- | --- |\n| Length | at least 8 characters |",
+		"compass: N42-17",
 		"password: 8-20 characters",
 		"password: user.password",
 		"const password = hashPassword(input)",
@@ -80,29 +93,5 @@ func TestAFindingIsKnownByWhatWasFoundAndNeverSaysIt(t *testing.T) {
 	}
 	if strings.Contains(one.What+one.Mark, "hunter") {
 		t.Errorf("it says what it found: %+v", one)
-	}
-}
-
-func TestBranchesHaveNamesThatGitTakes(t *testing.T) {
-	for dir, want := range map[string]string{
-		"/x/recipe-box-0123456789ab.git": "recipe-box-0123456789ab",
-		"/x/My notes: a..b-01.git":       "My-notes-a-b-01",
-		"/x/-odd~name^-01.git":           "odd-name-01",
-		"/x/Rezepte für zwei-01.git":     "Rezepte-für-zwei-01",
-	} {
-		if got := notes.Branch(dir); got != want {
-			t.Errorf("%s: %q, want %q", dir, got, want)
-		}
-	}
-	sent := notes.Sent{Branch: "a--b-01"}
-	for _, want := range []string{"a--b-01--2", "a--b-01--3"} {
-		if sent.Branch = sent.Next(); sent.Branch != want {
-			t.Errorf("got %q, want %q", sent.Branch, want)
-		}
-	}
-	for name, fine := range map[string]bool{"qbs-notes": true, "notes_2.0": true, "": false, "a/b": false, "../x": false, "a b": false, "x.git": false, "-x": false} {
-		if (notes.RepositoryRefusal(name) == "") != fine {
-			t.Errorf("%q: %q", name, notes.RepositoryRefusal(name))
-		}
 	}
 }

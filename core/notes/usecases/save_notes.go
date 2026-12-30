@@ -66,6 +66,7 @@ func (u SaveNotesUseCase) Execute() error {
 			if t.Off || r.repository != "" && t.Repository != r.repository {
 				return t // the user changed it meanwhile
 			}
+			t.Server = r.server
 			if !r.saved.IsZero() {
 				t.Saved = r.saved
 			}
@@ -93,15 +94,14 @@ func (u SaveNotesUseCase) begin(place notes.SavingPlace, target notes.Target) *r
 		if err == nil || target.Repository == "" { // the user turned Forgejo off, or never had it
 			return nil
 		}
-		return &round{place: place, stuck: true, fault: err}
+		return &round{place: place, server: target.Server, repository: target.Repository, stuck: true, fault: err}
+	}
+	if !target.On(place, server, here) {
+		return nil
 	}
 	r := &round{place: place, server: server, here: here, repository: target.Repository}
 	if target.Repository != "" && target.Server == server {
 		return r
-	}
-	// A Forgejo on this computer needs no word of the user's, since nothing leaves it.
-	if place != notes.InForgejo || !here {
-		return nil
 	}
 	r.repository, _, r.fault = u.servers[place].Make(notes.SavedNotes)
 	if r.fault == nil {
@@ -116,21 +116,16 @@ func (u SaveNotesUseCase) begin(place notes.SavingPlace, target notes.Target) *r
 // save brings copy to each place that may have it.
 func (u SaveNotesUseCase) save(copy notes.Copy, rounds []*round) {
 	choice, unknown := copy.Choice()
-	commit, built := "", false
 	for _, r := range rounds {
-		if r.stuck || !r.here && unknown == nil && choice != notes.Online {
+		if r.stuck || unknown == nil && !choice.Leaves(r.here) {
 			continue
 		}
 		var err error
 		if !r.here {
 			err = unknown
 		}
-		if err == nil && !built {
-			commit, err = copy.Build()
-			built = err == nil
-		}
-		if err == nil && commit != "" && u.still(copy, r) {
-			err = u.send(copy, r, commit)
+		if err == nil {
+			err = u.bring(copy, r)
 		}
 		if err == nil {
 			continue
@@ -139,7 +134,7 @@ func (u SaveNotesUseCase) save(copy notes.Copy, rounds []*round) {
 			r.fault = err
 		}
 		var not shared.NotSent
-		r.stuck = errors.As(err, &not) && not.Why != shared.BranchGone && not.Why != shared.BranchChanged
+		r.stuck = errors.As(err, &not) && !not.Why.OfBranch()
 	}
 }
 
@@ -147,14 +142,18 @@ func (u SaveNotesUseCase) save(copy notes.Copy, rounds []*round) {
 // minutes.
 func (u SaveNotesUseCase) still(copy notes.Copy, r *round) bool {
 	targets, err := u.targets.Targets()
-	if err != nil || targets[r.place].Off || targets[r.place].Repository != r.repository {
+	if target := targets[r.place]; err != nil || target.Off || target.Repository != r.repository {
 		return false
 	}
 	choice, err := copy.Choice()
-	return r.here || err == nil && choice == notes.Online
+	return r.here || err == nil && choice.Leaves(r.here)
 }
 
-func (u SaveNotesUseCase) send(copy notes.Copy, r *round, commit string) error {
+// bring sends to the place what is new for it. What was made for another place, or did not
+// arrive, is no part of it.
+func (u SaveNotesUseCase) bring(copy notes.Copy, r *round) error {
+	defer copy.Hold()()
+	server := u.servers[r.place]
 	sent, err := copy.Sent(r.place)
 	if err != nil {
 		return err
@@ -162,19 +161,40 @@ func (u SaveNotesUseCase) send(copy notes.Copy, r *round, commit string) error {
 	if sent.Server != r.server || sent.Repository != r.repository {
 		sent = notes.Sent{Server: r.server, Repository: r.repository, Branch: notes.Branch(copy.Dir())}
 	}
-	if sent.Commit == commit {
-		return nil
+	parcel := shared.Parcel{Server: r.server, Dir: copy.Dir(), Branch: sent.Branch}
+	if sent.Trying.Commit != "" { // qbs ended, or got no answer, while it was sent
+		tip, err := server.Tip(r.repository, parcel)
+		if err != nil {
+			return err
+		}
+		if tip == sent.Trying.Commit {
+			sent.Commit, sent.Of, sent.At = tip, sent.Trying.Of, time.Now()
+			r.saved = sent.At
+		}
+		sent.Trying = notes.Made{}
+		if err := copy.Remember(r.place, sent); err != nil {
+			return err
+		}
 	}
-	err = u.servers[r.place].Send(r.repository, shared.Parcel{Dir: copy.Dir(), Commit: commit, Branch: sent.Branch, Last: sent.Commit})
+	made, err := copy.Build(r.place, sent)
+	if err != nil || made.Commit == sent.Commit || !u.still(copy, r) {
+		return err
+	}
+	sent.Trying = made
+	if err := copy.Remember(r.place, sent); err != nil {
+		return err
+	}
+	parcel.Commit, parcel.Last = made.Commit, sent.Commit
+	err = server.Send(r.repository, parcel)
 	var not shared.NotSent
-	if errors.As(err, &not) && (not.Why == shared.BranchGone || not.Why == shared.BranchChanged) {
-		sent.Stuck = not.Why
+	if errors.As(err, &not) && not.Why.OfBranch() {
+		sent.Trying, sent.Stuck = notes.Made{}, not.Why
 		return errors.Join(err, copy.Remember(r.place, sent))
 	}
 	if err != nil {
 		return err
 	}
 	r.saved = time.Now()
-	sent.Commit, sent.At, sent.Stuck = commit, r.saved, ""
+	sent.Commit, sent.Of, sent.At, sent.Trying, sent.Stuck = made.Commit, made.Of, r.saved, notes.Made{}, ""
 	return copy.Remember(r.place, sent)
 }

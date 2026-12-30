@@ -8,20 +8,23 @@ than anything else.
 ## What is sent is a history of its own
 
 The versions themselves are never sent, since a version that somebody made by mistake stays among
-them. Beside `main`, in the same repository, qbs builds a second history from them,
-`refs/qbs/copy`, and sends only that. `refs/qbs/copy-of` is the version that it was made of.
+them. For each place, qbs builds another history from them, in the same repository
+(`refs/qbs/forgejo` and `refs/qbs/github`), and sends only that. Each time it begins anew at the last
+commit that arrived in that place. So nothing that was made for another place, or that did not
+arrive, goes along: what the Forgejo on this computer once had says nothing about GitHub.
 
 - It ends with the notes as they are now, except those that are left out.
 - **A file that seems to hold a key or a password is left out**, in its present version and in every
   earlier one up to the last that seems to hold one. Once the user has taken the key out, the
   versions from then on go along. A file that was saved before and gets a key is taken out again;
   what was already sent stays in the history there.
-- **A file that was deleted before it was ever saved** is in none of it, nor is the earlier name of a
-  renamed one. A loose note whose folder has become a project's is that project's.
+- **A file that was deleted, or was kept here, before it was saved in that place** is in none of it, nor
+  is the earlier name of a renamed one. A loose note whose folder has become a project's is that project's.
 - Its commits have no message and no name of the user, as those of the versions.
 
-It is made from the versions with `git fast-import`, takes no more room than its commits, and is
-never rewritten. When it is not what it should be, the next look sets that right with a new commit.
+`Copying` in `core/notes/domain/` decides what goes, and `git fast-import` makes it, which takes no more
+room than the commits. What arrived is never rewritten. qbs writes down what it is about to send, and when
+it does not hear whether that arrived, asks before it goes on.
 
 ## What seems to be a key or a password
 
@@ -32,8 +35,8 @@ never rewritten. When it is not what it should be, the next look sets that right
   dependencies, and as a program it would be one more thing to install. The rules need only Go's
   own regular expressions. Unlike gitleaks, qbs leaves no kind of file out, and
   `gitleaks:allow` in a note means nothing;
-- what people write beside a password, such as `Password: …`, a PIN, or an address with one in it,
-  which gitleaks mostly lets through;
+- what people write beside or below a password, such as `Password: …`, a column of a table, a PIN, or an
+  address with one in it, which gitleaks mostly lets through;
 - files that programs keep keys in, such as `.env`, `id_ed25519` and `.pem`;
 - files that it cannot look into, such as an archive or a PDF. Pictures go, and qbs looks through
   the text in them but does not see what they show.
@@ -59,7 +62,9 @@ when a project should no longer be there, and to get versions back is to fetch i
 - **Everywhere else a project goes only after a yes** for that project. That is GitHub, and a Forgejo on
   another computer. The user is asked when they turn it on, and on Home about each project that
   comes later. The card's `save-online` has the answer where there is a card, and a `no` in any
-  card of the project counts. qbs remembers it beside the versions too, so that a lost card opens nothing.
+  card of the project counts. A `project.md` beside the code is no card, since it can come with a
+  repository that somebody else made. qbs remembers the answer beside the versions too, so that a lost
+  card opens nothing.
   Of a project without a yes nothing is sent, not its name either.
 - **Nothing is overwritten or deleted**, and nothing there changes anything here. When somebody
   changed or deleted a branch or the repository, qbs stops, says so, and waits for a press on

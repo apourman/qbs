@@ -81,8 +81,7 @@ function foreign(name) {
   return owner && setup?.github.account && owner.toLowerCase() !== setup.github.account.toLowerCase() ? owner : '';
 }
 const savingValues = what => {
-  const [does, place] = what.split('-');
-  if (does !== 'save' || !saving) return null;
+  if (!what.startsWith('save-') || !saving) return null;
   const values = { repository: 'qbs-notes' };
   for (const c of saving.projects) values[`of ${c.project}`] = c.online ? c.online === 'yes' : !foreign(c.project);
   return values;
@@ -110,7 +109,7 @@ function savingPage() {
   const con = (state, name, text, end = '') => `<div class="con"><div>${mark(state)}<span><b>${name}</b>${[text].flat().map(t => `<small>${esc(t)}</small>`).join('')}</span>${end}</div></div>`;
   const places = saving.places.map(p => p.on ? placeRow(con, p, p.again ? `<button class="btn primary" data-saving="again" data-place="${p.place}">Begin again there</button>` : p.problem ? `<button class="btn" data-saving="now">Try again</button>` : '')
     : con('no', `Your notes ${SAVED[p.place][0]}`, `They are not saved ${SAVED[p.place][0]}.`, '<button class="btn" data-to="setup">Open Setup</button>'));
-  const of = pick => saving.projects.flatMap(c => pick(c).map(l => ({ ...l, project:c.project, folder:c.folder })));
+  const of = pick => saving.projects.flatMap(c => pick(c).map(l => ({ ...l, project:c.project })));
   const keys = of(seemKeys), chosen = of(c => c.leftOut.filter(l => l.chosen)), large = of(c => c.large);
   const said = l => l.closed ? 'qbs cannot look into this kind of file' : l.found.map(f => `${capital(f.what)}${f.line ? `, line ${f.line}` : ''}`).slice(0, 3).join('; ') + (l.found.length > 3 ? `, and ${l.found.length - 3} more` : '');
   const file = (l, text, end) => `<div class="r">${square(l.project)}<a class="b" ${link({ project:l.project, path:l.path })}><span class="t">${esc(l.path)}</span><span class="s">${esc(text)}</span></a><span class="w"></span>${end}</div>`;
@@ -142,10 +141,9 @@ function savingClick(b) {
     if (said) { said.hidden = !refusal; said.textContent = refusal ?? ''; }
     return refusal;
   };
-  const project = of;
-  if (online) send('project', { project, online: online === 'yes' });
-  else if (settle === 'false') send('file', { project, path, id, save:false });
-  else if (settle) asking('Is there no key or password in it?', `<p>${esc(path)} is then saved wherever the notes of ${esc(project === LOOSE ? 'your own' : project)} are, as it is now. What was once sent cannot be taken back.</p>`, 'There is none, save it', () => send('file', { project, path, id, save:true }));
+  if (online) send('project', { project:of, online: online === 'yes' });
+  else if (settle === 'false') send('file', { project:of, path, id, save:false });
+  else if (settle) asking('Is there no key or password in it?', `<p>${esc(path)} is then saved wherever the notes of ${esc(of === LOOSE ? 'your own' : of)} are, as it is now. What was once sent cannot be taken back.</p>`, 'There is none, save it', () => send('file', { project:of, path, id, save:true }));
   else if (does === 'again') asking(`Begin again ${SAVED[place][0]}?`, '<p>qbs makes what is missing there anew, private as before, and saves all notes that may go there. If somebody changed what was saved, that stays as it is, and your notes go beside it.</p>', 'Begin again', async () => { const refusal = await send('again', { place }); if (!refusal) await send('now', {}); return refusal; });
   else send(does, {});
   return true;

@@ -124,12 +124,16 @@ type placeOfNotesView struct {
 
 type copyView struct {
 	// Project is overview.Loose for the notes of no project.
-	Project string        `json:"project"`
-	Folder  string        `json:"folder"`
-	Online  notes.Choice  `json:"online"`
-	LeftOut []leftOutView `json:"leftOut"`
-	Large   []largeView   `json:"large"`
-	Sent    []sentView    `json:"sent"`
+	Project string          `json:"project"`
+	Online  notes.Choice    `json:"online"`
+	LeftOut []leftOutView   `json:"leftOut"`
+	Large   []largeHereView `json:"large"`
+	Sent    []sentView      `json:"sent"`
+}
+
+type largeHereView struct {
+	largeView
+	Folder string `json:"folder"`
 }
 
 type leftOutView struct {
@@ -189,8 +193,10 @@ func viewSaving(shown saving.ShownSaving) savingView {
 		}),
 		Projects: views(shown.Projects, func(c saving.ShownCopy) copyView {
 			project := projectOnPage(c.Project)
-			view := copyView{Project: project, Folder: short(c.Folder), Online: c.Choice, Sent: []sentView{}}
-			view.Large = views(c.Large, func(l notes.Large) largeView { return largeView{onPage(project, l.Path), l.Size} })
+			view := copyView{Project: project, Online: c.Choice, Sent: []sentView{}}
+			view.Large = views(c.Large, func(l saving.ShownLarge) largeHereView {
+				return largeHereView{largeView{onPage(project, l.Path), l.Size}, short(l.Folder)}
+			})
 			view.LeftOut = views(c.LeftOut, func(l notes.LeftOut) leftOutView {
 				one := leftOutView{Path: onPage(project, l.Path), ID: l.ID, Chosen: l.Chosen}
 				one.Found = views(l.Found, func(f notes.Finding) findingView { return findingView{f.What, f.Line} })

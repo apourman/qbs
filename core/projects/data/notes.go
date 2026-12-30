@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"net"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -34,6 +35,9 @@ func (n NotesInForgejo) Where() (string, bool, error) {
 		login.Address, err = n.address()
 	} else if errors.As(err, &absent) {
 		return "", false, nil
+	}
+	if login.Address == "" { // whatever is wrong with the key, it is that one
+		login.Address, _ = n.address()
 	}
 	return login.Address, onThisComputer(login.Address), err
 }
@@ -70,12 +74,34 @@ func makeForNotes(host interface {
 	return found.Name, made, nil
 }
 
+// signedIn returns the way to the repository name of the Forgejo at server.
+func (n NotesInForgejo) signedIn(server, name string) (projects.Login, way, error) {
+	login, err := n.login()
+	if err != nil {
+		return login, way{}, notSent(err)
+	}
+	if login.Address != server {
+		return login, way{}, shared.NotSent{Why: shared.OtherReason, Says: "Another Forgejo was connected meanwhile."}
+	}
+	env, clean := signing(login, name)
+	return login, way{name: name, on: "in Forgejo", called: "Forgejo", address: direct(login.Address) + "/" + name + ".git", env: env, clean: clean}, nil
+}
+
+// Tip returns the latest commit of the parcel's branch, or "".
+func (n NotesInForgejo) Tip(name string, parcel shared.Parcel) (string, error) {
+	_, to, err := n.signedIn(parcel.Server, name)
+	if err != nil {
+		return "", err
+	}
+	return to.tip(parcel)
+}
+
 // Send asks Forgejo whether the repository is private and passes nothing on, and then sends
 // the parcel.
 func (n NotesInForgejo) Send(name string, parcel shared.Parcel) error {
-	login, err := n.login()
+	login, to, err := n.signedIn(parcel.Server, name)
 	if err != nil {
-		return notSent(err)
+		return err
 	}
 	var found repository
 	if err := ask(login, "GET", "/repos/"+name, nil, &found); errors.Is(err, fs.ErrNotExist) {
@@ -94,16 +120,7 @@ func (n NotesInForgejo) Send(name string, parcel shared.Parcel) error {
 	if len(mirrors) > 0 {
 		return shared.NotSent{Why: shared.NotPrivate, Says: fmt.Sprintf("The repository %s in Forgejo sends a copy of what it gets to somewhere else, so qbs saves no notes there. Remove its push mirror in Forgejo.", name)}
 	}
-	env, clean := signing(login, name)
-	err = deliver(parcel, name, "Forgejo", direct(login.Address)+"/"+name+".git", env)
-	if err != nil {
-		var not shared.NotSent
-		if errors.As(err, &not) {
-			not.Says = clean.Replace(not.Says)
-			return not
-		}
-	}
-	return err
+	return to.deliver(parcel)
 }
 
 // NotesOnGitHub saves notes in the user's GitHub account.
@@ -123,10 +140,29 @@ func (n NotesOnGitHub) Make(name string) (string, bool, error) {
 	return makeForNotes(n.GitHub, name, "GitHub")
 }
 
+func (n NotesOnGitHub) way(name string) (way, error) {
+	at, _, err := n.Where()
+	if err != nil || at == "" {
+		return way{}, notSent(errors.Join(err, notConnected))
+	}
+	return way{name: name, on: "on GitHub", called: "GitHub", address: web + "/" + name + ".git", env: ghEnv,
+		settings: []string{"credential.helper=", "credential." + web + ".helper=", "credential." + web + ".helper=" + signedIn}, clean: strings.NewReplacer()}, nil
+}
+
+// Tip returns the latest commit of the parcel's branch, or "".
+func (n NotesOnGitHub) Tip(name string, parcel shared.Parcel) (string, error) {
+	to, err := n.way(name)
+	if err != nil {
+		return "", err
+	}
+	return to.tip(parcel)
+}
+
 // Send asks GitHub whether the repository is private, and then sends the parcel.
 func (n NotesOnGitHub) Send(name string, parcel shared.Parcel) error {
-	if at, _, err := n.Where(); err != nil || at == "" {
-		return notSent(errors.Join(err, notConnected))
+	to, err := n.way(name)
+	if err != nil {
+		return err
 	}
 	found, err := view(name)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -138,7 +174,7 @@ func (n NotesOnGitHub) Send(name string, parcel shared.Parcel) error {
 	if !found.Private {
 		return others("GitHub", name)
 	}
-	return deliver(parcel, name, "GitHub", found.Address, ghEnv, "credential.helper=", "credential."+web+".helper=", "credential."+web+".helper="+signedIn)
+	return to.deliver(parcel)
 }
 
 func gone(called, name string) error {
@@ -158,58 +194,68 @@ func notSent(err error) error {
 	return shared.NotSent{Why: why, Says: err.Error()}
 }
 
-// deliver sends a parcel to its branch at address. What is there stays: Git adds to a branch,
-// and refuses when it holds something that qbs did not send. Settings are what Git needs to
-// know to sign in.
-func deliver(parcel shared.Parcel, name, called, address string, env []string, settings ...string) error {
-	ctx, cancel := context.WithTimeoutCause(context.Background(), sending, noReply(called+" did not take the notes in time."))
+// way is how Git reaches a repository for notes, and signs in there.
+type way struct {
+	// name is that of the repository, called that of the server, and on says where that is.
+	name, called, on, address string
+	env, settings             []string
+	// clean takes a token out of what Git says.
+	clean *strings.Replacer
+}
+
+// git runs Git for this address alone. No hook or rule of the user's may touch what is sent.
+func (w way) git(dir string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeoutCause(context.Background(), sending, noReply(w.called+" did not take the notes in time."))
 	defer cancel()
-	// The repository is qbs's own, and no hook or rule of the user's may touch what is sent.
-	env = append([]string{"GIT_TERMINAL_PROMPT=0", "GIT_DIR=" + parcel.Dir}, env...)
+	// Without the repository, that of the folder qbs was started in would have a say.
+	env := append([]string{"GIT_TERMINAL_PROMPT=0", "GIT_DIR=" + dir}, w.env...)
 	var with []string
-	for _, setting := range append(settings, "core.hooksPath=/dev/null", "http.followRedirects=false", "push.gpgSign=false", "push.followTags=false",
+	for _, setting := range append(slices.Clone(w.settings), "core.hooksPath=/dev/null", "http.followRedirects=false", "push.gpgSign=false", "push.followTags=false",
 		// The user may have Git use another address. The longest rule wins.
-		"url."+address+".insteadOf="+address, "url."+address+".pushInsteadOf="+address) {
+		"url."+w.address+".insteadOf="+w.address, "url."+w.address+".pushInsteadOf="+w.address) {
 		with = append(with, "-c", setting)
 	}
-	run := func(args ...string) (string, error) {
-		return runUntil(ctx, io.Discard, "", env, "git", append(append([]string{}, with...), args...)...)
+	return runUntil(ctx, io.Discard, "", env, "git", append(with, args...)...)
+}
+
+// fails says why the server did not do what Git asked for.
+func (w way) fails(err error) error {
+	said := err.Error()
+	if quiet := noReply(""); errors.As(err, &quiet) || strings.Contains(said, "unable to access") && !strings.Contains(said, "returned error") {
+		return shared.NotSent{Why: shared.NoAnswer, Says: w.called + " does not answer."}
 	}
-	fails := func(err error) error {
-		said := err.Error()
-		if quiet := noReply(""); errors.As(err, &quiet) || strings.Contains(said, "unable to access") && !strings.Contains(said, "returned error") {
-			return shared.NotSent{Why: shared.NoAnswer, Says: called + " does not answer."}
-		}
-		return shared.NotSent{Why: shared.OtherReason, Says: called + " did not take the notes. Git says: " + strings.TrimPrefix(said, "git: ")}
-	}
-	branch := "refs/heads/" + parcel.Branch
-	there, err := run("ls-remote", address, branch)
+	return shared.NotSent{Why: shared.OtherReason, Says: w.called + " did not take the notes. Git says: " + w.clean.Replace(strings.TrimPrefix(said, "git: "))}
+}
+
+func (w way) tip(parcel shared.Parcel) (string, error) {
+	there, err := w.git(parcel.Dir, "ls-remote", w.address, "refs/heads/"+parcel.Branch)
 	if err != nil {
-		return fails(err)
+		return "", w.fails(err)
 	}
 	tip, _, _ := strings.Cut(there, "\t")
-	on := "in " + called
-	if address == web+"/"+name+".git" {
-		on = "on " + called
+	return tip, nil
+}
+
+// deliver sends a parcel to its branch. What is there stays: Git adds to a branch, and refuses
+// when it holds something that qbs did not send.
+func (w way) deliver(parcel shared.Parcel) error {
+	tip, err := w.tip(parcel)
+	if err != nil {
+		return err
 	}
-	changed := shared.NotSent{Why: shared.BranchChanged, Says: fmt.Sprintf("Something else changed the branch %s of %s %s, so qbs leaves it as it is and saves nothing there.", parcel.Branch, name, on)}
+	changed := shared.NotSent{Why: shared.BranchChanged, Says: fmt.Sprintf("Something else changed the branch %s of %s %s, so qbs leaves it as it is and saves nothing there.", parcel.Branch, w.name, w.on)}
 	switch {
-	case tip == parcel.Commit:
-		return nil
 	case tip == "" && parcel.Last != "":
-		return shared.NotSent{Why: shared.BranchGone, Says: fmt.Sprintf("The branch %s of %s %s was deleted, so qbs saves nothing there.", parcel.Branch, name, on)}
-	case tip != "":
-		// Git fails too when it never saw that commit, which then came from somebody else.
-		if _, err := run("merge-base", "--is-ancestor", tip, parcel.Commit); err != nil {
-			return changed
-		}
-	}
-	_, err = run("push", "--quiet", "--no-verify", address, parcel.Commit+":"+branch)
-	if err != nil && (strings.Contains(err.Error(), "[rejected]") || strings.Contains(err.Error(), "non-fast-forward")) {
+		return shared.NotSent{Why: shared.BranchGone, Says: fmt.Sprintf("The branch %s of %s %s was deleted, so qbs saves nothing there.", parcel.Branch, w.name, w.on)}
+	case tip != parcel.Last:
 		return changed
 	}
-	if err != nil {
-		return fails(err)
+	_, err = w.git(parcel.Dir, "push", "--quiet", "--no-verify", w.address, parcel.Commit+":refs/heads/"+parcel.Branch)
+	switch {
+	case err == nil:
+		return nil
+	case strings.Contains(err.Error(), "[rejected]"), strings.Contains(err.Error(), "non-fast-forward"):
+		return changed
 	}
-	return nil
+	return w.fails(err)
 }

@@ -39,14 +39,20 @@ type ShownPlace struct {
 
 // ShownCopy is what is saved of one project's notes.
 type ShownCopy struct {
-	// Project is "" for the notes of no project, and Folder where the notes are.
-	Project, Folder string
-	Choice          notes.Choice
+	// Project is "" for the notes of no project.
+	Project string
+	Choice  notes.Choice
 	// LeftOut are the files that stay on this computer, once qbs has looked.
 	LeftOut []notes.LeftOut
 	// Large are too big for qbs to keep versions of, so they are saved nowhere either.
-	Large []notes.Large
+	Large []ShownLarge
 	Sent  map[notes.SavingPlace]notes.Sent
+}
+
+// ShownLarge is such a file, and Folder where it is.
+type ShownLarge struct {
+	notes.Large
+	Folder string
 }
 
 // Execute goes on with what it can read, and returns the rest as an error.
@@ -58,14 +64,11 @@ func (u ShowSavingUseCase) Execute() (ShownSaving, error) {
 	}
 	for _, place := range notes.SavingPlaces {
 		one := ShownPlace{Place: place, Target: targets[place]}
-		if server, here, err := u.servers[place].Where(); err == nil {
-			one.Connected, one.Here = server, here
-		}
-		same := one.Repository != "" && (one.Connected == "" || one.Server == one.Connected)
-		if !same { // that was about another server
+		one.Connected, one.Here, _ = u.servers[place].Where() // the last save said what is wrong
+		if !one.Is(one.Connected) {                           // that was about another server
 			one.Target = notes.Target{Off: one.Off}
 		}
-		one.On = !one.Off && (same && (place == notes.OnGitHub || one.Connected != "") || place == notes.InForgejo && one.Here)
+		one.On = one.Target.On(place, one.Connected, one.Here)
 		one.Attention = one.On && one.NeedsAttention(time.Now())
 		all.Places = append(all.Places, one)
 	}
@@ -74,8 +77,10 @@ func (u ShowSavingUseCase) Execute() (ShownSaving, error) {
 		return all, err
 	}
 	for _, copy := range copies {
-		one := ShownCopy{Project: copy.Project(), Folder: copy.Folder(), Large: copy.Large(), Sent: map[notes.SavingPlace]notes.Sent{}}
-		one.LeftOut, _ = copy.LeftOut()
+		one := ShownCopy{Project: copy.Project(), LeftOut: copy.LeftOut(), Sent: map[notes.SavingPlace]notes.Sent{}}
+		for _, large := range copy.Large() {
+			one.Large = append(one.Large, ShownLarge{large, copy.FolderOf(large.Path)})
+		}
 		if one.Choice, err = copy.Choice(); err != nil {
 			return all, err
 		}

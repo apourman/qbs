@@ -32,13 +32,27 @@ func (k kept) copyOf(of *files.Histories, project string) notes.Copy {
 	return copies[i]
 }
 
+// build makes what GitHub gets next, and remembers that it arrived.
 func (k kept) build(c notes.Copy) string {
 	k.Helper()
-	commit, err := c.Build()
+	return k.buildFor(c, notes.OnGitHub)
+}
+
+func (k kept) buildFor(c notes.Copy, place notes.SavingPlace) string {
+	k.Helper()
+	sent, err := c.Sent(place)
 	if err != nil {
 		k.Fatal(err)
 	}
-	return commit
+	made, err := c.Build(place, sent)
+	if err != nil {
+		k.Fatal(err)
+	}
+	sent.Commit, sent.Of = made.Commit, made.Of
+	if err := c.Remember(place, sent); err != nil {
+		k.Fatal(err)
+	}
+	return made.Commit
 }
 
 func (k kept) git(dir string, args ...string) string {
@@ -69,7 +83,7 @@ func (k kept) arrives(c notes.Copy, commit string) (all string, paths []string) 
 }
 
 func leftOut(c notes.Copy) (paths []string) {
-	left, _ := c.LeftOut()
+	left := c.LeftOut()
 	for _, l := range left {
 		paths = append(paths, l.Path)
 	}
@@ -107,7 +121,7 @@ func TestAKeyIsInNoVersionThatLeaves(t *testing.T) {
 	if strings.Contains(all, k.dir) || strings.Contains(all, "author qbs <qbs@localhost>") == false {
 		t.Errorf("a commit names the user or the folder:\n%s", all)
 	}
-	left, _ := c.LeftOut()
+	left := c.LeftOut()
 	if found := left[0].Found; len(found) != 1 || found[0].Line != 3 || found[0].What != "a password" {
 		t.Errorf("found %+v", found)
 	}
@@ -147,7 +161,7 @@ func TestTheUserSettlesWhatWasLeftOut(t *testing.T) {
 	of := k.open()
 	c := k.copyOf(of, "shop")
 	k.build(c)
-	left, _ := c.LeftOut()
+	left := c.LeftOut()
 	if len(left) != 1 || left[0].Path != "research/a.md" {
 		t.Fatalf("left out %+v", left)
 	}
@@ -162,7 +176,7 @@ func TestTheUserSettlesWhatWasLeftOut(t *testing.T) {
 	k.write("research/a.md", "# More\n\n"+secret+"\nPassword: another1\n")
 	k.build(c)
 	k.same("another key in it", leftOut(c), "research/a.md")
-	left, _ = c.LeftOut()
+	left = c.LeftOut()
 	if len(left[0].Found) != 1 {
 		t.Errorf("found %+v, not only the new one", left[0].Found)
 	}
@@ -175,7 +189,7 @@ func TestTheUserSettlesWhatWasLeftOut(t *testing.T) {
 	c = k.copyOf(k.open(), "shop")
 	all, paths := k.arrives(c, k.build(c))
 	k.same("kept here", paths, "research/b.md")
-	if left, _ = c.LeftOut(); len(left) != 1 || !left[0].Chosen || strings.Contains(all, "and private") {
+	if left = c.LeftOut(); len(left) != 1 || !left[0].Chosen || strings.Contains(all, "and private") {
 		t.Errorf("left out %+v", left)
 	}
 	if err := c.Settle("research/a.md", left[0].ID, true); err != nil {
@@ -183,6 +197,49 @@ func TestTheUserSettlesWhatWasLeftOut(t *testing.T) {
 	}
 	_, paths = k.arrives(c, k.build(c))
 	k.same("saved after all", paths, "research/a.md", "research/b.md")
+}
+
+// What one place has says nothing about another, which may be on somebody else's computer.
+func TestAPlaceGetsNothingThatWasMadeForAnother(t *testing.T) {
+	k := keeps(t)
+	k.write("research/gone.md", "Deleted since.\n")
+	k.write("research/mine.md", "A clean draft.\n")
+	k.write("research/b.md", "First.\n")
+	c := k.copyOf(k.open(), "shop")
+	_, paths := k.arrives(c, k.buildFor(c, notes.InForgejo))
+	k.same("in Forgejo", paths, "research/b.md", "research/gone.md", "research/mine.md")
+	k.remove("research/gone.md")
+	k.write("research/mine.md", "Private now.\n\n"+secret)
+	k.write("research/b.md", "Second.\n")
+	k.buildFor(c, notes.InForgejo)
+	if err := c.Settle("research/mine.md", c.LeftOut()[0].ID, false); err != nil {
+		t.Fatal(err)
+	}
+	k.write("research/mine.md", "Clean, and kept here.\n")
+
+	all, paths := k.arrives(c, k.build(c))
+	k.same("on GitHub", paths, "research/b.md")
+	for _, no := range []string{"gone.md", "Deleted since", "mine.md", "clean draft", "kept here"} {
+		if strings.Contains(all, no) {
+			t.Errorf("%q went from Forgejo to GitHub", no)
+		}
+	}
+	if !strings.Contains(all, "First.") || !strings.Contains(all, "Second.") {
+		t.Error("the versions of a note that is there did not go along")
+	}
+
+	// What was made and never arrived is no part of what goes later either.
+	k.write("research/short.md", "Here for a moment.\n")
+	sent, _ := c.Sent(notes.OnGitHub)
+	if _, err := c.Build(notes.OnGitHub, sent); err != nil {
+		t.Fatal(err)
+	}
+	k.remove("research/short.md")
+	k.write("research/b.md", "Third.\n")
+	all, _ = k.arrives(c, k.build(c))
+	if strings.Contains(all, "short.md") || strings.Contains(all, "for a moment") || !strings.Contains(all, "Third.") {
+		t.Error("a note that was deleted before it arrived went along")
+	}
 }
 
 func TestFoldersAndFilesThatTakeEachOthersNames(t *testing.T) {
@@ -253,6 +310,11 @@ func TestACardDecidesWhetherNotesLeave(t *testing.T) {
 		}
 	}
 	want("without a card", notes.NotAsked)
+	// A repository of somebody else's can hold a file of that name.
+	if err := os.WriteFile(filepath.Join(k.dir, "project.md"), []byte("---\nsave-online: true\n---\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want("with such a file beside the code", notes.NotAsked)
 	says("---\nname: \"Shop\"\nsave-online: false\nsave-online-asked: false\n---\n\nText.\n")
 	want("before anybody was asked", notes.NotAsked)
 	says("---\nname: \"Shop\"\n---\n")
@@ -290,7 +352,7 @@ func TestACardDecidesWhetherNotesLeave(t *testing.T) {
 	if got, err := c.Choice(); err == nil || got == notes.Online {
 		t.Errorf("choices that cannot be read: %q, %v", got, err)
 	}
-	if _, err := c.Build(); err == nil {
+	if _, err := c.Build(notes.OnGitHub, notes.Sent{}); err == nil {
 		t.Error("a copy was made without knowing what stays here")
 	}
 }
@@ -319,7 +381,7 @@ func TestTheRulesFindKnownKeys(t *testing.T) {
 			t.Errorf("the key in %s left this computer", name)
 		}
 	}
-	left, _ := c.LeftOut()
+	left := c.LeftOut()
 	said, _ := json.Marshal(left)
 	for _, key := range keys {
 		if strings.Contains(string(said), key) {
