@@ -191,11 +191,14 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	var replaced atomic.Bool
 	watch := &noteWatch{}
 	go watch.run(page.KeepVersions)
+	page.Saving.watch = newSavingWatch()
+	go page.Saving.watch.run(page.Saving.SaveNotes)
 	page.OpenLanes()
 	kept := page.Forgejo.keep(&replaced)
 	// What runs in this process ends before qbs does or makes way for a newer one.
 	end := func() {
 		watch.leaving.Store(true) // no project is begun while the workers are ended
+		page.Saving.watch.leave() // first, since it cuts off what is being sent
 		page.CloseLanes()
 		watch.leave()
 	}
@@ -270,6 +273,7 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 			_ = rest(listener, time.Time{})
 		}
 		watch.stays()
+		page.Saving.watch.stays()
 		update.stays()
 	}
 }
