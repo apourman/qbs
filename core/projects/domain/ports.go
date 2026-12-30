@@ -31,11 +31,11 @@ type Disk interface {
 	// Find returns what is already there under slug.
 	Find(slug string) (Found, error)
 	// MakeHome makes the project's folder of notes, with its card, and returns
-	// where.
+	// where. The card says that the notes are there, unless the code folder has some.
 	MakeHome(card Card) (dir string, err error)
 	// MakeCode makes the code folder: a Git repository whose first commit is a
-	// README, with links to the note folders. It returns where, and leaves one
-	// that exists as it is.
+	// README. It returns where. One that exists only loses the empty folders and the
+	// links for notes that the card made useless.
 	MakeCode(slug, name, about string) (dir string, err error)
 }
 

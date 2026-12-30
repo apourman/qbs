@@ -6,6 +6,9 @@ type Home struct {
 	Dir string
 	// Code is the folder of code that its card names, or "".
 	Code string
+	// NotesHere says that its card puts the project's notes in Dir, whatever is beside
+	// the code.
+	NotesHere bool
 }
 
 // Disk looks at the folders of this computer. It changes nothing.
@@ -20,6 +23,8 @@ type Disk interface {
 	// Homes returns the folders called name in the notes folders, that of new projects
 	// first and then the earlier ones.
 	Homes(name string) ([]Home, error)
+	// Same reports whether path is the folder project, by whatever name.
+	Same(path, project string) bool
 	// Another reports whether path is a folder, and not project.
 	Another(path, project string) bool
 	// ClaudeMemory returns where Claude keeps what it remembers about project.

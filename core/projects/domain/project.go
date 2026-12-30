@@ -92,8 +92,11 @@ type Found struct {
 	Commits []string
 	// Code is where that folder's code goes already, or "".
 	Code CodeHome
-	// Notes says whether its home in the vault holds anything but its card.
+	// Notes says whether a home of that name in the notes folder, or in one the user may
+	// have moved from, holds anything but its card.
 	Notes bool
+	// Others says that its card there names the code of another project.
+	Others bool
 }
 
 // started reports whether Folder is from an unfinished run for slug: all it has
@@ -112,6 +115,8 @@ func (p NewProject) Refusal(found Found) string {
 		return "Say what it is, in a sentence or two."
 	case p.Code.Refusal() != "":
 		return p.Code.Refusal()
+	case found.Others:
+		return notesInUse(slug)
 	// A server that got the code first may keep a copy on GitHub, and would overwrite
 	// there what the project does later.
 	case found.started(slug) && found.Code != "" && p.Code != found.Code:
@@ -121,9 +126,35 @@ func (p NewProject) Refusal(found Found) string {
 	case found.Folder != "":
 		return fmt.Sprintf("There is already a project called %s. Choose another name.", found.Folder)
 	case found.Notes:
-		return fmt.Sprintf("Your notes already have a folder called %s. Choose another name.", slug)
+		return notesInUse(slug)
 	}
 	return ""
+}
+
+func notesInUse(slug string) string {
+	return fmt.Sprintf("Your notes already have a folder called %s. Choose another name.", slug)
+}
+
+// Beside is a note folder, or a link to one, beside the code of a project that was only
+// started.
+type Beside struct {
+	Path string
+	// OwnHome says that it is the folder of that kind in the project's own home, by a link.
+	OwnHome bool
+	// Empty says that it is a folder, and no link, without a file in it or below.
+	Empty bool
+}
+
+// Useless reports whether one of folders holds notes, which keeps the project's notes
+// beside its code. Otherwise it returns the paths of all, which hold nothing of their own.
+func Useless(folders []Beside) (paths []string, kept bool) {
+	for _, folder := range folders {
+		if !folder.OwnHome && !folder.Empty {
+			return nil, true
+		}
+		paths = append(paths, folder.Path)
+	}
+	return paths, false
 }
 
 // Work is one thing to do in a new project.
