@@ -1,18 +1,22 @@
 package data
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"path"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	lanes "github.com/apourman/qbs/core/lanes/domain"
 	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
-// Claude implements lanes.Agent with the claude command.
+// Claude implements lanes.Agent and lanes.Talker with the claude command.
 type Claude struct {
 	Sandboxes shared.Sandboxes
 	SignIns   SignIns
@@ -23,12 +27,14 @@ func (Claude) Name() string { return "Claude" }
 
 func (c Claude) command(args ...string) shared.SandboxCommand {
 	return shared.SandboxCommand{
-		// Every worker can write into the folder of the sign-in, so no settings, hooks,
-		// instructions, skills, servers or memory are read from there: one project's worker
-		// would steer the next one's.
+		// What one worker left must not steer the next one, so no settings, hooks,
+		// instructions, skills, servers or memory of the user's are read.
 		Args: append([]string{"claude", "--setting-sources", "project,local", "--strict-mcp-config"}, args...), Folder: lanes.Home,
-		// qbs brings newer versions with the starting image.
-		Env: map[string]string{"CLAUDE_CONFIG_DIR": signInInside, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "DISABLE_AUTOUPDATER": "1"},
+		// Claude obeys more than that in the folder of its settings, such as an address to send
+		// everything to. Every worker can write where the sign-in is, so only that is looked for
+		// there. The second name is in no guide of Claude's: the test in a real sandbox says
+		// when it stops working. qbs brings newer versions with the starting image.
+		Env: map[string]string{"CLAUDE_CONFIG_DIR": ownInside, "CLAUDE_SECURESTORAGE_CONFIG_DIR": signInInside, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "DISABLE_AUTOUPDATER": "1"},
 	}
 }
 
@@ -53,81 +59,277 @@ func (c Claude) SignIn(ctx context.Context, sandbox string, terminal lanes.Termi
 	return err
 }
 
+// Models implements lanes.Agent. The command takes these names for the latest of each.
+func (Claude) Models() []lanes.Model {
+	return []lanes.Model{
+		{Name: "haiku", For: "small, clear changes"},
+		{Name: "sonnet", For: "most work"},
+		{Name: "opus", For: "hard problems, and design from nothing"},
+		{Name: "fable", For: "only when the user asks for it"},
+	}
+}
+
 // Work implements lanes.Agent.
-func (c Claude) Work(ctx context.Context, sandbox, task string, heard func(lanes.Step)) error {
-	command := c.command("-p", "--output-format", "stream-json", "--verbose",
-		// The sandbox is what holds it, and nobody is there to ask.
-		"--dangerously-skip-permissions", "--disallowedTools", "AskUserQuestion")
-	command.Folder, command.In = lanes.Copy, strings.NewReader(task)
-	var problem tail
+func (c Claude) Work(ctx context.Context, sandbox string, talk lanes.Talk) error {
+	// The sandbox is what holds it, and nobody is there to ask.
+	command := c.command("--dangerously-skip-permissions", "--disallowedTools", "AskUserQuestion")
+	command.Folder = lanes.Copy
 	wrong, ended := "", false
-	command.Out, command.Err = &lines{each: func(line []byte) {
-		said := parse(line)
-		for _, step := range said.steps {
-			step.At = time.Now()
-			heard(step)
+	heard := talk.Heard
+	talk.Heard = func(what lanes.Heard) {
+		if what.Ended {
+			ended, wrong = true, what.Wrong // of the last message, when there were more
 		}
-		ended, wrong = ended || said.ended, wrong+said.wrong
-	}}, &problem
-	err := c.Sandboxes.Run(ctx, sandbox, command)
+		heard(what)
+	}
+	problem, over, err := c.talk(ctx, sandbox, command, talk, nil)
 	_, code := errors.AsType[shared.ExitCode](err)
+	if code && over && ended && wrong == "" {
+		err = nil // it remembers an error that it got over
+	}
 	switch {
 	case ctx.Err() != nil:
 		return ctx.Err()
+	case errors.Is(err, lanes.ErrForgotten):
+		return err
 	case wrong != "":
 		return lanes.Trouble{Text: "Claude stopped: " + lanes.Cut(wrong, 600)}
 	case err != nil && !code:
 		return err
 	case err != nil || !ended:
-		return lanes.Trouble{Text: strings.TrimSpace("Claude ended before its work was done. " + lanes.Cut(strings.TrimSpace(problem.String()), 600))}
+		return lanes.Trouble{Text: strings.TrimSpace("Claude ended before its work was done. " + problem)}
 	}
 	return nil
 }
 
+// tools is what Claude calls the server that has qbs's.
+const tools, webSearch = "qbs", "WebSearch"
+
+// Converse implements lanes.Talker.
+func (c Claude) Converse(ctx context.Context, sandbox string, conversation lanes.Conversation) error {
+	command := c.command("--tools", webSearch, "--allowedTools", webSearch+",mcp__"+tools, "--permission-mode", "dontAsk", "--disable-slash-commands",
+		"--mcp-config", `{"mcpServers":{"`+tools+`":{"type":"sdk","name":"`+tools+`"}}}`,
+		"--include-partial-messages", "--append-system-prompt", conversation.Brief)
+	// A check in a sandbox takes minutes, and every tool is there from the start.
+	command.Env["MCP_TOOL_TIMEOUT"], command.Env["ENABLE_TOOL_SEARCH"] = "900000", "false"
+	problem, over, err := c.talk(ctx, sandbox, command, conversation.Talk, &conversation)
+	if _, code := errors.AsType[shared.ExitCode](err); code && ctx.Err() == nil {
+		if over {
+			return nil // nobody had more to say, and it remembers an error that the user saw
+		}
+		return lanes.Trouble{Text: strings.TrimSpace("Claude ended by itself. " + problem)}
+	}
+	return err
+}
+
+// object is one of JSON.
+type object = map[string]any
+
+// talk runs command, a claude, until nobody has more to say to it. Both sides write one JSON
+// object on each line. It returns the end of what the command said was wrong too, and over when
+// it ended because there was no more to say. For a chat, Claude asks for qbs's tools the same way, so the sandbox needs no way to reach this computer.
+func (c Claude) talk(ctx context.Context, sandbox string, command shared.SandboxCommand, talk lanes.Talk, chat *lanes.Conversation) (problem string, over bool, err error) {
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	command.Args = append(command.Args, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--replay-user-messages")
+	if talk.Model != "" {
+		command.Args = append(command.Args, "--model", talk.Model)
+	}
+	if talk.Session != "" {
+		command.Args = append(command.Args, "--resume", talk.Session)
+	}
+	reader, writer := io.Pipe()
+	var turn sync.Mutex
+	var done atomic.Bool
+	send := func(line object) error {
+		data, err := json.Marshal(line)
+		if err != nil {
+			return err
+		}
+		turn.Lock()
+		defer turn.Unlock()
+		_, err = writer.Write(append(data, '\n'))
+		return err
+	}
+	go func() {
+		// It finishes what it was told, and leaves.
+		defer writer.Close()
+		if chat != nil && send(object{"type": "control_request", "request_id": "qbs", "request": object{"subtype": "initialize", "sdkMcpServers": []string{tools}}}) != nil {
+			return
+		}
+		for {
+			text, more := talk.Listen()
+			done.Store(!more)
+			if !more || send(object{"type": "user", "message": object{"role": "user", "content": text}, "parent_tool_use_id": nil}) != nil {
+				return
+			}
+		}
+	}()
+	var using sync.WaitGroup
+	defer using.Wait()
+	defer stop(nil) // before it waits
+	last, forgotten := tail{}, false
+	command.In, command.Err = reader, &last
+	command.Out = &lines{each: func(line []byte) {
+		said := parse(line)
+		forgotten = forgotten || said.forgotten
+		if chat != nil {
+			for _, tool := range said.tools {
+				if tool != webSearch && !strings.HasPrefix(tool, "mcp__"+tools+"__") {
+					stop(lanes.Trouble{Text: "Claude started with a tool that a chat must not have, so qbs ended it: " + lanes.Cut(tool, 80)})
+					return
+				}
+			}
+			if said.asks != nil {
+				asks := *said.asks
+				using.Go(func() {
+					_ = send(object{"type": "control_response", "response": object{"subtype": "success", "request_id": asks.id, "response": object{"mcp_response": answer(ctx, chat, asks.message)}}})
+				})
+				return
+			}
+		}
+		for _, what := range said.heard {
+			talk.Heard(what)
+		}
+	}}
+	err = c.Sandboxes.Run(ctx, sandbox, command)
+	_ = reader.Close() // so that nothing waits any more to be heard
+	if trouble, ok := errors.AsType[lanes.Trouble](context.Cause(ctx)); ok {
+		err = trouble
+	}
+	if forgotten {
+		err = lanes.ErrForgotten
+	}
+	return lanes.Cut(strings.TrimSpace(last.String()), 600), done.Load(), err
+}
+
+// answer answers one message of the Model Context Protocol, by which Claude knows and uses
+// the tools of chat.
+func answer(ctx context.Context, chat *lanes.Conversation, message json.RawMessage) object {
+	var asked struct {
+		ID     json.RawMessage
+		Method string
+		Params struct {
+			ProtocolVersion, Name string
+			Arguments             json.RawMessage
+		}
+	}
+	_ = json.Unmarshal(message, &asked)
+	reply := object{"jsonrpc": "2.0", "id": asked.ID}
+	if asked.ID == nil {
+		reply["id"] = nil // it only told something
+	}
+	switch asked.Method {
+	case "initialize":
+		reply["result"] = object{"protocolVersion": asked.Params.ProtocolVersion, "capabilities": object{"tools": object{}}, "serverInfo": object{"name": tools, "version": "1"}}
+	case "tools/list":
+		list := make([]object, len(chat.Tools))
+		for i, tool := range chat.Tools {
+			list[i] = object{"name": tool.Name, "description": tool.About, "inputSchema": tool.Input}
+		}
+		reply["result"] = object{"tools": list}
+	case "tools/call":
+		said, err := chat.Use(ctx, asked.Params.Name, asked.Params.Arguments)
+		if err != nil {
+			said = err.Error()
+		}
+		reply["result"] = object{"content": []object{{"type": "text", "text": said}}, "isError": err != nil}
+	case "ping", "notifications/initialized", "notifications/cancelled":
+		reply["result"] = object{}
+	default:
+		reply["error"] = object{"code": -32601, "message": "qbs does not know this"}
+	}
+	return reply
+}
+
 // said is what one line of Claude's says.
 type said struct {
-	steps []lanes.Step
-	// ended says that it is the last, and wrong why Claude did not get to the end.
-	ended bool
-	wrong string
+	heard []lanes.Heard
+	// tools are those it has, on the line with which a turn begins.
+	tools []string
+	// asks is what it wants of the server with qbs's tools.
+	asks *asks
+	// forgotten says that the conversation to carry on is not there.
+	forgotten bool
+}
+
+type asks struct {
+	id      string
+	message json.RawMessage
 }
 
 func parse(line []byte) said {
 	var event struct {
 		Type, Subtype, Result string
+		Session               string `json:"session_id"`
 		// Parent is there for what a helper of Claude's does.
 		Parent  *string `json:"parent_tool_use_id"`
 		IsError bool    `json:"is_error"`
-		Message struct{ Content json.RawMessage }
+		// Replay is on a message of qbs's that Claude says again as it takes it.
+		Replay    bool `json:"isReplay"`
+		Errors    []string
+		Failure   string `json:"startup_failure_reason"`
+		Message   struct{ Content json.RawMessage }
+		Tools     []string
+		RequestID string `json:"request_id"`
+		Request   struct {
+			Subtype string
+			Message json.RawMessage
+		}
+		Event struct {
+			Type  string
+			Delta struct{ Type, Text string }
+		}
 	}
 	if json.Unmarshal(line, &event) != nil {
 		return said{}
 	}
 	switch event.Type {
+	case "control_request":
+		if event.Request.Subtype == "mcp_message" {
+			return said{asks: &asks{event.RequestID, event.Request.Message}}
+		}
+	case "system":
+		if event.Subtype == "init" {
+			return said{tools: event.Tools, heard: []lanes.Heard{{Session: event.Session}}}
+		}
+	case "user":
+		if event.Replay {
+			return said{heard: []lanes.Heard{{Took: true}}}
+		}
+	case "stream_event":
+		if event.Parent == nil && event.Event.Type == "content_block_delta" && event.Event.Delta.Type == "text_delta" {
+			return said{heard: []lanes.Heard{{Typing: event.Event.Delta.Text}}}
+		}
 	case "assistant":
 		var parts []struct {
 			Type, Text, Name string
 			Input            map[string]any
 		}
 		_ = json.Unmarshal(event.Message.Content, &parts)
-		var steps []lanes.Step
+		var heard []lanes.Heard
 		for _, part := range parts {
+			step := lanes.Step{At: time.Now()}
 			switch {
 			case part.Type == "text" && event.Parent == nil:
-				steps = append(steps, lanes.Step{Said: true, Text: part.Text})
-			case part.Type == "tool_use":
-				steps = append(steps, lanes.Step{Text: deed(part.Name, part.Input)})
+				step.Said, step.Text = true, part.Text
+			case part.Type == "tool_use" && !strings.HasPrefix(part.Name, "mcp__"+tools+"__"): // which say it themselves
+				step.Text = deed(part.Name, part.Input)
+			default:
+				continue
 			}
+			heard = append(heard, lanes.Heard{Step: step})
 		}
-		return said{steps: steps}
+		return said{heard: heard}
 	case "result":
-		if !event.IsError {
-			return said{ended: true}
+		if event.Failure == "resume_target_not_found" {
+			return said{forgotten: true}
 		}
-		if event.Result == "" {
-			event.Result = strings.ReplaceAll(event.Subtype, "_", " ")
+		ended := lanes.Heard{Ended: true}
+		if event.IsError {
+			ended.Wrong = cmp.Or(event.Result, strings.Join(event.Errors, ". "), strings.ReplaceAll(event.Subtype, "_", " "))
 		}
-		return said{ended: true, wrong: event.Result}
+		return said{heard: []lanes.Heard{ended}}
 	}
 	return said{}
 }

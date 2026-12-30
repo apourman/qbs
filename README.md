@@ -115,7 +115,8 @@ skill. The original source directory is not changed.
 | `qbs backlog` | Browse and edit the backlog's items at the address it prints. |
 | `qbs backlog new <title>` | Create a backlog item and print its path. |
 | `qbs notes [kind]` | [Find](cli/README.md#where-the-notes-are) or [move](docs/moving-notes.md) the notes and [Claude's memories](docs/claude-memories.md). |
-| `qbs workers sign-in` | Sign in to Claude for [workers](docs/workers.md). |
+| `qbs save [name]` | Save this project's code in [Forgejo](docs/forgejo.md). |
+| `qbs workers sign-in` | Sign in to Claude for [chats](docs/chat.md), [workers](docs/workers.md). |
 | `qbs sandboxes [setup \| remove]` | Show, set up or remove the [sandboxes](docs/sandboxes.md) agents work in. |
 | `qbs clean` | List what old sessions left of this repository: worktrees, build output and Claude Code's temp folders. Deletes nothing. Not on macOS. |
 | `qbs clean --apply` | Remove those that may go. Branches and uncommitted work stay. All ignored build output goes, even files you edited, and temp folders unchanged for 3 days, even clones. |
@@ -126,9 +127,6 @@ skill. The original source directory is not changed.
 | `qbs skills sync` | Refresh and re-sync every cataloged skill. |
 | `qbs skills remove <name>` | Remove a cataloged skill and its managed copies. |
 | `qbs update` | Update QBS and [what it installed](cli/README.md#what-qbs-update-does). |
-
-`qbs skills import --force` replaces an existing entry. QBS
-never silently replaces a skill it does not manage.
 
 ## What `qbs init` creates
 

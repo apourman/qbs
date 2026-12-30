@@ -14,12 +14,15 @@ will produce `0.x.0`. After 1.0, breaking changes use the usual major bump.
 
 `make build` needs only Go. The editor of the notes pages is a bundle that is committed; whoever
 changes `tools/editor/` runs `tools/build-editor.sh`, which needs Node, and commits what it makes.
+The rules that tell keys and passwords in notes are gitleaks': raise their version in
+`tools/build-secret-rules.sh`, run it, and commit what it makes.
 
 ## Tests
 
-`make test` runs them on Linux. Each pull request, and each push to `next` or `master`, also runs the Go tests on
-plain Windows, with WSL switched off: [.github/workflows/test.yml](.github/workflows/test.yml). A test skipped
-there says what Windows lacks. Wait for every check before merging. `tools/testkit/machine` gives a test a home
+`make test` runs them on Linux, and so does each pull request. A promotion, the pull request into `master`,
+also runs the Go tests on plain Windows, with WSL switched off, which takes 12 to 21 minutes:
+[.github/workflows/test.yml](.github/workflows/test.yml). A change that breaks only Windows shows there, not
+before. A test skipped on Windows says what Windows lacks. Wait for every check before merging. `tools/testkit/machine` gives a test a home
 folder and stand-in programs that work on both.
 
 The tests that play a person on qbs's pages run in chrome-headless-shell, and are skipped without one. Point
@@ -31,7 +34,7 @@ The tests that play a person on qbs's pages run in chrome-headless-shell, and ar
 `core/sandboxes/data/maker.go` names the exact versions of microsandbox, Debian and the agents that
 sandboxes get. Raise them there: nothing else brings users newer ones. The checksums of microsandbox are
 in its release. Then run the test that starts real sandboxes, on Windows or on Linux with KVM. It takes a
-few minutes and 3 GB of memory. It also has a worker build an item, with a stand-in for Claude:
+few minutes and 3 GB of memory. It also has a worker build an item and talks to a chat, with a stand-in for Claude:
 
 ```sh
 QBS_TEST_SANDBOXES=1 go test ./core/tests -run TestARealSandbox -v -count=1

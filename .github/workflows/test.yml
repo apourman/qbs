@@ -34,8 +34,10 @@ jobs:
           installed=$(npx --yes @puppeteer/browsers@3.3.1 install "chrome-headless-shell@$CHROME_VERSION" --path "$RUNNER_TEMP/browser" | tail -n 1)
           echo "QBS_TEST_CHROME=${installed#* }" >> "$GITHUB_ENV"
       - run: make test GOTESTFLAGS=-v
-  # qbs on plain Windows. The window's own program is tested by window.yml.
+  # qbs on plain Windows, at every promotion: it takes 12 to 21 minutes, too long to wait for at each
+  # merge into next. The window's own program is tested by window.yml.
   windows:
+    if: github.event_name == 'pull_request' && github.base_ref == 'master'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:

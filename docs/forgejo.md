@@ -1,19 +1,39 @@
 # The Forgejo that comes with qbs
 
 Forgejo is a code server: it keeps your projects with their whole history and shows them on pages
-of its own. qbs can run one for you on this computer. In Setup choose **In the Forgejo that comes
-with qbs** and press **Start it**. That makes [sandboxes](sandboxes.md) ready if they are not,
-downloads about 80 MB more, and makes your account.
+of its own. qbs can run one for you on this computer, and it is where new projects are saved
+unless you choose otherwise. You need to set up nothing: your first new project makes
+[sandboxes](sandboxes.md) ready if they are not, downloads Forgejo (about 80 MB more) and makes your
+account. In Setup, **In the Forgejo that comes with qbs** and **Start it** do the same beforehand.
 
 - **Only you, on this computer, can reach it.** Setup has a button that opens it, and shows the name
   and password it asks for. You can change the password there or in Forgejo.
 - **It starts and stops with qbs**, and is at the same address each time.
 - **It takes** about 0.3 GB of memory, 1 GB at most, and the disk space of what is saved in it. Setup
   shows both.
+- **Your notes are saved in it** by themselves, [as docs/notes.md says](notes.md#saving-them-elsewhere).
 - **If this computer breaks, what is in it is gone.** A copy on GitHub is the way to have a second one.
 - **You have a Forgejo already?** Choose **On my own server** and connect it. qbs then turns its own
   off and starts no second one. On Windows, a new project's later pushes to yours use the token
   that you gave qbs, with no SSH key.
+
+## Your projects in it
+
+- **A new project** is saved there, as a private repository with `main` and `next`.
+- **A project that is only on this computer** gets a button on its page, **Save it in Forgejo**.
+  In a terminal, `qbs save` in its folder does the same, and `qbs save <name>` names the repository.
+- **What a worker brings in** goes there within a minute, by itself, while qbs runs. Commits of
+  your own are yours to send: `git push` asks for nothing while qbs runs, and the page says how many
+  are not there yet, with **Save now**. Git asks `qbs git-credential` for the key, which gives it
+  only while Forgejo runs.
+- **A copy on GitHub** is a switch on the project's page, once GitHub is connected in Setup.
+  qbs makes a private repository there, and Forgejo keeps it up to date by itself. Switching it off
+  stops that, and GitHub keeps what it has. A repository of that name that is there already is
+  taken only when Forgejo has all its branches and tags, since the copy overwrites and deletes.
+- **When a copy is behind or failed**, the project's page says so, why, and what to do.
+
+## Using it
+
 - **Turn off** stops it and keeps everything. To delete it for good, turn it off and delete
   `~/.qbs/forgejo`. That deletes every project that is saved nowhere else.
 

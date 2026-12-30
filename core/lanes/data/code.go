@@ -96,39 +96,14 @@ func (c *Code) in(ctx context.Context, project lanes.Project, in io.Reader, args
 	return git(ctx, "", alone, in, append([]string{"--git-dir", c.made(project), "--literal-pathspecs", "-c", "gc.auto=0", "-c", "maintenance.auto=false"}, args...)...)
 }
 
-// still are the settings that keep Git from running anything of the project's, or going on in
-// the background once it ended.
-var still = []string{"-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "gc.auto=0", "-c", "maintenance.auto=false", "-c", "submodule.recurse=false"}
-
 // at runs Git in the project, or in a worktree of it.
 func (c *Code) at(ctx context.Context, dir string, args ...string) (string, error) {
 	// Since 2.54 Git runs hooks that stand in its settings too, wherever core.hooksPath leads.
-	hooks, err := off(ctx, dir, `^hook\..*\.event$`, "enabled=false")
+	hooks, err := shared.Off(ctx, dir, `^hook\..*\.event$`, "enabled=false")
 	if err != nil {
 		return "", err
 	}
-	return git(ctx, dir, nil, nil, slices.Concat(still, hooks, args)...)
-}
-
-// off are settings that switch off everything that has a name of its own in the settings of
-// dir that match pattern.
-func off(ctx context.Context, dir, pattern string, how ...string) ([]string, error) {
-	names, err := git(ctx, dir, nil, nil, append(slices.Clone(still), "config", "--name-only", "--get-regexp", pattern)...)
-	if err != nil && code(err) != 1 { // 1 is that there is none
-		return nil, err
-	}
-	var settings []string
-	for name := range strings.Lines(names) {
-		name = strings.TrimSpace(name)
-		one := name[:strings.LastIndex(name, ".")]
-		if strings.Contains(one, "=") {
-			return nil, fmt.Errorf("the Git setting %s has a name that qbs cannot switch off", name)
-		}
-		for _, setting := range how {
-			settings = append(settings, "-c", one+"."+setting)
-		}
-	}
-	return settings, nil
+	return git(ctx, dir, nil, nil, slices.Concat(shared.Still, hooks, args)...)
 }
 
 // staging is the name of the branch that finished work goes to, where a project has it.
@@ -136,6 +111,25 @@ const staging = "next"
 
 // Newest implements lanes.Code.
 func (c *Code) Newest(ctx context.Context, project lanes.Project) (lanes.Start, string, error) {
+	return c.start(ctx, project, true)
+}
+
+// Outline implements lanes.Code.
+func (c *Code) Outline(ctx context.Context, project lanes.Project) (lanes.Outline, error) {
+	start, _, err := c.start(ctx, project, false)
+	if err != nil || start.Commit == "" {
+		return lanes.Outline{}, err
+	}
+	files, err := c.at(ctx, project.Code, "ls-tree", "-r", "--name-only", "-z", start.Commit)
+	if err != nil {
+		return lanes.Outline{}, err
+	}
+	latest, err := c.at(ctx, project.Code, "log", "-10", "--no-show-signature", "--format=%cs %s", start.Commit)
+	return lanes.Outline{Branch: start.Branch, Files: strings.FieldsFunc(files, func(r rune) bool { return r == 0 }), Latest: strings.Split(latest, "\n")}, err
+}
+
+// start finds the commit that the next worker starts from. ask says to ask the code server first.
+func (c *Code) start(ctx context.Context, project lanes.Project, ask bool) (lanes.Start, string, error) {
 	if inside, err := c.at(ctx, project.Code, "rev-parse", "--show-prefix"); err != nil || inside != "" {
 		if err != nil && code(err) != 128 {
 			return lanes.Start{}, "", err
@@ -148,7 +142,7 @@ func (c *Code) Newest(ctx context.Context, project lanes.Project) (lanes.Start, 
 	}
 	start := lanes.Start{}
 	// ponytail: the code server is the remote that is called origin, as Git and qbs name it.
-	if _, err := c.at(ctx, project.Code, "config", "--get", "remote.origin.url"); err == nil {
+	if _, err := c.at(ctx, project.Code, "config", "--get", "remote.origin.url"); err == nil && ask {
 		asking, enough := context.WithTimeout(ctx, 2*time.Minute)
 		_, err := c.at(asking, project.Code, "fetch", "--quiet", "--no-recurse-submodules", "origin")
 		enough()
@@ -211,7 +205,7 @@ func (c *Code) keepStart(ctx context.Context, project lanes.Project, commit stri
 	if _, err := c.in(ctx, project, nil, "cat-file", "-e", commit+"^{commit}"); err != nil {
 		// Only a ref can be fetched for sure, so the project's own Git sends it.
 		if err := c.index(ctx, project, func(pack io.Writer) error {
-			return gitTo(ctx, project.Code, nil, strings.NewReader(commit+"\n"), pack, append(slices.Clone(still), packed...)...)
+			return gitTo(ctx, project.Code, nil, strings.NewReader(commit+"\n"), pack, append(slices.Clone(shared.Still), packed...)...)
 		}); err != nil {
 			return fmt.Errorf("qbs could not copy the project's history: %w", err)
 		}
@@ -428,7 +422,7 @@ func (c *Code) move(ctx context.Context, project lanes.Project, branch, commit s
 		}
 		// Every filter is off, since one may run a program of the project's. A file that Git LFS
 		// keeps then shows as its pointer until the user fetches it.
-		settings, err := off(ctx, dir, `^filter\.`, "clean=", "smudge=", "process=", "required=false")
+		settings, err := shared.Off(ctx, dir, `^filter\.`, "clean=", "smudge=", "process=", "required=false")
 		if err != nil {
 			return lanes.Merged{}, err
 		}

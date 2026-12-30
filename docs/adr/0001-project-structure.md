@@ -14,13 +14,13 @@ module, `github.com/apourman/qbs`, whose `go.mod` is at the root, and build one 
 
 | Directory | Kind or role |
 | --- | --- |
-| `core/` | What qbs does: every feature's `domain/`, `usecases/` and `data/`, and no `presentation/`. The features are `workspace/`, `skills/`, `agents/`, `backlog/`, `notes/` (where a project's notes are, see below, changing them, keeping their versions, moving them out of the code folder, where Claude keeps its memories, and the loose notes of no project), `overview/` (Home, with every project's work and notes, for `qbs app`), `projects/` (making a new project: its folders, its Forgejo and GitHub repositories, and what the user sets up for them), `leftovers/` (what old sessions left, for `qbs clean`), `sandboxes/` (making small virtual machines ready for agents, [ADR 0005](0005-sandboxes.md)), `forgejo/` (the code server that comes with qbs, [ADR 0007](0007-forgejo.md)), `lanes/` (workers that build backlog items in them, [ADR 0006](0006-workers.md)), `usage/` (the tokens Claude Code and Codex used, from their logs, for `qbs usage`) and `selfupdate/` (replacing qbs with a release, and asking GitHub for the latest one when the user clicks), beside `workflows/`, the integration layer (see below). `workspace/data/templates/canonical/instructions.md` is the QBS standard that `qbs sync` installs. Repository interfaces sit in each feature's `domain/`, implemented by `data/`. `overview/` reads backlog items through a port in its own `domain/`. `shared/data/` holds the environment features start Git in and the limit on how much of a project's items and notes is read, and how a qbs program file is asked which version it is and put in the place of an earlier one, how two programs take turns, and what a project's card says and how that is changed. It also starts sandboxes and talks to them, which lanes and Forgejo both need. `selfupdate/` and `overview/` both take files from qbs's own releases, so the interface to those, the check on what they hold and which of two is older are in `shared/domain/`, and GitHub behind it in `shared/data/`. `skills/`, `agents/` and `workspace/` each compare what they installed with what this qbs ships, and answer with the same `Part` of `shared/domain/`, as `overview/` does when it replaces its Windows window; the page puts those answers together, and an update brings each part up to date by them (see below). Every feature has the standard use case shape: one `...UseCase` per file, held by a front end through an interface. `core/tests/` is the test directory. |
-| `cli/` | The commands: a feature's `presentation/` and no other layer, named as in the core. `notes/` is `qbs notes`, and `lanes/` is `qbs workers`. It reaches a use case, of any feature, through an interface it declares (`backlog/presentation`'s `FindBacklog`, `skills/presentation`'s `InstallAgents` and `SyncInstructions`). `shared/presentation/` is the filter that keeps printed names from steering the terminal. `cli/cmd/qbs/` is the composition root and builds `qbs`. `main.go` wires the data layer into the use cases and commands, and holds the release version stamped with `-X main.version`. `run.go` routes each command to its feature. `overview.go` wires the page. `cli/tests/` is the test directory; `cli/tests/cmd/qbs/` holds the tests that build the real program and run it, those of its page included. |
-| `app/` | What opens from the icon. The page is `presentation/` only: `overview/` is Home, New project, Setup and the notes with their editor ([ADR 0003](0003-notes-editor.md)) and versions, `backlog/` a project's board, `lanes/` what both show of workers, as elements of a page, and `shared/` the styles, Markdown renderer, icon and local-only guard the two have in common. It is a library, and `cli/cmd/qbs/` alone imports it. `overview/` shows a board through a function it declares, which `cli/cmd/qbs/overview.go` wires to `backlog/`. `app/tests/` is the test directory, for the page in one process. |
+| `core/` | What qbs does: every feature's `domain/`, `usecases/` and `data/`, and no `presentation/`. The features are `workspace/`, `skills/`, `agents/`, `backlog/`, `notes/` (where a project's notes are, see below, changing them, keeping their versions, moving them out of the code folder, where Claude keeps its memories, and the loose notes of no project), `overview/` (Home, with every project's work and notes, for `qbs app`), `projects/` (making a new project: its folders, its Forgejo and GitHub repositories, what the user sets up for them, and keeping a project's code saved there, [ADR 0007](0007-forgejo.md)), `leftovers/` (what old sessions left, for `qbs clean`), `sandboxes/` (making small virtual machines ready for agents, [ADR 0005](0005-sandboxes.md)), `forgejo/` (the code server that comes with qbs, [ADR 0007](0007-forgejo.md)), `lanes/` (the chat of each project, [ADR 0008](0008-chat.md), and the workers that build things in them, [ADR 0006](0006-workers.md)), `usage/` (the tokens Claude Code and Codex used, from their logs, for `qbs usage`) and `selfupdate/` (replacing qbs with a release, and asking GitHub for the latest one when the user clicks), beside `workflows/`, the integration layer (see below). `workspace/data/templates/canonical/instructions.md` is the QBS standard that `qbs sync` installs. Repository interfaces sit in each feature's `domain/`, implemented by `data/`. `overview/` reads backlog items through a port in its own `domain/`. `shared/data/` holds the environment features start Git in and the limit on how much of a project's items and notes is read, and how a qbs program file is asked which version it is and put in the place of an earlier one, how two programs take turns, and what a project's card says and how that is changed. It also starts sandboxes and talks to them, which lanes and Forgejo both need. `selfupdate/` and `overview/` both take files from qbs's own releases, so the interface to those, the check on what they hold and which of two is older are in `shared/domain/`, and GitHub behind it in `shared/data/`. `skills/`, `agents/` and `workspace/` each compare what they installed with what this qbs ships, and answer with the same `Part` of `shared/domain/`, as `overview/` does when it replaces its Windows window; the page puts those answers together, and an update brings each part up to date by them (see below). Every feature has the standard use case shape: one `...UseCase` per file, held by a front end through an interface. `core/tests/` is the test directory. |
+| `cli/` | The commands: a feature's `presentation/` and no other layer, named as in the core. `notes/` is `qbs notes`, `lanes/` is `qbs workers`, `projects/` is `qbs save`, and `forgejo/` is `qbs git-credential`, which Git runs. It reaches a use case, of any feature, through an interface it declares (`backlog/presentation`'s `FindBacklog`, `skills/presentation`'s `InstallAgents` and `SyncInstructions`). `shared/presentation/` is the filter that keeps printed names from steering the terminal. `cli/cmd/qbs/` is the composition root and builds `qbs`. `main.go` wires the data layer into the use cases and commands, and holds the release version stamped with `-X main.version`. `run.go` routes each command to its feature. `overview.go` wires the page. `cli/tests/` is the test directory; `cli/tests/cmd/qbs/` holds the tests that build the real program and run it, those of its page included. |
+| `app/` | What opens from the icon. The page is `presentation/` only: `overview/` is Home, New project, Setup and the notes with their editor ([ADR 0003](0003-notes-editor.md)) and versions, `backlog/` a project's board, `lanes/` what both show of workers, as elements of a page, with the page of a project's chat and the tools by which that chat itself comes in, which `RunChatUseCase` knows as a port, `Toolbox` ([ADR 0008](0008-chat.md)), and `shared/` the styles, Markdown renderer, icon and local-only guard the two have in common. It is a library, and `cli/cmd/qbs/` alone imports it. `overview/` shows a board through a function it declares, which `cli/cmd/qbs/overview.go` wires to `backlog/`. `app/tests/` is the test directory, for the page in one process. |
 | `app/windows/` | The package of the Windows window. It has two features. `page/` is the page of qbs that it shows: `domain/` says what may be shown, `usecases/` opens it, `data/` asks the qbs beside the window, or one in WSL, for its address, and `presentation/` is the Wails window and keeps it to one. `links/` keeps the window on qbs and opens links to other sites in the user's browser. `app/windows/cmd/qbs-window/` is the composition root, with the icon and the words in the file's properties. `app/windows/tests/` is the test directory; `app/windows/tests/cmd/qbs-window/` holds the tests of the built program, and of its links in a window of the test's own, which run on Windows. |
 | `contracts/` | Reserved: what programs say to each other. `contracts/app-address.md` is the line `qbs app --address` prints for another program, `contracts/window-start.md` how the Windows window is started, `contracts/finish-update.md` how one version of qbs has another finish an update, `contracts/restart.md` how it has that one take its place, and `contracts/release-notes.md` the "What's new" part that a GitHub release begins with. |
 | `docs/` | Reserved: repo-wide docs and these ADRs |
-| `tools/` | Reserved: `tools/check-structure.sh`, `tools/check-readmes.sh`, the release, window-build and local-update scripts, `tools/editor/`, from which `tools/build-editor.sh` makes the editor of the notes, and `tools/testkit/`, what the tests of several packages share, which only tests import: `machine/`, a computer to run qbs on, `browser/`, and `sandboxes/`, which puts `msb/` and `claude/`, stand-ins for the programs that run and are workers, in place |
+| `tools/` | Reserved: `tools/check-structure.sh`, `tools/check-readmes.sh`, the release, window-build and local-update scripts, `tools/editor/`, from which `tools/build-editor.sh` makes the editor of the notes, `tools/build-secret-rules.sh`, which makes the rules that tell keys in notes, and `tools/testkit/`, what the tests of several packages share, which only tests import: `machine/`, a computer to run qbs on, `browser/`, and `sandboxes/`, which puts `msb/` and `claude/`, stand-ins for the programs that run and are workers, in place |
 | `.agents/` | The skill catalog, embedded into the binary by the root `builtin_skills.go` |
 | `.github/` | CI workflows |
 
@@ -66,6 +66,9 @@ files through `Files`, a port that `cli/cmd/qbs/` gives the folders that `FindNo
 found, and its `KeptFiles`, which keeps a version before and after each change. What notes were
 is behind `History`, one for each project and one for the loose notes, and `Histories`, all of them
 ([ADR 0004](0004-note-versions.md)). `app/`'s `overview/` runs `KeepVersionsUseCase` every minute.
+Where notes are saved besides is behind `Server`, a port that `cli/cmd/qbs/` gives `projects/`'s
+Forgejo and GitHub, and what may be saved of each project behind `Copy`
+([ADR 0008](0008-saving-notes.md)). `SaveNotesUseCase` runs every two minutes.
 `overview/` only reads notes, to list, search and show them.
 
 `MoveNotesUseCase` takes a project's notes to the notes folder. It copies them, looks at every
@@ -93,6 +96,10 @@ project's.
 
 ## Deviations
 
+- **`notes/`'s port `Server` also writes**: it makes a repository and sends notes to it, and `projects/`
+  implements it. The sign-in and the address of Forgejo and GitHub belong to `projects/`, and a
+  sequence in `workflows/` would have to know what `notes/` alone decides, which notes may go where
+  ([ADR 0008](0008-saving-notes.md)).
 - **The core is a package that others import**, not one reached through `contracts/`, and
   `cli/` and `app/` have no `domain/`, `usecases/` or `data/`. Every rule is in the core, so
   the commands and the page show the same thing. A front end's `presentation/` holds the
@@ -117,12 +124,16 @@ project's.
   `app/windows/tests/structure_test.go` and `app/windows/tests/conventions_test.go`, much
   like those at the root: a test of one module cannot import from the other.
 - **The integration layer, `core/workflows/`, holds these sequences:** making a
-  project, updating from the page, finishing an update, making a backlog item of a loose
+  project, which starts the Forgejo that comes with qbs first where the code goes there, saving a
+  project that there is in it, updating from the page, finishing an update, making a backlog item of a loose
   note, what a worker means for its backlog item, removing a project, and choosing the Forgejo qbs
   works with, which [ADR 0007](0007-forgejo.md) describes. `MakeItemOfNoteUseCase` reads the note, adds the item with `backlog/`'s create and then
   deletes the note, so that a failure loses nothing. `CreateProjectUseCase` runs `projects/`'s steps, `workspace/`'s init,
   `overview/`'s restore (the name may be of a removed project) and `backlog/`'s
-  create in the order each needs the one before, and holds no rules. `qbs sync`
+  create in the order each needs the one before, and holds no rules. `SaveInForgejoUseCase`
+  asks `forgejo/` whose Forgejo there is, starts the one that comes with qbs unless the user has
+  their own, and has `projects/` save the project. What is sent by itself after work is brought
+  in is no such step: `SendBroughtWorkUseCase` looks for it. `qbs sync`
   stays out of it: it installs the skills, the agents and the
   shared instructions in turn, from `cli/skills/presentation`, but no install needs
   another one's result, and stopping between two leaves each feature valid.
@@ -140,8 +151,10 @@ project's.
   for whatever else qbs was asked. So `app/overview/presentation/serve.go` lets go of the Forgejo
   beside qbs just before it, and takes that back when the restart fails: both are about the port
   and the background work of the server that runs there, which no use case has.
-  `GiveItemToWorkerUseCase`, `BuildItemUseCase`, `BringInItemUseCase` and `CheckItemUseCase` read
-  or change an item with `backlog/` before or after one step of `lanes/`, whose events say when.
+  `GiveItemToWorkerUseCase`, `PassOnToWorkerUseCase`, `BuildItemUseCase`, `BringInItemUseCase` and
+  `CheckItemUseCase` read or change an item with `backlog/` before or after one step of `lanes/`, whose
+  events say when. `GiveTaskToWorkerUseCase` starts a worker on something that is in no backlog, and
+  then has it work.
   `AskLaneUseCase` answers `backlog/`'s own question, a port in its `domain/`, whether anything in the lane
   keeps an item from being done ([ADR 0006](0006-workers.md)).
   `RemoveProjectUseCase` takes the project off `overview/`'s list and then clears its lane.
@@ -180,7 +193,7 @@ reserved directories need none.
 
 ```structure
 package core/
-integration core/workflows/ making a project runs projects, workspace, overview and backlog in order; updating from the page runs selfupdate; finishing an update runs overview, skills, agents and workspace; a loose note becomes an item with notes and backlog, read as overview reads one; a worker's item runs backlog and lanes; removing a project runs overview and lanes; choosing a Forgejo runs sandboxes, forgejo and projects
+integration core/workflows/ making a project runs forgejo, projects, workspace, overview and backlog in order; saving a project runs forgejo and projects; updating from the page runs selfupdate; finishing an update runs overview, skills, agents and workspace; a loose note becomes an item with notes and backlog, read as overview reads one; a worker's item runs backlog and lanes; removing a project runs overview and lanes; choosing a Forgejo runs sandboxes, forgejo and projects
 allow core/README.md the package README
 allow core/tests/** the tests
 package cli/

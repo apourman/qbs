@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"os"
@@ -364,9 +365,19 @@ func (m Microsandbox) RunWith(ctx context.Context, program, name string, command
 		args = append(args, "--env", key+"="+value)
 	}
 	cmd := m.Command(ctx, program, append(append(args, name, "--"), command.Args...)...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = command.In, command.Out, command.Err
+	cmd.Stdout, cmd.Stderr = command.Out, command.Err
 	if command.Terminal {
-		cmd.SysProcAttr = nil // hidden, it would not have the user's terminal on Windows
+		cmd.Stdin, cmd.SysProcAttr = command.In, nil // hidden, it would not have the user's terminal on Windows
+	} else if command.In != nil {
+		// Given In itself, Run would wait for the end of it, also when the command ended long ago.
+		in, err := cmd.StdinPipe()
+		if err != nil {
+			return err
+		}
+		go func() {
+			_, _ = io.Copy(in, command.In)
+			_ = in.Close()
+		}()
 	}
 	err := cmd.Run()
 	if ctx.Err() != nil {
@@ -376,7 +387,7 @@ func (m Microsandbox) RunWith(ctx context.Context, program, name string, command
 		return shared.ExitCode(ended.ExitCode())
 	}
 	if errors.Is(err, exec.ErrWaitDelay) {
-		return nil // it succeeded, and In still waits for more to say
+		return nil // it succeeded, and something it left still has its output
 	}
 	return err
 }

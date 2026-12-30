@@ -21,7 +21,6 @@ import (
 	"unicode/utf8"
 
 	notes "github.com/apourman/qbs/core/notes/domain"
-	environment "github.com/apourman/qbs/core/shared/data"
 	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
@@ -37,6 +36,8 @@ type History struct {
 	folder string
 	// find says where the notes are now.
 	find func() (shared.Notes, error)
+	// own returns the project's other folders, or is nil.
+	own func(found shared.Notes) (homes []string, memory string)
 
 	mu sync.Mutex
 	// head is the latest commit that this qbs knows, and kept the ID of each file in it.
@@ -125,11 +126,7 @@ var errNoGit = errors.New("the program git is not installed on this computer")
 func (h *History) git(input io.Reader, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", append([]string{"--git-dir", h.repository, "--literal-pathspecs"}, args...)...)
-	// Git for Windows knows /dev/null too. GitHub takes no other hash than sha1.
-	cmd.Env = append(environment.GitEnviron(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_COUNT=0",
-		"GIT_CONFIG_PARAMETERS=", "GIT_DEFAULT_HASH=sha1", "GIT_DEFAULT_REF_FORMAT=files", "GIT_TERMINAL_PROMPT=0")
-	cmd.WaitDelay = time.Second
+	cmd := h.command(ctx, args...)
 	var out, problem bytes.Buffer
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = input, &out, &problem
 	err := cmd.Run()
@@ -177,7 +174,11 @@ func (h *History) learn() error {
 	}
 	dir, name := repositories(filepath.Dir(h.repository)), filepath.Base(h.repository)
 	if _, owned := dir.owner(name); !owned {
-		if err := dir.setOwner(name, h.owner); err != nil {
+		of := h.owner
+		if h.any() { // what was known of these versions is lost, so they may be of anybody's notes
+			of.Foreign = strings.Join(append([]string{shared.Memory}, shared.NoteFolders...), " ")
+		}
+		if err := dir.setOwner(name, of); err != nil {
 			return err
 		}
 		_ = setMark(h.owner.Folder, name) // without it the place decides
@@ -186,20 +187,27 @@ func (h *History) learn() error {
 	if err != nil || h.kept != nil && head == h.head {
 		return err
 	}
-	kept := map[string]string{}
-	if head != "" {
-		list, err := h.git(nil, "ls-tree", "-r", "-z", head)
-		if err != nil {
-			return err
-		}
-		for _, entry := range strings.Split(string(list), "\x00") {
-			if about, path, ok := strings.Cut(entry, "\t"); ok {
-				kept[path] = about[strings.LastIndex(about, " ")+1:]
-			}
-		}
+	kept, err := h.tree(head)
+	if err != nil {
+		return err
 	}
 	h.head, h.kept = head, kept
 	return nil
+}
+
+// tree returns the ID of each file in commit, which is "" for none.
+func (h *History) tree(commit string) (map[string]string, error) {
+	files := map[string]string{}
+	if commit == "" {
+		return files, nil
+	}
+	list, err := h.git(nil, "ls-tree", "-r", "-z", commit)
+	for _, entry := range strings.Split(string(list), "\x00") {
+		if about, path, ok := strings.Cut(entry, "\t"); ok {
+			files[path] = about[strings.LastIndex(about, " ")+1:]
+		}
+	}
+	return files, err
 }
 
 // shares reports whether there are notes now, and whether any of them is one that was kept
@@ -310,8 +318,7 @@ func (h *History) look(paths ...string) (there, error) {
 	for _, path := range paths {
 		folder, name, _ := strings.Cut(path, "/")
 		root := now.roots[folder]
-		top, _, below := strings.Cut(name, "/")
-		if root == nil || !fs.ValidPath(path) || !h.takes(name, false) || below && !h.takes(top, true) || slices.ContainsFunc(strings.Split(name, "/"), func(part string) bool { return !notes.Keepable(part) }) {
+		if root == nil || !fs.ValidPath(path) || !h.mine(path) || slices.ContainsFunc(strings.Split(name, "/"), func(part string) bool { return !notes.Keepable(part) }) {
 			continue
 		}
 		info, err := root.Lstat(filepath.FromSlash(name))
@@ -334,6 +341,14 @@ func (h *History) takes(name string, folder bool) bool {
 		return searched(h.folder, name, "")
 	}
 	return notes.IsLoose(name)
+}
+
+// mine reports whether versions are kept of the file at path. Those of a loose note end when
+// its folder becomes a project's.
+func (h *History) mine(path string) bool {
+	_, name, _ := strings.Cut(path, "/")
+	top, _, below := strings.Cut(name, "/")
+	return h.takes(name, false) && (!below || h.takes(top, true))
 }
 
 // stands reports whether there is a file at path now, whatever the look found.
@@ -400,15 +415,25 @@ func (h *History) keepBatch() (large []notes.Large, more bool, err error) {
 		return nil, false, err
 	}
 	h.rememberHome(now.notes)
+	maps.DeleteFunc(h.seen, func(path string, _ seen) bool { return now.gone(path) })
+	return h.tooLarge(), more, nil
+}
+
+// large returns the files that were too big to keep at the last look.
+func (h *History) large() []notes.Large {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.tooLarge()
+}
+
+func (h *History) tooLarge() (large []notes.Large) {
 	for path, was := range h.seen {
-		if info := now.files[path]; now.gone(path) {
-			delete(h.seen, path)
-		} else if info != nil && was.id == "" {
-			large = append(large, notes.Large{Path: path, Size: info.Size()})
+		if was.id == "" {
+			large = append(large, notes.Large{Path: path, Size: was.size})
 		}
 	}
 	slices.SortFunc(large, func(a, b notes.Large) int { return cmp.Compare(a.Path, b.Path) })
-	return large, more, nil
+	return large
 }
 
 // Keep implements notes.History.
@@ -465,7 +490,10 @@ func (h *History) keep(now there, paths []string) (more bool, err error) {
 		h.seen = map[string]seen{}
 	}
 	for range 3 {
-		if err = h.learn(); err != nil {
+		if err = h.learn(); err == nil {
+			err = h.rememberForeign(now.notes)
+		}
+		if err != nil {
 			return false, err
 		}
 		if more, err = h.add(now, gone()); err == nil {
@@ -586,6 +614,8 @@ func (h *History) Tidy() error {
 
 // record is a line of git log --raw: what one version did to one file.
 type record struct {
+	// in counts the versions that the log lists, from 1 on.
+	in int
 	at time.Time
 	// did is A, C, D, M or R: added, copied, deleted, changed or renamed.
 	did       byte
@@ -602,17 +632,24 @@ func (h *History) log(args ...string) ([]record, error) {
 	if err != nil || head == "" {
 		return nil, err
 	}
+	return h.logOf(head, args...)
+}
+
+// logOf is log up to the commit head.
+func (h *History) logOf(head string, args ...string) ([]record, error) {
 	out, err := h.git(nil, slices.Concat([]string{"log", head, "--raw", "--no-abbrev", "-z", "--format=%x02%ct"}, args)...)
 	if err != nil {
 		return nil, err
 	}
 	var records []record
 	var at time.Time
+	in := 0
 	fields := strings.Split(string(out), "\x00")
 	for i := 0; i < len(fields); i++ {
 		if seconds, ok := strings.CutPrefix(fields[i], "\x02"); ok {
 			n, _ := strconv.ParseInt(seconds, 10, 64)
 			at = time.Unix(n, 0)
+			in++
 			continue
 		}
 		about := strings.Fields(fields[i]) // :100644 100644 was is M
@@ -620,7 +657,7 @@ func (h *History) log(args ...string) ([]record, error) {
 			continue
 		}
 		i++
-		line := record{at: at, did: about[4][0], was: about[2], is: about[3], from: fields[i], now: fields[i]}
+		line := record{in: in, at: at, did: about[4][0], was: about[2], is: about[3], from: fields[i], now: fields[i]}
 		if (line.did == 'R' || line.did == 'C') && i+1 < len(fields) {
 			i++
 			line.now = fields[i]

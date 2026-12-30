@@ -2,7 +2,7 @@
 
 A worker is Claude in a [sandbox](sandboxes.md) of its own. You give it an item of a project's
 backlog, it builds that on its own copy of the project, and you decide what happens with the
-result. It cannot touch your files, your network or another project.
+result. The project's [chat](chat.md) starts workers too, and decides that for you. A worker cannot touch your files, your network or another project.
 
 ## Before the first one
 
@@ -23,8 +23,10 @@ update that starts it again, ends the worker and keeps what it had made.
 
 - **What it changed** lists every file. Open one to see the change.
 - **Bring it into the project** adds the work to the staging branch on your computer, as one step in
-  its history. Nothing is sent to your code server. When newer work, changes that you did not
-  commit yet or files that Git ignores are in the way, nothing happens and qbs names the files.
+  its history. That step sends nothing. In a project saved in the Forgejo that qbs works with,
+  [its own](forgejo.md) or yours, qbs then sends the branch there by itself, within a minute, while
+  it runs. When newer work, changes that you did not commit yet or files that Git ignores are in the
+  way, nothing happens and qbs names the files.
 - **Put a copy in a folder** gives you the files to look at or try first.
 - **Give it to a worker again** starts anew, and leaves the earlier work behind.
 
@@ -46,4 +48,8 @@ A project that cannot be built in a sandbox gets no workers until you press **Tr
 
 A worker's sandbox takes the memory you chose in Setup, 4 GB unless you changed it, while it works.
 It is kept for the project's next worker, with the tools it fetched, and takes 1.7 GB of disk or more.
-**Clear it** on the project's page deletes it. So does removing the project from qbs.
+**Clear it** on the project's page deletes it, and the smaller one of the chat, which takes 1 GB of
+memory while it is open and 1.7 GB of disk. So does removing the project from qbs.
+What Claude kept for the project's workers goes too, so the chat cannot send earlier work back to them.
+
+Three workers work at once, of all projects together. The next ones wait their turn.

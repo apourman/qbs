@@ -1,7 +1,8 @@
 # The qbs app
 
 What opens from the icon of qbs: the page, with Home, New project, Setup and each project's
-board and [notes](../docs/adr/0003-notes-editor.md), in a browser on this computer only. The
+[chat](../docs/chat.md), board, [notes](../docs/adr/0003-notes-editor.md) and where its code is
+[saved](../docs/forgejo.md), in a browser on this computer only. The
 page is a library, which [`qbs`](../cli/README.md) serves for `qbs app` and `qbs backlog`. On
 Windows its own program shows it in one window.
 
@@ -99,7 +100,7 @@ Setup shows which of these are there, and changes them.
 ## Notes of your own, and backups
 
 [Notes on the page](../docs/notes.md) says which notes belong to no project, what becomes of
-unsaved text, what qbs keeps of earlier versions, and how a backup of your own reports to the page.
+unsaved text, what qbs keeps of earlier versions, where it saves notes besides this computer, and how a backup of your own reports to the page.
 
 ## Modules
 
