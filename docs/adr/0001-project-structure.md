@@ -156,6 +156,7 @@ allow app/windows/tests/** the tests
 allow *.md repository docs: README, CHANGELOG, CONTRIBUTING, INSTALL, THIRD_PARTY_NOTICES
 allow LICENSE qbs's MIT licence
 allow Makefile the build, test and release commands
+allow tools/editor/package.json what the editor of the notes is made from; only its bundle is part of qbs (ADR 0003)
 allow VERSION the release version, stamped into the binary
 allow release-please-config.json release-please configuration
 allow go.mod the Go module root stays at the repository root (see Deviations)

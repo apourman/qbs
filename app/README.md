@@ -1,6 +1,6 @@
 # The qbs app
 
-What opens from the icon of qbs: the page, with Home, New project, Setup and each project's
+What opens from the icon of qbs: the page, with Home, New project, Setup and a project's
 notes and board, in a browser on this computer only. The page is a library, which
 [`qbs`](../cli/README.md) serves for `qbs app` and `qbs backlog`. On Windows a program of its
 own shows it in one window.
@@ -42,7 +42,7 @@ that it has the same key and shows the same folder. Closing a window leaves `qbs
 
 ## Changing notes
 
-[The editor](../docs/adr/0003-notes-editor.md) overwrites nothing unasked.
+[The editor](../docs/adr/0003-notes-editor.md) overwrites nothing.
 
 ## Removing a project
 
