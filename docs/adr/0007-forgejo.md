@@ -76,5 +76,6 @@ and never makes an empty Forgejo in its place.
 - **Saving projects in it.** New project already works with it, over the web address, since it has no
   SSH. Git on the command line has no key for it yet.
 - **Saving notes.** `Forgejo` of `projects/data/` has the address and the key.
-- **Updating it.** Copy `data/` while it is stopped, change version and digest, and start. A running
-  one keeps its older image until it is stopped. The disk cannot be made larger yet.
+- **Updating it.** Raising the digest alone would change everyone's data at their next start, with no
+  way back. So copy `data/` while it is stopped, then start the newer image. A running one keeps its
+  older image until it is stopped. The disk cannot be made larger yet.

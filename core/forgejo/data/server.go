@@ -25,7 +25,8 @@ import (
 
 const (
 	// Version is the release of Forgejo in image: its long-term version, unchanged, in the
-	// variant that needs no root, for both processors.
+	// variant that needs no root, for both processors. A newer one changes what users have saved
+	// at their next start, so do not raise it before qbs copies that first (Backlog 247).
 	Version = "15.0.15"
 	image   = "codeberg.org/forgejo/forgejo@sha256:976f532ed1953db0464b45f7efacaf5a28da77b57cd2ce56fb5c00a4bc2d8507"
 
