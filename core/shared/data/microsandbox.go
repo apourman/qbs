@@ -134,8 +134,11 @@ func (m Microsandbox) Start(ctx context.Context, sandbox shared.Sandbox) error {
 	return m.StartWith(ctx, use, sandbox)
 }
 
-// StartWith makes the sandbox with use.
+// StartWith makes the sandbox with use. Only Counted knows which folders are closed.
 func (m Microsandbox) StartWith(ctx context.Context, use InUse, sandbox shared.Sandbox) error {
+	if refusal := sandbox.Refusal(); refusal != "" {
+		return errors.New(refusal)
+	}
 	made, err := m.ListWith(ctx, use.Program)
 	if err != nil {
 		return err
