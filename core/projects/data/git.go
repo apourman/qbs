@@ -8,6 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -15,8 +17,12 @@ import (
 	shared "github.com/apourman/qbs/core/shared/data"
 )
 
-// patience is how long one command may take before it counts as stuck.
-const patience = 2 * time.Minute
+// patience is how long one command may take before it counts as stuck, and sending how long
+// one that sends a project's whole history may.
+const (
+	patience = 2 * time.Minute
+	sending  = 15 * time.Minute
+)
 
 // run runs a program without a terminal to ask on, and returns what it printed.
 // Its error holds the program's own words, and its exit code.
@@ -67,18 +73,24 @@ func git(dir string, env []string, args ...string) (string, error) {
 // and then as next. It works as if origin were a remote at known, and settings are what
 // else Git needs to know for it.
 func publish(dir string, env []string, known, address string, settings ...string) error {
+	args := append(asOrigin(known, address, settings...), "push", "-q")
+	if _, err := git(dir, env, append(args, "-u", "origin", "main")...); err != nil {
+		return err
+	}
+	_, err := git(dir, env, append(args, "origin", "main:next")...)
+	return err
+}
+
+// asOrigin are the settings with which a push goes to address as if origin were a remote at
+// known, and settings are what else Git needs to know for it.
+func asOrigin(known, address string, settings ...string) []string {
 	var args []string
 	for _, setting := range append(settings,
 		"remote.origin.url="+known, "remote.origin.pushurl="+address, "remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*",
 	) {
 		args = append(args, "-c", setting)
 	}
-	args = append(args, "push", "-q")
-	if _, err := git(dir, env, append(args, "-u", "origin", "main")...); err != nil {
-		return err
-	}
-	_, err := git(dir, env, append(args, "origin", "main:next")...)
-	return err
+	return args
 }
 
 // Git is the program on this computer.
@@ -179,4 +191,58 @@ func (Checkout) DeclineCopy(dir string, declined bool) error {
 	}
 	_, err := git(dir, nil, "config", "forgejo.mirror", answer)
 	return err
+}
+
+// RemoveRemote forgets the remote called name.
+func (Checkout) RemoveRemote(dir, name string) error {
+	// It deletes refs, which runs a hook where one is set, and that can be a file of the
+	// project's that a worker changed.
+	_, err := git(dir, nil, slices.Concat(shared.Still, []string{"remote", "remove", name})...)
+	return err
+}
+
+// Branches returns the branches in dir, and its main one.
+func (Checkout) Branches(dir string) (names []string, byDefault string, err error) {
+	out, err := git(dir, nil, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads")
+	if err != nil {
+		return nil, "", err
+	}
+	names = strings.Fields(out)
+	if head, err := git(dir, nil, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"); err == nil {
+		return names, strings.TrimPrefix(head, "origin/"), nil
+	}
+	for _, name := range []string{"main", "master"} {
+		if slices.Contains(names, name) {
+			return names, name, nil
+		}
+	}
+	// A detached HEAD has none.
+	head, _ := git(dir, nil, "symbolic-ref", "--quiet", "--short", "HEAD")
+	return names, head, nil
+}
+
+// Unsent returns what branch has that no branch of origin has.
+func (Checkout) Unsent(dir, branch, mark string) (projects.Unsent, error) {
+	since := []string{"refs/heads/" + branch, "--not", "--remotes=origin", "--"}
+	out, err := git(dir, nil, append([]string{"rev-list", "--count"}, since...)...)
+	if err != nil {
+		return projects.Unsent{}, err
+	}
+	var unsent projects.Unsent
+	if unsent.Count, err = strconv.Atoi(out); err != nil || unsent.Count == 0 || mark == "" {
+		return unsent, err
+	}
+	out, err = git(dir, nil, append([]string{"rev-list", "-1", "--fixed-strings", "--grep=" + mark}, since...)...)
+	unsent.Marked = out != ""
+	return unsent, err
+}
+
+// Holds reports whether the history of branch has commit in it. One that dir does not know
+// is not in it.
+func (Checkout) Holds(dir, branch, commit string) (bool, error) {
+	_, err := git(dir, nil, "merge-base", "--is-ancestor", commit, "refs/heads/"+branch)
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok && (exit.ExitCode() == 1 || exit.ExitCode() == 128) {
+		return false, nil
+	}
+	return err == nil, err
 }

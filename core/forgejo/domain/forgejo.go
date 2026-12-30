@@ -23,6 +23,11 @@ type Account struct {
 // cookies with another Forgejo of the user's at localhost.
 func (a Account) Address() string { return fmt.Sprintf("http://127.0.0.1:%d", a.Port) }
 
+// At reports whether host, as a remote of Git names it, is where the Forgejo of a answers.
+func (a Account) At(host string) bool {
+	return host == fmt.Sprintf("127.0.0.1:%d", a.Port) || host == fmt.Sprintf("localhost:%d", a.Port)
+}
+
 // ErrNone says that no Forgejo that comes with qbs was set up.
 var ErrNone = errors.New("the Forgejo that comes with qbs is not set up")
 
@@ -80,6 +85,11 @@ type Server interface {
 	Knows(ctx context.Context) (bool, error)
 	// ChangePassword changes it there and here, whatever it is now.
 	ChangePassword(ctx context.Context, password string) error
+}
+
+// Keys holds the key with which qbs is signed in to the Forgejo that it works with.
+type Keys interface {
+	ConnectedKey() (string, error)
 }
 
 // Connected is the Forgejo that qbs works with, which can be the user's own.

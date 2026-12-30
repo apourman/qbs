@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"slices"
 	"strings"
-	"time"
 
 	projects "github.com/apourman/qbs/core/projects/domain"
 	shared "github.com/apourman/qbs/core/shared/domain"
@@ -18,9 +17,6 @@ import (
 // (docs/adr/0008-saving-notes.md).
 
 const aboutNotes = "Your notes, saved by qbs. Each branch has those of one project."
-
-// sending is how long a parcel may take. The first one has all notes of a project.
-const sending = 15 * time.Minute
 
 // NotesInForgejo saves notes in the Forgejo that is connected.
 type NotesInForgejo struct{ Forgejo }

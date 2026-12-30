@@ -19,9 +19,10 @@ The rules that tell keys and passwords in notes are gitleaks': raise their versi
 
 ## Tests
 
-`make test` runs them on Linux. Each pull request, and each push to `next` or `master`, also runs the Go tests on
-plain Windows, with WSL switched off: [.github/workflows/test.yml](.github/workflows/test.yml). A test skipped
-there says what Windows lacks. Wait for every check before merging. `tools/testkit/machine` gives a test a home
+`make test` runs them on Linux, and so does each pull request. A promotion, the pull request into `master`,
+also runs the Go tests on plain Windows, with WSL switched off, which takes 12 to 21 minutes:
+[.github/workflows/test.yml](.github/workflows/test.yml). A change that breaks only Windows shows there, not
+before. A test skipped on Windows says what Windows lacks. Wait for every check before merging. `tools/testkit/machine` gives a test a home
 folder and stand-in programs that work on both.
 
 ## Sandboxes

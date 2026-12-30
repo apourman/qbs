@@ -50,7 +50,7 @@ function forgejoRow(con, button, form) {
   const takes = at.address ? [`What is saved in it takes ${diskSpace(at.disk)} on this computer.`] : [];
   if (!at.connected) {
     const text = at.problem ? [at.problem] : at.address ? ['Turned off. Everything that was saved in it is still there.', ...takes]
-      : ['A code server for you alone, in a sandbox on this computer. No other computer can reach it.', !sandboxes || sandboxes.ready ? 'Starting it downloads about 80 MB and makes your account. It takes about a minute.' : 'It needs sandboxes, so starting it makes those ready too. That downloads about 1 GB and takes a few minutes.'];
+      : ['A code server for you alone, in a sandbox on this computer. No other computer can reach it. qbs also sets it up by itself with your first new project.', !sandboxes || sandboxes.ready ? 'Starting it downloads about 80 MB and makes your account. It takes about a minute.' : 'It needs sandboxes, so starting it makes those ready too. That downloads about 1 GB and takes a few minutes.'];
     if (sandboxes?.lacks) return con('bad', 'Forgejo', ['It runs in a sandbox, and this computer cannot run one yet. Below, under Sandboxes, is what to do.', ...takes]);
     return con(failed || at.problem ? 'bad' : 'no', 'Forgejo', text, at.problem ? '' : start(failed ? 'Try again' : at.address ? 'Turn on' : 'Start it'), failed);
   }

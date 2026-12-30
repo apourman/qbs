@@ -146,6 +146,7 @@
 <script src="memories.js"></script>
 <script src="sandboxes.js"></script>
 <script src="forgejo.js"></script>
+<script src="copies.js"></script>
 <script src="versions.js"></script>
 <script src="saving.js"></script>
 <script src="lanes.js"></script>
@@ -289,7 +290,7 @@ function project(p) {
     <div class="views"><button data-set="page" data-value="" class="${view.page ? '' : 'on'}">Overview</button>${p.board ? `<a href="${board}">Board</a>` : ''}<button data-set="page" data-value="notes" class="${view.page ? 'on' : ''}">Notes</button></div>
     ${view.page === 'notes' ? section(tabs('notes', kind, Object.entries({ ...kinds, memory: 'What Claude remembers' }).map(([k, label]) => [k, `${label} ${k ? notes.filter(n => n.kind === k).length : written.length}`]).concat([['deleted', 'Deleted']])), '', kind === 'deleted' ? deletedNotes(p.name) : rows(`all-${kind}`, shown, 40))
     : `${waiting()}<div class="proj">${!p.board ? section('Latest notes', '', rows('all-', written, 12)) : `<div class="cols">${column('open', 'To do', [...w.ready, ...(view.made ? w.waiting.toReversed() : w.waiting)], 'Nothing to do')}${column('doing', 'In progress', w.doing, 'Nothing in progress')}${column('done', 'Done', w.done, 'Nothing done yet')}</div>`}
-      <div><qbs-lane project="${esc(p.name)}"></qbs-lane>${section('Where everything is', '', `<dl class="kv">${place('Code', esc(p.dir), copy(p.dir))}${p.places.map(at => place(at.host, esc(at.name), at.url ? `<a class="more" href="${esc(at.url)}" target="_blank" rel="noopener">Open</a>` : '')).join('')}${p.onlyHere ? place('Backup', '<span class="bad">None off this computer</span>') : ''}${p.notesDir && p.notesDir !== p.dir ? place('Notes', esc(p.notesDir), `<span id="move-way">${moveButton(p)}</span> ${copy(p.notesDir)}`) : place('Notes', 'With the code', `<span id="move-way">${moveButton(p)}</span>`)}</dl><div id="move-notice">${moveNotice(p)}</div>`)}
+      <div><qbs-lane project="${esc(p.name)}"></qbs-lane><div id="copies">${copiesNotice(p.name)}</div>${section('Where everything is', '', `<dl class="kv">${place('Code', esc(p.dir), copy(p.dir))}${p.places.map(at => place(at.host, esc(at.name), at.url ? `<a class="more" href="${esc(at.url)}" target="_blank" rel="noopener">Open</a>` : '')).join('')}${p.onlyHere ? place('Backup', '<span class="bad">None off this computer</span>') : ''}${p.notesDir && p.notesDir !== p.dir ? place('Notes', esc(p.notesDir), `<span id="move-way">${moveButton(p)}</span> ${copy(p.notesDir)}`) : place('Notes', 'With the code', `<span id="move-way">${moveButton(p)}</span>`)}</dl><div id="move-notice">${moveNotice(p)}</div>`)}
         ${p.board ? section('Latest notes', '', short(written, '')) : ''}
         ${section('What Claude remembers', '', `${short(remembered, 'memory')}<div id="memory-notice">${memoryNotice(p)}</div>`)}
         <details class="leave"><summary class="more">Remove from qbs</summary><p>It leaves Home and search. Its code, notes and online repositories stay as they are, and you can bring it back from Home. Sandboxes that are kept for its workers are deleted.</p>${relisting('remove', p.name, 'Remove')}</details></div></div>`}`;
@@ -298,12 +299,19 @@ function project(p) {
 // The New project form. The draft and the steps of a run outlive the form, so
 // looking at another page loses neither.
 // Until the user says where its code should live, code is null and follows Setup. Besides
-// Setup's answers it can be alone: on their server, without the copy on GitHub.
+// Setup's answers it can be alone or qbsalone: in Forgejo, without the copy on GitHub.
 const EMPTY = { name:'', about:'', first:[''], builtWith:'', code:null, saveOnline:true };
 let draft = structuredClone(EMPTY), setup = null, run = null;
 // slug shows the folder name to expect. The server has the rule and the last word.
 const slug = name => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-+|-+$/g, '');
-const wanted = () => { const at = draft.code ?? setup?.code, code = at === 'qbs' ? 'server' : at, offered = !!currentSave() || offers(); return { ...draft, first: draft.first.filter(t => t.trim()), code: code === 'alone' ? 'server' : code, copy: code === 'server' && !!setup?.github.account, saveOnline: draft.saveOnline && offered, saveOnlineNotOffered: !offered }; };
+// SERVERS are the answers that put code in a Forgejo, and which one it is.
+const SERVERS = { server:'server', alone:'server', qbs:'qbs', qbsalone:'qbs' };
+// ownForgejo reports whether the Forgejo that qbs works with is one of the user's own.
+const ownForgejo = () => !!setup.forgejo.account && !setup.bundled.connected;
+// usual is where code goes by Setup's answer, in the Forgejo that qbs works with now: a user
+// who connected their own gets that, whichever they had chosen.
+const usual = () => setup?.code === 'qbs' && ownForgejo() ? 'server' : setup?.code === 'server' && setup.bundled.connected ? 'qbs' : setup?.code;
+const wanted = () => { const at = draft.code ?? usual(), offered = !!currentSave() || offers(); return { ...draft, first: draft.first.filter(t => t.trim()), code: SERVERS[at] ?? at, copy: (at === 'server' || at === 'qbs') && !!setup?.github.account, saveOnline: draft.saveOnline && offered, saveOnlineNotOffered: !offered }; };
 
 function newProject() {
   const field = (name, label, input) => `<label class="fl"><b>${label}</b>${input}</label>`;
@@ -326,17 +334,22 @@ const away = code => { const host = { github:'github', server:'forgejo' }[code];
 // showCode offers the answers to where the code should live, and says what stands in the
 // way of the one picked.
 function showCode(want, busy) {
-  const { forgejo, github } = setup, done = step => current()?.steps[step]?.state === 'done', copies = forgejo.account && github.account, place = setup.code === 'qbs' ? 'In the Forgejo that comes with qbs' : 'On my own server';
-  const answers = [['github', `On GitHub${github.account ? `, under ${github.account}` : ''}`], ['server', `${place}${copies ? ', with a GitHub copy' : forgejo.account ? `, under ${forgejo.account}` : ''}`], copies && ['alone', `${place}, without a copy`], ['here', 'Only on this computer']].filter(Boolean);
-  const picked = want.code === 'server' && copies && !want.copy ? 'alone' : want.code;
+  const { forgejo, github, bundled: qbsForgejo } = setup, done = step => current()?.steps[step]?.state === 'done', copies = !!github.account;
+  const inForgejo = (kind, place) => [[kind, `${place}${copies ? ', with a GitHub copy' : kind === 'server' && forgejo.account ? `, under ${forgejo.account}` : ''}`], copies && [`${kind === 'server' ? '' : kind}alone`, `${place}, without a copy`]];
+  const answers = [['github', `On GitHub${github.account ? `, under ${github.account}` : ''}`],
+    ...(!ownForgejo() && (qbsForgejo.possible || qbsForgejo.connected || setup.code === 'qbs') ? inForgejo('qbs', 'In the Forgejo that comes with qbs') : []),
+    ...(ownForgejo() || !['qbs', 'server'].includes(setup.code) || setup.code === 'server' && !qbsForgejo.connected ? inForgejo('server', 'On my own server') : []),
+    ['here', 'Only on this computer']].filter(Boolean);
+  const picked = SERVERS[want.code] && copies && !want.copy ? want.code === 'qbs' ? 'qbsalone' : 'alone' : want.code;
   // Code that has gone somewhere stays there. Only a copy can still be left out.
-  const html = answers.map(([k, text]) => `<option value="${k}" ${done('forgejo') && !['server', 'alone'].includes(k) ? 'disabled' : ''}>${esc(text)}</option>`).join('');
+  const html = answers.map(([k, text]) => `<option value="${k}" ${done('forgejo') && SERVERS[k] !== want.code ? 'disabled' : ''}>${esc(text)}</option>`).join('');
   if ($('code').shown !== html) $('code').innerHTML = $('code').shown = html;
   $('code').value = picked; $('code').disabled = busy || done('github');
   const link = text => `<button type="button" class="more" data-to="setup">${text}</button>`, host = away(want.code);
   const note = host ? `<span class="bad">${esc(setup[host].problem)}</span> ${link('Open Setup')}, or choose another place.`
-    : want.code === 'server' && !github.account ? `<span class="${github.broken ? 'bad' : ''}">It gets no copy on GitHub.</span> ${esc(github.problem)} ${link('Open Setup')}`
-    : ({ here:'If this computer breaks, the code is gone. ', alone:setup.code === 'qbs' ? 'This computer has the only copy. ' : 'Your server has the only copy. ' }[picked] ?? '') + `New projects start with your answer in ${link('Setup')}. Change it here for this project only.`;
+    : want.code === 'qbs' && !qbsForgejo.possible && !qbsForgejo.connected ? `<span class="bad">This computer cannot run it yet.</span> ${link('Open Setup')}, or choose another place.`
+    : SERVERS[want.code] && want.copy === false && !github.account ? `<span class="${github.broken ? 'bad' : ''}">It gets no copy on GitHub.</span> ${esc(github.problem)} ${link('Open Setup')}`
+    : ({ here:'If this computer breaks, the code is gone. ', alone:'Your server has the only copy. ', qbsalone:'This computer has the only copy. ' }[picked] ?? '') + `New projects start with your answer in ${link('Setup')}. Change it here for this project only.`;
   if ($('code-note').shown !== note) $('code-note').innerHTML = $('code-note').shown = note;
 }
 
@@ -350,13 +363,14 @@ function showPlan() {
   if (setup) showCode(want, busy); else { code.innerHTML = code.shown = '<option>Checking…</option>'; code.disabled = true; }
   saveOnline.checked = want.saveOnline; saveOnline.disabled = busy; saveOnline.closest('label').hidden = !currentSave() && !offers();
   for (const el of form.querySelectorAll('textarea, [name=name], [name=first], [name=builtWith]')) el.disabled = busy;
-  const steps = [['home', 'Makes a home for its notes', `${setup?.notes || '…'}/${name}`], ['code', 'Makes its code folder', `${setup?.folder ?? '…'}/${name}`],
-    want.code === 'server' && ['forgejo', 'Creates its Forgejo repository', 'Private, with main and next branches'],
+  const steps = [want.code === 'qbs' && setup && (!setup.bundled.connected || now?.steps.server?.state !== 'done' && now?.steps.server) && ['server', 'Sets up the Forgejo that comes with qbs', 'The first time, this downloads up to 1 GB and takes a few minutes'],
+    ['home', 'Makes a home for its notes', `${setup?.notes || '…'}/${name}`], ['code', 'Makes its code folder', `${setup?.folder ?? '…'}/${name}`],
+    SERVERS[want.code] && ['forgejo', 'Creates its Forgejo repository', 'Private, with main and next branches'],
     want.code === 'github' ? ['github', 'Creates its GitHub repository', 'Private, with main and next branches'] : want.copy && ['github', 'Turns on the GitHub copy', 'Private, updated after every change'],
     ['work', 'Adds the first work', n ? `Your ${n === 1 ? 'item' : `${n} items`}, plus one to set up the code` : 'One item, to set up the code']].filter(Boolean);
   const plan = steps.map(([key, title, text], i) => {
     const { state, text: said } = now?.steps[key] ?? {}, mark = { doing:'<span class="spin"></span>', done:CHECK, failed:'<span class="bad"></span>' }[state] ?? `<span>${i + 1}</span>`;
-    const line = state === 'doing' ? key === 'github' ? 'Sending the code. This can take a minute.' : 'Working on it…' : state === 'failed' ? `This did not work. ${said}` : said || text;
+    const line = state === 'doing' ? key === 'github' ? 'Sending the code. This can take a minute.' : said || 'Working on it…' : state === 'failed' ? `This did not work. ${said}` : said || text;
     return `<li class="${state ?? ''}">${mark}<span>${title}<small>${esc(line)}</small></span></li>`;
   }).join('');
   if ($('plan').innerHTML !== plan) $('plan').innerHTML = plan;
@@ -639,7 +653,7 @@ function able(first) {
     return bad.length ? ['bad', what, hosts.length === 1 && setup[bad[0]].newToken ? { forgejo:'Needs a new token', github:'Needs you to sign in again' }[bad[0]] : `Waits for ${names(bad)}`] : missing.length ? ['no', what, `Needs ${names(missing)}`] : ['ok', what, `Private, under ${account}`];
   };
   const list = [['ok', 'Show every project and its notes', 'Nothing to set up'], lack ? ['bad', 'Make new projects', `Needs ${lack}`] : ['ok', 'Make new projects', 'Folders, notes and first tasks'],
-    ...{ [code === 'qbs' ? 'qbs' : 'server']: [on(['forgejo'], 'Put their code on your Forgejo', forgejo.account), on(['forgejo', 'github'], 'Keep a private copy on GitHub', github.account)],
+    ...{ [code === 'qbs' ? 'qbs' : 'server']: [code === 'qbs' && !forgejo.account && !forgejo.broken && setup.bundled.possible ? ['no', 'Put their code in Forgejo', 'qbs sets it up with your first project'] : on(['forgejo'], 'Put their code on your Forgejo', forgejo.account), on(['forgejo', 'github'], 'Keep a private copy on GitHub', github.account)],
       github: [on(['github'], 'Put their code on GitHub', github.account)],
       here: [['bad', 'Keep a copy somewhere else', 'Your code is only on this computer']] }[code]];
   const save = currentSave();
@@ -752,7 +766,7 @@ const HOME = { project:'', page:'', open:'', tab:'', notes:'', made:'', first:''
 async function create() {
   if (run?.busy) return;
   run = { busy:true, slug: slug(draft.name), steps:{} };
-  draft.code ??= setup.code; // another answer on Setup is for the next project
+  draft.code ??= usual(); // another answer on Setup is for the next project
   showPlan();
   let made = '';
   try {
@@ -886,6 +900,7 @@ async function go(change) {
   if (view.open !== from) { more.delete('about'); await read(); }
   render();
   loadSetup(); loadSaving(); loadPlace(); loadMemories(); if (view.page === 'setup') loadParts();
+  if (from === view.open) loadCopies();
   if (view.open && view.open !== from) $('drawer').focus();
   else if (edited && !view.edit && view.open) ($('edit-note') ?? $('drawer')).focus();
   else if (from && !view.open) document.querySelector(`[data-open="${CSS.escape(from)}"]`)?.focus({ preventScroll: true });
@@ -916,7 +931,7 @@ document.addEventListener('click', e => {
     if (a.getAttribute('href') === '#outside') { e.preventDefault(); a.replaceWith(...a.childNodes, ' (outside your notes)'); return; }
     if (to.origin === location.origin && to.pathname === '/' && to.searchParams.has('open')) { e.preventDefault(); endSearch(); go({ open: to.searchParams.get('open'), edit: to.searchParams.get('edit'), versions: to.searchParams.get('versions') }); return; }
   }
-  if (noteClick(b) || moveClick(b) || memoryClick(b) || pastClick(b) || savingClick(b)) return;
+  if (noteClick(b) || moveClick(b) || memoryClick(b) || pastClick(b) || copyClick(b) || savingClick(b)) return;
   if (b?.id === 'close') go({ open: '' });
   else if (b?.id === 'new') { go({ ...HOME, page: 'new' }).then(() => $('form').elements.name.focus()); $('scroll').scrollTop = 0; }
   else if (b?.dataset.to) { stopEdit(); refused = ''; go({ ...HOME, page:'setup' }).then(() => { if (b.dataset.to === 'versions') openVersions(); }); $('scroll').scrollTop = 0; }
@@ -951,6 +966,7 @@ document.addEventListener('click', e => {
 });
 $('lists').oninput = e => {
   const { name, value, checked, type } = e.target, tasks = [...document.querySelectorAll('[name=first]')];
+  if (e.target.id === 'github-copy') { copySwitch(e.target); return; }
   if (view.page === 'saving') { if (name === 'online') savingSwitch(e.target); return; }
   if (view.page === 'setup') { if (name === 'code') choose(value); else edit.values[name] = type === 'checkbox' ? checked : value; if (name === 'address') $('found').hidden = !isNear(value); return; }
   if (name === 'first') {
@@ -976,14 +992,14 @@ document.onkeydown = e => {
   else if (e.key === 'Escape' && view.open) go({ open: '' });
   else if (e.key === 'Enter' && typing) document.querySelector('#results .r')?.click();
 };
-window.onpopstate = async () => { fromUrl(); await read(); render(); };
+window.onpopstate = async () => { fromUrl(); await read(); render(); loadCopies(); };
 // Agents change these files all day, so catch up whenever the user comes back.
 window.onfocus = load;
 document.addEventListener('lanes', load);
 setInterval(catchUp, 3000);
 
 fromUrl();
-load();
+load().then(loadCopies);
 </script>
 </body>
 </html>
