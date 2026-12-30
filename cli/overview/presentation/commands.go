@@ -257,12 +257,12 @@ func (c Commands) install(folder string, stdout io.Writer) error {
 	if done.WSL != "" && in.Icon == app.IconStaysWithWSL {
 		said = append(said, fmt.Sprintf("The icon in your Start menu still opens qbs in %s. This qbs opens with: qbs app --window \"%s\"", shared.Printable(done.WSL), shared.Printable(folder)))
 		if done.NoWindow != nil {
-			said = append(said, fmt.Sprintf("qbs's own window was not installed: %v.", done.NoWindow))
+			said = append(said, fmt.Sprintf("qbs's own window was not installed: %s.", ended(done.NoWindow)))
 		}
 	} else {
 		said = append(said, fmt.Sprintf("Added qbs to the Windows Start menu. It opens the projects in %s.", shared.Printable(folder)))
 		if done.NoWindow != nil {
-			said = append(said, fmt.Sprintf("It opens them in a browser window, because qbs's own window was not installed: %v.", done.NoWindow))
+			said = append(said, fmt.Sprintf("It opens them in a browser window, because qbs's own window was not installed: %s.", ended(done.NoWindow)))
 		}
 		if done.WSL != "" {
 			said = append(said, fmt.Sprintf("qbs in %s still opens with: qbs app --window", shared.Printable(done.WSL)))
@@ -272,6 +272,9 @@ func (c Commands) install(folder string, stdout io.Writer) error {
 	_, err = fmt.Fprintln(stdout, strings.Join(said, "\n"))
 	return err
 }
+
+// ended is what err says, without the full stop that Windows ends its errors with.
+func ended(err error) string { return strings.TrimSuffix(err.Error(), ".") }
 
 // Uninstall runs qbs uninstall args.
 func (c Commands) Uninstall(args []string, stdout io.Writer) error {
