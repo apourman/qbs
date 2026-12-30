@@ -53,6 +53,20 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
+## Sandboxes
+
+Nothing of this is in qbs. When the user makes sandboxes ready, qbs downloads it to their
+computer from its makers and runs it as programs of their own:
+
+| What | Licence |
+| --- | --- |
+| [microsandbox](https://github.com/superradcompany/microsandbox) | Apache 2.0 |
+| [libkrunfw](https://github.com/containers/libkrunfw), which comes with it and holds a Linux kernel | LGPL 2.1, and GPL 2.0 for the kernel |
+| [Debian](https://www.debian.org/legal/licenses/) 13, with its packages | Each under its own |
+| [Claude Code](https://code.claude.com/docs/en/legal-and-compliance) | Anthropic's terms, not open source |
+| [Codex](https://github.com/openai/codex) | Apache 2.0 |
+| [OpenCode](https://opencode.ai) | MIT |
+
 ## gopkg.in/yaml.v3
 
 The `qbs` program includes [gopkg.in/yaml.v3](https://github.com/go-yaml/yaml).

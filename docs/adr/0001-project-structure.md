@@ -14,7 +14,7 @@ module, `github.com/apourman/qbs`, whose `go.mod` is at the root, and build one 
 
 | Directory | Kind or role |
 | --- | --- |
-| `core/` | What qbs does: every feature's `domain/`, `usecases/` and `data/`, and no `presentation/`. The features are `workspace/`, `skills/`, `agents/`, `backlog/`, `notes/` (where a project's notes are, see below, changing them and keeping their versions), `overview/` (Home, with every project's work and notes, for `qbs app`), `projects/` (making a new project: its folders, its Forgejo and GitHub repositories, and what the user sets up for them), `leftovers/` (what old sessions left, for `qbs clean`), `usage/` (the tokens Claude Code and Codex used, from their logs, for `qbs usage`) and `selfupdate/` (replacing qbs with a release, and asking GitHub for the latest one when the user clicks), beside `workflows/`, the integration layer (see below). `workspace/data/templates/canonical/instructions.md` is the QBS standard that `qbs sync` installs. Repository interfaces sit in each feature's `domain/`, implemented by `data/`. `overview/` reads backlog items through a port in its own `domain/`. `shared/data/` holds the environment features start Git in and the limit on how much of a project's items and notes is read, and how a qbs program file is asked which version it is, and what a project's card says. `selfupdate/` and `overview/` both take files from qbs's own releases, so the interface to those, the check on what they hold and which of two is older are in `shared/domain/`, and GitHub behind it in `shared/data/`. `skills/`, `agents/` and `workspace/` each compare what they installed with what this qbs ships, and answer with the same `Part` of `shared/domain/`, as `overview/` does when it replaces its Windows window; the page puts those answers together, and an update brings each part up to date by them (see below). Every feature has the standard use case shape: one `...UseCase` per file, held by a front end through an interface. `core/tests/` is the test directory. |
+| `core/` | What qbs does: every feature's `domain/`, `usecases/` and `data/`, and no `presentation/`. The features are `workspace/`, `skills/`, `agents/`, `backlog/`, `notes/` (where a project's notes are, see below, changing them, keeping their versions, and the loose notes of no project), `overview/` (Home, with every project's work and notes, for `qbs app`), `projects/` (making a new project: its folders, its Forgejo and GitHub repositories, and what the user sets up for them), `leftovers/` (what old sessions left, for `qbs clean`), `sandboxes/` (making small virtual machines ready for agents, [ADR 0005](0005-sandboxes.md)), `usage/` (the tokens Claude Code and Codex used, from their logs, for `qbs usage`) and `selfupdate/` (replacing qbs with a release, and asking GitHub for the latest one when the user clicks), beside `workflows/`, the integration layer (see below). `workspace/data/templates/canonical/instructions.md` is the QBS standard that `qbs sync` installs. Repository interfaces sit in each feature's `domain/`, implemented by `data/`. `overview/` reads backlog items through a port in its own `domain/`. `shared/data/` holds the environment features start Git in and the limit on how much of a project's items and notes is read, and how a qbs program file is asked which version it is, and what a project's card says. It also starts sandboxes and talks to them, which lanes and Forgejo both need. `selfupdate/` and `overview/` both take files from qbs's own releases, so the interface to those, the check on what they hold and which of two is older are in `shared/domain/`, and GitHub behind it in `shared/data/`. `skills/`, `agents/` and `workspace/` each compare what they installed with what this qbs ships, and answer with the same `Part` of `shared/domain/`, as `overview/` does when it replaces its Windows window; the page puts those answers together, and an update brings each part up to date by them (see below). Every feature has the standard use case shape: one `...UseCase` per file, held by a front end through an interface. `core/tests/` is the test directory. |
 | `cli/` | The commands: a feature's `presentation/` and no other layer, named as in the core. `notes/` is `qbs notes`. It reaches a use case, of any feature, through an interface it declares (`backlog/presentation`'s `FindBacklog`, `skills/presentation`'s `InstallAgents` and `SyncInstructions`). `shared/presentation/` is the filter that keeps printed names from steering the terminal. `cli/cmd/qbs/` is the composition root and builds `qbs`. `main.go` wires the data layer into the use cases and commands, and holds the release version stamped with `-X main.version`. `run.go` routes each command to its feature. `overview.go` wires the page. `cli/tests/` is the test directory; `cli/tests/cmd/qbs/` holds the tests that build the real program and run it, those of its page included. |
 | `app/` | What opens from the icon. The page is `presentation/` only: `overview/` is Home, New project, Setup and the notes with their editor ([ADR 0003](0003-notes-editor.md)) and versions, `backlog/` a project's board, and `shared/` the styles, Markdown renderer, icon and local-only guard the two have in common. It is a library, and `cli/cmd/qbs/` alone imports it. `overview/` shows a board through a function it declares, which `cli/cmd/qbs/overview.go` wires to `backlog/`. `app/tests/` is the test directory, for the page in one process. |
 | `app/windows/` | The package of the Windows window. It has two features. `page/` is the page of qbs that it shows: `domain/` says what may be shown, `usecases/` opens it, `data/` asks the qbs beside the window, or one in WSL, for its address, and `presentation/` is the Wails window and keeps it to one. `links/` keeps the window on qbs and opens links to other sites in the user's browser. `app/windows/cmd/qbs-window/` is the composition root, with the icon and the words in the file's properties. `app/windows/tests/` is the test directory; `app/windows/tests/cmd/qbs-window/` holds the tests of the built program, and of its links in a window of the test's own, which run on Windows. |
@@ -60,12 +60,22 @@ for code that was only started says whether the notes beside it are kept, and
 clears empty folders and old links there, and `workspace/`, which
 hides them from Git and gives a worktree its own when a project has its notes beside its code.
 
-The other use cases of `notes/` open, save, make, rename and delete one note. They reach the
+The other use cases of `notes/` open, save, make, rename and delete one note, and move a loose one to a project. They reach the
 files through `Files`, a port that `cli/cmd/qbs/` gives the folders that `FindNotesUseCase`
 found, and its `KeptFiles`, which keeps a version before and after each change. What notes were
 is behind `History`, one for each project, and `Histories`, all of them
 ([ADR 0004](0004-note-versions.md)). `app/`'s `overview/` runs `KeepVersionsUseCase` every minute.
 `overview/` only reads notes, to list, search and show them.
+
+Loose notes belong to no project. They are the Markdown and HTML files of the notes folder
+that new projects go to, outside every project's folder there: one at the top with a card or
+with a `backlog`, `specs`, `research`, `artifacts` or `memory` in it. New ones go to
+`Loose notes/`, and nothing that was there is moved or renamed. `notes/` alone says which they
+are (`Shelf`), and `overview/` asks through a port of its own, `FindLooseNotes`. The page names
+them by `:notes` where a note has its project, a name that no project is listed under, and the
+use cases that change them take paths that begin with `loose/`, as a project's begin with a note
+folder. No name given on the page puts one into a project's folder, or makes a folder a
+project's. Versions are kept of a project's notes only.
 
 ## Deviations
 
@@ -92,8 +102,10 @@ is behind `History`, one for each project, and `Histories`, all of them
 - **`app/windows/` has a guard and a conventions check of its own**,
   `app/windows/tests/structure_test.go` and `app/windows/tests/conventions_test.go`, much
   like those at the root: a test of one module cannot import from the other.
-- **The integration layer, `core/workflows/`, holds three sequences:** making a
-  project, updating from the page and finishing an update. `CreateProjectUseCase` runs `projects/`'s steps, `workspace/`'s init,
+- **The integration layer, `core/workflows/`, holds four sequences:** making a
+  project, updating from the page, finishing an update and making a backlog item of a loose
+  note. `MakeItemOfNoteUseCase` reads the note, adds the item with `backlog/`'s create and then
+  deletes the note, so that a failure loses nothing. `CreateProjectUseCase` runs `projects/`'s steps, `workspace/`'s init,
   `overview/`'s restore (the name may be of a removed project) and `backlog/`'s
   create in the order each needs the one before, and holds no rules. `qbs sync`
   stays out of it: it installs the skills, the agents and the
@@ -146,7 +158,7 @@ reserved directories need none.
 
 ```structure
 package core/
-integration core/workflows/ making a project runs projects, workspace, overview and backlog in order; updating from the page runs selfupdate; finishing an update runs overview, skills, agents and workspace
+integration core/workflows/ making a project runs projects, workspace, overview and backlog in order; updating from the page runs selfupdate; finishing an update runs overview, skills, agents and workspace; a loose note becomes an item with notes and backlog, read as overview reads one
 allow core/README.md the package README
 allow core/tests/** the tests
 package cli/

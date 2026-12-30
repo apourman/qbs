@@ -105,7 +105,9 @@ type Page struct {
 	// second click finds what the first one made, and the notes folder stays the same
 	// while a project is made. ConnectGitHub holds it too.
 	Changing sync.Locker
-	// EditNotes returns what changes the notes of project.
+	// Sandboxes is their part of Setup.
+	Sandboxes SandboxSetup
+	// EditNotes returns what changes the notes of project, or of overview.Loose.
 	EditNotes func(project string) (NoteEditor, error)
 	// Versions returns what the notes of project were, also when they are all gone.
 	Versions func(project string) (NoteVersions, error)
@@ -290,6 +292,7 @@ func Handler(page Page) http.Handler {
 	mux := http.NewServeMux()
 	web.Assets(mux)
 	addNotes(mux, page.EditNotes)
+	addSandboxes(mux, page.Sandboxes)
 	addVersions(mux, page.Versions)
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("content-type", "text/html; charset=utf-8")
@@ -314,6 +317,7 @@ func Handler(page Page) http.Handler {
 			"saved":    views(all.Saved, viewSaved),
 			"items":    views(all.Items, viewItem),
 			"notes":    views(all.Notes, viewNote),
+			"loose":    views(all.Loose, viewNote),
 			"problem":  problem,
 		})
 	})

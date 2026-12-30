@@ -21,6 +21,7 @@ import (
 	backlogfiles "github.com/apourman/qbs/core/backlog/data"
 	backlog "github.com/apourman/qbs/core/backlog/usecases"
 	notefiles "github.com/apourman/qbs/core/notes/data"
+	notesdomain "github.com/apourman/qbs/core/notes/domain"
 	notes "github.com/apourman/qbs/core/notes/usecases"
 	overviewfiles "github.com/apourman/qbs/core/overview/data"
 	overviewdomain "github.com/apourman/qbs/core/overview/domain"
@@ -42,7 +43,7 @@ var beforeLookingAgain = 3 * time.Second
 var usualForgejo = "http://localhost:3000"
 
 // overviewCommands wires qbs app, which serves its page at address.
-func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overviewcli.FindBacklog, findNotes overviewdomain.FindNotes, address string, synced []overviewpage.ComparePart, executable executablefiles.Executable) overviewcli.Commands {
+func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overviewcli.FindBacklog, findNotes overviewdomain.FindNotes, address string, synced []overviewpage.ComparePart, executable executablefiles.Executable, sandboxes sandboxCases) overviewcli.Commands {
 	desktop := overviewfiles.Desktop{Icon: web.Icon, Notices: qbs.Notices}
 	_, usual, _ := net.SplitHostPort(address)
 	home, _ := os.UserHomeDir()
@@ -57,7 +58,7 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 		FindBacklog:         findBacklog,
 		ServePage: overviewpage.App{
 			Open: func(folder string) overviewpage.Page {
-				return overviewPage(initWorkspace, findBacklog, findNotes, folder)
+				return overviewPage(initWorkspace, findBacklog, findNotes, folder, sandboxes)
 			},
 			ShowVersion: overview.NewShowVersionUseCase(overviewfiles.Program{}, version),
 			ShowWindow:  overview.NewShowWindowUseCase(&overviewfiles.InstalledWindow{}, version),
@@ -96,9 +97,10 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 var appKey = overviewfiles.UserKey{}.Key
 
 // overviewPage wires the Overview page to the projects in folder.
-func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.FindBacklog, findNotes overviewdomain.FindNotes, folder string) overviewpage.Page {
+func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.FindBacklog, findNotes overviewdomain.FindNotes, folder string, sandboxes sandboxCases) overviewpage.Page {
 	home, _ := os.UserHomeDir()
-	store := overviewfiles.Store{Folder: folder, FindNotes: findNotes, Removed: filepath.Join(home, ".config", "qbs", "removed")}
+	shelf := notesDisk()
+	store := overviewfiles.Store{Folder: folder, FindNotes: findNotes, FindLooseNotes: notes.NewFindLooseNotesUseCase(shelf), Removed: filepath.Join(home, ".config", "qbs", "removed")}
 	settings := projectfiles.Settings{Home: home}
 	// The automatic save keeps its note in the folder it saves.
 	saving := overviewfiles.SavingNotes(settings.NotesFolders)
@@ -145,21 +147,36 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 		OpenFile:         overview.NewOpenFileUseCase(store),
 		RemoveProject:    overview.NewRemoveProjectUseCase(store),
 		RestoreProject:   overview.NewRestoreProjectUseCase(store),
+		Sandboxes: overviewpage.SandboxSetup{
+			ShowSandboxes:     sandboxes.ShowSandboxes,
+			SetUpSandboxes:    sandboxes.SetUpSandboxes,
+			RemoveSandboxes:   sandboxes.RemoveSandboxes,
+			ChangeSandboxSize: sandboxes.ChangeSandboxSize,
+		},
 		EditNotes: func(name string) (overviewpage.NoteEditor, error) {
-			if _, err := store.Project(name); err != nil {
+			if name == overviewdomain.Loose {
+				files, err := shelf.LooseFiles(writing)
+				return noteEditor(files), err
+			}
+			project, err := store.Project(name)
+			if err != nil {
 				return overviewpage.NoteEditor{}, err
 			}
 			files, err := editable(name)
 			if err != nil {
 				return overviewpage.NoteEditor{}, err
 			}
-			return overviewpage.NoteEditor{
-				OpenNote:   notes.NewOpenNoteUseCase(files),
-				SaveNote:   notes.NewSaveNoteUseCase(files),
-				CreateNote: notes.NewCreateNoteUseCase(files),
-				RenameNote: notes.NewRenameNoteUseCase(files),
-				DeleteNote: notes.NewDeleteNoteUseCase(files),
-			}, nil
+			editor := noteEditor(files)
+			loose, err := shelf.LooseFiles(writing)
+			if err != nil {
+				return overviewpage.NoteEditor{}, err
+			}
+			editor.MoveNote = notes.NewMoveNoteUseCase(loose, files)
+			if project.Folders["backlog"] != "" {
+				editor.MakeItemOfNote = workflows.NewMakeItemOfNoteUseCase(notes.NewOpenNoteUseCase(loose),
+					backlog.NewCreateItemUseCase(backlogfiles.Store{Dir: itemsDir(project)}), notes.NewDeleteNoteUseCase(loose))
+			}
+			return editor, nil
 		},
 		Versions: func(name string) (overviewpage.NoteVersions, error) {
 			files, err := editable(name)
@@ -195,6 +212,17 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 				GetAsset:   backlog.NewGetAssetUseCase(backlogfiles.Images{Dir: project.Folders["backlog"]}),
 			}.Handler(name, base, home), nil
 		},
+	}
+}
+
+// noteEditor changes the notes in files.
+func noteEditor(files notesdomain.Files) overviewpage.NoteEditor {
+	return overviewpage.NoteEditor{
+		OpenNote:   notes.NewOpenNoteUseCase(files),
+		SaveNote:   notes.NewSaveNoteUseCase(files),
+		CreateNote: notes.NewCreateNoteUseCase(files),
+		RenameNote: notes.NewRenameNoteUseCase(files),
+		DeleteNote: notes.NewDeleteNoteUseCase(files),
 	}
 }
 

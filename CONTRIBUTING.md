@@ -22,6 +22,17 @@ plain Windows, with WSL switched off: [.github/workflows/test.yml](.github/workf
 there says what Windows lacks. Wait for every check before merging. `tools/testkit/machine` gives a test a home
 folder and stand-in programs that work on both.
 
+## Sandboxes
+
+`core/sandboxes/data/maker.go` names the exact versions of microsandbox, Debian and the agents that
+sandboxes get. Raise them there: nothing else brings users newer ones. The checksums of microsandbox are
+in its release. Then run the test that starts real sandboxes, on Windows or on Linux with KVM. It takes a
+few minutes and 3 GB of memory:
+
+```sh
+QBS_TEST_SANDBOXES=1 go test ./core/tests -run TestARealSandbox -v -count=1
+```
+
 ## Releases
 
 Release-please runs on pushes to `master`. The empty manifest means there is

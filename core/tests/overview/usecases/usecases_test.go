@@ -17,6 +17,8 @@ type fakeStore struct {
 	err   error
 	// removed holds what the user took off the list.
 	removed map[string]bool
+	// asked gets the project and path of each note or file that is asked for.
+	asked *[]string
 }
 
 func (f fakeStore) Projects() ([]overview.Project, error) {
@@ -30,8 +32,19 @@ func (f fakeStore) Notes(p overview.Project) ([]overview.Note, error) {
 	}
 	return f.notes[p.Name], nil
 }
-func (fakeStore) Note(overview.Project, string) (overview.Note, error) { return overview.Note{}, nil }
-func (fakeStore) Open(overview.Project, string) (fs.File, error)       { return nil, nil }
+func (f fakeStore) Note(p overview.Project, path string) (overview.Note, error) {
+	f.ask(p, path)
+	return overview.Note{}, nil
+}
+func (f fakeStore) Open(p overview.Project, path string) (fs.File, error) {
+	f.ask(p, path)
+	return nil, nil
+}
+func (f fakeStore) ask(p overview.Project, path string) {
+	if f.asked != nil {
+		*f.asked = append(*f.asked, p.Name+"/"+path)
+	}
+}
 
 func (fakeStore) Profile(p overview.Project) overview.Profile {
 	return overview.Profile{About: "about " + p.Name}
@@ -162,5 +175,42 @@ func TestSearchPutsUnfinishedWorkThenTitlesFirst(t *testing.T) {
 	}
 	if items, notes := names(found); items != "b3 a2 a1" || notes != "b/title a/body a/ticket" {
 		t.Errorf("got items %q and notes %q", items, notes)
+	}
+}
+
+func TestNotesOfNoProjectAreListedApartAndFoundByTheirPath(t *testing.T) {
+	day := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	store := fakeStore{asked: &[]string{}, notes: map[string][]overview.Note{overview.Loose: {
+		{Project: overview.Loose, Path: "Ideas/old.md", Changed: day, Text: "secret"},
+		{Project: overview.Loose, Path: "new.md", Changed: day.Add(time.Hour)},
+	}}}
+	all, err := uc.NewShowOverviewUseCase(store, fakeWork{}, fakeSaving{}).Execute()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, loose := names(uc.Found{Notes: all.Loose}); loose != ":notes/new.md :notes/Ideas/old.md" || all.Loose[1].Text != "" {
+		t.Errorf("loose notes = %+v", all.Loose)
+	}
+	if len(all.Projects) != 0 || len(all.Notes) != 0 {
+		t.Errorf("they are a project's: %+v", all)
+	}
+
+	searchEverything := uc.NewSearchEverythingUseCase(store, fakeWork{})
+	for query, want := range map[string]string{"ideas": ":notes/Ideas/old.md", "secret": ":notes/Ideas/old.md", "notes": ""} {
+		found, err := searchEverything.Execute(query)
+		if _, notes := names(found); err != nil || notes != want {
+			t.Errorf("%q found %q %v, want %q", query, notes, err, want)
+		}
+	}
+
+	// No project is called that, and none has to be for them to be read.
+	if _, err := uc.NewReadNoteUseCase(store).Execute(uc.ReadNoteInput{Project: overview.Loose, Path: "new.md"}); err != nil {
+		t.Error(err)
+	}
+	if _, err := uc.NewOpenFileUseCase(store).Execute(uc.OpenFileInput{Project: overview.Loose, Path: "pic.png"}); err != nil {
+		t.Error(err)
+	}
+	if got := strings.Join(*store.asked, " "); got != ":notes/new.md :notes/pic.png" {
+		t.Errorf("asked for %q", got)
 	}
 }
