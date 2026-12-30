@@ -59,7 +59,7 @@ func TestMain(m *testing.M) {
 // in it reaches the real one, and a home for the tests that set none.
 func runTests(m *testing.M) int {
 	var err error
-	if temp, err = os.MkdirTemp("", "qbs-tests-"); err == nil {
+	if temp, err = os.MkdirTemp("", "qbs-"); err == nil {
 		temp, err = filepath.EvalSymlinks(temp)
 	}
 	if err != nil {

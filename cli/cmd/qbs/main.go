@@ -179,5 +179,8 @@ func noteMoves() notesfiles.Moves {
 
 // sessionTemp is where Claude Code keeps the temp files of its sessions.
 func sessionTemp() string {
+	if runtime.GOOS == "windows" {
+		return filepath.Join(cmp.Or(os.Getenv("CLAUDE_CODE_TMPDIR"), os.TempDir()), "claude")
+	}
 	return filepath.Join(cmp.Or(os.Getenv("CLAUDE_CODE_TMPDIR"), "/tmp"), fmt.Sprintf("claude-%d", os.Getuid()))
 }
