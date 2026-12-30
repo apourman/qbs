@@ -59,7 +59,8 @@ const (
 	eachLook  = time.Minute
 )
 
-// noteWatch keeps versions of what anybody changes in the notes, for as long as qbs runs.
+// noteWatch keeps versions of what anybody changes in the notes, for as long as qbs runs, but
+// not while another qbs is in its place, since qbs leaves the watch for that long too.
 // Git goes on writing when qbs ends under it, so qbs must leave the watch before it ends.
 type noteWatch struct {
 	// looking is held while versions are made, so whoever holds it cuts none off half-way.

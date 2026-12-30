@@ -6,6 +6,7 @@ package machine
 import (
 	"cmp"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -116,19 +117,39 @@ func init() {
 	if err != nil {
 		return
 	}
-	script := strings.TrimSuffix(self, ".exe")
-	if head, err := os.ReadFile(script); err != nil || !strings.HasPrefix(string(head), "#!/bin/sh") {
+	// The script is that file, or at the end of this one.
+	var script []string
+	written := ""
+	beside := strings.TrimSuffix(self, ".exe")
+	if head, err := os.ReadFile(beside); err == nil && strings.HasPrefix(string(head), "#!/bin/sh") {
+		script = []string{beside}
+	} else if carried, ok := carriedBy(self); ok {
+		file, err := os.CreateTemp("", "carried-")
+		if err == nil {
+			_, err = file.WriteString(carried)
+			err = errors.Join(err, file.Close())
+		}
+		if err != nil {
+			os.Stderr.WriteString(err.Error() + "\n")
+			os.Exit(127)
+		}
+		script, written = []string{file.Name()}, file.Name()
+	} else {
 		return
 	}
 	EndWithMe()
 	sh := os.Getenv(shell)
-	cmd := exec.Command(sh, append([]string{script}, os.Args[1:]...)...)
+	cmd := exec.Command(sh, append(script, os.Args[1:]...)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	// sh finds sleep, cat and the rest beside itself. It takes its arguments as they are:
 	// left to itself it reads one like .[].key as a pattern for file names, and crashes.
 	cmd.Env = append(os.Environ(), "PATH="+os.Getenv("PATH")+string(os.PathListSeparator)+filepath.Dir(sh), "QBS_TEST_PID="+strconv.Itoa(os.Getpid()), "MSYS=noglob")
+	err = cmd.Run()
+	if written != "" {
+		_ = os.Remove(written)
+	}
 	var ended *exec.ExitError
-	if err := cmd.Run(); errors.As(err, &ended) {
+	if errors.As(err, &ended) {
 		os.Exit(ended.ExitCode())
 	} else if err != nil {
 		os.Stderr.WriteString(err.Error() + "\n")
@@ -170,6 +191,89 @@ func Script(t *testing.T, path, script string) string {
 		t.Fatal(err)
 	}
 	return program
+}
+
+// carries stands between a program and the script at its end, in two pieces so that no test
+// program has the whole in it.
+var carries = "\n#!carries" + strings.Repeat("!", 8) + "\n"
+
+const longest = 4096 // of such scripts
+
+func carriedBy(program string) (script string, ok bool) {
+	file, err := os.Open(program)
+	if err != nil {
+		return "", false
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return "", false
+	}
+	end := make([]byte, min(longest, info.Size()))
+	if _, err := file.ReadAt(end, info.Size()-int64(len(end))); err != nil {
+		return "", false
+	}
+	_, script, ok = strings.Cut(string(end), carries)
+	return script, ok
+}
+
+// Carrying returns a program that runs script wherever it is put and whatever it is named:
+// the script itself, or on Windows a stand-in with the script at its end.
+func Carrying(t *testing.T, script string) []byte {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		return []byte(script)
+	}
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("Windows has no sh, which the stand-in programs are written in")
+	}
+	t.Setenv(shell, sh)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	program, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(carries)+len(script) > longest {
+		t.Fatal("the script is too long to carry")
+	}
+	return append(program, carries+script...)
+}
+
+// CloseFolder keeps this user from putting files in dir until open is called, or the test ends.
+func CloseFolder(t *testing.T, dir string) (open func()) {
+	t.Helper()
+	change := func(closed bool) error {
+		if runtime.GOOS != "windows" {
+			mode := os.FileMode(0o755)
+			if closed {
+				mode = 0o555
+			}
+			return os.Chmod(dir, mode)
+		}
+		// Everyone, administrators too, is denied to write data, which is to add a file.
+		args := []string{dir, "/remove:d", "*S-1-1-0"}
+		if closed {
+			args = []string{dir, "/deny", "*S-1-1-0:(WD)"}
+		}
+		if said, err := exec.Command("icacls", args...).CombinedOutput(); err != nil {
+			return fmt.Errorf("icacls: %w: %s", err, said)
+		}
+		return nil
+	}
+	if err := change(true); err != nil {
+		t.Fatal(err)
+	}
+	open = func() {
+		if err := change(false); err != nil {
+			t.Error(err)
+		}
+	}
+	t.Cleanup(open)
+	return open
 }
 
 // Exe is name as this system names a program.
