@@ -378,6 +378,7 @@ async function checkForUpdates() {
 // updating is the update that runs, or how the last one ended. It is null until qbs said so.
 let updating = null, following = 0, follows = 0;
 async function loadUpdating() {
+  if (updating?.starting) return; // qbs knows nothing of it yet
   const turn = ++follows; // an earlier answer says less
   clearTimeout(following);
   let got = null;
@@ -407,8 +408,9 @@ async function startUpdate() {
   if (updating.busy) return;
   follows++;
   const version = offered() ? update.latest : '';
-  updating = { ...updating, busy:true, doing:'starting' }; showSetup();
+  updating = { ...updating, busy:true, starting:true, doing:'starting' }; showSetup();
   const problem = await post('/api/update', { version });
+  updating.starting = false;
   if (problem) ended({ ...updating, busy:false, refusal:problem }); else await loadUpdating();
 }
 // offered says whether there is a release that is not installed yet.

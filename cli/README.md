@@ -66,6 +66,19 @@ without it. When you named a version, run `qbs sync` instead, and for a Windows 
 [older than qbs](../app/README.md#the-version), and
 [contracts/finish-update.md](../contracts/finish-update.md) how the old qbs starts the new one.
 
+## The Update button
+
+**Update** in Setup in `qbs app` does what `qbs update` does, for the release that the page shows, and no other.
+When only the window or the skills are older, qbs itself is neither downloaded nor replaced.
+
+- It waits its turn behind whatever else changes something, such as a project being made.
+- It goes on when the page is closed, and each page of this qbs shows how far it is, or how the last
+  one ended. Pressing twice, also in two windows, starts one update. A qbs told to stop ends it first.
+- The old qbs goes on running. The page says how to start the new one: a click on the icon, or a new
+  start in the terminal. When a part failed, another press finishes it.
+- Where qbs may not write to its own folder, the page shows `sudo qbs update` in place of the
+  button, and on Windows itself a link to the release.
+
 ## What `qbs usage` counts
 
 It shows the tokens Claude Code and Codex used in the last 7 days, or `--days N`, by
