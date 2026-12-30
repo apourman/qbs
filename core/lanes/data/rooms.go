@@ -37,7 +37,7 @@ func (r Rooms) Open(ctx context.Context, project lanes.Project, name string) (la
 		if err != nil {
 			return lanes.Given{}, err
 		}
-		return lanes.Given{}, r.open(ctx, shared.Sandbox{Name: name, Folders: folders})
+		return lanes.Given{}, r.open(ctx, shared.Sandbox{Name: name, Folders: folders}, shared.MadeSandbox{})
 	}
 	folders, err := r.SignIns.folders(project.Workers())
 	if err != nil {
@@ -66,8 +66,9 @@ func (r Rooms) Open(ctx context.Context, project lanes.Project, name string) (la
 		if err := r.Sandboxes.Remove(ctx, name); err != nil {
 			return given, err
 		}
+		made = shared.MadeSandbox{}
 	}
-	if err := r.open(ctx, sandbox); err != nil {
+	if err := r.open(ctx, sandbox, made); err != nil {
 		return given, err
 	}
 	go r.Notes.watch(ctx, notes)
@@ -95,25 +96,20 @@ func (r Rooms) made(ctx context.Context, name string) (shared.MadeSandbox, bool,
 	return shared.MadeSandbox{}, false, err
 }
 
-// open starts the sandbox, and makes it as given if there is none of its name.
-func (r Rooms) open(ctx context.Context, sandbox shared.Sandbox) error {
-	kept, err := r.Kept(ctx)
-	if err != nil {
-		return err
-	}
+// open starts the sandbox. When there is one of its name, that is made, and otherwise it is made as given.
+func (r Rooms) open(ctx context.Context, sandbox shared.Sandbox, made shared.MadeSandbox) error {
 	name := sandbox.Name
-	running, there := kept[name]
-	if running {
+	if made.Running {
 		return nil
 	}
-	if there {
+	if made.Name != "" {
 		err := r.Sandboxes.Resume(ctx, name)
 		if _, full := errors.AsType[shared.NoRoom](err); err != nil && !full && ctx.Err() == nil {
 			return lanes.Trouble{Text: "Its sandbox does not start any more: " + err.Error() + ". Clear it on the project's page. The next worker then gets a new one."}
 		}
 		return err
 	}
-	err = r.Sandboxes.Start(ctx, sandbox)
+	err := r.Sandboxes.Start(ctx, sandbox)
 	if errors.Is(err, shared.ErrNotSetUp) {
 		return lanes.Trouble{Text: "Sandboxes are not ready on this computer yet.", Help: lanes.SetUp}
 	}
