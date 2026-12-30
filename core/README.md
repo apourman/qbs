@@ -12,6 +12,7 @@ flowchart LR
     Q -->|new repository and first commit| F[Forgejo]
     Q -->|new repository with its first commit, or a deploy key for the copy| G[GitHub]
     F -->|keeps the copy| G
+    Q <-->|makes and runs sandboxes| M[microsandbox]
 ```
 
 Each directory is a feature: `workspace/`, `skills/`, `agents/`, `backlog/`, `notes/` (where a
