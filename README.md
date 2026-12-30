@@ -111,7 +111,7 @@ skill. The original source directory is not changed.
 | `qbs init` | Prepare the current Git repository for local AI work. |
 | `qbs app [folder]` | Open Home: what waits for you in the folder's projects, their work, notes and repositories, New project and Setup. Without a folder, the projects beside the current one. |
 | `qbs app --window [folder]` | The same in its own window, or a browser's. |
-| `qbs app --icon [folder]` | Add its icon to a Linux desktop's menu or, from WSL, the Windows Start menu, with [its own window](INSTALL.md#the-icon-on-windows). |
+| `qbs app --icon [folder]` | Add its icon to a Linux desktop or the Windows Start menu, with [its own window](INSTALL.md#the-icon-on-windows). `qbs uninstall` removes qbs from Windows. |
 | `qbs backlog` | Browse and edit the backlog's items at the address it prints. |
 | `qbs backlog new <title>` | Create a backlog item with the next free number and print its path. |
 | `qbs notes [kind]` | [Find](cli/README.md#where-the-notes-are) the notes, or [move them](docs/moving-notes.md). |
@@ -125,7 +125,7 @@ skill. The original source directory is not changed.
 | `qbs skills remove <name>` | Remove a cataloged skill and its managed copies. |
 | `qbs update` | Update an installed QBS and [what it installed](cli/README.md#what-qbs-update-does). |
 
-Add `--force` to `qbs skills import` to replace an existing catalog entry. QBS
+`qbs skills import --force` replaces an existing entry. QBS
 never silently replaces a skill it does not manage.
 
 ## What `qbs init` creates

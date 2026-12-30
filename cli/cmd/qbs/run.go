@@ -23,6 +23,7 @@ Usage:
   qbs init
   qbs sync
   qbs app [--window | --icon] [folder]
+  qbs uninstall
   qbs backlog
   qbs backlog new <title>
   qbs notes [kind]
@@ -43,7 +44,11 @@ Commands:
                    folder; without one, the projects beside this one.
                    --window opens it in a window of its own, and --icon adds an
                    icon for that to the menu of a Linux desktop or, from WSL, to
-                   the Windows Start menu, where it installs qbs's own window
+                   the Windows Start menu, where it installs qbs's own window.
+                   On Windows itself, --icon also installs qbs for your user and
+                   puts it on your PATH
+  uninstall        take away what app --icon installed on Windows; projects and
+                   notes stay
   notes [kind]     print the folder of this project's notes, or that of one kind:
                    backlog, specs, research, artifacts or memory
   notes move       show what moving this project's notes from its code folder to the
@@ -106,6 +111,8 @@ func (c Commands) Run(args []string, input io.Reader, stdout, stderr io.Writer) 
 		})
 	case "app":
 		return c.Overview.Run(args[1:], currentDirectory, stdout)
+	case "uninstall":
+		return c.Overview.Uninstall(args[1:], stdout)
 	case "backlog":
 		return c.Backlog.Run(args[1:], currentDirectory, stdout)
 	case "notes":

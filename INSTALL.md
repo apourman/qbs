@@ -22,7 +22,8 @@ local `make release-artifacts` command writes the binaries named below to
 
 Verify the download against `SHA256SUMS`, then place the executable on
 `PATH`. On macOS and Linux, mark it executable with `chmod +x`. On Windows,
-place the `.exe` in a directory on `PATH`.
+place the `.exe` in a directory on `PATH`, or let
+[`qbs app --icon`](#with-qbs-on-windows) install it.
 
 Check the installed build with:
 
@@ -112,26 +113,61 @@ Where qbs may not write to its own folder, run `sudo qbs update` first and then
 `qbs update`. [What `qbs update` does](cli/README.md#what-qbs-update-does) has the details,
 and how to install a certain version.
 
-The command works on Linux and macOS. On Windows, download the new release archive,
-replace `qbs.exe` after closing QBS, and run `qbs sync`.
+The command works on Linux and macOS. On Windows, download the new release archive and
+close QBS. For a qbs that [`qbs app --icon`](#with-qbs-on-windows) installed, run that command
+again from the new download; otherwise replace `qbs.exe`. Then run `qbs sync`.
 
 ## The icon on Windows
 
-With qbs in WSL, one command puts its icon in the Start menu:
+One command puts the qbs icon in the Start menu, for qbs on Windows itself or in WSL. It
+downloads the [Windows window](app/windows/README.md) of the release you run, checks it
+against the release's `SHA256SUMS`, and installs it for your Windows user only. A click
+opens your projects in that window, or brings it to the front.
+
+The icon opens a browser window instead, and the command says why, when the window
+cannot be installed: offline, with a qbs that is not from a release, or with one from before
+releases held the window. When the download does not match its checksum, nothing changes.
+
+### With qbs on Windows
+
+Unpack the release's `.zip`, and run this in PowerShell in that folder:
+
+```powershell
+.\qbs.exe app --icon C:\path\to\your\projects
+```
+
+It installs qbs too, with no administrator and no WSL. In a new terminal, `qbs` runs it.
+Where the icon opens a qbs in WSL, the command asks whether it should open this one instead,
+and leaves it unless you answer `y`. `qbs app --icon` run in WSL later points the icon at
+the qbs in WSL again, without asking.
+
+Where the icon opens a browser window, qbs's own terminal window stays minimised in the
+taskbar, and closing it stops qbs.
+
+This is all it puts on Windows:
+
+| Where | What |
+| --- | --- |
+| `%LOCALAPPDATA%\Programs\qbs\` | qbs, the window, the icon's picture and the licences. |
+| `Path` in `HKCU\Environment` | That folder, added to your `PATH`. |
+| `%LOCALAPPDATA%\qbs\webview\` | What the window's browser, WebView2, keeps. |
+| `%APPDATA%\Microsoft\Windows\Start Menu\Programs\qbs.lnk` | The icon. |
+
+To take it away, save the notes you are writing, and run `qbs uninstall`. It closes qbs and
+its window, and removes all of the above and qbs's settings in `%USERPROFILE%\.config\qbs`,
+so text not yet saved in the window is lost. Your projects, saved notes and what `qbs sync`
+installed stay, and so do the icon and `webview` of a qbs in WSL.
+
+### With qbs in WSL
+
+Run this in WSL:
 
 ```text
 qbs app --icon /path/to/your/projects
 ```
 
-It downloads the [Windows window](app/windows/README.md) of the release you run, checks it
-against the release's `SHA256SUMS`, and installs it for your Windows user only. A click
-opens your projects in that window, or brings it to the front. [`qbs update`](#update)
-replaces the window from then on; an older one goes on working until then, and says so when
-it cannot.
-
-The icon opens a window of Chrome or Edge instead, and the command says why, when the window
-cannot be installed: offline, with a qbs that is not from a release, or with one from before
-releases held the window. When the download does not match its checksum, nothing changes.
+[`qbs update`](#update) replaces the window from then on; an older one goes on working until
+then, and says so when it cannot.
 
 This is all it puts on Windows:
 

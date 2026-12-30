@@ -76,8 +76,8 @@ there is something to update.
 A program on this computer that shows the page itself asks for it with
 `qbs app --address <folder>`, as [contracts/app-address.md](../contracts/app-address.md) describes.
 
-In WSL, `qbs app --icon` installs such a program, [`windows/`](windows/README.md), from the
-release of its own version. [INSTALL.md](../INSTALL.md#the-icon-on-windows) lists what it puts on
+On Windows and in WSL, `qbs app --icon` installs [`windows/`](windows/README.md), such a program,
+from its own release. [INSTALL.md](../INSTALL.md#the-icon-on-windows) lists what it puts on
 Windows, and how to remove it.
 
 ## What a new project uses
