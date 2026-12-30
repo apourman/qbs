@@ -24,6 +24,19 @@ jobs:
       # The shells a WSL user may log in to, which the window's tests run and skip when missing.
       - run: sudo apt-get update && sudo apt-get install -y zsh fish
       - run: make test
+  # qbs on plain Windows. The window's own program is tested by window.yml.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go test -v ./...
+      - run: go test -v ./tests ./tests/links/... ./tests/page/...
+        if: success() || failure()
+        working-directory: app/windows
   # A promotion tests the window whether or not it changed.
   window:
     if: github.event_name == 'pull_request' && github.base_ref == 'master'
