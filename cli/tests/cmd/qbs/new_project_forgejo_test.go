@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -235,8 +236,14 @@ func TestNewProjectWithARealForgejo(t *testing.T) {
 
 	// Later work reaches the copy by itself.
 	machine.Git(t, code, "commit", "-q", "--allow-empty", "-m", "feat: later work")
-	sign := "http.extraHeader=Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte("me:"+mine))
-	machine.Git(t, code, "-c", sign, "push", "-q", url+"/me/recipe-box.git", "main")
+	if runtime.GOOS == "windows" { // the project signs in with the token by itself there
+		t.Setenv("GIT_TERMINAL_PROMPT", "0")
+		t.Setenv("GIT_ASKPASS", "")
+		machine.Git(t, code, "push", "-q")
+	} else {
+		sign := "http.extraHeader=Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte("me:"+mine))
+		machine.Git(t, code, "-c", sign, "push", "-q", url+"/me/recipe-box.git", "main")
+	}
 	await("the copy", "octo", theirs, gitSays(t, code, "rev-parse", "HEAD")+" "+head)
 
 	// A renamed repository leaves its old name free.
