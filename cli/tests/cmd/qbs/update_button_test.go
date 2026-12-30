@@ -193,7 +193,7 @@ func TestOnePressFinishesWhatIsBehindAndWaitsForAProject(t *testing.T) {
 	wrong := browser.Play(t, pressing+`
 		await until('the version', () => line() === 'Update unfinished');
 		$('#version').click();
-		await until('both parts', () => after() === 'Updates the Windows window and the skills.' && $('#code-server'));
+		await until('both parts', () => after() === 'Updates the Windows window and the skills.' && says() && $('#code-server'));
 		check('without a check: ' + says(), says() === 'Not checked' && !box().querySelector('.new'));
 
 		listen();

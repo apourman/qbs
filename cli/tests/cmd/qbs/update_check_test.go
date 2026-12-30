@@ -15,7 +15,8 @@ import (
 // checking is what the page says of the last check for updates, and a click that checks.
 const checking = comeBack + `const button = () => $('#check-updates'), says = () => $('#checked')?.textContent, box = () => $('.updates'), problem = () => box().querySelector('[role=alert]')?.textContent;
 	const news = () => [...box().querySelectorAll('.new li')].map(li => li.textContent), copies = () => box().querySelector('[data-copy]')?.dataset.copy;
-	const click = async () => { button().click(); await until('the answer', () => !button().disabled && button().textContent === 'Check for updates'); };
+	// The button comes with what qbs says of the last check, which it asks for beside everything else.
+	const click = async () => { (await until('the button', button)).click(); await until('the answer', () => !button().disabled && button().textContent === 'Check for updates'); };
 	const asked = async want => { const n = await (await fetch('/test/asked')).text(); check('GitHub was asked ' + n + ' times, not ' + want, n === String(want)); };
 `
 

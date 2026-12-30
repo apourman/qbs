@@ -638,8 +638,9 @@ func TestSetupScreenConnectsForgejo(t *testing.T) {
 		check('the token is nowhere in the page', !kept());
 		type($('#edit-token'), '`+forgejoToken+`');
 		connect();
-		await until('the connection', says('Connected as me, at ' + address));
-		check('the form is gone', !$('#edit') && !kept());
+		// The page says so as soon as one of its questions is answered, and closes the form after all.
+		await until('the connection', () => says('Connected as me, at ' + address)() && !$('#edit'));
+		check('the token is gone with the form', !kept());
 		check('new projects can use it', $('.do').textContent.includes('Private, under me'));
 
 		const disconnect = $('#change-disconnect-forgejo');
