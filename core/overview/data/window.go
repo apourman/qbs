@@ -103,7 +103,10 @@ func (d Desktop) AddWindowIcon(program []byte, version, folder string) (string, 
 	}
 	// The window is in place also without its note. It counts as older then, so the app goes
 	// on asking for the command that writes it.
-	window, _, err := d.putWindow(program, version)
+	window, err := ownWindow()
+	if err == nil {
+		_, err = d.putWindow(window, program, version)
+	}
 	if err != nil {
 		return "", err
 	}
@@ -116,30 +119,32 @@ func (d Desktop) AddWindowIcon(program []byte, version, folder string) (string, 
 // ReplaceWindow puts the window and its licences in Windows, over an earlier one. Without
 // its note the window counts as older, so this fails then, for another run to write it.
 func (d Desktop) ReplaceWindow(program []byte, version string) error {
-	_, unnoted, err := d.putWindow(program, version)
+	window, err := ownWindow()
+	if err != nil {
+		return err
+	}
+	unnoted, err := d.putWindow(window, program, version)
 	return errors.Join(err, unnoted)
 }
 
-// putWindow puts program and the licences in Windows, writes down beside it that it is of
-// release version, and returns where it is. unnoted says why that could not be written.
-func (d Desktop) putWindow(program []byte, version string) (window string, unnoted, err error) {
-	if window, err = ownWindow(); err != nil {
-		return "", nil, err
-	}
+// putWindow puts program in window, a path, with the licences beside it, and writes down
+// there that it is of release version. unnoted says why that could not be written.
+func (d Desktop) putWindow(window string, program []byte, version string) (unnoted, err error) {
 	if err = write(filepath.Join(filepath.Dir(window), "THIRD_PARTY_NOTICES.md"), d.Notices); err != nil {
-		return "", nil, err
+		return nil, err
 	}
 	if err = install(program, window); err != nil {
-		return "", nil, err
+		return nil, err
 	}
-	return window, write(versionNote(window), fmt.Appendf(nil, "%s %x\n", version, sha256.Sum256(program))), nil
+	return write(versionNote(window), fmt.Appendf(nil, "%s %x\n", version, sha256.Sum256(program))), nil
 }
 
 // install puts program in path, whose folder is there. Windows lets a program that runs be
 // renamed but not replaced or deleted, so an earlier one makes way, and goes when it can:
 // now, or the next time.
 func install(program []byte, path string) error {
-	file, err := os.CreateTemp(filepath.Dir(path), "qbs-window-*.new")
+	name := strings.TrimSuffix(filepath.Base(path), ".exe")
+	file, err := os.CreateTemp(filepath.Dir(path), name+"-*.new")
 	if err != nil {
 		return err
 	}
@@ -160,7 +165,7 @@ func install(program []byte, path string) error {
 		return err
 	}
 	// No name of a Windows user holds what Glob would take for a pattern.
-	earlier, _ := filepath.Glob(filepath.Join(filepath.Dir(path), "qbs-window-*.old"))
+	earlier, _ := filepath.Glob(filepath.Join(filepath.Dir(path), name+"-*.old"))
 	for _, one := range earlier {
 		_ = os.Remove(one)
 	}
