@@ -84,7 +84,7 @@ func (c resizes) Execute(size shared.SandboxSize) (string, error) {
 	return "", nil
 }
 
-// nothingSaved knows of no place where the notes are saved.
+// nothingSaved says that the notes are saved nowhere.
 type nothingSaved struct{}
 
 func (nothingSaved) Execute() (saving.ShownSaving, error) {

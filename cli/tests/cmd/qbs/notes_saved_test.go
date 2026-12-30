@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/apourman/qbs/tools/testkit/browser"
 	"github.com/apourman/qbs/tools/testkit/machine"
@@ -417,4 +418,22 @@ func TestThePageKnowsThatAFileWithAKeyIsBehindALink(t *testing.T) {
 		}
 	}
 	t.Errorf("it shows %+v", c.savedNotes().Projects)
+}
+
+// Other tests ask for a save, so that they need not wait. This one does not.
+func TestNotesAreSavedByThemselvesOnceSavingIsTurnedOn(t *testing.T) {
+	c := kitchen(t)
+	if refused := c.asks("on", onGitHub); refused != "" {
+		t.Fatal(refused)
+	}
+	for deadline := time.Now().Add(2 * time.Minute); ; time.Sleep(200 * time.Millisecond) {
+		if at := c.savedNotes().Places[1]; at.Saved != nil {
+			break
+		} else if time.Now().After(deadline) {
+			t.Fatalf("nothing was saved: %+v", at)
+		}
+	}
+	if files, _ := holds(t, c.Path("github", "octo", "my-notes")); !strings.Contains(files, "oven.md") {
+		t.Errorf("GitHub has:\n%s", files)
+	}
 }
