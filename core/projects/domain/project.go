@@ -92,8 +92,11 @@ type Found struct {
 	Commits []string
 	// Code is where that folder's code goes already, or "".
 	Code CodeHome
-	// Notes says whether its home in the vault holds anything but its card.
+	// Notes says whether a home of that name in the notes folder, or in one the user moved
+	// from, holds anything but its card.
 	Notes bool
+	// Others says that its card there names the code of another project.
+	Others bool
 }
 
 // started reports whether Folder is from an unfinished run for slug: all it has
@@ -112,6 +115,8 @@ func (p NewProject) Refusal(found Found) string {
 		return "Say what it is, in a sentence or two."
 	case p.Code.Refusal() != "":
 		return p.Code.Refusal()
+	case found.Others:
+		return notesInUse(slug)
 	// A server that got the code first may keep a copy on GitHub, and would overwrite
 	// there what the project does later.
 	case found.started(slug) && found.Code != "" && p.Code != found.Code:
@@ -121,9 +126,13 @@ func (p NewProject) Refusal(found Found) string {
 	case found.Folder != "":
 		return fmt.Sprintf("There is already a project called %s. Choose another name.", found.Folder)
 	case found.Notes:
-		return fmt.Sprintf("Your notes already have a folder called %s. Choose another name.", slug)
+		return notesInUse(slug)
 	}
 	return ""
+}
+
+func notesInUse(slug string) string {
+	return fmt.Sprintf("Your notes already have a folder called %s. Choose another name.", slug)
 }
 
 // Work is one thing to do in a new project.

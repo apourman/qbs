@@ -46,6 +46,7 @@ func TestRefusal(t *testing.T) {
 		"a folder without a commit":    {projects.Found{Folder: "recipe-box"}, false},
 		"the name in other capitals":   {projects.Found{Folder: "Recipe-Box", Commits: started}, false},
 		"notes without a code folder":  {projects.Found{Notes: true}, false},
+		"another project's card":       {projects.Found{Folder: "recipe-box", Commits: started, Others: true}, false},
 		"on GitHub already":            {projects.Found{Folder: "recipe-box", Commits: started, Code: projects.OnGitHub}, true},
 		"on a server already":          {projects.Found{Folder: "recipe-box", Commits: started, Code: projects.OnServer}, false},
 		"another project's first step": {projects.Found{Folder: "recipe-box", Commits: []string{"init"}}, false},

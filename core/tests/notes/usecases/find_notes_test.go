@@ -29,6 +29,7 @@ func (d disk) HasNotes(path, _ string) bool       { return d.has(path) }
 func (d disk) IsRepository(project string) bool   { return d.has(filepath.Join(project, ".git")) }
 func (d disk) Parent(path string) string          { return filepath.Dir(path) }
 func (d disk) Homes(string) ([]notes.Home, error) { return d.homes, d.unreadable }
+func (d disk) Same(path, project string) bool     { return d.has(path) && path == project }
 func (d disk) Another(path, project string) bool  { return d.has(path) && path != project }
 func (d disk) ClaudeMemory(project string) string {
 	return filepath.Join("/claude", filepath.Base(project))
@@ -36,6 +37,7 @@ func (d disk) ClaudeMemory(project string) string {
 
 func TestFindNotes(t *testing.T) {
 	home := []notes.Home{{Dir: filepath.FromSlash("/notes/x"), Code: "/code/x"}}
+	settled := []notes.Home{{Dir: filepath.FromSlash("/notes/x"), Code: filepath.FromSlash("/code/x"), NotesHere: true}}
 	for name, test := range map[string]struct {
 		disk disk
 		// dir, backlog, specs and memory are where they are.
@@ -53,6 +55,18 @@ func TestFindNotes(t *testing.T) {
 		"in the notes folder, with Claude's memories": {
 			disk{folders: []string{"/notes/x/backlog", "/notes/x/memory", "/claude/x"}, homes: home},
 			"/notes/x", "/notes/x/backlog", "/notes/x/specs", "/notes/x/memory", true, false,
+		},
+		"in the notes folder by its card, with a stray folder beside the code": {
+			disk{folders: []string{"/code/x", "/code/x/.git", "/code/x/.specs", "/notes/x/backlog"}, homes: settled},
+			"/notes/x", "/notes/x/backlog", "/notes/x/specs", "/claude/x", true, false,
+		},
+		"beside the code, with another project's card of the same name": {
+			disk{folders: []string{"/code/x", "/code/x/.git", "/code/x/.specs", "/other/x", "/notes/x/specs"}, homes: []notes.Home{{Dir: "/notes/x", Code: "/other/x", NotesHere: true}}},
+			"/code/x", "/code/x/.backlog", "/code/x/.specs", "/claude/x", false, true,
+		},
+		"beside the code, with the card of one of the same name that is gone": {
+			disk{folders: []string{"/code/x", "/code/x/.git", "/code/x/.specs", "/notes/x/specs"}, homes: []notes.Home{{Dir: "/notes/x", Code: "/gone/x", NotesHere: true}}},
+			"/code/x", "/code/x/.backlog", "/code/x/.specs", "/claude/x", false, true,
 		},
 		"code of a repository in a folder called specs": {
 			disk{folders: []string{"/code/x/.git", "/code/x/specs"}},
