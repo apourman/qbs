@@ -18,11 +18,12 @@ type HandedOver struct {
 	Finish selfupdate.Finish
 }
 
-// Execute starts nothing for a user who runs qbs with sudo.
-func (u HandOverUpdateUseCase) Execute() HandedOver {
+// Execute starts nothing for a user who runs qbs with sudo. Report hears what is being done,
+// such as "updating the skills".
+func (u HandOverUpdateUseCase) Execute(report func(doing string)) HandedOver {
 	if u.executable.BySudo() {
 		return HandedOver{Finish: selfupdate.NotAsRoot}
 	}
-	lines, status := u.executable.Finish()
+	lines, status := u.executable.Finish(report)
 	return HandedOver{lines, selfupdate.FinishOf(status)}
 }

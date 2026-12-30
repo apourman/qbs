@@ -113,13 +113,13 @@ func TestTheSkillsRowFollowsWhatQbsSyncInstalled(t *testing.T) {
 			await fetch('/test/sync');
 			comeBack();
 			await until(why, () => says() === 'Current' + notes && line() === fine);
-			check(why + ' has a tick', marked('Ready').querySelector('svg') && !skills().querySelector('button'));
+			check(why + ' has a tick', marked('Ready').querySelector('svg') && !skills().querySelector('button') && !$('#update'));
 		};
 		const older = async (path, notes = '') => {
 			await fetch('/test/' + path);
 			comeBack();
 			await until(path, () => says() === 'Older than qbs' + notes && line() === 'Update unfinished');
-			check(path + ' has a triangle and the command', marked('Needs attention').querySelector('.tri') && skills().querySelector('code').textContent === 'qbs update' && skills().querySelector('button').dataset.copy === 'qbs update');
+			check(path + ' has a triangle and the button', marked('Needs attention').querySelector('.tri') && !skills().querySelector('code') && $('#update').textContent === 'Update');
 		};
 		await current('the first sync');
 		for (const path of ['earlier', 'missing', 'agent', 'instructions', 'rules']) {

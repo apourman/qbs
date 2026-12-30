@@ -71,13 +71,11 @@ func TestTheWindowsWindowRowFollowsWhatIsInstalled(t *testing.T) {
 		await older('one from before qbs kept track', '/test/old');
 		const bad = $('#version .bad');
 		check('the line has a triangle, in the colour of text', bad && f.contentWindow.getComputedStyle(bad, '::before').borderBottomStyle === 'solid' && f.contentWindow.getComputedStyle(bad).color === f.contentWindow.getComputedStyle(f.contentDocument.body).color);
-		const command = win().querySelector('code').textContent;
-		check('the command: ' + command, command === 'qbs update' && win().querySelector('button').dataset.copy === command);
+		check('the button, in place of a command', !win().querySelector('code') && $('#update').textContent === 'Update');
 		$('#version').click();
 		await until('its part of Setup', () => f.contentDocument.activeElement === $('#versions'));
 
-		await fetch('/test/run?' + new URLSearchParams({ command }));
-		comeBack();
+		$('#update').click();
 		await until('current', () => win().textContent === '`+current+`' && line() === 'Version `+version+`');
 		check('ready', marked('Ready').querySelector('svg'));
 
@@ -122,18 +120,7 @@ func TestTheWindowsWindowRowFollowsWhatIsInstalled(t *testing.T) {
 				t.Error("it installed a window with a wrong checksum")
 			}
 		})
-		return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-			if r.URL.Path != "/test/run" {
-				h.ServeHTTP(rw, r)
-				return
-			}
-			// As pasted into a shell that finds this qbs.
-			shell := exec.Command("sh", "-c", r.URL.Query().Get("command"))
-			shell.Env = append(environment(), "PATH="+filepath.Dir(qbs.path)+string(os.PathListSeparator)+os.Getenv("PATH"))
-			if said, err := shell.CombinedOutput(); err != nil {
-				t.Errorf("the command: %v: %s", err, said)
-			}
-		})
+		return h
 	})
 	if wrong != "" {
 		t.Error("wrong:", wrong)

@@ -92,7 +92,7 @@ func commands() Commands {
 	executable := executablefiles.Executable{Path: os.Executable}
 	window, releases := &overviewfiles.InstalledWindow{}, releasefiles.GitHub{Client: http.DefaultClient}
 	updateWindow := overviewcases.NewUpdateWindowUseCase(window, overviewfiles.Desktop{Notices: qbs.Notices}, releases, version)
-	overview := overviewCommands(initWorkspace, findBacklog, usualAddress, []overviewpage.ComparePart{compareSkills, compareAgents, compareInstructions})
+	overview := overviewCommands(initWorkspace, findBacklog, usualAddress, []overviewpage.ComparePart{compareSkills, compareAgents, compareInstructions}, executable)
 	return Commands{
 		Version:       version,
 		InitWorkspace: initWorkspace,

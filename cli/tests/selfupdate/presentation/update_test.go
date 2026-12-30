@@ -28,7 +28,7 @@ func replaced(string) (app.UpdatedQbs, error) {
 // handOver is what came of the rest.
 type handOver app.HandedOver
 
-func (h handOver) Execute() app.HandedOver { return app.HandedOver(h) }
+func (h handOver) Execute(func(string)) app.HandedOver { return app.HandedOver(h) }
 
 // part is a part that is installed or not, or that cannot be read.
 type part struct {

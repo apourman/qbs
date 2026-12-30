@@ -57,7 +57,7 @@ the request about you or your projects. The answer stays in `~/.config/qbs/updat
 
 In WSL, the [Windows window](windows/README.md) has a row there too. qbs writes down beside it
 which release it came from. While that is older than qbs, or was never written, the line says
-"Update unfinished" and the row names `qbs update`.
+"Update unfinished".
 
 The **Skills** row stands for all that `qbs sync` installs: skills, agents and shared
 instructions. It says "Older than qbs", and the line "Update unfinished", when `qbs sync` would
@@ -66,7 +66,8 @@ is named there and gives no warning; one that you imported or put there yourself
 While an update of qbs itself waits, skills that differ get no row, since they may be the newer ones.
 
 A qbs built from source compares no window, names `qbs sync` for the skills, and only says which
-release is the latest.
+release is the latest. Others get an [Update button](../cli/README.md#the-update-button) when
+there is something to update.
 
 ## A page for another program
 

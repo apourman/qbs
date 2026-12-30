@@ -50,7 +50,7 @@ func TestOnlyAClickAsksGitHubForTheLatestRelease(t *testing.T) {
 		}
 		comeBack();
 		await until('no check yet', () => says() === 'Not checked');
-		check('nothing is offered', !box().querySelector('.new') && !copies());
+		check('nothing is offered', !box().querySelector('.new') && !copies() && !$('#update'));
 		await fetch('/test/restart');
 		comeBack();
 		await wait(300);
@@ -67,7 +67,7 @@ func TestOnlyAClickAsksGitHubForTheLatestRelease(t *testing.T) {
 		check('no HTML of theirs', !box().querySelector('img'));
 		const link = box().querySelector('a');
 		check('the link: ' + link.href, link.textContent === 'What changed' && link.href === 'https://github.com/apourman/qbs/releases/tag/v1.3.0' && link.target === '_blank' && link.rel === 'noopener');
-		check('the command', copies() === 'qbs update' && box().querySelector('code').textContent === 'qbs update');
+		check('the button, in place of a command', $('#update').textContent === 'Update' && !copies());
 		await asked(1);
 
 		const same = why => check(why + ' keeps the last answer', says() === 'Last checked today.' && news().length === 3 && line() === 'Update to 1.3.0');
@@ -95,11 +95,11 @@ func TestOnlyAClickAsksGitHubForTheLatestRelease(t *testing.T) {
 		await until('what is unfinished comes first', () => line() === 'Update unfinished' && box().querySelector('.new'));
 		await fetch('/test/update');
 		comeBack();
-		await until('and what is installed before that', () => line() === '1.3.0 is installed. Stop qbs in its terminal and start it again to finish updating.' && !copies());
+		await until('and what is installed before that', () => line() === '1.3.0 is installed. Stop qbs in its terminal and start it again to finish updating.' && !copies() && !$('#update'));
 		await fetch('/test/same-skills');
 		await fetch('/test/restart');
 		comeBack();
-		await until('it is gone once it runs', () => line() === 'Version 1.3.0' && !box().querySelector('.new') && !copies());
+		await until('it is gone once it runs', () => line() === 'Version 1.3.0' && !box().querySelector('.new') && !copies() && !$('#update'));
 		check('checked: ' + says(), says() === 'Last checked today. You have the latest version.');
 		await asked(3);
 		await click();
@@ -155,7 +155,7 @@ func TestAQbsBuiltFromSourceIsOfferedNoUpdate(t *testing.T) {
 		await until('no check yet', () => says() === 'Not checked');
 		await click();
 		check('which is the latest: ' + says(), says() === 'Last checked today. The latest release is 1.3.0.');
-		check('no update: ' + line(), line() === 'Version `+source+`' && !copies() && !box().querySelector('.new'));`, func() http.Handler {
+		check('no update: ' + line(), line() === 'Version `+source+`' && !$('#update') && !copies() && !box().querySelector('.new'));`, func() http.Handler {
 		c := newComputer(t)
 		newSynced(t, c.Path("."))
 		machine.Releases(t, newest, nil).Notes = "## What's new\n\n- One.\n"

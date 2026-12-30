@@ -4,6 +4,7 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	shared "github.com/apourman/qbs/core/shared/domain"
@@ -33,10 +34,11 @@ func (p installedPart) update() error { *p.did = append(*p.did, p.name); return 
 func (c compared) Execute() (shared.Part, error) { return c.was, c.unread }
 
 // The window's use case compares and replaces in one.
-func (u updatesWindow) Execute() (shared.Part, error) {
+func (u updatesWindow) Execute(begin func()) (shared.Part, error) {
 	if u.unread != nil || !u.was.Behind {
 		return u.was, u.unread
 	}
+	begin()
 	return u.was, u.update()
 }
 
@@ -89,7 +91,14 @@ func TestFinishUpdateGoesOnPastAPartThatFails(t *testing.T) {
 			compared{c.skills}, syncsSkills{c.skills},
 			compared{c.agents}, installsAgents{c.agents},
 			compared{c.instructions}, syncsGuidelines{c.instructions},
-		).Execute()
+		).Execute(func(part string) { did = append(did, "begin "+part) })
+		// Each part is named just before it is updated.
+		for i := 0; i < len(did); i += 2 {
+			if i+1 == len(did) || !strings.HasSuffix(did[i], did[i+1]) || !strings.HasPrefix(did[i], "begin ") {
+				t.Errorf("%s: in order, %q", name, did)
+			}
+		}
+		did = slices.DeleteFunc(did, func(what string) bool { return strings.HasPrefix(what, "begin ") })
 		if !reflect.DeepEqual(got, c.want) || !slices.Equal(did, c.did) {
 			t.Errorf("%s: did %v and says %+v, want %v and %+v", name, did, got, c.did, c.want)
 		}
