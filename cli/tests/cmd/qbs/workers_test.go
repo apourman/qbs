@@ -142,7 +142,11 @@ func TestThePageFollowsAnItemUntilItIsOpenAgain(t *testing.T) {
 		await until('a button', () => says('Give it to a worker'));
 		press('Give it to a worker');
 		await until('that nobody is signed in', () => says('Claude is not signed in yet.') && status() === 'doing');
-		await wait(3000);
+		// The page draws its board anew for news, which is the worker's end, and not each time it looks.
+		let drawn = 0;
+		new f.contentWindow.MutationObserver(() => drawn++).observe($('#board'), { childList: true });
+		await wait(10000);
+		check('without news the board was drawn ' + drawn + ' times', drawn < 4);
 		await fetch('/test/closed');
 		await until('the item to be open again', () => status() === 'open');`, func() http.Handler {
 		return does(page(t, program, folder), "/test/closed", func() {

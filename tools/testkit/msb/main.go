@@ -41,13 +41,20 @@ func check(err error) {
 }
 
 func load(name string) box {
-	data, err := os.ReadFile(filepath.Join(boxes, name, "box.json"))
-	if err != nil {
+	b, there := find(name)
+	if !there {
 		fail("sandbox not found: " + name)
 	}
-	var b box
-	check(json.Unmarshal(data, &b))
 	return b
+}
+
+func find(name string) (b box, there bool) {
+	data, err := os.ReadFile(filepath.Join(boxes, name, "box.json"))
+	if err != nil {
+		return b, false
+	}
+	check(json.Unmarshal(data, &b))
+	return b, true
 }
 
 func (b box) save() {
@@ -75,8 +82,12 @@ func main() {
 		listed := []map[string]string{}
 		entries, _ := os.ReadDir(boxes)
 		for _, entry := range entries {
+			b, there := find(entry.Name())
+			if !there {
+				continue // another msb is making or removing it just now
+			}
 			status := "Stopped"
-			if load(entry.Name()).Running {
+			if b.Running {
 				status = "Running"
 			}
 			listed = append(listed, map[string]string{"name": entry.Name(), "status": status})
