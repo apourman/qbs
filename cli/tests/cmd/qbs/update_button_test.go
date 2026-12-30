@@ -1,6 +1,7 @@
 package qbs_test
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net"
@@ -615,6 +616,70 @@ func TestTheNewQbsHasThePortFromTheOldAndLetsInAnew(t *testing.T) {
 	if status, said := m.post("/api/restart", "{}"); status != http.StatusConflict {
 		t.Errorf("without an update it starts anew: %d %s", status, said)
 	}
+}
+
+// A browser connects before it asks, and the old qbs may have been told to make way in between.
+func TestTheOldQbsAnswersWhoeverConnectedBeforeItMadeWay(t *testing.T) {
+	m := newMidUpdate(t, nil)
+	m.next()
+	m.untilSays(`"restart":"1.3.0"`)
+	var early [2]net.Conn // the second never asks anything, like a spare one of a browser
+	for i := range early {
+		conn, err := net.Dial("tcp", m.serving.Address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		early[i] = conn
+	}
+	m.post("/api/restart", "{}")       // it connects later, so qbs has taken the early ones by now
+	time.Sleep(200 * time.Millisecond) // it is making way by now
+	b := &http.Client{Jar: m.browser.Jar, Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(context.Context, string, string) (net.Conn, error) {
+		return early[0], nil
+	}}}
+	if status, said, _ := m.serving.Get(b, "/api/update"); status != http.StatusOK || !strings.Contains(said, `"restart":"1.3.0"`) {
+		t.Errorf("the old one answers %d %s", status, said)
+	}
+	m.browser.Timeout = 20 * time.Second
+	if status, _, _ := m.serving.Get(m.browser, "/api/update"); status != http.StatusForbidden {
+		t.Errorf("the new one does not take over: %d", status)
+	}
+}
+
+// A newer qbs may tell it to stop just as it makes way.
+func TestTheOldQbsStopsWhenToldToWhileItMakesWay(t *testing.T) {
+	m := newMidUpdate(t, nil)
+	m.next()
+	m.untilSays(`"restart":"1.3.0"`)
+	early, err := net.Dial("tcp", m.serving.Address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer early.Close()
+	m.post("/api/restart", "{}")
+	time.Sleep(200 * time.Millisecond) // it is making way by now
+	key, err := m.serving.key()
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequest(http.MethodPost, "http://qbs.localhost:"+m.serving.port()+"/api/stop", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "qbs once."+key.Asks("POST /api/stop", m.serving.port(), "once"))
+	b := &http.Client{Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(context.Context, string, string) (net.Conn, error) {
+		return early, nil
+	}}}
+	res, err := b.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Errorf("it does not take the stop: %d", res.StatusCode)
+	}
+	m.serving.ends(t)
 }
 
 func TestWhatQbsWasAskedIsFinishedBeforeItStartsAnew(t *testing.T) {
