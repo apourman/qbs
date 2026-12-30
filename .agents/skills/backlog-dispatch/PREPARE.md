@@ -75,11 +75,11 @@ End with one message:
 1. **Nothing has started**, said first. Then each list, its path, its items in
    order, what was left out and why, and which items another prepared list also names.
 2. The prompt, in one fenced `text` block.
-3. How to start: paste it in a fresh session opened in the primary checkout, on a
-   model at least as strong as any in the rows, or say "go" here. For a goal on top,
-   type `/goal` and a space, then paste; a `/goal` inside the pasted text may not
-   set one. The run does not need a goal, and how one behaves while a run waits has
-   not been tried.
+3. How to start: paste it in a fresh session opened in the primary checkout, or say
+   "go" here. Whichever session starts it needs a model at least as strong as any in
+   the rows, so say when this one has less. For a goal on top, type `/goal` and a
+   space, then paste; a `/goal` inside the pasted text may not set one. The run does
+   not need a goal, and how one behaves while a run waits has not been tried.
 4. That the list is theirs to edit: reorder, drop or add rows, change the batch
    size, or add rules. A row dropped from a goal comes back unless a rule such as
    `leave out 014` keeps it off, so write that rule when they ask for a drop. That
