@@ -260,6 +260,21 @@ func TestNewProjectWithARealForgejo(t *testing.T) {
 	}
 	await("the copy", "octo", theirs, gitSays(t, code, "rev-parse", "HEAD")+" "+head)
 
+	// The page's switch: off ends the sending, and on again brings the copy up to date, with
+	// the key from before still on the repository.
+	press := func(what string) {
+		t.Helper()
+		if said := machine.Request(c.Page, "POST", "http://localhost/api/copies/recipe-box/"+what, "{}").Body.String(); said != nothingWrong {
+			t.Fatal(what, ": ", said)
+		}
+	}
+	press("stop")
+	if left, _ := api(t, url, mine, "GET", "/repos/me/recipe-box/push_mirrors", nil); len(left["list"].([]any)) != 0 {
+		t.Errorf("switched off, and Forgejo still sends: %v", left)
+	}
+	press("copy")
+	await("the copy, switched on again", "octo", theirs, heads("me", mine))
+
 	// A renamed repository leaves its old name free.
 	if _, status := api(t, url, mine, "PATCH", "/repos/me/recipe-box", map[string]any{"name": "recipes"}); status != http.StatusOK {
 		t.Fatalf("rename: %d", status)
