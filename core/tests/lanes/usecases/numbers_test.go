@@ -1,6 +1,7 @@
 package usecases_test
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -50,5 +51,86 @@ func TestOnlyTodaysTokensShow(t *testing.T) {
 	kept.counts.Day = time.Now().Format(time.DateOnly)
 	if shown, err = show.Execute(harbor); err != nil || shown.Today["a"] != (lanes.Tokens{In: 1}) {
 		t.Errorf("it shows %+v of today, %v", shown.Today, err)
+	}
+}
+
+func (c *counted) Count(_ lanes.Project, change func(*lanes.Counts)) error {
+	change(&c.counts)
+	return nil
+}
+func (c *counted) UpdateAccount(_ string, change func(*lanes.Account)) error {
+	change(&c.account)
+	return nil
+}
+
+// said are the answers of an agent's command: the model and the plan, and then only counts.
+var said = []lanes.Measure{
+	{Running: lanes.Running{Model: "m", Effort: "high"}, Plan: &lanes.Plan{State: lanes.PlanKnown}, Offers: []lanes.Offer{{Value: "m", Model: "m"}}},
+	{Used: lanes.Spent{"m": {In: 2}}},
+	{Used: lanes.Spent{"m": {In: 3}}},
+}
+
+func say(talk lanes.Talk) {
+	for _, measure := range said {
+		talk.Heard(lanes.Heard{Measure: &measure})
+	}
+}
+
+// measuring is a chat that only answers about itself.
+type measuring struct{ talker }
+
+func (measuring) SignedIn(context.Context, string) (bool, error) { return true, nil }
+func (measuring) Converse(_ context.Context, _ string, c lanes.Conversation) error {
+	say(c.Talk)
+	return nil
+}
+
+// counting is a worker that only answers about itself.
+type counting struct{ agent }
+
+func (c counting) Work(_ context.Context, _ string, talk lanes.Talk) error {
+	say(talk)
+	<-c.room.told
+	return nil
+}
+
+// both keeps a worker, and what is counted.
+type both struct {
+	*memory
+	tally *counted
+}
+
+func (b both) Count(p lanes.Project, change func(*lanes.Counts)) error {
+	return b.tally.Count(p, change)
+}
+func (b both) UpdateAccount(name string, change func(*lanes.Account)) error {
+	return b.tally.UpdateAccount(name, change)
+}
+
+func isKept(t *testing.T, who string, running lanes.Running, tally *counted) {
+	t.Helper()
+	if running.Model != "m" || running.Effort != "high" || tally.counts.On(time.Now())["m"] != (lanes.Tokens{In: 5}) ||
+		tally.account.Plan.State != lanes.PlanKnown || len(tally.account.Offers) != 1 {
+		t.Errorf("%s: it runs on %+v, and %+v and %+v are kept", who, running, tally.counts, tally.account)
+	}
+}
+
+func TestWhatTheAgentSaysOfAChatAndAWorkerIsKept(t *testing.T) {
+	chat := &counted{}
+	run := usecases.NewRunChatUseCase(chat, &calls{}, &booth{}, measuring{}, noTools{})
+	if err := run.Execute(t.Context(), usecases.RunChatInput{Project: harbor, Rung: make(chan struct{})}); err != nil {
+		t.Fatal(err)
+	}
+	isKept(t, "a chat", chat.chat.Running, chat)
+
+	r := &room{told: make(chan struct{}), there: true}
+	worker := both{&memory{worker: lanes.Worker{ID: "1", State: lanes.Working}}, &counted{}}
+	work := usecases.NewRunWorkerUseCase(worker, always{}, &bells{}, gitless{}, r, counting{agent{room: r}})
+	if _, err := work.Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
+		t.Fatal(err)
+	}
+	isKept(t, "a worker", worker.worker.Running, worker.tally)
+	if worker.worker.Tokens["m"] != (lanes.Tokens{In: 5}) {
+		t.Errorf("the worker has %+v", worker.worker.Tokens)
 	}
 }

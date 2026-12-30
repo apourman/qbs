@@ -5,16 +5,6 @@
 // command, and what that did not say is left out. They use esc of markdown.js, and modelName,
 // tokenCount, tokenTotal and tokenSplit of lanes.js.
 {
-  // The elements of one project ask once, not each for itself.
-  const reads = new Map();
-  const read = project => {
-    const last = reads.get(project);
-    if (last && Date.now() - last.at < 1000) return last.got;
-    const got = fetch(`/api/lanes/${encodeURIComponent(project)}/numbers`).then(r => r.ok ? r.json() : null).catch(() => null);
-    reads.set(project, { at: Date.now(), got });
-    return got;
-  };
-
   class Numbers extends HTMLElement {
     get project() { return this.getAttribute('project'); }
     connectedCallback() { this.load(); }
@@ -22,7 +12,7 @@
     async load() {
       clearTimeout(this.next);
       const turn = this.turn = (this.turn ?? 0) + 1;
-      const got = await read(this.project);
+      const got = await fetch(`/api/lanes/${encodeURIComponent(this.project)}/numbers`).then(r => r.ok ? r.json() : null).catch(() => null);
       if (turn !== this.turn || !this.isConnected) return;
       if (got) this.draw(got);
       this.next = setTimeout(() => this.load(), 2000);
@@ -52,15 +42,20 @@
       const models = got.offers.map(o => option(o.value, `${modelName(o.model)}${o.value === 'default' ? ' (usual)' : ''}`, o.value === chosen));
       if (!chosen && got.model) models.unshift(option('', modelName(got.model), true));
       const efforts = this.offer(got, got.chosen.model)?.efforts ?? [];
-      const thinks = efforts.length ? `<select name="effort" aria-label="How hard ${esc(got.agent)} thinks">${efforts.map(e => option(e, effort(e), e === (got.chosen.effort || got.effort))).join('')}</select>` : '';
+      const held = got.chosen.effort || got.effort, levels = efforts.map(e => option(e, effort(e), e === held));
+      // Where nothing says how hard it thinks, no level stands as if something did.
+      if (!efforts.includes(held)) levels.unshift(option('', 'Usual effort', true));
+      const thinks = efforts.length ? `<select name="effort" aria-label="How hard ${esc(got.agent)} thinks">${levels.join('')}</select>` : '';
       const percent = Math.round(100 * got.context.used / got.context.window);
       const full = got.context.window ? `<span class="quiet" title="${tokenCount(got.context.used)} of ${tokenCount(got.context.window)} tokens">${percent || !got.context.used ? `${percent}%` : 'under 1%'} full</span>` : '';
-      const next = got.next.model || got.next.effort ? `<span class="quiet">Still ${esc([modelName(got.model), got.effort && effort(got.effort).toLowerCase()].filter(Boolean).join(', '))}. Your choice holds from the next answer.</span>` : '';
+      const still = [modelName(got.model), got.effort && effort(got.effort).toLowerCase()].filter(Boolean).join(', ');
+      const next = got.next.model || got.next.effort ? `<span class="quiet">${still ? `Still ${esc(still)}. ` : ''}Your choice holds from the next answer.</span>` : '';
       const problem = this.refusal ? `<span class="quiet" role="alert">${esc(this.refusal)}</span>` : '';
       return `<select name="model" aria-label="Model">${models.join('')}</select>${thinks}${full}${next}${problem}`;
     }
     async choose(name, value) {
-      const chosen = { ...this.got.chosen, [name]: value };
+      // Kept at once, so that a second choice before the next look does not undo the first.
+      const chosen = this.got.chosen = { ...this.got.chosen, [name]: value };
       // Another model may not know the effort chosen before.
       if (name === 'model' && !this.offer(this.got, value)?.efforts.includes(chosen.effort)) chosen.effort = '';
       let said;
@@ -68,7 +63,6 @@
       catch { said = { error:'qbs stopped answering. Start it again.' }; }
       this.refusal = said.error || said.refusal || '';
       this.was = ''; // the list goes back to what holds when it was refused
-      reads.delete(this.project);
       this.load();
     }
   }
@@ -92,7 +86,7 @@
       if (plan.state !== 'known') return say(`The limits are not known: ${esc(got.agent)} did not say them.`);
       const rows = plan.limits.map(l => {
         const name = `${l.window === 'session' ? 'Five hours' : 'This week'}${l.for ? `, ${l.for}` : ''}`, resets = l.resets && new Date(l.resets);
-        if (resets && resets < new Date()) return `<div class="kv"><span>${esc(name)}</span><span>not known</span><small>It reset ${when(resets)}, after ${esc(got.agent)} was last asked.</small></div>`;
+        if (l.lapsed) return `<div class="kv"><span>${esc(name)}</span><span>not known</span><small>It reset ${when(resets)}, after ${esc(got.agent)} was last asked.</small></div>`;
         const used = Math.round(l.used);
         return `<div class="kv"><span>${esc(name)}</span><span>${used}% used</span></div><div class="bar" role="img" aria-label="${used}% used"><i style="width:${Math.min(Math.max(used, 0), 100)}%"></i></div>${resets ? `<p class="quiet">Resets ${when(resets)}</p>` : ''}`;
       }).join('');

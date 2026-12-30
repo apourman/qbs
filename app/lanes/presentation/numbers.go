@@ -59,6 +59,7 @@ type limitView struct {
 	Used   float64      `json:"used"`
 	// Resets is left out where it is not known.
 	Resets time.Time `json:"resets,omitzero"`
+	Lapsed bool      `json:"lapsed"`
 }
 
 func viewSpent(spent lanes.Spent) []tokensView {
@@ -74,7 +75,7 @@ func viewNumbers(n workers.ShownNumbers) numbersView {
 		Offers: views(n.Offers, func(o lanes.Offer) offerView { return offerView{o.Value, o.Model, texts(o.Efforts)} }),
 		Today:  viewSpent(n.Today),
 		Plan: planView{n.Plan.State, n.Plan.Name, views(n.Plan.Limits, func(l lanes.Limit) limitView {
-			return limitView{l.Window, l.For, l.Used, l.Resets}
+			return limitView{l.Window, l.For, l.Used, l.Resets, l.Lapsed(time.Now())}
 		}), n.Plan.At},
 	}
 	view.Context.Used, view.Context.Window = n.Running.Context.Used, n.Running.Context.Window

@@ -46,3 +46,12 @@ func TestOnlyWhatTheAgentOfferedCanBeChosen(t *testing.T) {
 		}
 	}
 }
+
+func TestALimitPastItsResetIsNotKnown(t *testing.T) {
+	now := time.Date(2027, 1, 4, 12, 0, 0, 0, time.Local)
+	for resets, lapsed := range map[time.Time]bool{{}: false, now.Add(time.Hour): false, now.Add(-time.Hour): true} {
+		if got := (domain.Limit{Resets: resets}).Lapsed(now); got != lapsed {
+			t.Errorf("one that resets at %s: %v", resets, got)
+		}
+	}
+}

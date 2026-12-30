@@ -139,13 +139,12 @@ func (c Choice) Next(offers []Offer, running Running) (next Choice) {
 	return next
 }
 
-// PlanState says what is known of the limits of the user's plan.
+// PlanState says what is known of the limits of the user's plan. "" says that the agent was
+// not asked yet.
 type PlanState string
 
 const (
-	// PlanUnread says that the agent was not asked yet.
-	PlanUnread PlanState = ""
-	PlanKnown  PlanState = "known"
+	PlanKnown PlanState = "known"
 	// PlanNone says that the agent has no limits for this sign-in.
 	PlanNone PlanState = "none"
 	// PlanUnknown says that it did not say them, or in a way that qbs does not know.
@@ -170,6 +169,9 @@ type Limit struct {
 	// Resets is when it starts anew, or zero.
 	Resets time.Time
 }
+
+// Lapsed says that it started anew before at, so that what is used of it is not known.
+func (l Limit) Lapsed(at time.Time) bool { return !l.Resets.IsZero() && l.Resets.Before(at) }
 
 // Plan is what is left of what the user pays for.
 type Plan struct {

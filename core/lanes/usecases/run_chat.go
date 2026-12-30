@@ -191,11 +191,8 @@ func (u RunChatUseCase) converse(ctx context.Context, in RunChatInput) (again bo
 
 // measured keeps what the agent's command said about the chat.
 func (u RunChatUseCase) measured(in RunChatInput, measure lanes.Measure) {
-	chat, err := u.lanes.Chat(in.Project)
-	if running := chat.Running; err == nil {
-		if running.Learn(measure.Running); running != chat.Running {
-			_, _ = u.lanes.UpdateChat(in.Project, func(c *lanes.Chat) { c.Running.Learn(measure.Running) })
-		}
+	if measure.Running != (lanes.Running{}) {
+		_, _ = u.lanes.UpdateChat(in.Project, func(c *lanes.Chat) { c.Running.Learn(measure.Running) })
 	}
 	count(u.lanes, in.Project, u.talker.Name(), measure)
 }
