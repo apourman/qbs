@@ -9,6 +9,7 @@ import (
 	"io"
 	"maps"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -275,17 +276,37 @@ func TestAppAddressOutlivesTheProgramThatAsked(t *testing.T) {
 	// More connections than it may have files open, at both of its addresses, make it
 	// write that it cannot take them.
 	var held []net.Conn
+	reached := map[string]bool{}
 	for range 100 {
 		for _, host := range []string{"127.0.0.1", "::1"} {
 			// One may be refused or time out, and enough others get through.
 			if conn, err := net.DialTimeout("tcp", net.JoinHostPort(host, at.Port()), 100*time.Millisecond); err == nil {
 				held = append(held, conn)
+				reached[host] = true
 			}
 		}
 	}
 	time.Sleep(500 * time.Millisecond)
 	for _, conn := range held {
 		_ = conn.Close()
+	}
+
+	// Until it has let go of them all, it has no file free to see whose a new connection is,
+	// and hangs up. That takes under a second, and a computer with much to do far longer.
+	const patience = 30 * time.Second
+	client := http.Client{Timeout: patience, Transport: &http.Transport{DisableKeepAlives: true}}
+	for host := range reached {
+		for end := time.Now().Add(patience); ; time.Sleep(50 * time.Millisecond) {
+			res, err := client.Get("http://" + net.JoinHostPort(host, at.Port()))
+			if err == nil {
+				res.Body.Close()
+				break
+			}
+			if time.Now().After(end) {
+				a.kill()
+				t.Fatal("it does not answer any more:", err)
+			}
+		}
 	}
 	a.stop(t)
 }
