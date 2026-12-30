@@ -180,3 +180,17 @@ func TestASaveThatIsCutOffIsNoFailure(t *testing.T) {
 		t.Errorf("what had arrived is %+v", sent)
 	}
 }
+
+func TestNothingIsBegunForAnotherPlaceOnceASaveIsCutOff(t *testing.T) {
+	d := newDesk()
+	d.turnOn(t, app.TurnOnSavingInput{Place: notes.OnGitHub, Repository: notes.SavedNotes})
+	ctx, stop := context.WithCancel(t.Context())
+	d.forgejo.meanwhile = stop // while the shop's notes go to Forgejo, which comes first
+	if err := app.NewSaveNotesUseCase(d.copies(), d.servers(), d.targets, &d.saving).Execute(ctx); err != nil {
+		t.Error(err)
+	}
+	same(t, "GitHub", d.github.sent(), "")
+	if len(d.shop.arrived) != 1 {
+		t.Errorf("a copy was made %d times", len(d.shop.arrived))
+	}
+}

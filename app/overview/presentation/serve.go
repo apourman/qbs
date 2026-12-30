@@ -198,8 +198,8 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	// What runs in this process ends before qbs does or makes way for a newer one.
 	end := func() {
 		watch.leaving.Store(true) // no project is begun while the workers are ended
+		page.Saving.watch.leave() // first, since it cuts off what is being sent
 		page.CloseLanes()
-		page.Saving.watch.leave()
 		watch.leave()
 	}
 	kept.leaveOnSignal(end)

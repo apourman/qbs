@@ -71,10 +71,6 @@ const (
 	afterFailure = 5 * time.Minute
 )
 
-// atMost is how long qbs waits for a save that it cut off. What may still go on then only asks a
-// server something, and writes nothing.
-const atMost = 10 * time.Second
-
 // savingWatch saves the notes for as long as qbs runs, but not while another qbs is in its place,
 // since qbs leaves the watch for that long too.
 type savingWatch struct {
@@ -96,7 +92,9 @@ func newSavingWatch() *savingWatch {
 	return w
 }
 
-// leave returns once no notes are being saved, and none are saved after it.
+// leave returns once no notes are being saved, and none are saved after it. It waits ten seconds
+// at most for a save that it cut off, which may then still ask a server or make a copy, but
+// begins no new push.
 func (w *savingWatch) leave() {
 	w.mu.Lock()
 	w.stop()
@@ -104,7 +102,7 @@ func (w *savingWatch) leave() {
 	select {
 	case w.saving <- struct{}{}:
 		w.left = true
-	case <-time.After(atMost):
+	case <-time.After(10 * time.Second):
 	}
 }
 

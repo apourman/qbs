@@ -89,8 +89,9 @@ Every two minutes while qbs runs, five after a failure, and at once after a chan
 the look for versions each minute, a change is saved within ten minutes. Home says when that fails: at
 once for what the user has to settle, and after ten minutes when a server does not answer.
 
-A qbs that is told to stop cuts off what it is sending, since that could take minutes, and waits only
-for a copy that it is making. The next save asks whether what was cut off had arrived.
+A qbs that is told to stop cuts off what it is sending, since that could take minutes, and waits up to
+ten seconds for the rest of the save, such as a copy that it is making. The next save asks whether what
+was cut off had arrived.
 
 ## What it does not do
 

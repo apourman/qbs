@@ -53,6 +53,9 @@ func (u SaveNotesUseCase) Execute(ctx context.Context) error {
 	}
 	var rounds []*round
 	for _, place := range notes.SavingPlaces {
+		if ctx.Err() != nil {
+			break
+		}
 		if r := u.begin(place, targets[place]); r != nil {
 			rounds = append(rounds, r)
 		}
@@ -132,7 +135,7 @@ func (u SaveNotesUseCase) begin(place notes.SavingPlace, target notes.Target) *r
 func (u SaveNotesUseCase) save(ctx context.Context, copy notes.Copy, rounds []*round) {
 	choice, unknown := copy.Choice()
 	for _, r := range rounds {
-		if r.stuck || unknown == nil && !choice.Leaves(r.here) {
+		if ctx.Err() != nil || r.stuck || unknown == nil && !choice.Leaves(r.here) {
 			continue
 		}
 		var err error
