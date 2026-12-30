@@ -10,6 +10,7 @@ import (
 	notes "github.com/apourman/qbs/core/notes/usecases"
 	making "github.com/apourman/qbs/core/projects/data"
 	projects "github.com/apourman/qbs/core/projects/domain"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 type notesIn struct {
@@ -25,8 +26,7 @@ func (n notesIn) Settings() (projects.Settings, error) {
 func TestANewProjectsNotesAreInTheNotesFolderAndNothingIsBesideItsCode(t *testing.T) {
 	home := t.TempDir()
 	repos, vault, config := filepath.Join(home, "repos"), filepath.Join(home, "vault"), filepath.Join(home, ".gitconfig")
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home) // the same on Windows
+	machine.Home(t, home)
 	t.Setenv("GIT_CONFIG_GLOBAL", config)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	if err := os.WriteFile(config, []byte("[user]\n\tname = Sam\n\temail = sam@example.com\n"), 0o644); err != nil {

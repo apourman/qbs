@@ -1,12 +1,15 @@
 name: Window
 
-# The Windows window, built on Ubuntu and tested on Windows: when it or the contract changes,
-# and at every promotion, for which test.yml calls this.
+# The Windows window, built on Ubuntu and tested on Windows: when it, the contract or the qbs
+# beside it changes, and at every promotion, for which test.yml calls this.
 on:
   pull_request:
     branches-ignore: [master]
     paths:
       - app/windows/**
+      - core/**
+      - cli/**
+      - go.mod
       - contracts/app-address.md
       - contracts/window-start.md
       - tools/build-window.sh

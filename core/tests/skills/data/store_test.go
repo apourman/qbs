@@ -11,6 +11,7 @@ import (
 	skillfiles "github.com/apourman/qbs/core/skills/data"
 	skills "github.com/apourman/qbs/core/skills/domain"
 	app "github.com/apourman/qbs/core/skills/usecases"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // dirs stands in for the directories the environment names.
@@ -217,7 +218,7 @@ func TestDirsUsesOverrides(t *testing.T) {
 
 func TestDirsUsesSharedAgentSkillsDirectory(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	machine.Home(t, home)
 	t.Setenv("QBS_HOME", "")
 	t.Setenv("QBS_SKILL_TARGETS", "")
 	chdirForTest(t, home)
@@ -251,7 +252,7 @@ func TestDirsExcludesProjectAgentSkillsDirectory(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(project, "nested"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("HOME", home)
+	machine.Home(t, home)
 	t.Setenv("QBS_HOME", "")
 	t.Setenv("QBS_SKILL_TARGETS", "")
 	chdirForTest(t, filepath.Join(project, "nested"))

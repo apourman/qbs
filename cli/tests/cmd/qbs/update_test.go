@@ -450,6 +450,9 @@ func TestUpdateToAnEarlierVersionNamesTheRest(t *testing.T) {
 }
 
 func TestUpdateWithSudoReplacesOnlyQbs(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no sudo, unshare or root to run qbs as")
+	}
 	// Root in a namespace of its own, which some systems do not let a user make.
 	if said, err := exec.Command("unshare", "--map-root-user", "true").CombinedOutput(); err != nil {
 		t.Skipf("no root to run as: %v: %s", err, said)

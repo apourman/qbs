@@ -35,7 +35,7 @@ func openBoard(t *testing.T, dir string) *board {
 // boards makes a folder of the projects called names, each a repository with an item.
 func boards(t *testing.T, names ...string) string {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	machine.Home(t, t.TempDir())
 	files := map[string]string{}
 	for _, name := range names {
 		files[name+"/.backlog/items/001-a.md"] = "---\ntitle: Plan of " + name + "\nstatus: open\n---\n"

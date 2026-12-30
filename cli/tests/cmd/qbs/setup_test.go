@@ -3,15 +3,16 @@ package qbs_test
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -36,20 +37,25 @@ func (c *computer) write(content string, parts ...string) {
 func (c *computer) isNew() {
 	c.T.Helper()
 	c.Version = ""
-	for _, name := range []string{"vault", ".config", ".gitconfig", "bin/gh"} {
+	for _, name := range []string{"vault", ".config", ".gitconfig", "bin/gh", "bin/gh.exe"} {
 		if err := os.RemoveAll(c.Path(name)); err != nil {
 			c.T.Fatal(err)
 		}
 	}
 	// Git must still be found, and the gh of whoever runs the test must not.
 	git, err := exec.LookPath("git")
-	if err == nil {
+	path := c.Path("bin")
+	switch {
+	case err != nil:
+	case runtime.GOOS == "windows": // its git.exe works only in its own folder, which has no gh
+		path += string(os.PathListSeparator) + filepath.Dir(git)
+	default:
 		err = os.Symlink(git, c.Path("bin", "git"))
 	}
 	if err != nil {
 		c.T.Fatal(err)
 	}
-	c.T.Setenv("PATH", c.Path("bin"))
+	c.T.Setenv("PATH", path)
 }
 
 func (c *computer) setup() string {
@@ -98,13 +104,18 @@ func TestSetupShowsWhatThisComputerHas(t *testing.T) {
 	if strings.Contains(got, `"broken":true`) {
 		t.Errorf("what was never connected counts as broken: %s", got)
 	}
-	c.write("", "bin", "apt")
-	if err := os.Chmod(c.Path("bin", "apt"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if got := c.setup(); !strings.Contains(got, `"install":"sudo apt update \u0026\u0026 sudo apt install gh"`) {
-		t.Errorf("it does not say how to install gh: %s", got)
-	}
+	t.Run("how to install gh", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows has no apt, and qbs names no command that installs gh there before Backlog 221")
+		}
+		c.write("", "bin", "apt")
+		if err := os.Chmod(c.Path("bin", "apt"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if got := c.setup(); !strings.Contains(got, `"install":"sudo apt update \u0026\u0026 sudo apt install gh"`) {
+			t.Errorf("it does not say how to install gh: %s", got)
+		}
+	})
 	t.Setenv("PATH", c.Home)
 	if got := c.setup(); !strings.Contains(got, `"gitProblem":"the program git is not installed on this computer"`) {
 		t.Errorf("without Git: %s", got)
@@ -138,9 +149,14 @@ func TestSetupChanges(t *testing.T) {
 			t.Errorf("no %s in %s", want, got)
 		}
 	}
-	if info, err := os.Stat(c.Path(".config", "qbs", "settings.json")); err != nil || info.Mode().Perm() != 0o600 {
-		t.Errorf("others can read the settings: %v, %v", info, err)
-	}
+	t.Run("the settings are the user's to read", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows has no permission bits that say who may read a file")
+		}
+		if info, err := os.Stat(c.Path(".config", "qbs", "settings.json")); err != nil || info.Mode().Perm() != 0o600 {
+			t.Errorf("others can read the settings: %v, %v", info, err)
+		}
+	})
 	if left, _ := os.ReadDir(c.Path("new", "notes")); len(left) > 0 {
 		t.Errorf("trying the folder left %v", left)
 	}
@@ -232,9 +248,17 @@ func TestSetupConnectsForgejo(t *testing.T) {
 		t.Errorf("not connected: %s", got)
 	}
 	token := c.Path(".config", "qbs", "forgejo-token")
-	if info, err := os.Stat(token); err != nil || info.Mode().Perm() != 0o600 || c.Read(".config", "qbs", "forgejo-token") != forgejoToken+"\n" {
-		t.Errorf("the token's file: %v, %v", info, err)
+	if got := c.Read(".config", "qbs", "forgejo-token"); got != forgejoToken+"\n" {
+		t.Errorf("the token's file holds %q", got)
 	}
+	t.Run("the token's file is the user's to read", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows has no permission bits that say who may read a file")
+		}
+		if info, err := os.Stat(token); err != nil || info.Mode().Perm() != 0o600 {
+			t.Errorf("the token's file: %v, %v", info, err)
+		}
+	})
 	if got := gitSays(t, c.Home, "config", "--global", "--get-all", "forgejo.url"); got != c.URL {
 		t.Errorf("forgejo.url = %q", got)
 	}
@@ -306,7 +330,7 @@ func (c *computer) waiting(want int) int {
 		ids, _ := os.ReadFile(c.Path("github", "waiting"))
 		for _, id := range strings.Fields(string(ids)) {
 			pid, _ := strconv.Atoi(id)
-			if syscall.Kill(pid, 0) == nil {
+			if machine.Running(pid) {
 				left++
 			}
 		}
@@ -514,7 +538,11 @@ func TestSetupScreenForSomeoneNew(t *testing.T) {
 	if wrong != "" {
 		t.Error("wrong:", wrong)
 	}
-	if settings := c.Read(".config", "qbs", "settings.json"); !strings.Contains(settings, `"code": "server"`) || !strings.Contains(settings, c.Path("notes")) {
+	notes, err := json.Marshal(c.Path("notes")) // as it stands in the file
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings := c.Read(".config", "qbs", "settings.json"); !strings.Contains(settings, `"code": "server"`) || !strings.Contains(settings, string(notes)) {
 		t.Errorf("settings = %s", settings)
 	}
 }
@@ -750,6 +778,9 @@ func TestSetupScreenWithABrokenGitHub(t *testing.T) {
 }
 
 func TestSetupScreenWithoutGitHubsProgram(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no pacman, and qbs names no command that installs gh there before Backlog 221")
+	}
 	wrong := browser.Play(t, `
 		await until('the command', () => $('.command'));
 		check('it is the one for this computer', $('.command').textContent === 'sudo pacman -S github-cli' && $('[data-copy="sudo pacman -S github-cli"]'));

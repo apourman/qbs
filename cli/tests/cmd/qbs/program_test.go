@@ -28,6 +28,7 @@ import (
 
 	overviewfiles "github.com/apourman/qbs/core/overview/data"
 	overview "github.com/apourman/qbs/core/overview/domain"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // version is the release the program built here says it is.
@@ -141,7 +142,7 @@ func build(version, forgejo, address string, flags ...string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	path := filepath.Join(dir, "qbs")
+	path := filepath.Join(dir, machine.Exe("qbs"))
 	args := append([]string{"build", "-ldflags", "-X main.version=" + version + " -X main.usualForgejo=" + forgejo + " -X main.usualAddress=" + address, "-o", path}, flags...)
 	_, err = goSays(append(args, pkg)...)
 	return path, err
@@ -180,7 +181,7 @@ func readSources() error {
 func environment() []string {
 	env := os.Environ()
 	if os.Getenv("HOME") == userHome {
-		env = append(env, "HOME="+ownHome)
+		env = append(env, machine.HomeEnv(ownHome)...)
 	}
 	return env
 }
