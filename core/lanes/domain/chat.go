@@ -121,7 +121,13 @@ func (c *Chat) Ask(question string, choices []string) (refusal string) {
 func (c *Chat) Note(text string) { c.add(Entry{Kind: Noted, Text: Cut(strings.TrimSpace(text), 500)}) }
 
 // Stopped says why the agent did not answer.
-func (c *Chat) Stopped(why string) { c.add(Entry{Kind: WentWrong, Text: Cut(why, 1000)}) }
+func (c *Chat) Stopped(why string) {
+	why = Cut(strings.TrimSpace(why), 1000)
+	if n := len(c.Entries); n > 0 && c.Entries[n-1].Kind == FromChat && c.Entries[n-1].Text == why {
+		return // Claude says some errors in its own name too
+	}
+	c.add(Entry{Kind: WentWrong, Text: why})
+}
 
 // Left lists for the user what is left to check of the work of w.
 func (c *Chat) Left(w Worker) {
@@ -152,6 +158,9 @@ func (c *Chat) Hear() string {
 
 // ChatSandbox names the sandbox of the project's chat, which holds nothing of the project.
 func (p Project) ChatSandbox() string { return p.sandboxes() + "chat" }
+
+// Workers names what all workers of the project share, and nobody else.
+func (p Project) Workers() string { return p.sandboxes() + "workers" }
 
 // Tool is something that a chat can have qbs do.
 type Tool struct {

@@ -2,8 +2,8 @@
 // uses md and esc of markdown.js, and <qbs-lane> and showWorker of lanes.js.
 {
   // An AI writes this, which may have read what somebody else wrote. A picture would be fetched
-  // from wherever that says as soon as it shows, so it becomes a link.
-  const words = text => md(text.replace(/!\[/g, '['));
+  // from wherever that says as soon as it shows, so each one that md made becomes a link.
+  const words = text => md(text).replace(/<img src="([^"]*)" alt="([^"]*)">/g, '<a href="$1" target="_blank" rel="noopener">$2</a>');
   const list = items => `<ul>${items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`;
 
   class Chat extends HTMLElement {

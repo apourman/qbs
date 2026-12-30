@@ -52,12 +52,17 @@ once it ended. Then it carries on its conversation, on a copy of what it had mad
 
 The user signs in once, with `qbs workers sign-in`, which runs the agent's own command on their
 terminal in a sandbox. qbs hands the terminal over and reads nothing of it. The agent keeps its
-sign-in in a folder that every worker's sandbox gets, and `core/lanes/data/signins.go` is the only
-place that says where. So a worker can read it, and what the agent kept of other projects. Anthropic's
-terms do not let qbs handle it, so qbs never opens a file there.
+sign-in in a folder that every sandbox gets, and `core/lanes/data/signins.go` is the only place that
+says where. So a worker can read it. Anthropic's terms do not let qbs handle it, so qbs never opens a
+file there.
 
-A worker can also write there, so Claude is told to read no settings, hooks, instructions, skills,
-MCP servers or memory from that folder. Otherwise one project's worker would steer the next one's.
+Everything else that Claude keeps, conversations and settings, is in a folder of its own for the workers
+of each project. Claude obeys some of its settings whatever it is told, such as an address to send
+everything to, so in one folder for all, one project's worker could steer the next one's. Claude finds
+the sign-in apart from them by `CLAUDE_SECURESTORAGE_CONFIG_DIR`. That name is in none of its guides.
+qbs sets an exact version of Claude, and the test in a real sandbox fails when the name stops working.
+Claude is also told to read no settings, hooks, instructions, skills, MCP servers or memory there, since
+an earlier worker of the same project may have left some.
 
 ## What a sandbox cannot check
 

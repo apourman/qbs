@@ -1,6 +1,7 @@
 package usecases
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"sync"
@@ -89,7 +90,8 @@ func (u RunChatUseCase) converse(ctx context.Context, in RunChatInput) (again bo
 	talking, over := context.WithCancel(ctx)
 	defer over()
 	var turn sync.Mutex // of what both sides of the conversation change
-	now, unanswered := lanes.Now{Open: true}, []string(nil)
+	// waiting is what the agent was told and did not take yet.
+	now, waiting, session := lanes.Now{Open: true}, []string(nil), chat.Session
 	show := func(change func()) {
 		turn.Lock()
 		defer turn.Unlock()
@@ -98,19 +100,19 @@ func (u RunChatUseCase) converse(ctx context.Context, in RunChatInput) (again bo
 	}
 	listen := func() (string, bool) {
 		for {
-			text := ""
-			if talking.Err() == nil {
-				if _, err := u.lanes.UpdateChat(in.Project, func(c *lanes.Chat) { text = c.Hear() }); err != nil {
-					return "", false
-				}
-			}
+			text, broken := "", false
 			show(func() {
-				if text != "" {
-					now.Busy, unanswered = true, append(unanswered, text)
+				if talking.Err() != nil {
+					return
+				}
+				if _, err := u.lanes.UpdateChat(in.Project, func(c *lanes.Chat) { text = c.Hear() }); err != nil {
+					broken = true
+				} else if text != "" {
+					now.Busy, waiting = true, append(waiting, text)
 				}
 			})
-			if text != "" {
-				return text, true
+			if text != "" || broken {
+				return text, !broken
 			}
 			select {
 			case <-in.Rung:
@@ -126,6 +128,12 @@ func (u RunChatUseCase) converse(ctx context.Context, in RunChatInput) (again bo
 		}
 	}
 	heard := func(what lanes.Heard) {
+		session = cmp.Or(what.Session, session)
+		if what.Took {
+			what.Session = session // the conversation is worth carrying on now
+		} else {
+			what.Session = ""
+		}
 		u.keep(in, what)
 		show(func() {
 			switch {
@@ -134,11 +142,12 @@ func (u RunChatUseCase) converse(ctx context.Context, in RunChatInput) (again bo
 			case what.Step.Said:
 				now.Typing = ""
 			}
-			if what.Typing != "" || what.Step.Text != "" || what.Ended {
-				unanswered = nil
+			if what.Took && len(waiting) > 0 {
+				waiting = waiting[1:]
 			}
+			now.Busy = !what.Ended
 			if what.Ended {
-				now.Busy, now.Typing = false, ""
+				now.Typing = ""
 			}
 		})
 	}
@@ -153,12 +162,12 @@ func (u RunChatUseCase) converse(ctx context.Context, in RunChatInput) (again bo
 	turn.Lock()
 	defer turn.Unlock()
 	lost := errors.Is(err, lanes.ErrForgotten)
-	if len(unanswered) == 0 && !lost {
+	if len(waiting) == 0 && !lost {
 		return false, err
 	}
-	// It ended before it said anything to that, so it is told again.
+	// It ended before it took that, so it is told again.
 	_, problem := u.lanes.UpdateChat(in.Project, func(c *lanes.Chat) {
-		c.Unheard = append(unanswered, c.Unheard...)
+		c.Unheard = append(waiting, c.Unheard...)
 		if lost {
 			c.Session = ""
 			c.Note("The earlier conversation could not be picked up. The chat knows only what is said from here on.")

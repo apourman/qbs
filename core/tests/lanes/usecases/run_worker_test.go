@@ -65,7 +65,7 @@ type room struct {
 	watched  bool
 }
 
-func (r *room) Open(context.Context, string) error { return nil }
+func (r *room) Open(context.Context, lanes.Project, string) error { return nil }
 func (r *room) Put(_ context.Context, _ string, bundle io.Reader) error {
 	_, err := io.Copy(io.Discard, bundle)
 	return err

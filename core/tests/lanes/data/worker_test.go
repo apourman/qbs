@@ -146,7 +146,7 @@ func (l lane) worker(id string) domain.Worker {
 
 func (l lane) bringIn(id string) usecases.BroughtInWork {
 	l.Helper()
-	brought, err := usecases.NewBringInWorkUseCase(l.kept, l.code).Execute(l.Context(), usecases.BringInWorkInput{Project: l.project, ID: id})
+	brought, err := usecases.NewBringInWorkUseCase(l.kept, l.shift, l.code).Execute(l.Context(), usecases.BringInWorkInput{Project: l.project, ID: id})
 	if err != nil {
 		l.Fatal(err)
 	}

@@ -60,7 +60,8 @@ func (c *crew) On(_ lanes.Project, id string) bool {
 func (c *crew) Begin(_ lanes.Project, id string) { c.on = append(c.on, id) }
 func (c *crew) End(lanes.Project, string)        { c.on = nil }
 
-func (c *crew) Ring(_ lanes.Project, id string) { c.rung = append(c.rung, id) }
+func (c *crew) Hold(lanes.Project, string) func() { return func() {} }
+func (c *crew) Ring(_ lanes.Project, id string)   { c.rung = append(c.rung, id) }
 
 // bells counts how often each chat was woken.
 type bells struct {
@@ -110,7 +111,7 @@ func TestAnItemGetsOneWorkerAndOnlyWhereOneCanBuild(t *testing.T) {
 
 func TestAnItemWithSomethingLeftIsDoneOnlyOnceCheckedAndIn(t *testing.T) {
 	kept := &shelf{workers: []lanes.Worker{ready("1", "Windows")}}
-	brought, err := usecases.NewBringInWorkUseCase(kept, merges{}).Execute(t.Context(), usecases.BringInWorkInput{Project: harbor, ID: "1"})
+	brought, err := usecases.NewBringInWorkUseCase(kept, &crew{}, merges{}).Execute(t.Context(), usecases.BringInWorkInput{Project: harbor, ID: "1"})
 	if err != nil || brought.Merged.Brought.Commit == "" || brought.Done != nil {
 		t.Errorf("brought in unchecked: %+v, %v", brought, err)
 	}
@@ -118,7 +119,7 @@ func TestAnItemWithSomethingLeftIsDoneOnlyOnceCheckedAndIn(t *testing.T) {
 	if err != nil || done == nil || done.Item != "001-crane" || !kept.workers[0].Checked {
 		t.Errorf("checked: %+v, %v", done, err)
 	}
-	again, err := usecases.NewBringInWorkUseCase(kept, merges{}).Execute(t.Context(), usecases.BringInWorkInput{Project: harbor, ID: "1"})
+	again, err := usecases.NewBringInWorkUseCase(kept, &crew{}, merges{}).Execute(t.Context(), usecases.BringInWorkInput{Project: harbor, ID: "1"})
 	if err != nil || again.Merged.Refusal == "" {
 		t.Errorf("brought in twice: %+v, %v", again, err)
 	}

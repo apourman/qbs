@@ -50,6 +50,11 @@ func did(part object) {
 	say(object{"type": "assistant", "message": object{"content": []object{part}}, "parent_tool_use_id": nil})
 }
 
+// took says that a message is being worked on from now.
+func took(told string) {
+	say(object{"type": "user", "message": object{"role": "user", "content": told}, "isReplay": true})
+}
+
 func result(text string, bad bool) {
 	say(object{"type": "result", "subtype": "success", "is_error": bad, "result": text, "num_turns": 1})
 }
@@ -71,7 +76,7 @@ func main() {
 		os.Exit(2)
 	}
 	words := strings.Split(args, "\x00")
-	mark := filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), "signed-in")
+	mark := filepath.Join(os.Getenv("CLAUDE_SECURESTORAGE_CONFIG_DIR"), "signed-in")
 	_, err := os.Stat(mark)
 	signedIn := err == nil
 	flag := func(name string) string {
@@ -98,7 +103,7 @@ func main() {
 			os.Exit(1)
 		}
 		fmt.Println("Signed in.")
-	case slices.Contains(words, "-p") && flag("--input-format") == "stream-json" && flag("--output-format") == "stream-json" && slices.Contains(words, "--verbose"):
+	case slices.Contains(words, "-p") && flag("--input-format") == "stream-json" && flag("--output-format") == "stream-json" && slices.Contains(words, "--verbose") && slices.Contains(words, "--replay-user-messages"):
 		if !signedIn {
 			end("Not logged in · Please run /login")
 		}
@@ -224,6 +229,7 @@ func (c *conversation) has() []string {
 func (c *conversation) do(told string) {
 	c.remember(told)
 	say(object{"type": "system", "subtype": "init", "model": "stand-in", "tools": c.has()})
+	took(told)
 	lines := strings.Split(told, "\n")
 	instead := []string(nil)
 	for _, text := range slices.Sorted(maps.Keys(c.on)) {
@@ -279,6 +285,7 @@ func (c *conversation) line(line string) bool {
 			end("Nobody said anything.")
 		}
 		c.remember(told)
+		took(told)
 		for _, line := range strings.Split(told, "\n") {
 			if !c.line(strings.TrimSpace(line)) {
 				return false

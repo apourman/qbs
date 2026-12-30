@@ -26,17 +26,20 @@ type BroughtInWork struct {
 // BringInWorkUseCase puts what a worker made in the project.
 type BringInWorkUseCase struct {
 	lanes lanes.Lanes
+	shift lanes.Shift
 	code  lanes.Code
 }
 
 // NewBringInWorkUseCase returns the use case over code.
-func NewBringInWorkUseCase(kept lanes.Lanes, code lanes.Code) BringInWorkUseCase {
-	return BringInWorkUseCase{kept, code}
+func NewBringInWorkUseCase(kept lanes.Lanes, shift lanes.Shift, code lanes.Code) BringInWorkUseCase {
+	return BringInWorkUseCase{kept, shift, code}
 }
 
 // Execute makes it one step in the project's history on this computer, and sends nothing
 // anywhere. Unless all of it fits, the project stays as it is.
 func (u BringInWorkUseCase) Execute(ctx context.Context, in BringInWorkInput) (BroughtInWork, error) {
+	// The user and the chat may both want it now, or the chat may tell the worker more.
+	defer u.shift.Hold(in.Project, in.ID)()
 	worker, err := u.lanes.Worker(in.Project, in.ID)
 	if err != nil {
 		return BroughtInWork{}, err

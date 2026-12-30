@@ -133,7 +133,7 @@ func TestAChangeOfMindReachesAWorkerAndAClosedPageLosesNothing(t *testing.T) {
 		await until('why there is no such worker', () => says('Refused: Claude has no model called gpt') && says('Refused: Its work is in the project already.'));`,
 		starts("Paint the crane", "!say Ready for you", "!hear", itsThere)+"\n"+checksAndBringsIn("1", "grep -q blue colour.txt"),
 		use("tell_worker", "worker", "1", "message", "!run echo blue >colour.txt"),
-		"!on Light blue! !say Light it is. ![picture](https://pictures.example/p.png)\n"+`!use ask {"question": "Which blue?", "choices": ["Dark blue", "Light blue"]}`,
+		"!on Light blue! !say Light it is. !![picture](https://pictures.example/p.png)\n"+`!use ask {"question": "Which blue?", "choices": ["Dark blue", "Light blue"]}`,
 		use("start_worker", "title", "A mast", "task", "x", "model", "gpt")+"\n!answer\n"+use("tell_worker", "worker", "1", "message", "Red after all")+"\n!answer")
 	if got := fileIn(t, folder, "colour.txt"); got != "blue" {
 		t.Errorf("the project has %q", got)
@@ -174,12 +174,12 @@ func TestAProjectThatCannotBeBuiltKeepsItsChatAndBacklog(t *testing.T) {
 		starts("Look around", `!report {"summary": "", "left": [], "missing": "it needs Windows"}`),
 		strings.Join([]string{
 			starts("Again", itsThere), "!answer", use("project"), "!answer", use("save_item", "title", "Paint it: blue", "text", "Light blue."), "!answer",
-			use("save_item", "item", "001", "text", "And turn."), use("backlog"), "!answer",
+			use("save_item", "item", "001", "text", "And turn. !![x](https://pictures.example/p.png)"), use("backlog"), "!answer",
 		}, "\n"))
 	if got := fileIn(t, folder, ".backlog/items/002-paint-it-blue.md"); !strings.Contains(got, `title: "Paint it: blue"`) || !strings.Contains(got, "status: open") || !strings.HasSuffix(got, "Light blue.") {
 		t.Errorf("the new item is %s", got)
 	}
-	if got := fileIn(t, folder, ".backlog/items/001-crane.md"); !strings.HasSuffix(got, "Lift.\n\nAnd turn.") {
+	if got := fileIn(t, folder, ".backlog/items/001-crane.md"); !strings.HasSuffix(got, "Lift.\n\nAnd turn. [x](https://pictures.example/p.png)") {
 		t.Errorf("the item that was there is %s", got)
 	}
 }

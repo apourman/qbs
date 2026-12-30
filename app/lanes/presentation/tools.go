@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -174,6 +175,9 @@ func (t Tools) use(ctx context.Context, project lanes.Project, name string, in a
 		return worker(shown.Worker), nil
 	case "run":
 		tried, err := t.TryWork.Execute(ctx, workers.TryWorkInput{Project: project, ID: in.Worker, Command: in.Command, Why: in.Why})
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			err = errors.New("it could not be run." + quoted(err.Error())) // in the words of a sandbox that a worker had
+		}
 		if err != nil {
 			return "", err
 		}
@@ -188,6 +192,9 @@ func (t Tools) use(ctx context.Context, project lanes.Project, name string, in a
 		}
 		// One that is cut off half-way would leave the project's folder half changed.
 		brought, err := its.BringInItem.Execute(context.WithoutCancel(ctx), workers.BringInWorkInput{Project: project, ID: in.Worker, ByChat: true})
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			err = errors.New("it could not be brought in." + quoted(err.Error())) // Git names files, which a worker named
+		}
 		if err != nil {
 			return "", err
 		}
@@ -386,11 +393,16 @@ func (t Tools) backlog(project lanes.Project, number string) (string, error) {
 	return fmt.Sprintf("%d items are not done.", len(open)) + quoted(strings.Join(first(open, 200), "\n")), nil
 }
 
+// pictures begin like this in Markdown.
+var pictures = regexp.MustCompile(`!+\[`)
+
 func (t Tools) saveItem(project lanes.Project, in asked) (string, error) {
 	its, err := t.Items(project)
 	if err != nil {
 		return "", err
 	}
+	// The board shows pictures, which a browser fetches from wherever they are said to be.
+	in.Text = pictures.ReplaceAllString(strings.ReplaceAll(in.Text, "\r", ""), "[")
 	if in.Item != "" {
 		item, err := find(its, in.Item)
 		if err != nil {

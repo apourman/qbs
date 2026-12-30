@@ -49,6 +49,7 @@ type workerFile struct {
 	Session string       `json:"session"`
 	ByChat  bool         `json:"byChat"`
 	Unheard []string     `json:"unheard"`
+	Handed  []string     `json:"handed"`
 	State   lanes.State  `json:"state"`
 	Trouble troubleFile  `json:"trouble"`
 	Started time.Time    `json:"started"`
@@ -112,14 +113,14 @@ func to[T, V any](list []T, change func(T) V) []V {
 
 func written(w lanes.Worker) workerFile {
 	return workerFile{
-		w.Item, w.Title, w.Task, w.Agent, w.Model, w.Session, w.ByChat, w.Unheard, w.State, troubleFile(w.Trouble), w.Started, w.Ended, to(w.Steps, func(s lanes.Step) stepFile { return stepFile(s) }),
+		w.Item, w.Title, w.Task, w.Agent, w.Model, w.Session, w.ByChat, w.Unheard, w.Handed, w.State, troubleFile(w.Trouble), w.Started, w.Ended, to(w.Steps, func(s lanes.Step) stepFile { return stepFile(s) }),
 		startFile(w.From), w.Made, to(w.Changes, func(c lanes.Change) changeFile { return changeFile(c) }), reportFile(w.Report), broughtFile(w.Brought), w.Tried, w.Checked, w.Copy,
 	}
 }
 
 func (f workerFile) worker(id string) lanes.Worker {
 	return lanes.Worker{
-		ID: id, Item: f.Item, Title: f.Title, Task: f.Task, Agent: f.Agent, Model: f.Model, Session: f.Session, ByChat: f.ByChat, Unheard: f.Unheard, State: f.State, Trouble: lanes.Trouble(f.Trouble), Started: f.Started, Ended: f.Ended,
+		ID: id, Item: f.Item, Title: f.Title, Task: f.Task, Agent: f.Agent, Model: f.Model, Session: f.Session, ByChat: f.ByChat, Unheard: f.Unheard, Handed: f.Handed, State: f.State, Trouble: lanes.Trouble(f.Trouble), Started: f.Started, Ended: f.Ended,
 		Steps: to(f.Steps, func(s stepFile) lanes.Step { return lanes.Step(s) }), From: lanes.Start(f.From), Made: f.Made,
 		Changes: to(f.Changes, func(c changeFile) lanes.Change { return lanes.Change(c) }), Report: lanes.Report(f.Report), Brought: lanes.Brought(f.Brought), Tried: f.Tried, Checked: f.Checked, Copy: f.Copy,
 	}

@@ -9,6 +9,7 @@ import (
 	"path"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	lanes "github.com/apourman/qbs/core/lanes/domain"
@@ -26,12 +27,14 @@ func (Claude) Name() string { return "Claude" }
 
 func (c Claude) command(args ...string) shared.SandboxCommand {
 	return shared.SandboxCommand{
-		// Every worker can write into the folder of the sign-in, so no settings, hooks,
-		// instructions, skills, servers or memory are read from there: one project's worker
-		// would steer the next one's.
+		// What one worker left must not steer the next one, so no settings, hooks,
+		// instructions, skills, servers or memory of the user's are read.
 		Args: append([]string{"claude", "--setting-sources", "project,local", "--strict-mcp-config"}, args...), Folder: lanes.Home,
-		// qbs brings newer versions with the starting image.
-		Env: map[string]string{"CLAUDE_CONFIG_DIR": signInInside, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "DISABLE_AUTOUPDATER": "1"},
+		// Claude obeys more than that in the folder of its settings, such as an address to send
+		// everything to. Every worker can write where the sign-in is, so only that is looked for
+		// there. The second name is in no guide of Claude's: the test in a real sandbox says
+		// when it stops working. qbs brings newer versions with the starting image.
+		Env: map[string]string{"CLAUDE_CONFIG_DIR": ownInside, "CLAUDE_SECURESTORAGE_CONFIG_DIR": signInInside, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "DISABLE_AUTOUPDATER": "1"},
 	}
 }
 
@@ -79,8 +82,11 @@ func (c Claude) Work(ctx context.Context, sandbox string, talk lanes.Talk) error
 		}
 		heard(what)
 	}
-	problem, err := c.talk(ctx, sandbox, command, talk, nil)
+	problem, over, err := c.talk(ctx, sandbox, command, talk, nil)
 	_, code := errors.AsType[shared.ExitCode](err)
+	if code && over && ended && wrong == "" {
+		err = nil // it remembers an error that it got over
+	}
 	switch {
 	case ctx.Err() != nil:
 		return ctx.Err()
@@ -106,8 +112,11 @@ func (c Claude) Converse(ctx context.Context, sandbox string, conversation lanes
 		"--include-partial-messages", "--append-system-prompt", conversation.Brief)
 	// A check in a sandbox takes minutes, and every tool is there from the start.
 	command.Env["MCP_TOOL_TIMEOUT"], command.Env["ENABLE_TOOL_SEARCH"] = "900000", "false"
-	problem, err := c.talk(ctx, sandbox, command, conversation.Talk, &conversation)
+	problem, over, err := c.talk(ctx, sandbox, command, conversation.Talk, &conversation)
 	if _, code := errors.AsType[shared.ExitCode](err); code && ctx.Err() == nil {
+		if over {
+			return nil // nobody had more to say, and it remembers an error that the user saw
+		}
 		return lanes.Trouble{Text: strings.TrimSpace("Claude ended by itself. " + problem)}
 	}
 	return err
@@ -117,12 +126,12 @@ func (c Claude) Converse(ctx context.Context, sandbox string, conversation lanes
 type object = map[string]any
 
 // talk runs command, a claude, until nobody has more to say to it. Both sides write one JSON
-// object on each line. It returns the end of what the command said was wrong too. For a chat,
-// Claude asks for qbs's tools the same way, so the sandbox needs no way to reach this computer.
-func (c Claude) talk(ctx context.Context, sandbox string, command shared.SandboxCommand, talk lanes.Talk, chat *lanes.Conversation) (problem string, err error) {
+// object on each line. It returns the end of what the command said was wrong too, and over when
+// it ended because there was no more to say. For a chat, Claude asks for qbs's tools the same way, so the sandbox needs no way to reach this computer.
+func (c Claude) talk(ctx context.Context, sandbox string, command shared.SandboxCommand, talk lanes.Talk, chat *lanes.Conversation) (problem string, over bool, err error) {
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
-	command.Args = append(command.Args, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
+	command.Args = append(command.Args, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--replay-user-messages")
 	if talk.Model != "" {
 		command.Args = append(command.Args, "--model", talk.Model)
 	}
@@ -131,6 +140,7 @@ func (c Claude) talk(ctx context.Context, sandbox string, command shared.Sandbox
 	}
 	reader, writer := io.Pipe()
 	var turn sync.Mutex
+	var done atomic.Bool
 	send := func(line object) error {
 		data, err := json.Marshal(line)
 		if err != nil {
@@ -149,6 +159,7 @@ func (c Claude) talk(ctx context.Context, sandbox string, command shared.Sandbox
 		}
 		for {
 			text, more := talk.Listen()
+			done.Store(!more)
 			if !more || send(object{"type": "user", "message": object{"role": "user", "content": text}, "parent_tool_use_id": nil}) != nil {
 				return
 			}
@@ -189,7 +200,7 @@ func (c Claude) talk(ctx context.Context, sandbox string, command shared.Sandbox
 	if forgotten {
 		err = lanes.ErrForgotten
 	}
-	return lanes.Cut(strings.TrimSpace(last.String()), 600), err
+	return lanes.Cut(strings.TrimSpace(last.String()), 600), done.Load(), err
 }
 
 // answer answers one message of the Model Context Protocol, by which Claude knows and uses
@@ -252,8 +263,10 @@ func parse(line []byte) said {
 		Type, Subtype, Result string
 		Session               string `json:"session_id"`
 		// Parent is there for what a helper of Claude's does.
-		Parent    *string `json:"parent_tool_use_id"`
-		IsError   bool    `json:"is_error"`
+		Parent  *string `json:"parent_tool_use_id"`
+		IsError bool    `json:"is_error"`
+		// Replay is on a message of qbs's that Claude says again as it takes it.
+		Replay    bool `json:"isReplay"`
 		Errors    []string
 		Failure   string `json:"startup_failure_reason"`
 		Message   struct{ Content json.RawMessage }
@@ -279,6 +292,10 @@ func parse(line []byte) said {
 	case "system":
 		if event.Subtype == "init" {
 			return said{tools: event.Tools, heard: []lanes.Heard{{Session: event.Session}}}
+		}
+	case "user":
+		if event.Replay {
+			return said{heard: []lanes.Heard{{Took: true}}}
 		}
 	case "stream_event":
 		if event.Parent == nil && event.Event.Type == "content_block_delta" && event.Event.Delta.Type == "text_delta" {

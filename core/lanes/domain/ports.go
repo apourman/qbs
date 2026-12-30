@@ -39,14 +39,17 @@ type Talk struct {
 	// Listen waits for what the agent is told next. One that is at work hears it as soon as it
 	// can. more is false when there is nothing more to say to it.
 	Listen func() (message string, more bool)
-	// Heard is told what the agent does, one thing after another.
+	// Heard is told what the agent does, one thing after another. That it took a message is one
+	// of them: whoever cuts it off knows by that which messages it never got to.
 	Heard func(Heard)
 }
 
 // Heard is one thing that an agent did. Only what it is about is set.
 type Heard struct {
 	Session string
-	Step    Step
+	// Took says that it began with the first message of Listen's that it had not taken yet.
+	Took bool
+	Step Step
 	// Typing is the next bit of what it is saying. All of it follows as a Step.
 	Typing string
 	// Ended says that it did what it was told, and waits. Wrong is why it could not.
@@ -66,9 +69,10 @@ type Terminal struct {
 // Rooms are the sandboxes of workers. Each holds a copy of one project, and is kept for the
 // next worker.
 type Rooms interface {
-	// Open starts the sandbox called name, and makes it if there is none. It fails with a
-	// Trouble that says so when sandboxes are not ready.
-	Open(ctx context.Context, name string) error
+	// Open starts the sandbox called name, and makes it if there is none. It shares what the
+	// agents keep of project, or nothing of that when project is empty. It fails with a Trouble
+	// that says so when sandboxes are not ready.
+	Open(ctx context.Context, project Project, name string) error
 	// Put makes the copy in it what the bundle holds, without what an earlier worker left.
 	Put(ctx context.Context, name string, bundle io.Reader) error
 	// Take saves what the copy is now, and writes what is new since base to bundle.
@@ -159,8 +163,12 @@ type Lanes interface {
 
 // Shift knows which workers this qbs runs.
 type Shift interface {
-	// Begin says that the worker called id is at work from now on.
+	// Begin says that the worker called id is at work from now on. When its work before is not
+	// all over yet, that comes first.
 	Begin(project Project, id string)
+	// Hold keeps the worker called id for whoever brings in its work or tells it something, one
+	// at a time, until they call release.
+	Hold(project Project, id string) (release func())
 	// Full reports whether another worker would have to wait for its turn.
 	Full() bool
 	// Work waits for the worker's turn, and returns what it works with. The caller calls its

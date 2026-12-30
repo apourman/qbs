@@ -55,12 +55,12 @@ type Worker struct {
 	Session string
 	// ByChat says that the project's chat has to do with it, and hears of it.
 	ByChat bool
-	// Unheard is what it was not told yet.
-	Unheard        []string
-	State          State
-	Trouble        Trouble
-	Started, Ended time.Time
-	Steps          []Step
+	// Unheard is what it was not told yet, and Handed what it was told and did not take yet.
+	Unheard, Handed []string
+	State           State
+	Trouble         Trouble
+	Started, Ended  time.Time
+	Steps           []Step
 	// From is what it started from.
 	From Start
 	// Made is the commit with all it changed, or "" when it changed nothing.
@@ -174,8 +174,8 @@ func (w *Worker) Finish(report Report, made string, changes []Change, diskFull b
 	w.State, w.Report, w.Made, w.Changes = Finished, report, made, changes
 }
 
-// Tell gives w a message of the project's chat. on says whether it is at work. If it is not, it carries on from where
-// it was, which again says. The refusal says why it cannot, or is "".
+// Tell gives w a message of the project's chat. on says whether it is at work. If it is not, it
+// carries on from where it was, which again says. The refusal says why it cannot, or is "".
 func (w *Worker) Tell(message string, on bool) (again bool, refusal string) {
 	message = strings.TrimSpace(message)
 	switch {
@@ -200,10 +200,20 @@ func (w *Worker) Next() string {
 	if len(w.Unheard) == 0 {
 		return ""
 	}
-	text := strings.Join(w.Unheard, "\n\n") + "\n\n(This is about your task. When you are done, write " + Reported + " anew, about all of your work.)"
-	w.Unheard = nil
-	return text
+	told := strings.Join(w.Unheard, "\n\n")
+	w.Unheard, w.Handed = nil, append(w.Handed, told)
+	return told + "\n\n(This is about your task. When you are done, write " + Reported + " anew, about all of your work.)"
 }
+
+// Took says that w began with the first message that it was handed.
+func (w *Worker) Took() {
+	if len(w.Handed) > 0 {
+		w.Handed = w.Handed[1:]
+	}
+}
+
+// TellAgain has w told once more what it was handed and never got to.
+func (w *Worker) TellAgain() { w.Unheard, w.Handed = append(w.Handed, w.Unheard...), nil }
 
 // Lost ends w, whose qbs ended before it did.
 func (w *Worker) Lost() {
@@ -218,6 +228,10 @@ func (w *Worker) WaitsForCheck() bool {
 // Done reports whether nothing is left to do for what w was asked: its work is in the project
 // and nothing waits for the user's check.
 func (w *Worker) Done() bool { return w.Brought.Commit != "" && !w.WaitsForCheck() }
+
+// BroughtUnchecked reports whether the work of w is in the project and still waits for the
+// user's check.
+func (w *Worker) BroughtUnchecked() bool { return w.Brought.Commit != "" && w.WaitsForCheck() }
 
 // Refusal says why the work of w cannot be brought in, or "".
 func (w *Worker) Refusal() string {

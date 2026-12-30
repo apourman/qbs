@@ -21,7 +21,7 @@ import (
 	workflows "github.com/apourman/qbs/core/workflows/usecases"
 )
 
-//go:embed lanes.js lanes.css chat.js chat.css chat.html
+//go:embed lanes.js lanes.css chat.js chat.css
 var files embed.FS
 
 //go:embed chat.html

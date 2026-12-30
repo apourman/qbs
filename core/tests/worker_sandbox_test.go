@@ -51,7 +51,7 @@ func aWorkerInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.S
 	agent := lanefiles.Claude{Sandboxes: sandboxes, SignIns: signIns}
 	name := project.Sandbox(1)
 	// The sandbox that the first worker finds has the stand-in in place of the real one.
-	if err := rooms.Open(ctx, name); err != nil {
+	if err := rooms.Open(ctx, project, name); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -91,8 +91,8 @@ func aWorkerInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.S
 	}
 	id, worker := work("001-crane",
 		"!run echo crane >>main.txt && sh check.sh && sudo touch /installed && mkdir -p node_modules && touch node_modules/kept",
-		// Nothing of this computer is here but the sign-in.
-		"!run test -z \"$(findmnt -rno TARGET -t virtiofs | grep -vx -e /sign-in/claude -e /.msb)\"",
+		// Nothing of this computer is here but the sign-in, and what Claude keeps of this project.
+		"!run test -z \"$(findmnt -rno TARGET -t virtiofs | grep -vx -e /sign-in/claude -e /home/worker/.own-claude -e /.msb)\"",
 		// Reserving space fills the disk at once, and more comes while the worker is at it.
 		"!run fallocate -l 3G /home/worker/big && for i in $(seq 60); do [ \"$(df -m --output=size / | tail -1)\" -gt 12000 ] && break; sleep 1; done; df -m --output=size / | tail -1 | awk '{ exit $1 < 12000 }' && rm /home/worker/big",
 		// So does more memory.
@@ -101,7 +101,7 @@ func aWorkerInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.S
 	if worker.State != lanes.Finished || len(worker.Changes) != 1 || worker.Changes[0] != (lanes.Change{Path: "main.txt", Kind: lanes.Changed, Added: 1}) {
 		t.Fatalf("it ended as %+v", worker)
 	}
-	brought, err := workers.NewBringInWorkUseCase(kept, code).Execute(ctx, workers.BringInWorkInput{Project: project, ID: id})
+	brought, err := workers.NewBringInWorkUseCase(kept, shift, code).Execute(ctx, workers.BringInWorkInput{Project: project, ID: id})
 	if err != nil || brought.Done == nil {
 		t.Fatalf("bringing it in: %+v, %v", brought, err)
 	}

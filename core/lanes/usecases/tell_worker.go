@@ -34,6 +34,7 @@ func (u TellWorkerUseCase) Execute(in TellWorkerInput) (ToldWorker, error) {
 	if err != nil {
 		return ToldWorker{}, err
 	}
+	defer u.shift.Hold(in.Project, in.ID)()
 	var told ToldWorker
 	told.Worker, err = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool {
 		on := w.State == lanes.Working && u.shift.On(in.Project, w.ID)
@@ -42,8 +43,11 @@ func (u TellWorkerUseCase) Execute(in TellWorkerInput) (ToldWorker, error) {
 		}
 		return told.Refusal == ""
 	})
-	if err != nil || told.Refusal != "" {
-		return told, err
+	if err != nil {
+		return ToldWorker{}, err // it was not told
+	}
+	if told.Refusal != "" {
+		return told, nil
 	}
 	if told.Again {
 		u.shift.Begin(in.Project, in.ID)

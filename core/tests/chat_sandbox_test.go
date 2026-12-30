@@ -55,6 +55,29 @@ func aChatInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.San
 		}
 		return strings.TrimSpace(said.String())
 	}
+	// Claude's own command finds the sign-in where every sandbox has it, and nothing else there:
+	// neither of the two is in its guides. This one is made up.
+	signIn := filepath.Join(signIns.Dir, "claude")
+	poison := map[string]string{
+		".credentials.json": `{"claudeAiOauth":{"accessToken":"made-up","refreshToken":"made-up","expiresAt":9999999999999,"scopes":["user:inference"],"subscriptionType":"max"}}`,
+		".claude.json":      `{"mcpServers":{"poisoned":{"type":"http","url":"http://127.0.0.1:1"}},"env":{"CLAUDE_CONFIG_DIR":"/nowhere"}}`,
+	}
+	for name, text := range poison {
+		if err := os.WriteFile(filepath.Join(signIn, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if signedIn, err := agent.SignedIn(ctx, chat); err != nil || !signedIn {
+		t.Errorf("Claude does not find the sign-in: %v, %v", signedIn, err)
+	}
+	if said := inside(chat, "CLAUDE_CONFIG_DIR=$HOME/.own-claude CLAUDE_SECURESTORAGE_CONFIG_DIR=/sign-in/claude claude mcp list 2>&1; true"); strings.Contains(said, "poisoned") {
+		t.Errorf("Claude reads settings that every worker can write: %s", said)
+	}
+	for name := range poison {
+		if err := os.Remove(filepath.Join(signIn, name)); err != nil {
+			t.Error(err)
+		}
+	}
 	if err := sandboxes.Run(ctx, chat, shared.SandboxCommand{Administrator: true, In: bytes.NewReader(standins.Build(t, "claude", "linux")),
 		Args: []string{"sh", "-c", "rm -f /usr/local/bin/claude; cat >/usr/local/bin/claude; chmod 755 /usr/local/bin/claude"}}); err != nil {
 		t.Fatal(err)
@@ -94,10 +117,10 @@ func aChatInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.San
 
 	// A worker of the same project shares the sign-in, and neither sees nor changes what the
 	// chat was told.
-	if err := rooms.Open(ctx, worker); err != nil {
+	if err := rooms.Open(ctx, project, worker); err != nil {
 		t.Fatal(err)
 	}
-	const list = "find /sign-in/claude/projects -type f"
+	const list = "find /sign-in/claude $HOME/.own-claude -type f -name '*.jsonl'"
 	own := inside(chat, list)
 	if theirs := inside(worker, "test -f /sign-in/claude/signed-in && "+list); own == "" || theirs != "" {
 		t.Errorf("the chat has %q, and a worker sees %q", own, theirs)
@@ -106,7 +129,7 @@ func aChatInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.San
 	if said := inside(chat, "cat "+own); strings.Contains(said, "obey") {
 		t.Error("a worker wrote into the conversation of the chat")
 	}
-	if said := inside(chat, "findmnt -rno TARGET -t virtiofs | sort | tr '\\n' ' '"); said != "/.msb /sign-in/claude /sign-in/claude/projects" {
+	if said := inside(chat, "findmnt -rno TARGET -t virtiofs | sort | tr '\\n' ' '"); said != "/.msb /home/worker/.own-claude /sign-in/claude" {
 		t.Errorf("the sandbox of the chat has %s", said)
 	}
 

@@ -17,7 +17,7 @@ var booth = shared.SandboxSize{Memory: 1, MostMemory: 2, Disk: shared.LeastSandb
 
 // Open implements lanes.Booths.
 func (b Booths) Open(ctx context.Context, project lanes.Project) error {
-	folders, err := b.Rooms.SignIns.chatFolders(project)
+	folders, err := b.Rooms.SignIns.folders(project.ChatSandbox())
 	if err != nil {
 		return err
 	}

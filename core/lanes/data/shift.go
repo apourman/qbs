@@ -2,6 +2,7 @@ package data
 
 import (
 	"context"
+	"maps"
 	"strconv"
 	"sync"
 
@@ -10,8 +11,9 @@ import (
 
 // Shift implements lanes.Shift for the workers that this process runs.
 type Shift struct {
-	mu sync.Mutex
-	on map[place]*work
+	mu   sync.Mutex
+	on   map[place]*work
+	held map[place]*sync.Mutex
 	// visits counts those there ever were, to name them.
 	visits int
 	// changed is closed when a place may be free.
@@ -34,6 +36,8 @@ type work struct {
 	visit bool
 	rung  chan struct{}
 	ended chan struct{}
+	// before is the work of the same worker that is not all over yet, or nil.
+	before *work
 }
 
 func (s *Shift) begin(ctx context.Context, at place) *work {
@@ -65,7 +69,7 @@ func (s *Shift) turn(at place, its *work) lanes.Turn {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		its.stop()
-		delete(s.on, at)
+		maps.DeleteFunc(s.on, func(_ place, other *work) bool { return other == its })
 		close(its.ended)
 		if s.changed != nil {
 			close(s.changed)
@@ -82,7 +86,28 @@ func (s *Shift) turn(at place, its *work) lanes.Turn {
 func (s *Shift) Begin(project lanes.Project, id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.begin(context.Background(), place{project, id})
+	at := place{project, id}
+	before := s.on[at]
+	if before != nil { // it has its sandbox until it ended
+		s.on[place{project, id + " before"}] = before
+	}
+	s.begin(context.Background(), at).before = before
+}
+
+// Hold implements lanes.Shift.
+func (s *Shift) Hold(project lanes.Project, id string) func() {
+	s.mu.Lock()
+	if s.held == nil {
+		s.held = map[place]*sync.Mutex{}
+	}
+	at := place{project, id}
+	if s.held[at] == nil {
+		s.held[at] = &sync.Mutex{}
+	}
+	one := s.held[at]
+	s.mu.Unlock()
+	one.Lock()
+	return one.Unlock
 }
 
 // busy counts the workers that have a sandbox.
@@ -108,6 +133,11 @@ func (s *Shift) Work(project lanes.Project, id string) lanes.Turn {
 	defer s.mu.Unlock()
 	at := place{project, id}
 	its := s.on[at]
+	if before := its.before; before != nil {
+		s.mu.Unlock()
+		<-before.ended
+		s.mu.Lock()
+	}
 	for s.busy() >= atOnce && its.ctx.Err() == nil {
 		if s.changed == nil {
 			s.changed = make(chan struct{})

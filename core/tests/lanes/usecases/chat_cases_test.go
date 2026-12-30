@@ -45,6 +45,7 @@ func (p *parrot) Converse(_ context.Context, _ string, c lanes.Conversation) err
 		if p.dies {
 			return lanes.Trouble{Text: "It broke."}
 		}
+		c.Heard(lanes.Heard{Took: true})
 		p.heard = append(p.heard, text)
 		c.Heard(lanes.Heard{Step: lanes.Step{Said: true, Text: text}})
 		c.Heard(lanes.Heard{Ended: true})
@@ -138,7 +139,7 @@ func TestWhatIsLeftOfTheChatsWorkIsInTheChat(t *testing.T) {
 	work := ready("1", "Windows")
 	work.ByChat, work.Tried = true, true
 	kept := &shelf{workers: []lanes.Worker{work}}
-	brought, err := usecases.NewBringInWorkUseCase(kept, merges{}).Execute(t.Context(), usecases.BringInWorkInput{Project: harbor, ID: "1", ByChat: true})
+	brought, err := usecases.NewBringInWorkUseCase(kept, &crew{}, merges{}).Execute(t.Context(), usecases.BringInWorkInput{Project: harbor, ID: "1", ByChat: true})
 	if err != nil || len(brought.Left) != 1 || brought.Done != nil {
 		t.Fatalf("%+v, %v", brought, err)
 	}

@@ -24,8 +24,12 @@ type Rooms struct {
 }
 
 // Open implements lanes.Rooms.
-func (r Rooms) Open(ctx context.Context, name string) error {
-	folders, err := r.SignIns.folders()
+func (r Rooms) Open(ctx context.Context, project lanes.Project, name string) error {
+	own := ""
+	if project != (lanes.Project{}) {
+		own = project.Workers()
+	}
+	folders, err := r.SignIns.folders(own)
 	if err != nil {
 		return err
 	}

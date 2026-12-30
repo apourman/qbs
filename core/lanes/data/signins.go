@@ -9,43 +9,33 @@ import (
 	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
-// SignIns is the one place that says where the agents' own commands keep their sign-ins and
-// conversations: a folder on this computer for each agent, which every worker's sandbox gets.
-// qbs makes the folder, and never looks at what is in it. The conversations of chats are in
-// one for each project, which no other sandbox gets.
+// SignIns is the one place that says where the agents' own commands keep their sign-ins, and
+// everything else that is theirs, such as conversations and settings. The sign-in is in a folder
+// on this computer for each agent, which every sandbox gets. The rest is in a folder of its own
+// for the workers of a project, and in another one for its chat, which nobody else gets: a worker
+// could otherwise read other projects' conversations, or put words into the user's mouth.
+// qbs makes the folders, and never looks at what is in them.
 //
-// Backlog 248 is to split them by project, here.
+// Backlog 248 is about the sign-in itself, which every worker can still read.
 type SignIns struct{ Dir string }
 
 const (
 	claudeSignIn = "claude"
-	// signInInside is where a sandbox has it.
-	signInInside = "/sign-in/" + claudeSignIn
+	// signInInside is where a sandbox has it, and ownInside where it has the rest.
+	signInInside, ownInside = "/sign-in/" + claudeSignIn, lanes.Home + "/.own-" + claudeSignIn
 )
 
-// folders are what a sandbox gets to have them. A sandbox that is kept has those it was made with.
-func (s SignIns) folders() ([]shared.SharedFolder, error) {
+// folders are what a sandbox gets to have them, with what is kept for own. For a sign-in own is
+// "", and the rest goes with the sandbox. One that is kept has the folders it was made with.
+func (s SignIns) folders(own string) ([]shared.SharedFolder, error) {
 	here := filepath.Join(s.Dir, claudeSignIn)
-	if err := os.MkdirAll(here, 0o700); err != nil {
-		return nil, err
+	folders := []shared.SharedFolder{{Here: here, Inside: signInInside, Write: true}}
+	if own != "" {
+		folders = append(folders, shared.SharedFolder{Here: filepath.Join(s.Dir, claudeSignIn+"-own", own), Inside: ownInside, Write: true})
 	}
-	return []shared.SharedFolder{{Here: here, Inside: signInInside, Write: true}}, nil
-}
-
-// conversations is where Claude keeps them, below the folder of the sign-in.
-const conversations = "projects"
-
-// chatFolders are what the sandbox of a chat gets. Its conversations are not among those that
-// workers can read and write: one of them could otherwise put words into the user's mouth.
-func (s SignIns) chatFolders(project lanes.Project) ([]shared.SharedFolder, error) {
-	folders, err := s.folders()
-	if err != nil {
-		return nil, err
+	var err error
+	for _, folder := range folders {
+		err = errors.Join(err, os.MkdirAll(folder.Here, 0o700))
 	}
-	own := filepath.Join(s.Dir, claudeSignIn+"-chats", project.ChatSandbox())
-	if err := errors.Join(os.MkdirAll(own, 0o700), os.MkdirAll(filepath.Join(folders[0].Here, conversations), 0o700)); err != nil {
-		return nil, err
-	}
-	// It lies over the workers' own, so it comes after the folder that holds those.
-	return append(folders, shared.SharedFolder{Here: own, Inside: signInInside + "/" + conversations, Write: true}), nil
+	return folders, err
 }

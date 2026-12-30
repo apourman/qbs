@@ -28,7 +28,7 @@ func (u SignInToAgentUseCase) Execute(ctx context.Context, terminal lanes.Termin
 	if err := u.rooms.Remove(ctx, signingIn); err != nil {
 		return false, err
 	}
-	if err := u.rooms.Open(ctx, signingIn); err != nil {
+	if err := u.rooms.Open(ctx, lanes.Project{}, signingIn); err != nil {
 		return false, err
 	}
 	defer func() { err = errors.Join(err, u.rooms.Remove(context.WithoutCancel(ctx), signingIn)) }()

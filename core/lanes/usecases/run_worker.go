@@ -105,7 +105,7 @@ func (u RunWorkerUseCase) prepare(ctx, watching context.Context, in RunWorkerInp
 		}
 	}
 	u.did(in, "Starting its sandbox")
-	if err := u.rooms.Open(ctx, sandbox); err != nil {
+	if err := u.rooms.Open(ctx, in.Project, sandbox); err != nil {
 		return started, err
 	}
 	signedIn, err := u.agent.SignedIn(ctx, sandbox)
@@ -130,7 +130,7 @@ func (u RunWorkerUseCase) prepare(ctx, watching context.Context, in RunWorkerInp
 // work lets the agent work until it has done what it was told, messages that came meanwhile
 // included.
 func (u RunWorkerUseCase) work(ctx context.Context, in RunWorkerInput, turn lanes.Turn) error {
-	worker, err := u.lanes.Worker(in.Project, in.ID)
+	worker, err := u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool { w.TellAgain(); return true })
 	if err != nil {
 		return err
 	}
@@ -138,9 +138,11 @@ func (u RunWorkerUseCase) work(ctx context.Context, in RunWorkerInput, turn lane
 	defer over()
 	ended := make(chan struct{}, 1)
 	first := ""
-	if worker.Session == "" {
+	briefing := worker.Session == "" // until it took its task
+	if briefing {
 		first = lanes.Briefed(worker.Task)
 	}
+	session := worker.Session
 	listen := func() (string, bool) {
 		if first != "" {
 			task := first
@@ -164,9 +166,16 @@ func (u RunWorkerUseCase) work(ctx context.Context, in RunWorkerInput, turn lane
 		}
 	}
 	return u.agent.Work(ctx, turn.Sandbox, lanes.Talk{Session: worker.Session, Model: worker.Model, Listen: listen, Heard: func(heard lanes.Heard) {
-		if heard.Session != "" || heard.Step.Text != "" {
+		session = cmp.Or(heard.Session, session)
+		if heard.Took || heard.Step.Text != "" {
 			_, _ = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool {
-				w.Session = cmp.Or(heard.Session, w.Session)
+				if heard.Took {
+					w.Session = session // it has the task in it now
+					if !briefing {
+						w.Took()
+					}
+					briefing = false
+				}
 				w.Did(heard.Step)
 				return true
 			})
@@ -187,7 +196,7 @@ func (u RunWorkerUseCase) end(ctx context.Context, in RunWorkerInput, sandbox st
 	if stopped {
 		trouble = nil // it ended because the user said so
 	}
-	report, made, changes := lanes.NoReport(), "", []lanes.Change(nil)
+	report, made, changes, saved := lanes.NoReport(), "", []lanes.Change(nil), false
 	after, cancel := context.WithTimeout(context.WithoutCancel(ctx), saving)
 	defer cancel()
 	if started.Commit != "" {
@@ -196,15 +205,19 @@ func (u RunWorkerUseCase) end(ctx context.Context, in RunWorkerInput, sandbox st
 		if report, made, changes, problem = u.take(after, in, sandbox, started.Commit); problem != nil {
 			trouble = errors.Join(trouble, problem)
 		}
+		saved = problem == nil
 	}
 	worker, err = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool {
 		if again = len(w.Unheard) > 0 && !stopped && trouble == nil; again {
 			return false
 		}
-		if started.Commit == "" && w.Made != "" {
-			w.State = lanes.Finished // it did not get to go on, so what it made before still holds
+		if !saved && w.Made != "" {
+			w.State = lanes.Finished // what it made before still holds
 		} else {
 			w.Finish(report, made, changes, full.Load())
+		}
+		if !stopped && trouble == nil {
+			w.Handed = nil
 		}
 		w.Ended = time.Now()
 		if stopped {
