@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 
+	shared "github.com/apourman/qbs/core/shared/domain"
 	workspace "github.com/apourman/qbs/core/workspace/domain"
 )
 
@@ -27,12 +28,13 @@ type InitWorkspaceUseCase struct {
 	templates workspace.Templates
 	skillDirs workspace.SkillDirs
 	store     workspace.Store
+	findNotes workspace.FindNotes
 }
 
-// NewInitWorkspaceUseCase returns the use case over git, templates, skillDirs
-// and store.
-func NewInitWorkspaceUseCase(git workspace.Git, templates workspace.Templates, skillDirs workspace.SkillDirs, store workspace.Store) InitWorkspaceUseCase {
-	return InitWorkspaceUseCase{git, templates, skillDirs, store}
+// NewInitWorkspaceUseCase returns the use case over git, templates, skillDirs,
+// store and findNotes.
+func NewInitWorkspaceUseCase(git workspace.Git, templates workspace.Templates, skillDirs workspace.SkillDirs, store workspace.Store, findNotes workspace.FindNotes) InitWorkspaceUseCase {
+	return InitWorkspaceUseCase{git, templates, skillDirs, store, findNotes}
 }
 
 // Execute provisions the workspace of the repository holding dir. It returns
@@ -46,20 +48,41 @@ func (u InitWorkspaceUseCase) Execute(dir string) (root string, warnings []strin
 	if err != nil {
 		return "", warnings, err
 	}
-	if err := u.prepareProvisioning(repo); err != nil {
+	folders, err := u.noteFolders(repo)
+	if err != nil {
+		return "", warnings, err
+	}
+	if err := u.prepareProvisioning(repo, folders); err != nil {
 		return "", warnings, fmt.Errorf("cannot provision local AI workspace: %w", err)
 	}
 	if err := u.removeLegacyInstructions(repo, record); err != nil {
 		return "", warnings, fmt.Errorf("remove per-repository QBS instructions: %w", err)
 	}
-	if err := u.provisionWorkspace(repo.Root, record); err != nil {
+	if err := u.provisionWorkspace(repo.Root, folders, record); err != nil {
 		return "", warnings, fmt.Errorf("initialize local AI workspace after Git excludes were configured: %w; existing exclude changes and any files already provisioned remain", err)
 	}
 	return repo.Root, warnings, nil
 }
 
-func (u InitWorkspaceUseCase) prepareProvisioning(repo workspace.Repository) error {
-	docs, err := u.validateProvisioningTargets(repo.Root)
+// noteFolders returns where the folders for the repository's notes go. Beside the code, each
+// worktree gets its own, which may be a link or a Windows junction to one elsewhere.
+func (u InitWorkspaceUseCase) noteFolders(repo workspace.Repository) (map[string]string, error) {
+	notes, err := u.findNotes.Execute(repo.PrimaryRoot())
+	if err != nil {
+		return nil, err
+	}
+	folders := map[string]string{}
+	for _, name := range shared.NoteFolders {
+		folders[name] = filepath.Join(repo.Root, "."+name)
+		if notes.Apart {
+			folders[name] = notes.Folders[name].Path
+		}
+	}
+	return folders, nil
+}
+
+func (u InitWorkspaceUseCase) prepareProvisioning(repo workspace.Repository, folders map[string]string) error {
+	docs, err := u.validateProvisioningTargets(repo.Root, folders)
 	if err != nil {
 		return err
 	}
@@ -178,13 +201,17 @@ func (u InitWorkspaceUseCase) writesWithin(dir, file string) bool {
 	return true
 }
 
-func (u InitWorkspaceUseCase) provisionWorkspace(root string, record warn) error {
+func (u InitWorkspaceUseCase) provisionWorkspace(root string, folders map[string]string, record warn) error {
 	if err := u.provisionEngineeringConfig(root, record); err != nil {
 		return err
 	}
-	for _, name := range workspace.ContextDirectories {
-		if err := u.store.MkdirAll(filepath.Join(root, name)); err != nil {
-			return fmt.Errorf("create %s: %w", name, err)
+	for _, name := range shared.NoteFolders {
+		folder := folders[name]
+		if name == "backlog" {
+			folder = filepath.Join(folder, "items")
+		}
+		if err := u.store.MkdirAll(folder); err != nil {
+			return fmt.Errorf("create %s: %w", folder, err)
 		}
 	}
 	return nil
@@ -247,11 +274,14 @@ func (u InitWorkspaceUseCase) hasTriageSkill(root string) (bool, error) {
 // validateProvisioningTargets checks every path that provisioning may need
 // before any exclude or file changes are made. Harness-native agent and skill
 // directories are not provisioning targets. It returns what validateDocs does.
-func (u InitWorkspaceUseCase) validateProvisioningTargets(root string) (docs string, err error) {
-	for _, name := range append([]string{".backlog"}, workspace.ContextDirectories...) {
-		if err := u.validateLinkableDirectory(filepath.Join(root, name)); err != nil {
+func (u InitWorkspaceUseCase) validateProvisioningTargets(root string, folders map[string]string) (docs string, err error) {
+	for _, name := range shared.NoteFolders {
+		if err := u.validateLinkableDirectory(folders[name]); err != nil {
 			return "", err
 		}
+	}
+	if err := u.validateLinkableDirectory(filepath.Join(folders["backlog"], "items")); err != nil {
+		return "", err
 	}
 	if docs, err = u.validateDocs(root); err != nil {
 		return "", err

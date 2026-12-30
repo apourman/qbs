@@ -11,14 +11,8 @@ import (
 	"strings"
 
 	projects "github.com/apourman/qbs/core/projects/domain"
+	shared "github.com/apourman/qbs/core/shared/domain"
 )
-
-// noteFolders are a project's note folders in its home. In its code folder each
-// is a link whose name starts with a dot.
-var noteFolders = []string{"backlog", "specs", "research", "artifacts"}
-
-// card is the file in a project's home that says what qbs knows about it.
-const card = "project.md"
 
 // Disk makes projects in Folder, with their notes where Settings says.
 type Disk struct {
@@ -97,7 +91,7 @@ func (d Disk) Find(slug string) (projects.Found, error) {
 		home := filepath.Join(places.Notes, entry.Name())
 		// The slash follows a home that is a link.
 		if err := filepath.WalkDir(home+string(filepath.Separator), func(path string, entry fs.DirEntry, err error) error {
-			if err == nil && !entry.IsDir() && filepath.Clean(path) != filepath.Join(home, card) {
+			if err == nil && !entry.IsDir() && filepath.Clean(path) != filepath.Join(home, shared.NotesCard) {
 				found.Notes = true
 				return fs.SkipAll
 			}
@@ -117,7 +111,7 @@ func (d Disk) MakeHome(about projects.Card) (string, error) {
 		return "", err
 	}
 	home := filepath.Join(places.Notes, about.Slug)
-	for _, name := range noteFolders {
+	for _, name := range shared.NoteFolders {
 		if err := os.MkdirAll(filepath.Join(home, name), 0o755); err != nil {
 			return "", err
 		}
@@ -140,7 +134,7 @@ func (d Disk) MakeHome(about projects.Card) (string, error) {
 		return "", err
 	}
 	defer root.Close()
-	return home, root.WriteFile(card, []byte(text), 0o644)
+	return home, root.WriteFile(shared.NotesCard, []byte(text), 0o644)
 }
 
 // MakeCode builds the folder under a hidden name and renames it once it has its
@@ -177,10 +171,10 @@ func (d Disk) MakeCode(slug, name, about string) (string, error) {
 	return dir, os.Rename(building, dir)
 }
 
-// link points dir's dot folders at the note folders in home. A folder that holds
+// link points dir's dot folders at the note folders in home, by which qbs finds them. A folder that holds
 // anything, and a link already there, stay as they are.
 func link(dir, home string) error {
-	for _, name := range noteFolders {
+	for _, name := range shared.NoteFolders {
 		at := filepath.Join(dir, "."+name)
 		info, err := os.Lstat(at)
 		switch {

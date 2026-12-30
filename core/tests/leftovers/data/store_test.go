@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/apourman/qbs/core/leftovers/data"
+	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
 // write puts a file of size zero bytes at path, ending in tail.
@@ -50,9 +51,16 @@ func repository(t *testing.T) (primary, tree string) {
 	return primary, tree
 }
 
+// notesIn is a project whose notes are in the folder called home of the notes folder.
+type notesIn struct{ home string }
+
+func (n notesIn) Execute(string) (shared.Notes, error) {
+	return shared.Notes{Dir: n.home, Apart: true, Folders: map[string]shared.NoteFolder{"backlog": {Path: filepath.Join(n.home, "backlog"), There: true}}}, nil
+}
+
 func unique(t *testing.T, primary, tree string) string {
 	t.Helper()
-	store, err := data.Open(primary, t.TempDir())
+	store, err := data.Open(primary, t.TempDir(), notesIn{filepath.Join(filepath.Dir(primary), "notes")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,5 +104,23 @@ func TestInspectStopsReadingAFileThatDoesNotEnd(t *testing.T) {
 	}
 	if got := unique(t, primary, tree); got != "endless.dat" {
 		t.Errorf("unique = %q, want endless.dat", got)
+	}
+}
+
+func TestInspectLooksForACopyOfANoteWhereTheNotesAre(t *testing.T) {
+	primary, tree := repository(t)
+	notes := filepath.Join(filepath.Dir(primary), "notes", "backlog")
+	for _, dir := range []string{notes, filepath.Join(tree, ".backlog")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(t, filepath.Join(tree, ".backlog", "plan.dat"), 20, "mine")
+	if got := unique(t, primary, tree); got != ".backlog/plan.dat" {
+		t.Errorf("a note only the worktree has: unique = %q", got)
+	}
+	write(t, filepath.Join(notes, "plan.dat"), 20, "mine")
+	if got := unique(t, primary, tree); got != "" {
+		t.Errorf("a note the notes folder has too: unique = %q", got)
 	}
 }

@@ -10,9 +10,16 @@ import (
 	"strings"
 	"testing"
 
+	notesfiles "github.com/apourman/qbs/core/notes/data"
+	notes "github.com/apourman/qbs/core/notes/usecases"
 	"github.com/apourman/qbs/core/overview/data"
 	overview "github.com/apourman/qbs/core/overview/domain"
 )
+
+// findNotes finds notes only beside a project's code.
+func findNotes(t *testing.T) overview.FindNotes {
+	return notes.NewFindNotesUseCase(notesfiles.Disk{Home: t.TempDir(), NotesFolders: func() ([]string, error) { return nil, nil }})
+}
 
 // A project from someone else can hold a link, which Git keeps like any file.
 func TestAFolderAroundTheProjectHoldsNoneOfItsNotes(t *testing.T) {
@@ -38,7 +45,7 @@ func TestAFolderAroundTheProjectHoldsNoneOfItsNotes(t *testing.T) {
 		if err := os.Symlink(to, link); err != nil {
 			t.Skip("no symbolic links here: ", err)
 		}
-		projects, err := data.Store{Folder: repos}.Projects()
+		projects, err := data.Store{Folder: repos, FindNotes: findNotes(t)}.Projects()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -76,7 +83,7 @@ func TestAHiddenProjectIsFoundOnlyByItsExactName(t *testing.T) {
 	if err := os.Symlink("..", filepath.Join(repos, ".around", ".backlog")); err != nil {
 		t.Skip("no symbolic links here: ", err)
 	}
-	store := data.Store{Folder: repos}
+	store := data.Store{Folder: repos, FindNotes: findNotes(t)}
 	for _, name := range []string{".dots", "one"} {
 		if project, err := store.Project(name); err != nil || project.Folders["backlog"] != filepath.Join(repos, name, ".backlog") {
 			t.Errorf("Project(%q) = %v, %v", name, project, err)
@@ -116,7 +123,7 @@ func TestNotesTooLargeToReadAreNamedAndLeftOut(t *testing.T) {
 		sized(fmt.Sprintf("many/.specs/%02d/spec.md", i+1), 4<<20)
 	}
 	sized("many/.research/after.md", 10)
-	store := data.Store{Folder: repos}
+	store := data.Store{Folder: repos, FindNotes: findNotes(t)}
 	for name, want := range map[string]struct {
 		notes int
 		says  string

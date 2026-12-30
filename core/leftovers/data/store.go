@@ -16,6 +16,7 @@ import (
 	"time"
 
 	leftovers "github.com/apourman/qbs/core/leftovers/domain"
+	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
 // Store implements leftovers.Store for one repository.
@@ -25,11 +26,14 @@ type Store struct {
 	linked map[string]worktree
 	// sessions holds the temp folders of the repository's sessions.
 	sessions []string
+	// notes is where the project's notes are.
+	notes shared.Notes
 }
 
 // Open reads the worktrees of the repository holding dir, and finds its
-// sessions' folders in temp, where Claude Code keeps those of every project.
-func Open(dir, temp string) (Store, error) {
+// sessions' folders in temp, where Claude Code keeps those of every project. findNotes
+// says where its notes are.
+func Open(dir, temp string, findNotes leftovers.FindNotes) (Store, error) {
 	// ponytail: Linux and WSL only; use lsof for macOS when someone needs it.
 	if _, err := os.Readlink("/proc/self/cwd"); err != nil {
 		return Store{}, errors.New("cannot see which folders running processes work in; this command needs Linux or WSL")
@@ -42,6 +46,8 @@ func Open(dir, temp string) (Store, error) {
 	if store.primary, err = filepath.EvalSymlinks(trees[0].path); err != nil {
 		return Store{}, err
 	}
+	// When the notes folder cannot be read, a note in a worktree counts as the only copy.
+	store.notes, _ = findNotes.Execute(store.primary)
 	for _, tree := range trees[1:] {
 		tree.path, err = filepath.EvalSymlinks(tree.path)
 		if errors.Is(err, fs.ErrNotExist) {
@@ -357,10 +363,20 @@ func buildAt(build []leftovers.Build, path string) int {
 	return slices.IndexFunc(build, func(b leftovers.Build) bool { return inside(b.Path, path) })
 }
 
-// copied reports whether the primary checkout has the same file at rel, and
-// not as a link back into folder.
+// original returns where the project itself keeps its file at rel: a note where its notes
+// are, and all else in the primary checkout.
+func (s Store) original(rel string) string {
+	top, rest, _ := strings.Cut(rel, string(filepath.Separator))
+	if name, dotted := strings.CutPrefix(top, "."); dotted && slices.Contains(shared.NoteFolders, name) {
+		return filepath.Join(s.notes.Folders[name].Path, rest)
+	}
+	return filepath.Join(s.primary, rel)
+}
+
+// copied reports whether the project itself has the same file at rel, and not as a link
+// back into folder.
 func (s Store) copied(file, rel string, info fs.FileInfo, folder string) bool {
-	original, err := filepath.EvalSymlinks(filepath.Join(s.primary, rel))
+	original, err := filepath.EvalSymlinks(s.original(rel))
 	if err != nil || inside(folder, original) || !info.Mode().IsRegular() {
 		return false
 	}

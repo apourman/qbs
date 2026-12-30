@@ -11,6 +11,7 @@ import (
 
 	web "github.com/apourman/qbs/app/shared/presentation"
 	overview "github.com/apourman/qbs/core/overview/domain"
+	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
 // guard lets in only browsers that qbs opened, with a ticket that works once and a
@@ -94,7 +95,7 @@ func folderOf(path string) (project, folder string, ok bool) {
 		return "", "", false
 	}
 	project, err := url.PathUnescape(parts[0])
-	return project, parts[1], err == nil && slices.Contains(overview.Folders, parts[1])
+	return project, parts[1], err == nil && slices.Contains(shared.NoteFolders, parts[1])
 }
 
 // file returns where the app has the file at path, an address below /open/ whose

@@ -1,0 +1,27 @@
+// Package domain holds what finding a project's notes needs from the outside.
+package domain
+
+// Home is a folder with a card in a notes folder.
+type Home struct {
+	Dir string
+	// Code is the folder of code that its card names, or "".
+	Code string
+}
+
+// Disk looks at the folders of this computer. It changes nothing.
+type Disk interface {
+	// HasNotes reports whether path is a folder that can hold notes of the project whose
+	// code is in the folder project. A link may lead to it, but not to one around project.
+	HasNotes(path, project string) bool
+	// IsRepository reports whether project is a Git repository's own folder.
+	IsRepository(project string) bool
+	// Parent returns the folder that path is really in, with its links followed.
+	Parent(path string) string
+	// Homes returns the folders called name in the notes folders, that of new projects
+	// first and then the earlier ones.
+	Homes(name string) ([]Home, error)
+	// Another reports whether path is a folder, and not project.
+	Another(path, project string) bool
+	// ClaudeMemory returns where Claude keeps what it remembers about project.
+	ClaudeMemory(project string) string
+}
