@@ -93,7 +93,7 @@ func (m Memories) show(project string) (string, error) {
 		say("To copy to %s", shared.Printable(found.Home))
 	}
 	if len(found.Settings) > 0 {
-		say("\nTo change, so that Claude %s:", map[bool]string{true: "does so in every worktree", false: "uses that folder"}[found.State == notes.WithNotes])
+		say("\nWhat changes, so that Claude %s:", map[bool]string{true: "does so in every worktree", false: "uses that folder"}[found.State == notes.WithNotes])
 		said.WriteString(lines(found.Settings))
 	}
 	if found.Working && found.State == notes.InOwnFolder {
@@ -122,6 +122,9 @@ func lines(settings []notes.Setting) string {
 		list += "  " + shared.Printable(setting.File)
 		if setting.New {
 			list += ", a new file"
+		}
+		if setting.ForGit {
+			list += ", so that Git leaves that file out of the project"
 		}
 		list += "\n    " + shared.Printable(setting.Line) + "\n"
 		if setting.Was != "" {

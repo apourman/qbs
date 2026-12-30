@@ -108,7 +108,7 @@ func TestClaudeKeepsMemoriesWithTheNotesAndGoesBack(t *testing.T) {
 	if shown.State != notes.InOwnFolder || shown.Now != r.own || shown.Home != r.with || shown.Files != 2 || shown.Back || shown.Working {
 		t.Errorf("before: %+v", shown)
 	}
-	if want := []notes.Setting{{File: r.settings, New: true, Line: shared.MemoryLine(r.with)}, {File: exclude, New: len(before) == 0, Line: "**/.claude/settings.local.json"}}; !slices.Equal(shown.Settings, want) {
+	if want := []notes.Setting{{File: r.settings, New: true, Line: shared.MemoryLine(r.with)}, {File: exclude, New: len(before) == 0, Line: "**/.claude/settings.local.json", ForGit: true}}; !slices.Equal(shown.Settings, want) {
 		t.Errorf("it would change %+v, want %+v", shown.Settings, want)
 	}
 	r.gone(r.settings)

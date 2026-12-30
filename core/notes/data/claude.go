@@ -186,7 +186,7 @@ func (c ClaudeSettings) Missing(project, dir string) ([]notes.Setting, error) {
 		if exclude != "" && !told[exclude] {
 			told[exclude] = true
 			_, err := os.Lstat(exclude)
-			missing = append(missing, notes.Setting{File: exclude, New: errors.Is(err, fs.ErrNotExist), Line: hiding})
+			missing = append(missing, notes.Setting{File: exclude, New: errors.Is(err, fs.ErrNotExist), Line: hiding, ForGit: true})
 		}
 	}
 	return missing, nil
@@ -266,7 +266,7 @@ func (c ClaudeSettings) Point(project, dir string) error {
 	}
 	at := -1
 	for _, setting := range missing {
-		if setting.Line == hiding { // it comes after the file that Git is to leave alone
+		if setting.ForGit { // it comes after the file that Git is to leave alone
 			err = c.hide(project, changes, at, setting.File)
 		} else {
 			changes, at, err = c.put(project, changes, setting.File, dir)

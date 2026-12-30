@@ -44,6 +44,7 @@ type settingView struct {
 	New  bool   `json:"new"`
 	Line string `json:"line"`
 	Was  string `json:"was"`
+	Git  bool   `json:"git"`
 }
 
 // memoriesView is where a project's memories are, with ~ for the home directory.
@@ -91,7 +92,7 @@ func addMemories(mux *http.ServeMux, page Page) {
 			m.State, short(m.Now), short(m.Home), short(m.Old), m.ForAll, m.Linked, m.Files, m.Bytes,
 			append([]string{}, m.Changed...), append([]string{}, m.Missing...),
 			views(m.Settings, func(s notes.Setting) settingView {
-				return settingView{short(s.File), s.New, s.Line, short(s.Was)}
+				return settingView{short(s.File), s.New, s.Line, short(s.Was), s.ForGit}
 			}), m.Back, m.Working, brief(m.Refusal),
 		})
 	})

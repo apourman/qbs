@@ -17,7 +17,7 @@ flowchart LR
 
 Each directory is a feature: `workspace/`, `skills/`, `agents/`, `backlog/`, `notes/` (where a
 project's notes are, which every other feature asks, moving them, changing them,
-[keeping their versions](../docs/adr/0004-note-versions.md), and the loose ones of no project), `overview/` (every project on one page,
+[keeping their versions](../docs/adr/0004-note-versions.md), [where Claude keeps its memories](../docs/claude-memories.md), and the loose ones of no project), `overview/` (every project on one page,
 qbs's icon and its installation on Windows), `projects/` (making a new project, and the setup it needs),
 `leftovers/`, `sandboxes/` (making small virtual machines ready for agents), `forgejo/` ([the code server that comes with qbs](../docs/adr/0007-forgejo.md)), `lanes/` ([workers](../docs/adr/0006-workers.md) that build backlog items in them), `usage/` and `selfupdate/`. `shared/` holds how features start Git, the limit on
 reading a project's files, how a file of a qbs release is downloaded and checked, which of two

@@ -7,8 +7,8 @@ type Kept struct {
 	ForAll bool
 }
 
-// Setting is a line that a settings file on this computer needs, so that Claude keeps the
-// memories of a project where they belong.
+// Setting is a line that a file on this computer needs, so that Claude keeps the memories of a
+// project where they belong.
 type Setting struct {
 	File string
 	// New says that there is no such file yet.
@@ -16,6 +16,9 @@ type Setting struct {
 	Line string
 	// Was is the folder that the file names now, or "".
 	Was string
+	// ForGit says that it is a file of Git's, for it to leave Claude's settings out of the
+	// project.
+	ForGit bool
 }
 
 // ClaudeSettings are the user's settings for Claude Code. qbs changes only those of a project

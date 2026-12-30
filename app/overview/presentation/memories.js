@@ -54,14 +54,14 @@ async function changeMemories(does, words, body = {}) {
   return problem;
 }
 
-const settingLines = now => now.settings.map(s => `<p class="setting">${esc(s.file)}${s.new ? ', a new file' : ''}<code>${esc(s.line)}</code>${s.was ? `in the place of ${esc(s.was)}` : ''}</p>`).join('');
+const settingLines = now => now.settings.map(s => `<p class="setting">${esc(s.file)}${s.new ? ', a new file' : ''}${s.git ? ', so that Git leaves that file out of the project' : ''}<code>${esc(s.line)}</code>${s.was ? `in the place of ${esc(s.was)}` : ''}</p>`).join('');
 
 function askKeepMemories() {
   const { now } = recalled, moves = now.state === 'own' && !now.linked;
   if (now.refusal) { recalled.said = now.refusal; recalled.failed = true; showMemories(); return; }
   asking(now.state === 'notes' ? 'Have Claude use them in every worktree?' : 'Keep what Claude remembers with the notes?', `${moves ? `<dl class="kv"><dt>From</dt><dd>${esc(now.now)}</dd><span></span><dt>To</dt><dd>${esc(now.home)}</dd><span></span><dt>Copies</dt><dd>${memories(now.files)}, ${size(now.bytes)}</dd><span></span></dl>` : ''}
     ${moves && now.forAll ? '<p class="bad">That is one folder for all your projects, so this copies all of it. qbs never deletes it.</p>' : ''}
-    <p><b>Changes in Claude’s settings, for this project alone</b></p>${settingLines(now)}
+    <p><b>What changes, for this project alone</b></p>${settingLines(now)}
     ${moves ? '<p>qbs copies and compares every file first. The old folder stays until you delete it.</p>' : ''}<p>You can go back, and then the settings are as they were.</p>
     ${moves && now.working ? '<p class="bad">A session seems to work in this project now. It goes on using the old folder until it ends.</p>' : ''}`, 'Change', () =>
     changeMemories('keep', d => `Done.${d.compared ? ` qbs compared ${memories(d.compared)}, and all are the same.` : ''} A session that runs now goes on as before until it ends.`));
