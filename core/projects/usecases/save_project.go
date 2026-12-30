@@ -73,7 +73,7 @@ func (u SaveProjectUseCase) Execute(in SaveProjectInput) (SavedProject, error) {
 	} else if saved, err = u.repository(in, branches); err != nil || saved.Refusal != "" {
 		return saved, err
 	}
-	err = u.forgejo.Send(in.Dir, saved.Repository, send)
+	err = u.forgejo.Send(in.Dir, saved.Repository, send, true)
 	u.reports.Report(in.Dir, why(err))
 	if err != nil || origin != "" {
 		return saved, err
@@ -102,14 +102,11 @@ func (u SaveProjectUseCase) repository(in SaveProjectInput, branches []string) (
 		if err != nil {
 			return SavedProject{}, err
 		}
-		for _, branch := range branches {
-			head, shared := there[branch]
-			if !shared {
-				continue
-			}
-			if mine, err = u.checkout.Holds(in.Dir, branch, head); err != nil || !mine {
-				return SavedProject{Refusal: repository.Refusal("Forgejo", false)}, err
-			}
+		mine, err = projects.Mine(branches, there, func(branch, head string) (bool, error) {
+			return u.checkout.Holds(in.Dir, branch, head)
+		})
+		if err != nil {
+			return SavedProject{}, err
 		}
 	}
 	if refusal := repository.Refusal("Forgejo", mine); refusal != "" {

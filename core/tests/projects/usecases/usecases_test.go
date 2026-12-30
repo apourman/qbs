@@ -31,6 +31,9 @@ type host struct {
 	knows         map[string]bool
 	public        bool
 	silent        bool // it cannot be asked about its copies
+	tags          map[string]string
+	// copiedTo is where Copy was last told to keep one.
+	copiedTo string
 }
 
 func (h *host) Account() (string, error) {
@@ -55,7 +58,8 @@ func (h *host) Push(string, projects.Repository) error {
 	h.updated++
 	return h.refuses
 }
-func (h *host) Copy(projects.Repository, string) (projects.Copy, error) {
+func (h *host) Copy(_ projects.Repository, address string) (projects.Copy, error) {
+	h.copiedTo = address
 	return projects.Copy{Key: "key"}, nil
 }
 func (h *host) Update(projects.Repository) error { return nil }
@@ -78,13 +82,18 @@ func (h *host) Branches(projects.Repository) (map[string]string, error) {
 	return h.heads, nil
 }
 
+func (h *host) Tags(projects.Repository) (map[string]string, error) { return h.tags, nil }
+
 // Named takes what starts with at/ for its own.
 func (h *host) Named(address string) (projects.Repository, bool) {
 	name, ours := strings.CutPrefix(address, "at/")
 	return projects.Repository{Name: "me/" + name, Private: true, Address: address}, ours
 }
 func (h *host) Has(_ projects.Repository, commit string) (bool, error) { return h.knows[commit], nil }
-func (h *host) Send(_ string, _ projects.Repository, branches []string) error {
+func (h *host) Send(_ string, _ projects.Repository, branches []string, tags bool) error {
+	if tags {
+		branches = append(slices.Clone(branches), "+tags")
+	}
 	h.sent = append(h.sent, strings.Join(branches, " "))
 	return h.refuses
 }
@@ -102,7 +111,7 @@ func (h *host) Look(name string) (projects.Repository, error) {
 	if h.has == nil {
 		return projects.Repository{}, fs.ErrNotExist
 	}
-	return projects.Repository{Name: name, Private: !h.public}, nil
+	return projects.Repository{Name: name, Private: !h.public, Address: "at/copy"}, nil
 }
 
 type checkout map[string]string

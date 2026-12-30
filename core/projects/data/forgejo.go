@@ -477,6 +477,27 @@ func (f Forgejo) Branches(of projects.Repository) (map[string]string, error) {
 	}
 }
 
+// Tags returns each tag of of with its commit.
+func (f Forgejo) Tags(of projects.Repository) (map[string]string, error) {
+	const each = 50 // Forgejo gives no more at once
+	tags := map[string]string{}
+	for page := 1; ; page++ {
+		var found []struct {
+			Name   string
+			Commit struct{ SHA string }
+		}
+		if err := f.call("GET", fmt.Sprintf("/repos/%s/tags?limit=%d&page=%d", of.Name, each, page), nil, &found); err != nil {
+			return nil, err
+		}
+		for _, tag := range found {
+			tags[tag.Name] = tag.Commit.SHA
+		}
+		if len(found) < each {
+			return tags, nil
+		}
+	}
+}
+
 // Has reports whether of has commit.
 func (f Forgejo) Has(of projects.Repository, commit string) (bool, error) {
 	err := f.call("GET", "/repos/"+of.Name+"/git/commits/"+url.PathEscape(commit), nil, nil)
@@ -488,7 +509,7 @@ func (f Forgejo) Has(of projects.Repository, commit string) (bool, error) {
 
 // Send pushes branches of dir to to, which dir then knows as origin, and has Git there sign
 // in by itself from then on. Nothing of the project's runs while it does.
-func (f Forgejo) Send(dir string, to projects.Repository, branches []string) error {
+func (f Forgejo) Send(dir string, to projects.Repository, branches []string, tags bool) error {
 	login, err := f.login()
 	if err != nil {
 		return err
@@ -502,10 +523,14 @@ func (f Forgejo) Send(dir string, to projects.Repository, branches []string) err
 			return err
 		}
 		env, clean := signing(login, to.Name)
+		follow := "--no-follow-tags" // whatever the user's settings say
+		if tags {
+			follow = "--follow-tags"
+		}
 		// A server that stops answering must not hold up the end of qbs, which waits for this.
 		args := slices.Concat(shared.Still, hooks, []string{"-c", "http.lowSpeedLimit=1", "-c", "http.lowSpeedTime=120"},
 			asOrigin(to.Address, direct(login.Address)+"/"+to.Name+".git"),
-			[]string{"push", "-q", "-u", "--follow-tags", "--recurse-submodules=no", "origin"})
+			[]string{"push", "-q", "-u", follow, "--recurse-submodules=no", "origin"})
 		for _, branch := range branches {
 			args = append(args, "refs/heads/"+branch+":refs/heads/"+branch)
 		}

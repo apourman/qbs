@@ -87,14 +87,19 @@ starts it first. Where this computer cannot run sandboxes they go to GitHub, as 
   `forgejo-api.sh`, which asks in the same way.
 - **What a worker brought in is sent by itself,** by a look every 20 seconds at the branches that
   have a worker's commit which `origin` lacks. It is a look and no step of bringing in, so it
-  also tries again after a failure, and after a restart. Only `next` and the main branch go.
-  Commits of the user's own are theirs to send, and the page counts them.
+  also tries again after a failure, and after a restart. Only `next` and the main branch go,
+  each only when it has such a commit, and without tags. Commits of the user's own are theirs to
+  send, and the page counts them.
 - **Nothing of a project runs** while qbs sends without being asked: hooks and the file monitor are
   off, as for bringing in ([ADR 0006](0006-workers.md)).
 - **The copy on GitHub is Forgejo's push mirror** with a key of its own, as New project made it
   already. The page reads it back from Forgejo, which says why the last one failed, and asks GitHub
   for its branches only for a project whose copy is on. A repository on GitHub that was there is
-  taken only when Forgejo has all that its branches of the same names hold, since a mirror overwrites.
+  taken only when Forgejo has all its branches and tags, since a mirror overwrites and deletes
+  (`git push --mirror`). Sending again goes where the copy already goes.
+- **A runner runs what arrives.** The Forgejo that comes with qbs has none. A Forgejo of the
+  user's own, or a GitHub copy, that has one runs the project's workflows on what qbs sends by
+  itself, a worker's changes to them included.
 
 ## What later work builds on
 

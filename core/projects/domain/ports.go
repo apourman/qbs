@@ -180,9 +180,12 @@ type Forgejo interface {
 	Branches(repository Repository) (map[string]string, error)
 	// Has reports whether repository has commit.
 	Has(repository Repository, commit string) (bool, error)
-	// Send pushes branches of dir to repository as they are, overwriting nothing there, for
-	// dir to know it as origin. Git in dir may sign in by itself from then on.
-	Send(dir string, repository Repository, branches []string) error
+	// Send pushes branches of dir to repository as they are, with the tags on them when tags
+	// says so, overwriting nothing there, for dir to know it as origin. Git in dir may sign in
+	// by itself from then on.
+	Send(dir string, repository Repository, branches []string, tags bool) error
+	// Tags returns each tag of repository with its commit.
+	Tags(repository Repository) (map[string]string, error)
 	// Copies returns every copy of repository on GitHub, and StopCopy ends one.
 	Copies(repository Repository) ([]Copy, error)
 	StopCopy(repository Repository, copied Copy) error
@@ -204,6 +207,8 @@ type GitHub interface {
 	Allow(repository Repository, key string) error
 	// Branches returns each branch of repository with its latest commit.
 	Branches(repository Repository) (map[string]string, error)
+	// Tags returns each tag of repository with its commit.
+	Tags(repository Repository) (map[string]string, error)
 	// Look returns the repository called by its owner and name, or an error matching
 	// fs.ErrNotExist.
 	Look(name string) (Repository, error)

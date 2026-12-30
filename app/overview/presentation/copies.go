@@ -4,7 +4,6 @@ import (
 	"context"
 	_ "embed"
 	"net/http"
-	"net/url"
 	"sync"
 
 	web "github.com/apourman/qbs/app/shared/presentation"
@@ -30,10 +29,10 @@ type (
 	CopyCode interface {
 		Execute(in making.CopyCodeInput) (projects.Repository, error)
 	}
-	// StopCopying switches it off.
-	StopCopying interface{ Execute(dir string) error }
-	// KeepSaved sends what was brought into projects to Forgejo. It runs again and again.
-	KeepSaved interface {
+	// StopCopy switches it off.
+	StopCopy interface{ Execute(dir string) error }
+	// SendBroughtWork sends what was brought into projects to Forgejo. It runs again and again.
+	SendBroughtWork interface {
 		Execute(leaving func() bool) error
 	}
 )
@@ -41,12 +40,12 @@ type (
 // CopySetup is what a project's page is wired to about its copies.
 type CopySetup struct {
 	// Project returns the code folder of a project on Home, and what its README says it is.
-	Project       func(name string) (dir, about string, err error)
-	ShowCopies    ShowCopies
-	SaveInForgejo SaveInForgejo
-	CopyCode      CopyCode
-	StopCopying   StopCopying
-	KeepSaved     KeepSaved
+	Project         func(name string) (dir, about string, err error)
+	ShowCopies      ShowCopies
+	SaveInForgejo   SaveInForgejo
+	CopyCode        CopyCode
+	StopCopy        StopCopy
+	SendBroughtWork SendBroughtWork
 }
 
 type copiesView struct {
@@ -99,7 +98,7 @@ func addCopies(mux *http.ServeMux, setup CopySetup) {
 			On: shown.Copy.On, To: shown.Copy.To, Failed: shown.Copy.Failed, Behind: shown.Copy.Behind, Public: shown.Copy.Public, Unchecked: shown.Copy.Unchecked,
 		}}
 		if shown.Copy.To != "" {
-			view.Copy.URL = (&url.URL{Scheme: "https", Host: "github.com", Path: "/" + shown.Copy.To}).String()
+			view.Copy.URL = "https://github.com/" + shown.Copy.To
 		}
 		web.Send(w, http.StatusOK, view)
 	})
@@ -120,7 +119,7 @@ func addCopies(mux *http.ServeMux, setup CopySetup) {
 			})(w, r)
 		})
 	}
-	act("POST /api/copies/{project}/save", func(name, dir, about string) (string, error) {
+	act("POST /api/copies/{project}/save", func(_, dir, about string) (string, error) {
 		return setup.SaveInForgejo.Execute(context.Background(), workflows.SaveInForgejoInput{
 			SaveProjectInput: making.SaveProjectInput{Dir: dir, About: about}, Report: func(string) {},
 		})
@@ -130,6 +129,6 @@ func addCopies(mux *http.ServeMux, setup CopySetup) {
 		return "", err
 	})
 	act("POST /api/copies/{project}/stop", func(_, dir, _ string) (string, error) {
-		return "", setup.StopCopying.Execute(dir)
+		return "", setup.StopCopy.Execute(dir)
 	})
 }

@@ -241,7 +241,7 @@ func (Checkout) Unsent(dir, branch, mark string) (projects.Unsent, error) {
 // is not in it.
 func (Checkout) Holds(dir, branch, commit string) (bool, error) {
 	_, err := git(dir, nil, "merge-base", "--is-ancestor", commit, "refs/heads/"+branch)
-	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && (exit.ExitCode() == 1 || exit.ExitCode() == 128) {
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok && (exit.ExitCode() == 1 || exit.ExitCode() == 128) {
 		return false, nil
 	}
 	return err == nil, err

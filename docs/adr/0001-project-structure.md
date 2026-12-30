@@ -126,7 +126,7 @@ project's.
   create in the order each needs the one before, and holds no rules. `SaveInForgejoUseCase`
   asks `forgejo/` whose Forgejo there is, starts the one that comes with qbs unless the user has
   their own, and has `projects/` save the project. What is sent by itself after work is brought
-  in is no such step: `KeepSavedUseCase` looks for it. `qbs sync`
+  in is no such step: `SendBroughtWorkUseCase` looks for it. `qbs sync`
   stays out of it: it installs the skills, the agents and the
   shared instructions in turn, from `cli/skills/presentation`, but no install needs
   another one's result, and stopping between two leaves each feature valid.
@@ -186,7 +186,7 @@ reserved directories need none.
 
 ```structure
 package core/
-integration core/workflows/ making a project runs projects, workspace, overview and backlog in order; updating from the page runs selfupdate; finishing an update runs overview, skills, agents and workspace; a loose note becomes an item with notes and backlog, read as overview reads one; a worker's item runs backlog and lanes; removing a project runs overview and lanes; choosing a Forgejo runs sandboxes, forgejo and projects
+integration core/workflows/ making a project runs forgejo, projects, workspace, overview and backlog in order; saving a project runs forgejo and projects; updating from the page runs selfupdate; finishing an update runs overview, skills, agents and workspace; a loose note becomes an item with notes and backlog, read as overview reads one; a worker's item runs backlog and lanes; removing a project runs overview and lanes; choosing a Forgejo runs sandboxes, forgejo and projects
 allow core/README.md the package README
 allow core/tests/** the tests
 package cli/

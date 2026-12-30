@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -163,17 +162,10 @@ func TestForgejo(t *testing.T) {
 		t.Helper()
 		arrived(when, "recipe-box", "main", gitSays(t, code, "rev-parse", "HEAD"), 20*time.Second)
 	}
-	// push is a git push as the user types it, with nobody there to answer.
-	push := func() (string, error) {
-		cmd := exec.Command("git", "push")
-		cmd.Dir, cmd.Env = code, append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=never")
-		said, err := cmd.CombinedOutput()
-		return string(said), err
-	}
 	saved("after making a project")
 
 	machine.Git(t, code, "commit", "-q", "--allow-empty", "-m", "one of my own")
-	if said, err := push(); err != nil {
+	if said, err := machine.Push(code); err != nil {
 		t.Errorf("a git push asks for something while qbs runs: %v\n%s", err, said)
 	}
 	saved("after a git push")
@@ -246,7 +238,7 @@ func TestForgejo(t *testing.T) {
 	})}
 	go func() { _ = another.Serve(listener) }()
 	machine.Git(t, code, "commit", "-q", "--allow-empty", "-m", "while qbs is off")
-	if said, err := push(); err == nil || signed.Load() != 0 {
+	if said, err := machine.Push(code); err == nil || signed.Load() != 0 {
 		t.Errorf("while qbs is off a git push sent the key %d times: %v\n%s", signed.Load(), err, said)
 	}
 	if err := another.Close(); err != nil {

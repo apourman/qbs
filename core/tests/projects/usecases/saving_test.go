@@ -31,16 +31,16 @@ func TestSaveProjectSavesEverythingOnceAndWhatIsNewLater(t *testing.T) {
 		refused bool
 		problem string
 	}{
-		"only on this computer":       {checkout{"branches": "main topic"}, host{}, []string{"main topic"}, false, ""},
+		"only on this computer":       {checkout{"branches": "main topic"}, host{}, []string{"main topic +tags"}, false, ""},
 		"nothing committed":           {checkout{}, host{}, nil, true, ""},
 		"one of another project":      {checkout{"branches": "main"}, host{has: &mine, heads: map[string]string{"main": "theirs"}}, nil, true, ""},
 		"one with other branches":     {checkout{"branches": "main"}, host{has: &mine, heads: map[string]string{"old": "abc"}}, nil, true, ""},
-		"one from an earlier try":     {checkout{"branches": "main", "holds": "abc"}, host{has: &mine, heads: map[string]string{"main": "abc"}}, []string{"main"}, false, ""},
+		"one from an earlier try":     {checkout{"branches": "main", "holds": "abc"}, host{has: &mine, heads: map[string]string{"main": "abc"}}, []string{"main +tags"}, false, ""},
 		"one everyone can see":        {checkout{"branches": "main"}, host{has: &public}, nil, true, ""},
-		"saved, with work since":      {checkout{"origin": "at/box", "branches": "main next topic", "unsent next": "2", "unsent topic": "1"}, host{}, []string{"next"}, false, ""},
-		"saved, with all of it":       {checkout{"origin": "at/box", "branches": "main"}, host{}, []string{""}, false, ""},
+		"saved, with work since":      {checkout{"origin": "at/box", "branches": "main next topic", "unsent next": "2", "unsent topic": "1"}, host{}, []string{"next +tags"}, false, ""},
+		"saved, with all of it":       {checkout{"origin": "at/box", "branches": "main"}, host{}, []string{"+tags"}, false, ""},
 		"its code goes elsewhere":     {checkout{"origin": "git@github.com:me/box.git", "branches": "main"}, host{}, nil, true, ""},
-		"the server has other things": {checkout{"branches": "main"}, host{refuses: errors.New("! [rejected] main -> main (fetch first)")}, []string{"main"}, false, "git pull"},
+		"the server has other things": {checkout{"branches": "main"}, host{refuses: errors.New("! [rejected] main -> main (fetch first)")}, []string{"main +tags"}, false, "git pull"},
 	} {
 		at, said := c.host, reports{}
 		saved, err := making.NewSaveProjectUseCase(c.code, &at, said).Execute(making.SaveProjectInput{Dir: "/box"})
@@ -58,7 +58,7 @@ func TestSaveProjectSavesEverythingOnceAndWhatIsNewLater(t *testing.T) {
 }
 
 // What a worker brought in goes by itself. What the user committed by hand is theirs to send.
-func TestKeepSavedSendsBroughtWork(t *testing.T) {
+func TestSendBroughtWorkSendsOnlyBranchesWithIt(t *testing.T) {
 	for name, c := range map[string]struct {
 		code checkout
 		host host
@@ -67,7 +67,8 @@ func TestKeepSavedSendsBroughtWork(t *testing.T) {
 	}{
 		"nothing new":            {checkout{"origin": "at/box", "branches": "main next"}, host{}, nil, ""},
 		"the user's own commits": {checkout{"origin": "at/box", "branches": "main next", "unsent next": "1"}, host{}, nil, "before"},
-		"brought work":           {checkout{"origin": "at/box", "branches": "main next", "unsent next": "3", "marked next": "yes", "unsent main": "1"}, host{}, []string{"next main"}, ""},
+		"brought work":           {checkout{"origin": "at/box", "branches": "main next", "unsent next": "3", "marked next": "yes", "unsent main": "1"}, host{}, []string{"next"}, ""},
+		"brought work on both":   {checkout{"origin": "at/box", "branches": "main next", "unsent next": "1", "marked next": "yes", "unsent main": "1", "marked main": "yes"}, host{}, []string{"next main"}, ""},
 		"into the main branch":   {checkout{"origin": "at/box", "branches": "trunk", "default": "trunk", "unsent trunk": "1", "marked trunk": "yes"}, host{}, []string{"trunk"}, ""},
 		"a branch of the user's": {checkout{"origin": "at/box", "branches": "main mine", "unsent mine": "1", "marked mine": "yes"}, host{}, nil, ""},
 		"that does not arrive":   {checkout{"origin": "at/box", "branches": "next", "unsent next": "1", "marked next": "yes"}, host{refuses: errors.New("Forgejo does not answer")}, []string{"next"}, "Forgejo does not answer"},
@@ -75,14 +76,14 @@ func TestKeepSavedSendsBroughtWork(t *testing.T) {
 		"only on this computer":  {checkout{"branches": "next", "unsent next": "1", "marked next": "yes"}, host{}, nil, "before"},
 	} {
 		at, said := c.host, reports{"/box": "before"}
-		err := making.NewKeepSavedUseCase(c.code, &at, folders{"/box"}, said, "by a worker").Execute(func() bool { return false })
+		err := making.NewSendBroughtWorkUseCase(c.code, &at, folders{"/box"}, said, "by a worker").Execute(func() bool { return false })
 		if err != nil || !slices.Equal(at.sent, c.sent) || said["/box"] != c.says {
 			t.Errorf("%s: sent %q, says %q, %v", name, at.sent, said["/box"], err)
 		}
 	}
 	at := host{}
 	code := checkout{"origin": "at/box", "branches": "next", "unsent next": "1", "marked next": "yes"}
-	if err := making.NewKeepSavedUseCase(code, &at, folders{"/box"}, reports{}, "by a worker").Execute(func() bool { return true }); err != nil || at.sent != nil {
+	if err := making.NewSendBroughtWorkUseCase(code, &at, folders{"/box"}, reports{}, "by a worker").Execute(func() bool { return true }); err != nil || at.sent != nil {
 		t.Errorf("when qbs leaves: sent %q, %v", at.sent, err)
 	}
 }
@@ -138,12 +139,15 @@ func TestSwitchingTheCopyOnTakesOnlyTheProjectsOwnRepository(t *testing.T) {
 		ok            bool
 		allowed       string
 	}{
-		"none yet":                  {host{arrivesAt: 1}, host{heads: full()}, true, "key"},
-		"one it had before":         {host{has: private, heads: map[string]string{"main": "old"}, arrivesAt: 2}, host{heads: full(), knows: map[string]bool{"old": true}}, true, "key"},
-		"one with work of its own":  {host{has: private, heads: map[string]string{"main": "theirs"}}, host{heads: full()}, false, ""},
-		"one with other things":     {host{has: private, heads: map[string]string{"gh-pages": "old"}}, host{heads: full(), knows: map[string]bool{"old": true}}, false, ""},
-		"one everyone can see":      {host{has: public}, host{heads: full()}, false, ""},
-		"made with a token already": {host{arrivesAt: 1}, host{heads: full(), copies: []projects.Copy{{To: "me/box"}}}, true, ""},
+		"none yet":                     {host{arrivesAt: 1}, host{heads: full()}, true, "key"},
+		"one it had before":            {host{has: private, heads: map[string]string{"main": "old"}, arrivesAt: 2}, host{heads: full(), knows: map[string]bool{"old": true}}, true, "key"},
+		"one with work of its own":     {host{has: private, heads: map[string]string{"main": "theirs"}}, host{heads: full()}, false, ""},
+		"one with other things":        {host{has: private, heads: map[string]string{"gh-pages": "old"}}, host{heads: full(), knows: map[string]bool{"old": true}}, false, ""},
+		"one everyone can see":         {host{has: public}, host{heads: full()}, false, ""},
+		"made with a token already":    {host{arrivesAt: 1}, host{heads: full(), copies: []projects.Copy{{To: "me/box"}}}, true, ""},
+		"one with a branch of its own": {host{has: private, heads: map[string]string{"main": "old", "gh-pages": "old"}}, host{heads: full(), knows: map[string]bool{"old": true}}, false, ""},
+		"one with a tag of its own":    {host{has: private, heads: map[string]string{"main": "old"}, tags: map[string]string{"v1": "old"}}, host{heads: full(), knows: map[string]bool{"old": true}}, false, ""},
+		"one with a tag of this one":   {host{has: private, heads: map[string]string{"main": "old"}, tags: map[string]string{"v1": "old"}, arrivesAt: 2}, host{heads: full(), knows: map[string]bool{"old": true}, tags: map[string]string{"v1": "old"}}, true, "key"},
 	} {
 		code := checkout{"origin": "at/box"}
 		at, github := c.forge, c.github
@@ -152,20 +156,26 @@ func TestSwitchingTheCopyOnTakesOnlyTheProjectsOwnRepository(t *testing.T) {
 			t.Errorf("%s: %v, allowed %q, %v", name, err, github.allowed, code)
 		}
 	}
+	// Sending again goes where the copy goes, and makes nothing in another place.
+	theirs := host{copies: []projects.Copy{{To: "org/box", Key: "key"}}, heads: full()}
+	there := host{has: private, arrivesAt: 1}
+	if _, err := making.NewCopyCodeUseCase(checkout{"origin": "at/box"}, &theirs, &there, func() {}).Execute(making.CopyCodeInput{HostCodeInput: making.HostCodeInput{Dir: "/box"}}); err != nil || theirs.copiedTo != "git@github.com:org/box.git" {
+		t.Errorf("a copy that is elsewhere: %v, sent to %q", err, theirs.copiedTo)
+	}
 	code := checkout{"origin": "git@github.com:me/box.git"}
 	if _, err := making.NewCopyCodeUseCase(code, &host{}, &host{}, func() {}).Execute(making.CopyCodeInput{HostCodeInput: making.HostCodeInput{Dir: "/box"}}); err == nil {
 		t.Error("code that is not in Forgejo got a copy")
 	}
 }
 
-func TestStopCopyingEndsEverySendingToGitHub(t *testing.T) {
+func TestStopCopyEndsEverySendingToGitHub(t *testing.T) {
 	code := checkout{"origin": "at/box", "github": "https://github.com/me/box.git"}
 	at := host{copies: []projects.Copy{{To: "me/box"}, {To: "org/box"}}}
-	if err := making.NewStopCopyingUseCase(code, &at).Execute("/box"); err != nil || !slices.Equal(at.stopped, []string{"me/box", "org/box"}) || code["github"] != "" || code["declined"] != "yes" {
+	if err := making.NewStopCopyUseCase(code, &at).Execute("/box"); err != nil || !slices.Equal(at.stopped, []string{"me/box", "org/box"}) || code["github"] != "" || code["declined"] != "yes" {
 		t.Errorf("stopped %q, %v, %v", at.stopped, code, err)
 	}
 	elsewhere := checkout{"origin": "git@github.com:me/box.git"}
-	if err := making.NewStopCopyingUseCase(elsewhere, &host{}).Execute("/box"); err == nil {
+	if err := making.NewStopCopyUseCase(elsewhere, &host{}).Execute("/box"); err == nil {
 		t.Error("it stopped something for code that is not in Forgejo")
 	}
 }

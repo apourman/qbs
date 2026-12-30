@@ -3,7 +3,6 @@ package qbs_test
 import (
 	"bytes"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -59,15 +58,9 @@ func TestASavedProjectGetsTheKeyOnlyWhileForgejoRuns(t *testing.T) {
 		t.Error("the project's Git settings hold the key")
 	}
 	bare := filepath.Join(c.Forge, "me", "thing.git")
-	push := func() (string, error) {
-		cmd := exec.Command("git", "push")
-		cmd.Dir, cmd.Env = code, append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=never")
-		said, err := cmd.CombinedOutput()
-		return string(said), err
-	}
 	arrived := func(text string) {
 		t.Helper()
-		if said, err := push(); err != nil {
+		if said, err := machine.Push(code); err != nil {
 			t.Fatalf("%s: %v\n%s", text, err, said)
 		}
 		if got, want := gitSays(t, bare, "rev-parse", "main"), gitSays(t, code, "rev-parse", "HEAD"); got != want {
@@ -82,7 +75,7 @@ func TestASavedProjectGetsTheKeyOnlyWhileForgejoRuns(t *testing.T) {
 	}
 	commit("three")
 	c.Signed.Store(0)
-	if said, err := push(); err == nil || c.Signed.Load() != 0 {
+	if said, err := machine.Push(code); err == nil || c.Signed.Load() != 0 {
 		t.Errorf("while it is off: %d requests were signed, %v\n%s", c.Signed.Load(), err, said)
 	}
 

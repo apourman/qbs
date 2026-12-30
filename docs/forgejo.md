@@ -27,7 +27,8 @@ account. In Setup, **In the Forgejo that comes with qbs** and **Start it** do th
   only while Forgejo runs.
 - **A copy on GitHub** is a switch on the project's page, once GitHub is connected in Setup.
   qbs makes a private repository there, and Forgejo keeps it up to date by itself. Switching it off
-  stops that, and GitHub keeps what it has.
+  stops that, and GitHub keeps what it has. A repository of that name that is there already is
+  taken only when Forgejo has all its branches and tags, since the copy overwrites and deletes.
 - **When a copy is behind or failed**, the project's page says so, why, and what to do.
 
 ## Using it

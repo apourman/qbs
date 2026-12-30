@@ -144,6 +144,13 @@ func ghFor(t *testing.T, url, token string) http.Handler {
 			for _, key := range keys["list"].([]any) {
 				fmt.Fprintln(w, key.(map[string]any)["key"])
 			}
+		case strings.HasSuffix(args[1], "/tags"):
+			said, _ := api(t, url, token, "GET", "/"+args[1], nil)
+			list, _ := said["list"].([]any)
+			for _, one := range list {
+				tag := one.(map[string]any)
+				fmt.Fprintln(w, tag["name"], tag["commit"].(map[string]any)["sha"])
+			}
 		case strings.HasSuffix(args[1], "/branches"):
 			said, _ := api(t, url, token, "GET", "/"+args[1], nil)
 			list, _ := said["list"].([]any)

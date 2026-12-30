@@ -7,20 +7,20 @@ import (
 	projects "github.com/apourman/qbs/core/projects/domain"
 )
 
-// StopCopyingUseCase ends the copy on GitHub of a project's code. GitHub keeps what it has.
-type StopCopyingUseCase struct {
+// StopCopyUseCase ends the copy on GitHub of a project's code. GitHub keeps what it has.
+type StopCopyUseCase struct {
 	checkout projects.Checkout
 	forgejo  projects.Forgejo
 }
 
-// NewStopCopyingUseCase returns the use case over checkout and forgejo.
-func NewStopCopyingUseCase(checkout projects.Checkout, forgejo projects.Forgejo) StopCopyingUseCase {
-	return StopCopyingUseCase{checkout, forgejo}
+// NewStopCopyUseCase returns the use case over checkout and forgejo.
+func NewStopCopyUseCase(checkout projects.Checkout, forgejo projects.Forgejo) StopCopyUseCase {
+	return StopCopyUseCase{checkout, forgejo}
 }
 
 // Execute ends every sending to GitHub, however it was set up, and forgets the copy in the
 // code folder, so that the page no longer counts on it.
-func (u StopCopyingUseCase) Execute(dir string) error {
+func (u StopCopyUseCase) Execute(dir string) error {
 	origin, err := u.checkout.Remote(dir, "origin")
 	if err != nil {
 		return err

@@ -190,9 +190,9 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	page := a.Open(running.Folder)
 	var replaced atomic.Bool
 	noted, saved := &watch{}, &watch{}
-	go noted.run(page.KeepVersions.Execute, eachLook, "qbs keeps no versions of some notes")
-	if page.Copies.KeepSaved != nil {
-		go saved.run(page.Copies.KeepSaved.Execute, eachSave, "qbs cannot send work to Forgejo")
+	go noted.run(page.KeepVersions.Execute, eachLook, 0, "qbs keeps no versions of some notes")
+	if page.Copies.SendBroughtWork != nil {
+		go saved.run(page.Copies.SendBroughtWork.Execute, eachSave, longestRest, "qbs cannot send work to Forgejo")
 	}
 	page.OpenLanes()
 	kept := page.Forgejo.keep(&replaced)

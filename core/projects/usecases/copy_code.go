@@ -3,7 +3,9 @@ package usecases
 import (
 	"errors"
 	"io/fs"
+	"maps"
 	"path"
+	"slices"
 	"strings"
 
 	projects "github.com/apourman/qbs/core/projects/domain"
@@ -51,11 +53,11 @@ func (u CopyCodeUseCase) Execute(in CopyCodeInput) (projects.Repository, error) 
 			return projects.Repository{}, errors.New("Its code is not in the Forgejo that qbs works with yet. Save it there first.")
 		}
 	}
-	copied, err := u.repository(path.Base(from.Name), in.Project.About, from)
-	if err != nil {
-		return copied, err
-	}
 	copies, err := u.forgejo.Copies(from)
+	if err != nil {
+		return projects.Repository{}, err
+	}
+	copied, err := u.target(path.Base(from.Name), in.Project.About, from, copies)
 	if err != nil {
 		return copied, err
 	}
@@ -93,9 +95,27 @@ func (u CopyCodeUseCase) Execute(in CopyCodeInput) (projects.Repository, error) 
 	return copied, u.checkout.AddRemote(in.Dir, "github", copied.Address)
 }
 
+// target returns where the copy of from goes: where the one that there is goes, and else to
+// a repository of the user's own for it. So sending again makes nothing elsewhere.
+func (u CopyCodeUseCase) target(name, about string, from projects.Repository, copies []projects.Copy) (projects.Repository, error) {
+	if len(copies) > 0 {
+		found, err := u.github.Look(projects.Shown(copies).To)
+		if err == nil {
+			if refusal := found.Refusal("GitHub", true); refusal != "" {
+				return found, errors.New(refusal)
+			}
+			return found, nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return found, err
+		}
+	}
+	return u.repository(name, about, from)
+}
+
 // repository returns the private repository on GitHub for the copy of from, made when
-// missing. Forgejo overwrites what is in it, so one that was there is taken only when
-// Forgejo has all that its branches of the same names have.
+// missing. Forgejo overwrites what is in it and deletes what it lacks itself, so one that was
+// there is taken only when Forgejo has all its branches and tags.
 func (u CopyCodeUseCase) repository(name, about string, from projects.Repository) (projects.Repository, error) {
 	found, err := u.github.Repository(name)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -114,16 +134,23 @@ func (u CopyCodeUseCase) repository(name, about string, from projects.Repository
 		if err != nil {
 			return found, err
 		}
-		for branch, head := range there {
-			if _, both := here[branch]; !both {
-				continue
-			}
-			if mine, err = u.forgejo.Has(from, head); err != nil {
+		mine, err = projects.Mine(slices.Collect(maps.Keys(here)), there, func(_, head string) (bool, error) {
+			return u.forgejo.Has(from, head)
+		})
+		if err != nil {
+			return found, err
+		}
+		tags, err := u.github.Tags(found)
+		if err != nil {
+			return found, err
+		}
+		kept := map[string]string{}
+		if len(tags) > 0 {
+			if kept, err = u.forgejo.Tags(from); err != nil {
 				return found, err
-			} else if !mine {
-				break
 			}
 		}
+		mine = mine && projects.Covers(here, there) && projects.Complete(kept, tags)
 	}
 	if refusal := found.Refusal("GitHub", mine); refusal != "" {
 		return found, errors.New(refusal)
@@ -143,7 +170,7 @@ func (u CopyCodeUseCase) send(from, copied projects.Repository) error {
 		}
 		on, onErr := u.github.Branches(copied)
 		want, wantErr := u.forgejo.Branches(from)
-		if err = errors.Join(onErr, wantErr); err == nil && len(want) > 0 && holds(on, want) {
+		if err = errors.Join(onErr, wantErr); err == nil && len(want) > 0 && projects.Complete(on, want) {
 			return nil
 		}
 	}

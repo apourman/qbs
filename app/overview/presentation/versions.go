@@ -59,6 +59,8 @@ const (
 	eachLook  = time.Minute
 	// eachSave is short, since work that was brought in is to be in Forgejo within a minute.
 	eachSave = 20 * time.Second
+	// longestRest keeps that after a long send.
+	longestRest = 40 * time.Second
 )
 
 // watch does what comes round again for as long as qbs runs, such as keeping versions of what
@@ -83,8 +85,9 @@ func (n *watch) stays() {
 	n.looking.Unlock()
 }
 
-// run does round each time each has passed, and says what failed when it is new.
-func (n *watch) run(round func(leaving func() bool) error, each time.Duration, failed string) {
+// run does round each time each has passed, and says what failed when it is new. After a slow
+// round it rests longer, but no longer than most, unless that is 0.
+func (n *watch) run(round func(leaving func() bool) error, each, most time.Duration, failed string) {
 	said := ""
 	for wait := firstLook; ; {
 		time.Sleep(wait)
@@ -101,6 +104,9 @@ func (n *watch) run(round func(leaving func() bool) error, each time.Duration, f
 		said = problem
 		// A slow disk, such as one of Windows seen from WSL, gets more rest.
 		wait = max(each, 10*time.Since(since))
+		if most > 0 {
+			wait = min(wait, most)
+		}
 	}
 }
 

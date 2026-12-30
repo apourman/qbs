@@ -309,15 +309,25 @@ func (GitHub) Head(of projects.Repository, branch string) (string, error) {
 
 // Branches returns each branch of of with its latest commit.
 func (GitHub) Branches(of projects.Repository) (map[string]string, error) {
-	out, err := gh("api", "repos/"+of.Name+"/branches", "--paginate", "--jq", `.[] | .name + " " + .commit.sha`)
+	return commits(of, "branches")
+}
+
+// Tags returns each tag of of with its commit.
+func (GitHub) Tags(of projects.Repository) (map[string]string, error) {
+	return commits(of, "tags")
+}
+
+// commits returns the commit of each of what of has, by name.
+func commits(of projects.Repository, what string) (map[string]string, error) {
+	out, err := gh("api", "repos/"+of.Name+"/"+what, "--paginate", "--jq", `.[] | .name + " " + .commit.sha`)
 	if err != nil {
 		return nil, err
 	}
-	branches := map[string]string{}
+	at := map[string]string{}
 	for line := range strings.Lines(out) {
-		if name, head, ok := strings.Cut(strings.TrimSpace(line), " "); ok {
-			branches[name] = head
+		if name, commit, ok := strings.Cut(strings.TrimSpace(line), " "); ok {
+			at[name] = commit
 		}
 	}
-	return branches, nil
+	return at, nil
 }

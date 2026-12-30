@@ -112,13 +112,8 @@ func (u ShowCopiesUseCase) Execute(dir string) (ShownCopies, error) {
 }
 
 func (u ShowCopiesUseCase) copy(repository projects.Repository, copies []projects.Copy) ShownCopy {
-	shown := ShownCopy{On: true, To: copies[0].To}
-	for _, one := range copies {
-		if one.Problem != "" {
-			shown.To, shown.Failed = one.To, one.Problem
-			break
-		}
-	}
+	one := projects.Shown(copies)
+	shown := ShownCopy{On: true, To: one.To, Failed: one.Problem}
 	there, err := u.github.Look(shown.To)
 	if errors.Is(err, fs.ErrNotExist) {
 		shown.Unchecked = "GitHub has no repository " + shown.To + " any more, or this sign-in cannot see it."
@@ -135,16 +130,6 @@ func (u ShowCopiesUseCase) copy(repository projects.Repository, copies []project
 		shown.Unchecked = err.Error()
 		return shown
 	}
-	shown.Behind = !holds(on, from)
+	shown.Behind = !projects.Complete(on, from)
 	return shown
-}
-
-// holds reports whether copied has every branch of from as it is there.
-func holds(copied, from map[string]string) bool {
-	for branch, head := range from {
-		if copied[branch] != head {
-			return false
-		}
-	}
-	return true
 }

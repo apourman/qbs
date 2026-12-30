@@ -71,6 +71,9 @@ case "$1 $2" in
 "api repos/"*/branches)
   name=${2#repos/} name=${name%/branches}
   git -C "$at/$name" for-each-ref --format='%(refname:lstrip=2) %(objectname)' refs/heads ;;
+"api repos/"*/tags)
+  name=${2#repos/} name=${name%/tags}
+  git -C "$at/$name" for-each-ref --format='%(refname:lstrip=2) %(objectname)' refs/tags ;;
 "api repos/"*/commits/*)
   name=${2#repos/} branch=${name##*/} name=${name%/commits/*}
   git -C "$at/$name" rev-parse -q --verify "$branch" || { echo "gh: Git Repository is empty. (HTTP 409)" >&2; exit 1; } ;;
@@ -263,6 +266,14 @@ func (c *Computer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.Method + " " + rest {
+	case "GET tags":
+		said, _ := exec.Command("git", "-C", filepath.Join(c.Forge, "me", name+".git"), "for-each-ref", "--format=%(refname:lstrip=2) %(objectname)", "refs/tags").Output()
+		list := []string{}
+		for line := range strings.Lines(string(said)) {
+			tag, commit, _ := strings.Cut(strings.TrimSpace(line), " ")
+			list = append(list, fmt.Sprintf(`{"name":%q,"commit":{"sha":%q}}`, tag, commit))
+		}
+		fmt.Fprintf(w, "[%s]", strings.Join(list, ","))
 	case "GET branches":
 		said, _ := exec.Command("git", "-C", filepath.Join(c.Forge, "me", name+".git"), "for-each-ref", "--format=%(refname:lstrip=2) %(objectname)", "refs/heads").Output()
 		list := []string{}
@@ -356,4 +367,12 @@ func (c *Computer) Read(parts ...string) string {
 		c.T.Error(err)
 	}
 	return string(data)
+}
+
+// Push is a git push in dir as the user types it, with nobody there to answer.
+func Push(dir string) (string, error) {
+	cmd := exec.Command("git", "push")
+	cmd.Dir, cmd.Env = dir, append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=never")
+	said, err := cmd.CombinedOutput()
+	return string(said), err
 }
