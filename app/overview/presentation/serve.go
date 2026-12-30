@@ -293,6 +293,11 @@ func serve(listeners []net.Listener, handler http.Handler, stop <-chan struct{},
 		time.Sleep(5 * time.Millisecond)
 	}
 	update.running.Wait()
+	select {
+	case <-stop: // it was asked while making way
+		restart = false
+	default:
+	}
 	return restart, nil
 }
 
