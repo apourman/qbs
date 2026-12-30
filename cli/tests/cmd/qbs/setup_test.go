@@ -325,7 +325,7 @@ func (c *computer) hears(said *bufio.Scanner, want string) {
 // waiting returns how many gh wait for the user, once that is want or it takes too long.
 func (c *computer) waiting(want int) int {
 	left := 0
-	for range 100 {
+	for began := time.Now(); time.Since(began) < time.Minute; time.Sleep(20 * time.Millisecond) {
 		left = 0
 		ids, _ := os.ReadFile(c.Path("github", "waiting"))
 		for _, id := range strings.Fields(string(ids)) {
@@ -337,7 +337,6 @@ func (c *computer) waiting(want int) int {
 		if left == want {
 			break
 		}
-		time.Sleep(20 * time.Millisecond)
 	}
 	return left
 }
@@ -630,7 +629,12 @@ func TestSetupScreenConnectsForgejo(t *testing.T) {
 func (c *computer) answers() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/answer" {
-			c.write(r.FormValue("text"), "github", r.FormValue("at"))
+			// Renamed into place: the stand-in takes an empty file for a yes, so it must not see
+			// one that is still being written.
+			c.write(r.FormValue("text"), "github", "said")
+			if err := os.Rename(c.Path("github", "said"), c.Path("github", r.FormValue("at"))); err != nil {
+				c.T.Error(err)
+			}
 			return
 		}
 		c.Page.ServeHTTP(w, r)
@@ -700,6 +704,62 @@ func TestSetupScreenConnectsGitHub(t *testing.T) {
 	}
 	if left := c.waiting(0); left != 0 {
 		t.Errorf("%d gh still wait", left)
+	}
+}
+
+// Signing in ends while the page cannot yet use what it looks up then: it must wait for what
+// comes after, or it offers to connect again and loses where the keyboard was.
+func TestSetupScreenWaitsForTheNewestLook(t *testing.T) {
+	for name, meanwhile := range map[string]struct{ before, after string }{
+		// The page looks again whenever the user comes back to it, as they do from GitHub.
+		"a newer look overtakes": {
+			before: `const looks = [];
+				hold = async to => to === '/api/setup' && await new Promise(arrive => looks.push(arrive));
+				await fetch('/answer?at=answer');
+				await until('the look after signing in', () => looks.length === 1);
+				f.contentWindow.dispatchEvent(new Event('focus'));
+				await until('a newer look', () => looks.length === 2);
+				looks[0]();`,
+			after: `looks[1]();`,
+		},
+		"a choice is on its way": {
+			before: `let send, looked = 0;
+				const sent = new Promise(go => { send = go; });
+				hold = async to => { if (to === '/api/setup/code') await sent; if (to === '/api/setup') looked++; };
+				$('#code-github').click();
+				await fetch('/answer?at=answer');
+				await until('the look after signing in', () => looked);`,
+			after: `send();`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wrong := browser.Play(t, `
+				await until('Setup by itself', () => $('#change-github'));
+				$('#change-github').click();
+				await until('the code', () => $('.code'));
+				// hold keeps a request back, or its answer, so that the test says what arrives when.
+				let hold;
+				const real = f.contentWindow.fetch;
+				f.contentWindow.fetch = async (to, how) => {
+					if (to === '/api/setup/code') await hold(to);
+					const res = await real.call(f.contentWindow, to, how);
+					if (to === '/api/setup') await hold(to);
+					return res;
+				};
+				`+meanwhile.before+`
+				for (let i = 0; i < 10; i++) await fetch('/tick');
+				check('it does not offer to connect again', !$('#change-github'));
+				`+meanwhile.after+`
+				const next = () => $('#change-disconnect-github');
+				await until('the next button', () => next() && f.contentDocument.activeElement === next());`, func() http.Handler {
+				c := newComputer(t)
+				c.write("", "github", "signed-out")
+				return c.answers()
+			})
+			if wrong != "" {
+				t.Error("wrong:", wrong)
+			}
+		})
 	}
 }
 

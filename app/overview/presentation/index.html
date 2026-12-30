@@ -355,13 +355,18 @@ function showPlan() {
 
 // loadSetup asks what this computer has. Asking takes a moment, so away from the pages
 // that show it an answer is good for a while.
-let asks = 0, checked = 0, greeted = false, choosing = 0, kept = Promise.resolve();
-async function loadSetup() {
+let asks = 0, checked = 0, greeted = false, choosing = 0, kept = Promise.resolve(), looks = 0, looking;
+function loadSetup() {
   if (run?.busy || setup && !['new', 'setup'].includes(view.page) && Date.now() - checked < 600000) return;
+  return looking = askSetup(++looks);
+}
+async function askSetup(look) {
   const ask = ++asks;
   let got = null;
   try { got = JSON.parse(await get('/api/setup')); } catch {}
-  if (ask !== asks || choosing) return; // it was changed or asked again meanwhile, or is changing
+  if (look !== looks) return looking; // a newer look overtook this one, and whoever waits needs what it brings
+  if (choosing) { await kept; return loadSetup(); } // an answer is being kept, so look again once it is
+  if (ask !== asks) return; // it was changed meanwhile
   const first = !setup; setup = got; checked = Date.now();
   // Setup opens by itself, once, for someone who has not used qbs yet.
   if (setup && !setup.chosen && !greeted && loaded && !data.projects.length && !data.removed.length && !location.search) {
