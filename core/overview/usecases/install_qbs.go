@@ -21,13 +21,14 @@ func NewInstallQbsUseCase(installation overview.Installation, releases shared.Re
 	return InstallQbsUseCase{installation, releases, version, processor}
 }
 
-// IconChoice says which qbs the icon is to open where one in WSL has it.
+// IconChoice says which qbs the icon is to open where the other one has it: one in WSL for a
+// qbs on Windows, and the other way round.
 type IconChoice int
 
 const (
 	AskWhichQbs IconChoice = iota
 	IconOpensThisQbs
-	IconStaysWithWSL
+	IconStays
 )
 
 // InstallQbsInput is the folder of projects that the icon opens, and the choice about it.
@@ -74,7 +75,7 @@ func (u InstallQbsUseCase) Execute(in InstallQbsInput) (InstalledQbs, error) {
 		noWindow = u.installation.PutWindow(window, u.version)
 	}
 	done.NoWindow = noWindow
-	done.Kept = done.WSL != "" && in.Icon == IconStaysWithWSL
+	done.Kept = done.WSL != "" && in.Icon == IconStays
 	switch {
 	case done.Kept:
 		return done, nil

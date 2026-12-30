@@ -69,8 +69,8 @@ func TestInstallQbs(t *testing.T) {
 		"another checksum":     {computer{}, changed, app.AskWhichQbs, "", false, "checksum"},
 		"a WSL icon":           {computer{icon: wslIcon}, listed, app.AskWhichQbs, "", true, ""},
 		"take the WSL icon":    {computer{icon: wslIcon}, listed, app.IconOpensThisQbs, windowed, false, ""},
-		"leave the WSL icon":   {computer{icon: wslIcon}, listed, app.IconStaysWithWSL, "put qbs, put window 1.2.3", false, ""},
-		"leave, none in WSL":   {computer{}, listed, app.IconStaysWithWSL, windowed, false, ""},
+		"leave the WSL icon":   {computer{icon: wslIcon}, listed, app.IconStays, "put qbs, put window 1.2.3", false, ""},
+		"leave, none in WSL":   {computer{}, listed, app.IconStays, windowed, false, ""},
 		"an icon of this kind": {computer{icon: overview.Icon{Target: installedIn + `\qbs-window.exe`, Arguments: `"C:\old"`}}, listed, app.AskWhichQbs, windowed, false, ""},
 	} {
 		done, err := app.NewInstallQbsUseCase(&c.computer, c.releases, "1.2.3", "amd64").Execute(app.InstallQbsInput{Projects: `C:\code`, Icon: c.choice})
