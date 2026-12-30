@@ -1,17 +1,17 @@
 # A Windows window of its own
 
-On Windows, `qbs app` runs in WSL and its page opens in a window borrowed from
-Chrome or Edge. Clicking the icon again opens a second window, because only the
+The page of `qbs app` can open in a window borrowed from Chrome or Edge. Clicking the icon again opens a second window, because only the
 program that owns a window may bring it to the front. So qbs has a second
 program, `app/windows/`, that shows the page in one window and brings it to the front
-at every click. qbs itself stays one program in WSL, and the page stays a plain
-web page that does not know which window shows it.
+at every click. qbs itself stays one program, in Windows beside the window or in WSL, and
+the page stays a plain web page that does not know which window shows it.
 
 ## Why a second program
 
-A window needs a program on Windows, and qbs runs in Linux. It is a Go module of
-its own, so what it needs never enters qbs's `go.mod`, and `go install` of qbs is
-unchanged. It imports nothing from qbs. The two agree on how qbs starts the window,
+For a qbs in WSL, a window needs a program on Windows. Beside a qbs on Windows it stays
+a second one: that qbs runs on after its window is closed, and one window serves both. It
+is a Go module of its own, so what it needs never enters qbs's `go.mod`, and `go install`
+of qbs is unchanged. It imports nothing from qbs. The two agree on how qbs starts the window,
 [contracts/window-start.md](../../contracts/window-start.md), and on one line of JSON
 that qbs answers with, [contracts/app-address.md](../../contracts/app-address.md), and
 need not have the same version.
@@ -37,6 +37,18 @@ asks the web view. And it lets the window go anywhere, so
 On Linux, Wails needs WebKitGTK and a C compiler, and the browser window there
 works well enough.
 
+## Which qbs it shows
+
+- **The one beside it, or one in WSL.** Started with a folder alone, the window starts the
+  `qbs.exe` in its own folder. Started with a distribution, a path and a folder, it goes
+  through `wsl.exe`, so an icon that an older qbs made in WSL opens that qbs as before.
+- **Beside, not named.** Nothing that starts the window says where qbs is. The two belong in one
+  folder and come from one release, so a path would only be one more thing that can go stale.
+- **Both can be there at once.** Each has its own settings, its own projects and its own
+  windows. On Windows, qbs usually takes port 4319 and not 4318: WSL passes the port of a qbs
+  in it on to Windows only while no program there has it, and a browser would otherwise come
+  to the wrong qbs, which refuses it.
+
 ## How links leave it
 
 - **A script hands them over.** Left alone, WebView2 opens a link to another site in a
@@ -50,7 +62,7 @@ works well enough.
   address or read the clipboard. The window's own address takes links and nothing else,
   and Wails is given no page's messages.
 
-## How it gets to Windows
+## How it gets to Windows from WSL
 
 - **qbs puts it there.** `qbs app --icon` in WSL downloads the window of its own version,
   so the user runs one command and needs no installer. `qbs update` later replaces an older
@@ -67,7 +79,8 @@ works well enough.
 
 ## How there is one window
 
-- **One per folder.** Starts for the same distribution and folder share a window.
+- **One per folder.** Starts for the same distribution and folder share a window, and so do
+  starts for the same folder in Windows, however its letters and slashes are written.
   The icon names one folder, so a user has one.
 - **The clicked program raises it.** Windows gives the right to come forward to the
   program that was clicked, not to the one that runs. Handing that right over
@@ -80,5 +93,5 @@ works well enough.
   without a word as it opens a window, so the program opens the page in the usual
   browser instead.
 - **Nothing else runs.** There is no tray icon. Closing the window ends the program
-  and its web view, and qbs goes on in WSL. A `wsl.exe` stays with a qbs that the
+  and its web view, and qbs goes on. In WSL, a `wsl.exe` stays with a qbs that the
   window started, because WSL may stop a distribution that nothing in Windows uses.
