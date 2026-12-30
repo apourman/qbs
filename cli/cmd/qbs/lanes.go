@@ -13,7 +13,9 @@ import (
 	lanes "github.com/apourman/qbs/core/lanes/domain"
 	workers "github.com/apourman/qbs/core/lanes/usecases"
 	overviewfiles "github.com/apourman/qbs/core/overview/data"
+	overviewdomain "github.com/apourman/qbs/core/overview/domain"
 	overview "github.com/apourman/qbs/core/overview/usecases"
+	shareddata "github.com/apourman/qbs/core/shared/data"
 	workflows "github.com/apourman/qbs/core/workflows/usecases"
 )
 
@@ -56,18 +58,40 @@ func inBackground(run func() error) {
 	}()
 }
 
+// updateItemIn changes the items of project. Everything in qbs that does gets it here, so that
+// each has the lane that says what is not done yet.
+func (l laneCases) updateItemIn(project overviewdomain.Project) backlog.UpdateItemUseCase {
+	return backlog.NewUpdateItemUseCase(backlogfiles.Store{Dir: itemsDir(project)}, workflows.NewAskLaneUseCase(workers.NewShowItemUseCase(l.kept, l.shift), laneOf(project)))
+}
+
+// laneOf is project as its lane knows it: by where its code really is, so that it has one lane
+// whichever way somebody came to its folder.
+func laneOf(project overviewdomain.Project) lanes.Project {
+	return lanes.Project{Name: project.Name, Code: realFolder(project.Dir)}
+}
+
+func realFolder(folder string) string {
+	if real, err := shareddata.RealPath(folder); err == nil {
+		return real
+	}
+	return folder
+}
+
 // projectIn finds the projects of store.
 func projectIn(store overviewfiles.Store) func(name string) (lanes.Project, error) {
 	return func(name string) (lanes.Project, error) {
 		project, err := store.Project(name)
-		return lanes.Project{Name: project.Name, Code: project.Dir}, err
+		if err != nil {
+			return lanes.Project{}, err
+		}
+		return laneOf(project), nil
 	}
 }
 
 // page wires what the pages show of the workers of the projects in store.
 func (l laneCases) page(store overviewfiles.Store) lanespage.Lanes {
 	return lanespage.Lanes{
-		Folder: store.Folder,
+		Folder: realFolder(store.Folder),
 		Find:   projectIn(store),
 		Items: func(project lanes.Project) (lanespage.Items, error) {
 			found, err := store.Project(project.Name)
@@ -77,7 +101,7 @@ func (l laneCases) page(store overviewfiles.Store) lanespage.Lanes {
 			if err != nil {
 				return lanespage.Items{}, err
 			}
-			listItems, updateItem := listItemsIn(itemsDir(found)), backlog.NewUpdateItemUseCase(backlogfiles.Store{Dir: itemsDir(found)})
+			listItems, updateItem := listItemsIn(itemsDir(found)), l.updateItemIn(found)
 			return lanespage.Items{
 				GiveItemToWorker: workflows.NewGiveItemToWorkerUseCase(listItems, workers.NewStartWorkerUseCase(l.kept, l.shift, l.agent), updateItem,
 					workflows.NewBuildItemUseCase(workers.NewRunWorkerUseCase(l.kept, l.shift, l.code, l.rooms, l.agent), listItems, updateItem), inBackground),

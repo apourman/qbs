@@ -246,7 +246,7 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 			return backlogpage.Board{
 				ListItems:  backlog.NewListItemsUseCase(items),
 				CreateItem: backlog.NewCreateItemUseCase(items),
-				UpdateItem: backlog.NewUpdateItemUseCase(items),
+				UpdateItem: lanes.updateItemIn(project),
 				ListSpecs:  backlog.NewListSpecsUseCase(specs),
 				GetSpec:    backlog.NewGetSpecUseCase(specs),
 				GetAsset:   backlog.NewGetAssetUseCase(backlogfiles.Images{Dir: project.Folders["backlog"]}),

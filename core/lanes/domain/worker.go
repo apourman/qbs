@@ -180,6 +180,10 @@ func (w *Worker) WaitsForCheck() bool {
 // and nothing waits for the user's check.
 func (w *Worker) Done() bool { return w.Brought.Commit != "" && !w.WaitsForCheck() }
 
+// BroughtUnchecked reports whether the work of w is in the project and still waits for the
+// user's check.
+func (w *Worker) BroughtUnchecked() bool { return w.Brought.Commit != "" && w.WaitsForCheck() }
+
 // Refusal says why the work of w cannot be brought in, or "".
 func (w *Worker) Refusal() string {
 	switch {

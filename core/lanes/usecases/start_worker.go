@@ -34,7 +34,8 @@ func NewStartWorkerUseCase(kept lanes.Lanes, shift lanes.Shift, agent lanes.Agen
 	return StartWorkerUseCase{kept, shift, agent}
 }
 
-// Execute refuses a project that cannot be built in a sandbox, and an item that a worker is at.
+// Execute refuses a project that cannot be built in a sandbox, and an item that a worker is at
+// or whose work in the project the user did not check.
 func (u StartWorkerUseCase) Execute(in StartWorkerInput) (StartWorkerResult, error) {
 	lane, err := u.lanes.Lane(in.Project)
 	if err != nil {
@@ -48,8 +49,13 @@ func (u StartWorkerUseCase) Execute(in StartWorkerInput) (StartWorkerResult, err
 		return StartWorkerResult{}, err
 	}
 	for _, worker := range workers {
-		if worker.Item == in.Item && u.shift.On(in.Project, worker.ID) {
+		switch {
+		case worker.Item != in.Item:
+		case u.shift.On(in.Project, worker.ID):
 			return StartWorkerResult{Refusal: "A worker is at this already."}, nil
+		case worker.BroughtUnchecked():
+			// A new worker would hide what is left to check of the work that is in the project.
+			return StartWorkerResult{Refusal: `What a worker made for this is in the project and waits for your check. Press "I checked it" once you did.`}, nil
 		}
 	}
 	worker, err := u.lanes.Add(in.Project, lanes.Worker{

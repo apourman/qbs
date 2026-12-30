@@ -279,10 +279,6 @@ function preview() {
 }
 
 async function save(id, data, banner) {
-  if (data.status === 'done' && items.find(i => i.id === id)?.status !== 'done' && atWork[id]?.waits) {
-    $(banner).textContent = 'This waits for your check. Open it, and press "I checked it" once you did.'; $(banner).hidden = false;
-    return null;
-  }
   const res = await fetch(id ? `api/items/${id}` : 'api/items',
     { method: id ? 'PUT' : 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
   const body = await res.json();

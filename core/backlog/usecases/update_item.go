@@ -21,15 +21,19 @@ type UpdateItemResult struct {
 	Refusal backlog.Refusal
 }
 
-// UpdateItemUseCase edits an item.
-type UpdateItemUseCase struct{ store backlog.Store }
-
-// NewUpdateItemUseCase returns the use case over store.
-func NewUpdateItemUseCase(store backlog.Store) UpdateItemUseCase {
-	return UpdateItemUseCase{store}
+// UpdateItemUseCase edits an item. Every way to change one goes through it.
+type UpdateItemUseCase struct {
+	store   backlog.Store
+	askLane backlog.AskLane
 }
 
-// Execute refuses an unknown item, and changes made from a stale copy.
+// NewUpdateItemUseCase returns the use case over store, whose items askLane knows.
+func NewUpdateItemUseCase(store backlog.Store, askLane backlog.AskLane) UpdateItemUseCase {
+	return UpdateItemUseCase{store, askLane}
+}
+
+// Execute refuses an unknown item, changes made from a stale copy, and to mark one as done
+// that its lane is not done with, whoever asks.
 func (u UpdateItemUseCase) Execute(in UpdateItemInput) (UpdateItemResult, error) {
 	item, err := u.store.Get(in.ID)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -38,8 +42,14 @@ func (u UpdateItemUseCase) Execute(in UpdateItemInput) (UpdateItemResult, error)
 	if err != nil {
 		return UpdateItemResult{}, err
 	}
+	was := item.Done()
 	if refusal := item.Change(in.Changes); refusal != "" {
 		return UpdateItemResult{Refusal: refusal}, nil
+	}
+	if item.Done() && !was {
+		if refusal, err := u.askLane.Execute(in.ID); err != nil || refusal != "" {
+			return UpdateItemResult{Refusal: refusal}, err
+		}
 	}
 	item, err = u.store.Put(item)
 	if errors.Is(err, fs.ErrNotExist) { // gone since it was read
