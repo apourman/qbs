@@ -4,6 +4,8 @@ package data
 import (
 	"bytes"
 	"context"
+	crand "crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,7 +16,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -146,23 +147,18 @@ func (s *Server) Make(ctx context.Context) (account domain.Account, err error) {
 	if err := s.start(ctx, folder, account.Port, "commit=30,barrier=0"); err != nil {
 		return account, err
 	}
-	said, err := s.says(ctx, "forgejo", "admin", "user", "create", "--username", user, "--email", user+"@qbs.invalid",
-		"--admin", "--random-password", "--random-password-length", "20", "--must-change-password=false")
-	if err != nil {
+	// The password that Forgejo makes up here is seen by nobody, and gives way to one from qbs.
+	if err := s.run(ctx, false, nil, nil, "forgejo admin user create --username "+user+" --email "+user+"@qbs.invalid --admin --random-password --must-change-password=false >/dev/null"); err != nil {
 		return account, fmt.Errorf("make the account: %w", err)
 	}
-	password := madePassword.FindStringSubmatch(said)
-	if password == nil {
-		return account, errors.New("Forgejo gave the account no password")
+	if account, err = s.setPassword(ctx, folder, account, crand.Text()[:20]); err != nil {
+		return account, err
 	}
-	account.Password = password[1]
-	if err := errors.Join(keepAccount(folder, account), s.stop(ctx)); err != nil {
+	if err := s.stop(ctx); err != nil {
 		return account, err
 	}
 	return account, rename(folder, s.data())
 }
-
-var madePassword = regexp.MustCompile(`generated random password is '([^']+)'`)
 
 // rename tries for a while, since Windows lets go of a disk a moment after its sandbox ended.
 func rename(from, to string) (err error) {
@@ -299,15 +295,6 @@ func (s *Server) run(ctx context.Context, administrator bool, env map[string]str
 	return err
 }
 
-// says returns what a command of Forgejo prints. It can hold a secret, so no error repeats it.
-func (s *Server) says(ctx context.Context, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, time.Minute)
-	defer cancel()
-	var said, wrong bytes.Buffer
-	err := s.Sandboxes.Run(ctx, name, shared.SandboxCommand{Args: args, Out: &said, Err: &wrong})
-	return strings.TrimSpace(said.String()), err
-}
-
 // Leave ends it with the last qbs that uses it.
 func (s *Server) Leave(ctx context.Context) error {
 	s.mu.Lock()
@@ -441,18 +428,47 @@ func (s *Server) Key(ctx context.Context) (string, error) {
 	return s.key(ctx, "qbs, "+time.Now().UTC().Format("2006-01-02 15:04:05.000"), "write:repository,write:user")
 }
 
-func (s *Server) key(ctx context.Context, called, scopes string) (string, error) {
-	said, err := s.says(ctx, "forgejo", "admin", "user", "generate-access-token", "--username", user, "--token-name", called, "--scopes", scopes, "--raw")
-	if err == nil && !aKey.MatchString(said) {
-		err = errors.New("Forgejo gave none")
+// hide runs a command and prints the 40 digits that are a line of what it printed, each mixed
+// with one that it read before. microsandbox keeps a log of what commands print, but not of what
+// they read. A busy Forgejo prints warnings beside the key.
+const hide = `read -r pad; said=$("$@" | grep -xE '[0-9a-f]{40}'); [ ${#said} = 40 ] || exit 1
+i=0; while [ $i -lt 40 ]; do printf %x $((0x${said:$i:1} ^ 0x${pad:$i:1})); i=$((i+1)); done`
+
+// key tries again for a while: Forgejo's command opens the database beside the server, and finds
+// it locked while that one is busy.
+func (s *Server) key(ctx context.Context, called, scopes string) (key string, err error) {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	for try := 0; ; try++ {
+		if key, err = s.keyOnce(ctx, called, scopes); err == nil {
+			return key, nil
+		}
+		if try == 9 || ctx.Err() != nil {
+			return "", fmt.Errorf("make a key for qbs: %w", err)
+		}
+		time.Sleep(time.Second)
 	}
-	if err != nil {
-		return "", fmt.Errorf("make a key for qbs: %w", err)
-	}
-	return said, nil
 }
 
-var aKey = regexp.MustCompile(`^[0-9a-f]{40}$`)
+func (s *Server) keyOnce(ctx context.Context, called, scopes string) (string, error) {
+	pad := make([]byte, 20)
+	_, _ = crand.Read(pad) // it never fails
+	var said, wrong bytes.Buffer
+	if err := s.Sandboxes.Run(ctx, name, shared.SandboxCommand{
+		Args: []string{"sh", "-c", hide, "sh", "forgejo", "admin", "user", "generate-access-token", "--username", user, "--token-name", called, "--scopes", scopes, "--raw"},
+		In:   strings.NewReader(hex.EncodeToString(pad) + "\n"), Out: &said, Err: &wrong,
+	}); err != nil {
+		return "", fmt.Errorf("%w: %s", err, strings.TrimSpace(wrong.String()))
+	}
+	key, err := hex.DecodeString(said.String())
+	if err != nil || len(key) != len(pad) {
+		return "", errors.New("Forgejo gave none")
+	}
+	for i := range key {
+		key[i] ^= pad[i]
+	}
+	return hex.EncodeToString(key), nil
+}
 
 // client follows no redirect, which could carry a secret somewhere else.
 var client = &http.Client{
@@ -517,17 +533,23 @@ func (s *Server) Knows(ctx context.Context) (bool, error) {
 	return resp.StatusCode == http.StatusOK || resp.Header.Get("X-Forgejo-OTP") != "" || resp.Header.Get("X-Gitea-OTP") != "", nil
 }
 
-// ChangePassword needs an administrator's key, for a moment: Forgejo's command for it would
-// take the password as an argument, which other programs can read.
+// ChangePassword gives the account that is set up another one.
 func (s *Server) ChangePassword(ctx context.Context, password string) error {
 	account, err := s.Account()
-	if err != nil {
-		return err
+	if err == nil {
+		_, err = s.setPassword(ctx, s.data(), account, password)
 	}
+	return err
+}
+
+// setPassword changes the password of account, and the file in folder with it. It needs an
+// administrator's key, for a moment: Forgejo's command for it would take the password as an
+// argument, which other programs can read.
+func (s *Server) setPassword(ctx context.Context, folder string, account domain.Account, password string) (domain.Account, error) {
 	called := "qbs changes the password, " + time.Now().UTC().Format("2006-01-02 15:04:05.000")
 	key, err := s.key(ctx, called, "write:admin")
 	if err != nil {
-		return err
+		return account, err
 	}
 	// Nobody has the key afterwards. This takes it off the user's list, too, unless they have a
 	// second factor. account then has the password that is right.
@@ -537,11 +559,11 @@ func (s *Server) ChangePassword(ctx context.Context, password string) error {
 	resp, err := ask(ctx, account, func(req *http.Request) { req.Header.Set("Authorization", "token "+key) }, http.MethodPatch, "/admin/users/"+account.User,
 		map[string]any{"login_name": account.User, "source_id": 0, "password": password, "must_change_password": false})
 	if err != nil {
-		return err
+		return account, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("Forgejo did not take this password (%s)", resp.Status)
+		return account, fmt.Errorf("Forgejo did not take this password (%s)", resp.Status)
 	}
 	account.Password = password
-	return keepAccount(s.data(), account)
+	return account, keepAccount(folder, account)
 }

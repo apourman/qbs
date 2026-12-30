@@ -16,12 +16,13 @@ its makers and runs it as a program of its own. Nobody with legal knowledge has 
 - **Nobody signs up, and nothing is shown without signing in.** SSH, Forgejo's own test runs and its
   daily look for updates are off. It reaches the internet, for copies on GitHub, but not the
   computer's network.
-- **The account** `me` is Forgejo's administrator, with a password that Forgejo makes up. Setup
+- **The account** `me` is Forgejo's administrator, with a password that qbs makes up. Setup
   shows it and changes it, for which qbs makes an administrator's key and deletes it again.
 - **The key** of qbs has the rights that Setup asks of a user's own Forgejo and is kept as that
   one is, by the same use case. So the rest of qbs sees one connected Forgejo, whosever it is.
-- **No secret is in a command's arguments or environment.** Password and key are made inside, and
-  come back in what the command prints. A changed password goes over the local address.
+- **No secret is in a command's arguments, environment or log.** microsandbox keeps what commands
+  print in a file, so a key that Forgejo makes comes out mixed with a pad that qbs sent in and used
+  once. qbs makes up the password itself. That one goes over the local address.
 
 While it is off, any program on this computer can answer on that port. qbs takes what answers for its
 Forgejo only while the sandbox runs, and otherwise sends it neither key nor password.

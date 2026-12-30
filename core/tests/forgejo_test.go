@@ -183,6 +183,11 @@ func TestARealForgejo(t *testing.T) {
 				})
 			}
 			time.Sleep(2500 * time.Millisecond)
+			if round == 0 { // the command that makes one has to wait for the database
+				if _, err := server.Key(ctx); err != nil {
+					t.Error("a key while it is busy:", err)
+				}
+			}
 			endHard(t, made.Dir)
 			close(ended)
 			writers.Wait()

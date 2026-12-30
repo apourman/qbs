@@ -140,9 +140,17 @@ func TestForgejo(t *testing.T) {
 	}
 	saved := func(when string) {
 		t.Helper()
-		said, status := api(t, first.Address, strings.TrimSpace(string(token)), "GET", "/repos/me/recipe-box/branches/main", nil)
-		if commit, ok := said["commit"].(map[string]any); status != http.StatusOK || !ok || commit["id"] != gitSays(t, code, "rev-parse", "HEAD") {
-			t.Errorf("%s Forgejo has %d, %v", when, status, said)
+		head := gitSays(t, code, "rev-parse", "HEAD")
+		// Forgejo does part of its work on a push after it has answered.
+		for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+			said, status := api(t, first.Address, strings.TrimSpace(string(token)), "GET", "/repos/me/recipe-box/branches/main", nil)
+			if commit, ok := said["commit"].(map[string]any); status == http.StatusOK && ok && commit["id"] == head {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Errorf("%s Forgejo has %d, %v", when, status, said)
+				return
+			}
 		}
 	}
 	saved("after making a project")
