@@ -27,7 +27,7 @@ folder and stand-in programs that work on both.
 `core/sandboxes/data/maker.go` names the exact versions of microsandbox, Debian and the agents that
 sandboxes get. Raise them there: nothing else brings users newer ones. The checksums of microsandbox are
 in its release. Then run the test that starts real sandboxes, on Windows or on Linux with KVM. It takes a
-few minutes and 3 GB of memory:
+few minutes and 3 GB of memory. It also has a worker build an item, with a stand-in for Claude:
 
 ```sh
 QBS_TEST_SANDBOXES=1 go test ./core/tests -run TestARealSandbox -v -count=1

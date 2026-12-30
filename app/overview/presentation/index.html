@@ -8,6 +8,7 @@
 <meta name="theme-color" content="#ffffff">
 <meta name="theme-color" content="#14171b" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="ui.css">
+<link rel="stylesheet" href="lanes.css">
 <style>
   :focus-visible { outline:2px solid var(--link); outline-offset:-2px; }
   .i { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; flex:none; color:var(--muted); }
@@ -142,6 +143,7 @@
 <script src="sandboxes.js"></script>
 <script src="forgejo.js"></script>
 <script src="versions.js"></script>
+<script src="lanes.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const FOLDERS = ['backlog', 'specs', 'research', 'artifacts', 'memory'];
@@ -279,10 +281,10 @@ function project(p) {
     <div class="views"><button data-set="page" data-value="" class="${view.page ? '' : 'on'}">Overview</button>${p.board ? `<a href="${board}">Board</a>` : ''}<button data-set="page" data-value="notes" class="${view.page ? 'on' : ''}">Notes</button></div>
     ${view.page === 'notes' ? section(tabs('notes', kind, Object.entries({ ...kinds, memory: 'What Claude remembers' }).map(([k, label]) => [k, `${label} ${k ? notes.filter(n => n.kind === k).length : written.length}`]).concat([['deleted', 'Deleted']])), '', kind === 'deleted' ? deletedNotes(p.name) : rows(`all-${kind}`, shown, 40))
     : `${waiting()}<div class="proj">${!p.board ? section('Latest notes', '', rows('all-', written, 12)) : `<div class="cols">${column('open', 'To do', [...w.ready, ...(view.made ? w.waiting.toReversed() : w.waiting)], 'Nothing to do')}${column('doing', 'In progress', w.doing, 'Nothing in progress')}${column('done', 'Done', w.done, 'Nothing done yet')}</div>`}
-      <div>${section('Where everything is', '', `<dl class="kv">${place('Code', esc(p.dir), copy(p.dir))}${p.places.map(at => place(at.host, esc(at.name), at.url ? `<a class="more" href="${esc(at.url)}" target="_blank" rel="noopener">Open</a>` : '')).join('')}${p.onlyHere ? place('Backup', '<span class="bad">None off this computer</span>') : ''}${p.notesDir && p.notesDir !== p.dir ? place('Notes', esc(p.notesDir), `<span id="move-way">${moveButton(p)}</span> ${copy(p.notesDir)}`) : place('Notes', 'With the code', `<span id="move-way">${moveButton(p)}</span>`)}</dl><div id="move-notice">${moveNotice(p)}</div>`)}
+      <div>${p.board ? `<qbs-lane project="${esc(p.name)}"></qbs-lane>` : ''}${section('Where everything is', '', `<dl class="kv">${place('Code', esc(p.dir), copy(p.dir))}${p.places.map(at => place(at.host, esc(at.name), at.url ? `<a class="more" href="${esc(at.url)}" target="_blank" rel="noopener">Open</a>` : '')).join('')}${p.onlyHere ? place('Backup', '<span class="bad">None off this computer</span>') : ''}${p.notesDir && p.notesDir !== p.dir ? place('Notes', esc(p.notesDir), `<span id="move-way">${moveButton(p)}</span> ${copy(p.notesDir)}`) : place('Notes', 'With the code', `<span id="move-way">${moveButton(p)}</span>`)}</dl><div id="move-notice">${moveNotice(p)}</div>`)}
         ${p.board ? section('Latest notes', '', short(written, '')) : ''}
         ${section('What Claude remembers', '', short(remembered, 'memory'))}
-        <details class="leave"><summary class="more">Remove from qbs</summary><p>It leaves Home and search. Its code, notes and online repositories stay as they are, and you can bring it back from Home.</p>${relisting('remove', p.name, 'Remove')}</details></div></div>`}`;
+        <details class="leave"><summary class="more">Remove from qbs</summary><p>It leaves Home and search. Its code, notes and online repositories stay as they are, and you can bring it back from Home. Sandboxes that are kept for its workers are deleted.</p>${relisting('remove', p.name, 'Remove')}</details></div></div>`}`;
 }
 
 // The New project form. The draft and the steps of a run outlive the form, so
@@ -824,7 +826,7 @@ function renderReader() {
         ${item ? `<a class="btn" href="/p/${encodeURIComponent(d.project)}/items/${encodeURIComponent(d.id)}/edit">Edit</a>` : noteButtons(d)}<button class="btn ghost" id="close">Close ✕</button></div>
       <h2>${esc(d.title)}</h2>
       <div class="props">${item ? status(d) + pill(d.kind, d.kind) + waits(d) : `${NOTE[d.kind] ? `<span>${NOTE[d.kind]}</span>` : ''}${d.changed ? `<span><span class="k">changed</span>${day(d.changed)}</span>` : ''}`}${d.area ? `<span><span class="k">${d.project === LOOSE ? 'folder' : 'area'}</span>${esc(d.area)}</span>` : ''}${noteChanges(d)}${item ? '<div class="spacer"></div>' : ''}${versionsButton(d)}</div></div>
-    ${unsavedBanner(d)}<div class="doc"><div class="md">${d.error ? `<p class="blank">${esc(d.error)}</p>` : d.text ? md(d.text, resolve) : '<p class="blank">No text yet.</p>'}</div>
+    ${item && !d.error ? `<qbs-worker project="${esc(d.project)}" item="${esc(d.id)}" status="${esc(d.status)}"></qbs-worker>` : ''}${unsavedBanner(d)}<div class="doc"><div class="md">${d.error ? `<p class="blank">${esc(d.error)}</p>` : d.text ? md(d.text, resolve) : '<p class="blank">No text yet.</p>'}</div>
       ${related.length ? `<div class="rel"><h2 class="sec">${item ? 'Notes about' : 'Unfinished work on'} ${esc(d.area)}</h2>${rows('about', related)}</div>` : ''}</div></div>`;
   $('drawer').querySelectorAll('.md input').forEach(box => { box.disabled = true; });
   $('drawer').firstElementChild.scrollTop = top ?? 0;
@@ -961,6 +963,7 @@ document.onkeydown = e => {
 window.onpopstate = async () => { fromUrl(); await read(); render(); };
 // Agents change these files all day, so catch up whenever the user comes back.
 window.onfocus = load;
+document.addEventListener('lanes', load);
 setInterval(catchUp, 3000);
 
 fromUrl();

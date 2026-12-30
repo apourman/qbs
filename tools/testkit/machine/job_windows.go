@@ -5,9 +5,9 @@ import (
 	"unsafe"
 )
 
-// endWithMe has Windows end what this program starts when this program ends, since qbs may
+// EndWithMe has Windows end what this program starts when this program ends, since qbs may
 // end a stand-in before its shell is done.
-func endWithMe() {
+func EndWithMe() {
 	kernel := syscall.NewLazyDLL("kernel32.dll")
 	job, _, _ := kernel.NewProc("CreateJobObjectW").Call(0, 0)
 	// A JOBOBJECT_EXTENDED_LIMIT_INFORMATION, of which only the flags are set.

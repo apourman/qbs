@@ -136,8 +136,11 @@ func (m Microsandbox) Start(ctx context.Context, sandbox shared.Sandbox) error {
 	return m.StartWith(ctx, use, sandbox)
 }
 
-// StartWith makes the sandbox with use.
+// StartWith makes the sandbox with use. Only Counted knows which folders are closed.
 func (m Microsandbox) StartWith(ctx context.Context, use InUse, sandbox shared.Sandbox) error {
+	if refusal := sandbox.Refusal(); refusal != "" {
+		return errors.New(refusal)
+	}
 	made, err := m.ListWith(ctx, use.Program)
 	if err != nil {
 		return err
@@ -254,7 +257,14 @@ func (m Microsandbox) RemoveWith(ctx context.Context, program, name string) erro
 
 // Resize changes one that runs.
 func (m Microsandbox) Resize(ctx context.Context, name string, memoryGB, diskGB int) error {
-	_, err := m.with(ctx, "modify", name, "--memory", strconv.Itoa(memoryGB)+"G", "--root-disk", strconv.Itoa(diskGB)+"G")
+	args := []string{"modify", name}
+	if memoryGB != 0 {
+		args = append(args, "--memory", strconv.Itoa(memoryGB)+"G")
+	}
+	if diskGB != 0 { // it refuses the size that a disk has
+		args = append(args, "--root-disk", strconv.Itoa(diskGB)+"G")
+	}
+	_, err := m.with(ctx, args...)
 	return err
 }
 
@@ -338,7 +348,10 @@ func (m Microsandbox) Run(ctx context.Context, name string, command shared.Sandb
 // RunWith runs a command with msb of the folder program.
 func (m Microsandbox) RunWith(ctx context.Context, program, name string, command shared.SandboxCommand) error {
 	args := []string{"exec", "--quiet", "--stream"} // without it nothing is heard until the end
-	if command.In == nil {
+	switch {
+	case command.Terminal:
+		args = []string{"exec", "--quiet", "--tty"}
+	case command.In == nil:
 		args = append(args, "--no-stdin")
 	}
 	if command.Administrator {
@@ -352,6 +365,9 @@ func (m Microsandbox) RunWith(ctx context.Context, program, name string, command
 	}
 	cmd := m.Command(ctx, program, append(append(args, name, "--"), command.Args...)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = command.In, command.Out, command.Err
+	if command.Terminal {
+		cmd.SysProcAttr = nil // hidden, it would not have the user's terminal on Windows
+	}
 	err := cmd.Run()
 	if ctx.Err() != nil {
 		return ctx.Err()
