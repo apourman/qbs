@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path"
@@ -76,6 +77,110 @@ func (Moves) Within(path, dir string) bool {
 		last = path
 	}
 	return false
+}
+
+// onDisk is the file or folder at the path at in the folders in.
+func onDisk(in notes.Folders, at string) string {
+	kind, rest, _ := strings.Cut(at, "/")
+	return filepath.Join(in[kind], filepath.FromSlash(rest))
+}
+
+// Room implements notes.Moves. The folder of a kind of notes itself may be a link.
+func (m Moves) Room(in notes.Folders, files, folders []string) error {
+	need := map[string]bool{}
+	for _, at := range folders {
+		need[at] = true
+	}
+	for _, at := range files {
+		for at = path.Dir(at); at != "."; at = path.Dir(at) {
+			need[at] = true
+		}
+	}
+	// The outer ones come first, since what is in a linked folder is elsewhere.
+	for _, at := range slices.Sorted(maps.Keys(need)) {
+		name := onDisk(in, at)
+		info, err := os.Lstat(name)
+		if err != nil {
+			continue
+		}
+		if linked := m.Linked(name); linked && strings.Contains(at, "/") || !linked && !info.IsDir() {
+			return notes.Refused(fmt.Sprintf("%s is a link or a file, where the notes need a folder. Nothing was changed. Put a folder there with what belongs in it, or remove it.", name))
+		}
+	}
+	for _, at := range slices.Sorted(slices.Values(files)) {
+		name := onDisk(in, at)
+		if info, err := os.Lstat(name); err == nil && info.IsDir() && !m.Linked(name) {
+			return notes.Refused(fmt.Sprintf("%s is a folder, where a note goes. Nothing was changed. Rename the folder or remove it.", name))
+		}
+	}
+	return nil
+}
+
+// Holds implements notes.Moves.
+func (Moves) Holds(in notes.Folders, paths []string) bool {
+	return slices.ContainsFunc(paths, func(at string) bool {
+		_, err := os.Lstat(onDisk(in, at))
+		return err == nil
+	})
+}
+
+// OneFile implements notes.Moves.
+func (Moves) OneFile(in notes.Folders, path, other string) bool {
+	one, err := os.Lstat(onDisk(in, path))
+	if err != nil {
+		return false
+	}
+	two, err := os.Lstat(onDisk(in, other))
+	return err == nil && os.SameFile(one, two)
+}
+
+// LooseIn implements notes.Moves. Loose notes are listed from the folder of new notes alone.
+func (m Moves) LooseIn(home string) ([]string, error) {
+	folders, err := m.NotesFolders()
+	if err != nil || !shared.SameFolder(filepath.Dir(home), folders[0]) || !searched(folders[0], filepath.Base(home), "") {
+		return nil, err
+	}
+	// Nothing is listed from one that is not there, or from a link.
+	if info, err := os.Lstat(home); err != nil || !info.IsDir() || m.Linked(home) {
+		return nil, nil
+	}
+	var loose []string
+	err = filepath.WalkDir(home, func(at string, entry fs.DirEntry, err error) error {
+		if err != nil || at == home {
+			return err
+		}
+		rel, err := filepath.Rel(folders[0], at)
+		rel = filepath.ToSlash(rel)
+		switch {
+		case err != nil:
+			return err
+		case entry.IsDir():
+			if !searched(folders[0], rel, "") {
+				return fs.SkipDir
+			}
+		case notes.IsLoose(rel):
+			_, below, _ := strings.Cut(rel, "/")
+			loose = append(loose, below)
+		}
+		return nil
+	})
+	return loose, err
+}
+
+// Moved implements notes.Moves.
+func (m Moves) Moved() ([]notes.Home, error) {
+	folders, err := m.NotesFolders()
+	var homes []notes.Home
+	for _, folder := range folders {
+		entries, _ := os.ReadDir(folder) // one that is not there has none
+		for _, entry := range entries {
+			dir := filepath.Join(folder, entry.Name())
+			if card, ok := shared.ReadCard(filepath.Join(dir, names.NotesCard), m.Disk.Home); ok && card.NotesHere {
+				homes = append(homes, notes.Home{Dir: dir, Code: card.Code, NotesHere: true})
+			}
+		}
+	}
+	return homes, err
 }
 
 // file is where the move of project is remembered. One folder can have several names.
