@@ -45,6 +45,12 @@ func signedIn(t *testing.T) {
 // chat plays the user on the page of the chat of harbor. messages are what say(i) says.
 func chat(t *testing.T, folder, script string, messages ...string) {
 	t.Helper()
+	chatOn(t, page(t, program, folder), script, messages...)
+}
+
+// chatOn is chat with the page that way serves.
+func chatOn(t *testing.T, way http.Handler, script string, messages ...string) {
+	t.Helper()
 	data, _ := json.Marshal(messages)
 	wrong := browser.Play(t, `const messages = `+string(data)+`;
 	const open = async () => { f.src = '/chat/harbor'; await new Promise(r => { f.onload = r; }); await until('the box', () => $('textarea')); };
@@ -55,7 +61,7 @@ func chat(t *testing.T, folder, script string, messages ...string) {
 	const say = i => send(messages[i]);
 	f.contentWindow.confirm = () => true;
 	await open();
-	try { `+script+` } catch (e) { throw new Error(e.message + '. The page says: ' + $('.ct')?.textContent); }`, func() http.Handler { return page(t, program, folder) })
+	try { `+script+` } catch (e) { throw new Error(e.message + '. The page says: ' + $('.ct')?.textContent); }`, func() http.Handler { return way })
 	if wrong != "" {
 		t.Error(wrong)
 	}

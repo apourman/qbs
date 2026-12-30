@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="ui.css">
 <link rel="stylesheet" href="lanes.css">
 <link rel="stylesheet" href="chat.css">
+<link rel="stylesheet" href="numbers.css">
 <link rel="stylesheet" href="workshop.css">
 <style>
   :focus-visible { outline:2px solid var(--link); outline-offset:-2px; }
@@ -175,6 +176,7 @@
 <script src="versions.js"></script>
 <script src="saving.js"></script>
 <script src="lanes.js"></script>
+<script src="numbers.js"></script>
 <script src="chat.js"></script>
 <script src="workshop.js"></script>
 <script src="home.js"></script>
@@ -1034,7 +1036,7 @@ $('q').oninput = search;
 $('q').onfocus = search;
 document.onkeydown = e => {
   if (noteKey(e) || pastKey(e)) return;
-  const typing = e.target === $('q'), field = e.target.matches('input, textarea') || e.target.isContentEditable;
+  const typing = e.target === $('q'), field = e.target.matches('input, textarea, select') || e.target.isContentEditable;
   // Only the button creates a project or brings one in: Enter goes to the next field.
   if (e.key === 'Enter' && e.target.matches('#bring-form input')) { e.preventDefault(); $('bring-in').focus(); }
   else if (e.key === 'Enter' && e.target.matches('#form input')) { e.preventDefault(); const all = [...$('form').elements].filter(x => !x.disabled && x.matches('input, textarea, select, button')); all[all.indexOf(e.target) + 1]?.focus(); }

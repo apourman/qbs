@@ -27,7 +27,7 @@ The name of a lane opens it, with four tabs:
 
 | Tab | What it has |
 | --- | --- |
-| **Chat** | The conversation, the workers and where the code is saved |
+| **Chat** | The conversation, the workers, where the code is saved, and the [model, tokens and plan](chat.md#model-tokens-and-plan) |
 | **Backlog** | What is to do, in progress and done, where everything is, what Claude remembers, and **Remove from qbs**. **Board** opens the whole board. |
 | **Notes** | Specs, research and pages |
 | **Releases** | Each version that has a tag in the project's Git repository on this computer, and the patch notes in its `artifacts/releases/` |
