@@ -15,7 +15,7 @@ flowchart LR
 ```
 
 Each directory is a feature: `workspace/`, `skills/`, `agents/`, `backlog/`, `notes/` (where a
-project's notes are, which every other feature asks), `overview/` (every project on one page, qbs's icon and its installation on Windows), `projects/` (making a new project, and the setup it needs),
+project's notes are, which every other feature asks, and changing them), `overview/` (every project on one page, qbs's icon and its installation on Windows), `projects/` (making a new project, and the setup it needs),
 `leftovers/`, `usage/` and `selfupdate/`. `shared/` holds how features start Git, the limit on
 reading a project's files, how a file of a qbs release is downloaded and checked, which of two
 releases is older, how a qbs says which version it is, and how a feature says whether what it

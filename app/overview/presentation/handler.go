@@ -105,6 +105,8 @@ type Page struct {
 	// second click finds what the first one made, and the notes folder stays the same
 	// while a project is made. ConnectGitHub holds it too.
 	Changing sync.Locker
+	// EditNotes returns what changes the notes of project.
+	EditNotes func(project string) (NoteEditor, error)
 	// Board serves the backlog board of project under base, a path ending in a
 	// slash that is already stripped from its requests, and links to home unless
 	// that is "". It is where items are added and edited.
@@ -277,11 +279,12 @@ func views[T, V any](list []T, view func(T) V) []V {
 }
 
 // Handler serves the page, its JSON API and, under /p/<project>/, each
-// project's board. All the page itself can change is the setup and the list of
-// projects, which it can add to.
+// project's board. All the page itself can change is the setup, the list of
+// projects, which it can add to, and their notes.
 func Handler(page Page) http.Handler {
 	mux := http.NewServeMux()
 	web.Assets(mux)
+	addNotes(mux, page.EditNotes)
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("content-type", "text/html; charset=utf-8")
 		_, _ = w.Write(index)

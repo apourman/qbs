@@ -94,6 +94,12 @@
   #edit-token { -webkit-text-security:disc; }
   .codeline { display:flex; align-items:center; gap:12px 16px; flex-wrap:wrap; } .code { font:600 34px/1 ui-monospace, "Cascadia Mono", Menlo, monospace; letter-spacing:.06em; } .command { font:13.5px/1.5 ui-monospace, "Cascadia Mono", Menlo, monospace; overflow-wrap:anywhere; }
   .wait { display:flex; gap:9px; align-items:center; font-size:13.5px; color:var(--muted); } .wait .spin { margin:0; flex:none; }
+  .drawer.wide { width:min(1280px, 100%); } .write { display:flex; flex-direction:column; flex:1; min-height:0; } .write .banner { display:flex; gap:8px 12px; align-items:center; flex-wrap:wrap; margin-bottom:12px; } .write .banner span, .unsaved span { flex:1 1 220px; }
+  .write .split > :first-child { border-right:1px solid var(--line); min-height:0; overflow:hidden; } .write .cm-editor { height:100%; } .banner .btn { color:var(--ink); } .unsaved { display:flex; gap:8px 12px; align-items:center; flex-wrap:wrap; }
+  .both { flex:1; min-height:0; display:flex; flex-direction:column; overflow-x:auto; } .both > * { min-width:640px; } .both .heads { display:grid; grid-template-columns:minmax(0,1fr) 30px minmax(0,1fr); border-block:1px solid var(--line); font-weight:600; } .both .heads span { padding:8px 22px; } .both .heads :first-child { box-shadow:inset 0 -3px var(--bug); } .both .heads :last-child { box-shadow:inset 0 -3px var(--doing); }
+  .both .cm-mergeView { flex:1; min-height:0; } .both .cm-merge-revert { width:30px; background:var(--sunk); } .props .more { padding:0; font-size:inherit; } .both .cm-merge-revert button { margin-top:18px; color:var(--ink); font-weight:700; cursor:pointer; }
+  #ask { width:min(520px, calc(100% - 32px)); border:1px solid var(--line-strong); border-radius:12px; background:var(--panel); color:var(--ink); box-shadow:var(--shadow-lg); padding:22px 24px; } #ask::backdrop { background:rgba(12,16,20,.45); } #ask h2 { margin:0 0 14px; font-size:19px; } #ask p { margin:0 0 16px; color:var(--muted); } #ask .fl { margin:0 0 16px; } #ask .fl small { margin:6px 0 0; overflow-wrap:anywhere; } #ask .end { display:flex; gap:10px; justify-content:flex-end; }
+  #ask .kinds { display:flex; gap:20px; } #ask .kinds label { display:flex; gap:7px; align-items:center; font-weight:400; margin:0; cursor:pointer; } #ask .kinds input { width:auto; accent-color:var(--accent); }
   .do li > .mark { place-items:start; margin-top:3px; } .do .mark .i { margin-top:-2px; } .do .no, .do .no small { color:var(--faint); } .do p .more { padding:0; }
 
   @media (max-width: 1100px) { .two, #results .two, .proj, .form { grid-template-columns:minmax(0,1fr); gap:28px; } .do { border-left:0; padding-left:0; } }
@@ -102,7 +108,7 @@
     .side { position:relative; border-right:0; border-bottom:1px solid var(--line); padding:8px 12px; } .side .h, .side kbd { display:none; } .side .logo { padding-bottom:4px; }
     #nav { flex-direction:row; overflow-x:auto; } #nav button { width:auto; white-space:nowrap; } #nav .foot { margin-top:0; display:flex; } #nav #version { position:absolute; top:6px; right:12px; max-width:calc(100% - 90px); justify-content:flex-end; white-space:normal; text-align:right; }
     .choices { grid-template-columns:minmax(0,1fr); } .edit { margin-left:0; } .con > div:first-child { flex-wrap:wrap; } .con > div > span:nth-child(2) { flex-basis:180px; }
-    .cols { grid-template-columns:minmax(0,1fr); }
+    .cols, .write .split { grid-template-columns:minmax(0,1fr); } .write .split { grid-template-rows:minmax(0,1fr) minmax(0,1fr); } .write .split > :first-child { border-right:0; border-bottom:1px solid var(--line); } .write .keys { display:none; }
     .in { padding:0 16px 32px; } #results { padding:14px 16px 20px; } #problem { margin-inline:16px; }
   }
 </style>
@@ -121,7 +127,9 @@
     <div id="said" class="unseen" role="status"></div>
   </main>
 </div>
+<dialog id="ask" aria-labelledby="ask-title"></dialog>
 <script src="markdown.js"></script>
+<script src="notes.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const FOLDERS = ['backlog', 'specs', 'research', 'artifacts', 'memory'];
@@ -130,7 +138,8 @@ const PAGE = 6; // rows shown before "Show more"
 // The URL's query holds the view, so links, reload and Back restore it:
 // project, page (notes, new for a new project, setup, or none for the overview), tab
 // (ready, waiting or finished), notes (a kind), made (1 when the project is just
-// made), first (1 when Setup opened by itself) and open (project/path).
+// made), first (1 when Setup opened by itself), open (project/path) and edit (1 while the
+// open note is being changed).
 let view = {}, data = { projects:[], removed:[], items:[], notes:[], saved:[] }, loaded = '', opened = null;
 const more = new Set();
 
@@ -140,7 +149,7 @@ const enc = path => path.split('/').map(encodeURIComponent).join('/');
 const number = i => i.id.split('-')[0];
 const here = list => list.filter(d => !view.project || d.project === view.project);
 const isPage = path => path.endsWith('.html');
-const url = change => { const q = new URLSearchParams(); for (const [k, v] of Object.entries({ ...view, ...change })) if (v) q.set(k, v); return String(q) ? `/?${q}` : '/'; };
+const url = change => { const q = new URLSearchParams(); for (const [k, v] of Object.entries({ ...view, ...('open' in change && { edit:'' }), ...change })) if (v) q.set(k, v); return String(q) ? `/?${q}` : '/'; };
 // An HTML note opens as its own page; everything else opens in the reader.
 const link = d => isPage(d.path) ? `href="/files/${esc(enc(key(d)))}" target="_blank" rel="noopener"` : `href="${esc(url({ open: key(d) }))}" data-open="${esc(key(d))}"`;
 const day = iso => { const d = new Date(iso), now = new Date(); return d.toDateString() === now.toDateString() ? 'today' : d.toLocaleDateString(undefined, { day:'numeric', month:'short', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' }); };
@@ -208,6 +217,7 @@ function waiting() {
     list.unshift(...data.saved.filter(failing).map(s => say('', headline(s), s.old ? lastSaid(s) : s.problem)));
     list.push(...data.projects.filter(p => p.onlyHere).map(p => say(p.name, `The code of ${p.name} is only on this computer`, 'It has no copy anywhere else')));
   }
+  list.unshift(...unsavedRows());
   return list.length ? section('Waiting for you', list.length, `<div class="rows">${list.join('')}</div>`) : '';
 }
 
@@ -248,7 +258,7 @@ function project(p) {
   const place = (name, text, action = '') => `<dt>${esc(name)}</dt><dd>${text}</dd><span>${action}</span>`, copy = path => `<button class="more" data-copy="${esc(path)}">Copy</button>`;
   const short = (list, kind) => list.length ? rows('', list.slice(0, SHORT), SHORT) + (list.length > SHORT ? `<button class="more" data-set="page" data-value="notes" data-kind="${kind}">See all ${list.length}</button>` : '') : '<div class="rows"><div class="none">Nothing yet</div></div>';
   const kind = view.notes ?? '', shown = notes.filter(n => kind ? n.kind === kind : !isMemory(n));
-  return `<div class="title">${square(p.name, 'xl')}<div><h1>${esc(p.name)}${view.made ? ' is ready' : ''}</h1>${p.about ? `<p>${esc(p.about)}</p>` : ''}</div>${p.board ? `<a class="btn primary" href="${board}new">New item</a>` : ''}</div>
+  return `<div class="title">${square(p.name, 'xl')}<div><h1>${esc(p.name)}${view.made ? ' is ready' : ''}</h1>${p.about ? `<p>${esc(p.about)}</p>` : ''}</div><button class="btn" id="new-note">New note</button>${p.board ? `<a class="btn primary" href="${board}new">New item</a>` : ''}</div>
     ${view.made ? ready(p) : ''}
     <div class="views"><button data-set="page" data-value="" class="${view.page ? '' : 'on'}">Overview</button>${p.board ? `<a href="${board}">Board</a>` : ''}<button data-set="page" data-value="notes" class="${view.page ? 'on' : ''}">Notes</button></div>
     ${view.page === 'notes' ? section(tabs('notes', kind, Object.entries({ ...kinds, memory: 'What Claude remembers' }).map(([k, label]) => [k, `${label} ${k ? notes.filter(n => n.kind === k).length : written.length}`])), '', rows(`all-${kind}`, shown, 40))
@@ -772,21 +782,26 @@ function resolve(href) {
 
 function renderReader() {
   $('drawer').hidden = !view.open;
+  if (showWriter()) return;
   if (!view.open) { $('drawer').innerHTML = ''; return; }
   const d = opened;
   if (!d) { $('drawer').innerHTML = ''; return; }
   const item = !!d.id, related = d.area && !d.error ? (item ? data.notes : data.items.filter(i => !finished(i))).filter(x => x.project === d.project && x.area === d.area) : [];
   const top = $('drawer').dataset.key === view.open ? $('drawer').firstElementChild?.scrollTop : 0;
   $('drawer').dataset.key = view.open;
+  // What has the focus is found again by its id, by what it opens or by where it leads.
+  const at = document.activeElement, mark = ['id', 'data-open', 'href'].find(a => at.getAttribute(a));
+  const held = $('drawer').contains(at) && at !== $('drawer') && mark && `[${mark}="${CSS.escape(at.getAttribute(mark))}"]`;
   $('drawer').innerHTML = `<div class="scroll"><div class="dhead">
       <div class="row">${square(d.project)}<span>${esc(d.project)}</span><span class="num">${esc(item ? number(d) : d.path)}</span><div class="spacer"></div>
-        ${item ? `<a class="btn" href="/p/${encodeURIComponent(d.project)}/items/${encodeURIComponent(d.id)}/edit">Edit</a>` : ''}<button class="btn ghost" id="close">Close ✕</button></div>
+        ${item ? `<a class="btn" href="/p/${encodeURIComponent(d.project)}/items/${encodeURIComponent(d.id)}/edit">Edit</a>` : noteButtons(d)}<button class="btn ghost" id="close">Close ✕</button></div>
       <h2>${esc(d.title)}</h2>
-      <div class="props">${item ? status(d) + pill(d.kind, d.kind) + waits(d) : `<span>${NOTE[d.kind] ?? ''}</span>${d.changed ? `<span><span class="k">changed</span>${day(d.changed)}</span>` : ''}`}${d.area ? `<span><span class="k">area</span>${esc(d.area)}</span>` : ''}</div></div>
-    <div class="doc"><div class="md">${d.error ? `<p class="blank">${esc(d.error)}</p>` : d.text ? md(d.text, resolve) : '<p class="blank">No text yet.</p>'}</div>
+      <div class="props">${item ? status(d) + pill(d.kind, d.kind) + waits(d) : `<span>${NOTE[d.kind] ?? ''}</span>${d.changed ? `<span><span class="k">changed</span>${day(d.changed)}</span>` : ''}`}${d.area ? `<span><span class="k">area</span>${esc(d.area)}</span>` : ''}${noteChanges(d)}</div></div>
+    ${unsavedBanner(d)}<div class="doc"><div class="md">${d.error ? `<p class="blank">${esc(d.error)}</p>` : d.text ? md(d.text, resolve) : '<p class="blank">No text yet.</p>'}</div>
       ${related.length ? `<div class="rel"><h2 class="sec">${item ? 'Notes about' : 'Unfinished work on'} ${esc(d.area)}</h2>${rows('about', related)}</div>` : ''}</div></div>`;
   $('drawer').querySelectorAll('.md input').forEach(box => { box.disabled = true; });
   $('drawer').firstElementChild.scrollTop = top ?? 0;
+  if (held) $('drawer').querySelector(held)?.focus({ preventScroll: true });
 }
 
 async function get(path) {
@@ -821,13 +836,14 @@ async function load() {
 const fromUrl = () => { view = Object.fromEntries(new URLSearchParams(location.search)); };
 // go changes the view and adds it to the browser's history.
 async function go(change) {
-  const from = view.open;
+  const from = view.open, edited = view.edit;
   $('back').hidden = true;
   history.pushState(null, '', url(change)); fromUrl();
   if (view.open !== from) { more.delete('about'); await read(); }
   render();
   loadSetup();
   if (view.open && view.open !== from) $('drawer').focus();
+  else if (edited && !view.edit && view.open) ($('edit-note') ?? $('drawer')).focus();
   else if (from && !view.open) document.querySelector(`[data-open="${CSS.escape(from)}"]`)?.focus({ preventScroll: true });
 }
 
@@ -854,8 +870,9 @@ document.addEventListener('click', e => {
   if (a && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
     const to = new URL(a.href, location.href);
     if (a.getAttribute('href') === '#outside') { e.preventDefault(); a.replaceWith(...a.childNodes, ' (outside your notes)'); return; }
-    if (to.origin === location.origin && to.pathname === '/' && to.searchParams.has('open')) { e.preventDefault(); endSearch(); go({ open: to.searchParams.get('open') }); return; }
+    if (to.origin === location.origin && to.pathname === '/' && to.searchParams.has('open')) { e.preventDefault(); endSearch(); go({ open: to.searchParams.get('open'), edit: to.searchParams.get('edit') }); return; }
   }
+  if (noteClick(b)) return;
   if (b?.id === 'close') go({ open: '' });
   else if (b?.id === 'new') { go({ ...HOME, page: 'new' }).then(() => $('form').elements.name.focus()); $('scroll').scrollTop = 0; }
   else if (b?.dataset.to) { stopEdit(); refused = ''; go({ ...HOME, page:'setup' }).then(() => { if (b.dataset.to === 'versions') openVersions(); }); $('scroll').scrollTop = 0; }
@@ -903,7 +920,8 @@ $('lists').onsubmit = e => { e.preventDefault(); if (e.target.id === 'edit') sav
 $('q').oninput = search;
 $('q').onfocus = search;
 document.onkeydown = e => {
-  const typing = e.target === $('q'), field = e.target.matches('input, textarea');
+  if (noteKey(e)) return;
+  const typing = e.target === $('q'), field = e.target.matches('input, textarea') || e.target.isContentEditable;
   // Only the button creates a project: Enter goes to the next field.
   if (e.key === 'Enter' && e.target.matches('#form input')) { e.preventDefault(); const all = [...$('form').elements].filter(x => !x.disabled && x.matches('input, textarea, select, button')); all[all.indexOf(e.target) + 1]?.focus(); }
   else if (e.key === '/' && !field && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); $('q').focus(); }
@@ -914,6 +932,7 @@ document.onkeydown = e => {
 window.onpopstate = async () => { fromUrl(); await read(); render(); };
 // Agents change these files all day, so catch up whenever the user comes back.
 window.onfocus = load;
+setInterval(catchUp, 3000);
 
 fromUrl();
 load();

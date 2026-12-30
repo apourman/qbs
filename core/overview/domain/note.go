@@ -3,6 +3,7 @@ package domain
 import (
 	"html"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -50,7 +51,7 @@ var (
 func IsNote(path string) bool {
 	folder, name, _ := strings.Cut(path, "/")
 	switch {
-	case folder == "backlog" || path == "artifacts/index.md" || path == shared.Memory+"/MEMORY.md":
+	case folder == "backlog" || slices.Contains(shared.NoteLists, path):
 		return false
 	case strings.HasSuffix(name, ".md"):
 		return true
