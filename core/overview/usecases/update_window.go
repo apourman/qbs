@@ -24,7 +24,7 @@ func NewUpdateWindowUseCase(window overview.InstalledWindow, desktop overview.De
 // replaced. A qbs that is not from a release compares none, and where Windows does not say
 // what is installed, none is taken to be.
 func (u UpdateWindowUseCase) Execute() (shared.Part, error) {
-	if !overview.Released(u.version) {
+	if !shared.Released(u.version) {
 		return shared.Part{}, nil
 	}
 	window, _, err := u.window.Read()

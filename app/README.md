@@ -51,7 +51,14 @@ The line above Setup names the qbs that runs, and opens **Version and updates** 
 the program file changed since the start, as after `qbs update`, the page asks that file for its
 version and says how to finish: a click on the icon, or a new start in the terminal, depending on
 how this one was started. It looks again whenever you come back to the page, and asks nothing of
-the internet.
+the internet for that.
+
+**Check for updates** there asks GitHub for the latest release, once for each click. qbs never
+asks by itself. The request names only qbs's own repository: nothing about you or your projects.
+When there is a newer release, the line says "Update to" with its version, and the page shows
+what is new in it, a link to the release and `qbs update`. The answer stays in
+`~/.config/qbs/update-check.json` until you check again. A qbs built from source only says which
+release is the latest.
 
 In WSL, the [Windows window](windows/README.md) has a row there too. `qbs app --icon` and
 `qbs update` write down beside the window which release it came from. While that is older than the

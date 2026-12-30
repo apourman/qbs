@@ -12,15 +12,16 @@ import (
 
 // published is a Releases over the files of each release by "version/name".
 type published struct {
-	latest string
-	files  map[string]string
+	latest, notes string
+	err           error // why GitHub does not name the latest
+	files         map[string]string
 }
 
-func (p published) Latest() (string, error) {
-	if p.latest == "" {
-		return "", errors.New("offline")
+func (p published) Latest() (string, string, error) {
+	if p.err == nil && p.latest == "" {
+		p.err = errors.New("offline")
 	}
-	return p.latest, nil
+	return p.latest, p.notes, p.err
 }
 
 func (p published) Download(version, name string) ([]byte, error) {
@@ -86,7 +87,7 @@ func TestUpdateQbsReplacesTheExecutableOnlyWithACheckedRelease(t *testing.T) {
 		{"Windows", "windows", "v1.2.3", "", "", ""},
 	} {
 		executable := &installed{os: c.os}
-		updateQbs := app.NewUpdateQbsUseCase(published{c.latest, files}, executable, running)
+		updateQbs := app.NewUpdateQbsUseCase(published{latest: c.latest, files: files}, executable, running)
 		qbs, err := updateQbs.Execute(c.asked)
 		if want := (app.UpdatedQbs{Version: c.version, Replaced: c.archive != ""}); qbs != want || (err == nil) != (c.version != "") || executable.archive != c.archive {
 			t.Errorf("%s: Execute = %+v, %v leaving %q; want %+v leaving %q", c.name, qbs, err, executable.archive, want, c.archive)

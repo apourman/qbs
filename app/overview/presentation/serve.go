@@ -8,12 +8,14 @@ import (
 	"net"
 	"net/http"
 	"runtime"
+	"sync"
 	"time"
 
 	web "github.com/apourman/qbs/app/shared/presentation"
 	overview "github.com/apourman/qbs/core/overview/domain"
 	app "github.com/apourman/qbs/core/overview/usecases"
 	selfupdate "github.com/apourman/qbs/core/selfupdate/domain"
+	updating "github.com/apourman/qbs/core/selfupdate/usecases"
 	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
@@ -32,6 +34,14 @@ type ComparePart interface {
 	Execute() (shared.Part, error)
 }
 
+// ShowCheck says what the last check for updates found.
+type ShowCheck interface{ Execute() updating.ShownCheck }
+
+// CheckForUpdates asks GitHub for the latest release, and keeps the answer for ShowCheck.
+type CheckForUpdates interface {
+	Execute() (refusal string, err error)
+}
+
 // App is the page of the projects in a folder.
 type App struct {
 	// Open wires the page to the projects in folder.
@@ -41,7 +51,9 @@ type App struct {
 	// WindowWait is how long the page's versions wait for ShowWindow.
 	WindowWait time.Duration
 	// Synced compares each part that qbs sync installs. The page shows them as one.
-	Synced []ComparePart
+	Synced          []ComparePart
+	ShowCheck       ShowCheck
+	CheckForUpdates CheckForUpdates
 }
 
 // versionsView is which qbs runs, which one waits for it to start again, and each part
@@ -104,6 +116,31 @@ func (a App) skills(running overview.Running) *skillsView {
 	return &view
 }
 
+// checkView is the last check for updates.
+type checkView struct {
+	// At is null when the user never checked, and the rest then says nothing.
+	At     *time.Time `json:"at"`
+	Latest string     `json:"latest"`
+	// Newer says that Latest can be installed over the qbs that runs.
+	Newer bool     `json:"newer"`
+	News  []string `json:"news"`
+	// Page is where people read about Latest.
+	Page string `json:"page"`
+	// Command installs it, and is "" where qbs cannot replace itself.
+	Command string `json:"command"`
+}
+
+func viewCheck(shown updating.ShownCheck) checkView {
+	if shown.Latest == "" {
+		return checkView{News: []string{}}
+	}
+	view := checkView{At: &shown.At, Latest: shown.Latest, Newer: shown.Newer, News: append([]string{}, shown.News...), Page: shared.ReleasePage(shown.Latest)}
+	if shown.Newer && (selfupdate.Platform{OS: runtime.GOOS}).CheckSupported() == nil {
+		view.Command = "qbs update"
+	}
+	return view
+}
+
 // window is the row of the window, or nil when there is none, or Windows does not say in
 // time what is installed: the running version is not held back for it, and a later look
 // gets the row.
@@ -145,6 +182,13 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	mux.HandleFunc("GET /api/skills", func(w http.ResponseWriter, _ *http.Request) {
 		web.Send(w, http.StatusOK, a.skills(running))
 	})
+	// Only the second asks GitHub, and only a click on the page asks for it.
+	mux.HandleFunc("GET /api/update-check", func(w http.ResponseWriter, _ *http.Request) {
+		web.Send(w, http.StatusOK, viewCheck(a.ShowCheck.Execute()))
+	})
+	mux.HandleFunc("POST /api/update-check", change(&sync.Mutex{}, func(struct{}) (string, error) {
+		return a.CheckForUpdates.Execute()
+	}))
 	mux.HandleFunc("POST /api/stop", func(w http.ResponseWriter, _ *http.Request) {
 		web.Send(w, http.StatusOK, map[string]any{})
 		select {

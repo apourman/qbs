@@ -17,8 +17,9 @@ flowchart LR
 Each directory is a feature: `workspace/`, `skills/`, `agents/`, `backlog/`, `overview/` (every
 project on one page), `projects/` (making a new project, and the setup it needs),
 `leftovers/`, `usage/` and `selfupdate/`. `shared/` holds how features start Git, the limit on
-reading a project's files, how a file of a qbs release is downloaded and checked, how a qbs says which version it is, and how a
-feature says whether what it installed is older than qbs.
+reading a project's files, how a file of a qbs release is downloaded and checked, which of two
+releases is older, how a qbs says which version it is, and how a feature says whether what it
+installed is older than qbs.
 `workflows/` runs several features in order to make a project and to finish an update. The
 layer rules are in
 [docs/adr/0001-project-structure.md](../docs/adr/0001-project-structure.md).

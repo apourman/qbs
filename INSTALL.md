@@ -103,6 +103,10 @@ A part you never installed stays out. When a part fails, its line says why, the 
 updated all the same, and the command fails: run `qbs update` again to finish. Then click
 the qbs icon, or start `qbs app` in its terminal again, to see the new version's page.
 
+To see first whether there is a newer release, press **Check for updates** in Setup in
+`qbs app`. qbs asks GitHub for the latest release only at that click and when you run `qbs update`,
+never by itself.
+
 Where qbs may not write to its own folder, run `sudo qbs update` first and then
 `qbs update`. [What `qbs update` does](cli/README.md#what-qbs-update-does) has the details,
 and how to install a certain version.
