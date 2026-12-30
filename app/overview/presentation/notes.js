@@ -281,9 +281,11 @@ function deleteNote(key) {
       $('ask-refusal').textContent = 'This note changed just now. Read it again before you delete it.';
       $('ask-refusal').hidden = false;
     }
+    await willComeBack(key, back());
     return file;
   });
-  asking('Delete this note?', `<p>“${esc(titled(key))}”${drafts.get(key) ? ', with what you wrote and did not save,' : ''} is deleted from this computer. qbs cannot bring it back.</p>`, 'Delete', async () => {
+  const back = () => $('ask-back') ?? {}; // the question may be closed
+  asking('Delete this note?', `<p>“${esc(titled(key))}”${drafts.get(key) ? ', with what you wrote and did not save,' : ''} is deleted from this computer. <span id="ask-back">Looking whether qbs can bring it back…</span></p>`, 'Delete', async () => {
     const seen = await version, said = seen.error ? seen : await askQbs('DELETE', textAt(key), { version:seen.version });
     if (said.error && said.status !== 404) { await catchUp(); return said.status === 409 ? 'This note changed just now. Close this and read it again first.' : said.error; }
     drafts.drop(key);
@@ -298,7 +300,7 @@ function dropDraft(key) {
 // noteClick does what the button b of a note says, and reports whether it was one.
 function noteClick(b) {
   const now = writing, does = {
-    'new-note': newNote, 'edit-note': () => go({ edit:'1' }), 'resume-note': () => go({ edit:'1' }), 'rename-note': () => renameNote(view.open), 'delete-note': () => deleteNote(view.open), 'drop-draft': () => dropDraft(view.open),
+    'new-note': newNote, 'edit-note': () => go({ edit:'1', versions:'' }), 'resume-note': () => go({ edit:'1' }), 'rename-note': () => renameNote(view.open), 'delete-note': () => deleteNote(view.open), 'drop-draft': () => dropDraft(view.open),
     'ask-cancel': () => $('ask').close(), 'stop-writing': () => go({ edit:'' }), 'save-note': saveNote,
     'see-both': () => { both(now, now.box.text()); now.box.focus(); },
     'keep-mine': () => { send(now, now.other.version); },

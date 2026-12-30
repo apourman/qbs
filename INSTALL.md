@@ -156,7 +156,8 @@ This is all it puts on Windows:
 To take it away, save the notes you are writing, and run `qbs uninstall`. It closes qbs and
 its window, and removes all of the above and qbs's settings in `%USERPROFILE%\.config\qbs`,
 so text not yet saved in the window is lost. Your projects, saved notes and what `qbs sync`
-installed stay, and so do the icon and `webview` of a qbs in WSL.
+installed stay, as do the [versions of your notes](docs/adr/0004-note-versions.md) in
+`%USERPROFILE%\.local\share\qbs\versions`, and so do the icon and `webview` of a qbs in WSL.
 
 ### With qbs in WSL
 
