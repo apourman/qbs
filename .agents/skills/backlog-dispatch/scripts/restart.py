@@ -118,6 +118,7 @@ def start(agent, names, root):
         child = subprocess.Popen([*agent, "/backlog-dispatch resume " + " ".join(names)], cwd=root,
                                  stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
         try:
+            go_on()
             code = child.wait()
         finally:
             if child.poll() is None:
