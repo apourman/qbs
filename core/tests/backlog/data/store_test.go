@@ -1,9 +1,12 @@
 package data_test
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -59,6 +62,20 @@ func TestAddPassesOverANumberTooLargeToCountOnFrom(t *testing.T) {
 	}
 	if item, err := s.Add(backlog.Item{"title": "New"}); err != nil || item["id"] != "008-new" {
 		t.Errorf("Add() = %q, %v, want 008-new", item["id"], err)
+	}
+}
+
+func TestAddGivesUpOnAFolderThatRefusesEveryClaim(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("a folder that its owner may not write in is for others than root, and not on Windows")
+	}
+	s := data.Store{Dir: t.TempDir()}
+	if err := os.Chmod(s.Dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(s.Dir, 0o755) })
+	if _, err := s.Add(backlog.Item{"title": "New"}); !errors.Is(err, fs.ErrPermission) {
+		t.Errorf("Add() = %v, want that it may not", err)
 	}
 }
 
