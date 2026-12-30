@@ -77,6 +77,8 @@ type SandboxCommand struct {
 	// writes it.
 	In       io.Reader
 	Out, Err io.Writer
+	// Terminal gives it one of its own that follows the one In and Out are.
+	Terminal bool
 }
 
 // ExitCode is how a command ended that did not succeed.

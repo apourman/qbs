@@ -288,7 +288,10 @@ func (m Microsandbox) Run(ctx context.Context, name string, command shared.Sandb
 // RunWith runs a command with msb of the folder program.
 func (m Microsandbox) RunWith(ctx context.Context, program, name string, command shared.SandboxCommand) error {
 	args := []string{"exec", "--quiet", "--stream"} // without it nothing is heard until the end
-	if command.In == nil {
+	switch {
+	case command.Terminal:
+		args = []string{"exec", "--quiet", "--tty"}
+	case command.In == nil:
 		args = append(args, "--no-stdin")
 	}
 	if command.Administrator {
@@ -302,6 +305,9 @@ func (m Microsandbox) RunWith(ctx context.Context, program, name string, command
 	}
 	cmd := m.Command(ctx, program, append(append(args, name, "--"), command.Args...)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = command.In, command.Out, command.Err
+	if command.Terminal {
+		cmd.SysProcAttr = nil // hidden, it would not have the user's terminal on Windows
+	}
 	err := cmd.Run()
 	if ctx.Err() != nil {
 		return ctx.Err()

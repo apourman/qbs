@@ -1,0 +1,184 @@
+// Package domain holds a project's lane: its workers, each an AI agent in a sandbox that
+// builds one thing on its own copy of the project, and what they made.
+package domain
+
+import (
+	"fmt"
+	"strings"
+	"time"
+)
+
+// State is how a worker is.
+type State string
+
+const (
+	// Working is from the moment it was asked for.
+	Working State = "working"
+	// Finished says that it ended by itself. What it made may still wait to be brought in.
+	Finished State = "finished"
+	// Failed says that it could not end its work, as Trouble tells.
+	Failed State = "failed"
+	// Stopped says that the user ended it.
+	Stopped State = "stopped"
+)
+
+// Help names what the user can do about a Trouble.
+type Help string
+
+const (
+	// SignIn says that the agent is not signed in.
+	SignIn Help = "sign-in"
+	// SetUp says that sandboxes are not ready on this computer.
+	SetUp Help = "setup"
+)
+
+// Trouble is why something did not work.
+type Trouble struct {
+	Text string
+	Help Help
+}
+
+func (t Trouble) Error() string { return t.Text }
+
+// Worker is one agent and what it was asked, did and made.
+type Worker struct {
+	// ID is its own among the workers of its lane.
+	ID string
+	// Item is the backlog item it builds, by its id, and Title what that is called.
+	Item, Title string
+	// Task is what it is told to do.
+	Task string
+	// Agent is the name of the agent that it is.
+	Agent          string
+	State          State
+	Trouble        Trouble
+	Started, Ended time.Time
+	Steps          []Step
+	// From is what it started from.
+	From Start
+	// Made is the commit with all it changed, or "" when it changed nothing.
+	Made    string
+	Changes []Change
+	Report  Report
+	// Brought says where its work is, once the user brought it in.
+	Brought Brought
+	// Checked says that the user checked what it could not.
+	Checked bool
+	// Copy is a folder with its work for the user to look at, or "".
+	Copy string
+}
+
+// Step is one thing that a worker did or said.
+type Step struct {
+	At time.Time
+	// Said says that Text is the agent's own words, and not what qbs calls a thing it did.
+	Said bool
+	Text string
+}
+
+const (
+	mostSteps = 400
+	// longestStep keeps a page readable, and a worker that never stops talking small.
+	longestStep = 2000
+)
+
+// Did adds a step. Of a great many it keeps the latest.
+func (w *Worker) Did(step Step) {
+	step.Text = Cut(strings.TrimSpace(step.Text), longestStep)
+	if step.Text == "" {
+		return
+	}
+	w.Steps = append(w.Steps, step)
+	if len(w.Steps) > mostSteps {
+		w.Steps = w.Steps[len(w.Steps)-mostSteps:]
+	}
+}
+
+// Start is what a worker starts from.
+type Start struct {
+	// Branch is the project's staging branch, or its only one.
+	Branch, Commit string
+	// Behind says why this may not be the newest, or is "".
+	Behind string
+}
+
+// Brought is where a worker's work is in the project.
+type Brought struct{ Branch, Commit string }
+
+// Report is a worker's own, in its words.
+type Report struct {
+	Summary string
+	// Checked is what it built, tested or ran.
+	Checked []string
+	// Left is what it could not build, test or run, which the user checks.
+	Left []string
+	// Look is what works but only a person can judge, such as how something looks. It holds
+	// nothing up.
+	Look []string
+	// Limits is what of the project no worker can check in a sandbox, whatever it builds.
+	Limits []string
+	// Missing is why the project cannot be built in a sandbox at all, or "".
+	Missing string
+}
+
+// NoReport stands in for one that a worker did not leave. Nothing is then known to be checked.
+func NoReport() Report {
+	return Report{Left: []string{"Everything it changed: it left no report of what it built, tested or ran."}}
+}
+
+// Finish ends w with its report and what it made, which is "" for nothing. diskFull says that
+// its sandbox had no space left at some time.
+func (w *Worker) Finish(report Report, made string, changes []Change, diskFull bool) {
+	if report.Missing != "" && len(report.Left) == 0 {
+		report.Left = []string{"Building the project, which is not possible in a sandbox: " + report.Missing}
+	}
+	if diskFull {
+		report.Left = append(report.Left, "What it says that it checked: its sandbox's disk was full for a while, and some programs do not say so.")
+	}
+	w.State, w.Report, w.Made, w.Changes = Finished, report, made, changes
+}
+
+// Lost ends w, whose qbs ended before it did.
+func (w *Worker) Lost() {
+	w.State, w.Trouble = Failed, Trouble{Text: "qbs was closed while this worker was at work."}
+}
+
+// WaitsForCheck reports whether something is left that only the user can check.
+func (w *Worker) WaitsForCheck() bool {
+	return w.State != Working && w.Made != "" && len(w.Report.Left) > 0 && !w.Checked
+}
+
+// Done reports whether nothing is left to do for what w was asked: its work is in the project
+// and nothing waits for the user's check.
+func (w *Worker) Done() bool { return w.Brought.Commit != "" && !w.WaitsForCheck() }
+
+// Refusal says why the work of w cannot be brought in, or "".
+func (w *Worker) Refusal() string {
+	switch {
+	case w.State == Working:
+		return "The worker is not finished yet."
+	case w.Brought.Commit != "":
+		return "This is in the project already."
+	case w.Made == "":
+		return "The worker changed nothing."
+	}
+	return ""
+}
+
+// Message is what the project's history says about the work of w.
+func (w *Worker) Message() string {
+	title := strings.Join(strings.Fields(w.Title), " ")
+	number, _, _ := strings.Cut(w.Item, "-")
+	if number == "" {
+		return fmt.Sprintf("%s\n\nBuilt by a worker of qbs (%s).\n", title, w.Agent)
+	}
+	return fmt.Sprintf("%s\n\nBacklog %s, built by a worker of qbs (%s).\n", title, number, w.Agent)
+}
+
+// Cut shortens text to at most most characters.
+func Cut(text string, most int) string {
+	if letters := []rune(text); len(letters) > most {
+		return string(letters[:most-1]) + "…"
+	}
+	return text
+}

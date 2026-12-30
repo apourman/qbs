@@ -1,0 +1,427 @@
+package data
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	lanes "github.com/apourman/qbs/core/lanes/domain"
+	shared "github.com/apourman/qbs/core/shared/data"
+)
+
+// Code implements lanes.Code with the user's Git.
+//
+// What workers make goes into a repository of qbs's own for each project, made.git. It has no
+// files checked out and knows no setting of the user's or of a worker's, so nothing in it can
+// run. Everything is compared and merged there. The project itself gets one finished commit.
+//
+// A project may have hooks or filters that are files of the project, which a worker can have
+// changed. So Git runs none of them when qbs uses it there.
+type Code struct {
+	Folder *Folder
+	// one brings one piece of work in at a time.
+	one sync.Mutex
+}
+
+// anything is as many bytes as a worker may send back.
+const anything = 4 << 30
+
+// git runs Git in dir and returns what it prints.
+func git(ctx context.Context, dir string, env []string, in io.Reader, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
+	var out bytes.Buffer
+	err := gitTo(ctx, dir, env, in, &out, args...)
+	return strings.TrimSpace(out.String()), err
+}
+
+func gitTo(ctx context.Context, dir string, env []string, in io.Reader, out io.Writer, args ...string) error {
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Dir, cmd.Env = dir, append(append(shared.GitEnviron(), "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=never", "LC_ALL=C"), env...)
+	cmd.WaitDelay = time.Second
+	var problem bytes.Buffer
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = in, out, &problem
+	err := cmd.Run()
+	switch {
+	case errors.Is(err, exec.ErrNotFound):
+		return errors.New("the program git is not installed on this computer")
+	case ctx.Err() != nil:
+		return fmt.Errorf("git did not finish: %w", ctx.Err())
+	case err != nil:
+		return gitError{strings.TrimSpace(problem.String()), err}
+	}
+	return nil
+}
+
+// gitError is an error in Git's own words.
+type gitError struct {
+	words string
+	error
+}
+
+func (e gitError) Error() string { return cmp.Or(e.words, "git: "+e.error.Error()) }
+func (e gitError) Unwrap() error { return e.error }
+
+func code(err error) int {
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+		return exit.ExitCode()
+	}
+	return -1
+}
+
+// alone keeps every setting out that is not in the repository itself.
+var alone = []string{
+	"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_COUNT=0", "GIT_CONFIG_PARAMETERS=", "GIT_DEFAULT_HASH=sha1", "GIT_DEFAULT_REF_FORMAT=files",
+	"GIT_AUTHOR_NAME=qbs", "GIT_AUTHOR_EMAIL=qbs@localhost", "GIT_COMMITTER_NAME=qbs", "GIT_COMMITTER_EMAIL=qbs@localhost",
+}
+
+func (c *Code) made(project lanes.Project) string {
+	return filepath.Join(c.Folder.of(project), "made.git")
+}
+
+// in runs Git on made.git.
+func (c *Code) in(ctx context.Context, project lanes.Project, in io.Reader, args ...string) (string, error) {
+	return git(ctx, "", alone, in, append([]string{"--git-dir", c.made(project), "--literal-pathspecs"}, args...)...)
+}
+
+// still are the settings that keep Git from running anything of the project's.
+var still = []string{"-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "gc.auto=0", "-c", "maintenance.auto=false", "-c", "submodule.recurse=false"}
+
+// at runs Git in the project, or in a worktree of it.
+func (c *Code) at(ctx context.Context, dir string, args ...string) (string, error) {
+	return git(ctx, dir, nil, nil, append(slices.Clone(still), args...)...)
+}
+
+// staging is the name of the branch that finished work goes to, where a project has it.
+const staging = "next"
+
+// Newest implements lanes.Code.
+func (c *Code) Newest(ctx context.Context, project lanes.Project) (lanes.Start, string, error) {
+	if inside, err := c.at(ctx, project.Code, "rev-parse", "--show-prefix"); err != nil || inside != "" {
+		if err != nil && code(err) != 128 {
+			return lanes.Start{}, "", err
+		}
+		return lanes.Start{}, "The project's code is not in a Git repository of its own, so qbs could not tell what a worker changed.", nil
+	}
+	has := func(ref string) (string, bool) {
+		commit, err := c.at(ctx, project.Code, "rev-parse", "--quiet", "--verify", "--end-of-options", ref+"^{commit}")
+		return commit, err == nil
+	}
+	start := lanes.Start{}
+	// ponytail: the code server is the remote that is called origin, as Git and qbs name it.
+	if _, err := c.at(ctx, project.Code, "config", "--get", "remote.origin.url"); err == nil {
+		asking, enough := context.WithTimeout(ctx, 2*time.Minute)
+		_, err := c.at(asking, project.Code, "fetch", "--quiet", "--no-recurse-submodules", "origin")
+		enough()
+		if ctx.Err() != nil {
+			return start, "", ctx.Err()
+		}
+		if err != nil {
+			start.Behind = "The project's code server did not answer, so this starts from what this computer knew of it."
+		}
+	}
+	names := []string{staging}
+	if head, err := c.at(ctx, project.Code, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"); err == nil {
+		names = append(names, strings.TrimPrefix(head, "origin/"))
+	}
+	names = append(names, "main", "master")
+	if head, err := c.at(ctx, project.Code, "symbolic-ref", "--quiet", "--short", "HEAD"); err == nil {
+		names = append(names, head)
+	}
+	for _, name := range names {
+		here, isHere := has("refs/heads/" + name)
+		there, isThere := has("refs/remotes/origin/" + name)
+		start.Branch = name
+		switch {
+		case !isHere && !isThere:
+			continue
+		case !isThere:
+			start.Commit = here
+		case !isHere, c.holds(ctx, project, there, here):
+			start.Commit = there
+		case c.holds(ctx, project, here, there): // with work that was brought in and not sent yet
+			start.Commit = here
+		default:
+			return lanes.Start{}, fmt.Sprintf("The branch %s on this computer and the one on the code server have each changed. Join them first, for example with git pull in the project's folder.", name), nil
+		}
+		return start, "", nil
+	}
+	return lanes.Start{}, "The project has no history yet. Save its files in Git once, then a worker can start from them.", nil
+}
+
+// holds reports whether the history of commit has earlier in it.
+func (c *Code) holds(ctx context.Context, project lanes.Project, commit, earlier string) bool {
+	_, err := c.at(ctx, project.Code, "merge-base", "--is-ancestor", earlier, commit)
+	return err == nil
+}
+
+// keepStart copies commit with its history into made.git, where a ref then holds it.
+func (c *Code) keepStart(ctx context.Context, project lanes.Project, commit string) error {
+	if _, err := os.Stat(filepath.Join(c.made(project), "HEAD")); err != nil {
+		if err := os.MkdirAll(c.Folder.of(project), 0o700); err != nil {
+			return err
+		}
+		if _, err := c.in(ctx, project, nil, "init", "--quiet", "--bare", "--template="); err != nil {
+			return err
+		}
+	}
+	if _, err := c.in(ctx, project, nil, "cat-file", "-e", commit+"^{commit}"); err != nil {
+		// Only a ref can be fetched for sure, so the project's own Git sends it.
+		reader, writer := io.Pipe()
+		go func() {
+			writer.CloseWithError(gitTo(ctx, project.Code, nil, strings.NewReader(commit+"\n"), writer, append(slices.Clone(still), "pack-objects", "--quiet", "--stdout", "--revs", "--delta-base-offset")...))
+		}()
+		_, err := c.in(ctx, project, reader, "index-pack", "--stdin")
+		reader.CloseWithError(io.ErrClosedPipe)
+		if err != nil {
+			return fmt.Errorf("qbs could not copy the project's history: %w", err)
+		}
+	}
+	_, err := c.in(ctx, project, nil, "update-ref", "refs/qbs/from/"+commit, commit)
+	return err
+}
+
+// Pack implements lanes.Code.
+func (c *Code) Pack(ctx context.Context, project lanes.Project, commit string, bundle io.Writer) error {
+	if err := c.keepStart(ctx, project, commit); err != nil {
+		return err
+	}
+	// ponytail: the whole history goes in each time. A sandbox that is kept has most of it.
+	return gitTo(ctx, "", alone, nil, bundle, "--git-dir", c.made(project), "bundle", "create", "--quiet", "-", "refs/qbs/from/"+commit)
+}
+
+// Keep implements lanes.Code.
+func (c *Code) Keep(ctx context.Context, project lanes.Project, worker, base string, bundle io.Reader) (string, []lanes.Change, error) {
+	file, err := os.CreateTemp(c.Folder.of(project), "made-")
+	if err != nil {
+		return "", nil, err
+	}
+	defer os.Remove(file.Name())
+	size, err := io.Copy(file, io.LimitReader(bundle, anything+1))
+	if err = errors.Join(err, file.Close()); err != nil || size == 0 {
+		return "", nil, err
+	}
+	if size > anything {
+		return "", nil, errors.New("the worker made more than 4 GB, which qbs does not take")
+	}
+	// Git checks what comes from the sandbox as it does what a stranger sends: no file can
+	// have a name that leads out of the project or into .git.
+	came := "refs/qbs/came/" + worker
+	if _, err := c.in(ctx, project, nil, "-c", "fetch.fsckObjects=true", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--force", file.Name(), "refs/qbs/made:"+came); err != nil {
+		return "", nil, fmt.Errorf("qbs does not take what the worker made: %w", err)
+	}
+	was, err := c.in(ctx, project, nil, "rev-parse", base+"^{tree}")
+	if err != nil {
+		return "", nil, err
+	}
+	is, err := c.in(ctx, project, nil, "rev-parse", came+"^{tree}")
+	if err != nil || is == was {
+		return "", nil, err
+	}
+	// One commit of qbs's own, whatever history the worker sent.
+	made, err := c.in(ctx, project, strings.NewReader("A worker's work"), "commit-tree", is, "-p", base)
+	if err != nil {
+		return "", nil, err
+	}
+	if _, err := c.in(ctx, project, nil, "update-ref", "refs/qbs/made/"+worker, made); err != nil {
+		return "", nil, err
+	}
+	changes, err := c.changes(ctx, project, base, made)
+	return made, changes, err
+}
+
+var kinds = map[string]lanes.ChangeKind{"A": lanes.Added, "D": lanes.Deleted}
+
+func (c *Code) changes(ctx context.Context, project lanes.Project, from, to string) ([]lanes.Change, error) {
+	compare := func(how string) ([]string, error) {
+		out, err := c.in(ctx, project, nil, "diff", "--no-ext-diff", "--no-textconv", "--no-renames", how, "-z", from, to)
+		return strings.FieldsFunc(out, func(r rune) bool { return r == 0 }), err
+	}
+	names, err := compare("--name-status")
+	if err != nil {
+		return nil, err
+	}
+	counts, err := compare("--numstat")
+	if err != nil {
+		return nil, err
+	}
+	lineCounts := map[string][2]int{}
+	for _, count := range counts {
+		if fields := strings.SplitN(count, "\t", 3); len(fields) == 3 {
+			added, _ := strconv.Atoi(fields[0]) // a file without lines has a -
+			removed, _ := strconv.Atoi(fields[1])
+			lineCounts[fields[2]] = [2]int{added, removed}
+		}
+	}
+	var changes []lanes.Change
+	for i := 0; i+1 < len(names); i += 2 {
+		path := names[i+1]
+		changes = append(changes, lanes.Change{Path: path, Kind: cmp.Or(kinds[names[i]], lanes.Changed), Added: lineCounts[path][0], Removed: lineCounts[path][1]})
+	}
+	return changes, nil
+}
+
+// longestDifference is as much as a page shows of one file.
+const longestDifference = 200 << 10
+
+// Difference implements lanes.Code.
+func (c *Code) Difference(ctx context.Context, project lanes.Project, w lanes.Worker, path string) (string, error) {
+	out, err := c.in(ctx, project, nil, "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color", w.From.Commit, w.Made, "--", path)
+	if len(out) > longestDifference {
+		out = out[:strings.LastIndex(out[:longestDifference], "\n")+1] + "… and more. Make a copy to see all of it."
+	}
+	return strings.ToValidUTF8(out, "�"), err
+}
+
+// BringIn implements lanes.Code.
+func (c *Code) BringIn(ctx context.Context, project lanes.Project, w lanes.Worker) (lanes.Merged, error) {
+	c.one.Lock()
+	defer c.one.Unlock()
+	now, refusal, err := c.Newest(ctx, project)
+	if err != nil || refusal != "" {
+		return lanes.Merged{Refusal: refusal}, err
+	}
+	if err := c.keepStart(ctx, project, now.Commit); err != nil {
+		return lanes.Merged{}, err
+	}
+	tree := ""
+	if now.Commit == w.From.Commit {
+		tree, err = c.in(ctx, project, nil, "rev-parse", w.Made+"^{tree}")
+	} else {
+		tree, err = c.in(ctx, project, nil, "merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", now.Commit, w.Made)
+		if code(err) == 1 {
+			_, files, _ := strings.Cut(tree, "\x00")
+			return lanes.Merged{Clash: strings.FieldsFunc(files, func(r rune) bool { return r == 0 })}, nil
+		}
+		if code(err) == 128 || code(err) == 129 {
+			err = fmt.Errorf("Git could not join the work with what is new in the project, which takes Git 2.38 or later: %w", err)
+		}
+		tree = strings.Trim(tree, "\x00")
+	}
+	if err != nil {
+		return lanes.Merged{}, err
+	}
+	env := alone
+	for _, who := range []string{"AUTHOR", "COMMITTER"} {
+		// It is the user who brings it in. Without a name of theirs it is qbs.
+		if name, email, ok := c.person(ctx, project, who); ok {
+			env = append(slices.Clone(env), "GIT_"+who+"_NAME="+name, "GIT_"+who+"_EMAIL="+email)
+		}
+	}
+	commit, err := git(ctx, "", env, strings.NewReader(w.Message()), "--git-dir", c.made(project), "commit-tree", tree, "-p", now.Commit)
+	if err != nil {
+		return lanes.Merged{}, err
+	}
+	const ready = "refs/qbs/ready"
+	if _, err := c.in(ctx, project, nil, "update-ref", ready, commit); err != nil {
+		return lanes.Merged{}, err
+	}
+	if _, err := c.at(ctx, project.Code, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", c.made(project), ready); err != nil {
+		return lanes.Merged{}, err
+	}
+	return c.move(ctx, project, now.Branch, commit)
+}
+
+func (c *Code) person(ctx context.Context, project lanes.Project, who string) (name, email string, ok bool) {
+	said, err := c.at(ctx, project.Code, "var", "GIT_"+who+"_IDENT")
+	name, rest, ok := strings.Cut(said, " <")
+	email, _, closed := strings.Cut(rest, ">")
+	return name, email, err == nil && ok && closed
+}
+
+// move puts branch, which commit adds one step to, on commit. Where it is checked out, the
+// files there follow, unless that would lose changes of the user's.
+func (c *Code) move(ctx context.Context, project lanes.Project, branch, commit string) (lanes.Merged, error) {
+	ref := "refs/heads/" + branch
+	brought := lanes.Merged{Brought: lanes.Brought{Branch: branch, Commit: commit}}
+	list, err := c.at(ctx, project.Code, "worktree", "list", "--porcelain", "-z")
+	if err != nil {
+		return lanes.Merged{}, err
+	}
+	for worktree := range strings.SplitSeq(list, "\x00\x00") {
+		fields := strings.Split(strings.Trim(worktree, "\x00"), "\x00")
+		dir, ok := strings.CutPrefix(fields[0], "worktree ")
+		if !ok || !slices.Contains(fields, "branch "+ref) {
+			continue
+		}
+		settings, err := c.unfiltered(ctx, dir)
+		if err != nil {
+			return lanes.Merged{}, err
+		}
+		_, err = c.at(ctx, dir, append(settings, "-c", "merge.autoStash=false", "merge", "--quiet", "--ff-only", "--no-verify-signatures", commit)...)
+		if err == nil {
+			return brought, nil
+		}
+		// Git names each file that is in the way on a line that starts with a tab.
+		var unsaved []string
+		for line := range strings.Lines(err.Error()) {
+			if file, ok := strings.CutPrefix(line, "\t"); ok {
+				unsaved = append(unsaved, strings.TrimSpace(file))
+			}
+		}
+		if unsaved != nil {
+			return lanes.Merged{Unsaved: unsaved}, nil
+		}
+		return lanes.Merged{}, err
+	}
+	was, err := c.at(ctx, project.Code, "rev-parse", "--quiet", "--verify", ref)
+	if err != nil { // it was on the code server only
+		was = strings.Repeat("0", 40)
+	}
+	if _, err := c.at(ctx, project.Code, "update-ref", "-m", "qbs: bring in a worker's work", ref, commit, was); err != nil {
+		return lanes.Merged{}, err
+	}
+	if strings.Trim(was, "0") == "" {
+		// So Git says how far it is ahead. It works without.
+		_, _ = c.at(ctx, project.Code, "branch", "--quiet", "--set-upstream-to=origin/"+branch, branch)
+	}
+	return brought, nil
+}
+
+// unfiltered are settings that switch off every filter there is, since one may run a program of
+// the project's. A file that Git LFS keeps then shows as its pointer until the user fetches it.
+func (c *Code) unfiltered(ctx context.Context, dir string) ([]string, error) {
+	names, err := c.at(ctx, dir, "config", "--name-only", "--get-regexp", `^filter\.`)
+	if err != nil && code(err) != 1 { // 1 is that there is none
+		return nil, err
+	}
+	var settings []string
+	for name := range strings.Lines(names) {
+		name = strings.TrimSpace(name)
+		filter := name[:strings.LastIndex(name, ".")]
+		if strings.Contains(filter, "=") {
+			return nil, fmt.Errorf("the Git setting %s has a name that qbs cannot switch off", name)
+		}
+		settings = append(settings, "-c", filter+".clean=", "-c", filter+".smudge=", "-c", filter+".process=", "-c", filter+".required=false")
+	}
+	return settings, nil
+}
+
+// Copy implements lanes.Code. A link becomes a small file that says where it led, so none leads
+// out of the folder.
+func (c *Code) Copy(ctx context.Context, project lanes.Project, w lanes.Worker) (string, error) {
+	folder := filepath.Join(c.Folder.copies(project), cmp.Or(w.Item, "worker-"+w.ID))
+	if err := errors.Join(os.RemoveAll(folder), os.MkdirAll(folder, 0o700)); err != nil {
+		return "", err
+	}
+	index := filepath.Join(c.Folder.of(project), "copying-"+w.ID)
+	defer os.Remove(index)
+	for _, args := range [][]string{{"read-tree", w.Made}, {"checkout-index", "--all", "--force"}} {
+		args = append([]string{"--git-dir", c.made(project), "--work-tree", folder, "-c", "core.bare=false", "-c", "core.symlinks=false", "-c", "core.longPaths=true"}, args...)
+		if _, err := git(ctx, folder, append(slices.Clone(alone), "GIT_INDEX_FILE="+index), nil, args...); err != nil {
+			return "", err
+		}
+	}
+	return folder, nil
+}

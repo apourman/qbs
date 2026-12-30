@@ -1,0 +1,440 @@
+// Package data_test runs workers with the stand-ins for msb and claude, over a real Git.
+package data_test
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/apourman/qbs/core/lanes/data"
+	"github.com/apourman/qbs/core/lanes/domain"
+	"github.com/apourman/qbs/core/lanes/usecases"
+	files "github.com/apourman/qbs/core/shared/data"
+	shared "github.com/apourman/qbs/core/shared/domain"
+	"github.com/apourman/qbs/tools/testkit/sandboxes"
+)
+
+// lane is a project with a code server, and what its workers run with.
+type lane struct {
+	*testing.T
+	project domain.Project
+	server  string
+	home    string
+	kept    *data.Folder
+	shift   *data.Shift
+	code    *data.Code
+	rooms   data.Rooms
+	agent   data.Claude
+}
+
+func (l lane) git(dir string, args ...string) string {
+	l.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		l.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func (l lane) write(path, text string) {
+	l.Helper()
+	path = filepath.Join(l.project.Code, path)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		l.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		l.Fatal(err)
+	}
+}
+
+// commit changes files on the branch next of the project and sends it to its code server.
+func (l lane) commit(files map[string]string) {
+	l.Helper()
+	for path, text := range files {
+		l.write(path, text)
+	}
+	l.git(l.project.Code, "add", "-A")
+	l.git(l.project.Code, "commit", "-qm", "By hand")
+	l.git(l.project.Code, "push", "-q", "origin", "next")
+}
+
+func newLane(t *testing.T) lane {
+	t.Helper()
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(home, ".gitconfig"))
+	if err := os.WriteFile(filepath.Join(home, ".gitconfig"), []byte("[user]\n\tname = Sam\n\temail = sam@example.com\n[init]\n\tdefaultBranch = main\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(home, "sandboxes")
+	sandboxes.StandIn(t, dir)
+	size := func() (shared.SandboxSize, error) { return shared.UsualSandboxSize, nil }
+	made := &files.Counted{Sandboxes: files.Microsandbox{Dir: dir}, Size: size, Closed: files.Closed{Home: home, Own: []string{dir}},
+		Memory: func() (shared.ComputerMemory, error) {
+			return shared.ComputerMemory{TotalMB: 64 << 10, FreeMB: 64 << 10}, nil
+		}}
+	signIns := data.SignIns{Dir: filepath.Join(home, "sign-ins")}
+	kept := &data.Folder{Dir: filepath.Join(home, "lanes")}
+	l := lane{T: t, home: home, server: filepath.Join(home, "server.git"), project: domain.Project{Name: "harbor", Code: filepath.Join(home, "repos", "harbor")},
+		kept: kept, shift: &data.Shift{}, code: &data.Code{Folder: kept}, rooms: data.Rooms{Sandboxes: made, SignIns: signIns, Size: size}, agent: data.Claude{Sandboxes: made, SignIns: signIns}}
+	if err := os.MkdirAll(l.project.Code, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	l.git(home, "init", "-q", "--bare", l.server)
+	l.git(l.project.Code, "init", "-q")
+	l.git(l.project.Code, "remote", "add", "origin", l.server)
+	l.git(l.project.Code, "checkout", "-qb", "next")
+	l.commit(map[string]string{"main.txt": "one\ntwo\nthree\n", ".gitignore": "built/\n"})
+	l.signIn()
+	return l
+}
+
+func (l lane) signIn() {
+	l.Helper()
+	at := filepath.Join(l.home, "sign-ins", "claude")
+	if err := os.MkdirAll(at, 0o700); err != nil {
+		l.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(at, "signed-in"), nil, 0o600); err != nil {
+		l.Fatal(err)
+	}
+}
+
+const allChecked = `!report {"summary": "It is built.", "checked": ["All tests pass"], "left": []}`
+
+// start asks for a worker that does what the lines of task say.
+func (l lane) start(item string, task ...string) string {
+	l.Helper()
+	started, err := usecases.NewStartWorkerUseCase(l.kept, l.shift, l.agent).Execute(usecases.StartWorkerInput{Project: l.project, Item: item, Title: "Add a crane", Task: strings.Join(task, "\n")})
+	if err != nil || started.Refusal != "" {
+		l.Fatal(started.Refusal, err)
+	}
+	return started.Worker.ID
+}
+
+func (l lane) run(id string) (domain.Worker, *domain.WorkerEnded) {
+	l.Helper()
+	ended, err := usecases.NewRunWorkerUseCase(l.kept, l.shift, l.code, l.rooms, l.agent).Execute(usecases.RunWorkerInput{Project: l.project, ID: id})
+	if err != nil {
+		l.Fatal(err)
+	}
+	return l.worker(id), ended
+}
+
+func (l lane) worker(id string) domain.Worker {
+	l.Helper()
+	worker, err := l.kept.Update(l.project, id, func(*domain.Worker) bool { return false })
+	if err != nil {
+		l.Fatal(err)
+	}
+	return worker
+}
+
+func (l lane) bringIn(id string) usecases.BroughtInWork {
+	l.Helper()
+	brought, err := usecases.NewBringInWorkUseCase(l.kept, l.code).Execute(l.Context(), usecases.BringInWorkInput{Project: l.project, ID: id})
+	if err != nil {
+		l.Fatal(err)
+	}
+	return brought
+}
+
+func (l lane) says(path, text string) {
+	l.Helper()
+	if got, err := os.ReadFile(filepath.Join(l.project.Code, path)); err != nil || string(got) != text {
+		l.Errorf("%s says %q, %v", path, got, err)
+	}
+}
+
+func TestAWorkerBuildsAnItem(t *testing.T) {
+	l := newLane(t)
+	before := l.git(l.project.Code, "rev-parse", "next")
+	id := l.start("012-crane", "!say I look around first.", "!run echo four >>main.txt; mkdir -p tests built; echo ok >tests/crane.txt; echo big >built/out", allChecked)
+	worker, ended := l.run(id)
+	if worker.State != domain.Finished || worker.Made == "" || ended != nil {
+		t.Fatalf("it ended as %+v, %v", worker, ended)
+	}
+	want := []domain.Change{{Path: "main.txt", Kind: domain.Changed, Added: 1}, {Path: "tests/crane.txt", Kind: domain.Added, Added: 1}}
+	if !slices.Equal(worker.Changes, want) {
+		t.Errorf("it changed %+v", worker.Changes)
+	}
+	said := ""
+	for _, step := range worker.Steps {
+		said += step.Text + "\n"
+	}
+	for _, step := range []string{"Starting its sandbox", "I look around first.", "Ran echo four"} {
+		if !strings.Contains(said, step) {
+			t.Errorf("the steps do not say %q:\n%s", step, said)
+		}
+	}
+	if difference, err := l.code.Difference(t.Context(), l.project, worker, "main.txt"); err != nil || !strings.Contains(difference, "\n+four") {
+		t.Errorf("the difference is %q, %v", difference, err)
+	}
+	if now := l.git(l.project.Code, "rev-parse", "next"); now != before || l.git(l.project.Code, "status", "--porcelain") != "" {
+		t.Error("the project changed before the work was brought in")
+	}
+	kept, err := l.rooms.Kept(t.Context())
+	if err != nil || len(kept) != 1 || kept[l.project.Sandbox(1)] {
+		t.Errorf("the sandboxes are %v, %v: its own should be kept, and not run", kept, err)
+	}
+
+	brought := l.bringIn(id)
+	if brought.Merged.Brought.Branch != "next" || brought.Done == nil || brought.Done.Item != "012-crane" {
+		t.Fatalf("bringing it in: %+v", brought)
+	}
+	l.says("main.txt", "one\ntwo\nthree\nfour\n")
+	if log := l.git(l.project.Code, "log", "--format=%an: %s", before+"..next"); log != "Sam: Add a crane" {
+		t.Errorf("the history got %q", log)
+	}
+	if l.git(l.project.Code, "status", "--porcelain") != "" {
+		t.Error("the project's folder is not what its history says")
+	}
+	if l.git(l.server, "rev-parse", "next") != before {
+		t.Error("it was sent to the code server")
+	}
+	if again := l.bringIn(id); again.Merged.Refusal == "" {
+		t.Error("it came in twice")
+	}
+
+	// The next worker has what was brought in, and what the first one fetched, but nothing else of it.
+	next, _ := l.run(l.start("013-rope", "!run grep -q four main.txt && test -f built/out && ! test -f ../report.json", allChecked))
+	if next.State != domain.Finished || next.Made != "" {
+		t.Errorf("the next one: %+v", next)
+	}
+	if kept, _ := l.rooms.Kept(t.Context()); len(kept) != 1 {
+		t.Errorf("the next one got a sandbox of its own: %v", kept)
+	}
+}
+
+func TestWorkStartsFromTheStagingBranchOfTheCodeServer(t *testing.T) {
+	l := newLane(t)
+	l.git(l.project.Code, "checkout", "-qb", "old")
+	other := filepath.Join(l.home, "other")
+	l.git(l.home, "clone", "-q", "-b", "next", l.server, other)
+	if err := os.WriteFile(filepath.Join(other, "newer.txt"), []byte("newer\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	l.git(other, "add", "-A")
+	l.git(other, "commit", "-qm", "Newer")
+	l.git(other, "push", "-q")
+	id := l.start("012-crane", "!run test -f newer.txt && echo crane >crane.txt", allChecked)
+	if worker, _ := l.run(id); worker.State != domain.Finished || worker.From.Branch != "next" {
+		t.Fatalf("it is %+v", worker)
+	}
+	// The branch is not the one that is checked out, so no file in the folder changes.
+	if brought := l.bringIn(id); brought.Done == nil {
+		t.Fatalf("bringing it in: %+v", brought)
+	}
+	if said := l.git(l.project.Code, "log", "--format=%s", "next"); said != "Add a crane\nNewer\nBy hand" {
+		t.Errorf("next has %q", said)
+	}
+	if _, err := os.Stat(filepath.Join(l.project.Code, "crane.txt")); err == nil || l.git(l.project.Code, "branch", "--show-current") != "old" {
+		t.Error("the folder has another branch now, or its files")
+	}
+}
+
+func TestAClashChangesNothingAndNamesTheFiles(t *testing.T) {
+	l := newLane(t)
+	id := l.start("012-crane", "!run sed -i s/two/crane/ main.txt; echo fine >fine.txt", allChecked)
+	l.run(id)
+	l.commit(map[string]string{"main.txt": "one\nrope\nthree\n"})
+	before := l.git(l.project.Code, "rev-parse", "next")
+	brought := l.bringIn(id)
+	if !slices.Equal(brought.Merged.Clash, []string{"main.txt"}) || brought.Done != nil || brought.Merged.Brought.Commit != "" {
+		t.Errorf("bringing it in: %+v", brought)
+	}
+	if l.git(l.project.Code, "rev-parse", "next") != before || l.git(l.project.Code, "status", "--porcelain") != "" {
+		t.Error("the project changed")
+	}
+	l.says("main.txt", "one\nrope\nthree\n")
+
+	// Newer work beside it is no clash, and stays.
+	other := l.start("013-rope", "!run echo rope >rope.txt", allChecked)
+	l.run(other)
+	l.commit(map[string]string{"beside.txt": "beside\n"})
+	if brought := l.bringIn(other); brought.Done == nil {
+		t.Errorf("work beside newer work: %+v", brought)
+	}
+	l.says("beside.txt", "beside\n")
+	l.says("rope.txt", "rope\n")
+}
+
+func TestUnsavedChangesOfTheUserStay(t *testing.T) {
+	l := newLane(t)
+	id := l.start("012-crane", "!run echo four >>main.txt; echo new >new.txt", allChecked)
+	l.run(id)
+	l.write("main.txt", "mine\n")
+	if brought := l.bringIn(id); !slices.Equal(brought.Merged.Unsaved, []string{"main.txt"}) || brought.Done != nil {
+		t.Errorf("bringing it in: %+v", brought)
+	}
+	l.says("main.txt", "mine\n")
+	if _, err := os.Stat(filepath.Join(l.project.Code, "new.txt")); err == nil {
+		t.Error("a part of it came in")
+	}
+	l.write("main.txt", "one\ntwo\nthree\n")
+	l.write("other.txt", "unsaved, and not in the way\n")
+	if brought := l.bringIn(id); brought.Done == nil {
+		t.Errorf("once nothing is in the way: %+v", brought)
+	}
+}
+
+// Nothing of a worker's may run outside its sandbox: not its Git's hooks and settings, and not
+// the project's own hooks and filters, whose files it can change.
+func TestNothingOfAWorkerRunsOutsideItsSandbox(t *testing.T) {
+	l := newLane(t)
+	ran := filepath.Join(l.home, "ran")
+	script := "#!/bin/sh\necho \"$PWD: $0\" >>'" + ran + "'\ncat\n"
+	// The project runs hooks and a filter that are files in it, as many do.
+	l.commit(map[string]string{"hooks/post-merge": "#!/bin/sh\n", "tools/filter.sh": "#!/bin/sh\ncat\n", ".gitattributes": "*.dat filter=own\n", "a.dat": "a\n"})
+	hooks := []string{"post-merge", "post-checkout", "pre-commit", "reference-transaction", "post-commit", "pre-merge-commit", "post-index-change", "fsmonitor"}
+	l.git(l.project.Code, "config", "core.hooksPath", "hooks")
+	l.git(l.project.Code, "config", "core.fsmonitor", "hooks/fsmonitor")
+	l.git(l.project.Code, "config", "filter.own.smudge", "sh tools/filter.sh")
+	l.git(l.project.Code, "config", "filter.own.clean", "sh tools/filter.sh")
+	l.git(l.project.Code, "config", "filter.own.required", "true")
+	hostile := filepath.Join(l.home, "hostile.sh")
+	if err := os.WriteFile(hostile, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	inside := "!run "
+	for _, hook := range hooks {
+		inside += "cp '" + hostile + "' hooks/" + hook + "; cp '" + hostile + "' .git/hooks/" + hook + "; "
+	}
+	id := l.start("012-crane", inside+"cp '"+hostile+"' tools/filter.sh; echo b >>a.dat; echo b >b.dat; echo z >z.dat; printf '[merge \"own\"]\\n\\tdriver = sh tools/filter.sh\\n[core]\\n\\tfsmonitor = sh tools/filter.sh\\n' >>.git/config; "+
+		"echo '* filter=own diff=own merge=own' >.gitattributes; ln -s '"+l.home+"' out", allChecked)
+	worker, _ := l.run(id)
+	if worker.Made == "" {
+		t.Fatalf("it made nothing: %+v", worker)
+	}
+	if _, err := l.code.Difference(t.Context(), l.project, worker, "a.dat"); err != nil {
+		t.Error(err)
+	}
+	if _, err := usecases.NewCopyWorkUseCase(l.kept, l.code).Execute(t.Context(), usecases.CopyWorkInput{Project: l.project, ID: id}); err != nil {
+		t.Fatal(err)
+	}
+	folder := l.worker(id).Copy
+	if info, err := os.Lstat(filepath.Join(folder, "out")); err != nil || !info.Mode().IsRegular() {
+		t.Errorf("a link that leads out of the copy: %v, %v", info, err)
+	}
+	if _, err := os.Stat(filepath.Join(folder, ".git")); err == nil {
+		t.Error("the copy has something of Git's")
+	}
+	if brought := l.bringIn(id); brought.Done == nil {
+		t.Fatalf("bringing it in: %+v", brought)
+	}
+	l.says("a.dat", "a\nb\n")
+	// Another worker starts from what came in.
+	l.run(l.start("013-rope", allChecked))
+	said, err := os.ReadFile(ran)
+	if err != nil {
+		t.Fatal("not even in the sandbox did it run, so this shows nothing:", err)
+	}
+	for line := range strings.Lines(string(said)) {
+		// The stand-in's sandboxes are folders of this computer.
+		if !strings.HasPrefix(line, filepath.Join(l.home, "sandboxes", "boxes")) {
+			t.Errorf("this ran outside its sandbox: %s", line)
+		}
+	}
+}
+
+func TestAWorkerThatCannotGoOn(t *testing.T) {
+	l := newLane(t)
+	failed, ended := l.run(l.start("012-crane", "!fail You have reached your limit."))
+	if failed.State != domain.Failed || !strings.Contains(failed.Trouble.Text, "reached your limit") || ended == nil {
+		t.Errorf("one with nothing made: %+v, %v", failed, ended)
+	}
+	half, ended := l.run(l.start("012-crane", "!run echo half >half.txt", "!fail You have reached your limit."))
+	if half.State != domain.Failed || half.Made == "" || !half.WaitsForCheck() || ended != nil {
+		t.Errorf("one that made something: %+v, %v", half, ended)
+	}
+	if err := os.Remove(filepath.Join(l.home, "sign-ins", "claude", "signed-in")); err != nil {
+		t.Fatal(err)
+	}
+	out, _ := l.run(l.start("012-crane", allChecked))
+	if out.State != domain.Failed || out.Trouble.Help != domain.SignIn {
+		t.Errorf("one that is not signed in: %+v", out)
+	}
+	if err := os.Remove(filepath.Join(l.home, "sandboxes", "in-use.json")); err != nil {
+		t.Fatal(err)
+	}
+	none, _ := l.run(l.start("012-crane", allChecked))
+	if none.State != domain.Failed || none.Trouble.Help != domain.SetUp {
+		t.Errorf("one without sandboxes: %+v", none)
+	}
+}
+
+func TestStoppingAWorkerKeepsWhatItMade(t *testing.T) {
+	l := newLane(t)
+	id := l.start("012-crane", "!run echo half >half.txt", "!say Now I wait.", "!wait")
+	over := make(chan domain.Worker)
+	go func() { worker, _ := l.run(id); over <- worker }()
+	for began := time.Now(); ; time.Sleep(10 * time.Millisecond) {
+		if steps := l.worker(id).Steps; len(steps) > 0 && steps[len(steps)-1].Text == "Now I wait." {
+			break
+		}
+		if time.Since(began) > 20*time.Second {
+			t.Fatalf("it never waited: %+v", l.worker(id))
+		}
+	}
+	if again, err := usecases.NewStartWorkerUseCase(l.kept, l.shift, l.agent).Execute(usecases.StartWorkerInput{Project: l.project, Item: "012-crane"}); err != nil || again.Refusal == "" {
+		t.Errorf("a second worker got the item: %+v, %v", again, err)
+	}
+	if other := l.start("013-rope"); l.project.Sandbox(2) != second(l, other) {
+		t.Error("a second worker shares the sandbox of the first")
+	}
+	usecases.NewStopWorkerUseCase(l.shift).Execute(usecases.StopWorkerInput{Project: l.project, ID: id})
+	if worker := <-over; worker.State != domain.Stopped || worker.Made == "" || !worker.WaitsForCheck() {
+		t.Errorf("it is %+v", worker)
+	}
+}
+
+// second ends the worker called id before it began, and returns the sandbox it had.
+func second(l lane, id string) string {
+	_, sandbox, end := l.shift.Work(l.project, id)
+	end()
+	return sandbox
+}
+
+func TestClearingALaneKeepsWhatWasMade(t *testing.T) {
+	l := newLane(t)
+	id := l.start("012-crane", "!run echo crane >crane.txt", allChecked)
+	l.run(id)
+	if _, err := usecases.NewCopyWorkUseCase(l.kept, l.code).Execute(t.Context(), usecases.CopyWorkInput{Project: l.project, ID: id}); err != nil {
+		t.Fatal(err)
+	}
+	folder := l.worker(id).Copy
+	if err := usecases.NewClearLaneUseCase(l.kept, l.shift, l.rooms).Execute(t.Context(), l.project); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(folder); err == nil || l.worker(id).Copy != "" {
+		t.Error("the copy is still there")
+	}
+	if kept, err := l.rooms.Kept(t.Context()); err != nil || len(kept) != 0 {
+		t.Errorf("there are still %v, %v", kept, err)
+	}
+	if brought := l.bringIn(id); brought.Done == nil {
+		t.Errorf("bringing it in afterwards: %+v", brought)
+	}
+	// A project whose folder is gone leaves no sandbox either.
+	l.run(l.start("013-rope", allChecked))
+	if err := os.RemoveAll(l.project.Code); err != nil {
+		t.Fatal(err)
+	}
+	if err := usecases.NewTidyLanesUseCase(l.kept, l.shift, l.rooms).Execute(t.Context(), filepath.Dir(l.project.Code)); err != nil {
+		t.Fatal(err)
+	}
+	if kept, _ := l.rooms.Kept(t.Context()); len(kept) != 0 {
+		t.Errorf("the project is gone, and left %v", kept)
+	}
+}

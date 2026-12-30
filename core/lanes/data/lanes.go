@@ -1,0 +1,288 @@
+// Package data keeps lanes and what their workers made on this computer, and runs workers in
+// sandboxes.
+package data
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	lanes "github.com/apourman/qbs/core/lanes/domain"
+)
+
+// Folder is where qbs keeps lanes. Each has a folder in it:
+//
+//	lane.json         what qbs learned of the project
+//	workers/<id>.json one for each worker
+//	made.git          what they made (code.go)
+//	copies/           what the user took a look at
+type Folder struct {
+	Dir string
+	mu  sync.Mutex
+}
+
+type laneFile struct {
+	Name    string   `json:"name"`
+	Code    string   `json:"code"`
+	Known   bool     `json:"known"`
+	Limits  []string `json:"limits"`
+	Missing string   `json:"missing"`
+}
+
+type workerFile struct {
+	Item    string       `json:"item"`
+	Title   string       `json:"title"`
+	Task    string       `json:"task"`
+	Agent   string       `json:"agent"`
+	State   lanes.State  `json:"state"`
+	Trouble troubleFile  `json:"trouble"`
+	Started time.Time    `json:"started"`
+	Ended   time.Time    `json:"ended"`
+	Steps   []stepFile   `json:"steps"`
+	From    startFile    `json:"from"`
+	Made    string       `json:"made"`
+	Changes []changeFile `json:"changes"`
+	Report  reportFile   `json:"report"`
+	Brought broughtFile  `json:"brought"`
+	Checked bool         `json:"checked"`
+	Copy    string       `json:"copy"`
+}
+
+type troubleFile struct {
+	Text string     `json:"text"`
+	Help lanes.Help `json:"help"`
+}
+
+type stepFile struct {
+	At   time.Time `json:"at"`
+	Said bool      `json:"said"`
+	Text string    `json:"text"`
+}
+
+type startFile struct {
+	Branch string `json:"branch"`
+	Commit string `json:"commit"`
+	Behind string `json:"behind"`
+}
+
+type changeFile struct {
+	Path    string           `json:"path"`
+	Kind    lanes.ChangeKind `json:"kind"`
+	Added   int              `json:"added"`
+	Removed int              `json:"removed"`
+}
+
+type reportFile struct {
+	Summary string   `json:"summary"`
+	Checked []string `json:"checked"`
+	Left    []string `json:"left"`
+	Look    []string `json:"look"`
+	Limits  []string `json:"limits"`
+	Missing string   `json:"missing"`
+}
+
+type broughtFile struct {
+	Branch string `json:"branch"`
+	Commit string `json:"commit"`
+}
+
+func to[T, V any](list []T, change func(T) V) []V {
+	out := make([]V, len(list))
+	for i, one := range list {
+		out[i] = change(one)
+	}
+	return out
+}
+
+func written(w lanes.Worker) workerFile {
+	return workerFile{
+		w.Item, w.Title, w.Task, w.Agent, w.State, troubleFile(w.Trouble), w.Started, w.Ended, to(w.Steps, func(s lanes.Step) stepFile { return stepFile(s) }),
+		startFile(w.From), w.Made, to(w.Changes, func(c lanes.Change) changeFile { return changeFile(c) }), reportFile(w.Report), broughtFile(w.Brought), w.Checked, w.Copy,
+	}
+}
+
+func (f workerFile) worker(id string) lanes.Worker {
+	return lanes.Worker{
+		ID: id, Item: f.Item, Title: f.Title, Task: f.Task, Agent: f.Agent, State: f.State, Trouble: lanes.Trouble(f.Trouble), Started: f.Started, Ended: f.Ended,
+		Steps: to(f.Steps, func(s stepFile) lanes.Step { return lanes.Step(s) }), From: lanes.Start(f.From), Made: f.Made,
+		Changes: to(f.Changes, func(c changeFile) lanes.Change { return lanes.Change(c) }), Report: lanes.Report(f.Report), Brought: lanes.Brought(f.Brought), Checked: f.Checked, Copy: f.Copy,
+	}
+}
+
+// of is the folder of project's lane.
+func (f *Folder) of(project lanes.Project) string {
+	hash := sha256.Sum256([]byte(project.Code))
+	name := []rune(filepath.Base(project.Code))
+	return filepath.Join(f.Dir, string(name[:min(len(name), 60)])+"-"+hex.EncodeToString(hash[:6]))
+}
+
+// Every file is read and written in turn, since Windows does not replace one that is being read.
+
+// Lane implements lanes.Lanes.
+func (f *Folder) Lane(project lanes.Project) (lanes.Lane, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.lane(project)
+}
+
+func (f *Folder) lane(project lanes.Project) (lanes.Lane, error) {
+	var file laneFile
+	err := read(filepath.Join(f.of(project), "lane.json"), &file)
+	if errors.Is(err, fs.ErrNotExist) {
+		err = nil
+	}
+	return lanes.Lane{Known: file.Known, Limits: file.Limits, Missing: file.Missing}, err
+}
+
+// SaveLane implements lanes.Lanes.
+func (f *Folder) SaveLane(project lanes.Project, lane lanes.Lane) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.saveLane(project, lane)
+}
+
+func (f *Folder) saveLane(project lanes.Project, lane lanes.Lane) error {
+	return write(filepath.Join(f.of(project), "lane.json"), laneFile{project.Name, project.Code, lane.Known, lane.Limits, lane.Missing})
+}
+
+func (f *Folder) worker(project lanes.Project, id string) string {
+	return filepath.Join(f.of(project), "workers", id+".json")
+}
+
+// Workers implements lanes.Lanes.
+func (f *Folder) Workers(project lanes.Project) ([]lanes.Worker, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.workers(project)
+}
+
+func (f *Folder) workers(project lanes.Project) ([]lanes.Worker, error) {
+	entries, err := os.ReadDir(filepath.Join(f.of(project), "workers"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var numbers []int
+	for _, entry := range entries {
+		if n, err := strconv.Atoi(strings.TrimSuffix(entry.Name(), ".json")); err == nil {
+			numbers = append(numbers, n)
+		}
+	}
+	slices.Sort(numbers)
+	workers := make([]lanes.Worker, len(numbers))
+	for i, n := range numbers {
+		id := strconv.Itoa(n)
+		var file workerFile
+		if err := read(f.worker(project, id), &file); err != nil {
+			return nil, err
+		}
+		workers[i] = file.worker(id)
+	}
+	return workers, nil
+}
+
+// Add implements lanes.Lanes.
+func (f *Folder) Add(project lanes.Project, worker lanes.Worker) (lanes.Worker, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	workers, err := f.workers(project)
+	if err != nil {
+		return worker, err
+	}
+	n := 1
+	if len(workers) > 0 {
+		last, _ := strconv.Atoi(workers[len(workers)-1].ID)
+		n = last + 1
+	} else if lane, err := f.lane(project); err != nil {
+		return worker, err
+	} else if err := f.saveLane(project, lane); err != nil { // Projects finds a lane by that file
+		return worker, err
+	}
+	worker.ID = strconv.Itoa(n)
+	return worker, write(f.worker(project, worker.ID), written(worker))
+}
+
+// Update implements lanes.Lanes.
+func (f *Folder) Update(project lanes.Project, id string, change func(*lanes.Worker) bool) (lanes.Worker, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if n, err := strconv.Atoi(id); err != nil || strconv.Itoa(n) != id { // it may come from the page
+		return lanes.Worker{}, fmt.Errorf("worker %q: %w", id, fs.ErrNotExist)
+	}
+	var file workerFile
+	if err := read(f.worker(project, id), &file); err != nil {
+		return lanes.Worker{}, err
+	}
+	worker := file.worker(id)
+	if !change(&worker) {
+		return file.worker(id), nil
+	}
+	return worker, write(f.worker(project, id), written(worker))
+}
+
+// Projects implements lanes.Lanes.
+func (f *Folder) Projects() ([]lanes.Project, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	files, err := filepath.Glob(filepath.Join(f.Dir, "*", "lane.json"))
+	var projects []lanes.Project
+	for _, path := range files {
+		var file laneFile
+		if problem := read(path, &file); problem != nil {
+			err = errors.Join(err, problem)
+			continue
+		}
+		projects = append(projects, lanes.Project{Name: file.Name, Code: file.Code})
+	}
+	return projects, err
+}
+
+// Gone implements lanes.Lanes.
+func (f *Folder) Gone(project lanes.Project) bool {
+	_, err := os.Stat(project.Code)
+	return errors.Is(err, fs.ErrNotExist)
+}
+
+func (f *Folder) copies(project lanes.Project) string { return filepath.Join(f.of(project), "copies") }
+
+// Forget implements lanes.Lanes.
+func (f *Folder) Forget(project lanes.Project) error { return os.RemoveAll(f.copies(project)) }
+
+func read(path string, file any) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(data, file); err != nil {
+		return fmt.Errorf("qbs cannot read %s: %w", path, err)
+	}
+	return nil
+}
+
+// write writes file whole and then gives it its name, so a crash leaves the old one.
+func write(path string, file any) error {
+	data, err := json.Marshal(file)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	next := path + ".new"
+	if err := os.WriteFile(next, data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(next, path)
+}
