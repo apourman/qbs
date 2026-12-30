@@ -151,9 +151,6 @@ asking: keep yours in another rules file, or outside the block. A repository's
 own `AGENTS.md` and `CLAUDE.md` stay its owners'; `qbs init` removes only
 unedited copies from older QBS versions, with their Git excludes.
 
-Curated skills remain global. QBS does not create or modify project-local
-harness skill directories during initialization.
-
 ## Configuration
 
 These environment variables help when a machine has non-standard locations:
