@@ -118,7 +118,7 @@ func (e Executable) Replace(archive []byte) error {
 }
 
 // ClearReplaced looks beside the installed qbs, where its window is too on Windows. Elsewhere
-// an update leaves nothing.
+// there is no window, and the next update takes away what a cut-off one left.
 func (e Executable) ClearReplaced() {
 	path, err := e.Path()
 	if err != nil || runtime.GOOS != "windows" {
