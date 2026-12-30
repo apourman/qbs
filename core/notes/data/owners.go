@@ -25,6 +25,9 @@ type owner struct {
 	// when its notes were there.
 	Home string `json:",omitempty"`
 	Card string `json:",omitempty"`
+	// Foreign names the kinds of notes that ever were in a folder that was not the project's own,
+	// with a space between them.
+	Foreign string `json:",omitempty"`
 }
 
 const ownerFile = "qbs.json"

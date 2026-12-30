@@ -605,3 +605,57 @@ func TestAFolderThatBecomesTheProjectsOwnTakesNothingOldAlong(t *testing.T) {
 		t.Error("what was kept while it was the client's folder went along")
 	}
 }
+
+// Versions are kept every minute, whether or not notes are saved elsewhere.
+func TestVersionsOfAnothersFolderNeverGo(t *testing.T) {
+	put := func(dir, name, text string) {
+		t.Helper()
+		if err := errors.Join(os.MkdirAll(dir, 0o755), os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	starts := func() (k kept, of *files.Histories, link string) {
+		k = keeps(t)
+		client := filepath.Join(filepath.Dir(k.dir), "client", ".research")
+		put(client, "a.md", "The client's.\n")
+		put(client, "b.md", "The client's too.\n")
+		link = filepath.Join(k.dir, ".research")
+		k.write("backlog/items/001-a.md", "One.\n")
+		machine.Link(t, client, link)
+		of = k.open()
+		k.all(k.history(of))
+		if err := os.Remove(link); err != nil {
+			t.Fatal(err)
+		}
+		return k, of, link
+	}
+
+	k, of, link := starts()
+	put(link, "a.md", strings.Repeat("Too big for a version. ", 230_000))
+	put(link, "b.md", "The shop's.\n")
+	c := k.copyOf(of, "shop")
+	all, paths := k.arrives(c, k.build(c))
+	k.same("in a folder of its own since", paths, "backlog/items/001-a.md", "research/b.md")
+	if strings.Contains(all, "client") {
+		t.Error("the client's notes went along")
+	}
+
+	k, of, link = starts()
+	partner := filepath.Join(filepath.Dir(k.dir), "partner")
+	put(partner, "a.md", "The partner's.\n")
+	machine.Link(t, partner, link)
+	c = k.copyOf(of, "shop")
+	k.build(c)
+	left := c.LeftOut()
+	if len(left) != 1 || left[0].Path != "research/a.md" {
+		t.Fatalf("left out %+v", left)
+	}
+	if err := c.Settle("research/a.md", left[0].ID, true); err != nil {
+		t.Fatal(err)
+	}
+	all, paths = k.arrives(c, k.build(c))
+	k.same("behind another link, with a yes for that", paths, "backlog/items/001-a.md", "research/a.md")
+	if strings.Contains(all, "client") || !strings.Contains(all, "The partner's.") {
+		t.Error("the client's notes went along, or not the partner's")
+	}
+}

@@ -63,7 +63,9 @@ func (h *Histories) in(folder string, all map[string]owner, loose bool, find fun
 		}
 		key := name + "\x00" + folder
 		if h.open[key] == nil {
-			h.open[key] = &History{repository: filepath.Join(h.Dir, name), owner: owner{Folder: real, Loose: loose}, folder: folder, find: find}
+			history := &History{repository: filepath.Join(h.Dir, name), owner: owner{Folder: real, Loose: loose}, folder: folder, find: find}
+			history.own = func(found shared.Notes) ([]string, string) { return h.ownOf(history, found) }
+			h.open[key] = history
 		}
 		return h.open[key]
 	}

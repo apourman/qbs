@@ -31,9 +31,6 @@ type Copy struct {
 	name    string
 	// cards are the files that may say whether the notes may be saved online.
 	cards func() []string
-	// memory is where Claude keeps what it remembers about the project by itself.
-	memory string
-
 	// building is held by each Build, and choosing by each change of what the user chose.
 	building, choosing sync.Mutex
 
@@ -55,7 +52,7 @@ func (h *Histories) Copies() ([]notes.Copy, error) {
 			h.copies = map[*History]*Copy{}
 		}
 		if h.copies[history] == nil {
-			h.copies[history] = &Copy{history: history, name: name, cards: cards, memory: filepath.Join(h.Disk.sessions(history.folder), "memory"), built: map[notes.SavingPlace]string{}, looked: map[string][]notes.Finding{}}
+			h.copies[history] = &Copy{history: history, name: name, cards: cards, built: map[notes.SavingPlace]string{}, looked: map[string][]notes.Finding{}}
 		}
 		all = append(all, h.copies[history])
 	}
@@ -75,12 +72,17 @@ func (h *Histories) Copies() ([]notes.Copy, error) {
 // says no in a notes folder that the user has left still says no. A file of that name beside the
 // code is no card: it can come with a repository that somebody else made.
 func (h *Histories) cardsOf(name string, history *History) []string {
+	found, _ := history.find()
+	return h.cardsBy(name, history, found)
+}
+
+func (h *Histories) cardsBy(name string, history *History, found shared.Notes) []string {
 	folders, _ := h.Disk.NotesFolders()
 	homes := []string{}
 	for _, folder := range folders {
 		homes = append(homes, filepath.Join(folder, name))
 	}
-	if found, err := history.find(); err == nil && found.Apart {
+	if found.Apart {
 		homes = append(homes, found.Dir)
 	}
 	if of, ok := repositories(h.Dir).owner(filepath.Base(history.repository)); ok && of.Home != "" {
@@ -329,7 +331,7 @@ func (c *Copy) Settle(path, id string, save bool) error {
 		}
 		if folder && about == path { // the folder is the project's own now, and this is about one file
 			for _, l := range left {
-				if l.Chosen && l.Path != path && !slices.Contains(is.Here, l.Path) {
+				if kind, _, _ := strings.Cut(path, "/"); l.Path != path && notes.StaysBy(kind+"/", l.Path) && !slices.Contains(is.Here, l.Path) {
 					is.Here = append(is.Here, l.Path)
 				}
 			}
@@ -373,11 +375,12 @@ func (c *Copy) Build(place notes.SavingPlace, arrived notes.Sent) (notes.Made, e
 		return none, err
 	}
 	same := notes.Made{Commit: arrived.Commit, Of: head}
-	away := c.away()
-	if is, err = c.foreign(is, away); err != nil {
+	found, err := h.find()
+	if err != nil {
 		return none, err
 	}
-	by := fmt.Sprintf("%s %s %q %q %q", head, arrived.Commit, is.None, is.Here, away)
+	away, foreign := h.away(found), h.everForeign()
+	by := fmt.Sprintf("%s %s %q %q %q %q", head, arrived.Commit, is.None, is.Here, away, foreign)
 	c.mu.Lock()
 	known := c.built[place] == by
 	c.mu.Unlock()
@@ -405,10 +408,13 @@ func (c *Copy) Build(place notes.SavingPlace, arrived notes.Sent) (notes.Made, e
 	if copying.At, copying.Since, err = h.versionsSince(arrived.Of, head); err != nil {
 		return none, err
 	}
-	copying.Since = slices.DeleteFunc(copying.Since, func(v notes.CopyVersion) bool {
-		kind, _, _ := strings.Cut(v.Path, "/")
-		return !v.At.After(is.From[kind])
-	})
+	// What was kept of a folder that ever was another's can be another project's: of those notes no
+	// earlier version goes, and what is there now only as it is on the disk.
+	ever := func(path string) bool { kind, _, _ := strings.Cut(path, "/"); return slices.Contains(foreign, kind) }
+	copying.Since = slices.DeleteFunc(copying.Since, func(v notes.CopyVersion) bool { return ever(v.Path) })
+	if err := h.onlyOnDisk(copying.Now, ever); err != nil {
+		return none, err
+	}
 	if err := c.lookThrough(copying.News()); err != nil {
 		return none, err
 	}
@@ -427,75 +433,6 @@ func (c *Copy) Build(place notes.SavingPlace, arrived notes.Sent) (notes.Made, e
 		c.built[place] = by
 	}
 	return next, nil
-}
-
-// foreign brings chosen.Foreign and From up to date with the folders that are away now, but for
-// those that the user said yes to.
-func (c *Copy) foreign(is chosen, away map[string]string) (chosen, error) {
-	var now []string
-	for _, kind := range slices.Sorted(maps.Keys(away)) {
-		if !slices.Contains(is.None, notes.AwayIn(away[kind]).Mark) {
-			now = append(now, kind)
-		}
-	}
-	if slices.Equal(now, is.Foreign) {
-		return is, nil
-	}
-	err := c.choose(func(is *chosen) {
-		for _, kind := range is.Foreign {
-			if slices.Contains(now, kind) || slices.Contains(is.None, notes.AwayIn(away[kind]).Mark) {
-				continue // it still is, or the user said yes to it
-			}
-			if is.From == nil {
-				is.From = map[string]time.Time{}
-			}
-			is.From[kind] = time.Now()
-		}
-		is.Foreign = now
-	})
-	if err != nil {
-		return is, err
-	}
-	return c.chosen()
-}
-
-// away returns where the note folders really are that are not the project's own: neither in the
-// folder of its code nor in its folder in the notes folder. A link can come with the code, from
-// somebody else or an agent, and lead to the notes of a project that is to stay here. Claude's
-// settings can name one folder for the memories of all projects.
-func (c *Copy) away() map[string]string {
-	away := map[string]string{}
-	found, err := c.history.find()
-	if err != nil || c.history.owner.Loose {
-		return away
-	}
-	own := []string{c.history.owner.Folder}
-	for _, card := range c.cards() {
-		own = append(own, filepath.Dir(card))
-	}
-	// Claude's own folder about the project is outside of both.
-	claude, unknown := cards.RealPath(filepath.Dir(c.memory))
-	for kind, folder := range found.Folders {
-		if !folder.There {
-			continue
-		}
-		real, err := cards.RealPath(folder.Path) // which follows a junction of Windows too
-		if err != nil {                          // it cannot be told where it leads
-			away[kind] = folder.Path
-			continue
-		}
-		if kind == shared.Memory && unknown == nil && real == filepath.Join(claude, filepath.Base(c.memory)) {
-			continue
-		}
-		if !slices.ContainsFunc(own, func(at string) bool {
-			at, err := cards.RealPath(at)
-			below, _ := filepath.Rel(at, real)
-			return err == nil && below != "." && filepath.IsLocal(below)
-		}) {
-			away[kind] = real
-		}
-	}
-	return away
 }
 
 // keptByCard reports whether the loose note at path is in or below a folder with a card that

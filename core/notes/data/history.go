@@ -36,6 +36,8 @@ type History struct {
 	folder string
 	// find says where the notes are now.
 	find func() (shared.Notes, error)
+	// own returns the project's other folders, or is nil.
+	own func(found shared.Notes) (homes []string, memory string)
 
 	mu sync.Mutex
 	// head is the latest commit that this qbs knows, and kept the ID of each file in it.
@@ -484,7 +486,10 @@ func (h *History) keep(now there, paths []string) (more bool, err error) {
 		h.seen = map[string]seen{}
 	}
 	for range 3 {
-		if err = h.learn(); err != nil {
+		if err = h.learn(); err == nil {
+			err = h.rememberForeign(now.notes)
+		}
+		if err != nil {
 			return false, err
 		}
 		if more, err = h.add(now, gone()); err == nil {
