@@ -330,7 +330,13 @@ func (a *app) kill() {
 // stop asks the app to end, as a newer qbs does, and wants it to end well.
 func (a *app) stop(t *testing.T) {
 	t.Helper()
-	if err := (overviewfiles.Instances{Key: a.key}).Stop(a.port()); err != nil {
+	a.stopWith(t, a.key)
+}
+
+// stopWith is stop with the key that key returns.
+func (a *app) stopWith(t *testing.T, key func() (overview.Key, error)) {
+	t.Helper()
+	if err := (overviewfiles.Instances{Key: key}).Stop(a.port()); err != nil {
 		t.Error("stop:", err)
 		a.kill()
 		return
@@ -444,14 +450,16 @@ func page(t *testing.T, bin func() (string, error), folder string) http.Handler 
 	var (
 		mu      sync.Mutex
 		running *app
-		env     []string
-		way     http.Handler
+		// key is what running let in with: a test may change the home since, the key in it too.
+		key overview.Key
+		env []string
+		way http.Handler
 	)
 	// It is asked to stop, not killed: the Git that it runs would write on while the test
 	// removes its home.
 	stop := func() {
 		if running != nil {
-			running.stop(t)
+			running.stopWith(t, func() (overview.Key, error) { return key, nil })
 			running = nil
 		}
 	}
@@ -472,7 +480,10 @@ func page(t *testing.T, bin func() (string, error), folder string) http.Handler 
 			return err
 		}
 		running, env = a, environment()
-		way, err = a.letIn()
+		if way, err = a.letIn(); err != nil {
+			return err
+		}
+		key, err = a.key()
 		return err
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
