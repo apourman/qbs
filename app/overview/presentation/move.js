@@ -39,6 +39,7 @@ function moveNotice(p) {
   if (now?.state !== 'moved') return said ? `<div class="moved">${result}</div>` : '';
   return `<div class="moved">${result}<p><b>The old notes are still with the code.</b> ${files(now.files)}, ${size(now.bytes)}. An agent with an older qbs, or with none, still uses them. What it writes there is added to your notes before you delete them.</p>
     ${now.changed.length ? `<p class="bad">Written there since the move: ${listed(now.changed)}</p>` : ''}
+    ${now.refusal ? `<p class="bad">${esc(now.refusal)}</p>` : ''}
     <div><button class="btn" id="move-back" ${busy ? 'disabled' : ''}>${busy === 'back' ? 'Going back…' : 'Go back'}</button><button class="btn" id="delete-old" ${busy ? 'disabled' : ''}>Delete the old notes…</button></div></div>`;
 }
 

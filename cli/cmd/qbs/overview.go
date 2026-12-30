@@ -151,7 +151,7 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 			return project.Dir, overviewpage.NoteMover{
 				ShowMove:      notes.NewShowMoveUseCase(disk, moves, time.Now),
 				MoveNotes:     notes.NewMoveNotesUseCase(disk, moves),
-				MoveBack:      notes.NewMoveNotesBackUseCase(disk, moves),
+				MoveNotesBack: notes.NewMoveNotesBackUseCase(disk, moves),
 				LetOldNotesGo: notes.NewLetOldNotesGoUseCase(disk, moves),
 			}, err
 		},

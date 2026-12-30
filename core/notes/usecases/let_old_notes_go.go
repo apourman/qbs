@@ -2,6 +2,7 @@ package usecases
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -94,7 +95,11 @@ func (u LetOldNotesGoUseCase) Execute(in LetOldNotesGoInput) (LetGo, error) {
 	if len(left) > 0 {
 		return LetGo{Refusal: fmt.Sprintf("Something wrote in the old folder just now, so what it wrote is still there: %s. Try again once nothing works in this project.", notes.Some(left))}, nil
 	}
-	for _, folder := range plan.move.Beside {
+	for kind, folder := range plan.move.Beside {
+		// A link that leads elsewhere now is not one that was there at the move.
+		if slices.Contains(plan.move.Linked, kind) && !u.disk.Same(folder, filepath.Join(plan.move.Home, kind)) {
+			continue
+		}
 		if err := u.moves.Unlink(folder); err != nil {
 			return LetGo{}, err
 		}

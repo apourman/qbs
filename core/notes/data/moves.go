@@ -30,8 +30,9 @@ type Moves struct {
 	Dir string
 }
 
-// half is the file in a folder of notes that is written before it gets its name.
-const half = ".qbs-moving"
+// half is the file in a folder of notes that is written before it gets its name. No note is
+// called this.
+const half = ".qbs-moving-5d0f3c61a97e4b28"
 
 // Places implements notes.Moves.
 func (m Moves) Places(name string) ([]string, error) {
@@ -184,6 +185,15 @@ func (m Moves) List(way notes.Way, sums bool) (notes.Listing, error) {
 			if !file.Link && !info.Mode().IsRegular() {
 				return fmt.Errorf("%s is no ordinary file, so qbs cannot copy it", filepath.Join(folder, filepath.FromSlash(name)))
 			}
+			if file.Link {
+				to, err := root.Readlink(filepath.FromSlash(name))
+				if err != nil {
+					return err
+				}
+				if !inside(name, to) {
+					return notes.LeadsOut(filepath.Join(folder, filepath.FromSlash(name)))
+				}
+			}
 			if sums {
 				if file.Sum, file.After, err = m.sums(way, root, at, file.Link); err != nil {
 					return err
@@ -208,7 +218,7 @@ func (m Moves) sums(way notes.Way, root *os.Root, at string, link bool) (sum, af
 	name := filepath.FromSlash(rest)
 	if link {
 		to, err := root.Readlink(name)
-		return "link " + to, "link " + lead(way, at, to), err
+		return "link " + to, "link " + to, err
 	}
 	file, err := root.Open(name)
 	if err != nil {
@@ -230,28 +240,11 @@ func sumOf(content []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// lead returns what a link to the file or folder to says once it is at the end of the way, so
-// that it leads where it led, or to the copy of that.
-func lead(way notes.Way, at, to string) string {
-	kind, rest, _ := strings.Cut(at, "/")
-	whole := to
-	if !filepath.IsAbs(whole) {
-		whole = filepath.Join(way.From[kind], filepath.FromSlash(path.Dir(rest)), whole)
-	}
-	for other, folder := range way.From {
-		inside, err := filepath.Rel(folder, whole)
-		if err != nil || !filepath.IsLocal(inside) {
-			continue
-		}
-		if other == kind && !filepath.IsAbs(to) {
-			return to
-		}
-		there := filepath.Join(way.To[kind], filepath.FromSlash(path.Dir(rest)))
-		if short, err := filepath.Rel(there, filepath.Join(way.To[other], inside)); err == nil {
-			return short
-		}
-	}
-	return whole
+// inside reports whether the link at name, a path in its folder of notes, leads to something in
+// that folder, so that it does so too in a copy of the folder.
+func inside(name, to string) bool {
+	// A .. after a folder that is a link itself would lead elsewhere than it seems.
+	return !filepath.IsAbs(to) && filepath.Clean(to) == to && filepath.IsLocal(filepath.Join(filepath.FromSlash(path.Dir(name)), to))
 }
 
 // Copy implements notes.Moves.
@@ -280,7 +273,7 @@ func (m Moves) Copy(way notes.Way, step notes.Step) error {
 	}
 	defer to.Remove(half) // which is gone by then, unless something failed
 	if step.File.Link {
-		err = m.copyLink(way, step, from, to, name)
+		err = copyLink(step, from, to, name)
 	} else {
 		err = m.copyFile(way, step, from, to, name)
 	}
@@ -307,7 +300,7 @@ func (m Moves) Copy(way notes.Way, step notes.Step) error {
 	return to.Rename(half, as)
 }
 
-func (m Moves) copyLink(way notes.Way, step notes.Step, from, to *os.Root, name string) error {
+func copyLink(step notes.Step, from, to *os.Root, name string) error {
 	at, err := from.Readlink(name)
 	if err != nil {
 		return err
@@ -315,7 +308,7 @@ func (m Moves) copyLink(way notes.Way, step notes.Step, from, to *os.Root, name 
 	if "link "+at != step.File.Sum {
 		return notes.ErrMoving
 	}
-	return to.Symlink(lead(way, step.Path, at), half)
+	return to.Symlink(at, half)
 }
 
 // copyFile copies a file to half, with its date and mode.

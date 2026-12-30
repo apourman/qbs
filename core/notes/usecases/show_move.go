@@ -37,7 +37,7 @@ type ShownMove struct {
 	// Missing are the notes in the old folder that are not in the notes folder any more,
 	// since someone deleted or renamed them there.
 	Missing []string
-	// Refusal says why the notes cannot be moved, or "".
+	// Refusal says why nothing can be done, or "".
 	Refusal string
 }
 
@@ -55,6 +55,15 @@ func NewShowMoveUseCase(disk notes.Disk, moves notes.Moves, now func() time.Time
 
 // Execute looks at the project whose code is in the folder project.
 func (u ShowMoveUseCase) Execute(project string) (ShownMove, error) {
+	shown, err := u.look(project)
+	if refusal, err := refused(err); refusal != "" || err != nil {
+		shown.Refusal = refusal
+		return shown, err
+	}
+	return shown, nil
+}
+
+func (u ShowMoveUseCase) look(project string) (ShownMove, error) {
 	plan, err := planned(u.disk, u.moves, project)
 	shown := ShownMove{State: plan.state, Home: plan.move.Home, CutOff: plan.known && plan.state == notes.WithCode, Refusal: plan.refusal}
 	if err != nil || plan.state == notes.NoNotes || plan.state == notes.InNotes {
@@ -250,6 +259,11 @@ func changed(moves notes.Moves, move notes.Move) string {
 		}
 		if at := moves.Leads(folder); at != "" && at != move.Leads[kind] {
 			return fmt.Sprintf("%s is a link now that leads somewhere else than when the notes were moved. Nothing was changed. Look at what it is, and remove it.", folder)
+		}
+	}
+	for _, kind := range move.Linked {
+		if folder := move.Beside[kind]; !moves.Linked(folder) && moves.Within(folder, folder) {
+			return fmt.Sprintf("%s was a link to the notes folder when the notes were moved and is a folder of its own now. Nothing was changed. Put what is in it with your notes, and remove it.", folder)
 		}
 	}
 	return overlap(moves, move)

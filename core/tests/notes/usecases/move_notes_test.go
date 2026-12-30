@@ -319,28 +319,42 @@ func TestLinksToTheNotesFolder(t *testing.T) {
 	}
 }
 
-func TestLinksAmongTheNotesLeadWhereTheyLed(t *testing.T) {
+func TestLinksAmongTheNotes(t *testing.T) {
 	c := newComputer(t)
 	c.write(c.project, beside)
-	links := map[string]string{
-		".artifacts/latest.png": "a/picture.png",
-		".artifacts/spec.md":    filepath.Join("..", ".specs", "a", "spec.md"),
-		".artifacts/whole.md":   filepath.Join(c.project, ".specs", "a", "spec.md"),
-		".artifacts/code":       filepath.Join("..", "main.go"),
-	}
-	c.write(c.project, map[string]string{"main.go": "package main"})
-	for name, to := range links {
-		if err := os.Symlink(to, filepath.Join(c.project, filepath.FromSlash(name))); err != nil {
-			t.Skip("no symbolic links here: ", err)
-		}
+	if err := os.Symlink(filepath.FromSlash("a/picture.png"), filepath.Join(c.project, ".artifacts", "latest.png")); err != nil {
+		t.Skip("no symbolic links here: ", err)
 	}
 	c.move()
 	c.letGo()
-	for name, want := range map[string]string{"latest.png": "\x89PNG\x00", "spec.md": "# A\n", "whole.md": "# A\n", "code": "package main"} {
-		if text, err := os.ReadFile(filepath.Join(c.notes, "artifacts", name)); err != nil || string(text) != want {
-			t.Errorf("%s leads to %q, %v", name, text, err)
-		}
+	if text, err := os.ReadFile(filepath.Join(c.notes, "artifacts", "latest.png")); err != nil || string(text) != "\x89PNG\x00" {
+		t.Errorf("the link leads to %q, %v", text, err)
 	}
+
+	for _, to := range []string{"../.specs/a/spec.md", "../main.go", "a/../../main.go", "/nowhere"} {
+		c := newComputer(t)
+		c.write(c.project, beside)
+		at := filepath.Join(c.project, ".artifacts", "out")
+		if err := os.Symlink(filepath.FromSlash(to), at); err != nil {
+			t.Fatal(err)
+		}
+		if shown := c.show(); !strings.Contains(shown.Refusal, at) || shown.State != notes.WithCode {
+			t.Errorf("a link to %s: %+v", to, shown)
+		}
+		if moved, err := app.NewMoveNotesUseCase(c.disk, c.moves).Execute(c.project); err != nil || !strings.Contains(moved.Refusal, at) {
+			t.Errorf("moving with a link to %s: %+v, %v", to, moved, err)
+		}
+		c.is("refused", c.notes, map[string]string{})
+	}
+}
+
+func TestGoingBackLeavesTheNotesThatNobodyTouched(t *testing.T) {
+	c := newComputer(t)
+	odd := map[string]string{".backlog/items/001-a.md": "[a](.specs/a.md) [b](../../specs/api.ts) [c](./../../.specs/a.md)", ".specs/a.md": "# A"}
+	c.write(c.project, odd)
+	c.move()
+	c.back()
+	c.is("back", c.project, odd)
 }
 
 func TestWhatStopsAMove(t *testing.T) {
@@ -608,15 +622,20 @@ func TestALinkInThePlaceOfANoteTakesNoNote(t *testing.T) {
 				if err := os.Symlink(filepath.Join(c.home, link[1]), at); err != nil {
 					t.Skip("no symbolic links here: ", err)
 				}
-				dir := c.notes
+				before := []map[string]string{texts(t, c.project), texts(t, c.notes)}
+				var said string
 				if back {
-					c.back()
-					dir = c.project
+					back, err := app.NewMoveNotesBackUseCase(c.disk, c.moves).Execute(c.project)
+					said = back.Refusal + fmt.Sprint(err)
 				} else {
-					c.letGo()
+					gone, err := app.NewLetOldNotesGoUseCase(c.disk, c.moves).Execute(app.LetOldNotesGoInput{Project: c.project, AllMissing: true})
+					said = gone.Refusal + fmt.Sprint(err)
 				}
-				if !slices.Contains(slices.Collect(maps.Values(texts(t, dir))), "# A\n") {
-					t.Errorf("the note is gone: %q", texts(t, dir))
+				if !strings.Contains(said, at) || !maps.Equal(before[0], texts(t, c.project)) || !maps.Equal(before[1], texts(t, c.notes)) {
+					t.Errorf("it says %q, and there are %q and %q", said, texts(t, c.project), texts(t, c.notes))
+				}
+				if shown := c.show(); shown.State != notes.OldKept || !strings.Contains(shown.Refusal, at) {
+					t.Errorf("it shows %+v", shown)
 				}
 			})
 		}
@@ -694,8 +713,8 @@ func TestNoNoteIsEverLost(t *testing.T) {
 				_ = os.Remove(at)
 				_ = os.MkdirAll(filepath.Dir(at), 0o755)
 				to := other
-				if what == 8 {
-					to = "nowhere"
+				if what == 8 { // to nothing, or to another note in the folder
+					to = []string{"nowhere", "a.md", "x"}[dice.IntN(3)]
 				}
 				if os.Symlink(to, at) == nil {
 					done = append(done, "link "+at+" to "+to)

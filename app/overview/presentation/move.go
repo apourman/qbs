@@ -23,8 +23,8 @@ type (
 	MoveNotes interface {
 		Execute(project string) (moving.MovedNotes, error)
 	}
-	// MoveBack has the project use its old folder again.
-	MoveBack interface {
+	// MoveNotesBack has the project use its old folder again.
+	MoveNotesBack interface {
 		Execute(project string) (moving.MovedBack, error)
 	}
 	// LetOldNotesGo deletes the old folder.
@@ -37,7 +37,7 @@ type (
 type NoteMover struct {
 	ShowMove      ShowMove
 	MoveNotes     MoveNotes
-	MoveBack      MoveBack
+	MoveNotesBack MoveNotesBack
 	LetOldNotesGo LetOldNotesGo
 }
 
@@ -94,7 +94,7 @@ func addMove(mux *http.ServeMux, page Page) {
 			return doneView{Refusal: m.Refusal, Compared: m.Compared, Here: m.Here, Relinked: m.Relinked}, err
 		},
 		"back": func(mover NoteMover, code string, _ []string) (doneView, error) {
-			b, err := mover.MoveBack.Execute(code)
+			b, err := mover.MoveNotesBack.Execute(code)
 			return doneView{Refusal: b.Refusal, Brought: b.Brought, Left: b.Left}, err
 		},
 		"delete-old": func(mover NoteMover, code string, missing []string) (doneView, error) {

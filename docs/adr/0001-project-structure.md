@@ -49,8 +49,8 @@ running app, and `contracts/restart.md` is what the two versions agree on. `qbs 
 links, or in the notes folder, in a folder with the project's name and its card. A card that
 says `notes: here` and names the project's own code folder counts first, so that a stray folder
 beside the code hides nothing. New project writes that line, and so does moving a project's notes. Without it those beside the code count first, so a project that was not moved stays
-where it was. `projects/` writes the card and looks whose it is, and `notes/` reads it, so what it
-says is read in `shared/data/`. `workspace/`,
+where it was. `projects/` writes the card and looks whose it is, and `notes/` reads it and, at a move, changes it, so
+both are in `shared/data/`. `workspace/`,
 `overview/` and `leftovers/` each declare `FindNotes` in their own `domain/`, a port that only
 reads, and `cli/cmd/qbs/` gives them all the same use case. `qbs notes` prints its answer for
 agents and scripts. Nothing else in qbs joins a project's folder with the name of a note

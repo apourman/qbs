@@ -29,7 +29,7 @@ type Commands struct {
 	// These run qbs notes move.
 	ShowMove      ShowMove
 	MoveNotes     MoveNotes
-	MoveBack      MoveBack
+	MoveNotesBack MoveNotesBack
 	LetOldNotesGo LetOldNotesGo
 }
 

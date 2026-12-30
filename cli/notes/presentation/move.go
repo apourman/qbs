@@ -22,8 +22,8 @@ type (
 	MoveNotes interface {
 		Execute(project string) (moving.MovedNotes, error)
 	}
-	// MoveBack has the project use its old folder again.
-	MoveBack interface {
+	// MoveNotesBack has the project use its old folder again.
+	MoveNotesBack interface {
 		Execute(project string) (moving.MovedBack, error)
 	}
 	// LetOldNotesGo deletes the old folder.
@@ -157,7 +157,7 @@ func (c Commands) apply(project string) (string, error) {
 }
 
 func (c Commands) back(project string) (string, error) {
-	back, err := c.MoveBack.Execute(project)
+	back, err := c.MoveNotesBack.Execute(project)
 	if err != nil || back.Refusal != "" {
 		return "", errors.Join(err, refused(back.Refusal))
 	}

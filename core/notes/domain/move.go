@@ -31,7 +31,8 @@ type File struct {
 	// Sum tells its content from another's, and After is the sum it has once its links
 	// are changed for the other place. Both are "" when only a quick look was taken.
 	Sum, After string
-	// Link says that it is a link, and no file of its own.
+	// Link says that it is a link to something in the same folder of notes, and no file of its
+	// own.
 	Link bool
 }
 
@@ -166,6 +167,8 @@ func Bring(from, to map[string]File, was map[string]Copied, back, whole bool) (s
 			} else if !known || here != file.Sum || away != other.Sum || c.Coming != "" || c.Aside != "" {
 				agree = append(agree, NewCopied(at, file, other, back))
 			}
+		// Links may be spelled in another way after a way back that nobody needs.
+		case unchanged && other.Sum == away && c.Aside == "":
 		case unchanged && kept, unchanged && !whole && (file.Link || !other.Link):
 		case file.Link == other.Link && (other.Sum == file.Sum ||
 			whole && !kept && (known && other.Sum == away || comes) ||
@@ -224,11 +227,19 @@ func aside(at string, file File, back bool, from, to map[string]File) (name stri
 	}
 }
 
-// Restless says that notes changed whenever they were copied, so nothing was switched or deleted.
-type Restless struct{ Paths []string }
+// Refused says why nothing was switched or deleted, for the user to do something about.
+type Refused string
 
-func (r Restless) Error() string {
-	return fmt.Sprintf("These notes changed each time they were copied: %s. Nothing was switched or deleted. Try again once nothing writes in them.", Some(r.Paths))
+func (r Refused) Error() string { return string(r) }
+
+// Restless refuses for notes that changed whenever they were copied.
+func Restless(paths ...string) Refused {
+	return Refused(fmt.Sprintf("These notes changed each time they were copied: %s. Nothing was switched or deleted. Try again once nothing writes in them.", Some(paths)))
+}
+
+// LeadsOut refuses for a link among the notes that a copy of it could not stand in for.
+func LeadsOut(path string) Refused {
+	return Refused(fmt.Sprintf("%s is a link that leads out of its folder of notes. Nothing was changed. Put the file or folder itself there, or remove the link.", path))
 }
 
 // Some names a few of paths, and how many more there are.
@@ -287,7 +298,8 @@ type Moves interface {
 	Keep(project string, copied ...Copied) error
 	// Forget forgets the move of project.
 	Forget(project string) error
-	// List lists the notes in way.From. Without sums it takes a quick look.
+	// List lists the notes in way.From. Without sums it takes a quick look. It fails with
+	// Refused for a link that leads out of its folder.
 	List(way Way, sums bool) (Listing, error)
 	// Copy copies one file with its date, or fails with ErrMoving and copies nothing when
 	// either place is not as step says.

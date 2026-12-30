@@ -26,8 +26,10 @@ qbs notes move --delete-old  # delete the old folder
   the old folder is not deleted before you agree to lose its old copy too. The page names such notes
   when it asks, and in the terminal you add `--with-missing`.
 - When a folder of notes became a link after the move, or one place is inside the other, going back
-  and deleting change nothing and say so. A link in the place of a note never replaces it. A folder
-  in the notes folder that is a link itself gets no notes.
+  and deleting change nothing and say so. A folder in the notes folder that is a link
+  itself gets no notes.
+- A link among the notes that leads to something in the same folder, such as `research/`, is copied
+  as it is. With any other one inside a folder of notes, qbs changes nothing and names it.
 - Going back takes along what was written in the notes folder since. Notes you deleted or renamed
   there are back under their old name. What was in the notes folder before the move stays there, and
   links that the move changed in it stay changed.

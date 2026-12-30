@@ -3,6 +3,8 @@ package usecases
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 
 	notes "github.com/apourman/qbs/core/notes/domain"
 )
@@ -48,6 +50,9 @@ func (u MoveNotesUseCase) Execute(project string) (MovedNotes, error) {
 	}
 	way := plan.move.Way(project, false)
 	refusal, err := u.clash(way, plan.move.Files)
+	if refusal == "" {
+		refusal, err = refused(err)
+	}
 	if refusal != "" || err != nil {
 		return MovedNotes{Refusal: refusal}, err
 	}
@@ -110,7 +115,7 @@ func (u MoveNotesUseCase) relink(way notes.Way) (files, relinked int, err error)
 			relinked++
 			err = u.moves.Copy(way, notes.Step{Path: path, File: file, To: path, Over: file.Sum})
 			if errors.Is(err, notes.ErrMoving) {
-				err = notes.Restless{Paths: []string{path}}
+				err = notes.Restless(path)
 			}
 		}
 	}
@@ -140,7 +145,7 @@ func bring(moves notes.Moves, project string, way notes.Way, was map[string]note
 		}
 		return moves.Keep(project, copied...)
 	}
-	var left, copied []string
+	var left []string
 	for range tries {
 		if from, to, err = both(moves, way); err != nil {
 			return from, to, err
@@ -165,7 +170,7 @@ func bring(moves notes.Moves, project string, way notes.Way, was map[string]note
 			}
 		}
 		if len(steps) == 0 {
-			return from, to, moves.Flush(way.To, copied)
+			return from, to, moves.Flush(way.To, slices.Collect(maps.Keys(from.Files)))
 		}
 		left = nil
 		for _, step := range steps {
@@ -187,7 +192,6 @@ func bring(moves notes.Moves, project string, way notes.Way, was map[string]note
 			}
 			arrived := step.File
 			arrived.Sum = arrived.After
-			copied = append(copied, step.To)
 			now := []notes.Copied{notes.NewCopied(step.To, step.File, arrived, back)}
 			if step.To != step.Path { // both versions are there now
 				two := notes.NewCopied(step.Path, step.File, to.Files[step.Path], back)
@@ -199,14 +203,14 @@ func bring(moves notes.Moves, project string, way notes.Way, was map[string]note
 			}
 		}
 	}
-	return from, to, notes.Restless{Paths: left}
+	return from, to, notes.Restless(left...)
 }
 
 // refused takes out of err what the user can do something about.
 func refused(err error) (string, error) {
-	var restless notes.Restless
-	if errors.As(err, &restless) {
-		return restless.Error(), nil
+	var why notes.Refused
+	if errors.As(err, &why) {
+		return why.Error(), nil
 	}
 	return "", err
 }

@@ -133,7 +133,7 @@ func commands() Commands {
 			FindNotes:     findNotes,
 			ShowMove:      notes.NewShowMoveUseCase(notesDisk(), noteMoves(), time.Now),
 			MoveNotes:     notes.NewMoveNotesUseCase(notesDisk(), noteMoves()),
-			MoveBack:      notes.NewMoveNotesBackUseCase(notesDisk(), noteMoves()),
+			MoveNotesBack: notes.NewMoveNotesBackUseCase(notesDisk(), noteMoves()),
 			LetOldNotesGo: notes.NewLetOldNotesGoUseCase(notesDisk(), noteMoves()),
 		},
 		Leftovers: leftoverscli.Commands{
