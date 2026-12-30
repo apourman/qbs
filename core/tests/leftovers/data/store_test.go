@@ -27,8 +27,8 @@ func write(t *testing.T, path string, size int64, tail string) {
 // repository returns a primary checkout that ignores *.dat, and a worktree of it.
 func repository(t *testing.T) (primary, tree string) {
 	t.Helper()
-	if runtime.GOOS != "linux" {
-		t.Skip("qbs clean needs /proc")
+	if runtime.GOOS != "linux" && runtime.GOOS != "windows" {
+		t.Skip("qbs clean cannot tell where programs work here")
 	}
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -95,6 +95,9 @@ func TestInspectComparesLargeCopiesWithoutHoldingThem(t *testing.T) {
 
 func TestInspectStopsReadingAFileThatDoesNotEnd(t *testing.T) {
 	primary, tree := repository(t)
+	if runtime.GOOS != "linux" {
+		t.Skip("only Linux has files that do not end")
+	}
 	// It says it is an empty file, and goes on for far more than memory holds.
 	if err := os.Symlink("/proc/self/pagemap", filepath.Join(primary, "endless.dat")); err != nil {
 		t.Fatal(err)
