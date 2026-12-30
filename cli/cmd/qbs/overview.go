@@ -105,7 +105,7 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 	// The automatic save keeps its note in the folder it saves.
 	saving := overviewfiles.SavingNotes(settings.NotesFolders)
 	disk, checkout := projectfiles.Disk{Folder: folder, Settings: settings}, projectfiles.Checkout{}
-	forgejo, github := projectfiles.Forgejo{TokenFile: filepath.Join(home, ".config", "qbs", "forgejo-token"), Usual: usualForgejo}, projectfiles.GitHub{Settings: settings}
+	forgejo, github := projectfiles.Forgejo{TokenFile: filepath.Join(home, ".config", "qbs", "forgejo-token"), Usual: usualForgejo, SignsIn: runtime.GOOS == "windows"}, projectfiles.GitHub{Settings: settings}
 	changing, writing := &sync.Mutex{}, &sync.Mutex{}
 	versions := &notefiles.Histories{Dir: filepath.Join(home, ".local", "share", "qbs", "versions"), Folder: folder, FindNotes: findNotes}
 	editable := func(name string) (notefiles.KeptFiles, error) {

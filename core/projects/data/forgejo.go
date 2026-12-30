@@ -2,6 +2,7 @@ package data
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
@@ -12,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -26,6 +28,9 @@ type Forgejo struct {
 	TokenFile string
 	// Usual is where a Forgejo on this computer answers unless it was told otherwise.
 	Usual string
+	// SignsIn has a project reach its repository at the web address and sign in there
+	// with the token, for a computer that may have no SSH key for Forgejo.
+	SignsIn bool
 }
 
 // client follows no redirect: it could carry the token somewhere else.
@@ -255,14 +260,23 @@ func (f Forgejo) Repository(slug string) (projects.Repository, error) {
 	}
 	var found repository
 	err = f.call("GET", "/repos/"+url.PathEscape(owner)+"/"+url.PathEscape(slug), nil, &found)
-	return found.domain(), err
+	return f.reached(found), err
 }
 
 // Create makes a private repository.
 func (f Forgejo) Create(slug, about string) (projects.Repository, error) {
 	var made repository
 	err := f.call("POST", "/user/repos", map[string]any{"name": slug, "description": about, "private": true, "default_branch": "main"}, &made)
-	return made.domain(), err
+	return f.reached(made), err
+}
+
+// reached is found as a project on this computer reaches it.
+func (f Forgejo) reached(found repository) projects.Repository {
+	r := found.domain()
+	if f.SignsIn && r.Name != "" {
+		r.Address = f.Address() + "/" + r.Name + ".git"
+	}
+	return r
 }
 
 // Head returns the latest commit of branch.
@@ -277,7 +291,8 @@ func (f Forgejo) Head(of projects.Repository, branch string) (string, error) {
 
 // Push signs in with the token over the web address, since the user's SSH key
 // may be locked while qbs runs in the background. Git gets the token through its
-// environment, for that address alone, and keeps none of it.
+// environment, for that address alone, and keeps none of it. With SignsIn, Git in
+// dir also signs in by itself from then on.
 func (f Forgejo) Push(dir string, to projects.Repository) error {
 	login, err := f.login()
 	if err != nil {
@@ -298,10 +313,43 @@ func (f Forgejo) Push(dir string, to projects.Repository) error {
 	}
 	err = publish(dir, env, to.Address, address+"/"+to.Name+".git")
 	if err != nil { // what Git repeats from the server could hold them
-		err = errors.New(strings.NewReplacer(sign, "(token)", token, "(token)").Replace(err.Error()))
+		return errors.New(strings.NewReplacer(sign, "(token)", token, "(token)").Replace(err.Error()))
 	}
+	if !f.SignsIn {
+		return nil
+	}
+	return f.keepSignedIn(dir, login.Address, owner, to.Address)
+}
+
+// keepSignedIn has Git in dir send the token by itself to the Forgejo at web. The
+// project's settings name the token's file and never hold the token, and the user's
+// own settings stay as they are. Git sends it only while web is the Forgejo that is
+// connected, since the file holds that one's token.
+func (f Forgejo) keepSignedIn(dir, web, owner, address string) error {
+	helper := fmt.Sprintf(`!f() { test "$1" = get || return 0; u=$(git config --global --get forgejo.url); test "${u%%/}" = %s || return 0; `+
+		`printf 'username=%%s\npassword=%%s\n' %s "$(tr -d '[:space:]' < %s)"; }; f`,
+		quoted(web), quoted(owner), quoted(filepath.ToSlash(f.TokenFile)))
+	if err := signsIn(dir, web, helper, address); err != nil {
+		return err
+	}
+	at, err := url.Parse(web)
+	if err != nil || at.Scheme != "http" {
+		return err
+	}
+	// The same as for Push: no proxy may read the token, and localhost is 127.0.0.1.
+	if _, err := git(dir, nil, "config", "http."+web+"/.proxy", ""); err != nil {
+		return err
+	}
+	if at.Hostname() != "localhost" {
+		return nil
+	}
+	port := cmp.Or(at.Port(), "80")
+	_, err = git(dir, nil, "config", "--replace-all", "http.curloptResolve", "localhost:"+port+":127.0.0.1", "^localhost:"+port+":")
 	return err
 }
+
+// quoted is word as one word of a shell.
+func quoted(word string) string { return "'" + strings.ReplaceAll(word, "'", `'\''`) + "'" }
 
 type mirror struct {
 	Address string `json:"remote_address"`

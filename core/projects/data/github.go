@@ -216,24 +216,8 @@ func (GitHub) Push(dir string, to projects.Repository) error {
 		// longest rule wins, and none is longer than the whole address.
 		"url."+to.Address+".insteadOf="+to.Address)
 	switch {
-	case err == nil:
-		// As gh auth setup-git does for every project: the empty one leaves out the user's
-		// others, or Git would hand them gh's token to keep.
-		if _, err := git(dir, nil, "config", "--replace-all", "credential."+web+".helper", ""); err != nil {
-			return err
-		}
-		for _, setting := range [][2]string{
-			{"credential." + web + ".helper", signedIn},
-			// The longest rule wins here too, over the user's own for SSH.
-			{"url." + to.Address + ".insteadOf", to.Address},
-			{"url." + to.Address + ".pushInsteadOf", to.Address},
-		} {
-			// Adding only the value that is missing keeps a second try from adding it again.
-			if _, err := git(dir, nil, "config", "--replace-all", setting[0], setting[1], "^"+regexp.QuoteMeta(setting[1])+"$"); err != nil {
-				return err
-			}
-		}
-		return nil
+	case err == nil: // as gh auth setup-git does for every project
+		return signsIn(dir, web, signedIn, to.Address)
 	case strings.Contains(err.Error(), "without `workflow` scope"):
 		return errors.New("GitHub refused its workflow files, because this sign-in may not send them. Run this in a terminal, then try again: " + projects.AllowWorkflows)
 	case strings.Contains(err.Error(), "unable to access") && !strings.Contains(err.Error(), "returned error"),
@@ -241,6 +225,27 @@ func (GitHub) Push(dir string, to projects.Repository) error {
 		return errors.New(noAnswer)
 	}
 	return errors.New("GitHub did not take it. Git says: " + strings.TrimPrefix(err.Error(), "git: "))
+}
+
+// signsIn has Git in dir sign in at web with the credential helper from then on, and
+// reach the repository at address as it is written.
+func signsIn(dir, web, helper, address string) error {
+	// The empty one leaves out the user's others, or Git would hand them the token to keep.
+	if _, err := git(dir, nil, "config", "--replace-all", "credential."+web+".helper", ""); err != nil {
+		return err
+	}
+	for _, setting := range [][2]string{
+		{"credential." + web + ".helper", helper},
+		// The longest rule wins here too, over the user's own for SSH.
+		{"url." + address + ".insteadOf", address},
+		{"url." + address + ".pushInsteadOf", address},
+	} {
+		// Adding only the value that is missing keeps a second try from adding it again.
+		if _, err := git(dir, nil, "config", "--replace-all", setting[0], setting[1], "^"+regexp.QuoteMeta(setting[1])+"$"); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Allow adds key to the repository as a deploy key that may write to it.
