@@ -3,12 +3,12 @@
    colour alone. States differ by shape and words; blue and amber only help. */
 :root { color-scheme:light dark; --sans:"Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
         --bg:#fff; --panel:#fff; --side:#f5f6f8; --sunk:#f1f3f5; --ink:#161a1f; --muted:#56606b; --faint:#6b7580;
-        --line:#e5e8ec; --line-strong:#cbd1d8; --accent:#1f2730; --accent-soft:#e4e8ec; --on-accent:#fff; --link:#1d5fc4; --code:#f1f3f5;
+        --line:#e5e8ec; --line-strong:#cbd1d8; --accent:#1f2730; --accent-soft:#e4e8ec; --on-accent:#fff; --link:#1d5fc4; --selected:#cfe0f8; --code:#f1f3f5;
         --bug:#8a5a00; --bug-soft:#fff4d6;
         --doing:#1d6fd8; --done:#3b4652; --dropped:#6b7580; --column:#f3f5f7; --doing-soft:#eaf2fd;
         --shadow-lg:0 8px 40px rgba(22,26,31,.16); }
 @media (prefers-color-scheme: dark) { :root { --bg:#14171b; --panel:#1b1f24; --side:#181c20; --sunk:#22272d; --ink:#e9edf1; --muted:#a3adb8; --faint:#8893a0;
-        --line:#2a3037; --line-strong:#414a54; --accent:#e9edf1; --accent-soft:#2c333b; --on-accent:#14171b; --link:#7ab0ff; --code:#23282e;
+        --line:#2a3037; --line-strong:#414a54; --accent:#e9edf1; --accent-soft:#2c333b; --on-accent:#14171b; --link:#7ab0ff; --selected:#2c4a73; --code:#23282e;
         --bug:#f2b84b; --bug-soft:#3a2f16;
         --doing:#63a4ff; --done:#b4bec9; --dropped:#8893a0; --column:#1a1e23; --doing-soft:#1a2738;
         --shadow-lg:0 8px 40px rgba(0,0,0,.5); } }
@@ -56,6 +56,10 @@ main { flex:1; position:relative; min-height:0; overflow:hidden; }
 
 .drawer { position:absolute; top:0; right:0; bottom:0; width:min(560px, 100%); background:var(--panel); border-left:1px solid var(--line);
           box-shadow:var(--shadow-lg); display:flex; flex-direction:column; min-height:0; z-index:1; }
+.drawer.wide { width:min(1000px, 100%); }
+.split { flex:1; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); min-height:0; }
+.split .md { padding:18px 22px; }
+.savebar { display:flex; gap:8px; align-items:center; padding:10px 16px; border-top:1px solid var(--line); font-size:12px; color:var(--muted); }
 .dhead { padding:14px 22px 12px; border-bottom:1px solid var(--line); display:grid; gap:8px; }
 .dhead .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
 .dhead h2 { margin:0; font-size:21px; line-height:1.3; overflow-wrap:anywhere; }
