@@ -2,6 +2,7 @@ package usecases_test
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"maps"
 	"slices"
@@ -92,7 +93,7 @@ func (s *server) Make(name string) (string, bool, error) {
 	return cmp.Or(s.account, "me") + "/" + name, !there, nil
 }
 
-func (s *server) Send(repository string, p shared.Parcel) error {
+func (s *server) Send(_ context.Context, repository string, p shared.Parcel) error {
 	s.got = append(s.got, strings.Join([]string{repository, p.Branch, p.Commit, "after", p.Last}, " "))
 	if s.meanwhile != nil {
 		s.meanwhile()
@@ -107,7 +108,9 @@ func (s *server) Send(repository string, p shared.Parcel) error {
 	return nil
 }
 
-func (s *server) Tip(_ string, p shared.Parcel) (string, error) { return s.tips[p.Branch], s.fails[""] }
+func (s *server) Tip(_ context.Context, _ string, p shared.Parcel) (string, error) {
+	return s.tips[p.Branch], s.fails[""]
+}
 
 func (s *server) sent() string {
 	got := strings.Join(s.got, ", ")
@@ -147,7 +150,7 @@ func (d *desk) servers() map[notes.SavingPlace]notes.Server {
 }
 
 func (d *desk) save() error {
-	return app.NewSaveNotesUseCase(d.copies(), d.servers(), d.targets, &d.saving).Execute()
+	return app.NewSaveNotesUseCase(d.copies(), d.servers(), d.targets, &d.saving).Execute(context.Background())
 }
 
 func (d *desk) turnOn(t *testing.T, in app.TurnOnSavingInput) notes.Refusal {

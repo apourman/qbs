@@ -1,6 +1,7 @@
 package usecases
 
 import (
+	"context"
 	"errors"
 	"sync"
 	"time"
@@ -38,10 +39,14 @@ type round struct {
 }
 
 // Execute asks a server nothing while there is nothing new for it. What goes wrong is in the
-// targets too, and one place or project that fails stops no other.
-func (u SaveNotesUseCase) Execute() error {
+// targets too, and one place or project that fails stops no other. When ctx ends, it cuts off
+// what it sends, which is no failure: the next save goes on from there.
+func (u SaveNotesUseCase) Execute(ctx context.Context) error {
 	u.saving.Lock()
 	defer u.saving.Unlock()
+	if ctx.Err() != nil {
+		return nil
+	}
 	targets, err := u.targets.Targets()
 	if err != nil {
 		return err
@@ -57,8 +62,12 @@ func (u SaveNotesUseCase) Execute() error {
 	}
 	copies, failed := u.copies.Copies()
 	for _, copy := range copies {
-		u.save(copy, rounds)
+		if ctx.Err() != nil {
+			break
+		}
+		u.save(ctx, copy, rounds)
 	}
+	ended := ctx.Err() != nil
 	errs := []error{failed}
 	for _, r := range rounds {
 		fault := errors.Join(r.fault, failed)
@@ -70,6 +79,9 @@ func (u SaveNotesUseCase) Execute() error {
 			if !r.saved.IsZero() {
 				t.Saved = r.saved
 			}
+			if ended {
+				return t
+			}
 			if fault == nil {
 				return t.Works()
 			}
@@ -77,6 +89,9 @@ func (u SaveNotesUseCase) Execute() error {
 			errors.As(fault, &not)
 			return t.Fails(fault.Error(), not.Why, time.Now())
 		}))
+	}
+	if ended {
+		return nil
 	}
 	return errors.Join(errs...)
 }
@@ -114,7 +129,7 @@ func (u SaveNotesUseCase) begin(place notes.SavingPlace, target notes.Target) *r
 }
 
 // save brings copy to each place that may have it.
-func (u SaveNotesUseCase) save(copy notes.Copy, rounds []*round) {
+func (u SaveNotesUseCase) save(ctx context.Context, copy notes.Copy, rounds []*round) {
 	choice, unknown := copy.Choice()
 	for _, r := range rounds {
 		if r.stuck || unknown == nil && !choice.Leaves(r.here) {
@@ -125,7 +140,7 @@ func (u SaveNotesUseCase) save(copy notes.Copy, rounds []*round) {
 			err = unknown
 		}
 		if err == nil {
-			err = u.bring(copy, r)
+			err = u.bring(ctx, copy, r)
 		}
 		if err == nil {
 			continue
@@ -151,7 +166,7 @@ func (u SaveNotesUseCase) still(copy notes.Copy, r *round) bool {
 
 // bring sends to the place what is new for it. What was made for another place, or did not
 // arrive, is no part of it.
-func (u SaveNotesUseCase) bring(copy notes.Copy, r *round) error {
+func (u SaveNotesUseCase) bring(ctx context.Context, copy notes.Copy, r *round) error {
 	defer copy.Hold()()
 	server := u.servers[r.place]
 	sent, err := copy.Sent(r.place)
@@ -163,7 +178,7 @@ func (u SaveNotesUseCase) bring(copy notes.Copy, r *round) error {
 	}
 	parcel := shared.Parcel{Server: r.server, Dir: copy.Dir(), Branch: sent.Branch}
 	if sent.Trying.Commit != "" { // qbs ended, or got no answer, while it was sent
-		tip, err := server.Tip(r.repository, parcel)
+		tip, err := server.Tip(ctx, r.repository, parcel)
 		if err != nil {
 			return err
 		}
@@ -185,7 +200,7 @@ func (u SaveNotesUseCase) bring(copy notes.Copy, r *round) error {
 		return err
 	}
 	parcel.Commit, parcel.Last = made.Commit, sent.Commit
-	err = server.Send(r.repository, parcel)
+	err = server.Send(ctx, r.repository, parcel)
 	var not shared.NotSent
 	if errors.As(err, &not) && not.Why.OfBranch() {
 		sent.Trying, sent.Stuck = notes.Made{}, not.Why

@@ -189,12 +189,20 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	mux := http.NewServeMux()
 	page := a.Open(running.Folder)
 	var replaced atomic.Bool
-	go watchNotes(page.KeepVersions, &replaced)
-	page.Saving.soon = make(chan struct{}, 1)
-	go page.Saving.watch(&replaced)
+	watch := &noteWatch{}
+	go watch.run(page.KeepVersions)
+	page.Saving.watch = newSavingWatch()
+	go page.Saving.watch.run(page.Saving.SaveNotes)
 	page.OpenLanes()
 	kept := page.Forgejo.keep(&replaced)
-	kept.leaveOnSignal(page.CloseLanes)
+	// What runs in this process ends before qbs does or makes way for a newer one.
+	end := func() {
+		watch.leaving.Store(true) // no project is begun while the workers are ended
+		page.CloseLanes()
+		page.Saving.watch.leave()
+		watch.leave()
+	}
+	kept.leaveOnSignal(end)
 	page.Forgejo.kept = kept
 	update := updating{
 		updateEverything: a.UpdateEverything, changing: page.Changing, now: updateView{Lines: []string{}},
@@ -251,7 +259,7 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	handler := web.LocalOnly(newGuard(key, port, running.Started, update.counting(mux)))
 	for {
 		restart, err := serve(listeners, handler, stop, &update)
-		page.CloseLanes()
+		end()
 		if err != nil || !restart { // the qbs that takes over finds Forgejo running
 			kept.leave()
 			return err
@@ -264,6 +272,8 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 		for _, listener := range listeners {
 			_ = rest(listener, time.Time{})
 		}
+		watch.stays()
+		page.Saving.watch.stays()
 		update.stays()
 	}
 }

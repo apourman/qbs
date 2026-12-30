@@ -70,7 +70,11 @@ func (s startSuccessor) Execute([]net.Listener) error {
 	return errors.New("it does not start")
 }
 
-func (keepNoVersions) Execute() error { return nil }
+func (keepNoVersions) Execute(func() bool) error { return nil }
+
+type saveNoNotes struct{}
+
+func (saveNoNotes) Execute(context.Context) error { return nil }
 
 func (updateAtOnce) Execute(workflows.UpdateEverythingInput) workflows.UpdatedEverything {
 	return workflows.UpdatedEverything{}
@@ -82,33 +86,13 @@ func (aNewerIsThere) Execute(overview.Running) overview.Version {
 
 func (updatesByButton) Execute() selfupdate.Way { return selfupdate.ByButton }
 
-// On Windows the older qbs stays as a process while the newer one runs. It must not look after
-// Forgejo then, nor count as one that uses it, or the newer one could never end it.
-func TestAReplacedQbsLetsGoOfForgejoAndTakesItBack(t *testing.T) {
-	r := &replaced{started: make(chan struct{}), goOn: make(chan struct{})}
-	listener, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, port, _ := net.SplitHostPort(listener.Addr().String())
-	key := overview.Key("a key of this test, long enough.")
-	qbs := presentation.App{
-		Open: func(string) presentation.Page {
-			return presentation.Page{Changing: &sync.Mutex{}, KeepVersions: keepNoVersions{}, OpenLanes: func() {}, CloseLanes: func() {},
-				Saving:  presentation.NoteSaving{SaveNotes: keepNoVersions{}},
-				Forgejo: presentation.ForgejoSetup{KeepForgejo: keepForgejo{r}, LeaveForgejo: leaveForgejo{r}, HandOverForgejo: handOverForgejo{r}}}
-		},
-		ShowVersion: aNewerIsThere{}, ShowUpdateWay: updatesByButton{}, UpdateEverything: updateAtOnce{}, StartSuccessor: startSuccessor{r},
-	}
-	ended := make(chan error, 1)
-	go func() {
-		ended <- qbs.Serve([]net.Listener{listener}, port, key, overview.Running{Started: time.Now().Add(-time.Second)})
-	}()
+// asks returns what asks the qbs behind listener, as the browser that it let in does.
+func asks(t *testing.T, listener net.Listener, port string, key overview.Key) func(method, path string) string {
 	jar, _ := cookiejar.New(nil)
 	b := &http.Client{Jar: jar, Timeout: 20 * time.Second, Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "tcp", listener.Addr().String())
 	}}}
-	ask := func(method, path string) string {
+	return func(method, path string) string {
 		t.Helper()
 		req, err := http.NewRequest(method, "http://qbs.localhost:"+port+path, strings.NewReader("{}"))
 		if err != nil {
@@ -127,6 +111,31 @@ func TestAReplacedQbsLetsGoOfForgejoAndTakesItBack(t *testing.T) {
 		said, _ := io.ReadAll(res.Body)
 		return string(said)
 	}
+}
+
+// On Windows the older qbs stays as a process while the newer one runs. It must not look after
+// Forgejo then, nor count as one that uses it, or the newer one could never end it.
+func TestAReplacedQbsLetsGoOfForgejoAndTakesItBack(t *testing.T) {
+	r := &replaced{started: make(chan struct{}), goOn: make(chan struct{})}
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, port, _ := net.SplitHostPort(listener.Addr().String())
+	key := overview.Key("a key of this test, long enough.")
+	qbs := presentation.App{
+		Open: func(string) presentation.Page {
+			return presentation.Page{Changing: &sync.Mutex{}, KeepVersions: keepNoVersions{}, OpenLanes: func() {}, CloseLanes: func() {},
+				Saving:  presentation.NoteSaving{SaveNotes: saveNoNotes{}},
+				Forgejo: presentation.ForgejoSetup{KeepForgejo: keepForgejo{r}, LeaveForgejo: leaveForgejo{r}, HandOverForgejo: handOverForgejo{r}}}
+		},
+		ShowVersion: aNewerIsThere{}, ShowUpdateWay: updatesByButton{}, UpdateEverything: updateAtOnce{}, StartSuccessor: startSuccessor{r},
+	}
+	ended := make(chan error, 1)
+	go func() {
+		ended <- qbs.Serve([]net.Listener{listener}, port, key, overview.Running{Started: time.Now().Add(-time.Second)})
+	}()
+	ask := asks(t, listener, port, key)
 	until := func(what string, yes func() bool) {
 		t.Helper()
 		for range 500 {

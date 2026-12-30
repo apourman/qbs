@@ -1,6 +1,7 @@
 package usecases_test
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -157,4 +158,25 @@ func TestWhatArrivedCountsAlsoWhenQbsDidNotHearOfIt(t *testing.T) {
 	d.github.sent()
 	_ = d.save()
 	same(t, "after one that did not", d.github.sent(), "me/qbs-notes shop-01 s4 after s2")
+}
+
+func TestASaveThatIsCutOffIsNoFailure(t *testing.T) {
+	d := newDesk()
+	d.turnOn(t, app.TurnOnSavingInput{Place: notes.OnGitHub, Repository: notes.SavedNotes})
+	ctx, stop := context.WithCancel(t.Context())
+	d.github.meanwhile = stop // qbs is told to stop while the shop's notes are sent
+	d.github.fails = map[string]error{"shop-01": errors.New("signal: killed")}
+	if err := app.NewSaveNotesUseCase(d.copies(), d.servers(), d.targets, &d.saving).Execute(ctx); err != nil {
+		t.Error(err)
+	}
+	same(t, "what was begun", d.github.sent(), "me/qbs-notes shop-01 s1 after ")
+	if at := d.targets[notes.OnGitHub]; at.Problem != "" {
+		t.Errorf("it says %q", at.Problem)
+	}
+	d.github.meanwhile, d.github.fails, d.github.tips = nil, nil, map[string]string{"shop-01": "s1"}
+	_ = d.save()
+	same(t, "the rest", d.github.sent(), "me/qbs-notes loose-01 l1 after ")
+	if sent := d.shop.sent[notes.OnGitHub]; sent.Commit != "s1" {
+		t.Errorf("what had arrived is %+v", sent)
+	}
 }

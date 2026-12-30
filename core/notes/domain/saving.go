@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"context"
 	"errors"
 	"path/filepath"
 	"regexp"
@@ -119,7 +120,7 @@ type Targets interface {
 	Change(place SavingPlace, change func(Target) Target) error
 }
 
-// Server is a Forgejo, or GitHub.
+// Server is a Forgejo, or GitHub. When a context ends, so does what Git does for it.
 type Server interface {
 	// Where returns its address, or "" while none is connected, and whether it is on this
 	// computer. It asks the server nothing. Its error says why it cannot be used.
@@ -129,10 +130,10 @@ type Server interface {
 	Make(name string) (repository string, made bool, err error)
 	// Tip returns the commit that the parcel's branch has there, or "". It sends nothing of the
 	// parcel, and fails with a shared.NotSent.
-	Tip(repository string, parcel shared.Parcel) (string, error)
+	Tip(ctx context.Context, repository string, parcel shared.Parcel) (string, error)
 	// Send asks the server whether only the user can see the repository, and only then sends
 	// the parcel. It overwrites and deletes nothing there. It fails with a shared.NotSent.
-	Send(repository string, parcel shared.Parcel) error
+	Send(ctx context.Context, repository string, parcel shared.Parcel) error
 }
 
 // Choice says whether a project's notes may leave this computer.

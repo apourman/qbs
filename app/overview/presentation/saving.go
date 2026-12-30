@@ -1,13 +1,13 @@
 package presentation
 
 import (
+	"context"
 	_ "embed"
 	"log"
 	"net/http"
 	"net/url"
 	"slices"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	web "github.com/apourman/qbs/app/shared/presentation"
@@ -21,8 +21,11 @@ var savingScript []byte
 
 // The use cases for saving the notes in Forgejo and on GitHub.
 type (
-	// SaveNotes saves what changed. It runs again and again while the page is served.
-	SaveNotes interface{ Execute() error }
+	// SaveNotes saves what changed, until ctx ends. It runs again and again while the page is
+	// served.
+	SaveNotes interface {
+		Execute(ctx context.Context) error
+	}
 	// ShowSaving says how that goes.
 	ShowSaving interface {
 		Execute() (saving.ShownSaving, error)
@@ -58,8 +61,8 @@ type NoteSaving struct {
 	ChooseOnline     ChooseOnline
 	SettleLeftOut    SettleLeftOut
 	BeginSavingAgain BeginSavingAgain
-	// soon has watch save now, or is nil while no page is served.
-	soon chan struct{}
+	// watch saves again and again, or is nil while no page is served.
+	watch *savingWatch
 }
 
 const (
@@ -68,22 +71,79 @@ const (
 	afterFailure = 5 * time.Minute
 )
 
-// watch saves the notes for as long as qbs runs, a while after versions are kept, but not while
-// another qbs is in its place.
-func (s NoteSaving) watch(replaced *atomic.Bool) {
+// atMost is how long qbs waits for a save that it cut off. What may still go on then only asks a
+// server something, and writes nothing.
+const atMost = 10 * time.Second
+
+// savingWatch saves the notes for as long as qbs runs, but not while another qbs is in its place,
+// since qbs leaves the watch for that long too.
+type savingWatch struct {
+	soon chan struct{}
+	// saving holds a token while notes are saved, and after leave.
+	saving chan struct{}
+	mu     sync.Mutex
+	// running ends with stop, which cuts off what is being sent. The next save finds out whether
+	// it arrived.
+	running context.Context
+	stop    context.CancelFunc
+	// left says that leave has the token.
+	left bool
+}
+
+func newSavingWatch() *savingWatch {
+	w := &savingWatch{soon: make(chan struct{}, 1), saving: make(chan struct{}, 1)}
+	w.running, w.stop = context.WithCancel(context.Background())
+	return w
+}
+
+// leave returns once no notes are being saved, and none are saved after it.
+func (w *savingWatch) leave() {
+	w.mu.Lock()
+	w.stop()
+	w.mu.Unlock()
+	select {
+	case w.saving <- struct{}{}:
+		w.left = true
+	case <-time.After(atMost):
+	}
+}
+
+// stays has the watch go on, after a leave that came to nothing.
+func (w *savingWatch) stays() {
+	w.mu.Lock()
+	w.running, w.stop = context.WithCancel(context.Background())
+	w.mu.Unlock()
+	if w.left {
+		w.left = false
+		<-w.saving
+	}
+}
+
+// save does so once, unless qbs is leaving.
+func (w *savingWatch) save(saveNotes SaveNotes) error {
+	if w == nil {
+		return saveNotes.Execute(context.Background())
+	}
+	w.saving <- struct{}{}
+	defer func() { <-w.saving }()
+	w.mu.Lock()
+	running := w.running
+	w.mu.Unlock()
+	return saveNotes.Execute(running)
+}
+
+// run saves a while after versions are kept.
+func (w *savingWatch) run(saveNotes SaveNotes) {
 	said := ""
 	wait := 3 * firstLook // so that the Forgejo that comes with qbs can start first
 	for {
 		select {
 		case <-time.After(wait):
-		case <-s.soon:
-		}
-		if replaced.Load() {
-			continue
+		case <-w.soon:
 		}
 		problem := ""
 		wait = eachSave
-		if err := s.SaveNotes.Execute(); err != nil {
+		if err := w.save(saveNotes); err != nil {
 			problem, wait = err.Error(), afterFailure
 		}
 		if problem != "" && problem != said {
@@ -93,11 +153,14 @@ func (s NoteSaving) watch(replaced *atomic.Bool) {
 	}
 }
 
-// now has watch save at once.
-func (s NoteSaving) now() {
+// now has the watch save at once.
+func (w *savingWatch) now() {
+	if w == nil {
+		return
+	}
 	select {
-	case s.soon <- struct{}{}:
-	default: // it is about to, or nobody watches
+	case w.soon <- struct{}{}:
+	default: // it is about to
 	}
 }
 
@@ -241,7 +304,7 @@ func addSaving(mux *http.ServeMux, s NoteSaving) {
 	// then saves at once after a change that worked.
 	then := func(refusal notes.Refusal, err error) (string, error) {
 		if refusal == "" && err == nil {
-			s.now()
+			s.watch.now()
 		}
 		return string(refusal), err
 	}
@@ -276,9 +339,18 @@ func addSaving(mux *http.ServeMux, s NoteSaving) {
 	mux.HandleFunc("POST /api/saving/again", change(changing, func(body struct{ Place notes.SavingPlace }) (string, error) {
 		return then(s.BeginSavingAgain.Execute(body.Place))
 	}))
-	// The user waits for this one, to see whether it works now.
+	// The user waits for this one, to see whether it works now. When that takes long the page
+	// follows it, since qbs answers whoever asked before it ends.
 	mux.HandleFunc("POST /api/saving/now", change(changing, func(struct{}) (string, error) {
-		_ = s.SaveNotes.Execute() // the page shows what it says of each place
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			_ = s.watch.save(s.SaveNotes) // the page shows what it says of each place
+		}()
+		select {
+		case <-done:
+		case <-time.After(20 * time.Second):
+		}
 		return "", nil
 	}))
 }
