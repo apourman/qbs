@@ -5,6 +5,7 @@ package machine
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -39,8 +40,17 @@ func init() {
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	// sh finds sleep, cat and the rest beside itself.
 	cmd.Env = append(os.Environ(), "PATH="+os.Getenv("PATH")+string(os.PathListSeparator)+filepath.Dir(sh), "QBS_TEST_PID="+strconv.Itoa(os.Getpid()))
+	var said strings.Builder
+	cmd.Stderr = io.MultiWriter(os.Stderr, &said)
 	var ended *exec.ExitError
-	if err := cmd.Run(); errors.As(err, &ended) {
+	err = cmd.Run()
+	if trace := os.Getenv("QBS_TEST_TRACE"); trace != "" && err != nil {
+		if file, problem := os.OpenFile(trace, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); problem == nil {
+			fmt.Fprintf(file, "%s %q with %s\n  ended: %v\n  said: %q\n", filepath.Base(script), os.Args[1:], sh, err, said.String())
+			file.Close()
+		}
+	}
+	if errors.As(err, &ended) {
 		os.Exit(ended.ExitCode())
 	} else if err != nil {
 		os.Stderr.WriteString(err.Error() + "\n")
