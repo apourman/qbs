@@ -1,6 +1,6 @@
 # The qbs app
 
-What opens from the icon of qbs: the page, with Home, New project, Setup and each project's
+What opens from the icon of qbs: the page, with the [workshop](../docs/workshop.md), New project, Setup and each project's
 [chat](../docs/chat.md), board and [notes](../docs/adr/0003-notes-editor.md), in a browser on this computer only. The
 page is a library, which [`qbs`](../cli/README.md) serves for `qbs app` and `qbs backlog`. On
 Windows its own program shows it in one window.
@@ -47,7 +47,7 @@ that it has the same key and shows the same folder. Closing a window leaves `qbs
 
 **Remove from qbs**, at the end of a project's page, only takes it off the list, by a file in
 `~/.config/qbs/removed/`, and deletes the sandboxes kept for its
-[workers](../docs/workers.md). **Removed projects** on Home brings it back, as New project with
+[workers](../docs/workers.md). **Removed projects** in the workshop brings it back, as New project with
 its name does. `qbs backlog` still opens its board.
 
 ## The version

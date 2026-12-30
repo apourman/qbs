@@ -16,7 +16,7 @@
       const beside = [...this.children].filter(child => !child.matches('.ct'));
       this.innerHTML = `<div class="ct"><section class="talk" aria-label="Chat"><div class="log" tabindex="0" role="log" aria-label="Conversation"></div><div class="now"></div>
         <form><textarea aria-label="Message for ${esc(this.name)}" placeholder="Tell ${esc(this.name)} what to do"></textarea><div><span class="said" role="status">Enter sends, Shift and Enter starts a line</span><button class="btn primary">Send</button></div></form></section>
-        <aside><qbs-lane project="${esc(this.name)}" inchat></qbs-lane></aside></div>`;
+        <aside><qbs-lane project="${esc(this.name)}"></qbs-lane></aside></div>`;
       this.querySelector('aside').append(...beside);
       this.log = this.querySelector('.log'); this.box = this.querySelector('textarea');
       // What was typed and not sent is there again when the page is.
