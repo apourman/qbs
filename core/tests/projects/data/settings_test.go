@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	projectfiles "github.com/apourman/qbs/core/projects/data"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 func TestSettingsSayWhereAReportOfASaveMayBe(t *testing.T) {
@@ -17,14 +18,14 @@ func TestSettingsSayWhereAReportOfASaveMayBe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Save(chosen.WithNotes("/moved")); err != nil {
+	if err := store.Save(chosen.WithNotes(machine.Rooted("/moved"))); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Save(chosen.WithNotes("/first").WithNotes("/second")); err != nil {
+	if err := store.Save(chosen.WithNotes(machine.Rooted("/first")).WithNotes(machine.Rooted("/second"))); err != nil {
 		t.Fatal(err)
 	}
 	current, others := store.NotesFolders()
-	if current != "/second" || !slices.Equal(others, []string{own, "/first", vault, own}) {
+	if current != machine.Rooted("/second") || !slices.Equal(others, []string{own, machine.Rooted("/first"), vault, own}) {
 		t.Errorf("got %q and %q", current, others)
 	}
 

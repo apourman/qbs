@@ -53,7 +53,7 @@ func (r *Release) asked(req *http.Request) {
 func Releases(t *testing.T, version string, files map[string]string) *Release {
 	t.Helper()
 	if runtime.GOOS != "linux" {
-		t.Skip("only on Linux can a test name the certificates that a program trusts")
+		t.Skip("only Linux programs read SSL_CERT_FILE, so only there can a test name the certificates that qbs trusts")
 	}
 	r := &Release{Files: files, Version: version}
 	github := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {

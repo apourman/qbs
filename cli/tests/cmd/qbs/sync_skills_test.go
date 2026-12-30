@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/apourman/qbs/core/workspace/data/templates"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 func TestSyncInstallsSkillsShippedWithThisRelease(t *testing.T) {
@@ -22,8 +23,7 @@ func TestSyncInstallsSkillsShippedWithThisRelease(t *testing.T) {
 	}
 
 	root := t.TempDir()
-	t.Setenv("HOME", root)
-	t.Setenv("USERPROFILE", root)
+	machine.Home(t, root)
 	t.Setenv("CODEX_HOME", "")
 	catalog := filepath.Join(root, ".qbs")
 	codexSkills := filepath.Join(root, "codex", "skills")
@@ -86,8 +86,7 @@ func TestSyncInstallsSkillsShippedWithThisRelease(t *testing.T) {
 
 func TestSyncInstallsSharedInstructionsGlobally(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("HOME", root)
-	t.Setenv("USERPROFILE", root)
+	machine.Home(t, root)
 	t.Setenv("QBS_HOME", filepath.Join(root, ".qbs"))
 	t.Setenv("QBS_SKILL_TARGETS", filepath.Join(root, "skills"))
 	codexHome := filepath.Join(root, "codex-home")

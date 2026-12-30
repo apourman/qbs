@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -137,22 +138,27 @@ func (k kept) same(what string, got []string, want ...string) {
 
 func TestEveryChangeOfANoteIsKeptWhoeverMakesIt(t *testing.T) {
 	k := keeps(t)
-	k.write("research/a \"b\" [1].md", "one")
+	// A name that Git could misread. Windows allows no quote mark in a name.
+	odd := "research/a \"b\" [1].md"
+	if runtime.GOOS == "windows" {
+		odd = "research/a 'b' [1].md"
+	}
+	k.write(odd, "one")
 	k.write("backlog/items/001-x.md", "item")
 	k.write("memory/m.md", "remembered")
 	h := k.history(k.open())
 	k.all(h)
-	k.write("research/a \"b\" [1].md", "two") // the same size, at once
+	k.write(odd, "two") // the same size, at once
 	k.all(h)
 	k.all(h)
-	k.same("a changed note", k.was(h, "research/a \"b\" [1].md"), "two", "one")
+	k.same("a changed note", k.was(h, odd), "two", "one")
 	k.same("an unchanged item", k.was(h, "backlog/items/001-x.md"), "item")
 	k.same("a memory", k.was(h, "memory/m.md"), "remembered")
-	k.remove("research/a \"b\" [1].md")
+	k.remove(odd)
 	k.all(h)
-	k.write("research/a \"b\" [1].md", "three")
+	k.write(odd, "three")
 	k.all(h)
-	k.same("a note that was gone", k.was(h, "research/a \"b\" [1].md"), "three", "gone", "two", "one")
+	k.same("a note that was gone", k.was(h, odd), "three", "gone", "two", "one")
 	k.same("nothing is gone now", k.deleted(h))
 }
 
@@ -313,7 +319,8 @@ func TestANewCaseLeavesNoDeletedNote(t *testing.T) {
 
 func TestWhatIsNoNoteIsLeftOut(t *testing.T) {
 	k := keeps(t)
-	for _, name := range []string{".git/config", ".GIT/config", "git~1", ".git\u200b/x", "node_modules/a.md", ".qbs-x", ".gitmodules"} {
+	// git~1 goes first: on Windows it is also the short name of a .git that is there.
+	for _, name := range []string{"git~1", ".git/config", ".GIT/config", ".git\u200b/x", "node_modules/a.md", ".qbs-x", ".gitmodules"} {
 		k.write("research/"+name, "x")
 	}
 	k.write("research/a.md", "one")

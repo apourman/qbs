@@ -36,7 +36,7 @@ func TestTheRepositoryIsTheFoldersWithGitDirSet(t *testing.T) {
 }
 
 func TestDetectFindsRootAndCommonDirectory(t *testing.T) {
-	dir := t.TempDir()
+	dir := machine.Resolved(t, t.TempDir()) // Git answers with the long name
 	machine.Git(t, dir, "init", "-q")
 	subdir := filepath.Join(dir, "nested")
 	if err := os.Mkdir(subdir, 0o755); err != nil {

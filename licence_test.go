@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/apourman/qbs"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // MIT asks for its notice in every copy, so each skill folder taken from
@@ -65,7 +66,7 @@ func TestBorrowedSkillsKeepTheirAuthorsLicence(t *testing.T) {
 	home := t.TempDir()
 	sync := exec.Command(binary, "sync")
 	sync.Dir = home
-	sync.Env = append(os.Environ(), "HOME="+home, "USERPROFILE="+home, "QBS_HOME=", "QBS_SKILL_TARGETS=", "CODEX_HOME=")
+	sync.Env = append(append(os.Environ(), machine.HomeEnv(home)...), "QBS_HOME=", "QBS_SKILL_TARGETS=", "CODEX_HOME=")
 	if out, err := sync.CombinedOutput(); err != nil {
 		t.Fatalf("qbs sync: %v\n%s", err, out)
 	}

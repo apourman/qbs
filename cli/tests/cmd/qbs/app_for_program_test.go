@@ -55,7 +55,7 @@ func fitsContract(t *testing.T, text string) addressLine {
 func standInWSL(t *testing.T, mode string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
-		t.Skip("wslinfo is stood in for by a shell script")
+		t.Skip("Windows has no wslinfo: this is what qbs does in WSL")
 	}
 	bin := t.TempDir()
 	machine.Program(t, bin, "wslinfo", "", "echo "+mode)
@@ -133,7 +133,7 @@ func addressCommand(t *testing.T, folder string) *exec.Cmd {
 
 func TestAppAddressGivesAProgramAWayIntoTheOneQbs(t *testing.T) {
 	folder := machine.Projects(t, map[string]string{"one/.specs/x/spec.md": "# X"})
-	t.Setenv("HOME", t.TempDir())
+	machine.Home(t, t.TempDir())
 	standInWSL(t, "nat")
 
 	first, line, stop := asking(t, addressCommand(t, folder))
@@ -164,7 +164,7 @@ func TestAppAddressGivesAProgramAWayIntoTheOneQbs(t *testing.T) {
 
 func TestAppAddressSaysWhyAWindowsWindowStaysEmpty(t *testing.T) {
 	folder := machine.Projects(t, map[string]string{"one/.specs/x/spec.md": "# X"})
-	t.Setenv("HOME", t.TempDir())
+	machine.Home(t, t.TempDir())
 	standInWSL(t, "consomme")
 
 	_, line, _ := asking(t, addressCommand(t, folder))
@@ -181,7 +181,7 @@ func TestAppAddressSaysWhyAWindowsWindowStaysEmpty(t *testing.T) {
 func TestAppAddressPrintsNoLineWhenQbsCannotStart(t *testing.T) {
 	folder := machine.Projects(t, map[string]string{"one/.specs/x/spec.md": "# X"})
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	machine.Home(t, home)
 	// A file where its settings go, so it cannot keep its key.
 	if err := os.WriteFile(filepath.Join(home, ".config"), nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -197,11 +197,11 @@ func TestAppAddressPrintsNoLineWhenQbsCannotStart(t *testing.T) {
 
 func TestAppAddressGoesOnWhenItsAskerIsGoneBeforeTheLine(t *testing.T) {
 	if runtime.GOOS != "linux" {
-		t.Skip("needs SIGPIPE")
+		t.Skip("Windows has no SIGPIPE")
 	}
 	folder := machine.Projects(t, map[string]string{"one/.specs/x/spec.md": "# X"})
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	machine.Home(t, home)
 	standInWSL(t, "nat")
 	read, write, err := os.Pipe()
 	if err != nil {
@@ -238,10 +238,10 @@ func TestAppAddressGoesOnWhenItsAskerIsGoneBeforeTheLine(t *testing.T) {
 // The Windows window ends once it is closed, and with it what qbs's output leads to.
 func TestAppAddressOutlivesTheProgramThatAsked(t *testing.T) {
 	if runtime.GOOS != "linux" {
-		t.Skip("needs ulimit and SIGPIPE")
+		t.Skip("Windows has no ulimit and no SIGPIPE")
 	}
 	folder := machine.Projects(t, map[string]string{"one/.specs/x/spec.md": "# X"})
-	t.Setenv("HOME", t.TempDir())
+	machine.Home(t, t.TempDir())
 	standInWSL(t, "nat")
 	path, err := program()
 	if err != nil {
