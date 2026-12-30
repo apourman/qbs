@@ -67,25 +67,30 @@ What was seen or asked for, with links and screenshots.
 
 ## Running a list of items
 
-`/backlog-dispatch` works one or more lists of items from one top session, the
-only one you type in. Give it a tag, a kind, an area or a spec, and it works
-like a goal: it goes on until no item that matches is left to work. Item numbers
-or a count give it a fixed list. It opens a session running `/backlog-session`
-for each item, a few at a time, and checks the results. It picks how many run at
-once from the computer and the account's limits, and the cheapest model that
-does each item reliably, unless you say. Questions, approvals, missing specs and
-items that fail go to a board meeting (`/board-meeting`) before they reach you,
-unless a rule on the list such as "ask me" keeps them yours. The skill keeps
-these beside `items/`:
+`/backlog-dispatch` prepares a run and starts it when you say so. Give it a tag, a
+kind, an area or a spec, and it works like a goal: it goes on until no item that
+matches is left to work. Item numbers or a count give it a fixed list. It asks one
+round of questions on what is open, writes the list, prints a goal prompt and stops.
+Paste that prompt in a fresh session, or say "go" in the same one, and the run starts.
+
+One top session, the only one you type in, works one or more lists. It opens a
+session running `/backlog-session` for each item, a few at a time, and checks
+the results. It picks how many run at once from the computer and the account's
+limits, and the cheapest model that does each item reliably, unless you say.
+Questions, approvals, missing specs and items that fail go to a board meeting
+(`/board-meeting`) before they reach you, unless a rule on the list such as "ask
+me" keeps them yours. The skill keeps these beside `items/`:
 
 - `.backlog/dispatch/<name>.md`: one named list, with the session working
-  each item, its model, each outcome, what waits on an item under **Next**, and any
-  standing rules under **Rules**. It is yours to edit; it is reread before
+  each item, its model, each outcome, what waits on an item under **Next**, your
+  answers and any standing rules under **Rules**, and the endings of the run, with
+  the proof each one shows, under **Ends**. It is yours to edit; it is reread before
   every round.
-  `/backlog-dispatch resume` carries on every unfinished list, and
-  `resume <name>` just that one, from any account. No item sits on two
-  unfinished lists. Ask the skill for a run that restarts by itself when a
-  usage limit, a crash or a restart of the computer may end it.
+  `/backlog-dispatch resume` carries on every list that has started and is
+  unfinished, and `resume <name>` starts or carries on just that one, from any
+  account. No item sits on two lists that have started and are unfinished. Ask
+  the skill for a run that restarts by itself when a usage limit, a crash or a
+  restart of the computer may end it.
 - `.backlog/dispatch/briefs/<name>.md`: what every session of that list must
   know, written once and kept after the run.
 - `.backlog/side-by-side.md`: what is safe to run at the same time in this
