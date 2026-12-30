@@ -3,6 +3,7 @@
 package domain
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -232,6 +233,52 @@ func (w *Worker) Done() bool { return w.Brought.Commit != "" && !w.WaitsForCheck
 // BroughtUnchecked reports whether the work of w is in the project and still waits for the
 // user's check.
 func (w *Worker) BroughtUnchecked() bool { return w.Brought.Commit != "" && w.WaitsForCheck() }
+
+// Latest returns the latest of workers for each item, and each that has none, the newest first.
+// workers are a lane's, the oldest first.
+func Latest(workers []Worker) []Worker {
+	var latest []Worker
+	seen := map[string]bool{}
+	for i := len(workers) - 1; i >= 0; i-- {
+		if item := cmp.Or(workers[i].Item, "worker "+workers[i].ID); !seen[item] {
+			seen[item], latest = true, append(latest, workers[i])
+		}
+	}
+	return latest
+}
+
+const (
+	// news is how long a worker that ended still matters by itself, a weekend included.
+	news = 3 * 24 * time.Hour
+	// mostNews keeps a lane short.
+	mostNews = 3
+)
+
+// Current returns those of workers that matter at now: all that are at work, then all that wait
+// for the user's check, then the few that ended last.
+func Current(workers []Worker, now time.Time) []Worker {
+	var working, waiting, ended []Worker
+	for _, w := range Latest(workers) {
+		switch {
+		case w.State == Working:
+			working = append(working, w)
+		case w.WaitsForCheck():
+			waiting = append(waiting, w)
+		case now.Sub(w.lastAt()) < news:
+			ended = append(ended, w)
+		}
+	}
+	slices.SortStableFunc(ended, func(a, b Worker) int { return b.lastAt().Compare(a.lastAt()) })
+	return slices.Concat(working, waiting, ended[:min(len(ended), mostNews)])
+}
+
+// lastAt is when w was last at work, as far as qbs knows.
+func (w *Worker) lastAt() time.Time {
+	if w.Ended.Before(w.Started) { // qbs was closed while it was at work
+		return w.Started
+	}
+	return w.Ended
+}
 
 // TakenOver says why nothing more is done with w, or "": a newer one of workers, which are its
 // lane's, the oldest first, builds the same item. Otherwise the item could be done with that one's

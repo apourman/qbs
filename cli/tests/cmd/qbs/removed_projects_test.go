@@ -94,7 +94,8 @@ func TestANewProjectWithTheNameOfARemovedOneShows(t *testing.T) {
 func TestRemovingAProjectOnItsPage(t *testing.T) {
 	wrong := browser.Play(t, `
 		const nav = () => $('#nav').textContent;
-		(await until('the project', () => $('.p[data-value=one]'))).click();
+		(await until('the project', () => $('.lane[data-project=one] h2 a'))).click();
+		(await until('its backlog', () => $('.views [data-value=""]'))).click();
 		const about = await until('its page', () => $('details'));
 		check('nothing can be removed by one click', !$('[data-list]').checkVisibility());
 		about.querySelector('summary').click();
@@ -105,7 +106,7 @@ func TestRemovingAProjectOnItsPage(t *testing.T) {
 		check('the keyboard is at the way back', f.contentDocument.activeElement === back);
 		$('#nav button').click();
 		await until('Home', () => $('.projects'));
-		check('Home names it only as removed', !$('.p[data-value=one]') && $('#lists').textContent.includes('Removed projects'));
+		check('Home names it only as removed', !$('.lane[data-project=one]') && $('#lists').textContent.includes('Removed projects'));
 
 		const fetched = f.contentWindow.fetch;
 		f.contentWindow.fetch = async () => { throw new TypeError('gone'); };
@@ -113,7 +114,7 @@ func TestRemovingAProjectOnItsPage(t *testing.T) {
 		await until('why it did not work', () => $('#lists [role=alert]:not([hidden])')?.textContent.includes('stopped answering'));
 		f.contentWindow.fetch = fetched;
 		$('[data-list=restore]').click();
-		await until('the project again', () => $('.p[data-value=one]'));
+		await until('the project again', () => $('.lane[data-project=one]'));
 		check('nothing is left of it', !$('#lists').textContent.includes('Removed projects') && $('#nav [data-value=one]'));`, func() http.Handler {
 		c := newComputer(t)
 		for _, name := range []string{"one", "two"} {

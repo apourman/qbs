@@ -2,6 +2,7 @@ package usecases_test
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
@@ -214,5 +215,25 @@ func TestTidyingStopsWhatNobodyUsesAndRemovesWhatHasNoProject(t *testing.T) {
 		if len(there.kept) != len(c.left) || there.kept[harbor.Sandbox(1)] != c.left[harbor.Sandbox(1)] {
 			t.Errorf("%s: there are %v", name, there.kept)
 		}
+	}
+}
+
+// spoilt cannot be read for one project.
+type spoilt struct{ *shelf }
+
+func (s spoilt) Lane(project lanes.Project) (lanes.Lane, error) {
+	if project.Name == "spoilt" {
+		return lanes.Lane{}, errors.New("no such luck")
+	}
+	return s.lane, nil
+}
+
+func TestALaneThatCannotBeReadHidesNoOther(t *testing.T) {
+	kept := &shelf{workers: []lanes.Worker{ready("1", "Windows")}}
+	kept.chat.Say("Hello", 0)
+	kept.chat.Ask("Which?", []string{"a", "b"})
+	all := usecases.NewShowLanesUseCase(spoilt{kept}, &crew{}, &bells{}).Execute([]lanes.Project{{Name: "spoilt"}, harbor})
+	if len(all) != 2 || all[0].Problem == nil || all[1].Problem != nil || len(all[1].Workers) != 1 || all[1].Chat.Question.Text != "Which?" || all[1].Chat.Last.Text != "Hello" {
+		t.Errorf("the lanes show %+v", all)
 	}
 }
