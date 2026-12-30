@@ -116,6 +116,11 @@ func holds(t *testing.T, dir string) (files, all string) {
 	return files, all
 }
 
+// saves is for the scripts of pages: saved ends after the save that runs, if any, and one more.
+// A script ends with it, or qbs would be stopped while it still writes to the test's folder.
+const saves = `const saved = () => fetch('/api/saving/now', { method:'POST', headers:{ 'content-type':'application/json' }, body:'{}' });
+`
+
 const onGitHub = `{"place":"github","repository":"my-notes","online":{"recipes":true,"garden":false,":notes":true}}`
 
 func TestNotesAreSavedInForgejoAndOnlyWhatMayGoOnGitHub(t *testing.T) {
@@ -323,7 +328,7 @@ func TestSavingGoesOnOnceTheServerAnswersAgain(t *testing.T) {
 }
 
 func TestSavingOnThePage(t *testing.T) {
-	wrong := browser.Play(t, `
+	wrong := browser.Play(t, saves+`
 		const text = s => $(s)?.textContent ?? '', button = (label, of = 'button, a.btn') => $$(of).find(b => b.textContent.trim() === label);
 		(await until('Home', () => $('.projects') && $('[data-to=setup]'))).click();
 		const row = name => $$('.con').find(r => r.querySelector('b')?.textContent === name);
@@ -343,7 +348,7 @@ func TestSavingOnThePage(t *testing.T) {
 		$('#edit .btn.primary').click();
 		await until('it is on', () => $('#change-stop-github'));
 		// The first save takes a while, and this answers after it.
-		await fetch('/api/saving/now', { method:'POST', headers:{ 'content-type':'application/json' }, body:'{}' });
+		await saved();
 		await until('it is saved', () => row('Your notes on GitHub')?.textContent.includes('In octo/my-notes, which is private. Last saved just now.'));
 		check('what qbs can do says so', text('.do').includes('Save your notes on GitHub'));
 
@@ -356,7 +361,7 @@ func TestSavingOnThePage(t *testing.T) {
 		check('the switches', online('recipes').checked && !online('garden').checked && !online('client-work').checked);
 		online('garden').click();
 		await until('it is chosen', () => online('garden').checked && !online('garden').closest('.tg').textContent.includes('Stays on'));
-		await fetch('/api/saving/now', { method:'POST', headers:{ 'content-type':'application/json' }, body:'{}' });
+		await saved();
 		await until('it is saved too', () => online('garden').checked && online('garden').closest('.tg').textContent.includes('GitHub'));
 		button('No key in it').click();
 		await until('the question', () => $('#ask').open);
@@ -368,7 +373,8 @@ func TestSavingOnThePage(t *testing.T) {
 		await until('the time', () => text('.top').includes('Notes saved just now'));
 		check('nothing about saving waits', !text('#lists').includes('not saved') && !text('#lists').includes('only on this computer online'));
 		$('#new').click();
-		await until('New project', () => $('[name=saveOnline]') && !$('[name=saveOnline]').closest('label').hidden);`,
+		await until('New project', () => $('[name=saveOnline]') && !$('[name=saveOnline]').closest('label').hidden);
+		await saved();`,
 		func() http.Handler { return kitchen(t).Page })
 	if wrong != "" {
 		t.Error("wrong:", wrong)
@@ -376,7 +382,7 @@ func TestSavingOnThePage(t *testing.T) {
 }
 
 func TestHomeSaysWhenSavingFailsAndAsksAboutNewProjects(t *testing.T) {
-	wrong := browser.Play(t, `
+	wrong := browser.Play(t, saves+`
 		const line = title => $$('#lists .r').find(r => r.querySelector('.t')?.textContent === title);
 		const failed = await until('the failure', () => line('Your notes are not saved on GitHub'));
 		check('it says why and since when', failed.textContent.includes('is private') && failed.textContent.includes('Last saved'));
@@ -387,7 +393,8 @@ func TestHomeSaysWhenSavingFailsAndAsksAboutNewProjects(t *testing.T) {
 		asks.querySelector('[data-online=no]').click();
 		await until('it is settled', () => !line('Save the notes of new-thing online?'));
 		failed.querySelector('.btn').click();
-		await until('the page', () => $('#lists h1')?.textContent === 'Saved notes' && $$('#lists .btn').some(b => b.textContent === 'Try again'));`,
+		await until('the page', () => $('#lists h1')?.textContent === 'Saved notes' && $$('#lists .btn').some(b => b.textContent === 'Try again'));
+		await saved();`,
 		func() http.Handler {
 			c := kitchen(t)
 			c.asks("on", onGitHub)
