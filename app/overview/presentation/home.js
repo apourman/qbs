@@ -68,7 +68,7 @@ function showLanes() {
 
 // jumpTo goes to the next lane where something of kind waits, after the one that has the focus.
 function jumpTo(kind) {
-  if (kind === 'other') { $('home-rest').querySelector('.waiting').scrollIntoView({ behavior:'smooth' }); return; }
+  if (kind === 'other') { $('home-rest').querySelector('.waiting').scrollIntoView(); return; }
   const what = { question:'.ask .btn', check:'.card-w.waits', trouble:'.halt .btn' }[kind], all = [...$('lanes').querySelectorAll(what)];
   // One stop for each question, whatever the number of its answers.
   const stops = kind === 'question' ? all.filter(b => !b.previousElementSibling) : all, last = stops.indexOf(jumpTo.last);

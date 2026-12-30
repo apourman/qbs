@@ -10,10 +10,13 @@ const workshop = { lanes: new Map() };
 // keep brings the children of box in line with list, a key and HTML of one element for each. What
 // stays the same is not touched, so nobody loses their place, or a click, to an answer of qbs's.
 workshop.keep = (box, list) => {
+  const keys = new Set(list.map(([key]) => key));
+  // What goes, goes first, so that nothing that stays has to move.
+  for (const child of [...box.children]) if (!keys.has(child.dataset.key)) child.remove();
   const had = new Map([...box.children].map(child => [child.dataset.key, child]));
   let last = null;
   for (const [key, html] of list) {
-    let child = had.get(key); had.delete(key);
+    let child = had.get(key);
     if (child?.shown !== html) {
       const next = Object.assign(document.createElement('template'), { innerHTML: html }).content.firstElementChild;
       if (child) { child.className = next.className; child.replaceChildren(...next.childNodes); } else child = next;
@@ -23,7 +26,6 @@ workshop.keep = (box, list) => {
     if (place !== child) box.insertBefore(child, place);
     last = child;
   }
-  for (const child of had.values()) child.remove();
 };
 {
   let next = 0, turn = 0, told = '';
