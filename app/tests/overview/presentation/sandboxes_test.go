@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/apourman/qbs/app/overview/presentation"
+	notes "github.com/apourman/qbs/core/notes/domain"
+	saving "github.com/apourman/qbs/core/notes/usecases"
 	overview "github.com/apourman/qbs/core/overview/usecases"
 	projects "github.com/apourman/qbs/core/projects/domain"
 	making "github.com/apourman/qbs/core/projects/usecases"
@@ -82,10 +84,18 @@ func (c resizes) Execute(size shared.SandboxSize) (string, error) {
 	return "", nil
 }
 
+// nothingSaved says that the notes are saved nowhere.
+type nothingSaved struct{}
+
+func (nothingSaved) Execute() (saving.ShownSaving, error) {
+	return saving.ShownSaving{Places: []saving.ShownPlace{{Place: notes.InForgejo}, {Place: notes.OnGitHub}}}, nil
+}
+
 func (c *computer) page() http.Handler {
 	c.goOn = make(chan struct{}, 10)
 	page := presentation.Handler(presentation.Page{
 		Lanes: noLanes{}.Handler(), Changing: &sync.Mutex{}, ShowOverview: noProjects{}, ListLostNotes: noneLost{}, ShowSetup: simpleSetup{},
+		Saving:    presentation.NoteSaving{ShowSaving: nothingSaved{}},
 		Sandboxes: presentation.SandboxSetup{ShowSandboxes: show{c}, SetUpSandboxes: setUp{c}, RemoveSandboxes: remove{c}, ChangeSandboxSize: resizes{c}},
 		Forgejo:   presentation.ForgejoSetup{ShowForgejo: showForgejo{&host{}}},
 	})

@@ -25,9 +25,10 @@ const (
 	GitHubToken = "gho_s3cret"
 	// ghStandIn answers like gh. Each repository is a bare one in $FAKE_GITHUB,
 	// with a file called public in it when it is not private. Whoever signs in waits for
-	// the file answer: empty for a yes, or why not.
+	// the file answer: empty for a yes, or why not. The file asked has what it was asked.
 	ghStandIn = `#!/bin/sh
 at=$FAKE_GITHUB
+echo "$*" >>"$at/asked"
 if [ -f "$at/fail" ]; then
   case "$*" in *"$(cat "$at/fail")"*) echo "gh: no (HTTP 403)" >&2; exit 1 ;; esac
 fi
@@ -49,6 +50,7 @@ case "$1 $2" in
   [ ! -s "$at/answer" ] || { cat "$at/answer" >&2; exit 1; }
   rm -f "$at/signed-out" "$at/expired" ;;
 "repo view")
+  [ ! -f "$at/offline" ] || { echo "error connecting to api.github.com" >&2; exit 1; }
   [ -d "$at/$3" ] || [ ! -f "$at/$3.renamed" ] || { echo '{"nameWithOwner":"octo/another","isPrivate":true,"isEmpty":true}'; exit; }
   [ -d "$at/$3" ] || { echo "GraphQL: Could not resolve to a Repository with the name '$3'. (repository)" >&2; exit 1; }
   private=true empty=true
@@ -116,7 +118,10 @@ func New(t *testing.T, serve func(forgejo http.Handler) (url string)) *Computer 
 	proxy := c.serveGitHub()
 	for name, content := range map[string]string{
 		".config/qbs/forgejo-token": ForgejoToken + "\n",
-		".gitconfig":                "[user]\n\tname = me\n\temail = me@example.com\n[forgejo]\n\turl = " + c.URL + "\n[http \"https://github.com/\"]\n\tproxy = " + proxy + "\n\tsslVerify = false\n",
+		// qbs saves notes in a Forgejo by itself, a while after it starts. A slow test would find
+		// that among what it asked for, so one about saving deletes this file.
+		".config/qbs/saving.json": `{"forgejo":{"Off":true}}`,
+		".gitconfig":              "[user]\n\tname = me\n\temail = me@example.com\n[forgejo]\n\turl = " + c.URL + "\n[http \"https://github.com/\"]\n\tproxy = " + proxy + "\n\tsslVerify = false\n",
 	} {
 		if err := os.WriteFile(filepath.Join(home, name), []byte(content), 0o700); err != nil {
 			t.Fatal(err)

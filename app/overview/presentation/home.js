@@ -62,7 +62,7 @@ function showLanes() {
   // The line changes by itself, and a button in it keeps the keyboard all the same.
   const at = document.activeElement, held = at?.closest('#home-head') && ['jump', 'lanes'].filter(k => k in at.dataset).map(k => `[data-${k}="${at.dataset[k]}"]`)[0];
   fill($('home-head'), `<h1>Workshop</h1><p>${waits.join('') || '<span>No question waits for you</span>'}<span>${busy ? n(busy, 'worker') + ' busy' : 'Nobody working'}</span>${other ? `<button class="jump other" data-jump="other">${n(other, 'other thing waits', 'other things wait')}</button>` : ''}</p>
-    <span class="spacer"></span>${saveState()}${!all.length ? '' : `<span class="seg" role="group" aria-label="How lanes stand">${[['', 'Side by side'], ['rows', 'One under another']].map(([how, label]) => `<button data-lanes="${how}" aria-pressed="${asRows() === !!how}">${label}</button>`).join('')}</span>`}`);
+    <span class="spacer"></span><span id="saved">${savedLine()}</span>${!all.length ? '' : `<span class="seg" role="group" aria-label="How lanes stand">${[['', 'Side by side'], ['rows', 'One under another']].map(([how, label]) => `<button data-lanes="${how}" aria-pressed="${asRows() === !!how}">${label}</button>`).join('')}</span>`}`);
   if (held && !at.isConnected) $('home-head').querySelector(held)?.focus({ preventScroll:true });
   // A screen reader hears of what is new, not of what waited when the page was opened.
   if (!data.projects.length || !workshop.lanes.size) return;
