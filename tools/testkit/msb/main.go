@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 type box struct {
@@ -112,6 +114,7 @@ func main() {
 		load(args[len(args)-1])
 		check(os.RemoveAll(filepath.Join(boxes, args[len(args)-1])))
 	case "exec":
+		machine.EndWithMe() // as what runs in a sandbox does when qbs ends msb
 		run(args)
 	default:
 		fail("unexpected: msb " + command)

@@ -44,8 +44,9 @@ that it has the same key and shows the same folder. Closing a window leaves `qbs
 ## Removing a project
 
 **Remove from qbs**, at the end of a project's page, only takes it off the list, by a file in
-`~/.config/qbs/removed/`. **Removed projects** on Home brings it back, as New project with its
-name does. `qbs backlog` still opens its board.
+`~/.config/qbs/removed/`, and deletes the sandboxes kept for its
+[workers](../docs/workers.md). **Removed projects** on Home brings it back, as New project with
+its name does. `qbs backlog` still opens its board.
 
 ## The version
 

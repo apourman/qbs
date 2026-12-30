@@ -1,0 +1,155 @@
+package usecases_test
+
+import (
+	"context"
+	"errors"
+	"io"
+	"slices"
+	"strings"
+	"testing"
+
+	lanes "github.com/apourman/qbs/core/lanes/domain"
+	"github.com/apourman/qbs/core/lanes/usecases"
+	shared "github.com/apourman/qbs/core/shared/domain"
+)
+
+var harbor = lanes.Project{Name: "harbor", Code: "/work/harbor"}
+
+// memory keeps one lane.
+type memory struct {
+	lanes.Lanes
+	lane   lanes.Lane
+	worker lanes.Worker
+}
+
+func (m *memory) Lane(lanes.Project) (lanes.Lane, error)          { return m.lane, nil }
+func (m *memory) SaveLane(_ lanes.Project, lane lanes.Lane) error { m.lane = lane; return nil }
+func (m *memory) Update(_ lanes.Project, _ string, change func(*lanes.Worker) bool) (lanes.Worker, error) {
+	change(&m.worker)
+	return m.worker, nil
+}
+
+type always struct{ lanes.Shift }
+
+func (always) Work(project lanes.Project, _ string) (context.Context, string, func()) {
+	return context.Background(), project.Sandbox(1), func() {}
+}
+
+// room is a sandbox that has the spaces, one after another, while the agent works.
+type room struct {
+	lanes.Rooms
+	spaces []lanes.Space
+	grew   []shared.SandboxSize
+	// noMemory says that this computer has none to give.
+	noMemory bool
+	report   lanes.Report
+	there    bool
+	told     chan struct{}
+	closed   bool
+}
+
+func (r *room) Open(context.Context, string) error { return nil }
+func (r *room) Put(_ context.Context, _ string, bundle io.Reader) error {
+	_, err := io.Copy(io.Discard, bundle)
+	return err
+}
+func (r *room) Take(_ context.Context, _, _ string, bundle io.Writer) error {
+	_, err := io.WriteString(bundle, "made")
+	return err
+}
+func (r *room) Report(context.Context, string) (lanes.Report, bool, error) {
+	return r.report, r.there, nil
+}
+func (r *room) Watch(_ context.Context, _ string, tell func(lanes.Space)) {
+	for _, space := range r.spaces {
+		tell(space)
+	}
+	close(r.told)
+}
+func (r *room) Grow(_ context.Context, _ string, size shared.SandboxSize) error {
+	if r.noMemory && size.Memory != 0 {
+		return shared.NoRoom("There is no room.")
+	}
+	r.grew = append(r.grew, size)
+	return nil
+}
+func (r *room) Close(context.Context, string) error { r.closed = true; return nil }
+
+type gitless struct{ lanes.Code }
+
+func (gitless) Newest(context.Context, lanes.Project) (lanes.Start, string, error) {
+	return lanes.Start{Branch: "next", Commit: "abc"}, "", nil
+}
+func (gitless) Pack(_ context.Context, _ lanes.Project, _ string, bundle io.Writer) error {
+	_, err := io.WriteString(bundle, "project")
+	return err
+}
+func (gitless) Keep(_ context.Context, _ lanes.Project, _, _ string, bundle io.Reader) (string, []lanes.Change, error) {
+	data, err := io.ReadAll(bundle)
+	return string(data), []lanes.Change{{Path: "main.go"}}, err
+}
+
+type agent struct {
+	lanes.Agent
+	room *room
+	ends error
+}
+
+func (agent) Name() string                                   { return "Claude" }
+func (agent) SignedIn(context.Context, string) (bool, error) { return true, nil }
+func (a agent) Work(context.Context, string, string, func(lanes.Step)) error {
+	<-a.room.told
+	return a.ends
+}
+
+func run(t *testing.T, r *room, ends error) *memory {
+	t.Helper()
+	r.told = make(chan struct{})
+	kept := &memory{worker: lanes.Worker{ID: "1", Item: "001-crane", State: lanes.Working}}
+	if _, err := usecases.NewRunWorkerUseCase(kept, always{}, gitless{}, r, agent{room: r, ends: ends}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
+		t.Fatal(err)
+	}
+	if !r.closed {
+		t.Error("its sandbox still runs")
+	}
+	return kept
+}
+
+func TestASandboxGetsMoreBeforeItIsFull(t *testing.T) {
+	low := lanes.Space{Disk: 32000, DiskFree: 3000, Memory: 3900, MemoryFree: 100, MostMemory: 8}
+	r := &room{spaces: []lanes.Space{low}, there: true, report: lanes.Report{Checked: []string{"tests"}}}
+	if kept := run(t, r, nil); kept.worker.WaitsForCheck() {
+		t.Errorf("it waits for a check: %+v", kept.worker.Report)
+	}
+	if !slices.Equal(r.grew, []shared.SandboxSize{{Disk: 48}, {Memory: 6}}) {
+		t.Errorf("it got %+v", r.grew)
+	}
+	// Without memory to give, it still gets disk.
+	r = &room{spaces: []lanes.Space{low}, noMemory: true, there: true}
+	if run(t, r, nil); !slices.Equal(r.grew, []shared.SandboxSize{{Disk: 48}}) {
+		t.Errorf("without memory it got %+v", r.grew)
+	}
+}
+
+func TestAFullDiskIsNamedAsTheReason(t *testing.T) {
+	full := []lanes.Space{{Disk: 32000, DiskFree: 0, Memory: 3900, MemoryFree: 2000, MostMemory: 8}}
+	kept := run(t, &room{spaces: full}, errors.New("the installer gave up"))
+	if kept.worker.State != lanes.Failed || !strings.HasPrefix(kept.worker.Trouble.Text, "The disk of its sandbox was full.") {
+		t.Errorf("it is %+v", kept.worker)
+	}
+	// One that says that all went well is not believed.
+	kept = run(t, &room{spaces: full, there: true, report: lanes.Report{Checked: []string{"tests"}}}, nil)
+	if !kept.worker.WaitsForCheck() {
+		t.Errorf("it is %+v", kept.worker)
+	}
+}
+
+func TestAWorkersReportHoldsForItsProject(t *testing.T) {
+	kept := run(t, &room{there: true, report: lanes.Report{Missing: "Windows"}}, nil)
+	if kept.lane.Missing != "Windows" {
+		t.Errorf("the lane knows %+v", kept.lane)
+	}
+	if kept = run(t, &room{}, nil); kept.lane.Known {
+		t.Error("a worker without a report told something")
+	}
+}

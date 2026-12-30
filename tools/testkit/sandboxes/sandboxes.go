@@ -44,16 +44,21 @@ func Build(t *testing.T, name, system string) []byte {
 // is a folder below dir/boxes.
 func StandIn(t *testing.T, dir string) {
 	t.Helper()
+	// What qbs runs in a sandbox is for Linux. Git for Windows brings enough of that.
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("there is no sh here, which the stand-in for a sandbox needs")
+	}
+	exe := ""
 	if runtime.GOOS == "windows" {
-		t.Skip("the stand-in runs what belongs in Linux on this computer; TestARealSandbox has a worker on Windows")
+		exe = ".exe"
 	}
 	bin := filepath.Join(dir, "program", "bin")
 	if err := os.MkdirAll(bin, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	for path, content := range map[string][]byte{
-		filepath.Join(bin, "msb"):         Build(t, "msb", runtime.GOOS),
-		filepath.Join(bin, "claude"):      Build(t, "claude", runtime.GOOS),
+		filepath.Join(bin, "msb"+exe):     Build(t, "msb", runtime.GOOS),
+		filepath.Join(bin, "claude"+exe):  Build(t, "claude", runtime.GOOS),
 		filepath.Join(bin, "sudo"):        []byte("#!/bin/sh\nexec \"$@\"\n"),
 		filepath.Join(dir, "in-use.json"): []byte(`{"program":"program","image":"stand-in"}`),
 	} {
