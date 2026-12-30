@@ -142,10 +142,12 @@ type largeHereView struct {
 }
 
 type leftOutView struct {
-	Path   string        `json:"path"`
-	ID     string        `json:"id"`
-	Chosen bool          `json:"chosen"`
-	Closed bool          `json:"closed"`
+	Path   string `json:"path"`
+	ID     string `json:"id"`
+	Chosen bool   `json:"chosen"`
+	Closed bool   `json:"closed"`
+	// Behind says that the file is not the project's own, by a link.
+	Behind bool          `json:"behind"`
 	Found  []findingView `json:"found"`
 }
 
@@ -206,6 +208,7 @@ func viewSaving(shown saving.ShownSaving) savingView {
 				one := leftOutView{Path: onPage(project, l.Path), ID: l.ID, Chosen: l.Chosen}
 				one.Found = views(l.Found, func(f notes.Finding) findingView { return findingView{f.What, f.Line} })
 				one.Closed = len(l.Found) == 1 && l.Found[0].What == notes.Closed
+				one.Behind = len(l.Found) == 1 && l.Found[0].What == notes.Behind
 				return one
 			})
 			for _, place := range notes.SavingPlaces {

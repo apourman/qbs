@@ -13,6 +13,7 @@ import (
 
 	files "github.com/apourman/qbs/core/notes/data"
 	notes "github.com/apourman/qbs/core/notes/domain"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // secret is made up, as is every other key in these tests.
@@ -467,4 +468,39 @@ func TestTheRulesFindKnownKeys(t *testing.T) {
 			t.Errorf("what was found says the key: %s", said)
 		}
 	}
+}
+
+// Such a link can come with the code, from somebody else or a worker.
+func TestALinkToAnotherProjectsNotesTakesNoneAlong(t *testing.T) {
+	k := keeps(t)
+	other := filepath.Join(filepath.Dir(k.dir), "client", ".research")
+	home := filepath.Join(k.versions+"-of", "shop", "specs")
+	for _, dir := range []string{other, home, filepath.Join(k.dir, ".backlog")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for at, text := range map[string]string{filepath.Join(other, "plan.md"): "For the client only.\n", filepath.Join(home, "a.md"): "The shop's own.\n"} {
+		if err := os.WriteFile(at, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	machine.Link(t, other, filepath.Join(k.dir, ".research"))
+	machine.Link(t, home, filepath.Join(k.dir, ".specs")) // its own folder in the notes folder
+	k.write("backlog/items/001-a.md", "One.\n")
+	c := k.copyOf(k.open(), "shop")
+	all, paths := k.arrives(c, k.build(c))
+	k.same("what goes", paths, "backlog/items/001-a.md", "specs/a.md")
+	if strings.Contains(all, "client") || strings.Contains(all, "plan.md") {
+		t.Error("the client's notes went along")
+	}
+	left := c.LeftOut()
+	if len(left) != 1 || left[0].Path != "research/plan.md" || left[0].Found[0].What != notes.Behind {
+		t.Fatalf("left out %+v", left)
+	}
+	if err := c.Settle("research/plan.md", left[0].ID, true); err != nil {
+		t.Fatal(err)
+	}
+	_, paths = k.arrives(c, k.build(c))
+	k.same("once the user says so", paths, "backlog/items/001-a.md", "research/plan.md", "specs/a.md")
 }

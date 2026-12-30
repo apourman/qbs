@@ -2,6 +2,7 @@ package qbs_test
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io/fs"
 	"net/http"
@@ -269,8 +270,16 @@ func savesNotes(t *testing.T, page http.Handler, url, token string) {
 			branch = p.Sent[0].Branch
 		}
 	}
-	if _, status := api(t, url, token, "GET", "/repos/me/qbs-notes/contents/backlog/items?ref="+branch, nil); branch == "" || status != http.StatusOK {
-		t.Errorf("the branch %q has no items: %d", branch, status)
+	// Forgejo takes the repository for an empty one until a while after the push, so Git is asked.
+	files := func() string {
+		t.Helper()
+		there := filepath.Join(t.TempDir(), "there.git")
+		sign := base64.StdEncoding.EncodeToString([]byte("me:" + token))
+		machine.Git(t, t.TempDir(), "-c", "http.extraHeader=Authorization: Basic "+sign, "clone", "-q", "--bare", "--single-branch", "-b", branch, url+"/me/qbs-notes.git", there)
+		return gitSays(t, there, "ls-tree", "-r", "--name-only", branch)
+	}
+	if got := files(); !strings.HasPrefix(got, "backlog/items/001-") {
+		t.Errorf("the branch %q has %q", branch, got)
 	}
 	if said, status := api(t, url, token, "POST", "/repos/me/qbs-notes/push_mirrors", map[string]any{"remote_address": "https://example.com/x.git", "interval": "8h0m0s"}); status != http.StatusOK {
 		t.Fatalf("no push mirror was made: %d %v", status, said)
@@ -281,7 +290,7 @@ func savesNotes(t *testing.T, page http.Handler, url, token string) {
 	if at := now().Places[0]; !strings.Contains(at.Problem, "somewhere else") {
 		t.Errorf("with a push mirror it shows %+v", at)
 	}
-	if _, status := api(t, url, token, "GET", "/repos/me/qbs-notes/contents/research?ref="+branch, nil); status == http.StatusOK {
-		t.Error("the note went where it is passed on")
+	if got := files(); strings.Contains(got, "research") {
+		t.Errorf("the note went where it is passed on: %q", got)
 	}
 }

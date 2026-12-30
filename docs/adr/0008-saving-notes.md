@@ -40,6 +40,8 @@ it does not hear whether that arrived, asks before it goes on.
 - what people write beside or below a password, such as `Password: …`, a column of a table, a PIN, or an
   address with one in it, which gitleaks mostly lets through;
 - files that programs keep keys in, such as `.env`, `id_ed25519` and `.pem`;
+- files in a note folder that is a link out of the project, unless it leads to the project's own folder in
+  the notes folder. Such a link can come with the code, and lead to the notes of a project that stays here;
 - files that it cannot look into, such as an archive or a PDF. Pictures go, and qbs looks through
   the text in them but does not see what they show.
 

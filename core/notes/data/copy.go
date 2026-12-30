@@ -353,14 +353,22 @@ func (c *Copy) Build(place notes.SavingPlace, arrived notes.Sent) (notes.Made, e
 		return none, err
 	}
 	same := notes.Made{Commit: arrived.Commit, Of: head}
-	by := fmt.Sprintf("%s %s %q %q", head, arrived.Commit, is.None, is.Here)
+	away := c.away()
+	by := fmt.Sprintf("%s %s %q %q %q", head, arrived.Commit, is.None, is.Here, away)
 	c.mu.Lock()
 	known := c.built[place] == by
 	c.mu.Unlock()
 	if known {
 		return same, nil
 	}
-	copying := notes.Copying{Here: is.Here, Found: func(path, id string) []notes.Finding { return c.found(is, path, id) }}
+	copying := notes.Copying{Here: is.Here, Found: func(path, id string) []notes.Finding {
+		found := c.found(is, path, id)
+		kind, _, _ := strings.Cut(path, "/")
+		if one := notes.BehindLink(away[kind]); away[kind] != "" && !slices.Contains(is.None, one.Mark) {
+			found = append(found, one)
+		}
+		return found
+	}}
 	if copying.Now, err = h.tree(head); err != nil {
 		return none, err
 	}
@@ -392,6 +400,36 @@ func (c *Copy) Build(place notes.SavingPlace, arrived notes.Sent) (notes.Made, e
 		c.built[place] = by
 	}
 	return next, nil
+}
+
+// away returns where the note folders lead that are links out of the project: not to its own
+// folder in the notes folder either. A link can come with the code, from somebody else or an
+// agent, and lead to the notes of a project that is to stay here.
+func (c *Copy) away() map[string]string {
+	away := map[string]string{}
+	found, err := c.history.find()
+	if err != nil || c.history.owner.Loose {
+		return away
+	}
+	own := []string{c.history.owner.Folder}
+	for _, card := range c.cards() {
+		own = append(own, filepath.Dir(card))
+	}
+	for kind, folder := range found.Folders {
+		real, err := filepath.EvalSymlinks(folder.Path)
+		in, _ := filepath.EvalSymlinks(filepath.Dir(folder.Path))
+		if !folder.There || err != nil || real == filepath.Join(in, filepath.Base(folder.Path)) {
+			continue
+		}
+		if !slices.ContainsFunc(own, func(at string) bool {
+			at, err := filepath.EvalSymlinks(at)
+			below, outside := filepath.Rel(at, real)
+			return err == nil && outside == nil && below != "." && filepath.IsLocal(below)
+		}) {
+			away[kind] = real
+		}
+	}
+	return away
 }
 
 // keptByCard reports whether the loose note at path is in or below a folder with a card that
