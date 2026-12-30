@@ -49,7 +49,12 @@ func (u MoveNotesUseCase) Execute(project string) (MovedNotes, error) {
 		return MovedNotes{Refusal: plan.refusal}, nil
 	}
 	way := plan.move.Way(project, false)
-	refusal, err := u.clash(way, plan.move.Files)
+	// Everything that can refuse is looked at before anything is copied, the folders of notes
+	// that stay where they are too.
+	refusal, err := "", error(nil)
+	if _, err = u.moves.List(inPlace(plan.move), true); err == nil {
+		refusal, err = u.clash(way, plan.move.Files)
+	}
 	if refusal == "" {
 		refusal, err = refused(err)
 	}
@@ -75,6 +80,9 @@ func (u MoveNotesUseCase) Execute(project string) (MovedNotes, error) {
 		}
 	}
 	here, relinked, err := u.relink(inPlace(plan.move))
+	if len(old.Files) > 0 {
+		err = late(err)
+	}
 	if refusal, err := refused(err); refusal != "" || err != nil {
 		return MovedNotes{Refusal: refusal}, err
 	}
@@ -90,16 +98,20 @@ func (u MoveNotesUseCase) Execute(project string) (MovedNotes, error) {
 
 // clash says which files are in the way of the notes, or "".
 func (u MoveNotesUseCase) clash(way notes.Way, was map[string]notes.Copied) (string, error) {
-	from, to, err := both(u.moves, way)
+	from, to, err := both(u.moves, way, was)
 	if err != nil {
 		return "", err
 	}
 	steps, _ := notes.Bring(from.Files, to.Files, was, false, true)
-	var taken []string
+	var taken, copies []string
 	for _, step := range steps {
+		copies = append(copies, step.To)
 		if step.To != step.Path {
 			taken = append(taken, step.Path)
 		}
+	}
+	if err := u.moves.Room(way.To, copies, from.Folders); err != nil {
+		return "", err
 	}
 	if len(taken) == 0 {
 		return "", nil
@@ -122,13 +134,24 @@ func (u MoveNotesUseCase) relink(way notes.Way) (files, relinked int, err error)
 	return len(list.Files), relinked, err
 }
 
-// both lists what is at both ends of way.
-func both(moves notes.Moves, way notes.Way) (from, to notes.Listing, err error) {
+// both lists what is at both ends of way. What the far end and was, what is remembered, spell
+// in other capitals for the same file is given the spelling of the near end.
+func both(moves notes.Moves, way notes.Way, was map[string]notes.Copied) (from, to notes.Listing, err error) {
 	if from, err = moves.List(way, true); err != nil {
 		return from, to, err
 	}
-	to, err = moves.List(notes.Way{From: way.To, To: way.From, Links: way.Links.Back()}, true)
-	return from, to, err
+	if to, err = moves.List(notes.Way{From: way.To, To: way.From, Links: way.Links.Back()}, true); err != nil {
+		return from, to, err
+	}
+	respell(moves, way.To, from.Files, to.Files)
+	respell(moves, way.From, from.Files, was)
+	respell(moves, way.To, from.Files, was)
+	return from, to, nil
+}
+
+// respell is notes.Respell for the disk that has the folders in.
+func respell[T any](moves notes.Moves, in notes.Folders, from map[string]notes.File, m map[string]T) {
+	notes.Respell(from, m, func(path, as string) bool { return moves.OneFile(in, path, as) })
 }
 
 // tries is how often qbs starts over for files that change while it copies them.
@@ -146,8 +169,12 @@ func bring(moves notes.Moves, project string, way notes.Way, was map[string]note
 		return moves.Keep(project, copied...)
 	}
 	var left []string
+	copied := false
 	for range tries {
-		if from, to, err = both(moves, way); err != nil {
+		if from, to, err = both(moves, way, was); err != nil {
+			if copied {
+				err = late(err)
+			}
 			return from, to, err
 		}
 		if whole && !back {
@@ -173,6 +200,16 @@ func bring(moves notes.Moves, project string, way notes.Way, was map[string]note
 			// Second versions are remembered under names of their own.
 			return from, to, moves.Flush(way.To, slices.Collect(maps.Keys(was)))
 		}
+		var copies []string
+		for _, step := range steps {
+			copies = append(copies, step.To)
+		}
+		if err := moves.Room(way.To, copies, nil); err != nil {
+			if copied {
+				err = late(err)
+			}
+			return from, to, err
+		}
 		left = nil
 		for _, step := range steps {
 			left = append(left, step.Path)
@@ -191,6 +228,7 @@ func bring(moves notes.Moves, project string, way notes.Way, was map[string]note
 			if err != nil {
 				return from, to, fmt.Errorf("%s: %w", step.Path, err)
 			}
+			copied = true
 			arrived := step.File
 			arrived.Sum = arrived.After
 			now := []notes.Copied{notes.NewCopied(step.To, step.File, arrived, back)}
@@ -205,6 +243,15 @@ func bring(moves notes.Moves, project string, way notes.Way, was map[string]note
 		}
 	}
 	return from, to, notes.Restless(left...)
+}
+
+// late says what err refuses for as it is true once something was copied.
+func late(err error) error {
+	var why notes.Refused
+	if errors.As(err, &why) {
+		return why.Late()
+	}
+	return err
 }
 
 // refused takes out of err what the user can do something about.

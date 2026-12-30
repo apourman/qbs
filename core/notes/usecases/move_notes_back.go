@@ -51,6 +51,8 @@ func (u MoveNotesBackUseCase) Execute(project string) (MovedBack, error) {
 	if refusal, err := refused(err); refusal != "" || err != nil {
 		return MovedBack{Refusal: refusal}, err
 	}
+	// One renamed only in capitals is not a note written since.
+	respell(u.moves, way.From, list.Files, before)
 	if err := u.moves.PutHere(plan.move.Home, project, false); err != nil {
 		return MovedBack{}, err
 	}

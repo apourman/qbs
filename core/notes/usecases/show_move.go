@@ -5,6 +5,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	notes "github.com/apourman/qbs/core/notes/domain"
@@ -85,6 +86,12 @@ func (u ShowMoveUseCase) look(project string) (ShownMove, error) {
 	if err != nil {
 		return shown, err
 	}
+	if plan.state == notes.WithCode {
+		way := plan.move.Way(project, false)
+		if err := u.moves.Room(way.To, slices.Collect(maps.Keys(old.Files)), old.Folders); err != nil {
+			return shown, err
+		}
+	}
 	shown.Files, shown.Here = len(old.Files), len(here.Files)
 	shown.Last = u.moves.Worked(project)
 	looksChanged := false
@@ -106,6 +113,8 @@ func (u ShowMoveUseCase) look(project string) (ShownMove, error) {
 		if err != nil {
 			return shown, err
 		}
+		respell(u.moves, way.From, old.Files, plan.move.Files)
+		respell(u.moves, way.To, old.Files, now.Files)
 		for path, file := range old.Files {
 			copied := plan.move.Files[path]
 			if !looksChanged {
@@ -221,7 +230,67 @@ func planned(disk notes.Disk, moves notes.Moves, project string) (plan, error) {
 			found.refusal = fmt.Sprintf("The notes in %s are of a project whose code is in %s. If that is this one, change code: in its %s.", home, at.Code, shared.NotesCard)
 		}
 	}
-	return found, nil
+	// The loose place is no project's, whatever a folder is called.
+	if strings.EqualFold(filepath.Base(project), shared.LooseFolder) {
+		found.refusal = fmt.Sprintf("This project's folder is called %q, as the folder for notes of no project is, so its notes cannot go there. Rename the project's folder first. Nothing was changed.", filepath.Base(project))
+	}
+	if found.refusal == "" {
+		found.refusal, err = hidden(moves, home)
+	}
+	if found.refusal == "" && err == nil {
+		found.refusal, err = renamed(disk, moves, project, found.move)
+	}
+	return found, err
+}
+
+// hidden says which loose notes would not be listed any more with a project's notes in home,
+// or "".
+func hidden(moves notes.Moves, home string) (string, error) {
+	loose, err := moves.LooseIn(home)
+	if err != nil || len(loose) == 0 {
+		return "", err
+	}
+	return fmt.Sprintf("%s has notes of no project: %s. With this project's notes beside them, qbs would list them no more. Move them to another folder, such as %q, first. Nothing was changed.", home, notes.Some(loose), shared.LooseFolder), nil
+}
+
+// renamed says which folder of the notes folders has notes that project left there under another
+// name, so that what was written there since would be left behind by a move, or "". Such a
+// folder's card names this code, or code that is gone, and then it has notes called as those
+// here are or the versions say that they were there.
+func renamed(disk notes.Disk, moves notes.Moves, project string, move notes.Move) (string, error) {
+	all, err := moves.Moved()
+	if err != nil {
+		return "", err
+	}
+	last := disk.Last(project)
+	var names []string
+	for i, at := range append(last, all...) {
+		if !at.NotesHere || at.Code == "" || disk.Same(at.Dir, move.Home) || disk.Another(at.Code, project) {
+			continue
+		}
+		if disk.Same(at.Code, project) {
+			return fmt.Sprintf("The %s in %s says that this project's notes are there. Rename that folder to %s, so that qbs finds them. Nothing was changed.", shared.NotesCard, at.Dir, move.Home), nil
+		}
+		if i >= len(last) {
+			if names == nil {
+				old, err := moves.List(move.Way(project, false), false)
+				if err != nil {
+					return refused(err)
+				}
+				names = slices.DeleteFunc(slices.Collect(maps.Keys(old.Files)), func(name string) bool { return slices.Contains(shared.NoteLists, name) })
+			}
+			folders := notes.Folders{}
+			for _, kind := range shared.NoteFolders {
+				folders[kind] = filepath.Join(at.Dir, kind)
+			}
+			if !moves.Holds(folders, names) {
+				continue
+			}
+		}
+		return fmt.Sprintf("%s has notes of a project whose code was in %s, which is gone. If that was this project under an old name, rename that folder to %s and put code: %q in its %s, so that what was written there is not left behind. If it is another project, take the code: line out of its %s. Nothing was changed.",
+			at.Dir, at.Code, move.Home, project, shared.NotesCard, shared.NotesCard), nil
+	}
+	return "", nil
 }
 
 func samePlace(a, b notes.Move) bool {
