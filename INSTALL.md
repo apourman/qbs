@@ -104,8 +104,8 @@ updated all the same, and the command fails: run `qbs update` again to finish. T
 the qbs icon, or start `qbs app` in its terminal again, to see the new version's page.
 
 Without a terminal, press **Check for updates** in Setup in `qbs app`, and then **Update**. That
-[does the same](cli/README.md#the-update-button) for the release that the page shows. qbs asks
-GitHub for the latest release only when you check or run `qbs update`, never by itself.
+[does the same](cli/README.md#the-update-button) for the release that the page shows, and then brings
+you back to the same page on the new version, with no click on the icon. qbs asks GitHub for the latest release only when you check or run `qbs update`, never by itself.
 
 Where qbs may not write to its own folder, run `sudo qbs update` first and then
 `qbs update`. [What `qbs update` does](cli/README.md#what-qbs-update-does) has the details,

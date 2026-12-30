@@ -14,7 +14,7 @@ flowchart LR
 
 ## Who can use the page
 
-`qbs app` lets in only the browser it opened, until it stops. It opens one with a ticket
+`qbs app` lets in only the browser it opened, until it stops or an update restarts it. It opens one with a ticket
 that works once, signed with a key in `~/.config/qbs/app-key` that only the user can
 read; a cookie does the rest. On Linux and WSL it also hangs up on programs of other
 users. With WSL's `networkingMode=mirrored`, what connects from Windows belongs to no program
@@ -67,7 +67,8 @@ While an update of qbs itself waits, skills that differ get no row, since they m
 
 A qbs built from source compares no window, names `qbs sync` for the skills, and only says which
 release is the latest. Others get an [Update button](../cli/README.md#the-update-button) when
-there is something to update.
+there is something to update. It brings you back to the same page on the new version. Other tabs
+and windows of this qbs may have to be opened again.
 
 ## A page for another program
 
