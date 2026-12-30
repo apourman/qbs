@@ -31,7 +31,7 @@ type Histories struct {
 // at returns the versions of the notes of the project whose code is in the folder project.
 // They stay with that folder when its notes move, and when it gets another name or place.
 func (h *Histories) at(project string, all map[string]owner) *History {
-	return h.in(project, all, false, filepath.Base, func() (shared.Notes, error) { return h.FindNotes.Execute(project) }, nil)
+	return h.in(project, all, false, func() (shared.Notes, error) { return h.FindNotes.Execute(project) })
 }
 
 // Loose returns the versions of the notes of no project, which stay with the notes folder.
@@ -43,17 +43,12 @@ func (h *Histories) Loose() (*History, error) {
 	}
 	folder := folders[0]
 	find := func() (shared.Notes, error) { return shared.Notes{Folders: looseFolder(folder)}, nil }
-	return h.in(folder, repositories(h.Dir).owners(), true, func(string) string { return notes.Loose }, find, func(name string, dir bool) bool {
-		if dir {
-			return searched(folder, name, "")
-		}
-		return notes.IsLoose(name)
-	}), nil
+	return h.in(folder, repositories(h.Dir).owners(), true, find), nil
 }
 
-// in returns the History of what is in folder. The repository of a new one begins with what
-// start makes of the folder.
-func (h *Histories) in(folder string, all map[string]owner, loose bool, start func(string) string, find func() (shared.Notes, error), takes func(string, bool) bool) *History {
+// in returns the History of what is in folder. The repository of a new one has the name of the
+// folder, or notes.Loose for the notes of no project.
+func (h *Histories) in(folder string, all map[string]owner, loose bool, find func() (shared.Notes, error)) *History {
 	real := folder
 	if at, err := filepath.EvalSymlinks(folder); err == nil { // one folder can have several names
 		real = at
@@ -67,7 +62,7 @@ func (h *Histories) in(folder string, all map[string]owner, loose bool, start fu
 		}
 		key := name + "\x00" + folder
 		if h.open[key] == nil {
-			h.open[key] = &History{repository: filepath.Join(h.Dir, name), owner: owner{Folder: real, Loose: loose}, folder: folder, find: find, takes: takes}
+			h.open[key] = &History{repository: filepath.Join(h.Dir, name), owner: owner{Folder: real, Loose: loose}, folder: folder, find: find}
 		}
 		return h.open[key]
 	}
@@ -78,7 +73,11 @@ func (h *Histories) in(folder string, all map[string]owner, loose bool, start fu
 		}
 		return get(name)
 	}
-	free := dir.free(start(real), real)
+	start := filepath.Base(real)
+	if loose {
+		start = notes.Loose
+	}
+	free := dir.free(start, real)
 	for name, of := range all {
 		if of.Folder != real || of.Loose != loose {
 			continue

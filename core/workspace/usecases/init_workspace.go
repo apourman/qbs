@@ -71,6 +71,13 @@ func (u InitWorkspaceUseCase) noteFolders(repo workspace.Repository) (map[string
 	if err != nil {
 		return nil, err
 	}
+	// Notes that are where they were last may have been on a disk that is not connected now,
+	// and making their folders would fill its place.
+	if notes.Apart {
+		if _, err := u.store.Stat(filepath.Dir(notes.Dir)); errors.Is(err, fs.ErrNotExist) {
+			return nil, fmt.Errorf("the notes folder %s is not there; if it is on a disk that is not connected, connect it", filepath.Dir(notes.Dir))
+		}
+	}
 	folders := map[string]string{}
 	for _, name := range shared.NoteFolders {
 		if notes.Apart {

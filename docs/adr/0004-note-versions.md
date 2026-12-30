@@ -29,7 +29,8 @@ not to leave the computer is not pushed.
 The notes are written with `git fast-import`, straight from the files. The repository has no
 files checked out and no `.git` appears near the notes. The notes folder may be a repository of
 the user's own: qbs reads its files, skips every `.git`, and starts Git without the user's
-settings and hooks and with its own repository named, so theirs is never touched.
+settings and hooks and with its own repository named, so its Git commands never touch theirs.
+All that goes into their `.git` is the small file named below.
 
 ## Whose they are
 
