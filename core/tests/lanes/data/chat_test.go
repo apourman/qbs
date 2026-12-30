@@ -11,6 +11,7 @@ import (
 	"github.com/apourman/qbs/core/lanes/data"
 	"github.com/apourman/qbs/core/lanes/domain"
 	shared "github.com/apourman/qbs/core/shared/domain"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // says is a conversation in which the user says text and then nothing more.
@@ -44,7 +45,7 @@ func TestAnAgentThatDiesHoldsNobodyUp(t *testing.T) {
 		if trouble, ok := errors.AsType[domain.Trouble](err); !ok || !strings.Contains(trouble.Text, "it broke") {
 			t.Errorf("it says %v", err)
 		}
-	case <-time.After(30 * time.Second):
+	case <-time.After(machine.Patience):
 		t.Fatal("the chat still waits for an agent that is gone")
 	}
 }
