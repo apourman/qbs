@@ -156,7 +156,7 @@ func build(version, forgejo, address string, changed map[string]string) (string,
 		if err := os.WriteFile(trust, []byte(machine.TrustNamed), 0o644); err != nil {
 			return "", err
 		}
-		replace[filepath.Join(source, "..", "..", "..", "cmd", "qbs", "trust_of_this_test.go")] = trust
+		replace[filepath.Join(source, "..", "..", "..", "cmd", "qbs", "trust_for_tests.go")] = trust
 	}
 	list, err := json.Marshal(struct{ Replace map[string]string }{replace})
 	if err != nil {
