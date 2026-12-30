@@ -21,8 +21,6 @@ function showMemories() {
   if (focus && !document.activeElement?.id) $(focus)?.focus({ preventScroll:true });
 }
 
-const memories = n => n === 1 ? '1 file' : `${n} files`;
-
 function memoryNotice(p) {
   const { now, said, failed } = recalled.project === p.name ? recalled : {};
   if (!now || now.state === 'none' && !said) return '';
@@ -31,7 +29,7 @@ function memoryNotice(p) {
     said && `<p id="memory-said" role="status" ${failed ? 'class="bad"' : ''}>${esc(said)}</p>`,
     now.state === 'own' && (now.linked ? '<p>Claude reaches these through a link. It reads them that way, but may refuse to write.</p>'
       : `<p>Claude keeps these in ${now.forAll ? 'one folder for all your projects' : 'a folder of its own'}, not with the notes: ${esc(now.now)}</p>`),
-    all && `<p>Claude keeps these with the notes.${now.old ? ` The old ones are still there too, ${memories(now.files)}: ${esc(now.old)}` : ''}</p>`,
+    all && `<p>Claude keeps these with the notes.${now.old ? ` The old ones are still there too, ${files(now.files)}: ${esc(now.old)}` : ''}</p>`,
     now.changed.length && `<p class="bad">Written in the old folder since: ${listed(now.changed)}</p>`,
     all && now.settings.length && '<p class="bad">Claude does not use them in every worktree yet.</p>',
     all && now.refusal && `<p class="bad">${esc(now.refusal)}</p>`,
@@ -59,28 +57,28 @@ const settingLines = now => now.settings.map(s => `<p class="setting">${esc(s.fi
 function askKeepMemories() {
   const { now } = recalled, moves = now.state === 'own' && !now.linked;
   if (now.refusal) { recalled.said = now.refusal; recalled.failed = true; showMemories(); return; }
-  asking(now.state === 'notes' ? 'Have Claude use them in every worktree?' : 'Keep what Claude remembers with the notes?', `${moves ? `<dl class="kv"><dt>From</dt><dd>${esc(now.now)}</dd><span></span><dt>To</dt><dd>${esc(now.home)}</dd><span></span><dt>Copies</dt><dd>${memories(now.files)}, ${size(now.bytes)}</dd><span></span></dl>` : ''}
+  asking(now.state === 'notes' ? 'Have Claude use them in every worktree?' : 'Keep what Claude remembers with the notes?', `${moves ? `<dl class="kv"><dt>From</dt><dd>${esc(now.now)}</dd><span></span><dt>To</dt><dd>${esc(now.home)}</dd><span></span><dt>Copies</dt><dd>${files(now.files)}, ${size(now.bytes)}</dd><span></span></dl>` : ''}
     ${moves && now.forAll ? '<p class="bad">That is one folder for all your projects, so this copies all of it. qbs never deletes it.</p>' : ''}
     <p><b>What changes, for this project alone</b></p>${settingLines(now)}
     ${moves ? '<p>qbs copies and compares every file first. The old folder stays until you delete it.</p>' : ''}<p>You can go back, and then the settings are as they were.</p>
     ${moves && now.working ? '<p class="bad">A session seems to work in this project now. It goes on using the old folder until it ends.</p>' : ''}`, 'Change', () =>
-    changeMemories('keep', d => `Done.${d.compared ? ` qbs compared ${memories(d.compared)}, and all are the same.` : ''} A session that runs now goes on as before until it ends.`));
+    changeMemories('keep', d => `Done.${d.compared ? ` qbs compared ${files(d.compared)}, and all are the same.` : ''} A session that runs now goes on as before until it ends.`));
 }
 
 function askOldMemories() {
   const { now } = recalled;
   asking('Put Claude’s settings back?', `<p>They will be as they were before qbs changed them. What Claude remembers is copied back first, with what it wrote since, and leaves the notes.</p>
     ${now.working ? '<p class="bad">A session seems to work in this project now. It goes on using the notes until it ends.</p>' : ''}`, 'Go back', () =>
-    changeMemories('back', d => `Claude’s settings are as they were.${d.brought ? ` ${memories(d.brought)} written since came along.` : ''}${d.left ? ` Still with the notes: ${d.left.join(', ')}` : ''}${d.others ? ` Left as they are, since they name another folder by now: ${d.others.join(', ')}` : ''}`));
+    changeMemories('back', d => `Claude’s settings are as they were.${d.brought ? ` ${files(d.brought)} written since came along.` : ''}${d.left ? ` Still with the notes: ${d.left.join(', ')}` : ''}${d.others ? ` Left as they are, since they name another folder by now: ${d.others.join(', ')}` : ''}`));
 }
 
 function askDeleteMemories() {
   const { now } = recalled;
-  asking('Delete the old ones?', `<p>What is in ${esc(now.old)}, ${memories(now.files)}, is deleted from this computer. What is with the notes stays, and you can still go back.</p>
+  asking('Delete the old ones?', `<p>What is in ${esc(now.old)}, ${files(now.files)}, is deleted from this computer. What is with the notes stays, and you can still go back.</p>
     ${now.changed.length ? `<p>Written there since, so your notes get it first: ${listed(now.changed)}</p>` : ''}
     ${now.missing.length ? `<p class="bad">Not with the notes any more, so gone for good then: ${listed(now.missing)}</p>` : ''}
     ${now.working ? '<p class="bad">A session seems to work in this project now, and may still use them. Best wait until it is done.</p>' : ''}`, 'Delete', () =>
-    changeMemories('delete-old', d => `The old ones are deleted.${d.brought ? ` ${memories(d.brought)} written there since came along first.` : ''}`, { missing:now.missing }));
+    changeMemories('delete-old', d => `The old ones are deleted.${d.brought ? ` ${files(d.brought)} written there since came along first.` : ''}`, { missing:now.missing }));
 }
 
 // memoryClick does what the button b says, and reports whether it was one of these.
@@ -88,6 +86,8 @@ function memoryClick(b) {
   const does = {
     'keep-memories': askKeepMemories, 'old-memories': askOldMemories, 'delete-memories': askDeleteMemories,
     'bring-memories': async () => {
+      // Lines that settings still lack are shown first, and wait for a yes.
+      if (recalled.now.settings.length) return askKeepMemories();
       const problem = await changeMemories('keep', () => 'Added. Where both places had changed one, both are kept.');
       if (problem) { recalled.said = problem; showMemories(); }
     },

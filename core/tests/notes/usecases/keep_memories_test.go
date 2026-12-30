@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -71,7 +72,7 @@ func (r remembering) goBack() app.OldMemories {
 
 func (r remembering) deleteOld(missing ...string) app.LetGo {
 	r.t.Helper()
-	gone, err := app.NewLetOldMemoriesGoUseCase(r.disk, r.moves, r.claude).Execute(app.LetOldNotesGoInput{Project: r.project, Missing: missing})
+	gone, err := app.NewLetOldMemoriesGoUseCase(r.disk, r.moves, r.claude).Execute(app.LetOldMemoriesGoInput{Project: r.project, Missing: missing})
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -399,11 +400,12 @@ func TestAFolderForAllProjectsIsNeverDeleted(t *testing.T) {
 	r := newRemembering(t)
 	every := filepath.Join(r.home, "every")
 	r.write(r.home, map[string]string{".claude/settings.json": shared.MemorySettings(every), "every/z.md": "Z\n"})
+	r.write(r.with, map[string]string{"mine.md": "Mine\n"})
 	if shown := r.shown(); shown.Now != every || !shown.ForAll || shown.Files != 1 {
 		t.Errorf("before: %+v", shown)
 	}
 	r.keep()
-	r.is("with the notes", r.with, map[string]string{"z.md": "Z\n"})
+	r.is("with the notes", r.with, map[string]string{"z.md": "Z\n", "mine.md": "Mine\n"})
 	if shown := r.shown(); shown.Old != "" || !shown.Back {
 		t.Errorf("after: %+v", shown)
 	}
@@ -415,6 +417,7 @@ func TestAFolderForAllProjectsIsNeverDeleted(t *testing.T) {
 		t.Errorf("going back: %+v", back)
 	}
 	r.is("the one for all", every, map[string]string{"z.md": "Z\n", "new.md": "New\n"})
+	r.is("what was with the notes before", r.with, map[string]string{"mine.md": "Mine\n"})
 }
 
 // A link from Claude's own folder to the notes is not enough: Claude writes nothing through it.
@@ -434,6 +437,47 @@ func TestAFolderThatIsALinkToTheNotes(t *testing.T) {
 	}
 	r.goBack()
 	r.is("with the notes", r.with, map[string]string{"MEMORY.md": "- [A](a.md)\n", "a.md": "See [b](b.md)\n"})
+}
+
+func TestAFolderThatComesWithTheProjectIsLeftAlone(t *testing.T) {
+	r := newRemembering(t)
+	secrets := filepath.Join(r.home, "secrets")
+	r.write(secrets, map[string]string{"key": "K\n"})
+	r.write(r.project, map[string]string{".claude/settings.json": shared.MemorySettings(secrets)})
+	if shown := r.shown(); shown.Now != r.own || !strings.Contains(shown.Refusal, "comes with the project") {
+		t.Errorf("shown: %+v", shown)
+	}
+	if kept := r.keep(); kept.Refusal == "" {
+		t.Errorf("kept: %+v", kept)
+	}
+	r.gone(r.settings)
+	r.gone(r.with)
+}
+
+func TestAFolderOnAnotherComputerIsNotLookedAt(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("only Windows has paths that lead to another computer")
+	}
+	r := newRemembering(t)
+	r.write(r.project, map[string]string{".claude/settings.local.json": shared.MemorySettings(`\\qbs.invalid\share\memory`)})
+	if now := r.claude.Keeps(r.project).Dir; now != r.own {
+		t.Errorf("it looks in %s", now)
+	}
+}
+
+func TestMemoriesCanGoBackAfterTheNotesDid(t *testing.T) {
+	r := newRemembering(t)
+	r.keep()
+	// As after qbs notes move --back: the notes are beside the code, and the card says nothing.
+	r.write(r.notes, map[string]string{"project.md": "---\ncode: \"~/repos/x\"\n---\n"})
+	r.write(r.project, map[string]string{".specs/one/spec.md": "# One\n"})
+	if shown := r.shown(); shown.State != notes.WithNotes || !shown.Back {
+		t.Errorf("shown: %+v", shown)
+	}
+	if back := r.goBack(); back.Refusal != "" || back.Now != r.own {
+		t.Errorf("going back: %+v", back)
+	}
+	r.gone(r.settings)
 }
 
 func TestMemoriesNeedNotesInTheNotesFolder(t *testing.T) {

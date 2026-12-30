@@ -115,6 +115,9 @@ func planMemories(disk notes.Disk, moves notes.Moves, claude notes.ClaudeSetting
 	plan := memoryPlan{state: notes.NoPlace, now: claude.Keeps(project), own: claude.Own(project)}
 	withCode := slices.ContainsFunc(shared.NoteFolders, func(kind string) bool { return beside(disk, project, kind).There })
 	home, err := apart(disk, project, withCode)
+	if err == nil && home == "" && plan.now.Dir != plan.own.Dir {
+		home = filepath.Dir(plan.now.Dir) // the notes went back beside the code, and these did not
+	}
 	if err != nil || !disk.Same(home, home) { // the folder may be gone, or on a disk that is
 		return plan, err
 	}

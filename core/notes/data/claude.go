@@ -87,14 +87,30 @@ func settingsText(path string) ([]byte, error) {
 	return os.ReadFile(path)
 }
 
-// keeps returns where Claude keeps the memories of project when its settings for this computer
-// alone name the folder local. The narrower settings count first.
-func (d Disk) keeps(project, local string) notes.Kept {
-	if local != "" {
-		return notes.Kept{Dir: local}
+// elsewhere reports whether dir is on another computer and in none of the notes folders. qbs does
+// not go there for a file that can have come with a project, since Windows would sign the user in
+// there.
+func (d Disk) elsewhere(dir string) bool {
+	if !strings.HasPrefix(filepath.VolumeName(dir), `\\`) {
+		return false
 	}
-	if dir := d.named(filepath.Join(project, ".claude", "settings.json")); dir != "" {
-		return notes.Kept{Dir: dir}
+	folders, _ := d.NotesFolders()
+	return !slices.ContainsFunc(folders, func(folder string) bool {
+		rest, err := filepath.Rel(folder, dir)
+		return err == nil && filepath.IsLocal(rest)
+	})
+}
+
+// theirs is the settings file of project that everybody who has its code gets.
+func theirs(project string) string { return filepath.Join(project, ".claude", "settings.json") }
+
+// keeps returns where Claude keeps the memories of project when its settings for this computer
+// alone name the folder local. The narrower settings count first. A folder that the project's
+// shared settings name is never looked at: it is the choice of whoever wrote the code, and qbs
+// would copy and delete what is in it.
+func (d Disk) keeps(project, local string) notes.Kept {
+	if local != "" && !d.elsewhere(local) {
+		return notes.Kept{Dir: local}
 	}
 	if dir := d.named(filepath.Join(d.Home, ".claude", "settings.json")); dir != "" {
 		return notes.Kept{Dir: dir, ForAll: true}
@@ -163,6 +179,9 @@ func (c ClaudeSettings) Missing(project, dir string) ([]notes.Setting, error) {
 		was := c.Moves.named(file)
 		if was == dir {
 			continue
+		}
+		if c.Moves.named(theirs(project)) != "" {
+			return nil, notes.Refused(fmt.Sprintf("%s, which comes with the project, names a folder for memories itself, so qbs leaves them alone. Nothing was changed.", theirs(project)))
 		}
 		_, err := os.Lstat(file)
 		setting := notes.Setting{File: file, New: errors.Is(err, fs.ErrNotExist), Line: names.MemoryLine(dir), Was: was}

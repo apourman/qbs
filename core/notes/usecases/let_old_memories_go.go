@@ -5,6 +5,17 @@ import (
 	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
+// LetOldMemoriesGoInput says which old memories may go. Its fields are those of
+// LetOldNotesGoInput, for memories.
+type LetOldMemoriesGoInput struct {
+	// Project is the folder of the project's code.
+	Project string
+	// Missing are the memories that the user knows are not with the notes any more, so that
+	// they go for good. With AllMissing, that is every one.
+	Missing    []string
+	AllMissing bool
+}
+
 // LetOldMemoriesGoUseCase deletes the folder that a project's memories were copied from.
 type LetOldMemoriesGoUseCase struct {
 	disk   notes.Disk
@@ -20,7 +31,7 @@ func NewLetOldMemoriesGoUseCase(disk notes.Disk, moves notes.Moves, claude notes
 
 // Execute deletes the old folder of a project's memories. What something still wrote there is
 // copied to the notes first. Of a link only the link goes. There is still a way back.
-func (u LetOldMemoriesGoUseCase) Execute(in LetOldNotesGoInput) (LetGo, error) {
+func (u LetOldMemoriesGoUseCase) Execute(in LetOldMemoriesGoInput) (LetGo, error) {
 	defer u.moves.Hold(in.Project)()
 	plan, err := planMemories(u.disk, u.moves, u.claude, in.Project)
 	if err != nil {
@@ -33,7 +44,7 @@ func (u LetOldMemoriesGoUseCase) Execute(in LetOldNotesGoInput) (LetGo, error) {
 	if refusal := changed(u.moves, plan.move); refusal != "" {
 		return LetGo{Refusal: refusal}, nil
 	}
-	gone, err := letGo(u.moves, in, plan.move, plan.move.Way("", false))
+	gone, err := letGo(u.moves, LetOldNotesGoInput(in), plan.move, plan.move.Way("", false))
 	if err != nil || gone.Refusal != "" {
 		return gone, err
 	}

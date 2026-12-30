@@ -26,7 +26,7 @@ type (
 	}
 	// LetOldMemoriesGo deletes the folder they were copied from.
 	LetOldMemoriesGo interface {
-		Execute(moving.LetOldNotesGoInput) (moving.LetGo, error)
+		Execute(moving.LetOldMemoriesGoInput) (moving.LetGo, error)
 	}
 )
 
@@ -106,7 +106,7 @@ func addMemories(mux *http.ServeMux, page Page) {
 			return memoriesDone{Refusal: b.Refusal, Brought: b.Brought, Left: b.Left, Others: views(b.Others, short)}, err
 		},
 		"delete-old": func(keeper MemoryKeeper, code string, missing []string) (memoriesDone, error) {
-			g, err := keeper.LetOldMemoriesGo.Execute(moving.LetOldNotesGoInput{Project: code, Missing: missing})
+			g, err := keeper.LetOldMemoriesGo.Execute(moving.LetOldMemoriesGoInput{Project: code, Missing: missing})
 			return memoriesDone{Refusal: g.Refusal, Brought: g.Brought}, err
 		},
 	} {

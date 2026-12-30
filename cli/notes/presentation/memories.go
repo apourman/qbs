@@ -27,7 +27,7 @@ type (
 	}
 	// LetOldMemoriesGo deletes the folder they were copied from.
 	LetOldMemoriesGo interface {
-		Execute(moving.LetOldNotesGoInput) (moving.LetGo, error)
+		Execute(moving.LetOldMemoriesGoInput) (moving.LetGo, error)
 	}
 )
 
@@ -169,6 +169,13 @@ func (m Memories) back(project string) (string, error) {
 
 func (m Memories) deleteOld(missing bool) func(string) (string, error) {
 	return func(project string) (string, error) {
-		return deleted(m.LetOldMemoriesGo, moveMemory, moving.LetOldNotesGoInput{Project: project, AllMissing: missing})
+		return deleted(asNotes{m.LetOldMemoriesGo}, moveMemory, moving.LetOldNotesGoInput{Project: project, AllMissing: missing})
 	}
+}
+
+// asNotes has deleted say how deleting the old memories went, as it does for notes.
+type asNotes struct{ memories LetOldMemoriesGo }
+
+func (a asNotes) Execute(in moving.LetOldNotesGoInput) (moving.LetGo, error) {
+	return a.memories.Execute(moving.LetOldMemoriesGoInput(in))
 }

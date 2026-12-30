@@ -35,8 +35,10 @@ type (
 
 // move runs qbs notes move args from the directory cwd returns.
 func (c Commands) move(args []string, cwd func() (string, error), stdout io.Writer) error {
-	does := c.Memories.does(strings.Join(args[min(1, len(args)):], " "))
-	if len(args) == 0 || args[0] != domain.Memory {
+	var does func(string) (string, error)
+	if len(args) > 0 && args[0] == domain.Memory {
+		does = c.Memories.does(strings.Join(args[1:], " "))
+	} else {
 		does = map[string]func(string) (string, error){"": c.show, "--apply": c.moves(stdout), "--back": c.back, "--delete-old": c.deleteOld(false), "--delete-old --with-missing": c.deleteOld(true)}[strings.Join(args, " ")]
 	}
 	if does == nil {
