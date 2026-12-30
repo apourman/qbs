@@ -4,19 +4,107 @@ package machine
 // programs, which are shell scripts that Windows cannot start by itself.
 
 import (
+	"cmp"
 	"errors"
+	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
+	"time"
 )
 
 // shell is where Windows has sh, for the stand-ins that start from then on.
 const shell = "QBS_TEST_SH"
+
+// waits tells a test program that it is one that only waits, as Wait starts it.
+const waits = "QBS_TEST_WAITS"
+
+func init() {
+	if os.Getenv(waits) == "" {
+		return
+	}
+	os.Stdout.WriteString("here\n")
+	_, _ = io.Copy(io.Discard, os.Stdin)
+	os.Exit(0)
+}
+
+// Wait starts a program that works in dir until the test ends, or end is called. It is the
+// one at program, a copy of the test program, or with "" the test program itself.
+func Wait(t *testing.T, program, dir string) (end func()) {
+	t.Helper()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(cmp.Or(program, self))
+	cmd.Dir, cmd.Env = dir, append(os.Environ(), waits+"=1")
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(out, make([]byte, len("here\n"))); err != nil {
+		t.Fatal(err)
+	}
+	end = sync.OnceFunc(func() { in.Close(); _ = cmd.Wait() })
+	t.Cleanup(end)
+	return end
+}
+
+// Link makes at a link to the folder dir: on Windows a junction, which anyone may make.
+func Link(t *testing.T, dir, at string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		if out, err := exec.Command("cmd", "/c", "mklink", "/J", at, dir).CombinedOutput(); err != nil {
+			t.Fatalf("mklink: %v\n%s", err, out)
+		}
+		return
+	}
+	Symlink(t, dir, at)
+}
+
+// Symlink makes at a symbolic link to path. Windows lets only some users.
+func Symlink(t *testing.T, path, at string) {
+	t.Helper()
+	err := os.Symlink(path, at)
+	if err != nil && runtime.GOOS == "windows" {
+		t.Skip("no symbolic links here:", err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Age makes everything in dir look untouched for four days, its links too.
+func Age(t *testing.T, dir string) {
+	t.Helper()
+	old := time.Now().Add(-4 * 24 * time.Hour)
+	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case entry.Type()&(fs.ModeSymlink|fs.ModeIrregular) != 0:
+			return touchLink(path, old)
+		}
+		return os.Chtimes(path, old, old)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
 
 // A stand-in on Windows is a copy of the test program, named as the script beside it with
 // .exe after it. Started as one, it runs that script and ends before any test.

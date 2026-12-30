@@ -24,14 +24,15 @@ type worktree struct {
 }
 
 // git runs a Git command in dir. It never takes the locks that would refresh
-// an index, so looking changes nothing.
+// an index, nor starts the program that watches a worktree for changes, so
+// looking changes nothing. Windows wants to be asked for paths past 260 characters.
 func git(dir string, args ...string) (string, error) {
 	return gitWith(nil, dir, args...)
 }
 
 // gitWith runs git with stdin as its input.
 func gitWith(stdin io.Reader, dir string, args ...string) (string, error) {
-	cmd := exec.Command("git", append([]string{"-C", dir, "--no-optional-locks"}, args...)...)
+	cmd := exec.Command("git", append([]string{"-C", dir, "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.longpaths=true"}, args...)...)
 	cmd.Env = shared.GitEnviron()
 	cmd.Stdin = stdin
 	out, err := cmd.Output()
@@ -113,9 +114,10 @@ func underWay(dir string) (string, error) {
 	return "", nil
 }
 
-// uncommitted lists the uncommitted and untracked files in the worktree at dir.
-func uncommitted(dir string) ([]string, error) {
-	out, err := git(dir, "status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=none", "--no-renames")
+// uncommitted lists the uncommitted and untracked files in the worktree at dir. options
+// tell Git where that is, when it cannot find out by itself.
+func uncommitted(dir string, options ...string) ([]string, error) {
+	out, err := git(dir, append(options, "status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=none", "--no-renames")...)
 	if err != nil {
 		return nil, err
 	}
@@ -128,10 +130,11 @@ func uncommitted(dir string) ([]string, error) {
 	return files, nil
 }
 
-// parents returns every directory that holds one of the files.
+// parents returns every directory that holds one of the files, folded.
 func parents(files []string) map[string]bool {
 	dirs := map[string]bool{}
 	for _, file := range files {
+		file = fold(file)
 		for i := strings.LastIndexByte(file, '/'); i > 0 && !dirs[file[:i]]; i = strings.LastIndexByte(file[:i], '/') {
 			dirs[file[:i]] = true
 		}
@@ -141,10 +144,10 @@ func parents(files []string) map[string]bool {
 
 // index is what Git tracks in a checkout.
 type index struct {
-	// files maps each tracked file to whether git status watches it. It skips
+	// files maps each tracked file, folded, to whether git status watches it. It skips
 	// files marked assume-unchanged or skip-worktree.
 	files map[string]bool
-	// dirs holds every directory with a tracked file in it.
+	// dirs holds every directory, folded, with a tracked file in it.
 	dirs map[string]bool
 }
 
@@ -159,7 +162,7 @@ func tracked(dir string) (index, error) {
 		if !ok {
 			continue
 		}
-		idx.files[file] = flag == "H"
+		idx.files[fold(file)] = flag == "H"
 	}
 	idx.dirs = parents(slices.Collect(maps.Keys(idx.files)))
 	return idx, nil
@@ -187,7 +190,7 @@ func unignored(dir, path, rel string) (bool, error) {
 			return err
 		}
 		name, err := filepath.Rel(path, file)
-		fmt.Fprintf(&names, "./%s/%s\x00", rel, name)
+		fmt.Fprintf(&names, "./%s/%s\x00", rel, filepath.ToSlash(name))
 		files++
 		return err
 	})
