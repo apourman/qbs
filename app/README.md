@@ -49,28 +49,24 @@ name does. `qbs backlog` still opens its board.
 
 The line above Setup names the qbs that runs, and opens **Version and updates** in Setup. When
 the program file changed since the start, as after `qbs update`, the page asks that file for its
-version and says how to finish: a click on the icon, or a new start in the terminal, depending on
-how this one was started. It looks again whenever you come back to the page, and asks nothing of
-the internet for that.
+version and says how to finish: a click on the icon, or a new start in the terminal. It looks
+again whenever you come back to the page, which asks nothing of the internet.
 
-**Check for updates** there asks GitHub for the latest release, once for each click. qbs never
-asks by itself. The request names only qbs's own repository: nothing about you or your projects.
-When there is a newer release, the line says "Update to" with its version, and the page shows
-what is new in it, a link to the release and `qbs update`. The answer stays in
-`~/.config/qbs/update-check.json` until you check again. A qbs built from source only says which
-release is the latest.
+Only a click on **Check for updates** there asks GitHub for the latest release, with nothing in
+the request about you or your projects. The answer stays in `~/.config/qbs/update-check.json`.
 
-In WSL, the [Windows window](windows/README.md) has a row there too. `qbs app --icon` and
-`qbs update` write down beside the window which release it came from. While that is older than the
-qbs that runs, or was never written, the line says "Update unfinished" and the row names
-`qbs update`. A window that is not installed gets no warning, and a qbs built from source compares
-no window.
+In WSL, the [Windows window](windows/README.md) has a row there too. qbs writes down beside it
+which release it came from. While that is older than qbs, or was never written, the line says
+"Update unfinished" and the row names `qbs update`.
 
 The **Skills** row stands for all that `qbs sync` installs: skills, agents and shared
 instructions. It says "Older than qbs", and the line "Update unfinished", when `qbs sync` would
-change any without a question. It names `qbs update`, or `qbs sync` when built from source. [A skill you changed](../cli/README.md#a-skill-you-changed)
+change any without a question. [A skill you changed](../cli/README.md#a-skill-you-changed)
 is named there and gives no warning; one that you imported or put there yourself is not compared.
 While an update of qbs itself waits, skills that differ get no row, since they may be the newer ones.
+
+A qbs built from source compares no window, names `qbs sync` for the skills, and only says which
+release is the latest.
 
 ## A page for another program
 
@@ -78,9 +74,8 @@ A program on this computer that shows the page itself asks for it with
 `qbs app --address <folder>`, as [contracts/app-address.md](../contracts/app-address.md) describes.
 
 In WSL, `qbs app --icon` installs such a program, [`windows/`](windows/README.md), from the
-release of its own version. On Windows that is the folder `%LOCALAPPDATA%\qbs` and the entry `qbs`
-in the Start menu; delete both to remove it. [INSTALL.md](../INSTALL.md#the-icon-on-windows) lists
-each file.
+release of its own version. [INSTALL.md](../INSTALL.md#the-icon-on-windows) lists what it puts on
+Windows, and how to remove it.
 
 ## What a new project uses
 
