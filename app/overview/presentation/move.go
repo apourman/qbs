@@ -43,20 +43,20 @@ type NoteMover struct {
 
 // moveView is where a project's notes are, with ~ for the home directory.
 type moveView struct {
-	State   notes.State `json:"state"`
-	Home    string      `json:"home"`
-	Beside  []string    `json:"beside"`
-	Links   []string    `json:"links"`
-	Files   int         `json:"files"`
-	Bytes   int64       `json:"bytes"`
-	Here    int         `json:"here"`
-	Tracked int         `json:"tracked"`
-	Working bool        `json:"working"`
-	Last    time.Time   `json:"last"`
-	CutOff  bool        `json:"cutOff"`
-	Changed []string    `json:"changed"`
-	Missing []string    `json:"missing"`
-	Refusal string      `json:"refusal"`
+	State   notes.State       `json:"state"`
+	Home    string            `json:"home"`
+	Beside  []string          `json:"beside"`
+	Links   map[string]string `json:"links"`
+	Files   int               `json:"files"`
+	Bytes   int64             `json:"bytes"`
+	Here    int               `json:"here"`
+	Tracked int               `json:"tracked"`
+	Working bool              `json:"working"`
+	Last    time.Time         `json:"last"`
+	CutOff  bool              `json:"cutOff"`
+	Changed []string          `json:"changed"`
+	Missing []string          `json:"missing"`
+	Refusal string            `json:"refusal"`
 }
 
 // doneView is what came of a change to that: Refusal, or what was counted.
@@ -83,8 +83,12 @@ func addMove(mux *http.ServeMux, page Page) {
 			fail(w, err)
 			return
 		}
+		links := map[string]string{}
+		for folder, at := range m.Links {
+			links[short(folder)] = short(at)
+		}
 		web.Send(w, http.StatusOK, moveView{
-			m.State, short(m.Home), views(m.Beside, short), views(m.Links, short), m.Files, m.Bytes, m.Here, m.Tracked,
+			m.State, short(m.Home), views(m.Beside, short), links, m.Files, m.Bytes, m.Here, m.Tracked,
 			m.Working, m.Last, m.CutOff, append([]string{}, m.Changed...), append([]string{}, m.Missing...), brief(m.Refusal),
 		})
 	})

@@ -98,7 +98,11 @@ func (c Commands) show(project string) (string, error) {
 func besides(found moving.ShownMove) string {
 	list := ""
 	for _, folder := range found.Beside {
-		list += "  " + shared.Printable(folder) + "\n"
+		list += "  " + shared.Printable(folder)
+		if at := found.Links[folder]; at != "" {
+			list += ", a link to " + shared.Printable(at)
+		}
+		list += "\n"
 	}
 	return list
 }

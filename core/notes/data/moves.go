@@ -243,8 +243,13 @@ func sumOf(content []byte) string {
 // inside reports whether the link at name, a path in its folder of notes, leads to something in
 // that folder, so that it does so too in a copy of the folder.
 func inside(name, to string) bool {
+	// On Windows \folder and C:folder are not absolute, and lead out all the same.
+	if to == "" || os.IsPathSeparator(to[0]) || filepath.VolumeName(to) != "" {
+		return false
+	}
 	// A .. after a folder that is a link itself would lead elsewhere than it seems.
-	return !filepath.IsAbs(to) && filepath.Clean(to) == to && filepath.IsLocal(filepath.Join(filepath.FromSlash(path.Dir(name)), to))
+	to = strings.TrimSuffix(to, string(filepath.Separator))
+	return filepath.Clean(to) == to && filepath.IsLocal(filepath.Join(filepath.FromSlash(path.Dir(name)), to))
 }
 
 // Copy implements notes.Moves.

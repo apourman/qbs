@@ -58,9 +58,9 @@ async function changePlace(does, words, body = {}) {
 function askMove() {
   const now = place.now;
   if (now.refusal) { place.said = now.refusal; place.failed = true; showPlace(); return; }
-  asking('Move the notes out of the code folder?', `<dl class="kv"><dt>From</dt><dd>${now.beside.map(esc).join('<br>')}</dd><span></span><dt>To</dt><dd>${esc(now.home)}</dd><span></span><dt>Copies</dt><dd>${files(now.files)}, ${size(now.bytes)}</dd><span></span></dl>
+  asking('Move the notes out of the code folder?', `<dl class="kv"><dt>From</dt><dd>${now.beside.map(at => esc(at) + (now.links[at] ? `, a link to ${esc(now.links[at])}` : '')).join('<br>')}</dd><span></span><dt>To</dt><dd>${esc(now.home)}</dd><span></span><dt>Copies</dt><dd>${files(now.files)}, ${size(now.bytes)}</dd><span></span></dl>
     ${now.working ? `<p class="bad">A session seems to work in this project now: something was written ${ago(now.last)}. Best wait until it is done.</p>` : ''}
-    <p>qbs copies the notes, compares every file, and then uses the new place. The old folder stays until you delete it, and until then you can go back.${now.links.length ? ` Links in the code folder are followed${now.here ? `, and ${files(now.here, ' that is', ' that are')} there already ${now.here === 1 ? 'stays' : 'stay'} as ${now.here === 1 ? 'it is' : 'they are'}` : ''}.` : ''}</p>
+    <p>qbs copies the notes, compares every file, and then uses the new place. The old folder stays until you delete it, and until then you can go back.${Object.keys(now.links).length ? ` Links in the code folder are followed${now.here ? `, and ${files(now.here, ' that is', ' that are')} there already ${now.here === 1 ? 'stays' : 'stay'} as ${now.here === 1 ? 'it is' : 'they are'}` : ''}.` : ''}</p>
     ${now.tracked ? `<p>The project’s Git keeps ${files(now.tracked)} of these. Once you delete the old notes, Git shows them as deleted until that is committed.</p>` : ''}`, 'Move', () => {
     $('ask').querySelector('.primary').textContent = 'Copying and comparing…';
     return changePlace('move', d => `Moved. qbs compared ${files(d.compared)}, dates included, and all are the same${d.relinked ? ` but for links in ${files(d.relinked)}, which lead to the new place now` : ''}.`)
@@ -71,7 +71,7 @@ function askMove() {
 function askDeleteOld() {
   const now = place.now;
   asking('Delete the old notes?', `<p>What is beside the code, ${files(now.files)}, ${size(now.bytes)}, is deleted from this computer. Your notes stay in ${esc(now.home)}. After this you cannot go back.</p>
-    <dl class="kv"><dt>Deletes</dt><dd>${now.beside.map(at => esc(at) + (now.links.includes(at) ? ' (only the link)' : '')).join('<br>')}</dd><span></span></dl>
+    <dl class="kv"><dt>Deletes</dt><dd>${now.beside.map(at => esc(at) + (now.links[at] ? ' (only the link)' : '')).join('<br>')}</dd><span></span></dl>
     ${now.changed.length ? `<p>Written there since the move, so your notes get it first, beside what is there: ${listed(now.changed)}</p>` : ''}
     ${now.missing.length ? `<p class="bad">Not in the notes folder any more, so gone for good then: ${listed(now.missing)}</p>` : ''}
     ${now.working ? `<p class="bad">A session seems to work in this project now: something was written ${ago(now.last)}. Best wait until it is done.</p>` : ''}`, 'Delete', () =>

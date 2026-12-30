@@ -9,6 +9,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -293,7 +294,7 @@ func TestLinksToTheNotesFolder(t *testing.T) {
 			t.Skip("no symbolic links here: ", err)
 		}
 	}
-	if shown := c.show(); shown.Home != home || shown.Files != 2 || shown.Here != 1 || len(shown.Links) != 2 || len(shown.Beside) != 3 {
+	if shown := c.show(); shown.Home != home || shown.Files != 2 || shown.Here != 1 || shown.Links[filepath.Join(c.project, ".research")] != third || len(shown.Links) != 2 || len(shown.Beside) != 3 {
 		t.Errorf("before: %+v", shown)
 	}
 	if moved := c.move(); moved.Compared != 2 || moved.Here != 1 || moved.Relinked != 1 || moved.Home != home {
@@ -331,7 +332,11 @@ func TestLinksAmongTheNotes(t *testing.T) {
 		t.Errorf("the link leads to %q, %v", text, err)
 	}
 
-	for _, to := range []string{"../.specs/a/spec.md", "../main.go", "a/../../main.go", "/nowhere"} {
+	outs := []string{"../.specs/a/spec.md", "../main.go", "a/../../main.go", "/nowhere"}
+	if runtime.GOOS == "windows" {
+		outs = append(outs, `C:nowhere`, `C:\nowhere`)
+	}
+	for _, to := range outs {
 		c := newComputer(t)
 		c.write(c.project, beside)
 		at := filepath.Join(c.project, ".artifacts", "out")

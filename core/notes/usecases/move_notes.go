@@ -170,7 +170,8 @@ func bring(moves notes.Moves, project string, way notes.Way, was map[string]note
 			}
 		}
 		if len(steps) == 0 {
-			return from, to, moves.Flush(way.To, slices.Collect(maps.Keys(from.Files)))
+			// Second versions are remembered under names of their own.
+			return from, to, moves.Flush(way.To, slices.Collect(maps.Keys(was)))
 		}
 		left = nil
 		for _, step := range steps {

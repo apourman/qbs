@@ -17,9 +17,10 @@ type ShownMove struct {
 	State notes.State
 	// Home is the project's folder in the notes folder, there or not.
 	Home string
-	// Beside are the folders beside the code with notes or a link to them, and Links those
-	// of them that are links.
-	Beside, Links []string
+	// Beside are the folders beside the code with notes or a link to them, and Links says
+	// where those of them that are links lead.
+	Beside []string
+	Links  map[string]string
 	// Files and Bytes count what is in Beside, without what is at Home already.
 	Files int
 	Bytes int64
@@ -65,13 +66,13 @@ func (u ShowMoveUseCase) Execute(project string) (ShownMove, error) {
 
 func (u ShowMoveUseCase) look(project string) (ShownMove, error) {
 	plan, err := planned(u.disk, u.moves, project)
-	shown := ShownMove{State: plan.state, Home: plan.move.Home, CutOff: plan.known && plan.state == notes.WithCode, Refusal: plan.refusal}
+	shown := ShownMove{State: plan.state, Home: plan.move.Home, CutOff: plan.known && plan.state == notes.WithCode, Refusal: plan.refusal, Links: map[string]string{}}
 	if err != nil || plan.state == notes.NoNotes || plan.state == notes.InNotes {
 		return shown, err
 	}
 	for _, kind := range shared.NoteFolders {
 		if folder := plan.move.Beside[kind]; u.moves.Linked(folder) {
-			shown.Beside, shown.Links = append(shown.Beside, folder), append(shown.Links, folder)
+			shown.Beside, shown.Links[folder] = append(shown.Beside, folder), u.moves.Leads(folder)
 		} else if u.disk.HasNotes(folder, project) {
 			shown.Beside = append(shown.Beside, folder)
 		}
