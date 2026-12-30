@@ -35,8 +35,8 @@ a decision, go on in [DECISION.md](DECISION.md).
 ## 2. Write the brief
 
 Start the meeting's file, `<research>/<area>/board-meeting-<slug>.md`, where
-`<research>`, like `<specs>` below, stands for the folder that `qbs notes research`
-prints (`qbs notes specs`). `<area>` is the domain or feature name in lowercase
+`<research>` and `<specs>` stand for the folders that `qbs notes research` and
+`qbs notes specs` print. `<area>` is the domain or feature name in lowercase
 kebab-case, reused when the project already has one. Pick a new `<slug>` rather
 than write over an earlier meeting. The file opens with `## Brief`:
 

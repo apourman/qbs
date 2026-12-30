@@ -67,6 +67,7 @@ def files(repo):
 
 
 def test_apply(repo, items):
+    (repo / ".research").mkdir()  # an older qbs writes a kind only where it is
     closing = repo / ".backlog/closing.md"
     edits = """\
 === status 001 done
@@ -150,6 +151,7 @@ def test_apply_refuses(repo, items, outside):
     (repo / ".backlog/dispatch").mkdir()
     (repo / ".backlog/dispatch/run.md").write_text("- rule\n")
     (repo / ".research").mkdir()
+    (repo / ".specs").mkdir()
     (repo / ".research/out").symlink_to(outside)
     (repo / ".research/note.md").symlink_to(outside / "note.md")
     (outside / "note.md").write_text("theirs\n")
@@ -288,6 +290,7 @@ def test_brief_example(repo, items):
                       if line.startswith("    ") or line == "\n")
     (items / "012-arrow.md").write_text(ITEM.format("Arrow", "doing"))
     (repo / ".specs/chat").mkdir(parents=True)
+    (repo / ".research").mkdir()
     (repo / ".specs/chat/spec.md").write_text("the old lines, whole and there exactly once\n")
     code, out = apply(repo, example, "012")
     assert code == 0 and "013-the-app-starts-slowly-on-a-cold-cache.md: logged" in out, out
@@ -437,6 +440,11 @@ def test_nothing_is_guessed_without_an_answer(repo, items):
     (repo.parent / "bin/git").symlink_to(shutil.which("git"))
     ENV["PATH"] = str(repo.parent / "bin")
     assert run(repo, "tracked") == (0, "")
+    # And only that kind: one that is not beside the code may be elsewhere, so it is not made.
+    closing = repo.parent / "closing.md"
+    closing.write_text("=== create research/chat/a.md\n# A\n")
+    code, out = run(repo, "apply", closing, "001")
+    assert code == 1 and "no research notes beside the code" in out and not (repo / ".research").exists(), out
 
 
 def test_remove(repo, items, outside):

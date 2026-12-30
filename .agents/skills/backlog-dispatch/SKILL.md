@@ -67,12 +67,12 @@ of the project's own repository
 commands and session starts against that folder. Otherwise tell the user to
 run `/backlog-dispatch` from a session opened there, and stop.
 
-**Notes outside the checkout.** When the folder that `qbs notes` prints is neither
-the primary checkout nor below it, every session of the run reads and writes a
+**Notes outside the checkout.** When a folder that `qbs notes <kind>` prints, with
+its links followed, is neither the primary checkout nor below it, every session of the run reads and writes a
 folder outside its own, and one that is asked for leave to do so waits unseen. So
 find out before any starts: write and delete an empty file in `<backlog>/` with the
-harness's file tool. When it is refused or asked about, have the user allow that
-folder, or start sessions with it added (`--add-dir`, as **In a terminal** in
+harness's file tool. When it is refused or asked about, have the user allow those
+folders, or start sessions with them added (`--add-dir`, as **In a terminal** in
 `RESTART.md` says). Item sessions that still cannot write there use their closing
 file, as the brief says; when this session cannot, stop and say so, since the lists
 are there.
@@ -228,7 +228,8 @@ Pass on a stopped meeting's decisions too, and see to an item whose tickets from
 one are all `done` (**The board**).
 
 First see to its **closing edits**, in `.closing.md` at the top of the session's
-worktree. When they came as a block in its last message, save that to a scratch
+worktree; a session with an older brief writes `closing.md` in its worktree's own
+backlog folder, the one with a dot in front. When they came as a block in its last message, save that to a scratch
 file with the harness's file tool, never through a shell command. Do the same
 from its transcript when the worktree is gone, as after a host archived the
 session by itself once its pull request closed.
@@ -419,7 +420,7 @@ is about to reset (`PACE.md`), and run a round each time one stops.
 Watch with one foreground command that prints nothing while it waits, looks
 about once a minute, and ends when `origin/<staging>` moves (fetch first), a
 working item's `status:` line changes, a working session's worktree gets a
-`.closing.md`, a sitting meeting's file gets its mark, or ten minutes
+`.closing.md` or an older brief's closing file, a sitting meeting's file gets its mark, or ten minutes
 pass (two right after any of the others, as that session is about to stop; less
 where the harness cuts commands off sooner). A session stopped on a question
 changes none of these, so after each return read from the harness's session list

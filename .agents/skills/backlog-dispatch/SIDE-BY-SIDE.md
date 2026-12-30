@@ -1,7 +1,8 @@
 # Learn what runs side by side
 
 `<backlog>/side-by-side.md` says what is safe to run in parallel in this project
-and what must take turns. Check, then write it:
+and what must take turns. `<backlog>` stands for the folder that
+`qbs notes backlog` prints. Check, then write it:
 
 1. Read how the tests and the app are set up for anything with one fixed name
    or one copy: a port, database, container, temporary path, device, or

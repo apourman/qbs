@@ -76,8 +76,8 @@ def notes(root, kind):
     if done and 'unknown command "notes"' not in done.stderr:
         raise Refused(f"qbs notes {kind}: {done.stderr.strip()}")
     # A qbs from before `qbs notes` knows notes beside the code only.
-    if not any((root / f".{name}").is_dir() for name in NOTES):
-        raise Refused("no notes beside the code, and qbs is missing or too old to say where they are: `qbs update` updates it")
+    if not (root / f".{kind}").is_dir():
+        raise Refused(f"no {kind} notes beside the code, and qbs is missing or too old to say where they are: `qbs update` updates it")
     return root / f".{kind}"
 
 

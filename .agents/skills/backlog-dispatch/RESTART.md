@@ -42,11 +42,13 @@ do with nobody there. Name the choices and leave the pick to them:
   container or virtual machine that holds nothing they would mind losing or
   leaking, sign-ins and tokens included.
 
-When the folder that `qbs notes` prints is outside the primary checkout, start
-whichever they pick with `claude --add-dir <that folder> -p`, so the agent may write
-the lists. The folder goes before `-p`, since that option takes every word after it.
-The loop asks qbs for that folder once, as it starts: when a project's notes are to
-be moved, stop it first.
+When the notes are outside the primary checkout, start whichever they pick with
+`claude --add-dir "<folder>" "<folder>" -p`, so the agent may write them. Name the
+folders that `qbs notes backlog`, `qbs notes specs`, `qbs notes research` and
+`qbs notes artifacts` print, those that exist, each in quotes, and never one that
+holds the checkout or the home folder. They go before `-p`, since that option takes
+every word after it. The loop asks qbs where the lists are once, as it starts: when a
+project's notes are to be moved, stop it first.
 
 Item sessions start in the mode of the user's settings, whatever the loop's command
 says. For another one, they set `permissions.defaultMode` in
@@ -98,7 +100,7 @@ This session's id, for `owner:`, is `$CLAUDE_CODE_SESSION_ID`.
   no text from an item or a list is read by the shell:
   `claude --bg --name "Backlog <NNN>" --model <model> "$(cat <brief file>)"`.
   Add `--effort <effort>` when the row names one and, for notes outside the checkout,
-  begin with `claude --add-dir <folder> --bg`, since that option takes every word up to
+  begin with `claude --add-dir "<folder>" "<folder>" --bg`, naming them as above, since that option takes every word up to
   the next one. It prints the session's id, for the row, and gives the session its own worktree
   before its first edit.
 - **See which work**: `claude agents --json --all`. `status` is `busy` while a turn

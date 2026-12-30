@@ -31,7 +31,8 @@ give exact commands, or use the `wizard` skill when it has several stages.
 ## Project notes
 
 A project's backlog, specs, research, and artifacts are its notes: context that
-every worktree shares and the code's repository never takes in. They are beside
+every worktree shares and the code's repository never takes in: never commit them
+there. They are beside
 the code or in a notes folder elsewhere, so ask qbs: `qbs notes backlog`,
 `qbs notes specs`, `qbs notes research`, and `qbs notes artifacts` each print one
 folder as a whole path, the same from any subfolder or linked worktree. In these
@@ -52,8 +53,9 @@ When `qbs notes` prints no path:
 
 - **`no notes for …`:** the project has none. Go on without them; before
   writing the first, offer to run `qbs init`.
-- **`not inside a Git repository`:** use the folder with the kind's plain name
-  in the current one.
+- **`not inside a Git repository`:** when `git rev-parse` says the same, use the
+  folder with the kind's plain name in the current one. When Git says something
+  else, such as that it does not trust the owner, take **Anything else**.
 - **qbs is missing, or answers `unknown command "notes"`:** use the folder with
   the kind's name and a dot in front, at the top of the primary checkout. When
   that is not there, the notes may be somewhere only a newer qbs knows: create

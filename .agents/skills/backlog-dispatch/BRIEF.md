@@ -2,8 +2,8 @@
 
 `<backlog>/dispatch/briefs/<list name>.md` holds, once, what every item session of
 a list must know. Write it from the template below when the list's run starts,
-filling in each `<…>` but `<kind>` and those of the closing file's example, and
-`<backlog>` as the whole path that `qbs notes backlog` prints. It sits one
+filling in each `<…>` but `<kind>` and those of the closing file's example. Write
+`<backlog>` as the whole path that `qbs notes backlog` prints. The file sits one
 directory below the lists, so it is never taken for one, and it stays after the
 run for a session that starts later or on another account.
 
