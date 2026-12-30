@@ -57,46 +57,56 @@ type NoteVersions struct {
 const (
 	firstLook = 5 * time.Second // after the start, which is busy with the page
 	eachLook  = time.Minute
+	// eachSend is short, since work that was brought in is to be in Forgejo within a minute.
+	eachSend = 20 * time.Second
+	// longestSendRest keeps that after a long send.
+	longestSendRest = 40 * time.Second
 )
 
-// noteWatch keeps versions of what anybody changes in the notes, for as long as qbs runs, but
-// not while another qbs is in its place, since qbs leaves the watch for that long too.
-// Git goes on writing when qbs ends under it, so qbs must leave the watch before it ends.
-type noteWatch struct {
-	// looking is held while versions are made, so whoever holds it cuts none off half-way.
+// watch does what comes round again for as long as qbs runs, such as keeping versions of what
+// anybody changes in the notes, but not while another qbs is in its place, since qbs leaves the
+// watch for that long too. Git goes on writing when qbs ends under it, so qbs must leave the
+// watch before it ends.
+type watch struct {
+	// looking is held while a round runs, so whoever holds it cuts none off half-way.
 	looking sync.Mutex
 	leaving atomic.Bool
 }
 
-// leave returns once no version is being made, and none is begun after it.
-func (n *noteWatch) leave() {
+// leave returns once no round runs, and none is begun after it.
+func (n *watch) leave() {
 	n.leaving.Store(true)
 	n.looking.Lock()
 }
 
 // stays has the watch go on, after a leave that came to nothing.
-func (n *noteWatch) stays() {
+func (n *watch) stays() {
 	n.leaving.Store(false)
 	n.looking.Unlock()
 }
 
-func (n *noteWatch) run(keepVersions KeepVersions) {
+// run does round each time each has passed, and says what failed when it is new. After a slow
+// round it rests longer, but no longer than most, unless that is 0.
+func (n *watch) run(round func(leaving func() bool) error, each, most time.Duration, failed string) {
 	said := ""
 	for wait := firstLook; ; {
 		time.Sleep(wait)
 		n.looking.Lock()
 		since := time.Now()
 		problem := ""
-		if err := keepVersions.Execute(n.leaving.Load); err != nil {
+		if err := round(n.leaving.Load); err != nil {
 			problem = err.Error()
 		}
 		n.looking.Unlock()
 		if problem != "" && problem != said {
-			log.Print("qbs keeps no versions of some notes: ", problem)
+			log.Print(failed, ": ", problem)
 		}
 		said = problem
 		// A slow disk, such as one of Windows seen from WSL, gets more rest.
-		wait = max(eachLook, 10*time.Since(since))
+		wait = max(each, 10*time.Since(since))
+		if most > 0 {
+			wait = min(wait, most)
+		}
 	}
 }
 

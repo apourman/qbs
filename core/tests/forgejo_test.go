@@ -72,7 +72,7 @@ func TestARealForgejo(t *testing.T) {
 
 	var login forgejo.SetUpForgejoOutput
 	timed("setting it up", func() (err error) {
-		login, err = forgejo.NewSetUpForgejoUseCase(server, to).Execute(ctx)
+		login, err = forgejo.NewSetUpForgejoUseCase(server, to).Execute(ctx, forgejo.SetUpForgejoInput{})
 		return err
 	})
 	if login.Refusal != "" {
@@ -261,11 +261,11 @@ func TestARealForgejo(t *testing.T) {
 		if err := forgejo.NewRestForgejoUseCase(server, to).Execute(ctx); err != nil || server.Answers(ctx) {
 			t.Fatal("it still runs:", err)
 		}
-		if again, err := forgejo.NewSetUpForgejoUseCase(server, to).Execute(ctx); again.Refusal == "" || err != nil {
+		if again, err := forgejo.NewSetUpForgejoUseCase(server, to).Execute(ctx, forgejo.SetUpForgejoInput{}); again.Refusal == "" || err != nil {
 			t.Errorf("a second one beside the user's own: %+v, %v", again, err)
 		}
 		to.address = ""
-		again, err := forgejo.NewSetUpForgejoUseCase(server, to).Execute(ctx)
+		again, err := forgejo.NewSetUpForgejoUseCase(server, to).Execute(ctx, forgejo.SetUpForgejoInput{})
 		if err != nil || again.Address != login.Address || again.Key == login.Key {
 			t.Fatalf("going back to it: %+v, %v", again, err)
 		}

@@ -139,7 +139,10 @@ var program = sync.OnceValues(func() (string, error) { return build(version, usu
 // build builds qbs as release version is built, with forgejo as the address Forgejo gives
 // itself and address as the usual one of qbs app. Changed names the file that stands in for each
 // of those source files.
-func build(version, forgejo, address string, changed map[string]string) (string, error) {
+//
+// The computer of a test may or may not be able to run the Forgejo that comes with qbs, so
+// what is built here takes it that it cannot, unless one of flags says otherwise.
+func build(version, forgejo, address string, changed map[string]string, flags ...string) (string, error) {
 	if err := readSources(); err != nil {
 		return "", err
 	}
@@ -165,7 +168,8 @@ func build(version, forgejo, address string, changed map[string]string) (string,
 		return "", err
 	}
 	path := filepath.Join(dir, machine.Exe("qbs"))
-	_, err = goSays("build", "-ldflags", "-X main.version="+version+" -X main.usualForgejo="+forgejo+" -X main.usualAddress="+address, "-overlay", overlay, "-o", path, pkg)
+	linked := append([]string{"-X main.version=" + version + " -X main.usualForgejo=" + forgejo + " -X main.usualAddress=" + address + " -X main.canRunForgejo=no"}, flags...)
+	_, err = goSays("build", "-ldflags", strings.Join(linked, " "), "-overlay", overlay, "-o", path, pkg)
 	return path, err
 }
 

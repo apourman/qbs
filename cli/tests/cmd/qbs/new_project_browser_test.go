@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/apourman/qbs/tools/testkit/browser"
@@ -166,6 +167,38 @@ func TestNewProjectScreenWithANameGitHubHas(t *testing.T) {
 	}
 	if made, _ := os.ReadDir(c.Path("repos")); len(made) != 1 {
 		t.Errorf("made %v", made)
+	}
+}
+
+// Where this computer can run the Forgejo that comes with qbs, a new project is saved there
+// without any setup.
+func TestNewProjectScreenStartsWithTheForgejoWithQbs(t *testing.T) {
+	var c *computer
+	wrong := browser.Play(t, `
+		await until('Setup by itself', () => $('#change-github'));
+		check('Setup says what qbs will do', $('.do').textContent.includes('Put their code in Forgejoqbs sets it up with your first project'));`+fillIn+`
+		check('it starts there', $('#code').value === 'qbs' && $('#code').selectedOptions[0].textContent === 'In the Forgejo that comes with qbs' && !$('#code-note .bad'));
+		check('and says what that sets up', $('#plan').textContent.includes('Sets up the Forgejo that comes with qbs') && !create.disabled);
+		check('a server that the user does not have is not offered', $$('#code option').map(o => o.value).join() === 'github,qbs,here');
+		pick('here');
+		check('and only here sets nothing up', !$('#plan').textContent.includes('Sets up the Forgejo'));`, func() http.Handler {
+		c = newComputer(t)
+		for _, name := range []string{".config", "vault"} {
+			if err := os.RemoveAll(c.Path(name)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		c.Version = ""
+		machine.Git(t, c.Home, "config", "--global", "--remove-section", "forgejo")
+		c.write("", "github", "signed-out")
+		runs := sync.OnceValues(func() (string, error) {
+			return build(version, usual.url, taken, nil, "-X main.canRunForgejo=yes")
+		})
+		c.Page = page(t, runs, c.Path("repos"))
+		return c.answers()
+	})
+	if wrong != "" {
+		t.Error("wrong:", wrong)
 	}
 }
 

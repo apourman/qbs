@@ -21,8 +21,9 @@ terminal. The chat says so when one is missing, and keeps what you wrote.
 
 ## What it does with the project
 
-Finished work goes to the staging branch on your computer, as one step for each worker. Nothing is
-sent or published. The chat checks each piece first, in a sandbox.
+Finished work goes to the staging branch on your computer, as one step for each worker. The chat
+checks each piece first, in a sandbox. It publishes and releases nothing. In a project saved in the
+Forgejo that qbs works with, [its own](forgejo.md) or yours, qbs sends the branch there by itself.
 
 ## What is left for you
 

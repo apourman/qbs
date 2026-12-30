@@ -106,7 +106,7 @@ func TestSetupShowsWhatThisComputerHas(t *testing.T) {
 	if got, want := c.setup(), `{"folder":"~/repos","notes":"~/vault","notesNew":false,"code":"server","chosen":false,`+
 		`"forgejo":{"account":"me","problem":"","broken":false,"newToken":false,"address":"`+c.URL+`","missing":false,"install":""},"github":{"account":"octo","problem":"","broken":false,"newToken":false,"address":"","missing":false,"install":""},`+
 		`"nearby":{"address":"","version":""},`+
-		`"author":{"name":"me","email":"me@example.com"},"gitProblem":"","settingsProblem":""}`; got != want {
+		`"author":{"name":"me","email":"me@example.com"},"gitProblem":"","settingsProblem":"","bundled":{"possible":false,"connected":false}}`; got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 

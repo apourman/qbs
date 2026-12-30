@@ -80,7 +80,7 @@
   .made { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px,1fr)); gap:10px 16px; border:solid var(--line); border-width:1px 0; padding:13px 0; line-height:1.45; } .made b { font-weight:600; display:flex; gap:6px; align-items:center; } .made .i { color:var(--ink); } .made div > :last-child { display:block; margin-left:22px; padding:0; font-size:13px; overflow-wrap:anywhere; } .made span { color:var(--muted); }
   .next { display:flex; align-items:center; gap:12px 16px; flex-wrap:wrap; background:var(--sunk); border-radius:10px; padding:16px 20px; } .next > div { flex:1 1 300px; } .next small { display:block; color:var(--muted); font-size:13.5px; } .next .btn { padding:9px 16px; font-size:14px; }
 
-  #setup { display:contents; } #nav { flex:1 0 auto; display:flex; flex-direction:column; gap:1px; } #nav .foot { margin-top:auto; } #version { color:var(--muted); font-size:12px; line-height:1.4; overflow-wrap:anywhere; }
+  #setup, #bring-page { display:contents; } #nav { flex:1 0 auto; display:flex; flex-direction:column; gap:1px; } #nav .foot { margin-top:auto; } #version { color:var(--muted); font-size:12px; line-height:1.4; overflow-wrap:anywhere; }
   .left { display:grid; gap:34px; } .choices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
   .ways { display:flex; flex-wrap:wrap; gap:10px; margin:0 0 14px 28px; }
   .choice { display:grid; grid-template-columns:18px minmax(0,1fr); gap:4px 10px; border:1px solid var(--line-strong); border-radius:10px; background:var(--panel); padding:14px 14px 15px; cursor:pointer; align-content:start; } .choice b { font-weight:650; line-height:1.35; } .choice span { grid-column:2; color:var(--muted); font-size:13px; line-height:1.45; }
@@ -107,6 +107,8 @@
   .then { display:flex; flex-direction:column; min-height:0; min-width:0; } .then .bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding:10px 22px; border-bottom:1px solid var(--line); } .then .as { color:var(--muted); font-size:13px; } #part { flex:1; padding:18px 22px 40px; }
   .diff { white-space:pre-wrap; overflow-wrap:anywhere; font:14px/1.7 ui-monospace, "Cascadia Mono", SFMono-Regular, Menlo, monospace; max-width:92ch; } #part ins { background:var(--doing-soft); text-decoration:underline 2px var(--doing); text-underline-offset:3px; } #part del { background:var(--bug-soft); color:var(--bug); text-decoration:line-through 2px; } .legend { margin:0 0 14px; font-size:13px; } .skipped { display:block; border-block:1px dashed var(--line-strong); color:var(--muted); font:13px var(--sans); padding:4px 0; margin:12px 0; }
   .pair { display:flex; align-items:baseline; gap:16px; border-bottom:1px solid var(--line); } .pair .r { flex:1; min-width:0; border:0; } .pair .more { padding:0; } div.r a.b { color:inherit; text-decoration:none; } div.r a.b:hover .t { text-decoration:underline; text-underline-offset:3px; } .r.one { padding-left:18px; } .aside { color:var(--muted); font-size:13px; margin:12px 0 22px; max-width:72ch; } .aside + .rows { margin-top:-10px; }
+  .hint { color:var(--muted); font-size:13px; } #bring-where { max-width:640px; } .found-it { display:grid; gap:26px; min-width:0; } .found-it > .fl { margin:0; } .found-it .banner { margin:0 0 -14px; display:block; } .picks { margin:0 0 18px; } .picks b { font-weight:600; } .picks small { display:block; color:var(--muted); font-size:13px; margin:0 0 6px; }
+  .pick { cursor:pointer; } .pick input { width:16px; height:16px; margin:0; flex:none; accent-color:var(--accent); } .pick .t { overflow-wrap:anywhere; } .pick .w { white-space:nowrap; } .pick.no { cursor:default; color:var(--muted); } .found-it .s { display:block; margin-left:0; overflow-wrap:anywhere; white-space:normal; } .pick { align-items:center; } .pick input { align-self:center; }
   .ticks { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:8px 18px; margin-top:10px; } .ticks label { display:flex; gap:8px; align-items:baseline; font-weight:400; margin:0; cursor:pointer; overflow-wrap:anywhere; } .ticks input { width:auto; margin:0; accent-color:var(--accent); } .ticks small { display:block; margin:0; }
   div.tg { cursor:default; } div.tg .sw { cursor:pointer; margin-left:0; } .tg .where { margin-left:auto; display:flex; gap:14px; } .tg .where .more { padding:0; }
   .do li > .mark { place-items:start; margin-top:3px; } .do .mark .i { margin-top:-2px; } .do .no, .do .no small { color:var(--faint); } .do p .more { padding:0; }
@@ -165,9 +167,11 @@
 <script src="markdown.js"></script>
 <script src="notes.js"></script>
 <script src="move.js"></script>
+<script src="bring.js"></script>
 <script src="memories.js"></script>
 <script src="sandboxes.js"></script>
 <script src="forgejo.js"></script>
+<script src="copies.js"></script>
 <script src="versions.js"></script>
 <script src="saving.js"></script>
 <script src="lanes.js"></script>
@@ -183,7 +187,8 @@ const calls = project => project === LOOSE ? 'Your notes' : project;
 const PAGE = 6; // rows shown before "Show more"
 // The URL's query holds the view, so links, reload and Back restore it:
 // project (or LOOSE), page (chat, notes or releases of a project, none for its backlog; new for a
-// new project, setup, saving for what is saved of the notes, or none for the workshop), tab
+// new project, bring to bring one in, setup, saving for what is saved of the notes, or none for the
+// workshop), tab
 // (ready, waiting or finished), notes (a kind), made (1 when the project is just
 // made), first (1 when Setup opened by itself), open (project/path, where the project may
 // be LOOSE), edit (1 while the open note is being changed) and versions (1 while what it was
@@ -314,7 +319,7 @@ function project(p) {
   const kind = view.notes ?? '', shown = notes.filter(n => kind ? n.kind === kind : !isMemory(n));
   return `${view.made ? ready(p) : ''}${view.page === 'chat' ? chatPage(p) : view.page === 'releases' ? releasesPage() : view.page === 'notes' ? section(tabs('notes', kind, Object.entries({ ...kinds, memory: 'What Claude remembers' }).map(([k, label]) => [k, `${label} ${k ? notes.filter(n => n.kind === k).length : written.length}`]).concat([['deleted', 'Deleted']])), '', kind === 'deleted' ? deletedNotes(p.name) : rows(`all-${kind}`, shown, 40))
     : `${waiting()}<div class="proj">${!p.board ? section('Latest notes', '', rows('all-', written, 12)) : `<div class="cols">${column('open', 'To do', [...w.ready, ...(view.made ? w.waiting.toReversed() : w.waiting)], 'Nothing to do')}${column('doing', 'In progress', w.doing, 'Nothing in progress')}${column('done', 'Done', w.done, 'Nothing done yet')}</div>`}
-      <div><qbs-lane project="${esc(p.name)}"></qbs-lane>${section('Where everything is', '', `<dl class="kv">${place('Code', esc(p.dir), copy(p.dir))}${p.places.map(at => place(at.host, esc(at.name), at.url ? `<a class="more" href="${esc(at.url)}" target="_blank" rel="noopener">Open</a>` : '')).join('')}${p.onlyHere ? place('Backup', '<span class="bad">None off this computer</span>') : ''}${p.notesDir && p.notesDir !== p.dir ? place('Notes', esc(p.notesDir), `<span id="move-way">${moveButton(p)}</span> ${copy(p.notesDir)}`) : place('Notes', 'With the code', `<span id="move-way">${moveButton(p)}</span>`)}</dl><div id="move-notice">${moveNotice(p)}</div>`)}
+      <div><qbs-lane project="${esc(p.name)}"></qbs-lane><div id="copies">${copiesNotice(p.name)}</div>${section('Where everything is', '', `<dl class="kv">${place('Code', esc(p.dir), copy(p.dir))}${p.places.map(at => place(at.host, esc(at.name), at.url ? `<a class="more" href="${esc(at.url)}" target="_blank" rel="noopener">Open</a>` : '')).join('')}${p.onlyHere ? place('Backup', '<span class="bad">None off this computer</span>') : ''}${p.notesDir && p.notesDir !== p.dir ? place('Notes', esc(p.notesDir), `<span id="move-way">${moveButton(p)}</span> ${copy(p.notesDir)}`) : place('Notes', 'With the code', `<span id="move-way">${moveButton(p)}</span>`)}</dl><div id="move-notice">${moveNotice(p)}</div>`)}
         ${p.board ? section('Latest notes', '', short(written, '')) : ''}
         ${section('What Claude remembers', '', `${short(remembered, 'memory')}<div id="memory-notice">${memoryNotice(p)}</div>`)}
         <details class="leave"><summary class="more">Remove from qbs</summary><p>It leaves the workshop and search. Its code, notes and online repositories stay as they are, and you can bring it back in the workshop. Sandboxes that are kept for its workers are deleted.</p>${relisting('remove', p.name, 'Remove')}</details></div></div>`}`;
@@ -323,12 +328,19 @@ function project(p) {
 // The New project form. The draft and the steps of a run outlive the form, so
 // looking at another page loses neither.
 // Until the user says where its code should live, code is null and follows Setup. Besides
-// Setup's answers it can be alone: on their server, without the copy on GitHub.
+// Setup's answers it can be alone or qbsalone: in Forgejo, without the copy on GitHub.
 const EMPTY = { name:'', about:'', first:[''], builtWith:'', code:null, saveOnline:true };
 let draft = structuredClone(EMPTY), setup = null, run = null;
 // slug shows the folder name to expect. The server has the rule and the last word.
 const slug = name => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-+|-+$/g, '');
-const wanted = () => { const at = draft.code ?? setup?.code, code = at === 'qbs' ? 'server' : at, offered = !!currentSave() || offers(); return { ...draft, first: draft.first.filter(t => t.trim()), code: code === 'alone' ? 'server' : code, copy: code === 'server' && !!setup?.github.account, saveOnline: draft.saveOnline && offered, saveOnlineNotOffered: !offered }; };
+// SERVERS are the answers that put code in a Forgejo, and which one it is.
+const SERVERS = { server:'server', alone:'server', qbs:'qbs', qbsalone:'qbs' };
+// ownForgejo reports whether the Forgejo that qbs works with is one of the user's own.
+const ownForgejo = () => !!setup.forgejo.account && !setup.bundled.connected;
+// usual is where code goes by Setup's answer, in the Forgejo that qbs works with now: a user
+// who connected their own gets that, whichever they had chosen.
+const usual = () => setup?.code === 'qbs' && ownForgejo() ? 'server' : setup?.code === 'server' && setup.bundled.connected ? 'qbs' : setup?.code;
+const wanted = () => { const at = draft.code ?? usual(), offered = !!currentSave() || offers(); return { ...draft, first: draft.first.filter(t => t.trim()), code: SERVERS[at] ?? at, copy: (at === 'server' || at === 'qbs') && !!setup?.github.account, saveOnline: draft.saveOnline && offered, saveOnlineNotOffered: !offered }; };
 
 function newProject() {
   const field = (name, label, input) => `<label class="fl"><b>${label}</b>${input}</label>`;
@@ -351,17 +363,22 @@ const away = code => { const host = { github:'github', server:'forgejo' }[code];
 // showCode offers the answers to where the code should live, and says what stands in the
 // way of the one picked.
 function showCode(want, busy) {
-  const { forgejo, github } = setup, done = step => current()?.steps[step]?.state === 'done', copies = forgejo.account && github.account, place = setup.code === 'qbs' ? 'In the Forgejo that comes with qbs' : 'On my own server';
-  const answers = [['github', `On GitHub${github.account ? `, under ${github.account}` : ''}`], ['server', `${place}${copies ? ', with a GitHub copy' : forgejo.account ? `, under ${forgejo.account}` : ''}`], copies && ['alone', `${place}, without a copy`], ['here', 'Only on this computer']].filter(Boolean);
-  const picked = want.code === 'server' && copies && !want.copy ? 'alone' : want.code;
+  const { forgejo, github, bundled: qbsForgejo } = setup, done = step => current()?.steps[step]?.state === 'done', copies = !!github.account;
+  const inForgejo = (kind, place) => [[kind, `${place}${copies ? ', with a GitHub copy' : kind === 'server' && forgejo.account ? `, under ${forgejo.account}` : ''}`], copies && [`${kind === 'server' ? '' : kind}alone`, `${place}, without a copy`]];
+  const answers = [['github', `On GitHub${github.account ? `, under ${github.account}` : ''}`],
+    ...(!ownForgejo() && (qbsForgejo.possible || qbsForgejo.connected || setup.code === 'qbs') ? inForgejo('qbs', 'In the Forgejo that comes with qbs') : []),
+    ...(ownForgejo() || !['qbs', 'server'].includes(setup.code) || setup.code === 'server' && !qbsForgejo.connected ? inForgejo('server', 'On my own server') : []),
+    ['here', 'Only on this computer']].filter(Boolean);
+  const picked = SERVERS[want.code] && copies && !want.copy ? want.code === 'qbs' ? 'qbsalone' : 'alone' : want.code;
   // Code that has gone somewhere stays there. Only a copy can still be left out.
-  const html = answers.map(([k, text]) => `<option value="${k}" ${done('forgejo') && !['server', 'alone'].includes(k) ? 'disabled' : ''}>${esc(text)}</option>`).join('');
+  const html = answers.map(([k, text]) => `<option value="${k}" ${done('forgejo') && SERVERS[k] !== want.code ? 'disabled' : ''}>${esc(text)}</option>`).join('');
   if ($('code').shown !== html) $('code').innerHTML = $('code').shown = html;
   $('code').value = picked; $('code').disabled = busy || done('github');
   const link = text => `<button type="button" class="more" data-to="setup">${text}</button>`, host = away(want.code);
   const note = host ? `<span class="bad">${esc(setup[host].problem)}</span> ${link('Open Setup')}, or choose another place.`
-    : want.code === 'server' && !github.account ? `<span class="${github.broken ? 'bad' : ''}">It gets no copy on GitHub.</span> ${esc(github.problem)} ${link('Open Setup')}`
-    : ({ here:'If this computer breaks, the code is gone. ', alone:setup.code === 'qbs' ? 'This computer has the only copy. ' : 'Your server has the only copy. ' }[picked] ?? '') + `New projects start with your answer in ${link('Setup')}. Change it here for this project only.`;
+    : want.code === 'qbs' && !qbsForgejo.possible && !qbsForgejo.connected ? `<span class="bad">This computer cannot run it yet.</span> ${link('Open Setup')}, or choose another place.`
+    : SERVERS[want.code] && want.copy === false && !github.account ? `<span class="${github.broken ? 'bad' : ''}">It gets no copy on GitHub.</span> ${esc(github.problem)} ${link('Open Setup')}`
+    : ({ here:'If this computer breaks, the code is gone. ', alone:'Your server has the only copy. ', qbsalone:'This computer has the only copy. ' }[picked] ?? '') + `New projects start with your answer in ${link('Setup')}. Change it here for this project only.`;
   if ($('code-note').shown !== note) $('code-note').innerHTML = $('code-note').shown = note;
 }
 
@@ -375,13 +392,14 @@ function showPlan() {
   if (setup) showCode(want, busy); else { code.innerHTML = code.shown = '<option>Checking…</option>'; code.disabled = true; }
   saveOnline.checked = want.saveOnline; saveOnline.disabled = busy; saveOnline.closest('label').hidden = !currentSave() && !offers();
   for (const el of form.querySelectorAll('textarea, [name=name], [name=first], [name=builtWith]')) el.disabled = busy;
-  const steps = [['home', 'Makes a home for its notes', `${setup?.notes || '…'}/${name}`], ['code', 'Makes its code folder', `${setup?.folder ?? '…'}/${name}`],
-    want.code === 'server' && ['forgejo', 'Creates its Forgejo repository', 'Private, with main and next branches'],
+  const steps = [want.code === 'qbs' && setup && (!setup.bundled.connected || now?.steps.server?.state !== 'done' && now?.steps.server) && ['server', 'Sets up the Forgejo that comes with qbs', 'The first time, this downloads up to 1 GB and takes a few minutes'],
+    ['home', 'Makes a home for its notes', `${setup?.notes || '…'}/${name}`], ['code', 'Makes its code folder', `${setup?.folder ?? '…'}/${name}`],
+    SERVERS[want.code] && ['forgejo', 'Creates its Forgejo repository', 'Private, with main and next branches'],
     want.code === 'github' ? ['github', 'Creates its GitHub repository', 'Private, with main and next branches'] : want.copy && ['github', 'Turns on the GitHub copy', 'Private, updated after every change'],
     ['work', 'Adds the first work', n ? `Your ${n === 1 ? 'item' : `${n} items`}, plus one to set up the code` : 'One item, to set up the code']].filter(Boolean);
   const plan = steps.map(([key, title, text], i) => {
     const { state, text: said } = now?.steps[key] ?? {}, mark = { doing:'<span class="spin"></span>', done:CHECK, failed:'<span class="bad"></span>' }[state] ?? `<span>${i + 1}</span>`;
-    const line = state === 'doing' ? key === 'github' ? 'Sending the code. This can take a minute.' : 'Working on it…' : state === 'failed' ? `This did not work. ${said}` : said || text;
+    const line = state === 'doing' ? key === 'github' ? 'Sending the code. This can take a minute.' : said || 'Working on it…' : state === 'failed' ? `This did not work. ${said}` : said || text;
     return `<li class="${state ?? ''}">${mark}<span>${title}<small>${esc(line)}</small></span></li>`;
   }).join('');
   if ($('plan').innerHTML !== plan) $('plan').innerHTML = plan;
@@ -407,7 +425,7 @@ async function loadSetup() {
     history.replaceState(null, '', url({ page:'setup', first:'1' })); fromUrl(); render();
   }
   greeted = true;
-  showPlan(); showSetup();
+  showPlan(); showBring(); showSetup();
   if (first && document.activeElement === $('versions')) openVersions();
 }
 
@@ -664,7 +682,7 @@ function able(first) {
     return bad.length ? ['bad', what, hosts.length === 1 && setup[bad[0]].newToken ? { forgejo:'Needs a new token', github:'Needs you to sign in again' }[bad[0]] : `Waits for ${names(bad)}`] : missing.length ? ['no', what, `Needs ${names(missing)}`] : ['ok', what, `Private, under ${account}`];
   };
   const list = [['ok', 'Show every project and its notes', 'Nothing to set up'], lack ? ['bad', 'Make new projects', `Needs ${lack}`] : ['ok', 'Make new projects', 'Folders, notes and first tasks'],
-    ...{ [code === 'qbs' ? 'qbs' : 'server']: [on(['forgejo'], 'Put their code on your Forgejo', forgejo.account), on(['forgejo', 'github'], 'Keep a private copy on GitHub', github.account)],
+    ...{ [code === 'qbs' ? 'qbs' : 'server']: [code === 'qbs' && !forgejo.account && !forgejo.broken && setup.bundled.possible ? ['no', 'Put their code in Forgejo', 'qbs sets it up with your first project'] : on(['forgejo'], 'Put their code on your Forgejo', forgejo.account), on(['forgejo', 'github'], 'Keep a private copy on GitHub', github.account)],
       github: [on(['github'], 'Put their code on GitHub', github.account)],
       here: [['bad', 'Keep a copy somewhere else', 'Your code is only on this computer']] }[code]];
   const save = currentSave();
@@ -777,7 +795,7 @@ const HOME = { project:'', page:'', open:'', tab:'', notes:'', made:'', first:''
 async function create() {
   if (run?.busy) return;
   run = { busy:true, slug: slug(draft.name), steps:{} };
-  draft.code ??= setup.code; // another answer on Setup is for the next project
+  draft.code ??= usual(); // another answer on Setup is for the next project
   showPlan();
   let made = '';
   try {
@@ -812,19 +830,19 @@ function render() {
   const count = (name, status) => data.items.filter(i => i.project === name && (status ? i.status === status : !finished(i) && i.status !== 'doing')).length;
   const bySize = [...data.projects].sort((a, b) => count(b.name) - count(a.name)), p = data.projects.find(p => p.name === view.project);
 
-  const nav = (name, icon, label) => { const on = (view.project ?? '') === name && !['new', 'setup', 'saving'].includes(view.page); return `<button data-set="project" data-value="${esc(name)}" class="${on ? 'on' : ''}" ${on ? 'aria-current="true"' : ''}>${icon}${esc(label)}${name ? `<span class="marks" data-marks="${esc(name)}"></span><span class="c" title="to do">${count(name) || ''}</span>` : ''}</button>`; };
+  const nav = (name, icon, label) => { const on = (view.project ?? '') === name && !['new', 'bring', 'setup', 'saving'].includes(view.page); return `<button data-set="project" data-value="${esc(name)}" class="${on ? 'on' : ''}" ${on ? 'aria-current="true"' : ''}>${icon}${esc(label)}${name ? `<span class="marks" data-marks="${esc(name)}"></span><span class="c" title="to do">${count(name) || ''}</span>` : ''}</button>`; };
   $('nav').innerHTML = nav('', '<svg class="i" viewBox="0 0 16 16"><path d="M2.5 7 8 2.5 13.5 7v6.5h-11z"/></svg>', 'Workshop') + '<div class="h">Projects</div>' + bySize.map(p => nav(p.name, square(p.name), p.name)).join('') +
-    `<button id="new" class="${view.page === 'new' ? 'on' : ''}" ${view.page === 'new' ? 'aria-current="true"' : ''}><svg class="i" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>New project</button><div class="foot"><button id="version" data-to="versions" hidden></button><button data-to="setup" class="${view.page === 'setup' ? 'on' : ''}" ${view.page === 'setup' ? 'aria-current="true"' : ''}><svg class="i" viewBox="0 0 16 16"><path d="M2 4.5h7M13 4.5h1M2 11.5h1M7 11.5h7"/><circle cx="11" cy="4.5" r="1.7"/><circle cx="5" cy="11.5" r="1.7"/></svg>Setup<span class="tri" id="attention" role="img" aria-label="needs attention" ${broken() ? '' : 'hidden'}></span></button></div>`;
+    `<button id="new" class="${view.page === 'new' ? 'on' : ''}" ${view.page === 'new' ? 'aria-current="true"' : ''}><svg class="i" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>New project</button><button id="bring" class="${view.page === 'bring' ? 'on' : ''}" ${view.page === 'bring' ? 'aria-current="true"' : ''}><svg class="i" viewBox="0 0 16 16"><path d="M8 2.5v7M4.8 6.5 8 9.7l3.2-3.2M2.5 10v3.5h11V10"/></svg>Bring one in</button><div class="foot"><button id="version" data-to="versions" hidden></button><button data-to="setup" class="${view.page === 'setup' ? 'on' : ''}" ${view.page === 'setup' ? 'aria-current="true"' : ''}><svg class="i" viewBox="0 0 16 16"><path d="M2 4.5h7M13 4.5h1M2 11.5h1M7 11.5h7"/><circle cx="11" cy="4.5" r="1.7"/><circle cx="5" cy="11.5" r="1.7"/></svg>Setup<span class="tri" id="attention" role="img" aria-label="needs attention" ${broken() ? '' : 'hidden'}></span></button></div>`;
   // A form being filled in stays as it is, and so do the lanes and a chat.
   const isHome = !view.page && !view.project, chatting = view.page === 'chat' && !!p;
   $('lists').className = `in ${isHome ? 'workshop' : chatting ? 'talking' : ''}`;
-  if (!$(isHome ? 'lanes' : chatting ? `chat-of-${p.name}` : { new:'form', setup:'setup' }[view.page])) $('lists').innerHTML = `
-    ${isHome ? '' : `<div class="top">${view.page === 'new' ? '<span>Projects</span><span>/</span><b>New</b>' : view.page === 'setup' ? '<b>Setup</b>' : view.page === 'saving' ? '<b>Saved notes</b>' : view.project === LOOSE ? '<b>Your notes</b>' : view.project ? `<span>Projects</span><span>/</span><b>${esc(view.project)}</b>` : ''}<span class="spacer"></span><span id="saved">${savedLine()}</span></div>`}
-    ${view.page === 'new' ? newProject() : view.page === 'setup' ? '<div id="setup"></div>' : view.page === 'saving' ? savingPage() : !view.project ? home() : view.project === LOOSE ? looseNotes() : p ? `<div id="project-head"></div>${project(p)}` : data.removed.includes(view.project) ? `<div class="title"><div><h1>You removed ${esc(view.project)}</h1><p>It is not in qbs any more. Its code, notes and online repositories are as they were.</p></div>${relisting('restore', view.project, 'Bring back')}</div>` : data.lost?.includes(view.project) ? lostProject(view.project) : loaded ? '<div class="title"><div><h1>No such project</h1><p>It may have been renamed or have no notes yet.</p></div></div>' : ''}`;
+  if (!$(isHome ? 'lanes' : chatting ? `chat-of-${p.name}` : { new:'form', bring:'bring-page', setup:'setup' }[view.page])) $('lists').innerHTML = `
+    ${isHome ? '' : `<div class="top">${view.page === 'new' ? '<span>Projects</span><span>/</span><b>New</b>' : view.page === 'bring' ? '<span>Projects</span><span>/</span><b>Bring one in</b>' : view.page === 'setup' ? '<b>Setup</b>' : view.page === 'saving' ? '<b>Saved notes</b>' : view.project === LOOSE ? '<b>Your notes</b>' : view.project ? `<span>Projects</span><span>/</span><b>${esc(view.project)}</b>` : ''}<span class="spacer"></span><span id="saved">${savedLine()}</span></div>`}
+    ${view.page === 'new' ? newProject() : view.page === 'bring' ? '<div id="bring-page"></div>' : view.page === 'setup' ? '<div id="setup"></div>' : view.page === 'saving' ? savingPage() : !view.project ? home() : view.project === LOOSE ? looseNotes() : p ? `<div id="project-head"></div>${project(p)}` : data.removed.includes(view.project) ? `<div class="title"><div><h1>You removed ${esc(view.project)}</h1><p>It is not in qbs any more. Its code, notes and online repositories are as they were.</p></div>${relisting('restore', view.project, 'Bring back')}</div>` : data.lost?.includes(view.project) ? lostProject(view.project) : loaded ? '<div class="title"><div><h1>No such project</h1><p>It may have been renamed or have no notes yet.</p></div></div>' : ''}`;
   if (isHome) showHome(bySize, count); else showSaved();
   if (p) { fill($('project-head'), projectHead(p)); if (chatting) fill($('chat-hosts'), hosts(p) || NO_HOST); if (view.page === 'releases') fill($('releases'), releasesOf(p)); }
-  showLanes(); showPlan(); showSetup();
-  document.title = view.page === 'new' ? 'New project · qbs' : view.page === 'setup' ? 'Setup · qbs' : view.page === 'saving' ? 'Saved notes · qbs' : view.project ? `${calls(view.project)} · qbs` : 'qbs';
+  showLanes(); showPlan(); showBring(); showSetup();
+  document.title = view.page === 'new' ? 'New project · qbs' : view.page === 'bring' ? 'Bring in a project · qbs' : view.page === 'setup' ? 'Setup · qbs' : view.page === 'saving' ? 'Saved notes · qbs' : view.project ? `${calls(view.project)} · qbs` : 'qbs';
   $('problem').hidden = !data.problem;
   $('problem').textContent = data.problem ? `Some files could not be read:\n${data.problem}` : '';
   renderReader();
@@ -920,6 +938,7 @@ async function go(change) {
   if (view.open !== from) { more.delete('about'); await read(); }
   render();
   loadSetup(); loadSaving(); loadPlace(); loadMemories(); loadReleases(); if (view.page === 'setup') loadParts();
+  if (from === view.open) loadCopies();
   if (view.open && view.open !== from) $('drawer').focus();
   else if (edited && !view.edit && view.open) ($('edit-note') ?? $('drawer')).focus();
   else if (from && !view.open) again(`[data-open="${CSS.escape(from)}"]`, openedInRest)?.focus({ preventScroll: true });
@@ -951,7 +970,7 @@ document.addEventListener('click', e => {
     if (to.origin === location.origin && to.pathname === '/' && to.searchParams.has('open')) { e.preventDefault(); endSearch(); go({ open: to.searchParams.get('open'), edit: to.searchParams.get('edit'), versions: to.searchParams.get('versions') }); return; }
     if (to.origin === location.origin && to.pathname === '/' && a.closest('.lane')) { e.preventDefault(); go({ ...HOME, ...Object.fromEntries(to.searchParams) }); $('scroll').scrollTop = 0; return; }
   }
-  if (homeClick(b) || noteClick(b) || moveClick(b) || memoryClick(b) || pastClick(b) || savingClick(b)) return;
+  if (homeClick(b) || bringClick(b) || noteClick(b) || moveClick(b) || memoryClick(b) || pastClick(b) || copyClick(b) || savingClick(b)) return;
   if (b?.id === 'close') go({ open: '' });
   else if (b?.id === 'new') { go({ ...HOME, page: 'new' }).then(() => $('form').elements.name.focus()); $('scroll').scrollTop = 0; }
   else if (b?.dataset.to) { stopEdit(); refused = ''; go({ ...HOME, page:'setup' }).then(() => { if (b.dataset.to === 'versions') openVersions(); }); $('scroll').scrollTop = 0; }
@@ -985,7 +1004,9 @@ document.addEventListener('click', e => {
   else if (!e.target.closest('#results, .search')) $('results').hidden = true;
 });
 $('lists').oninput = e => {
+  if (bringInput(e)) return;
   const { name, value, checked, type } = e.target, tasks = [...document.querySelectorAll('[name=first]')];
+  if (e.target.id === 'github-copy') { copySwitch(e.target); return; }
   if (view.page === 'saving') { if (name === 'online') savingSwitch(e.target); return; }
   if (view.page === 'setup') { if (name === 'code') choose(value); else edit.values[name] = type === 'checkbox' ? checked : value; if (name === 'address') $('found').hidden = !isNear(value); return; }
   if (!e.target.closest('#form')) return; // a chat's box, in a lane or on its page
@@ -999,20 +1020,21 @@ $('lists').oninput = e => {
   if (name === 'code') for (const [step, { state }] of Object.entries(current()?.steps ?? {})) if (state === 'failed') delete run.steps[step];
   showPlan();
 };
-$('lists').onsubmit = e => { e.preventDefault(); if (e.target.id === 'edit') saveEdit(); else if (e.target.id === 'form') create(); };
+$('lists').onsubmit = e => { e.preventDefault(); if (bringSubmit(e.target)) return; if (e.target.id === 'edit') saveEdit(); else if (e.target.id === 'form') create(); };
 $('q').oninput = search;
 $('q').onfocus = search;
 document.onkeydown = e => {
   if (noteKey(e) || pastKey(e)) return;
   const typing = e.target === $('q'), field = e.target.matches('input, textarea') || e.target.isContentEditable;
-  // Only the button creates a project: Enter goes to the next field.
-  if (e.key === 'Enter' && e.target.matches('#form input')) { e.preventDefault(); const all = [...$('form').elements].filter(x => !x.disabled && x.matches('input, textarea, select, button')); all[all.indexOf(e.target) + 1]?.focus(); }
+  // Only the button creates a project or brings one in: Enter goes to the next field.
+  if (e.key === 'Enter' && e.target.matches('#bring-form input')) { e.preventDefault(); $('bring-in').focus(); }
+  else if (e.key === 'Enter' && e.target.matches('#form input')) { e.preventDefault(); const all = [...$('form').elements].filter(x => !x.disabled && x.matches('input, textarea, select, button')); all[all.indexOf(e.target) + 1]?.focus(); }
   else if (e.key === '/' && !field && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); $('q').focus(); }
   else if (e.key === 'Escape' && (typing || !$('results').hidden)) { endSearch(); $('q').blur(); }
   else if (e.key === 'Escape' && view.open) go({ open: '' });
   else if (e.key === 'Enter' && typing) document.querySelector('#results .r')?.click();
 };
-window.onpopstate = async () => { fromUrl(); await read(); render(); loadReleases(); };
+window.onpopstate = async () => { fromUrl(); await read(); render(); loadReleases(); loadCopies(); };
 // Agents change these files all day, so catch up whenever the user comes back.
 window.onfocus = load;
 document.addEventListener('lanes', load);
@@ -1020,7 +1042,7 @@ document.addEventListener('workshop', showLanes);
 setInterval(catchUp, 3000);
 
 fromUrl();
-load();
+load().then(loadCopies);
 workshop.load();
 </script>
 </body>

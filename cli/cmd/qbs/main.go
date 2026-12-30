@@ -16,9 +16,11 @@ import (
 	"github.com/apourman/qbs"
 	overviewpage "github.com/apourman/qbs/app/overview/presentation"
 	backlogcli "github.com/apourman/qbs/cli/backlog/presentation"
+	forgejocli "github.com/apourman/qbs/cli/forgejo/presentation"
 	lanescli "github.com/apourman/qbs/cli/lanes/presentation"
 	leftoverscli "github.com/apourman/qbs/cli/leftovers/presentation"
 	notescli "github.com/apourman/qbs/cli/notes/presentation"
+	projectscli "github.com/apourman/qbs/cli/projects/presentation"
 	sandboxescli "github.com/apourman/qbs/cli/sandboxes/presentation"
 	updatecli "github.com/apourman/qbs/cli/selfupdate/presentation"
 	shared "github.com/apourman/qbs/cli/shared/presentation"
@@ -28,6 +30,7 @@ import (
 	agents "github.com/apourman/qbs/core/agents/usecases"
 	backlogfiles "github.com/apourman/qbs/core/backlog/data"
 	backlog "github.com/apourman/qbs/core/backlog/usecases"
+	forgejocases "github.com/apourman/qbs/core/forgejo/usecases"
 	lanesdomain "github.com/apourman/qbs/core/lanes/domain"
 	leftoverfiles "github.com/apourman/qbs/core/leftovers/data"
 	leftovers "github.com/apourman/qbs/core/leftovers/usecases"
@@ -114,7 +117,9 @@ func commands() Commands {
 	sandboxes := wireSandboxes()
 	lanes := wireLanes(sandboxes)
 	overview := overviewCommands(initWorkspace, findBacklog, findNotes, usualAddress, []overviewpage.ComparePart{compareSkills, compareAgents, compareInstructions}, executable, sandboxes, lanes)
+	forgejo := forgejoHost(sandboxes)
 	return Commands{
+		Forgejo:          forgejocli.Commands{ReadForgejoKey: forgejocases.NewReadForgejoKeyUseCase(sandboxes.Forgejo, forgejo, forgejo)},
 		Version:          version,
 		ClearReplacedQbs: selfupdate.NewClearReplacedQbsUseCase(executable),
 		InitWorkspace:    initWorkspace,
@@ -134,6 +139,14 @@ func commands() Commands {
 			OpenBoard: overview.Board,
 		},
 		Overview: overview,
+		Projects: projectscli.Commands{
+			FindProject: workspace.NewFindProjectUseCase(repositories),
+			SaveProject: saveProject(sandboxes),
+			Bringing: func(folder string) (projectscli.LookAtOriginal, projectscli.BringInProject) {
+				bring := bringing(folder, projectStore(folder, findNotes), sandboxes)
+				return bring.look, bring.bringIn
+			},
+		},
 		Notes: notescli.Commands{
 			FindProject:   workspace.NewFindProjectUseCase(repositories),
 			FindNotes:     findNotes,

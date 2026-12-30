@@ -177,6 +177,14 @@ func (g GitHub) Repository(slug string) (projects.Repository, error) {
 	return view(owner + "/" + slug)
 }
 
+// Look returns the repository called by its owner and name.
+func (g GitHub) Look(name string) (projects.Repository, error) {
+	if _, err := g.Account(); err != nil {
+		return projects.Repository{}, err
+	}
+	return view(name)
+}
+
 // view asks GitHub about the repository called name.
 func view(name string) (projects.Repository, error) {
 	found := projects.Repository{Name: name, Address: web + "/" + name + ".git"}
@@ -226,11 +234,7 @@ func (g GitHub) Create(slug, about string) (projects.Repository, error) {
 // that made the repository. Git in dir does the same from then on, since a user who is new
 // to this has no other way, and one who has Git use SSH may have a key that is locked.
 func (GitHub) Push(dir string, to projects.Repository) error {
-	err := publish(dir, ghEnv, to.Address, to.Address,
-		"credential.helper=", "credential."+web+".helper="+signedIn,
-		// The user may have Git use SSH instead, with a key that is locked now. The
-		// longest rule wins, and none is longer than the whole address.
-		"url."+to.Address+".insteadOf="+to.Address)
+	err := publish(dir, ghEnv, to.Address, to.Address, signedInTo(to.Address)...)
 	switch {
 	case err == nil: // as gh auth setup-git does for every project
 		return signsIn(dir, web, signedIn, to.Address)
@@ -241,6 +245,14 @@ func (GitHub) Push(dir string, to projects.Repository) error {
 		return errors.New(noAnswer)
 	}
 	return errors.New("GitHub did not take it. Git says: " + strings.TrimPrefix(err.Error(), "git: "))
+}
+
+// signedInTo is what has Git sign in at address as gh does, and in no other way.
+func signedInTo(address string) []string {
+	return []string{"credential.helper=", "credential." + web + ".helper=" + signedIn,
+		// The user may have Git use SSH instead, with a key that is locked now. The
+		// longest rule wins, and none is longer than the whole address.
+		"url." + address + ".insteadOf=" + address}
 }
 
 // signsIn has Git in dir sign in at web with the credential helper from then on, and
@@ -293,4 +305,29 @@ func (GitHub) Head(of projects.Repository, branch string) (string, error) {
 		return "", nil
 	}
 	return head, err
+}
+
+// Branches returns each branch of of with its latest commit.
+func (GitHub) Branches(of projects.Repository) (map[string]string, error) {
+	return commits(of, "branches")
+}
+
+// Tags returns each tag of of with its commit.
+func (GitHub) Tags(of projects.Repository) (map[string]string, error) {
+	return commits(of, "tags")
+}
+
+// commits returns the commit of each of what of has, by name.
+func commits(of projects.Repository, what string) (map[string]string, error) {
+	out, err := gh("api", "repos/"+of.Name+"/"+what, "--paginate", "--jq", `.[] | .name + " " + .commit.sha`)
+	if err != nil {
+		return nil, err
+	}
+	at := map[string]string{}
+	for line := range strings.Lines(out) {
+		if name, commit, ok := strings.Cut(strings.TrimSpace(line), " "); ok {
+			at[name] = commit
+		}
+	}
+	return at, nil
 }

@@ -50,10 +50,57 @@ type (
 	HandOverForgejo interface{ Execute() }
 )
 
+// Starter starts that Forgejo for whoever asks, on Setup, for a new project or for one that
+// there is, one at a time and never beside another thing that is done with sandboxes. Every
+// page can follow it.
+type Starter struct {
+	startForgejo StartForgejo
+	// now is how the start stands, and sandboxes what is done with those. kept is nil while no
+	// page is served.
+	now       sandboxing
+	sandboxes *sandboxing
+	kept      *keptForgejo
+}
+
+// NewStarter returns the starter that runs startForgejo.
+func NewStarter(startForgejo StartForgejo) *Starter { return &Starter{startForgejo: startForgejo} }
+
+// Execute starts it. Ending qbs gives it up, and waits until it has cleaned up.
+func (s *Starter) Execute(ctx context.Context, in workflows.StartForgejoInput) (refusal string, err error) {
+	if s.sandboxes != nil {
+		if !s.sandboxes.begin("Starting") {
+			return "Something else is being done with sandboxes. Try again when that is done.", nil
+		}
+		defer s.sandboxes.end("")
+	}
+	s.now.begin("Starting")
+	defer func() {
+		if err != nil {
+			s.now.end(err.Error())
+			return
+		}
+		s.now.end(refusal)
+	}()
+	if s.kept != nil {
+		ctx = s.kept.running
+		s.kept.starts.RLock()
+		defer s.kept.starts.RUnlock()
+	}
+	report := in.Report
+	in.Report = func(doing string) {
+		if s.sandboxes != nil {
+			s.sandboxes.report(doing)
+		}
+		s.now.report(doing)
+		report(doing)
+	}
+	return s.startForgejo.Execute(ctx, in)
+}
+
 // ForgejoSetup is what the part of Setup about that Forgejo is wired to.
 type ForgejoSetup struct {
 	ShowForgejo           ShowForgejo
-	StartForgejo          StartForgejo
+	StartForgejo          *Starter
 	ReadForgejoPassword   ReadForgejoPassword
 	ChangeForgejoPassword ChangeForgejoPassword
 	KeepForgejo           KeepForgejo
@@ -90,7 +137,10 @@ type passwordView struct {
 // addForgejo adds the part of Setup about the Forgejo that comes with qbs to mux. It can make
 // sandboxes ready, so nothing else is done about those meanwhile.
 func addForgejo(mux *http.ServeMux, setup ForgejoSetup, sandboxes *sandboxing) {
-	starting := &sandboxing{}
+	starting := setup.StartForgejo
+	if starting != nil {
+		starting.sandboxes, starting.kept = sandboxes, setup.kept
+	}
 	if setup.kept != nil {
 		sandboxes.looking = &setup.kept.looking
 	}
@@ -100,7 +150,7 @@ func addForgejo(mux *http.ServeMux, setup ForgejoSetup, sandboxes *sandboxing) {
 	})
 	mux.HandleFunc("GET /api/forgejo", func(w http.ResponseWriter, r *http.Request) {
 		view := forgejoView{}
-		if view.Doing, view.Failed = starting.now(); view.Doing != "" {
+		if view.Doing, view.Failed = starting.now.now(); view.Doing != "" {
 			web.Send(w, http.StatusOK, view)
 			return
 		}
@@ -116,25 +166,10 @@ func addForgejo(mux *http.ServeMux, setup ForgejoSetup, sandboxes *sandboxing) {
 	})
 	// Like making sandboxes ready, it answers at the end and goes on when the page is closed.
 	mux.HandleFunc("POST /api/forgejo/start", change(&sync.Mutex{}, func(struct{}) (string, error) {
-		if !sandboxes.begin("Starting") {
-			return "Something else is being done with sandboxes. Start Forgejo when that is done.", nil
-		}
-		defer sandboxes.end("")
-		starting.begin("Starting")
-		ctx := context.Background()
-		if setup.kept != nil { // ending qbs gives it up, and waits until it has cleaned up
-			ctx = setup.kept.running
-			setup.kept.starts.RLock()
-			defer setup.kept.starts.RUnlock()
-		}
-		refusal, err := setup.StartForgejo.Execute(ctx, workflows.StartForgejoInput{Report: func(doing string) {
-			sandboxes.report(doing)
-			starting.report(doing)
-		}})
+		refusal, err := starting.Execute(context.Background(), workflows.StartForgejoInput{Report: func(string) {}})
 		if err != nil {
 			refusal = err.Error()
 		}
-		starting.end(refusal)
 		return refusal, nil
 	}))
 	mux.HandleFunc("GET /api/forgejo/password", func(w http.ResponseWriter, r *http.Request) {
@@ -159,6 +194,8 @@ type keptForgejo struct {
 	replaced *atomic.Bool
 	// first is closed after the first look, and ended after the last.
 	first, ended chan struct{}
+	// again is told to look without waiting for the next time.
+	again chan struct{}
 	// running ends with stop, which leave calls.
 	running context.Context
 	stop    context.CancelFunc
@@ -175,7 +212,7 @@ type keptForgejo struct {
 // ended by itself, too.
 func (f ForgejoSetup) keep(replaced *atomic.Bool) *keptForgejo {
 	ctx, stop := context.WithCancel(context.Background())
-	k := &keptForgejo{leaveForgejo: f.LeaveForgejo, handOverForgejo: f.HandOverForgejo, replaced: replaced, first: make(chan struct{}), ended: make(chan struct{}), running: ctx, stop: stop, giveUp: func() {}}
+	k := &keptForgejo{leaveForgejo: f.LeaveForgejo, handOverForgejo: f.HandOverForgejo, replaced: replaced, first: make(chan struct{}), ended: make(chan struct{}), again: make(chan struct{}, 1), running: ctx, stop: stop, giveUp: func() {}}
 	go func() {
 		defer close(k.ended)
 		for look := 0; ctx.Err() == nil; look++ {
@@ -203,6 +240,7 @@ func (f ForgejoSetup) keep(replaced *atomic.Bool) *keptForgejo {
 			}
 			select {
 			case <-ctx.Done():
+			case <-k.again:
 			case <-time.After(eachLook):
 			}
 		}
@@ -237,6 +275,15 @@ func (k *keptForgejo) handOver() {
 	k.looking.Lock() // until a look that ran has cleaned up
 	defer k.looking.Unlock()
 	k.handOverForgejo.Execute()
+}
+
+// look has it looked after now, as when a qbs that was to take its place does not start and
+// this one has let go of it.
+func (k *keptForgejo) look() {
+	select {
+	case k.again <- struct{}{}:
+	default: // it looks already
+	}
 }
 
 // leave ends Forgejo with this qbs.
