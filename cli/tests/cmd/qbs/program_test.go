@@ -147,11 +147,9 @@ func build(version, forgejo, address string, changed map[string]string) (string,
 	if err != nil {
 		return "", err
 	}
-	replace := maps.Clone(changed)
+	replace := map[string]string{}
+	maps.Copy(replace, changed)
 	if runtime.GOOS == "windows" {
-		if replace == nil {
-			replace = map[string]string{}
-		}
 		trust := filepath.Join(dir, "trust.go")
 		if err := os.WriteFile(trust, []byte(machine.TrustNamed), 0o644); err != nil {
 			return "", err

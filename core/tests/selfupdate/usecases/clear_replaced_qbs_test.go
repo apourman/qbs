@@ -6,9 +6,9 @@ import (
 	app "github.com/apourman/qbs/core/selfupdate/usecases"
 )
 
-func TestClearReplacedClearsWhatUpdatesLeft(t *testing.T) {
+func TestClearReplacedQbsClearsWhatUpdatesLeft(t *testing.T) {
 	qbs := &installed{}
-	app.NewClearReplacedUseCase(qbs).Execute()
+	app.NewClearReplacedQbsUseCase(qbs).Execute()
 	if !qbs.cleared {
 		t.Error("nothing was cleared")
 	}

@@ -220,7 +220,11 @@ func TestForgejo(t *testing.T) {
 	m.post("/api/update-check", "{}")
 	m.post("/api/update", `{"version":"`+newest+`"}`)
 	m.untilSays(`"restart":"` + newest + `"`)
-	m.post("/api/restart", "{}")
+	_, said := m.post("/api/restart", "{}")
+	var answer struct{ Ticket string }
+	if err := json.Unmarshal([]byte(said), &answer); err != nil {
+		t.Fatalf("%v in %s", err, said)
+	}
 	b.Timeout = 30 * time.Second
 	if status, _, _ := qbs.Get(b, "/api/update"); status != http.StatusForbidden { // it lets browsers in anew
 		t.Errorf("the new qbs did not take over: %d", status)
@@ -228,8 +232,10 @@ func TestForgejo(t *testing.T) {
 	if _, err := http.Get(first.Address); err != nil {
 		t.Errorf("after an update Forgejo does not run: %v", err)
 	}
-	// Told to stop at once, the new one may not have looked at Forgejo yet.
-	time.Sleep(10 * time.Second)
+	qbs.Get(b, "/?ticket="+answer.Ticket)
+	if status, _, _ := qbs.Get(b, "/api/setup"); status != http.StatusOK { // answers once the new one uses Forgejo
+		t.Errorf("the new qbs says %d", status)
+	}
 	qbs.stop(t)
 	gone("after the new qbs was told to stop")
 	step("updated qbs from the page")

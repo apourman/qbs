@@ -27,7 +27,8 @@ func PutProgram(program []byte, path string, mode os.FileMode, check func(file s
 	// WSL can be set to keep Linux's permissions on the files of Windows, and then starts only
 	// what may be executed. Without them it may refuse this, and needs it for nothing.
 	_ = file.Chmod(mode)
-	if err := errors.Join(err, file.Close()); err != nil {
+	// Without Sync a computer that loses power can have the new name and not what is in it.
+	if err := errors.Join(err, file.Sync(), file.Close()); err != nil {
 		return err
 	}
 	if check != nil {

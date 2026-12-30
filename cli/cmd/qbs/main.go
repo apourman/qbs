@@ -83,7 +83,6 @@ func main() {
 	// may steer the terminal.
 	stdout, stderr := shared.Terminal(os.Stdout), shared.Terminal(os.Stderr)
 	log.SetOutput(stderr) // the web server's own messages
-	selfupdate.NewClearReplacedUseCase(executablefiles.Executable{Path: os.Executable}).Execute()
 	if err := commands().Run(os.Args[1:], os.Stdin, stdout, stderr); err != nil {
 		fmt.Fprintln(stderr, "qbs:", err)
 		if errors.Is(err, updatecli.ErrPartFailed) {
@@ -112,8 +111,9 @@ func commands() Commands {
 	sandboxes := wireSandboxes()
 	overview := overviewCommands(initWorkspace, findBacklog, findNotes, usualAddress, []overviewpage.ComparePart{compareSkills, compareAgents, compareInstructions}, executable, sandboxes)
 	return Commands{
-		Version:       version,
-		InitWorkspace: initWorkspace,
+		Version:          version,
+		ClearReplacedQbs: selfupdate.NewClearReplacedQbsUseCase(executable),
+		InitWorkspace:    initWorkspace,
 		Skills: skillscli.Commands{
 			ImportSkills:     skills.NewImportSkillsUseCase(skillDirs, skillStore),
 			ListSkills:       skills.NewListSkillsUseCase(skillDirs, skillStore),

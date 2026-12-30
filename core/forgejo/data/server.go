@@ -311,7 +311,7 @@ func (s *Server) Leave(ctx context.Context) error {
 		return err
 	}
 	defer release()
-	s.letGo()
+	s.HandOver()
 	last, ok, err := lock(s.users(), true)
 	if !ok || err != nil {
 		return err
@@ -320,10 +320,8 @@ func (s *Server) Leave(ctx context.Context) error {
 	return s.stop(ctx)
 }
 
-// HandOver lets go of it.
-func (s *Server) HandOver() { s.letGo() }
-
-func (s *Server) letGo() {
+// HandOver lets go of what says that this qbs uses it.
+func (s *Server) HandOver() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.release != nil {
@@ -339,7 +337,7 @@ func (s *Server) Stop(ctx context.Context) error {
 		return err
 	}
 	defer release()
-	s.letGo()
+	s.HandOver()
 	return s.stop(ctx)
 }
 

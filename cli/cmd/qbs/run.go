@@ -63,10 +63,15 @@ Commands:
                    the skills, agents and shared instructions that are installed
 `
 
+// ClearReplacedQbs deletes what earlier updates could not.
+type ClearReplacedQbs interface{ Execute() }
+
 // Commands routes qbs invocations to the features' commands main wires in.
 type Commands struct {
 	// Version is the release this binary reports for --version.
 	Version string
+	// ClearReplacedQbs runs at each start.
+	ClearReplacedQbs ClearReplacedQbs
 	// InitWorkspace provisions a repository's local AI workspace for qbs init.
 	InitWorkspace workspacecli.InitWorkspace
 	// Skills runs the qbs skills commands.
@@ -90,6 +95,7 @@ type Commands struct {
 // Run dispatches a qbs invocation, reading input for interactive prompts. It
 // returns an error suitable for display by the executable entry point.
 func (c Commands) Run(args []string, input io.Reader, stdout, stderr io.Writer) error {
+	c.ClearReplacedQbs.Execute()
 	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
 		_, err := io.WriteString(stdout, usage)
 		return err
