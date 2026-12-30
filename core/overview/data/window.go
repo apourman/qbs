@@ -140,7 +140,10 @@ func (d Desktop) ReplaceWindow(program []byte, version string) error {
 		return err
 	}
 	unnoted, err := d.putWindow(window, program, version)
-	return errors.Join(err, unnoted)
+	if unnoted != nil {
+		return overview.UnnotedWindow{Why: unnoted}
+	}
+	return err
 }
 
 // putWindow puts program in window, a path, with the licences beside it, and writes down

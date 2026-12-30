@@ -17,6 +17,7 @@ type menu struct {
 	desktop
 	processor string
 	full      bool // whether nothing more can be installed
+	unnoted   bool // whether the version of a window cannot be kept
 	icon      overview.Icon
 	added     []string
 }
@@ -119,5 +120,16 @@ func TestAddIconLeavesTheIconOfQbsOnWindowsUntilTheAnswerIsYes(t *testing.T) {
 		if (said == nil) != (c.why == "") || said != nil && !strings.Contains(said.Error(), c.why) {
 			t.Errorf("%s: said %v, want %q", name, said, c.why)
 		}
+	}
+}
+
+// The window is in place also without the note of its version, so it is not said to be missing.
+func TestAddIconSaysNoWindowIsMissingWhereOnlyItsNoteIs(t *testing.T) {
+	const file = "qbs-window_1.2.3_windows_amd64.exe"
+	listed := published{file: "window", "SHA256SUMS": fmt.Sprintf("%x  %s\n", sha256.Sum256([]byte("window")), file)}
+	m := menu{processor: "amd64", unnoted: true, icon: overview.Icon{Target: installedIn + `\qbs-window.exe`, Arguments: `"C:\code"`}}
+	out, err := app.NewAddIconUseCase(&m, listed, "1.2.3").Execute(app.AddIconInput{Folder: "/folder", Icon: app.IconStays})
+	if err != nil || out.NoWindow != nil || !out.Kept {
+		t.Errorf("kept %v, no window %v, %v", out.Kept, out.NoWindow, err)
 	}
 }

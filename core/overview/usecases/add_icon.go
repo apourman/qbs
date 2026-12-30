@@ -33,7 +33,7 @@ type AddIconInput struct {
 type AddIconOutput struct {
 	Where    string
 	NoWindow error
-	// Windows says that the icon there was opened a qbs on Windows.
+	// Windows says that the icon which was there opened a qbs on Windows.
 	Windows bool
 	// Asks says that nothing was done: the input has to say which of the two qbs the icon is
 	// to open.
@@ -82,7 +82,12 @@ func (u AddIconUseCase) addWindow(processor, folder string, kept bool) (string, 
 		return "", err
 	}
 	if kept {
-		return "", u.desktop.ReplaceWindow(program, u.version)
+		err := u.desktop.ReplaceWindow(program, u.version)
+		// The window is in place also without its note, as where AddWindowIcon puts it.
+		if errors.As(err, new(overview.UnnotedWindow)) {
+			err = nil
+		}
+		return "", err
 	}
 	return u.desktop.AddWindowIcon(program, u.version, folder)
 }

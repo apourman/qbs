@@ -239,10 +239,7 @@ func (c Commands) addIcon(folder string, stdout io.Writer) error {
 	}
 	var said []string
 	if added.Kept {
-		said = append(said, stillOpens("on Windows", folder))
-		if added.NoWindow != nil {
-			said = append(said, noOwnWindow(added.NoWindow))
-		}
+		said = stillOpens("on Windows", folder, added.NoWindow)
 	} else {
 		said = append(said, fmt.Sprintf("Added qbs to %s. It opens the projects in %s.", added.Where, shared.Printable(folder)))
 		if added.NoWindow != nil {
@@ -272,13 +269,14 @@ func (c Commands) askWhichQbs(stdout io.Writer, has, this string) (app.IconChoic
 	return app.IconStays, nil
 }
 
-// stillOpens says that the icon stays with the qbs that has names, and how this one opens.
-func stillOpens(has, folder string) string {
-	return fmt.Sprintf("The icon in your Start menu still opens qbs %s. This qbs opens with: qbs app --window \"%s\"", has, shared.Printable(folder))
-}
-
-func noOwnWindow(why error) string {
-	return fmt.Sprintf("qbs's own window was not installed: %s.", strings.TrimSuffix(why.Error(), "."))
+// stillOpens says that the icon stays with the qbs that has names, how this one opens, and,
+// with noWindow, why it has no window of its own.
+func stillOpens(has, folder string, noWindow error) []string {
+	said := []string{fmt.Sprintf("The icon in your Start menu still opens qbs %s. This qbs opens with: qbs app --window \"%s\"", has, shared.Printable(folder))}
+	if noWindow != nil {
+		said = append(said, fmt.Sprintf("qbs's own window was not installed: %s.", strings.TrimSuffix(noWindow.Error(), ".")))
+	}
+	return said
 }
 
 // install installs qbs on Windows, with an icon for the projects in folder. Where the icon
@@ -297,10 +295,7 @@ func (c Commands) install(folder string, stdout io.Writer) error {
 	}
 	said := []string{fmt.Sprintf("Installed qbs in %s. In a new terminal, qbs runs it.", shared.Printable(done.Folder))}
 	if done.Kept {
-		said = append(said, stillOpens("in "+shared.Printable(done.WSL), folder))
-		if done.NoWindow != nil {
-			said = append(said, noOwnWindow(done.NoWindow))
-		}
+		said = append(said, stillOpens("in "+shared.Printable(done.WSL), folder, done.NoWindow)...)
 	} else {
 		said = append(said, fmt.Sprintf("Added qbs to the Windows Start menu. It opens the projects in %s.", shared.Printable(folder)))
 		if done.NoWindow != nil {
