@@ -14,6 +14,8 @@ will produce `0.x.0`. After 1.0, breaking changes use the usual major bump.
 
 `make build` needs only Go. The editor of the notes pages is a bundle that is committed; whoever
 changes `tools/editor/` runs `tools/build-editor.sh`, which needs Node, and commits what it makes.
+The rules that tell keys and passwords in notes are gitleaks': raise their version in
+`tools/build-secret-rules.sh`, run it, and commit what it makes.
 
 ## Tests
 

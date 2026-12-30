@@ -39,6 +39,15 @@ type Forgejo struct {
 	Absent func(address string) bool
 }
 
+// noReply is the error of a server that cannot be reached now.
+type noReply string
+
+func (n noReply) Error() string { return string(n) }
+
+func noForgejo(address string) error {
+	return noReply(fmt.Sprintf("Forgejo does not answer at %s. Is it running?", address))
+}
+
 // client follows no redirect: it could carry the token somewhere else.
 var client = &http.Client{
 	Timeout:       30 * time.Second,
@@ -122,7 +131,7 @@ func (f Forgejo) login() (projects.Login, error) {
 		return projects.Login{}, problem
 	}
 	if f.Absent != nil && f.Absent(address) {
-		return projects.Login{}, fmt.Errorf("Forgejo does not answer at %s. Is it running?", address)
+		return projects.Login{}, noForgejo(address)
 	}
 	// Windows keeps no such permissions; a user's folder is their own there.
 	if err == nil && runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
@@ -219,7 +228,7 @@ func ask(login projects.Login, method, path string, body, reply any) error {
 		return fmt.Errorf("This computer does not trust the certificate of %s.", login.Address)
 	}
 	if err != nil {
-		return fmt.Errorf("Forgejo does not answer at %s. Is it running?", login.Address)
+		return noForgejo(login.Address)
 	}
 	defer res.Body.Close()
 	answer, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
@@ -323,10 +332,24 @@ func (f Forgejo) Push(dir string, to projects.Repository) error {
 	if err != nil {
 		return err
 	}
-	address, token := direct(login.Address), login.Token
+	env, clean := signing(login, to.Name)
+	if err := publish(dir, env, to.Address, direct(login.Address)+"/"+to.Name+".git"); err != nil {
+		return errors.New(clean.Replace(err.Error()))
+	}
+	if !f.SignsIn || f.withoutSSH(login.Address) {
+		return nil
+	}
 	owner, _, _ := strings.Cut(to.Name, "/")
+	return f.keepSignedIn(dir, login.Address, owner, to.Address)
+}
+
+// signing returns the environment in which Git signs in with login for the repository name,
+// and what takes the token out of words that Git repeats from the server.
+func signing(login projects.Login, name string) (env []string, clean *strings.Replacer) {
+	address, token := direct(login.Address), login.Token
+	owner, _, _ := strings.Cut(name, "/")
 	sign := base64.StdEncoding.EncodeToString([]byte(owner + ":" + token))
-	env := []string{
+	env = []string{
 		"GIT_CONFIG_COUNT=3",
 		"GIT_CONFIG_KEY_0=http." + address + "/.extraHeader", "GIT_CONFIG_VALUE_0=Authorization: Basic " + sign,
 		"GIT_CONFIG_KEY_1=http.followRedirects", "GIT_CONFIG_VALUE_1=false",
@@ -336,14 +359,7 @@ func (f Forgejo) Push(dir string, to projects.Repository) error {
 		// A proxy could read the token. Go uses none for this computer, but Git does.
 		env = append(env, "GIT_CONFIG_COUNT=4", "GIT_CONFIG_KEY_3=http."+address+"/.proxy", "GIT_CONFIG_VALUE_3=")
 	}
-	err = publish(dir, env, to.Address, address+"/"+to.Name+".git")
-	if err != nil { // what Git repeats from the server could hold them
-		return errors.New(strings.NewReplacer(sign, "(token)", token, "(token)").Replace(err.Error()))
-	}
-	if !f.SignsIn || f.withoutSSH(login.Address) {
-		return nil
-	}
-	return f.keepSignedIn(dir, login.Address, owner, to.Address)
+	return env, strings.NewReplacer(sign, "(token)", token, "(token)")
 }
 
 // keepSignedIn has Git in dir send the token by itself to the Forgejo at web. The
