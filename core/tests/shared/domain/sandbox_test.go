@@ -22,10 +22,27 @@ func TestASandboxThatCannotBeStarted(t *testing.T) {
 	folder := func(here, inside string) shared.Sandbox {
 		return shared.Sandbox{Name: "worker-1", Folders: []shared.SharedFolder{{Here: here, Inside: inside}}}
 	}
+	image := func(name string) shared.Sandbox { return shared.Sandbox{Name: "code", Image: name} }
+	digest := "@sha256:" + strings.Repeat("0a", 32)
+	disk := func(here string, gb int) shared.Sandbox {
+		return shared.Sandbox{Name: "code", Disks: []shared.SandboxDisk{{Here: here, Inside: "/data", GB: gb}}}
+	}
+	port := func(here, inside int) shared.Sandbox {
+		return shared.Sandbox{Name: "code", Ports: []shared.SandboxPort{{Here: here, Inside: inside}}}
+	}
 	for name, c := range map[string]struct {
 		sandbox shared.Sandbox
 		ok      bool
 	}{
+		"an image by its digest":            {image("example.com/git/server" + digest), true},
+		"an image by a name alone":          {image("example.com/git/server:15"), false},
+		"an image that is an option":        {image("--env=X" + digest), false},
+		"a disk":                            {disk(here("disk.raw"), 64), true},
+		"a disk that would add an option":   {disk(here("a:/b"), 64), false},
+		"a disk without a size":             {disk(here("disk.raw"), 0), false},
+		"a port":                            {port(20000, 3000), true},
+		"a port that is none":               {port(0, 3000), false},
+		"a port past the last":              {port(20000, 65536), false},
 		"a folder":                          {folder(here("code"), "/project"), true},
 		"no name":                           {shared.Sandbox{}, false},
 		"a name that is an option":          {shared.Sandbox{Name: "--replace"}, false},

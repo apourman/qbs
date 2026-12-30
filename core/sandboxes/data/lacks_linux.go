@@ -46,12 +46,3 @@ func withoutKVM(processor string) domain.Lack {
 	}
 	return domain.NoVirtualization
 }
-
-// taken returns the disk space that the file at path takes.
-func taken(path string) (int64, error) {
-	var stat syscall.Stat_t
-	if err := syscall.Lstat(path, &stat); err != nil {
-		return 0, err
-	}
-	return stat.Blocks * 512, nil
-}

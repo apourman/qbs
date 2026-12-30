@@ -1,0 +1,85 @@
+// Package domain holds what the Forgejo that comes with qbs is: a code server in a sandbox of
+// its own, for this computer alone.
+package domain
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+// Account is the one that qbs makes in its Forgejo. Password is a secret: it goes to that
+// Forgejo, and to the user who asks for it.
+type Account struct {
+	// Port is picked once and stays, since every project saved there names it.
+	Port           int
+	User, Password string
+}
+
+// Address is where the Forgejo of a answers, to this computer only. As a number it shares no
+// cookies with another Forgejo of the user's at localhost.
+func (a Account) Address() string { return fmt.Sprintf("http://127.0.0.1:%d", a.Port) }
+
+// ErrNone says that no Forgejo that comes with qbs was set up.
+var ErrNone = errors.New("the Forgejo that comes with qbs is not set up")
+
+// PasswordRefusal says why password cannot be the account's, or "". Forgejo takes none that is
+// shorter.
+func PasswordRefusal(password string) string {
+	switch {
+	case utf8.RuneCountInString(password) < 8:
+		return "Choose a password with at least 8 characters."
+	case len(password) > 200:
+		return "Choose a shorter password."
+	case strings.ContainsFunc(password, unicode.IsControl):
+		return "Choose a password without line breaks or tabs."
+	}
+	return ""
+}
+
+// OwnRefusal says why qbs starts no Forgejo of its own for a user who connected the one at
+// address.
+func OwnRefusal(address string) string {
+	return fmt.Sprintf("You have connected a Forgejo of your own, at %s, so qbs starts no second one. Disconnect yours first to use the one that comes with qbs.", address)
+}
+
+// Use is what the Forgejo takes of this computer now.
+type Use struct {
+	// MemoryMB is what it uses, and MostMemoryMB what it can take. Both are 0 while it is off.
+	MemoryMB, MostMemoryMB int
+	// Disk is in bytes, with everything that is saved in it.
+	Disk int64
+}
+
+// Server is the Forgejo in its sandbox. Every qbs of the user shares the one.
+type Server interface {
+	// Account returns the account, or ErrNone until Make has ended well.
+	Account() (Account, error)
+	// Make makes a new Forgejo with its account, or nothing. It does not run afterwards.
+	Make(ctx context.Context) error
+	// Start has it running for this qbs, and returns once it answers.
+	Start(ctx context.Context) error
+	// Leave ends it, unless another qbs uses it.
+	Leave(ctx context.Context) error
+	// Stop ends it, whoever uses it. What is saved in it stays.
+	Stop(ctx context.Context) error
+	// Answers reports whether it runs.
+	Answers(ctx context.Context) bool
+	Use(ctx context.Context) (Use, error)
+	// Key makes a key with which qbs can change repositories and what belongs to the user.
+	Key(ctx context.Context) (string, error)
+	// Knows reports whether the password that qbs keeps is still the right one. The user can
+	// change it in Forgejo too.
+	Knows(ctx context.Context) (bool, error)
+	// ChangePassword changes it there and here, whatever it is now.
+	ChangePassword(ctx context.Context, password string) error
+}
+
+// Connected is the Forgejo that qbs works with, which can be the user's own.
+type Connected interface {
+	// ConnectedAddress returns where it is, or "" when none is connected.
+	ConnectedAddress() string
+}

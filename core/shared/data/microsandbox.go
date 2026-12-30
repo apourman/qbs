@@ -3,6 +3,7 @@ package data
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -146,7 +147,7 @@ func (m Microsandbox) StartWith(ctx context.Context, use InUse, sandbox shared.S
 		}
 	}
 	gb := func(size int) string { return strconv.Itoa(size) + "G" }
-	args := []string{"create", "--quiet", "--name", sandbox.Name, "--from-snapshot", use.Image, "--user", Worker, "--workdir", "/home/" + Worker,
+	args := []string{"create", "--quiet", "--name", sandbox.Name,
 		"--cpus", strconv.Itoa(min(4, runtime.NumCPU())), "--memory", gb(sandbox.Size.Memory), "--max-memory", gb(sandbox.Size.MostMemory), "--root-disk", gb(sandbox.Size.Disk)}
 	if args, err = apart(args); err != nil {
 		return err
@@ -158,12 +159,40 @@ func (m Microsandbox) StartWith(ctx context.Context, use InUse, sandbox shared.S
 		}
 		args = append(args, "--mount-dir", folder.Here+":"+folder.Inside+":"+may+","+workerIDs)
 	}
+	for _, disk := range sandbox.Disks {
+		if err := m.makeDisk(ctx, use.Program, disk); err != nil {
+			return fmt.Errorf("make the disk %s: %w", disk.Here, err)
+		}
+		args = append(args, "--mount-disk", disk.Here+":"+disk.Inside+":format=raw,fstype=ext4")
+	}
+	for _, port := range sandbox.Ports {
+		args = append(args, "--port", fmt.Sprintf("127.0.0.1:%d:%d", port.Here, port.Inside))
+	}
+	if sandbox.Image == "" {
+		args = append(args, "--from-snapshot", use.Image, "--user", Worker, "--workdir", "/home/"+Worker)
+	} else {
+		args = append(args, sandbox.Image)
+	}
 	if _, err := m.Do(ctx, use.Program, args...); err != nil {
 		// What is left of it would keep its name and disk. ctx may be what ended it.
 		_ = m.RemoveWith(context.WithoutCancel(ctx), use.Program, sandbox.Name)
 		return fmt.Errorf("the sandbox %s did not start: %w", sandbox.Name, err)
 	}
 	return nil
+}
+
+// makeDisk makes disk unless it is there. msb makes disks only in its own folder, which goes
+// with the sandboxes, so it is moved from there.
+func (m Microsandbox) makeDisk(ctx context.Context, program string, disk shared.SandboxDisk) error {
+	if _, err := os.Stat(disk.Here); !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	name := "new-" + strings.ToLower(rand.Text())
+	if _, err := m.Do(ctx, program, "volume", "create", "--quiet", "--kind", "disk", "--size", strconv.Itoa(disk.GB)+"G", name); err != nil {
+		return err
+	}
+	defer func() { _, _ = m.Do(context.WithoutCancel(ctx), program, "volume", "remove", "--quiet", name) }()
+	return os.Rename(filepath.Join(m.Dir, "volumes", name, "disk.raw"), disk.Here)
 }
 
 // apart adds to args that a sandbox reaches the public internet and nothing near this

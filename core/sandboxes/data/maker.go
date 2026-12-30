@@ -342,7 +342,7 @@ func (m Maker) Disk() (int64, error) {
 	err := filepath.WalkDir(m.Sandboxes.Dir, func(path string, entry fs.DirEntry, err error) error {
 		if err == nil && entry.Type().IsRegular() {
 			var takes int64
-			takes, err = taken(path)
+			takes, err = files.Taken(path)
 			sum += takes
 		}
 		if errors.Is(err, fs.ErrNotExist) {
