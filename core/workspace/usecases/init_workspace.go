@@ -73,9 +73,10 @@ func (u InitWorkspaceUseCase) noteFolders(repo workspace.Repository) (map[string
 	}
 	folders := map[string]string{}
 	for _, name := range shared.NoteFolders {
-		folders[name] = filepath.Join(repo.Root, "."+name)
 		if notes.Apart {
 			folders[name] = notes.Folders[name].Path
+		} else {
+			folders[name] = filepath.Join(repo.Root, "."+name)
 		}
 	}
 	return folders, nil

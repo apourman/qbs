@@ -41,8 +41,7 @@ func (u FindNotesUseCase) Execute(project string) (shared.Notes, error) {
 	for name, folder := range found.Folders {
 		path := filepath.Join(home, name)
 		there := u.disk.HasNotes(path, project)
-		// Until a project's memories are moved, Claude keeps them in a folder of its own.
-		if there || name != shared.Memory {
+		if notes.Moved(name, there) {
 			folder = shared.NoteFolder{Path: path, There: there}
 		}
 		found.Folders[name] = folder
@@ -50,27 +49,23 @@ func (u FindNotesUseCase) Execute(project string) (shared.Notes, error) {
 	return found, nil
 }
 
-// beside returns the folder called name beside project's code. In a repository only one
-// that starts with a dot counts, since it may keep code in a directory called specs.
+// beside returns the folder called name beside project's code.
 func (u FindNotesUseCase) beside(project, name string) shared.NoteFolder {
-	dotted, plain := filepath.Join(project, "."+name), filepath.Join(project, name)
-	switch {
-	case u.disk.HasNotes(dotted, project):
-		return shared.NoteFolder{Path: dotted, There: true}
-	case !u.disk.IsRepository(project) && u.disk.HasNotes(plain, project):
-		return shared.NoteFolder{Path: plain, There: true}
+	names := notes.Beside(name, u.disk.IsRepository(project))
+	for _, called := range names {
+		if path := filepath.Join(project, called); u.disk.HasNotes(path, project) {
+			return shared.NoteFolder{Path: path, There: true}
+		}
 	}
-	return shared.NoteFolder{Path: dotted}
+	return shared.NoteFolder{Path: filepath.Join(project, names[0])}
 }
 
 // home returns project's folder in the notes folders, or "". It has the name of the code's
-// folder, and a card that names no other folder there is: two projects may have one name.
+// folder.
 func (u FindNotesUseCase) home(project string) (string, error) {
 	homes, err := u.disk.Homes(filepath.Base(project))
-	for _, home := range homes {
-		if !u.disk.Another(home.Code, project) {
-			return home.Dir, nil
-		}
+	if own := notes.Own(homes, func(code string) bool { return u.disk.Another(code, project) }); own != "" {
+		return own, nil
 	}
 	return "", err
 }

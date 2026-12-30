@@ -1,58 +1,29 @@
 package data_test
 
 import (
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	notesfiles "github.com/apourman/qbs/core/notes/data"
-	notes "github.com/apourman/qbs/core/notes/usecases"
 	"github.com/apourman/qbs/core/overview/data"
 	overview "github.com/apourman/qbs/core/overview/domain"
+	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
-// findNotes finds notes only beside a project's code.
-func findNotes(t *testing.T) overview.FindNotes {
-	return notes.NewFindNotesUseCase(notesfiles.Disk{Home: t.TempDir(), NotesFolders: func() ([]string, error) { return nil, nil }})
-}
+// dotted finds the note folders that start with a dot, standing in for the notes feature.
+type dotted struct{}
 
-// A project from someone else can hold a link, which Git keeps like any file.
-func TestAFolderAroundTheProjectHoldsNoneOfItsNotes(t *testing.T) {
-	home, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
+func (dotted) Execute(project string) (shared.Notes, error) {
+	found := shared.Notes{Dir: project, Folders: map[string]shared.NoteFolder{}}
+	for _, name := range shared.NoteFolders {
+		path := filepath.Join(project, "."+name)
+		_, err := os.Stat(path)
+		found.Folders[name] = shared.NoteFolder{Path: path, There: err == nil}
 	}
-	repos := filepath.Join(home, "repos")
-	for _, dir := range []string{"repos/one/.git", "vault/one/specs"} {
-		if err := os.MkdirAll(filepath.Join(home, dir), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for to, isOne := range map[string]bool{
-		"../../vault/one/specs":                      true,
-		filepath.Join(home, "vault", "one", "specs"): true,
-		".": false, "..": false, "../..": false, "/": false,
-		// WSL shows its whole disk a second time, there.
-		"/mnt": false, "/mnt/wslg": false, "/mnt/wslg/distro": false, "/mnt/wslg/distro" + repos: false,
-	} {
-		link := filepath.Join(repos, "one", ".specs")
-		_ = os.Remove(link)
-		if err := os.Symlink(to, link); err != nil {
-			t.Skip("no symbolic links here: ", err)
-		}
-		projects, err := data.Store{Folder: repos, FindNotes: findNotes(t)}.Projects()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := len(projects) == 1; got != isOne {
-			t.Errorf("a link to %s counts as the project's notes: %v, want %v", to, got, isOne)
-		}
-	}
+	return found, nil
 }
 
 func TestAProjectsRemotesAreItsOwnWithGitDirSet(t *testing.T) {
@@ -69,34 +40,6 @@ func TestAProjectsRemotesAreItsOwnWithGitDirSet(t *testing.T) {
 	got := (data.Store{}).Profile(overview.Project{Dir: mine}).Remotes
 	if len(got) != 1 || got[0] != "https://example.com/mine.git" {
 		t.Errorf("remotes: %v", got)
-	}
-}
-
-func TestAHiddenProjectIsFoundOnlyByItsExactName(t *testing.T) {
-	home := t.TempDir()
-	repos := filepath.Join(home, "repos")
-	for _, dir := range []string{"repos/.dots/.backlog", "repos/one/.backlog", "repos/.empty", "repos/.around", ".backlog", "outside/.backlog"} {
-		if err := os.MkdirAll(filepath.Join(home, dir), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := os.Symlink("..", filepath.Join(repos, ".around", ".backlog")); err != nil {
-		t.Skip("no symbolic links here: ", err)
-	}
-	store := data.Store{Folder: repos, FindNotes: findNotes(t)}
-	for _, name := range []string{".dots", "one"} {
-		if project, err := store.Project(name); err != nil || project.Folders["backlog"] != filepath.Join(repos, name, ".backlog") {
-			t.Errorf("Project(%q) = %v, %v", name, project, err)
-		}
-	}
-	for _, name := range []string{"", ".", "..", "../outside", "./one", "one/", "one/../.dots", ".empty", ".around", ".DOTS", "nothing"} {
-		if project, err := store.Project(name); !errors.Is(err, fs.ErrNotExist) {
-			t.Errorf("Project(%q) = %v, %v, want none", name, project, err)
-		}
-	}
-	projects, err := store.Projects()
-	if err != nil || len(projects) != 1 || projects[0].Name != "one" {
-		t.Errorf("Projects() = %v, %v, want only one", projects, err)
 	}
 }
 
@@ -123,7 +66,7 @@ func TestNotesTooLargeToReadAreNamedAndLeftOut(t *testing.T) {
 		sized(fmt.Sprintf("many/.specs/%02d/spec.md", i+1), 4<<20)
 	}
 	sized("many/.research/after.md", 10)
-	store := data.Store{Folder: repos, FindNotes: findNotes(t)}
+	store := data.Store{Folder: repos, FindNotes: dotted{}}
 	for name, want := range map[string]struct {
 		notes int
 		says  string

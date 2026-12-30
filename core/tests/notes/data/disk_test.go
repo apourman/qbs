@@ -24,7 +24,11 @@ func TestHomesReadsTheFolderOfCodeOffTheCard(t *testing.T) {
 		"---\nname: \"X\"\ncode: \"~/repos/x\"\nsave-online: true\n---\n": filepath.Join(home, "repos", "x"),
 		"---\r\ncode: ~/repos/x \r\n---\r\n":                              filepath.Join(home, "repos", "x"),
 		fmt.Sprintf("---\ncode: %q\n---\n", elsewhere):                    elsewhere,
-		"# X\n": "",
+		"---\ncode: '~/repos/x'\n---\n":                                   filepath.Join(home, "repos", "x"),
+		"---\ncode: ~/repos/x # it's here\n---\n":                         filepath.Join(home, "repos", "x"),
+		"---\ncode: \"~/repos/x\" # here\n---\n":                          filepath.Join(home, "repos", "x"),
+		"---\ncode: # not yet\n---\n":                                     "",
+		"# X\n":                                                           "",
 	} {
 		if err := os.WriteFile(card, []byte(text), 0o644); err != nil {
 			t.Fatal(err)

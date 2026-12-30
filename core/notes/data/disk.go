@@ -89,15 +89,31 @@ func (d Disk) card(path string) (code string, ok bool) {
 		return "", false
 	}
 	if field := codeField.FindSubmatch(text); field != nil {
-		code = string(field[1])
-		if plain, err := strconv.Unquote(code); err == nil {
-			code = plain
-		}
+		code = value(string(field[1]))
 		if rest, inHome := strings.CutPrefix(code, "~/"); inHome {
 			code = filepath.Join(d.Home, filepath.FromSlash(rest))
 		}
 	}
 	return code, true
+}
+
+var (
+	singleQuoted = regexp.MustCompile(`^'((?:[^']|'')*)'`)
+	comment      = regexp.MustCompile(`(^|[ \t]+)#.*$`)
+)
+
+// value returns what a field of a card says, which a person may have written in any of
+// YAML's ways on one line: in quotes of either kind, or with a comment after it.
+func value(field string) string {
+	if quoted, err := strconv.QuotedPrefix(field); err == nil && quoted[0] == '"' {
+		if text, err := strconv.Unquote(quoted); err == nil {
+			return text
+		}
+	}
+	if quoted := singleQuoted.FindStringSubmatch(field); quoted != nil {
+		return strings.ReplaceAll(quoted[1], "''", "'")
+	}
+	return comment.ReplaceAllString(field, "")
 }
 
 // Another implements notes.Disk.

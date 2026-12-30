@@ -74,7 +74,8 @@ func (s Store) project(name string) overview.Project {
 	// beside the code.
 	notes, _ := s.FindNotes.Execute(dir)
 	folders := map[string]string{}
-	if notes.Dir != "" { // what Claude remembers makes nothing a project
+	// What Claude remembers makes nothing a project, nor does a folder with only a card.
+	if slices.ContainsFunc(names.NoteFolders, func(kind string) bool { return notes.Folders[kind].There }) {
 		for name, folder := range notes.Folders {
 			if folder.There {
 				folders[name] = folder.Path
