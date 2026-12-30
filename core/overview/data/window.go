@@ -81,18 +81,34 @@ func (Desktop) OwnWindowRuns() (processor string, ok bool) {
 }
 
 // OwnWindow starts the installed window as the icon does, and as contracts/window-start.md
-// describes.
+// describes: on Windows the one beside this program, and in WSL the one that AddWindowIcon
+// put in Windows.
 func (Desktop) OwnWindow(folder string) bool {
-	distribution := os.Getenv("WSL_DISTRO_NAME")
-	if distribution == "" {
+	program, err := os.Executable()
+	if err != nil {
 		return false
 	}
-	window, err := ownWindow()
+	distribution := os.Getenv("WSL_DISTRO_NAME")
+	window, words := filepath.Join(filepath.Dir(program), "qbs-window.exe"), []string{folder}
+	if runtime.GOOS != "windows" {
+		if distribution == "" {
+			return false
+		}
+		window, err = ownWindow()
+		words = []string{distribution, program, folder}
+	}
 	if err == nil {
 		_, err = os.Stat(window)
 	}
-	program, problem := os.Executable()
-	return errors.Join(err, problem) == nil && started(window, distribution, program, folder)
+	return err == nil && started(window, words...)
+}
+
+// StartMenuIcon reads the icon that AddIcon and AddWindowIcon write from WSL.
+func (Desktop) StartMenuIcon() (overview.Icon, bool, error) {
+	if os.Getenv("WSL_DISTRO_NAME") == "" {
+		return overview.Icon{}, false, nil
+	}
+	return iconCalled("qbs")
 }
 
 // AddWindowIcon puts the window and its licences in Windows, and points the Start menu at it.
@@ -124,7 +140,10 @@ func (d Desktop) ReplaceWindow(program []byte, version string) error {
 		return err
 	}
 	unnoted, err := d.putWindow(window, program, version)
-	return errors.Join(err, unnoted)
+	if unnoted != nil {
+		return overview.UnnotedWindow{Why: unnoted}
+	}
+	return err
 }
 
 // putWindow puts program in window, a path, with the licences beside it, and writes down

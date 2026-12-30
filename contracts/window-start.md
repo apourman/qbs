@@ -5,6 +5,8 @@ the window asks a qbs for its page, as [app-address.md](app-address.md) describe
 
 ## For the qbs beside the window
 
+From the icon that `qbs app --icon` makes on Windows, and from `qbs app --window` there:
+
 ```text
 qbs-window.exe <folder>
 ```
