@@ -171,7 +171,7 @@ func (d Disk) MakeCode(slug, name, about string) (string, error) {
 	return dir, os.Rename(building, dir)
 }
 
-// link points dir's dot folders at the note folders in home, by which qbs finds them. A folder that holds
+// link points dir's dot folders at the note folders in home. A folder that holds
 // anything, and a link already there, stay as they are.
 func link(dir, home string) error {
 	for _, name := range shared.NoteFolders {
