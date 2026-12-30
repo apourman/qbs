@@ -19,7 +19,7 @@ import (
 type GitHub struct{ Settings Settings }
 
 // ghEnv keeps gh from asking, and from taking another host for GitHub.
-var ghEnv = []string{"GH_PROMPT_DISABLED=1", "NO_COLOR=1", "GH_HOST="}
+var ghEnv = []string{"GH_PROMPT_DISABLED=1", "NO_COLOR=1", "GH_HOST=github.com"}
 
 func gh(args ...string) (string, error) {
 	out, err := run("", ghEnv, "gh", args...)

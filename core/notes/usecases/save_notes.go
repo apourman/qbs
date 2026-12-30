@@ -129,7 +129,7 @@ func (u SaveNotesUseCase) save(copy notes.Copy, rounds []*round) {
 			commit, err = copy.Build()
 			built = err == nil
 		}
-		if err == nil && commit != "" {
+		if err == nil && commit != "" && u.still(copy, r) {
 			err = u.send(copy, r, commit)
 		}
 		if err == nil {
@@ -141,6 +141,17 @@ func (u SaveNotesUseCase) save(copy notes.Copy, rounds []*round) {
 		var not shared.NotSent
 		r.stuck = errors.As(err, &not) && not.Why != shared.BranchGone && not.Why != shared.BranchChanged
 	}
+}
+
+// still reports whether the user has not changed their mind since the save began, which can take
+// minutes.
+func (u SaveNotesUseCase) still(copy notes.Copy, r *round) bool {
+	targets, err := u.targets.Targets()
+	if err != nil || targets[r.place].Off || targets[r.place].Repository != r.repository {
+		return false
+	}
+	choice, err := copy.Choice()
+	return r.here || err == nil && choice == notes.Online
 }
 
 func (u SaveNotesUseCase) send(copy notes.Copy, r *round, commit string) error {

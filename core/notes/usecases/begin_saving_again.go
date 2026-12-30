@@ -2,6 +2,7 @@ package usecases
 
 import (
 	"path"
+	"strings"
 	"sync"
 
 	notes "github.com/apourman/qbs/core/notes/domain"
@@ -39,6 +40,9 @@ func (u BeginSavingAgainUseCase) Execute(place notes.Place) (notes.Refusal, erro
 	if err != nil {
 		return notes.Refusal(err.Error()), nil
 	}
+	if !strings.EqualFold(repository, target.Repository) {
+		return notes.OtherAccount, nil
+	}
 	copies, err := u.copies.Copies()
 	if err != nil {
 		return "", err
@@ -51,19 +55,16 @@ func (u BeginSavingAgainUseCase) Execute(place notes.Place) (notes.Refusal, erro
 		if sent.Branch == "" {
 			continue
 		}
-		if made || sent.Stuck != "" || sent.Repository != repository {
+		if made || sent.Stuck != "" {
 			sent.Commit = "" // so a branch that is not there is no surprise
 		}
 		if sent.Stuck == shared.BranchChanged {
 			sent.Branch = sent.Next()
 		}
-		sent.Repository, sent.Stuck = repository, ""
+		sent.Stuck = ""
 		if err := copy.Remember(place, sent); err != nil {
 			return "", err
 		}
 	}
-	return "", u.targets.Change(place, func(t notes.Target) notes.Target {
-		t.Repository = repository
-		return t.Works()
-	})
+	return "", u.targets.Change(place, notes.Target.Works)
 }

@@ -67,6 +67,9 @@ type server struct {
 	fails   map[string]error // by branch, or "" for each
 	made    []string
 	got     []string
+	// meanwhile is what the user does while something is sent.
+	meanwhile func()
+	account   string
 }
 
 func (s *server) Where() (string, bool, error) { return s.address, s.here, nil }
@@ -79,11 +82,14 @@ func (s *server) Make(name string) (string, bool, error) {
 	if !there {
 		s.made = append(s.made, name)
 	}
-	return "me/" + name, !there, nil
+	return cmp.Or(s.account, "me") + "/" + name, !there, nil
 }
 
 func (s *server) Send(repository string, p shared.Parcel) error {
 	s.got = append(s.got, strings.Join([]string{repository, p.Branch, p.Commit, "after", p.Last}, " "))
+	if s.meanwhile != nil {
+		s.meanwhile()
+	}
 	return errors.Join(s.fails[""], s.fails[p.Branch])
 }
 
@@ -299,6 +305,11 @@ func TestSavingBeginsAgainWhereSomebodyDeletedOrChangedIt(t *testing.T) {
 	d.github.fails, d.github.made = map[string]error{"": shared.NotSent{Why: shared.RepositoryGone, Says: "Gone."}}, nil
 	d.shop.commit = "s4"
 	_ = d.save()
+	d.github.account = "somebody-else"
+	if refusal, err := app.NewBeginSavingAgainUseCase(d.copies(), d.servers(), d.targets, &d.saving).Execute(notes.OnGitHub); refusal != notes.OtherAccount || err != nil {
+		t.Errorf("with another account: %q %v", refusal, err)
+	}
+	d.github.account, d.github.made = "", nil
 	same(t, "nothing makes it by itself", strings.Join(d.github.made, ""), "")
 	again()
 	same(t, "a deleted repository", d.github.sent(), "me/qbs-notes shop-01--2 s4 after , me/qbs-notes loose-01 l2 after ")
@@ -336,5 +347,18 @@ func TestAFileIsSettledOnlyAsTheUserSawIt(t *testing.T) {
 	}
 	if refusal, _ := settle.Execute(app.SettleLeftOutInput{Project: "none", Path: at, ID: "now"}); refusal != notes.NoSuchCopy {
 		t.Error(refusal)
+	}
+}
+
+func TestAChangeOfMindCountsWhileNotesAreSent(t *testing.T) {
+	for what, change := range map[string]func(*desk){
+		"kept here":  func(d *desk) { d.loose.choice = notes.OnlyHere },
+		"turned off": func(d *desk) { _, _ = app.NewTurnOffSavingUseCase(d.targets).Execute(notes.OnGitHub) },
+	} {
+		d := newDesk()
+		d.turnOn(t, app.TurnOnSavingInput{Place: notes.OnGitHub, Repository: notes.SavedNotes})
+		d.github.meanwhile = func() { change(d) } // while the shop's notes are sent
+		_ = d.save()
+		same(t, what, d.github.sent(), "me/qbs-notes shop-01 s1 after ")
 	}
 }

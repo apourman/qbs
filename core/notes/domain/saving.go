@@ -31,6 +31,7 @@ const (
 	NoRepository Refusal = "This name does not work. Use letters, numbers, dots and dashes, such as qbs-notes."
 	NotSavedYet  Refusal = "Your notes are not saved there. Turn it on first."
 	OtherNow     Refusal = "This file changed just now. Look at it again first."
+	OtherAccount Refusal = "Another account is signed in there than the one your notes are saved with. Sign in with that one, or turn saving off and on again to use this one."
 	NoSuchCopy   Refusal = "This project is not there any more."
 )
 

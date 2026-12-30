@@ -67,6 +67,8 @@ when a project should no longer be there, and to get versions back is to fetch i
 - Git runs without the user's hooks, takes no other address for the one that was asked about, and
   follows no redirect. No key is in an argument or on the page.
 
+A choice that changes while notes are sent counts at once for what is still to go.
+
 GitHub is asked only when there is something new for it, after the user turned that on.
 
 ## When
