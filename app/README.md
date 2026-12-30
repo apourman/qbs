@@ -49,8 +49,8 @@ name does. `qbs backlog` still opens its board.
 
 The line above Setup names the qbs that runs, and opens **Version and updates** in Setup. When
 the program file changed since the start, as after `qbs update`, the page asks that file for its
-version and says how to finish: a click on the icon, or a new start in the terminal. It looks
-again whenever you come back to the page, which asks nothing of the internet.
+version and says how to finish. It looks again whenever you come back to the page, which asks
+nothing of the internet.
 
 Only a click on **Check for updates** there asks GitHub for the latest release, with nothing in
 the request about you or your projects. The answer stays in `~/.config/qbs/update-check.json`.
@@ -67,8 +67,7 @@ While an update of qbs itself waits, skills that differ get no row, since they m
 
 A qbs built from source compares no window, names `qbs sync` for the skills, and only says which
 release is the latest. Others get an [Update button](../cli/README.md#the-update-button) when
-there is something to update. It brings you back to the same page on the new version. Other tabs
-and windows of this qbs may have to be opened again.
+there is something to update.
 
 ## A page for another program
 
