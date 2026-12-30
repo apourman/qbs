@@ -15,8 +15,9 @@ type FindNotesUseCase struct{ disk notes.Disk }
 func NewFindNotesUseCase(disk notes.Disk) FindNotesUseCase { return FindNotesUseCase{disk} }
 
 // Execute finds the notes of the project whose code is in the folder project, which is the
-// primary checkout of a repository with several. Those beside its code count first, so a
-// project that was not moved is where it always was.
+// primary checkout of a repository with several. A card that puts them in the notes folder
+// counts first, so a stray folder beside the code hides nothing. Then those beside the code
+// count, so a project that was not moved is where it always was.
 //
 // When the notes folders cannot be read, it returns an error with where the notes would
 // be beside the code, but only for a project that has none there.
@@ -30,10 +31,15 @@ func (u FindNotesUseCase) Execute(project string) (shared.Notes, error) {
 			found.Dir = u.disk.Parent(folder.Path)
 		}
 	}
-	if found.Dir != "" {
-		return found, nil
+	// They have the name of the code's folder.
+	homes, err := u.disk.Homes(filepath.Base(project))
+	home := notes.Settled(homes, func(code string) bool { return u.disk.Same(code, project) })
+	if home == "" {
+		if found.Dir != "" {
+			return found, nil
+		}
+		home = notes.Own(homes, func(code string) bool { return u.disk.Another(code, project) })
 	}
-	home, err := u.home(project)
 	if home == "" {
 		return found, err
 	}
@@ -58,14 +64,4 @@ func (u FindNotesUseCase) beside(project, name string) shared.NoteFolder {
 		}
 	}
 	return shared.NoteFolder{Path: filepath.Join(project, names[0])}
-}
-
-// home returns project's folder in the notes folders, or "". It has the name of the code's
-// folder.
-func (u FindNotesUseCase) home(project string) (string, error) {
-	homes, err := u.disk.Homes(filepath.Base(project))
-	if own := notes.Own(homes, func(code string) bool { return u.disk.Another(code, project) }); own != "" {
-		return own, nil
-	}
-	return "", err
 }
