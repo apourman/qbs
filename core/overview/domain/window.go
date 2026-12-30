@@ -43,6 +43,6 @@ func (w Window) Behind(version string) bool {
 // InstalledWindow reads which of qbs's own windows is installed.
 type InstalledWindow interface {
 	// Read returns the window of this computer, and false where there is no such window:
-	// anywhere but in WSL.
+	// anywhere but in WSL, and on Windows when qbs has one beside it.
 	Read() (window Window, here bool, err error)
 }
