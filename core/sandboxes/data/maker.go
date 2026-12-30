@@ -345,7 +345,12 @@ func (m Maker) Remove(ctx context.Context) error {
 		time.Sleep(250 * time.Millisecond)
 	}
 	if left != nil {
-		return fmt.Errorf("%w Restart the computer, then remove them again: %w", left, err)
+		// Not an Unended, which says that all is deleted.
+		who := strings.Join(left.(domain.Unended), ", ")
+		if who == "" {
+			who = "every sandbox"
+		}
+		return fmt.Errorf("qbs could not end %s, so not everything could be deleted. Restart the computer, then remove them again: %w", who, err)
 	}
 	return err
 }

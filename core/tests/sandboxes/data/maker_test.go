@@ -12,6 +12,8 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/apourman/qbs/core/sandboxes/data"
@@ -176,6 +178,22 @@ func TestRemoveSaysWhenNothingTellsWhichRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := m.Remove(t.Context()); !reflect.DeepEqual(err, domain.Unended(nil)) {
+		t.Errorf("Remove: %v", err)
+	}
+}
+
+func TestRemoveThatCannotDeleteDoesNotSayThatItDid(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("no folder can be made that this user cannot delete")
+	}
+	m, dir := broken(t, `case $1 in list) echo '[{"name":"stuck","status":"Running"}]' ;; *) exit 1 ;; esac`)
+	locked := filepath.Join(dir, "locked")
+	if err := errors.Join(os.Mkdir(locked, 0o700), os.WriteFile(filepath.Join(locked, "file"), nil, 0o600), os.Chmod(locked, 0o500)); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })
+	err := m.Remove(t.Context())
+	if _, all := errors.AsType[domain.Unended](err); all || err == nil || !strings.Contains(err.Error(), "could not end stuck, so not everything could be deleted") {
 		t.Errorf("Remove: %v", err)
 	}
 }
