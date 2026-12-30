@@ -5,15 +5,19 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	lanes "github.com/apourman/qbs/core/lanes/domain"
 	sandboxfiles "github.com/apourman/qbs/core/sandboxes/data"
 	files "github.com/apourman/qbs/core/shared/data"
 	"github.com/apourman/qbs/tools/testkit/machine"
@@ -52,11 +56,15 @@ func TestForgejo(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// This one asks the computer whether it can run Forgejo, as a release does.
+	released := sync.OnceValues(func() (string, error) {
+		return build(version, usual.url, taken, nil, "-X main.canRunForgejo=")
+	})
 	var qbs *app
 	var page http.Handler
 	start := func() {
 		t.Helper()
-		qbs = startServing(t, program, repos)
+		qbs = startServing(t, released, repos)
 		var err error
 		if page, err = qbs.letIn(); err != nil {
 			t.Fatal(err)
@@ -94,13 +102,14 @@ func TestForgejo(t *testing.T) {
 		began = time.Now()
 	}
 	start()
-	if said := post("/api/setup/code", `{"code":"qbs"}`); said != nothingWrong {
+	// Without any setup: the first project has Forgejo made, started and connected.
+	if said := machine.Request(page, "GET", "http://localhost/api/setup", "").Body.String(); !strings.Contains(said, `"code":"qbs","chosen":false`) {
+		t.Fatalf("nothing was chosen, and Setup says %s", said)
+	}
+	if said := post("/api/projects", `{"name":"Recipe box","about":"Keeps our recipes.","first":[],"code":"qbs"}`); !strings.Contains(said, `"project":"recipe-box"`) || strings.Contains(said, `"failed"`) {
 		t.Fatal(said)
 	}
-	if said := post("/api/forgejo/start", "{}"); said != nothingWrong {
-		t.Fatal(said)
-	}
-	step("started from the page")
+	step("made a first project")
 	first := show()
 	if !first.Connected || !first.Running || first.Problem != "" || account() != "me" {
 		t.Fatalf("after pressing the button it is %+v, with the account %q", first, account())
@@ -112,9 +121,6 @@ func TestForgejo(t *testing.T) {
 	}
 	if info, err := os.Stat(key); err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Errorf("others can read the key: %v, %v", info, err)
-	}
-	if said := post("/api/projects", `{"name":"Recipe box","about":"Keeps our recipes.","first":[],"code":"server"}`); !strings.Contains(said, "First work") && strings.Contains(said, "failed") {
-		t.Fatal(said)
 	}
 	code := filepath.Join(repos, "recipe-box")
 	if origin := gitSays(t, code, "remote", "get-url", "origin"); origin != first.Address+"/me/recipe-box.git" {
@@ -139,12 +145,11 @@ func TestForgejo(t *testing.T) {
 	}); err != nil {
 		t.Log("not every log was read:", err)
 	}
-	saved := func(when string) {
+	arrived := func(when, repository, branch, head string, within time.Duration) {
 		t.Helper()
-		head := gitSays(t, code, "rev-parse", "HEAD")
 		// Forgejo does part of its work on a push after it has answered.
-		for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(200 * time.Millisecond) {
-			said, status := api(t, first.Address, strings.TrimSpace(string(token)), "GET", "/repos/me/recipe-box/branches/main", nil)
+		for deadline := time.Now().Add(within); ; time.Sleep(200 * time.Millisecond) {
+			said, status := api(t, first.Address, strings.TrimSpace(string(token)), "GET", "/repos/me/"+repository+"/branches/"+branch, nil)
 			if commit, ok := said["commit"].(map[string]any); status == http.StatusOK && ok && commit["id"] == head {
 				return
 			}
@@ -154,10 +159,43 @@ func TestForgejo(t *testing.T) {
 			}
 		}
 	}
+	saved := func(when string) {
+		t.Helper()
+		arrived(when, "recipe-box", "main", gitSays(t, code, "rev-parse", "HEAD"), 20*time.Second)
+	}
 	saved("after making a project")
 	step("made a project")
 	savesNotes(t, page, first.Address, strings.TrimSpace(string(token)))
 	step("saved the notes")
+
+	machine.Git(t, code, "commit", "-q", "--allow-empty", "-m", "one of my own")
+	if said, err := machine.Push(code); err != nil {
+		t.Errorf("a git push asks for something while qbs runs: %v\n%s", err, said)
+	}
+	saved("after a git push")
+
+	// What a worker brought in goes by itself.
+	machine.Git(t, code, "switch", "-q", "next")
+	machine.Git(t, code, "commit", "-q", "--allow-empty", "-m", "Built "+lanes.ByWorker+"claude).")
+	arrived("a minute after work was brought in", "recipe-box", "next", gitSays(t, code, "rev-parse", "HEAD"), time.Minute)
+	machine.Git(t, code, "switch", "-q", "main")
+	step("sent brought work")
+
+	// A project that was only on this computer moves there.
+	only := filepath.Join(repos, "only-here")
+	machine.Git(t, home, "init", "-q", "-b", "trunk", only)
+	if err := os.MkdirAll(filepath.Join(only, ".backlog"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	machine.Git(t, only, "commit", "-q", "--allow-empty", "-m", "it was only here")
+	if said := post("/api/copies/only-here/save", "{}"); said != nothingWrong {
+		t.Fatal(said)
+	}
+	arrived("after it was moved there", "only-here", "trunk", gitSays(t, only, "rev-parse", "HEAD"), 20*time.Second)
+	if said := machine.Request(page, "GET", "http://localhost/api/copies/only-here", "").Body.String(); !strings.Contains(said, `"in":"forgejo","qbs":true,"unsent":0,"problem":"","unreachable":""`) {
+		t.Errorf("its page says %s", said)
+	}
+	step("moved a project there")
 	gone := func(when string) {
 		t.Helper()
 		if _, err := http.Get(first.Address); err == nil {
@@ -188,6 +226,29 @@ func TestForgejo(t *testing.T) {
 	saved("after qbs was killed")
 	qbs.stop(t)
 	gone("after qbs was told to stop")
+	// Any program can answer on the port now, and a git push must send it no key.
+	var signed atomic.Int32
+	address := strings.TrimPrefix(first.Address, "http://")
+	listener, err := net.Listen("tcp4", address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	another := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" {
+			signed.Add(1)
+		}
+		w.Header().Set("WWW-Authenticate", `Basic realm="Forgejo"`)
+		http.Error(w, "sign in", http.StatusUnauthorized)
+	})}
+	go func() { _ = another.Serve(listener) }()
+	machine.Git(t, code, "commit", "-q", "--allow-empty", "-m", "while qbs is off")
+	if said, err := machine.Push(code); err == nil || signed.Load() != 0 {
+		t.Errorf("while qbs is off a git push sent the key %d times: %v\n%s", signed.Load(), err, said)
+	}
+	if err := another.Close(); err != nil {
+		t.Fatal(err)
+	}
+	machine.Git(t, code, "reset", "-q", "--hard", "HEAD~1")
 	step("killed, started and stopped")
 
 	// Somebody connects a Forgejo of their own.

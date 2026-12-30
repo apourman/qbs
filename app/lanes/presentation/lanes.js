@@ -84,7 +84,7 @@ function showWorker(project, id) {
       const steps = `<ol class="steps" tabindex="0" aria-label="What the worker does">${w.steps.map(s => `<li class="${s.said ? 'said' : ''}">${esc(s.text)}</li>`).join('')}</ol>`;
       const behind = w.behind ? `<p class="quiet">${esc(w.behind)}</p>` : '';
       if (w.state === 'working') return `<div class="wk">${what}<h3><span class="turning"></span>A worker is at this <span class="n">${lasted(w.seconds)}</span></h3>${behind}${steps}<div class="acts"><button class="btn" data-do="stop">Stop</button><span class="quiet">You can close this page.</span></div>${problem}</div>`;
-      const r = w.report, brought = w.brought ? `<p class="ok">In the project, on the branch ${esc(w.brought)}, as one step in its history. Nothing was sent anywhere.</p>` : '';
+      const r = w.report, brought = w.brought ? `<p class="ok">In the project, on the branch ${esc(w.brought)}, as one step in its history.</p>` : '';
       const trouble = w.trouble ? `<p class="bad">${esc(w.trouble)}</p>` : '';
       const help = { 'sign-in': `<p class="quiet">Run this in a terminal. Claude's own command then lets you sign in, once for every project, and qbs sees nothing of it.</p><div class="acts"><code class="command">qbs workers sign-in</code><button class="btn" data-do="copy-command">Copy</button></div>`, setup: '<div class="acts"><a class="btn" href="/?page=setup">Open Setup</a></div>' }[w.help] ?? '';
       const head = `${what}<h3>${esc(w.waits ? STATES[w.state] : state(w))} <span class="n">${esc(who(w))}, ${lasted(w.seconds)}</span></h3>`;

@@ -298,12 +298,12 @@ func (s *Server) run(ctx context.Context, administrator bool, env map[string]str
 	return err
 }
 
-// Leave ends it with the last qbs that uses it.
+// Leave ends it, unless another qbs uses it. It does so also for a qbs that never came to use
+// it, such as one that was stopped before its first look: one that ran already, as an update
+// or a qbs that crashed leaves it, ends with that one.
 func (s *Server) Leave(ctx context.Context) error {
-	s.mu.Lock()
-	uses := s.release != nil
-	s.mu.Unlock()
-	if !uses {
+	// Without one that was set up there is nothing to end, and nothing to make a folder for.
+	if _, err := os.Stat(s.data()); errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	release, err := s.turn(ctx)

@@ -318,7 +318,7 @@ func broughtIn(brought workers.BroughtInWork) (string, error) {
 	case len(merged.Unsaved) > 0:
 		return "", errors.New("nothing changed in the project, since files on the user's computer are in the way. They changed them and did not commit that, or Git ignores them. Tell them which, and that they commit, undo or move them first." + quoted(bullets("Files:", merged.Unsaved)))
 	}
-	said := "It is in the project, on the branch " + brought.Merged.Brought.Branch + ", on the user's computer. Nothing was sent anywhere."
+	said := "It is in the project, on the branch " + brought.Merged.Brought.Branch + ", on the user's computer. Nothing was released."
 	if len(brought.Left) > 0 {
 		return said + " It is NOT done: the user has to check what no worker could. qbs shows them this list. Pass it on, and do not call the work done." + quoted(bullets("Left to check:", brought.Left)), nil
 	}

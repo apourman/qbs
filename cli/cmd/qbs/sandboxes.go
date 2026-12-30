@@ -13,8 +13,9 @@ import (
 
 // sandboxCases are the use cases about sandboxes, which the commands and Setup share.
 type sandboxCases struct {
-	// counted is what whatever starts sandboxes gets.
+	// counted is what whatever starts sandboxes gets, and maker what makes them ready.
 	counted *files.Counted
+	maker   sandboxfiles.Maker
 	// Forgejo runs in one of them.
 	Forgejo           *forgejofiles.Server
 	ShowSandboxes     sandboxes.ShowSandboxesUseCase
@@ -33,6 +34,7 @@ func wireSandboxes() sandboxCases {
 	counted := &files.Counted{Sandboxes: made, Memory: files.MemoryHere, Size: sizes.Size, Closed: files.ClosedHere(home, own, installName)}
 	return sandboxCases{
 		counted:           counted,
+		maker:             maker,
 		Forgejo:           &forgejofiles.Server{Sandboxes: counted, Dir: filepath.Join(own, "forgejo")},
 		ShowSandboxes:     sandboxes.NewShowSandboxesUseCase(maker, counted, sizes),
 		SetUpSandboxes:    sandboxes.NewSetUpSandboxesUseCase(maker, counted, computer),

@@ -1,6 +1,7 @@
 package usecases_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -40,8 +41,16 @@ type (
 	lists  struct{ *features }
 	adds   struct{ *features }
 	lets   struct{ *features }
+	begins struct{ *features }
 )
 
+func (s begins) Execute(_ context.Context, in workflows.StartForgejoInput) (string, error) {
+	if !in.KeepSignIn {
+		return "it would sign qbs in anew", nil
+	}
+	in.Report("Starting")
+	return s.refuse, s.do("start")
+}
 func (i inits) Execute(string) (string, []string, error) { return "", nil, i.do("init") }
 func (l lets) Execute(string) error                      { return l.do("list") }
 func (finds) Execute(string) (string, string, error)     { return "", "items", nil }
@@ -72,8 +81,10 @@ func (c copied) Execute(in making.CopyCodeInput) (projects.Repository, error) {
 
 func TestCreateProjectRunsEachStepInOrder(t *testing.T) {
 	full := projects.NewProject{Name: "Box", About: "A box.", First: []string{"Open: it"}, Code: projects.OnServer, Copy: true}
-	onGitHub, bare := full, full
-	onGitHub.Code, bare.Code = projects.OnGitHub, projects.OnlyHere
+	onGitHub, bare, withQbs := full, full, full
+	onGitHub.Code, bare.Code, withQbs.Code = projects.OnGitHub, projects.OnlyHere, projects.WithQbs
+	unnamed := withQbs
+	unnamed.Name = ""
 	for name, c := range map[string]struct {
 		p     projects.NewProject
 		f     features
@@ -82,6 +93,8 @@ func TestCreateProjectRunsEachStepInOrder(t *testing.T) {
 		named string
 	}{
 		"everything":           {full, features{}, "home code init list host copy item item", workflows.Step{Name: "work", State: workflows.Done, Text: "2 items"}, "box"},
+		"in the one with qbs":  {withQbs, features{}, "start home code init list host copy item item", workflows.Step{Name: "work", State: workflows.Done, Text: "2 items"}, "box"},
+		"that does not start":  {withQbs, features{fails: "start"}, "start", workflows.Step{Name: "server", State: workflows.Failed, Text: "start is broken"}, ""},
 		"on GitHub":            {onGitHub, features{}, "home code init list github item item", workflows.Step{Name: "work", State: workflows.Done, Text: "2 items"}, "box"},
 		"GitHub refuses":       {onGitHub, features{fails: "github"}, "home code init list github", workflows.Step{Name: "github", State: workflows.Failed, Text: "github is broken"}, ""},
 		"only here":            {bare, features{}, "home code init list item item", workflows.Step{Name: "work", State: workflows.Done, Text: "2 items"}, "box"},
@@ -90,8 +103,8 @@ func TestCreateProjectRunsEachStepInOrder(t *testing.T) {
 		"init fails the code":  {full, features{fails: "init"}, "home code init", workflows.Step{Name: "code", State: workflows.Failed, Text: "init is broken"}, ""},
 	} {
 		f, last := &c.f, workflows.Step{}
-		create := workflows.NewCreateProjectUseCase(home{f}, code{f}, hosted{f}, github{f}, copied{f}, inits{f}, lets{f}, finds{f}, func(string) workflows.ListItems { return lists{f} }, func(string) workflows.CreateItem { return adds{f} })
-		made := create.Execute(workflows.CreateProjectInput{Project: c.p, Report: func(s workflows.Step) { last = s }})
+		create := workflows.NewCreateProjectUseCase(begins{f}, home{f}, code{f}, hosted{f}, github{f}, copied{f}, inits{f}, lets{f}, finds{f}, func(string) workflows.ListItems { return lists{f} }, func(string) workflows.CreateItem { return adds{f} })
+		made := create.Execute(t.Context(), workflows.CreateProjectInput{Project: c.p, Report: func(s workflows.Step) { last = s }})
 		if did := strings.Join(f.did, " "); did != c.did || last != c.last || made.Name != c.named || made.Refusal != c.f.refuse {
 			t.Errorf("%s: did %s, last %+v, made %+v", name, did, last, made)
 		}
@@ -103,7 +116,7 @@ func TestCreateProjectRunsEachStepInOrder(t *testing.T) {
 		}
 		// Running it again adds no item twice.
 		before := slices.Clone(f.items)
-		create.Execute(workflows.CreateProjectInput{Project: c.p, Report: func(workflows.Step) {}})
+		create.Execute(t.Context(), workflows.CreateProjectInput{Project: c.p, Report: func(workflows.Step) {}})
 		if len(f.items) != len(before) {
 			t.Errorf("%s: %d items after running again, want %d", name, len(f.items), len(before))
 		}
