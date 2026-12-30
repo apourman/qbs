@@ -68,6 +68,7 @@ func TestOnlyAClickAsksGitHubForTheLatestRelease(t *testing.T) {
 		check('no HTML of theirs', !box().querySelector('img'));
 		const link = box().querySelector('a');
 		check('the link: ' + link.href, link.textContent === 'What changed' && link.href === 'https://github.com/apourman/qbs/releases/tag/v1.3.0' && link.target === '_blank' && link.rel === 'noopener');
+		await until('the button', () => $('#update'));
 		check('the button, in place of a command', $('#update').textContent === 'Update' && !copies());
 		await asked(1);
 

@@ -784,7 +784,7 @@ func TestGoingOnAfterAFailedPart(t *testing.T) {
 		goOn().focus();
 		goOn().click();
 		check('the focus stays on what runs', doing() === 'Restarting qbs…' && f.contentDocument.activeElement === update());
-		await until('the new version', () => rows().startsWith('App1.3.0 · Current|Windows windowOlder than qbs'));
+		await until('the new version', () => rows().startsWith('App1.3.0 · Current|Windows windowOlder than qbs') && update() && after());
 		check('not everything is updated: ' + line(), line() === 'Update unfinished' && !back() && update() && after() === 'Updates the Windows window.');`, func() http.Handler {
 		c := newComputer(t)
 		qbs := install(t, version)

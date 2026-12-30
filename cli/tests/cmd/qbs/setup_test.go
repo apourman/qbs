@@ -876,6 +876,8 @@ func TestSetupScreenWithABrokenGitHub(t *testing.T) {
 		await until('it works again', () => $('#attention').hidden && $('#setup').textContent.includes('Connected as octo'));
 
 		await fetch('/answer?at=offline');
+		// A press does nothing while the last check is still looking.
+		await until('the last check to be done', () => !$('#check').disabled);
 		$('#check').click();
 		await until('no answer', () => $('#setup').textContent.includes('GitHub does not answer'));
 		check('a sign-in would not help', !$('#change-github') && $('#change-disconnect-github'));`, func() http.Handler {

@@ -76,7 +76,7 @@ func TestAWorkerBuildsAnItemFromItsPage(t *testing.T) {
 	open(t, folder, "001-crane", `
 		await until('a button', () => says('Give it to a worker again'));
 		press('Give it to a worker again');
-		await until('the work', () => says('What it changed'));
+		await until('the work', () => says('What it changed') && status() === 'doing');
 		check('it does not say what it changed: ' + box().textContent, says('main.txt') && says('tests/crane.sh') && says('There is a crane.') && says('Its colour') && says('It lifts') && says('Looking around.'));
 		check('a test script is not marked', [...$$('.runs')].length === 1);
 		check('it does not say what waits', says('Waiting for your check') && says('Not done yet. Check these yourself:') && says('The crane on Windows') && says('This runs code a worker wrote on your computer, outside the sandbox. Look at what changed first.'));
