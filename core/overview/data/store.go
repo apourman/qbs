@@ -22,9 +22,6 @@ import (
 // its title, a README for its first paragraph.
 const head = 64 << 10
 
-// skipped directories hold build output, not notes.
-var skipped = map[string]bool{"node_modules": true, "bin": true, "obj": true}
-
 // Store reads the projects directly inside Folder.
 type Store struct {
 	Folder string
@@ -167,7 +164,7 @@ func (s Store) Notes(project overview.Project) ([]overview.Note, error) {
 			case err != nil:
 				problems = append(problems, fmt.Errorf("%s: %w", path, err))
 			case entry.IsDir():
-				if skipped[entry.Name()] {
+				if slices.Contains(names.BuildOutput, entry.Name()) {
 					return fs.SkipDir
 				}
 			case overview.IsNote(path):

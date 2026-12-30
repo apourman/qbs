@@ -10,6 +10,11 @@ Breaking changes before version 1.0 increase the minor version: use a
 `BREAKING CHANGE:` footer (or `!` in the commit subject) and release-please
 will produce `0.x.0`. After 1.0, breaking changes use the usual major bump.
 
+## Building
+
+`make build` needs only Go. The editor of the notes pages is a bundle that is committed; whoever
+changes `tools/editor/` runs `tools/build-editor.sh`, which needs Node, and commits what it makes.
+
 ## Releases
 
 Release-please runs on pushes to `master`. The empty manifest means there is
