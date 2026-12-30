@@ -76,15 +76,18 @@ type SharedFolder struct {
 	Write bool
 }
 
-// Closed says why no sandbox gets f, or "". Here, home and own are real paths, without links.
+// Closed says why no sandbox gets f, or "". Here, home, own and open are real paths, without links.
 // Home is not shared whole, nor a folder around it. Own are qbs's own folders, with settings,
-// tokens and what belongs to every project: nothing in or around one is shared.
-func (f SharedFolder) Closed(home string, own []string) string {
+// tokens and what belongs to every project: nothing in or around one is shared, but for the
+// folders open and what is in them.
+func (f SharedFolder) Closed(home string, own, open []string) string {
 	switch {
 	case filepath.Dir(f.Here) == f.Here:
 		return "it is a whole disk"
 	case within(home, f.Here):
 		return "your home folder is in it"
+	case slices.ContainsFunc(open, func(folder string) bool { return within(f.Here, folder) }):
+		return ""
 	case slices.ContainsFunc(own, func(folder string) bool { return within(folder, f.Here) || within(f.Here, folder) }):
 		return "it holds qbs's own files"
 	}

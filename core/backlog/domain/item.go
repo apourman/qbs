@@ -4,7 +4,6 @@ package domain
 
 import (
 	"fmt"
-	"maps"
 	"regexp"
 	"strconv"
 	"strings"
@@ -28,6 +27,11 @@ const (
 	NoTitle Refusal = "title required"
 	Unknown Refusal = "not found"
 	Stale   Refusal = "this item changed since you opened it; copy your edits, reload, and save again"
+	// BadField is for a name that a file could not hold: it would write other fields too.
+	BadField Refusal = "the name of a field has no colon and no line break"
+	// AtWork and Unchecked keep an item from being done.
+	AtWork    Refusal = "A worker is at this. Wait until it is finished, or stop it first."
+	Unchecked Refusal = `This waits for your check. Open it, and press "I checked it" once you did.`
 )
 
 // New checks a new item and fills its defaults: status open, created today.
@@ -51,10 +55,18 @@ func (i Item) Change(changes Item) Refusal {
 		return Stale
 	}
 	id := i["id"]
-	maps.Copy(i, changes)
+	for field, value := range changes {
+		if strings.ContainsAny(field, ":\n") {
+			return BadField
+		}
+		i[strings.TrimSpace(field)] = value
+	}
 	i["id"] = id
 	return ""
 }
+
+// Done reports whether i is marked as done, as its file will say it.
+func (i Item) Done() bool { return strings.TrimSpace(i["status"]) == "done" }
 
 // Closed reports whether i is over with, so that nobody is to work on it.
 func (i Item) Closed() bool { return i["status"] == "done" || i["status"] == "dropped" }
