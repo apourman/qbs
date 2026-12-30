@@ -100,7 +100,7 @@ Setup shows which of these are there, and changes them.
 ## Notes of your own, and backups
 
 [Notes on the page](../docs/notes.md) says which notes belong to no project, what becomes of
-unsaved text, what qbs keeps of earlier versions, and how a backup of your own reports to the page.
+unsaved text, what qbs keeps of earlier versions, where it saves notes besides this computer, and how a backup of your own reports to the page.
 
 ## Modules
 

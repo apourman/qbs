@@ -130,6 +130,8 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 		found, err := findNotes.Execute(filepath.Join(folder, name))
 		return notefiles.KeptFiles{Files: notefiles.Files{Folders: found.Folders, Writing: writing}, History: history}, err
 	}
+	servers := map[notesdomain.SavingPlace]notesdomain.Server{notesdomain.InForgejo: projectfiles.NotesInForgejo{Forgejo: forgejo}, notesdomain.OnGitHub: projectfiles.NotesOnGitHub{GitHub: github}}
+	targets, saves := &notefiles.Targets{Path: filepath.Join(home, ".config", "qbs", "saving.json")}, &sync.Mutex{}
 	workers := lanes.page(store)
 	// Both save, and a page says why either failed.
 	reports := &projectfiles.Reports{}
@@ -255,6 +257,15 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 				BringBackNote:    notes.NewBringBackNoteUseCase(files, files.History),
 				ListDeletedNotes: notes.NewListDeletedNotesUseCase(files.History),
 			}, nil
+		},
+		Saving: overviewpage.NoteSaving{
+			SaveNotes:        notes.NewSaveNotesUseCase(versions, servers, targets, saves),
+			ShowSaving:       notes.NewShowSavingUseCase(versions, servers, targets),
+			TurnOnSaving:     notes.NewTurnOnSavingUseCase(versions, servers, targets),
+			TurnOffSaving:    notes.NewTurnOffSavingUseCase(targets),
+			ChooseOnline:     notes.NewChooseOnlineUseCase(versions),
+			SettleLeftOut:    notes.NewSettleLeftOutUseCase(versions),
+			BeginSavingAgain: notes.NewBeginSavingAgainUseCase(versions, servers, targets, saves),
 		},
 		KeepVersions:  notes.NewKeepVersionsUseCase(versions),
 		ListLostNotes: notes.NewListLostNotesUseCase(versions),

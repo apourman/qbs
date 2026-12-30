@@ -25,3 +25,14 @@ func TestTokensGoOnlyWhereNobodyListens(t *testing.T) {
 		}
 	}
 }
+
+func TestAForgejoOnThisComputerIsOneAtALoopbackAddress(t *testing.T) {
+	for address, want := range map[string]bool{
+		"http://localhost:3000": true, "http://127.0.0.1:4000": true, "https://[::1]": true,
+		"https://code.example.com": false, "http://localhost.example.com": false, "http://192.168.1.2": false, "": false,
+	} {
+		if got := (projects.Login{Address: address}).OnThisComputer(); got != want {
+			t.Errorf("%q is on this computer: %v", address, got)
+		}
+	}
+}

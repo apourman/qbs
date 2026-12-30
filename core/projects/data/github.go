@@ -22,12 +22,12 @@ import (
 type GitHub struct{ Settings Settings }
 
 // ghEnv keeps gh from asking, and from taking another host for GitHub.
-var ghEnv = []string{"GH_PROMPT_DISABLED=1", "NO_COLOR=1", "GH_HOST="}
+var ghEnv = []string{"GH_PROMPT_DISABLED=1", "NO_COLOR=1", "GH_HOST=github.com"}
 
 func gh(args ...string) (string, error) {
 	out, err := run("", ghEnv, "gh", args...)
 	if err != nil && strings.Contains(err.Error(), "error connecting") {
-		err = errors.New(noAnswer)
+		err = noReply(noAnswer)
 	}
 	return out, err
 }
@@ -174,7 +174,7 @@ func (g GitHub) Repository(slug string) (projects.Repository, error) {
 	if err != nil {
 		return projects.Repository{}, err
 	}
-	return view(named(owner, slug))
+	return view(owner + "/" + slug)
 }
 
 // Look returns the repository called by its owner and name.
@@ -182,11 +182,12 @@ func (g GitHub) Look(name string) (projects.Repository, error) {
 	if _, err := g.Account(); err != nil {
 		return projects.Repository{}, err
 	}
-	return view(projects.Repository{Name: name, Address: web + "/" + name + ".git"})
+	return view(name)
 }
 
-// view asks GitHub about found.
-func view(found projects.Repository) (projects.Repository, error) {
+// view asks GitHub about the repository called name.
+func view(name string) (projects.Repository, error) {
+	found := projects.Repository{Name: name, Address: web + "/" + name + ".git"}
 	none := fmt.Errorf("GitHub has no %s: %w", found.Name, fs.ErrNotExist)
 	out, err := gh("repo", "view", found.Name, "--json", "nameWithOwner,isPrivate,isEmpty")
 	if err != nil {
@@ -216,8 +217,8 @@ func (g GitHub) Create(slug, about string) (projects.Repository, error) {
 	if err != nil {
 		return projects.Repository{}, err
 	}
-	made := named(owner, slug)
-	made.Private, made.Empty = true, true
+	name := owner + "/" + slug
+	made := projects.Repository{Name: name, Private: true, Empty: true, Address: web + "/" + name + ".git"}
 	// GitHub takes a description of one line and 350 characters. The README has it whole.
 	line := []rune(strings.Join(strings.Fields(about), " "))
 	if len(line) > 350 {
@@ -227,11 +228,6 @@ func (g GitHub) Create(slug, about string) (projects.Repository, error) {
 		err = fmt.Errorf("The repository %s was not made on GitHub. %w", made.Name, err)
 	}
 	return made, err
-}
-
-func named(owner, slug string) projects.Repository {
-	name := owner + "/" + slug
-	return projects.Repository{Name: name, Address: web + "/" + name + ".git"}
 }
 
 // Push signs in as gh does and in no other way, so that the code goes in as the account

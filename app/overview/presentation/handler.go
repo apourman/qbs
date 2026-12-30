@@ -116,6 +116,8 @@ type Page struct {
 	Forgejo ForgejoSetup
 	// Copies is about where each project's code is saved.
 	Copies CopySetup
+	// Saving is about saving the notes elsewhere.
+	Saving NoteSaving
 	// EditNotes returns what changes the notes of project, or of overview.Loose.
 	EditNotes func(project string) (NoteEditor, error)
 	// Versions returns what the notes of project, or of overview.Loose, were, also when they
@@ -320,6 +322,7 @@ func Handler(page Page) http.Handler {
 	addForgejo(mux, page.Forgejo, addSandboxes(mux, page.Sandboxes))
 	addCopies(mux, page.Copies)
 	addVersions(mux, page.Versions)
+	addSaving(mux, page.Saving)
 	if page.Lanes != nil {
 		for _, path := range []string{"GET /lanes.js", "GET /lanes.css", "GET /chat.js", "GET /chat.css", "GET /chat/", "/api/lanes/"} {
 			mux.Handle(path, page.Lanes)

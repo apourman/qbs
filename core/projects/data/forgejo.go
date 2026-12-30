@@ -45,6 +45,15 @@ type Forgejo struct {
 	Program, Home string
 }
 
+// noReply is the error of a server that cannot be reached now.
+type noReply string
+
+func (n noReply) Error() string { return string(n) }
+
+func noForgejo(address string) error {
+	return noReply(fmt.Sprintf("Forgejo does not answer at %s. Is it running?", address))
+}
+
 // client follows no redirect: it could carry the token somewhere else.
 var client = &http.Client{
 	Timeout:       30 * time.Second,
@@ -128,7 +137,7 @@ func (f Forgejo) login() (projects.Login, error) {
 		return projects.Login{}, problem
 	}
 	if f.Absent != nil && f.Absent(address) {
-		return projects.Login{}, fmt.Errorf("Forgejo does not answer at %s. Is it running?", address)
+		return projects.Login{}, noForgejo(address)
 	}
 	// Windows keeps no such permissions; a user's folder is their own there.
 	if err == nil && runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
@@ -225,7 +234,7 @@ func ask(login projects.Login, method, path string, body, reply any) error {
 		return fmt.Errorf("This computer does not trust the certificate of %s.", login.Address)
 	}
 	if err != nil {
-		return fmt.Errorf("Forgejo does not answer at %s. Is it running?", login.Address)
+		return noForgejo(login.Address)
 	}
 	defer res.Body.Close()
 	answer, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))

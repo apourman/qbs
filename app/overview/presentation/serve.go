@@ -189,20 +189,23 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	mux := http.NewServeMux()
 	page := a.Open(running.Folder)
 	var replaced atomic.Bool
-	noted, saved := &watch{}, &watch{}
+	noted, sent := &watch{}, &watch{}
 	go noted.run(page.KeepVersions.Execute, eachLook, 0, "qbs keeps no versions of some notes")
 	if page.Copies.SendBroughtWork != nil {
-		go saved.run(page.Copies.SendBroughtWork.Execute, eachSave, longestRest, "qbs cannot send work to Forgejo")
+		go sent.run(page.Copies.SendBroughtWork.Execute, eachSend, longestSendRest, "qbs cannot send work to Forgejo")
 	}
+	page.Saving.watch = newSavingWatch()
+	go page.Saving.watch.run(page.Saving.SaveNotes)
 	page.OpenLanes()
 	kept := page.Forgejo.keep(&replaced)
 	// What runs in this process ends before qbs does or makes way for a newer one.
 	end := func() {
 		noted.leaving.Store(true) // no project is begun while the workers are ended
-		saved.leaving.Store(true)
+		sent.leaving.Store(true)
+		page.Saving.watch.leave() // first, since it cuts off what is being sent
 		page.CloseLanes()
 		noted.leave()
-		saved.leave()
+		sent.leave()
 	}
 	kept.leaveOnSignal(end)
 	page.Forgejo.kept = kept
@@ -276,7 +279,8 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 			_ = rest(listener, time.Time{})
 		}
 		noted.stays()
-		saved.stays()
+		sent.stays()
+		page.Saving.watch.stays()
 		update.stays()
 	}
 }

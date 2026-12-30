@@ -103,7 +103,7 @@ starts it first. Where this computer cannot run sandboxes they go to GitHub, as 
 
 ## What later work builds on
 
-- **Saving notes.** `Forgejo` of `projects/data/` has the address and the key.
+- **Saving notes** is built: [ADR 0008](0008-saving-notes.md).
 - **Updating it.** Raising the digest alone would change everyone's data at their next start, with no
   way back. So copy `data/` while it is stopped, then start the newer image. A running one keeps its
   older image until it is stopped. The disk cannot be made larger yet.

@@ -24,8 +24,9 @@ type Histories struct {
 	// Disk has the notes of no project.
 	Disk Disk
 
-	mu   sync.Mutex
-	open map[string]*History
+	mu     sync.Mutex
+	open   map[string]*History
+	copies map[*History]*Copy
 }
 
 // at returns the versions of the notes of the project whose code is in the folder project.
@@ -62,7 +63,9 @@ func (h *Histories) in(folder string, all map[string]owner, loose bool, find fun
 		}
 		key := name + "\x00" + folder
 		if h.open[key] == nil {
-			h.open[key] = &History{repository: filepath.Join(h.Dir, name), owner: owner{Folder: real, Loose: loose}, folder: folder, find: find}
+			history := &History{repository: filepath.Join(h.Dir, name), owner: owner{Folder: real, Loose: loose}, folder: folder, find: find}
+			history.own = func(found shared.Notes) ([]string, string) { return h.ownOf(history, found) }
+			h.open[key] = history
 		}
 		return h.open[key]
 	}

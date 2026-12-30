@@ -99,6 +99,7 @@ func (h *host) page() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/", presentation.Handler(presentation.Page{
 		Changing: &sync.Mutex{}, ShowOverview: noProjects{}, ListLostNotes: noneLost{}, ShowSetup: setupOf{h}, DisconnectForgejo: stopUsing{h}, ChooseCodeHome: chooseHome{},
+		Saving:    presentation.NoteSaving{ShowSaving: nothingSaved{}},
 		Sandboxes: presentation.SandboxSetup{ShowSandboxes: show{c}},
 		Forgejo:   presentation.ForgejoSetup{ShowForgejo: showForgejo{h}, StartForgejo: presentation.NewStarter(startForgejo{h}), ReadForgejoPassword: readPassword{h}, ChangeForgejoPassword: changePassword{h}},
 	}))

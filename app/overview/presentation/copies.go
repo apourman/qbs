@@ -55,11 +55,11 @@ type copiesView struct {
 	Unsent  int          `json:"unsent"`
 	Problem string       `json:"problem"`
 	// Unreachable says why Forgejo could not be asked, or is "".
-	Unreachable string   `json:"unreachable"`
-	Copy        copyView `json:"copy"`
+	Unreachable string         `json:"unreachable"`
+	Copy        gitHubCopyView `json:"copy"`
 }
 
-type copyView struct {
+type gitHubCopyView struct {
 	On        bool   `json:"on"`
 	To        string `json:"to"`
 	URL       string `json:"url"`
@@ -94,7 +94,7 @@ func addCopies(mux *http.ServeMux, setup CopySetup) {
 			fail(w, err)
 			return
 		}
-		view := copiesView{In: shown.In, Qbs: shown.Qbs, Unsent: shown.Unsent, Problem: shown.Problem, Unreachable: shown.Unreachable, Copy: copyView{
+		view := copiesView{In: shown.In, Qbs: shown.Qbs, Unsent: shown.Unsent, Problem: shown.Problem, Unreachable: shown.Unreachable, Copy: gitHubCopyView{
 			On: shown.Copy.On, To: shown.Copy.To, Failed: shown.Copy.Failed, Behind: shown.Copy.Behind, Public: shown.Copy.Public, Unchecked: shown.Copy.Unchecked,
 		}}
 		if shown.Copy.To != "" {

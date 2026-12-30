@@ -57,10 +57,10 @@ type NoteVersions struct {
 const (
 	firstLook = 5 * time.Second // after the start, which is busy with the page
 	eachLook  = time.Minute
-	// eachSave is short, since work that was brought in is to be in Forgejo within a minute.
-	eachSave = 20 * time.Second
-	// longestRest keeps that after a long send.
-	longestRest = 40 * time.Second
+	// eachSend is short, since work that was brought in is to be in Forgejo within a minute.
+	eachSend = 20 * time.Second
+	// longestSendRest keeps that after a long send.
+	longestSendRest = 40 * time.Second
 )
 
 // watch does what comes round again for as long as qbs runs, such as keeping versions of what
