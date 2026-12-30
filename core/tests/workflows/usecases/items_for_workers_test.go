@@ -110,8 +110,8 @@ func TestAnItemIsDoneOnlyWhenNothingIsLeft(t *testing.T) {
 		then string
 	}{{nil, "doing"}, {&lanes.WorkDone{Item: "001-crane"}, "done"}} {
 		list := backlogOf("doing")
-		if merged, err := workflows.NewBringInItemUseCase(brings{c.done}, updatesCrane{list}).Execute(t.Context(), workers.BringInWorkInput{}); err != nil || merged.Brought.Branch != "next" || list.item["status"] != c.then {
-			t.Errorf("brought in with %v: it is %s, %+v, %v", c.done, list.item["status"], merged, err)
+		if brought, err := workflows.NewBringInItemUseCase(brings{c.done}, updatesCrane{list}).Execute(t.Context(), workers.BringInWorkInput{}); err != nil || brought.Merged.Brought.Branch != "next" || list.item["status"] != c.then {
+			t.Errorf("brought in with %v: it is %s, %+v, %v", c.done, list.item["status"], brought, err)
 		}
 		list = backlogOf("doing")
 		if err := workflows.NewCheckItemUseCase(confirms{c.done}, updatesCrane{list}).Execute(workers.ConfirmCheckInput{}); err != nil || list.item["status"] != c.then {
