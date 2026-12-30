@@ -44,7 +44,10 @@ function showWorker(project, id) {
       const before = known.get(source);
       known.set(source, got);
       if (JSON.stringify(before) !== JSON.stringify(got)) this.draw();
-      if (this.busy(before) && !this.busy(got)) this.tell();
+      if (this.busy(before) && !this.busy(got)) {
+        this.tell();
+        setTimeout(() => this.tell(), 1000); // the item changes a moment after its worker
+      }
       if (this.busy(got)) this.next = setTimeout(() => this.load(), 1000);
     }
     draw() {
@@ -78,7 +81,7 @@ function showWorker(project, id) {
 
   class Worker extends Lane {
     get source() { const id = this.getAttribute('worker'); return id ? `${this.at}/workers/${encodeURIComponent(id)}` : `${this.at}/items/${encodeURIComponent(this.getAttribute('item'))}`; }
-    busy(got) { return got?.worker?.state === 'working'; }
+    busy(got) { return got?.worker?.state === 'working' || got?.closing; }
     html(got) {
       const w = got.worker, alone = this.hasAttribute('worker'), over = alone || ['done', 'dropped'].includes(this.getAttribute('status')), problem = this.said ? `<p class="bad" role="alert">${esc(this.said)}</p>` : '';
       const give = (text, look = '') => got.refusal || over ? '' : `<button class="btn ${look}" data-do="give">${text}</button>`;

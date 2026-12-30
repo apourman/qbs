@@ -13,6 +13,8 @@ type UpdateItemInput struct {
 	// Changes holds only the keys to set. Its "version", when there is one, is the
 	// version they were made from.
 	Changes backlog.Item
+	// Text is a whole file that takes the item's place, in place of Changes.
+	Text string
 }
 
 // UpdateItemResult is the item as saved, or why it was not.
@@ -21,7 +23,8 @@ type UpdateItemResult struct {
 	Refusal backlog.Refusal
 }
 
-// UpdateItemUseCase edits an item. Every way to change one goes through it.
+// UpdateItemUseCase edits an item. Every way to change its status goes
+// through it.
 type UpdateItemUseCase struct {
 	store   backlog.Store
 	askLane backlog.AskLane
@@ -43,7 +46,11 @@ func (u UpdateItemUseCase) Execute(in UpdateItemInput) (UpdateItemResult, error)
 		return UpdateItemResult{}, err
 	}
 	was := item.Done()
-	if refusal := item.Change(in.Changes); refusal != "" {
+	change := func() backlog.Refusal { return item.Change(in.Changes) }
+	if in.Text != "" {
+		change = func() backlog.Refusal { return item.Put(u.store.Read(in.Text)) }
+	}
+	if refusal := change(); refusal != "" {
 		return UpdateItemResult{Refusal: refusal}, nil
 	}
 	if item.Done() && !was {

@@ -145,6 +145,8 @@ func TestWhatNoWorkerCouldCheckReachesTheUserAndHoldsTheItem(t *testing.T) {
 	signedIn(t)
 	item := func() string { return fileIn(t, folder, ".backlog/items/001-crane.md") }
 	chat(t, folder, `say(0);
+		await until('the worker to start', () => says('Started a worker: Add a crane'));
+		await until('it to end', () => says('Finished: Add a crane'));
 		await until('the list', () => $('.left.waits')?.textContent.includes('The crane on Windows'));
 		await until('what the chat is told', () => says('It is NOT done'));
 		check('it does not say that it waits', $('.left').textContent.includes('Waiting for your check'));`,

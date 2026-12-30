@@ -12,6 +12,8 @@ type Store interface {
 	// Add saves item under the next free number and returns it with its id
 	// and version. Concurrent adds never share a number.
 	Add(item Item) (Item, error)
+	// Read returns the item that text, a whole file, says. It has no version.
+	Read(text string) Item
 }
 
 // AskLane says what keeps the item with id from being done, or "". The project's lane knows:

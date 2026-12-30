@@ -4,22 +4,31 @@ import (
 	"context"
 	"io/fs"
 	"log"
+	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 
+	"github.com/apourman/qbs"
 	lanespage "github.com/apourman/qbs/app/lanes/presentation"
+	agentfiles "github.com/apourman/qbs/core/agents/data"
+	agents "github.com/apourman/qbs/core/agents/domain"
 	backlogfiles "github.com/apourman/qbs/core/backlog/data"
 	backlogdomain "github.com/apourman/qbs/core/backlog/domain"
 	backlog "github.com/apourman/qbs/core/backlog/usecases"
 	lanefiles "github.com/apourman/qbs/core/lanes/data"
 	lanes "github.com/apourman/qbs/core/lanes/domain"
 	workers "github.com/apourman/qbs/core/lanes/usecases"
+	notefiles "github.com/apourman/qbs/core/notes/data"
+	notes "github.com/apourman/qbs/core/notes/usecases"
 	overviewfiles "github.com/apourman/qbs/core/overview/data"
 	overviewdomain "github.com/apourman/qbs/core/overview/domain"
 	overview "github.com/apourman/qbs/core/overview/usecases"
 	shareddata "github.com/apourman/qbs/core/shared/data"
+	skillfiles "github.com/apourman/qbs/core/skills/data"
 	workflows "github.com/apourman/qbs/core/workflows/usecases"
+	"github.com/apourman/qbs/core/workspace/data/templates"
 )
 
 // laneCases are what everything about workers is made of. There is one of each in a program,
@@ -40,11 +49,69 @@ func wireLanes(sandboxes sandboxCases) laneCases {
 	share := filepath.Join(home, ".local", "share", "qbs")
 	kept, signIns := &lanefiles.Folder{Dir: filepath.Join(share, "lanes")}, lanefiles.SignIns{Dir: filepath.Join(share, "sign-ins")}
 	claude := lanefiles.Claude{Sandboxes: sandboxes.counted, SignIns: signIns}
+	shelf := notesDisk()
+	findNotes := notes.NewFindNotesUseCase(shelf)
 	return laneCases{
 		kept: kept, shift: &lanefiles.Shift{}, calls: &lanefiles.Calls{}, code: &lanefiles.Code{Folder: kept},
-		rooms: lanefiles.Rooms{Sandboxes: sandboxes.counted, SignIns: signIns, Size: sandboxes.counted.Size},
+		rooms: lanefiles.Rooms{
+			Sandboxes: sandboxes.counted, SignIns: signIns, Size: sandboxes.counted.Size,
+			Notes: lanefiles.Notes{FindNotes: findNotes, KeepNotes: keepNotes{findNotes, shelf}, Home: home, Spare: filepath.Join(share, "lanes-spare")},
+			Kit:   wireKit(home, filepath.Join(share, "kit")),
+		},
 		agent: claude, talker: claude,
 	}
+}
+
+// wireKit takes the skills, agents and instructions from where agents on this computer read them,
+// and those that are packaged where the user has none.
+func wireKit(home, dir string) lanefiles.Kit {
+	kit := lanefiles.Kit{
+		Dir: dir, Shipped: qbs.BuiltinSkills(), Claude: filepath.Join(home, ".claude"), Laying: &sync.Mutex{},
+		Skills: func() ([]string, error) {
+			catalog, targets, err := skillfiles.SkillDirs{}.Dirs()
+			return append(targets, catalog), err
+		},
+		Usual: func() (map[string][]byte, error) {
+			instructions, err := templates.Canonical{}.Read("instructions.md")
+			if err != nil {
+				return nil, err
+			}
+			usual := map[string][]byte{".claude/rules/qbs.md": instructions}
+			catalog, err := agentfiles.BuiltinCatalog{}.Load()
+			if err != nil {
+				return nil, err
+			}
+			helpers, err := agents.Generate(catalog, agents.Claude)
+			for _, helper := range helpers {
+				usual[helper.Path] = helper.Data
+			}
+			return usual, err
+		},
+		Program: lanefiles.OwnProgram{},
+	}
+	if runtime.GOOS != "linux" {
+		kit.Program = lanefiles.PackedProgram{Releases: shareddata.GitHub{Client: http.DefaultClient}, Version: version, Processor: runtime.GOARCH}
+	}
+	return kit
+}
+
+// keepNotes implements lanes.KeepNotes with the versions that the notes feature keeps.
+type keepNotes struct {
+	find  notes.FindNotesUseCase
+	shelf notefiles.Disk
+}
+
+func (k keepNotes) Execute(project lanes.Project) (tooBig []string, err error) {
+	versions := &notefiles.Histories{Dir: k.shelf.Versions(), Folder: filepath.Dir(project.Code), FindNotes: k.find, Disk: k.shelf}
+	history, err := versions.Of(filepath.Base(project.Code))
+	if err != nil {
+		return nil, err
+	}
+	large, err := history.KeepAll()
+	for _, file := range large {
+		tooBig = append(tooBig, file.Path)
+	}
+	return tooBig, err
 }
 
 func (l laneCases) signIn() workers.SignInToAgentUseCase {
@@ -137,8 +204,9 @@ func (l laneCases) items(store overviewfiles.Store, later func(run func() error)
 			kept = backlogfiles.Store{Dir: itemsDir(found)}
 		}
 		listItems, updateItem := backlog.NewListItemsUseCase(kept), backlog.NewUpdateItemUseCase(kept, l.askLane(found))
+		desk := lanespage.Desk{ListItems: listItems, SaveWorkersItem: backlog.NewSaveWorkersItemUseCase(kept)}
 		startWorker := workers.NewStartWorkerUseCase(l.kept, l.shift, l.agent)
-		buildItem := workflows.NewBuildItemUseCase(workers.NewRunWorkerUseCase(l.kept, l.shift, l.calls, l.code, l.rooms, l.agent), listItems, updateItem)
+		buildItem := workflows.NewBuildItemUseCase(workers.NewRunWorkerUseCase(l.kept, l.shift, l.calls, l.code, l.rooms, desk, l.agent), listItems, updateItem)
 		return lanespage.Items{
 			ListItems: listItems, CreateItem: backlog.NewCreateItemUseCase(kept), AddToItem: backlog.NewAddToItemUseCase(kept),
 			GiveItemToWorker: workflows.NewGiveItemToWorkerUseCase(listItems, startWorker, updateItem, buildItem, later),
@@ -156,6 +224,7 @@ type noItems struct{}
 func (noItems) List() ([]backlogdomain.Item, error)                { return nil, fs.ErrNotExist }
 func (noItems) Get(string) (backlogdomain.Item, error)             { return nil, fs.ErrNotExist }
 func (noItems) Add(backlogdomain.Item) (backlogdomain.Item, error) { return nil, fs.ErrNotExist }
+func (noItems) Read(string) backlogdomain.Item                     { return nil }
 func (noItems) Put(backlogdomain.Item) (backlogdomain.Item, error) { return nil, fs.ErrNotExist }
 
 // page wires what the pages show of the workers and chats of the projects in store, and what
