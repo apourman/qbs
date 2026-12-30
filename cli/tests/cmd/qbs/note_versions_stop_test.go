@@ -122,11 +122,18 @@ func TestTheVersionBeingMadeIsFinishedBeforeTheNewQbsStarts(t *testing.T) {
 	m.browser.Timeout = machine.Patience
 	// The old one may still answer, until it makes way. Then nobody does while it makes a version.
 	answered := make(chan int, 1)
+	ask := func() {
+		res, err := m.browser.Get("http://qbs.localhost:" + m.serving.port() + "/api/update")
+		if err != nil {
+			t.Error(err)
+			answered <- 0
+			return
+		}
+		res.Body.Close()
+		answered <- res.StatusCode
+	}
 	if !machine.Until(func() bool {
-		go func() {
-			status, _, _ := m.serving.Get(m.browser, "/api/update")
-			answered <- status
-		}()
+		go ask()
 		select {
 		case status := <-answered:
 			if status != http.StatusOK {
@@ -140,7 +147,15 @@ func TestTheVersionBeingMadeIsFinishedBeforeTheNewQbsStarts(t *testing.T) {
 		t.Fatal("it never makes way")
 	}
 	let()
-	if status := <-answered; status != http.StatusForbidden {
+	status := <-answered
+	machine.Until(func() bool {
+		if status == http.StatusOK { // the old one was only slow to answer
+			go ask()
+			status = <-answered
+		}
+		return status != http.StatusOK
+	})
+	if status != http.StatusForbidden {
 		t.Errorf("the new one does not take over: %d", status)
 	}
 	if !versionMade(home) {

@@ -641,7 +641,11 @@ func TestTheOldQbsAnswersWhoeverConnectedBeforeItMadeWay(t *testing.T) {
 		t.Errorf("the old one answers %d %s", status, said)
 	}
 	m.browser.Timeout = machine.Patience
-	if status, _, _ := m.serving.Get(m.browser, "/api/update"); status != http.StatusForbidden {
+	status := 0
+	if !machine.Until(func() bool {
+		status, _, _ = m.serving.Get(m.browser, "/api/update")
+		return status == http.StatusForbidden
+	}) {
 		t.Errorf("the new one does not take over: %d", status)
 	}
 }

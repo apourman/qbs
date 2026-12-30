@@ -44,11 +44,15 @@ func Find(t *testing.T) string {
 const stage = `<!doctype html><body><iframe src="/" width="1280" height="900"></iframe><script>
 const f = document.querySelector('iframe'), wait = ms => new Promise(r => setTimeout(r, ms));
 const $ = s => f.contentDocument.querySelector(s), $$ = s => [...f.contentDocument.querySelectorAll(s)];
-// until looks each 20 ms or longer, so it gives up once Patience is over at the earliest. The
-// page's clock stands still meanwhile, so it counts its looks.
+// tick takes a moment, and says how many ms the test has run. The page's own clock stands still meanwhile.
+const tick = async () => Number(await (await fetch('/tick')).text());
 const until = async (what, yes) => {
-  for (let i = 0; i < %d; i++) { try { const found = yes(); if (found) return found; } catch {} await fetch('/tick'); }
-  throw new Error('it never came to this: ' + what);
+  for (let end; ;) {
+    try { const found = yes(); if (found) return found; } catch {}
+    const now = await tick();
+    end ??= now + %d;
+    if (now > end) throw new Error('it never came to this: ' + what);
+  }
 };
 const type = (box, text) => { box.focus(); box.value = text; box.dispatchEvent(new f.contentWindow.Event('input', { bubbles: true })); };
 const wrong = [], check = (what, yes) => { if (!yes) wrong.push(what); };
@@ -59,10 +63,8 @@ f.onload = async () => {
 };
 </script>`
 
-const (
-	look = 20 * time.Millisecond // how long until waits before it looks again
-	slow = 5 * time.Second       // for an answer, so that a test that fails names it
-)
+// slow is an answer that takes longer, so that a test that fails names it.
+const slow = 5 * time.Second
 
 var result = regexp.MustCompile(`data-result="([^"]*)"`)
 
@@ -75,13 +77,14 @@ var result = regexp.MustCompile(`data-result="([^"]*)"`)
 func Play(t *testing.T, script string, serve func() http.Handler) string {
 	t.Helper()
 	bin := Find(t)
-	h := serve()
+	h, opened := serve(), time.Now()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/drive":
-			fmt.Fprintf(w, stage, machine.Patience/look, script)
+			fmt.Fprintf(w, stage, machine.Patience.Milliseconds(), script)
 		case "/tick":
-			time.Sleep(look)
+			time.Sleep(20 * time.Millisecond)
+			fmt.Fprint(w, time.Since(opened).Milliseconds())
 		default:
 			// No timer of the page runs while one of its answers is due, so a slow one holds up
 			// more than what it brings.

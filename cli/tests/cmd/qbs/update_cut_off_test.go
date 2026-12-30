@@ -5,8 +5,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
+	"strings"
 	"testing"
-	"time"
 
 	"github.com/apourman/qbs/tools/testkit/machine"
 )
@@ -32,7 +33,7 @@ func TestAnUpdateThatIsCutOffLeavesAQbsThatStartsAndASecondFinishesIt(t *testing
 			tried := filepath.Join(t.TempDir(), "tried")
 			var release *machine.Release
 			if m.slow {
-				release = publish(t, newest, machine.Carrying(t, "#!/bin/sh\n: >'"+filepath.ToSlash(tried)+"'\nsleep 4\necho qbs "+newest+"\n"))
+				release = publish(t, newest, machine.Carrying(t, "#!/bin/sh\necho ${QBS_TEST_PID:-$$} >'"+filepath.ToSlash(tried)+"'\nsleep 4\necho qbs "+newest+"\n"))
 			} else {
 				release = publishNewest(t)
 				holdWindow(release, newest)
@@ -44,9 +45,14 @@ func TestAnUpdateThatIsCutOffLeavesAQbsThatStartsAndASecondFinishesIt(t *testing
 			if err := cmd.Start(); err != nil {
 				t.Fatal(err)
 			}
+			trying := 0
 			if !machine.Until(func() bool {
-				_, err := os.Stat(tried)
-				return m.slow && err == nil || !m.slow && sent.count(m.held) > 0
+				if m.slow {
+					id, _ := os.ReadFile(tried)
+					trying, _ = strconv.Atoi(strings.TrimSpace(string(id)))
+					return trying > 0
+				}
+				return sent.count(m.held) > 0
 			}) {
 				t.Fatal("the update never came so far")
 			}
@@ -61,7 +67,9 @@ func TestAnUpdateThatIsCutOffLeavesAQbsThatStartsAndASecondFinishesIt(t *testing
 			s.marked(false, wizards...)
 
 			if m.slow {
-				time.Sleep(5 * time.Second) // what it tried has ended
+				if !machine.Until(func() bool { return !machine.Running(trying) }) {
+					t.Fatal("what it tried does not end")
+				}
 				release = publishNewest(t)
 			}
 			release.Sending = nil

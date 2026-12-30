@@ -224,7 +224,7 @@ func TestForgejo(t *testing.T) {
 	if err := json.Unmarshal([]byte(said), &answer); err != nil {
 		t.Fatalf("%v in %s", err, said)
 	}
-	b.Timeout = 30 * time.Second
+	b.Timeout = machine.Patience
 	if status, _, _ := qbs.Get(b, "/api/update"); status != http.StatusForbidden { // it lets browsers in anew
 		t.Errorf("the new qbs did not take over: %d", status)
 	}

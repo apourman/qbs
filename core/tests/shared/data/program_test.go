@@ -92,12 +92,10 @@ func TestARunningProgramIsReplacedWithoutAMomentWithoutOne(t *testing.T) {
 	}
 	_ = in.Close()
 	_ = running.Wait()
-	for range 50 { // Windows keeps the file of a program a moment past its end
-		if data.ClearReplaced(path); len(filesIn(t, dir)) == 1 {
-			break
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
+	machine.Until(func() bool { // Windows keeps the file of a program a moment past its end
+		data.ClearReplaced(path)
+		return len(filesIn(t, dir)) == 1
+	})
 	if files := filesIn(t, dir); len(files) != 1 {
 		t.Errorf("after it: %q", files)
 	}
