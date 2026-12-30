@@ -116,8 +116,8 @@ skill. The original source directory is not changed.
 | `qbs backlog new <title>` | Create a backlog item and print its path. |
 | `qbs notes [kind]` | Print [where this project's notes are](cli/README.md#where-the-notes-are). |
 | `qbs sandboxes [setup \| remove]` | Show, set up or remove the [sandboxes](docs/sandboxes.md) agents work in. |
-| `qbs clean` | List what old sessions left of this repository: worktrees, build output and Claude Code's temp folders under `/tmp`, with sizes and reasons. Deletes nothing. Linux and WSL only. |
-| `qbs clean --apply` | Remove those that may go. Branches and uncommitted work stay. All ignored build output goes, even files you edited, and temp folders unchanged for 3 days, even clones. |
+| `qbs clean` | List what old sessions left of this repository: worktrees, build output and Claude Code's temp folders (under `/tmp`, on Windows in the user's temp folder), with sizes and reasons. Deletes nothing. Windows, Linux and WSL. |
+| `qbs clean --apply` | Remove those that may go. Branches and uncommitted work stay. All ignored build output goes, even files you edited, and temp folders unchanged for 3 days, even clones. On Windows, a folder also stays while any program has something in it open. |
 | `qbs usage` | Show the [tokens each project used](cli/README.md#what-qbs-usage-counts) this week. |
 | `qbs sync` | Install release and cataloged skills, agents and shared instructions globally. |
 | `qbs skills import <path>` | Add a skill or collection to the catalog and sync it. |

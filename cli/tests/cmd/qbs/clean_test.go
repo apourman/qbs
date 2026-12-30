@@ -3,9 +3,7 @@ package qbs_test
 import (
 	"bytes"
 	"io"
-	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -20,11 +18,22 @@ import (
 // output and local settings of its own.
 func cleanRepo(t *testing.T) string {
 	t.Helper()
-	if runtime.GOOS != "linux" {
-		t.Skip("qbs clean needs /proc")
+	if runtime.GOOS != "linux" && runtime.GOOS != "windows" {
+		t.Skip("qbs clean cannot tell where programs work here")
 	}
-	repo, err := filepath.EvalSymlinks(t.TempDir())
+	// Not t.TempDir, whose long name is in that of a session's folder too: Git on Windows
+	// does not work in a folder of more than 220 characters.
+	root, err := os.MkdirTemp("", "qbs-")
 	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(root); err != nil {
+			t.Error(err)
+		}
+	})
+	repo := filepath.Join(machine.Resolved(t, root), "repo")
+	if err := os.Mkdir(repo, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	machine.Git(t, repo, "init", "-q", "-b", "main")
@@ -67,23 +76,7 @@ func addWorktree(t *testing.T, repo, name string) string {
 }
 
 // age makes everything in dir look untouched for four days.
-func age(t *testing.T, dir string) {
-	t.Helper()
-	old := time.Now().Add(-4 * 24 * time.Hour)
-	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.Type()&fs.ModeSymlink != 0 {
-			return err
-		}
-		return os.Chtimes(path, old, old)
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	// A link keeps its own time, which Go cannot set.
-	if out, err := exec.Command("find", dir, "-type", "l", "-exec", "touch", "-h", "-d", old.Format(time.RFC3339), "{}", "+").CombinedOutput(); err != nil {
-		t.Fatalf("touch: %v\n%s", err, out)
-	}
-}
+var age = machine.Age
 
 // clean runs the command as if from dir, without changing the directory every
 // test in this process shares.
@@ -129,9 +122,7 @@ func TestCleanListsThenRemovesAnIdleWorktree(t *testing.T) {
 	if err := os.Link(filepath.Join(old, "target/big"), filepath.Join(old, "target/again")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(filepath.Join(repo, "target"), filepath.Join(old, ".shared")); err != nil {
-		t.Fatal(err)
-	}
+	machine.Link(t, filepath.Join(repo, "target"), filepath.Join(old, ".shared"))
 	age(t, old)
 
 	out := mustClean(t, repo)
@@ -188,15 +179,8 @@ func TestCleanKeepsWorktreeAndSaysWhy(t *testing.T) {
 			want: "changed within 3 days", keepsBuild: true,
 		},
 		"running process": {
-			afterAge: func(t *testing.T, _, path string) {
-				cmd := exec.Command("sleep", "60")
-				cmd.Dir = filepath.Join(path, "tools")
-				if err := cmd.Start(); err != nil {
-					t.Fatal(err)
-				}
-				t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
-			},
-			want: "a running process works in it", keepsBuild: true,
+			afterAge: func(t *testing.T, _, path string) { machine.Wait(t, "", filepath.Join(path, "tools")) },
+			want:     "a running process works in it", keepsBuild: true,
 		},
 		"uncommitted": {
 			beforeAge: func(t *testing.T, _, path string) { writeFiles(t, path, map[string]string{"main.rs": "changed\n"}) },
@@ -259,9 +243,7 @@ func TestCleanKeepsWorktreeAndSaysWhy(t *testing.T) {
 				if err := os.Remove(filepath.Join(repo, ".env")); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.Symlink(filepath.Join(path, ".env"), filepath.Join(repo, ".env")); err != nil {
-					t.Fatal(err)
-				}
+				machine.Symlink(t, filepath.Join(path, ".env"), filepath.Join(repo, ".env"))
 			},
 			want: "ignored file unlike the primary checkout's: .env",
 		},
@@ -436,7 +418,7 @@ func TestCleanFromALinkedWorktree(t *testing.T) {
 			t.Errorf("the primary checkout lost %s", name)
 		}
 	}
-	if strings.Contains(out, "  "+repo+"\n") || strings.Contains(out, "  "+repo+"/target") {
+	if strings.Contains(out, "  "+repo+"\n") || strings.Contains(out, "  "+filepath.Join(repo, "target")) {
 		t.Errorf("the primary checkout is listed:\n%s", out)
 	}
 }
@@ -445,6 +427,9 @@ func TestCleanReportsAFailedRemovalAndGoesOn(t *testing.T) {
 	t.Parallel()
 	if os.Getuid() == 0 {
 		t.Skip("root can delete anything")
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows refuses to look at what it would refuse to remove; core/tests/leftovers/data removes under a running program")
 	}
 	repo := cleanRepo(t)
 	stuck, other := addWorktree(t, repo, "a-stuck"), addWorktree(t, repo, "b-other")
@@ -483,9 +468,7 @@ func TestCleanDoesNotFollowALinkedWorktreesFolder(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(repo, ".claude"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(elsewhere, filepath.Join(repo, ".claude", "worktrees")); err != nil {
-		t.Fatal(err)
-	}
+	machine.Link(t, elsewhere, filepath.Join(repo, ".claude", "worktrees"))
 	age(t, elsewhere)
 	if out := mustClean(t, repo, "--apply"); !strings.HasPrefix(out, "Nothing to clean.") {
 		t.Errorf("out = %s", out)

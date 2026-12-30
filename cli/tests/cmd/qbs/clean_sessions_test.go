@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -21,6 +22,9 @@ const (
 // sessionTemp is where Claude Code keeps the temp files of its sessions, under the
 // temp root of this run.
 func sessionTemp() string {
+	if runtime.GOOS == "windows" {
+		return filepath.Join(os.Getenv("CLAUDE_CODE_TMPDIR"), "claude")
+	}
 	return filepath.Join(os.Getenv("CLAUDE_CODE_TMPDIR"), fmt.Sprintf("claude-%d", os.Getuid()))
 }
 
@@ -87,12 +91,7 @@ func TestCleanKeepsSessionFoldersInUse(t *testing.T) {
 	if err := os.Chtimes(filepath.Join(recent, "scratchpad/notes.txt"), changed, changed); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("sleep", "60")
-	cmd.Dir = filepath.Join(running, "scratchpad")
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	machine.Wait(t, "", filepath.Join(running, "scratchpad"))
 
 	out := mustClean(t, repo, "--apply")
 	for dir, want := range map[string]string{recent: "(changed within 3 days)", running: "(a running process works in it)"} {
@@ -124,8 +123,8 @@ func TestCleanSessionFolderHoldingWorktrees(t *testing.T) {
 	machine.Git(t, repo, "clone", "-q", repo, filepath.Join(goes, "scratchpad/clone"))
 	machine.Git(t, filepath.Join(goes, "scratchpad/clone"), "worktree", "add", "-q", "--detach", filepath.Join(goes, "scratchpad/clone-wt"))
 	// A copy of a repository goes: its worktrees lead back to the original.
-	if out, err := exec.Command("cp", "-a", other, filepath.Join(goes, "scratchpad/copy")).CombinedOutput(); err != nil {
-		t.Fatalf("copy: %v\n%s", err, out)
+	if err := os.CopyFS(filepath.Join(goes, "scratchpad/copy"), os.DirFS(other)); err != nil {
+		t.Fatal(err)
 	}
 	// A clone with a worktree elsewhere stays, and so does a worktree whose
 	// repository is gone, which may only have moved.
@@ -143,9 +142,7 @@ func TestCleanSessionFolderHoldingWorktrees(t *testing.T) {
 	if err := os.Rename(filepath.Join(outsideLinked, ".git"), gitFile); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(gitFile, filepath.Join(outsideLinked, ".git")); err != nil {
-		t.Fatal(err)
-	}
+	machine.Symlink(t, gitFile, filepath.Join(outsideLinked, ".git"))
 	for _, dir := range []string{goes, stays, foreign, busy, backs, orphan, linked} {
 		age(t, dir)
 	}
@@ -196,9 +193,7 @@ func TestCleanDoesNotFollowALinkToSessionFolders(t *testing.T) {
 	session := addSession(t, repo, sessionA)
 	age(t, session)
 	temp := t.TempDir()
-	if err := os.Symlink(sessionTemp(), filepath.Join(temp, filepath.Base(sessionTemp()))); err != nil {
-		t.Fatal(err)
-	}
+	machine.Link(t, sessionTemp(), filepath.Join(temp, filepath.Base(sessionTemp())))
 	t.Setenv("CLAUDE_CODE_TMPDIR", temp)
 	if out := mustClean(t, repo, "--apply"); !strings.HasPrefix(out, "Nothing to clean.") || !present(session) {
 		t.Errorf("out = %s", out)
@@ -210,6 +205,9 @@ func TestCleanDoesNotFollowALinkToSessionFolders(t *testing.T) {
 // it: reading it waits forever, where /dev/zero would take all the memory.
 func TestCleanReadsOnlyOrdinaryFilesAsGitPointers(t *testing.T) {
 	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no pipes in folders; core/tests/leftovers/data names one of its own")
+	}
 	repo := cleanRepo(t)
 	session := addSession(t, repo, sessionA)
 	pipe := filepath.Join(t.TempDir(), "pipe")

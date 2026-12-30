@@ -182,3 +182,27 @@ func TestBuildOutput(t *testing.T) {
 		}
 	}
 }
+
+func TestWhatARemovalLeftHalfwayMayGo(t *testing.T) {
+	never := func() (bool, error) { return false, errors.New("Git knows nothing about it") }
+	build := leftovers.Directory{Name: "cache" + leftovers.Removing, Untracked: never, Ignored: never}
+	if got, err := build.IsBuildOutput(); err != nil || !got {
+		t.Errorf("build output: %v, %v", got, err)
+	}
+	build.Tracked = true
+	if got, _ := build.IsBuildOutput(); got {
+		t.Error("a folder that Git tracks a file in counts as build output")
+	}
+	if !leftovers.IsSession("a680d7bb-5fbb-41da-9a6e-65a595aa2c2e" + leftovers.Removing) {
+		t.Error("a session's temp folder is no longer one")
+	}
+	folder := leftovers.Folder{Name: "old" + leftovers.Removing, Unlisted: true, Unique: "main.rs", Changed: now.Add(-73 * time.Hour)}
+	if reason := folder.Keep(now); reason != "" {
+		t.Errorf("a worktree is kept: %s", reason)
+	}
+	// It stopped before Git forgot the worktree, so all of it is there.
+	folder.Moved = true
+	if folder.Keep(now) == "" {
+		t.Error("a worktree that Git still lists may go")
+	}
+}
