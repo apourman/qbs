@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
+	forgejofiles "github.com/apourman/qbs/core/forgejo/data"
 	sandboxfiles "github.com/apourman/qbs/core/sandboxes/data"
 	sandboxes "github.com/apourman/qbs/core/sandboxes/usecases"
 	files "github.com/apourman/qbs/core/shared/data"
@@ -12,6 +13,8 @@ import (
 
 // sandboxCases are the use cases about sandboxes, which the commands and Setup share.
 type sandboxCases struct {
+	// Forgejo runs in one of them.
+	Forgejo           *forgejofiles.Server
 	ShowSandboxes     sandboxes.ShowSandboxesUseCase
 	SetUpSandboxes    sandboxes.SetUpSandboxesUseCase
 	RemoveSandboxes   sandboxes.RemoveSandboxesUseCase
@@ -21,11 +24,13 @@ type sandboxCases struct {
 // wireSandboxes keeps sandboxes beside the skills, in the user's own folder.
 func wireSandboxes() sandboxCases {
 	home, _ := os.UserHomeDir()
-	made := files.Microsandbox{Dir: filepath.Join(cmp.Or(os.Getenv("QBS_HOME"), filepath.Join(home, ".qbs")), "sandboxes")}
+	own := cmp.Or(os.Getenv("QBS_HOME"), filepath.Join(home, ".qbs"))
+	made := files.Microsandbox{Dir: filepath.Join(own, "sandboxes")}
 	maker, computer := sandboxfiles.NewMaker(made), sandboxfiles.Computer{}
 	sizes := sandboxfiles.Sizes{Path: filepath.Join(home, ".config", "qbs", "sandboxes.json")}
 	counted := &files.Counted{Sandboxes: made, Memory: files.MemoryHere, Size: sizes.Size}
 	return sandboxCases{
+		Forgejo:           &forgejofiles.Server{Sandboxes: counted, Dir: filepath.Join(own, "forgejo")},
 		ShowSandboxes:     sandboxes.NewShowSandboxesUseCase(maker, counted, sizes),
 		SetUpSandboxes:    sandboxes.NewSetUpSandboxesUseCase(maker, counted, computer),
 		RemoveSandboxes:   sandboxes.NewRemoveSandboxesUseCase(maker),

@@ -109,6 +109,8 @@ type Page struct {
 	MoveNotes func(project string) (code string, mover NoteMover, err error)
 	// Sandboxes is their part of Setup.
 	Sandboxes SandboxSetup
+	// Forgejo is the part about the one that comes with qbs.
+	Forgejo ForgejoSetup
 	// EditNotes returns what changes the notes of project, or of overview.Loose.
 	EditNotes func(project string) (NoteEditor, error)
 	// Versions returns what the notes of project, or of overview.Loose, were, also when they
@@ -296,7 +298,7 @@ func Handler(page Page) http.Handler {
 	web.Assets(mux)
 	addNotes(mux, page.EditNotes)
 	addMove(mux, page)
-	addSandboxes(mux, page.Sandboxes)
+	addForgejo(mux, page.Forgejo, addSandboxes(mux, page.Sandboxes))
 	addVersions(mux, page.Versions)
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("content-type", "text/html; charset=utf-8")

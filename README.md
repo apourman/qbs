@@ -158,7 +158,7 @@ These environment variables help when a machine has non-standard locations:
 
 | Variable | Purpose |
 | --- | --- |
-| `QBS_HOME` | Move the canonical catalog and the sandboxes from `~/.qbs/`. |
+| `QBS_HOME` | Move `~/.qbs/`: the catalog, sandboxes and [Forgejo](docs/forgejo.md). |
 | `QBS_SKILL_TARGETS` | Provide an OS-specific path list of global skill targets. |
 | `QBS_UPDATE_BRANCH` | Tell the local update hook which branch to watch (default: the branch `origin/HEAD` names, else `master`). |
 
