@@ -109,19 +109,20 @@ skill. The original source directory is not changed.
 | Command | What it does |
 | --- | --- |
 | `qbs init` | Prepare this Git repository for local AI work. |
-| `qbs app [folder]` | Open Home: the work, notes and repositories of the folder's projects, New project and Setup. Without a folder, the projects beside the current one. |
+| `qbs app [folder]` | Open Home, with the folder's projects, New project and Setup. Without a folder, the projects beside the current one. |
 | `qbs app --window [folder]` | The same in its own window, or a browser's. |
 | `qbs app --icon [folder]` | Add its icon to a Linux desktop or the Windows Start menu, with [its own window](INSTALL.md#the-icon-on-windows). `qbs uninstall` removes qbs from Windows. |
 | `qbs backlog` | Browse and edit the backlog's items at the address it prints. |
 | `qbs backlog new <title>` | Create a backlog item and print its path. |
-| `qbs notes [kind]` | Print [where this project's notes are](cli/README.md#where-the-notes-are). |
+| `qbs notes [kind]` | [Find](cli/README.md#where-the-notes-are) the notes, or [move them](docs/moving-notes.md). |
+| `qbs workers sign-in` | Sign in to Claude for [workers](docs/workers.md). |
 | `qbs sandboxes [setup \| remove]` | Show, set up or remove the [sandboxes](docs/sandboxes.md) agents work in. |
-| `qbs clean` | List what old sessions left of this repository: worktrees, build output and Claude Code's temp folders, with sizes and reasons. Deletes nothing. Not on macOS. |
+| `qbs clean` | List what old sessions left of this repository: worktrees, build output and Claude Code's temp folders. Deletes nothing. Not on macOS. |
 | `qbs clean --apply` | Remove those that may go. Branches and uncommitted work stay. All ignored build output goes, even files you edited, and temp folders unchanged for 3 days, even clones. |
 | `qbs usage` | Show the [tokens each project used](cli/README.md#what-qbs-usage-counts) this week. |
 | `qbs sync` | Install release and cataloged skills, agents and shared instructions globally. |
 | `qbs skills import <path>` | Add a skill or collection to the catalog and sync it. |
-| `qbs skills list` | Show the catalog and global targets. |
+| `qbs skills list` | Show catalog and global targets. |
 | `qbs skills sync` | Refresh and re-sync every cataloged skill. |
 | `qbs skills remove <name>` | Remove a cataloged skill and its managed copies. |
 | `qbs update` | Update QBS and [what it installed](cli/README.md#what-qbs-update-does). |

@@ -16,15 +16,15 @@ flowchart LR
 ```
 
 Each directory is a feature: `workspace/`, `skills/`, `agents/`, `backlog/`, `notes/` (where a
-project's notes are, which every other feature asks, changing them,
+project's notes are, which every other feature asks, moving them, changing them,
 [keeping their versions](../docs/adr/0004-note-versions.md), and the loose ones of no project), `overview/` (every project on one page,
 qbs's icon and its installation on Windows), `projects/` (making a new project, and the setup it needs),
-`leftovers/`, `sandboxes/` (making small virtual machines ready for agents), `forgejo/` ([the code server that comes with qbs](../docs/adr/0007-forgejo.md)), `usage/` and `selfupdate/`. `shared/` holds how features start Git, the limit on
+`leftovers/`, `sandboxes/` (making small virtual machines ready for agents), `forgejo/` ([the code server that comes with qbs](../docs/adr/0007-forgejo.md)), `lanes/` ([workers](../docs/adr/0006-workers.md) that build backlog items in them), `usage/` and `selfupdate/`. `shared/` holds how features start Git, the limit on
 reading a project's files, how a file of a qbs release is downloaded and checked, which of two
 releases is older, how a qbs says which version it is and how a program takes the place of an earlier one, and how a feature says whether what it
 installed is older than qbs, and how sandboxes are started
 ([docs/adr/0005-sandboxes.md](../docs/adr/0005-sandboxes.md)).
-`workflows/` runs several features in order to make a project, to start and connect Forgejo, to update from the page, to finish an update and to make a backlog item of a loose note. The
+`workflows/` runs several features in order to make a project, to start and connect Forgejo, to update from the page, to finish an update, to make a backlog item of a loose note, to have an item built by a worker and to remove a project. The
 layer rules are in
 [docs/adr/0001-project-structure.md](../docs/adr/0001-project-structure.md).
 

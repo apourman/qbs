@@ -16,6 +16,8 @@ type Counted struct {
 	Memory func() (shared.ComputerMemory, error)
 	// Size is what the user chose for sandboxes that ask for nothing else.
 	Size func() (shared.SandboxSize, error)
+	// Closed is what none of them gets.
+	Closed Closed
 	// ponytail: one qbs counts one start at a time. A command beside a running qbs app can
 	// start one more than fits; a lock file would stop that, once a command starts any.
 	turn sync.Mutex
@@ -28,8 +30,14 @@ func (c *Counted) Start(ctx context.Context, sandbox shared.Sandbox) error {
 	if refusal := sandbox.Refusal(); refusal != "" {
 		return errors.New(refusal)
 	}
+	var err error
+	if sandbox.Folders, err = c.Closed.open(sandbox.Folders); err != nil {
+		return err
+	}
+	if refusal := sandbox.Refusal(); refusal != "" { // of what a link led to
+		return errors.New(refusal)
+	}
 	if sandbox.Size == (shared.SandboxSize{}) {
-		var err error
 		if sandbox.Size, err = c.Size(); err != nil {
 			return err
 		}

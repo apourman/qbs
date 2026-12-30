@@ -190,8 +190,9 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	page := a.Open(running.Folder)
 	var replaced atomic.Bool
 	go watchNotes(page.KeepVersions, &replaced)
+	page.OpenLanes()
 	kept := page.Forgejo.keep(&replaced)
-	kept.leaveOnSignal()
+	kept.leaveOnSignal(page.CloseLanes)
 	page.Forgejo.kept = kept
 	update := updating{
 		updateEverything: a.UpdateEverything, changing: page.Changing, now: updateView{Lines: []string{}},
@@ -248,6 +249,7 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	handler := web.LocalOnly(newGuard(key, port, running.Started, update.counting(mux)))
 	for {
 		restart, err := serve(listeners, handler, stop, &update)
+		page.CloseLanes()
 		if err != nil || !restart { // the qbs that takes over finds Forgejo running
 			kept.leave()
 			return err

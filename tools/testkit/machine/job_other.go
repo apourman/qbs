@@ -2,5 +2,5 @@
 
 package machine
 
-// endWithMe is for Windows, where a stand-in runs under another program.
-func endWithMe() {}
+// EndWithMe is for Windows, where a stand-in runs under another program.
+func EndWithMe() {}

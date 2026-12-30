@@ -19,7 +19,7 @@ and on Linux. [microsandbox](https://github.com/superradcompany/microsandbox) ma
 | --- | --- |
 | `Sandboxes` in `shared/domain/` | The interface for whoever uses sandboxes: start, resume, stop, remove, resize, list, and run a command with its input and output connected. |
 | `shared/data/microsandbox.go` | Implements it with `msb`. |
-| `shared/data/counted.go` | Wraps it, whoever makes the sandboxes: starts and grows only what the computer has memory for. `cli/cmd/qbs/sandboxes.go` wires it, and gives whatever starts sandboxes this one, and one alone in a program, so that two starts at once are counted in turn. |
+| `shared/data/counted.go` | Wraps it, whoever makes the sandboxes: starts and grows only what the computer has memory for. `shared/data/closed.go` has it refuse folders that no sandbox may see, below. `cli/cmd/qbs/sandboxes.go` wires it, and gives whatever starts sandboxes this one, and one alone in a program, so that two starts at once are counted in turn. |
 | `sandboxes/` | What the user does with them: seeing what the computer lacks, making them ready, choosing what each gets, removing everything. Its interface `Maker` is implemented by `sandboxes/data/`. |
 
 Another maker of sandboxes replaces `microsandbox.go` and `sandboxes/data/`, and nothing else.
@@ -51,6 +51,9 @@ update themselves in a new sandbox. Debian's own packages are those of the day t
 - Of the computer's files, only the folders that are named when it starts, to read only unless
   said otherwise. The computer enforces that, not the sandbox, so its administrator cannot
   change it.
+- Never a whole disk, the home folder or a folder around it, or `~/.config/qbs`, the sandboxes
+  themselves, the versions of notes or what qbs keeps of workers, nor anything in those four. Links are followed first, and the
+  sandbox gets the folder that they lead to. Every start goes through `Counted`, which checks this.
 - The public internet. Not the computer, private addresses, or the public addresses of a network
   the computer is in, which most networks with IPv6 have. Those are read when a sandbox
   starts, so a laptop that joins another such network meanwhile is not covered.

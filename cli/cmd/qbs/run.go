@@ -7,6 +7,7 @@ import (
 	"os"
 
 	backlogcli "github.com/apourman/qbs/cli/backlog/presentation"
+	lanescli "github.com/apourman/qbs/cli/lanes/presentation"
 	leftoverscli "github.com/apourman/qbs/cli/leftovers/presentation"
 	notescli "github.com/apourman/qbs/cli/notes/presentation"
 	overviewcli "github.com/apourman/qbs/cli/overview/presentation"
@@ -28,7 +29,9 @@ Usage:
   qbs backlog
   qbs backlog new <title>
   qbs notes [kind]
+  qbs notes move [--apply | --back | --delete-old [--with-missing]]
   qbs sandboxes [setup | remove]
+  qbs workers sign-in
   qbs clean [--apply]
   qbs usage [--days N]
   qbs skills import <path> [--force]
@@ -52,9 +55,16 @@ Commands:
                    notes stay
   notes [kind]     print the folder of this project's notes, or that of one kind:
                    backlog, specs, research, artifacts or memory
+  notes move       show what moving this project's notes from its code folder to the
+                   notes folder would do; --apply copies and compares them and uses
+                   the new place. The old folder stays: --back uses it again, and
+                   --delete-old deletes it, unless it alone has some notes, which
+                   --with-missing then deletes too
   sandboxes        say how the small virtual machines that agents work in are on
                    this computer; setup makes them ready, and remove takes
                    everything about them away
+  workers sign-in  sign in to Claude once, for the workers of every project, with
+                   Claude's own command
   clean            list the worktrees, build output and temp folders old
                    sessions left; --apply removes those that may go
   usage            show the tokens Claude Code and Codex used in the last 7 days,
@@ -84,6 +94,8 @@ type Commands struct {
 	Notes notescli.Commands
 	// Sandboxes runs the qbs sandboxes command.
 	Sandboxes sandboxescli.Commands
+	// Workers runs the qbs workers command.
+	Workers lanescli.Commands
 	// Leftovers runs the qbs clean command.
 	Leftovers leftoverscli.Commands
 	// Usage runs the qbs usage command.
@@ -127,6 +139,8 @@ func (c Commands) Run(args []string, input io.Reader, stdout, stderr io.Writer) 
 		return c.Notes.Notes(args[1:], currentDirectory, stdout)
 	case "sandboxes":
 		return c.Sandboxes.Sandboxes(args[1:], input, stdout)
+	case "workers":
+		return c.Workers.Workers(args[1:], stdout)
 	case "clean":
 		return c.Leftovers.Clean(args[1:], currentDirectory, stdout)
 	case "usage":

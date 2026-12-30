@@ -137,7 +137,7 @@ func init() {
 	} else {
 		return
 	}
-	endWithMe()
+	EndWithMe()
 	sh := os.Getenv(shell)
 	cmd := exec.Command(sh, append(script, os.Args[1:]...)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
