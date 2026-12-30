@@ -58,7 +58,7 @@ times as long as it took. A change that is undone within the minute can be misse
 - Links, build output, and names that begin with `.git` or `git~`, which Git and the servers
   refuse. One such name would keep every other note out.
 - What is in the notes folder and belongs to no project's note folder, such as a project's
-  card.
+  card or a note that belongs to no project.
 
 The first look copies every note, so the versions take about as much room as the small files
 among the notes, packed.

@@ -107,7 +107,7 @@ type Page struct {
 	Changing sync.Locker
 	// Sandboxes is their part of Setup.
 	Sandboxes SandboxSetup
-	// EditNotes returns what changes the notes of project.
+	// EditNotes returns what changes the notes of project, or of overview.Loose.
 	EditNotes func(project string) (NoteEditor, error)
 	// Versions returns what the notes of project were, also when they are all gone.
 	Versions func(project string) (NoteVersions, error)
@@ -317,6 +317,7 @@ func Handler(page Page) http.Handler {
 			"saved":    views(all.Saved, viewSaved),
 			"items":    views(all.Items, viewItem),
 			"notes":    views(all.Notes, viewNote),
+			"loose":    views(all.Loose, viewNote),
 			"problem":  problem,
 		})
 	})

@@ -27,6 +27,8 @@ type Store struct {
 	Folder string
 	// FindNotes says where each project's notes are.
 	FindNotes overview.FindNotes
+	// FindLooseNotes says which notes belong to no project.
+	FindLooseNotes overview.FindLooseNotes
 	// Removed holds a file for each project the user took off the list.
 	Removed string
 }
@@ -39,7 +41,7 @@ func (s Store) Projects() ([]overview.Project, error) {
 	}
 	var projects []overview.Project
 	for _, entry := range entries {
-		if overview.Hidden(entry.Name()) {
+		if overview.Hidden(entry.Name()) || entry.Name() == overview.Loose {
 			continue
 		}
 		if project := s.project(entry.Name()); len(project.Folders) > 0 {
@@ -144,6 +146,9 @@ func (s Store) Profile(project overview.Project) overview.Profile {
 
 // Notes reads every note under project's folders, up to a limit on their size.
 func (s Store) Notes(project overview.Project) ([]overview.Note, error) {
+	if project.Name == overview.Loose {
+		return s.loose()
+	}
 	var notes []overview.Note
 	var problems []error
 	var allowance shared.Allowance
@@ -168,7 +173,7 @@ func (s Store) Notes(project overview.Project) ([]overview.Note, error) {
 					return fs.SkipDir
 				}
 			case overview.IsNote(path):
-				note, err := read(root, project.Name, folder, name, &allowance)
+				note, err := read(root, project.Name, path, name, &allowance)
 				if err != nil {
 					problems = append(problems, err)
 					if full = errors.Is(err, shared.ErrFull); full {
@@ -185,22 +190,75 @@ func (s Store) Notes(project overview.Project) ([]overview.Note, error) {
 	return notes, errors.Join(problems...)
 }
 
-// Note reads the note at path in project.
-func (s Store) Note(project overview.Project, path string) (overview.Note, error) {
-	if !overview.IsNote(path) {
-		return overview.Note{}, fmt.Errorf("note %q: %w", path, fs.ErrNotExist)
+// loose reads the notes of no project, up to a limit on their size.
+func (s Store) loose() ([]overview.Note, error) {
+	found, err := s.FindLooseNotes.Execute()
+	problems := []error{err}
+	if len(found.Paths) == 0 {
+		return nil, err
 	}
-	root, folder, name, err := open(project, path)
+	root, err := os.OpenRoot(found.Dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	var notes []overview.Note
+	var allowance shared.Allowance
+	for _, path := range found.Paths {
+		note, err := read(root, overview.Loose, path, path, &allowance)
+		if err == nil {
+			notes = append(notes, note)
+			continue
+		}
+		problems = append(problems, err)
+		if errors.Is(err, shared.ErrFull) {
+			break
+		}
+	}
+	return notes, errors.Join(problems...)
+}
+
+// looseNote reads the note of no project at path, one that is found as such.
+func (s Store) looseNote(path string) (overview.Note, error) {
+	// What cannot be read of the other folders does not matter here.
+	found, err := s.FindLooseNotes.Execute()
+	if !slices.Contains(found.Paths, path) {
+		return overview.Note{}, errors.Join(err, fmt.Errorf("note %q: %w", path, fs.ErrNotExist))
+	}
+	root, err := os.OpenRoot(found.Dir)
 	if err != nil {
 		return overview.Note{}, err
 	}
 	defer root.Close()
-	return read(root, project.Name, folder, name, &shared.Allowance{})
+	return read(root, overview.Loose, path, path, &shared.Allowance{})
+}
+
+// Note reads the note at path in project.
+func (s Store) Note(project overview.Project, path string) (overview.Note, error) {
+	if project.Name == overview.Loose {
+		return s.looseNote(path)
+	}
+	if !overview.IsNote(path) {
+		return overview.Note{}, fmt.Errorf("note %q: %w", path, fs.ErrNotExist)
+	}
+	root, name, err := open(project, path)
+	if err != nil {
+		return overview.Note{}, err
+	}
+	defer root.Close()
+	return read(root, project.Name, path, name, &shared.Allowance{})
 }
 
 // Open opens the regular file at path in project.
 func (s Store) Open(project overview.Project, path string) (fs.File, error) {
-	root, _, name, err := open(project, path)
+	var root *os.Root
+	var name string
+	var err error
+	if project.Name == overview.Loose {
+		root, name, err = s.openLoose(path)
+	} else {
+		root, name, err = open(project, path)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -210,17 +268,32 @@ func (s Store) Open(project overview.Project, path string) (fs.File, error) {
 
 // open returns the folder of project that path starts with, as a root nothing
 // can be read outside of, even through a link inside it.
-func open(project overview.Project, path string) (root *os.Root, folder, name string, err error) {
-	folder, name, _ = strings.Cut(path, "/")
+func open(project overview.Project, path string) (root *os.Root, name string, err error) {
+	folder, name, _ := strings.Cut(path, "/")
 	dir, ok := project.Folders[folder]
 	if !ok || name == "" {
-		return nil, "", "", fmt.Errorf("%q: %w", path, fs.ErrNotExist)
+		return nil, "", fmt.Errorf("%q: %w", path, fs.ErrNotExist)
 	}
 	root, err = os.OpenRoot(dir)
-	return root, folder, name, err
+	return root, name, err
 }
 
-func read(root *os.Root, project, folder, name string, allowance *shared.Allowance) (overview.Note, error) {
+// openLoose returns the notes folder as such a root, for a file that a note of no project
+// may show.
+func (s Store) openLoose(path string) (*os.Root, string, error) {
+	// What cannot be read of the other folders does not matter here.
+	found, _ := s.FindLooseNotes.Execute()
+	// It refuses what means something else on Windows, such as a backslash.
+	name, err := filepath.Localize(path)
+	if found.Dir == "" || err != nil || !overview.Shows(path, found.Left) {
+		return nil, "", fmt.Errorf("%q: %w", path, fs.ErrNotExist)
+	}
+	root, err := os.OpenRoot(found.Dir)
+	return root, name, err
+}
+
+// read reads the note at path of project from the file at name in root.
+func read(root *os.Root, project, path, name string, allowance *shared.Allowance) (overview.Note, error) {
 	file, err := regular(root, name)
 	if err != nil {
 		return overview.Note{}, err
@@ -234,11 +307,11 @@ func read(root *os.Root, project, folder, name string, allowance *shared.Allowan
 	if strings.HasSuffix(name, ".html") {
 		content = io.LimitReader(file, head)
 	}
-	text, err := allowance.Read(folder+"/"+name, content)
+	text, err := allowance.Read(path, content)
 	if err != nil {
 		return overview.Note{}, err
 	}
-	return overview.NewNote(project, folder+"/"+name, info.ModTime(), string(text)), nil
+	return overview.NewNote(project, path, info.ModTime(), string(text)), nil
 }
 
 // regular opens name if it is an ordinary file. It checks first, because
