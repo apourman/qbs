@@ -20,17 +20,22 @@ func TestAWorkerBringsNoPointerToOtherNotes(t *testing.T) {
 	for name, c := range map[string]struct {
 		mode, path, content string
 		refused             bool
+		linked              string // where .research leads already
 	}{
-		"a note folder that is a link":   {"120000", ".research", "../other/.research", true},
-		"a link under another spelling":  {"120000", ".Specs", "/elsewhere", true},
-		"a name that Windows trims":      {"120000", ".backlog. ", "/elsewhere", true},
-		"a .claude that is a link":       {"120000", ".claude", "../other/.claude", true},
-		"Claude's settings for here":     {"100644", ".claude/settings.local.json", settings, true},
-		"the same, spelled otherwise":    {"100644", ".Claude/Settings.Local.json", settings, true},
-		"a link among the code":          {"120000", "docs/latest", "v2", false},
-		"a note folder's name deeper in": {"120000", "docs/.research", "../v2", false},
-		"a note that is no link":         {"100644", ".research/a.md", "a", false},
-		"Claude's shared settings":       {"100644", ".claude/settings.json", settings, false},
+		"a note folder that is a link":                   {"120000", ".research", "../other/.research", true, ""},
+		"a link under another spelling":                  {"120000", ".Specs", "/elsewhere", true, ""},
+		"a name that Windows trims":                      {"120000", ".backlog. ", "/elsewhere", true, ""},
+		"a .claude that is a link":                       {"120000", ".claude", "../other/.claude", true, ""},
+		"Claude's settings for here":                     {"100644", ".claude/settings.local.json", settings, true, ""},
+		"the same, spelled otherwise":                    {"100644", ".Claude/Settings.Local.json", settings, true, ""},
+		"a link among the code":                          {"120000", "docs/latest", "v2", false, ""},
+		"a note folder's name deeper in":                 {"120000", "docs/.research", "../v2", false, ""},
+		"a note that is no link":                         {"100644", ".research/a.md", "a", false, ""},
+		"Claude's shared settings":                       {"100644", ".claude/settings.json", settings, false, ""},
+		"Claude's settings by a short name of Windows":   {"100644", "CLAUDE~1/settings.local.json", settings, true, ""},
+		"a link where a note folder's link already ends": {"120000", "docs/research", "../../other/.research", true, "docs/research"},
+		"a link on the way there":                        {"120000", "docs", "../other", true, "docs/research"},
+		"a link beside where it ends":                    {"120000", "docs/latest", "v2", false, "docs/research"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			home := t.TempDir()
@@ -45,6 +50,10 @@ func TestAWorkerBringsNoPointerToOtherNotes(t *testing.T) {
 				t.Fatal(err)
 			}
 			machine.Git(t, project.Code, "init", "-q", "-b", "next")
+			if c.linked != "" {
+				machine.Link(t, c.linked, filepath.Join(project.Code, ".research"))
+				machine.Git(t, project.Code, "add", ".research")
+			}
 			machine.Git(t, project.Code, "commit", "-q", "--allow-empty", "-m", "start")
 			base := machine.Git(t, project.Code, "rev-parse", "HEAD")
 

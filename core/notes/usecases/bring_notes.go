@@ -60,7 +60,7 @@ func (u BringNotesUseCase) Execute(in BringNotesInput) (BroughtIn, error) {
 	}
 	done := BroughtIn{Home: home}
 	for _, part := range found.parts {
-		if part.Pointed && !slices.Contains(in.Take, part.Folder) {
+		if part.Stays(in.Take) {
 			// The card in such a folder is another project's, and says what becomes of its notes.
 			if part.Kind == "" {
 				found.card = ""

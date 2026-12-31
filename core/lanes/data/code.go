@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -418,6 +419,10 @@ func (c *Code) points(ctx context.Context, project lanes.Project, from, tree str
 	if err != nil {
 		return "", err
 	}
+	led, err := c.led(ctx, project, from)
+	if err != nil {
+		return "", err
+	}
 	// Each change is a line that starts with the modes before and after, then its path.
 	fields := strings.Split(out, "\x00")
 	for i := 0; i+1 < len(fields); i += 2 {
@@ -425,11 +430,38 @@ func (c *Code) points(ctx context.Context, project lanes.Project, from, tree str
 		if len(modes) < 2 || modes[1] == "000000" { // it takes the path away
 			continue
 		}
-		if refusal := lanes.PointerRefusal(fields[i+1], modes[1] == "120000"); refusal != "" {
+		if refusal := lanes.PointerRefusal(fields[i+1], modes[1] == "120000", led); refusal != "" {
 			return refusal, nil
 		}
 	}
 	return "", nil
+}
+
+// led returns the paths that the links at lanes.Pointers lead to in from, one link after another.
+func (c *Code) led(ctx context.Context, project lanes.Project, from string) ([]string, error) {
+	var led []string
+	for _, at := range lanes.Pointers() {
+		for range 10 { // links can go in a circle
+			out, err := c.in(ctx, project, nil, "ls-tree", from, "--", at)
+			entry := strings.Fields(out)
+			if err != nil || len(entry) < 3 || entry[0] != "120000" {
+				if err != nil {
+					return nil, err
+				}
+				break
+			}
+			to, err := c.in(ctx, project, nil, "cat-file", "blob", entry[2])
+			if err != nil {
+				return nil, err
+			}
+			// One that leaves the code leads to nothing that work can change.
+			if at = path.Join(path.Dir(at), to); path.IsAbs(to) || !filepath.IsLocal(at) {
+				break
+			}
+			led = append(led, at)
+		}
+	}
+	return led, nil
 }
 
 func (c *Code) person(ctx context.Context, project lanes.Project, who string) (name, email string, ok bool) {

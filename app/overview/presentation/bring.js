@@ -6,6 +6,8 @@
 // so looking at another one loses nothing.
 const NOTHING = { from:'', name:'', found:null, picked:new Set(), taken:new Set(), busy:'', problem:'', steps:{}, failed:false, done:null };
 let bringing = { ...NOTHING };
+// empty is a new start, with nothing ticked.
+const empty = more => ({ ...NOTHING, picked:new Set(), taken:new Set(), ...more });
 
 const some = (n, one) => `${n} ${n === 1 ? one : /(s|h)$/.test(one) ? `${one}es` : `${one}s`}`;
 const newer = b => b.newer ? 'newer commits' : some(b.behind, 'commit');
@@ -175,9 +177,9 @@ async function bringIn() {
 // bringClick does what the button b says, and reports whether it was one of these.
 function bringClick(b) {
   const does = {
-    bring:() => { if (bringing.done) bringing = { ...NOTHING, picked:new Set(), taken:new Set() }; go({ ...HOME, page:'bring' }).then(() => ($('bring-from') ?? $('bring-name'))?.focus()); $('scroll').scrollTop = 0; },
-    'other-original':() => { looks++; bringing = { ...NOTHING, picked:new Set(), taken:new Set(), from:bringing.from }; showBring(); $('bring-from').focus(); },
-    'open-brought':() => { const { project } = bringing.done; bringing = { ...NOTHING, picked:new Set(), taken:new Set() }; go({ ...HOME, project }); $('scroll').scrollTop = 0; },
+    bring:() => { if (bringing.done) bringing = empty(); go({ ...HOME, page:'bring' }).then(() => ($('bring-from') ?? $('bring-name'))?.focus()); $('scroll').scrollTop = 0; },
+    'other-original':() => { looks++; bringing = empty({ from:bringing.from }); showBring(); $('bring-from').focus(); },
+    'open-brought':() => { const { project } = bringing.done; bringing = empty(); go({ ...HOME, project }); $('scroll').scrollTop = 0; },
   }[b?.id];
   if (!does || b.id === 'other-original' && bringing.busy === 'bring') return false;
   does();

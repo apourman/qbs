@@ -117,15 +117,17 @@ func findThere(there notes.There, place shared.Place) (thereNotes, error) {
 		return at, err
 	}
 	// Links beside the code can lead to the project's folder in the notes folder.
-	home, own := "", false
+	home, apart := "", ""
 	for _, one := range homes {
 		if found.Dir != "" && there.Same(one.Dir, found.Dir) {
 			home, at.card = one.Dir, there.Card(one.Dir)
-			// A link of the project's can lead to the folder of another one.
-			own = found.Apart || there.Same(one.Code, project)
+			if found.Apart {
+				apart = one.Dir
+			}
 			break
 		}
 	}
-	at.parts = notes.Parts(found, project, home, own, at.kept, there.Real)
+	owned := notes.Owned(homes, apart, func(code string) bool { return there.Same(code, project) })
+	at.parts = notes.Parts(found, project, home, owned, at.kept, there.Real)
 	return at, nil
 }

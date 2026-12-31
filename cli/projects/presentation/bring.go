@@ -212,12 +212,16 @@ func shown(found workflows.LookedAtOriginal, paths, folders []string) string {
 	for _, folder := range folders {
 		say("  All that is in %s, as its notes", shared.Printable(folder))
 	}
-	if slices.ContainsFunc(kept.Pointed, func(one notes.PointedFolder) bool { return !slices.Contains(folders, one.Folder) }) {
+	var outside []string
+	for _, one := range kept.Pointed {
+		if !slices.Contains(folders, one.Folder) {
+			outside = append(outside, one.Folder)
+		}
+	}
+	if len(outside) > 0 {
 		say("\nThe project's own files lead to folders outside it, which are not taken as its notes:")
-		for _, one := range kept.Pointed {
-			if !slices.Contains(folders, one.Folder) {
-				say("    %s", shared.Printable(one.Folder))
-			}
+		for _, folder := range outside {
+			say("    %s", shared.Printable(folder))
 		}
 		say("  To take one that holds this project's notes: --notes-from <folder>")
 	}

@@ -648,7 +648,7 @@ func TestAProjectsOwnFilesDoNotChooseNotesOutsideIt(t *testing.T) {
 	keys, other := h.Path("keys"), h.Path("vault", "other")
 	for at, text := range map[string]string{
 		filepath.Join(keys, "id"): "secret", filepath.Join(other, "research", "theirs.md"): "theirs",
-		filepath.Join(other, "project.md"): "---\ncode: \"~/old/other\"\nnotes: here\nsave-online: true\n---\n", filepath.Join(dir, ".claude", "settings.local.json"): "{" + shared.MemoryLine(keys) + "}",
+		filepath.Join(other, "project.md"): "---\ncode: \"~/old/other\"\nnotes: here\nsave-online: true\n---\n", filepath.Join(dir, ".claude", "settings.local.json"): "{" + shared.MemoryLine(keys) + ", " + shared.MemoryLine(keys) + "}",
 	} {
 		if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
 			t.Fatal(err)
@@ -688,6 +688,9 @@ func TestAProjectsOwnFilesDoNotChooseNotesOutsideIt(t *testing.T) {
 			t.Errorf("%s was taken without a yes", at)
 		}
 	}
+	if said := h.Read("repos", "crate", ".claude", "settings.local.json"); strings.Contains(said, "keys") {
+		t.Errorf("a setting still names the folder: %s", said)
+	}
 	// A card from there says what becomes of another project's notes.
 	if card := h.Read("vault", "crate", "project.md"); strings.Contains(card, "save-online: true") {
 		t.Errorf("the other project's card came along:\n%s", card)
@@ -701,5 +704,28 @@ func TestAProjectsOwnFilesDoNotChooseNotesOutsideIt(t *testing.T) {
 	}
 	if _, err := os.Stat(h.Path("vault", "chest", "specs", "id")); err == nil {
 		t.Error("the folder without a yes came along")
+	}
+}
+
+func TestAProjectsOwnLinkIntoItsNotesNeedsNoYesBesideARealFolder(t *testing.T) {
+	h := newHouse(t, false)
+	dir, home := h.Path("old", "box"), h.Path("vault", "box")
+	plain(t, dir, map[string]string{"a.txt": "a", ".gitignore": ".research\n", ".backlog/items/001-a.md": "---\ntitle: A\nstatus: open\n---\n"})
+	for at, text := range map[string]string{"project.md": "---\ncode: \"~/old/box\"\n---\n", "research/a.md": "a"} {
+		at = filepath.Join(home, filepath.FromSlash(at))
+		if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(at, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	machine.Link(t, filepath.Join(home, "research"), filepath.Join(dir, ".research"))
+	found, err := h.look.Execute(making.LookAtOriginalInput{From: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found.Notes.Pointed) > 0 || found.Notes.Files != 2 {
+		t.Errorf("asked about %v, with %d files", found.Notes.Pointed, found.Notes.Files)
 	}
 }
