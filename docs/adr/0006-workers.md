@@ -180,8 +180,6 @@ OpenCode offers models that need no account, to [its own program alone](https://
 - **A conversation is kept as a file,** with `opencode export`, and brought back with `opencode import` in the folder of the copy. OpenCode itself keeps
   it in a database.
 
-A worker without a cost that keeps everything on this computer, a model of one's own, was not looked at.
-
 ## What a sandbox cannot check
 
 qbs does not try to detect it. Each worker ends with a report, `~/report.json`, and that says what
