@@ -25,7 +25,17 @@ func NewClearLaneUseCase(kept lanes.Lanes, shift lanes.Shift, calls lanes.Calls,
 // Execute ends the workers of project, closes its chat and stops serving it, and removes their
 // sandboxes, the copies made for the user and what Docker kept. What the workers made can still be brought in, but
 // they do not carry on. What could not be saved from a sandbox goes with it, as the user says. The chat goes on with the next message.
+// It refuses while another qbs may be at a worker, whose work would go too.
 func (u ClearLaneUseCase) Execute(ctx context.Context, project lanes.Project) error {
+	before, err := u.lanes.Workers(project)
+	if err != nil {
+		return err
+	}
+	for _, w := range before {
+		if w.Anothers(u.shift.On(project, w.ID), func() bool { return elsewhere(u.shift, project) }) {
+			return lanes.Trouble{Text: "Another qbs may be at a worker here, so nothing was cleared. Do it there, or stop that qbs."}
+		}
+	}
 	u.calls.End(project) // first, so that it starts no other worker
 	u.shift.End(project, "")
 	u.servers.End(project)

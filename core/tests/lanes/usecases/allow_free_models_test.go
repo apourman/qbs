@@ -39,6 +39,9 @@ type ends struct {
 	all   sync.WaitGroup
 }
 
+// On says that all of them are at work here.
+func (e *ends) On(lanes.Project, string) bool { return true }
+
 func (e *ends) End(_ lanes.Project, id string) {
 	e.mu.Lock()
 	e.ended = append(e.ended, id)

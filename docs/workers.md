@@ -83,6 +83,10 @@ there has everything in the lane go on at once, and **Leave it** has nothing wai
 item stays in progress meanwhile, and **Leave it** opens one again for which the worker had made nothing.
 After a crash, qbs saves what the worker had made when you start it again.
 
+When two qbs run on one folder, both say so. Each shows the other's workers as at work, and only the one
+that runs a worker can stop it. The other clears nothing of that project meanwhile, and cannot end a free worker
+of the first.
+
 When work cannot be saved, such as without free memory, it stays in its sandbox, and the worker says so.
 No other worker gets that sandbox. **Carry on** saves the work before it goes on, and qbs tries again each
 time it starts. Until then its earlier work cannot be brought into the project. **Clear it** on the project's page, or removing the project from qbs, loses that work.

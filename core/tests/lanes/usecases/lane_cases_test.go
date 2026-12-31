@@ -57,6 +57,10 @@ type crew struct {
 	on, rung []string
 }
 
+// No other qbs is at the folder of a crew.
+func (c *crew) Serve(string)          {}
+func (c *crew) Elsewhere(string) bool { return false }
+
 func (c *crew) On(_ lanes.Project, id string) bool {
 	return id == "" && len(c.on) > 0 || slices.Contains(c.on, id)
 }

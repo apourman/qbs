@@ -324,6 +324,12 @@ func (w *Worker) CutOff() bool {
 	return w.State == Failed && w.Trouble.Help == CarryOn && w.Brought.Commit == ""
 }
 
+// Anothers reports whether another qbs may be at w: it is at work, not here, where on says so,
+// and served reports that another one serves its folder.
+func (w Worker) Anothers(on bool, served func() bool) bool {
+	return w.State == Working && !on && served()
+}
+
 // Leave takes w for one that the user stopped, so that nothing waits for it to go on.
 func (w *Worker) Leave() { w.State, w.Trouble = Stopped, Trouble{} }
 
