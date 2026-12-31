@@ -311,6 +311,29 @@ func (f Forgejo) Repository(slug string) (projects.Repository, error) {
 	return f.repository(found), err
 }
 
+// Repositories returns the user's own, but for forks.
+func (f Forgejo) Repositories() ([]projects.Repository, error) {
+	const each = 50 // Forgejo gives no more at once
+	var all []projects.Repository
+	for page := 1; ; page++ {
+		var found []struct {
+			repository
+			Fork bool `json:"fork"`
+		}
+		if err := f.call("GET", fmt.Sprintf("/user/repos?limit=%d&page=%d", each, page), nil, &found); err != nil {
+			return nil, err
+		}
+		for _, one := range found {
+			if !one.Fork {
+				all = append(all, f.repository(one.repository))
+			}
+		}
+		if len(found) < each {
+			return all, nil
+		}
+	}
+}
+
 // Create makes a private repository.
 func (f Forgejo) Create(slug, about string) (projects.Repository, error) {
 	var made repository
@@ -559,7 +582,7 @@ func (f Forgejo) Has(of projects.Repository, commit string) (bool, error) {
 
 // Send pushes branches of dir to to, which dir then knows as origin, and has Git there sign
 // in by itself from then on. Nothing of the project's runs while it does.
-func (f Forgejo) Send(dir string, to projects.Repository, branches []string, tags bool) error {
+func (f Forgejo) Send(dir string, to projects.Repository, branches []string, tags projects.Tags) error {
 	login, err := f.login()
 	if err != nil {
 		return err
@@ -574,7 +597,7 @@ func (f Forgejo) Send(dir string, to projects.Repository, branches []string, tag
 		}
 		env, clean := signing(login, to.Name)
 		follow := "--no-follow-tags" // whatever the user's settings say
-		if tags {
+		if tags == projects.ReachedTags {
 			follow = "--follow-tags"
 		}
 		// A server that stops answering must not hold up the end of qbs, which waits for this.
@@ -583,6 +606,9 @@ func (f Forgejo) Send(dir string, to projects.Repository, branches []string, tag
 			[]string{"push", "-q", "-u", follow, "--recurse-submodules=no", "origin"})
 		for _, branch := range branches {
 			args = append(args, "refs/heads/"+branch+":refs/heads/"+branch)
+		}
+		if tags == projects.AllTags {
+			args = append(args, "refs/tags/*:refs/tags/*")
 		}
 		if _, err := runUntil(ctx, io.Discard, dir, append(env, "GIT_TERMINAL_PROMPT=0"), "git", args...); err != nil {
 			return errors.New(clean.Replace(err.Error()))

@@ -26,7 +26,8 @@ type CodeServers interface {
 	// Heads asks the repository at address for its branches.
 	Heads(address string) (Heads, error)
 	// Fetch brings all of its branches and tags into the repository in dir, as those of origin.
-	Fetch(dir, address string) error
+	// With tags, those that no branch reaches come too, for a dir that has none of its own.
+	Fetch(dir, address string, tags bool) error
 	// Connect has the repository in dir reach the one at address from then on, as origin, signed
 	// in as New project would. It returns the name of the server for people, and fails when it
 	// does not answer from dir.

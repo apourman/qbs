@@ -391,13 +391,17 @@ func unreached(server string, err error) error {
 }
 
 // Fetch implements projects.CodeServers.
-func (c CodeServers) Fetch(dir, address string) error {
+func (c CodeServers) Fetch(dir, address string, tags bool) error {
 	to, err := c.to(address)
 	if err != nil {
 		return err
 	}
 	// Git takes a tag that is new for what it fetches, and leaves the others as they are.
-	_, err = to.git(dir, "fetch", "-q", "--no-recurse-submodules", to.url, "+refs/heads/*:refs/remotes/origin/*")
+	what := []string{"fetch", "-q", "--no-recurse-submodules", to.url, "+refs/heads/*:refs/remotes/origin/*"}
+	if tags {
+		what = append(what, "refs/tags/*:refs/tags/*")
+	}
+	_, err = to.git(dir, what...)
 	if err != nil {
 		return unreached(to.server, err)
 	}

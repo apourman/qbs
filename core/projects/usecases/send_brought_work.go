@@ -63,6 +63,6 @@ func (u SendBroughtWorkUseCase) send(dir string) {
 	case !waits: // it has all, however it got there
 		u.reports.Report(dir, "")
 	case send != nil:
-		u.reports.Report(dir, why(u.forgejo.Send(dir, repository, send, false)))
+		u.reports.Report(dir, why(u.forgejo.Send(dir, repository, send, projects.NoTags)))
 	}
 }

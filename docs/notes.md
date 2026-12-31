@@ -39,8 +39,8 @@ this computer.
 - **Pictures and other files beside your own notes**, which belong to no project, are not saved either.
 - **What you delete or change there by hand** changes nothing here. qbs stops saving to it and asks
   you to press **Begin again**. It never overwrites it.
-- **To get notes back**, open the branch of the project there. Every version since you turned it on is
-  in it, and those from before of notes that you still had.
+- **To get notes back**, on this computer or a new one, see [Getting everything back](getting-back.md). Every
+  version since you turned it on comes, and those from before of notes that you still had.
 
 [docs/adr/0008-saving-notes.md](adr/0008-saving-notes.md) has the reasons.
 

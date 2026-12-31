@@ -24,9 +24,8 @@ reading a project's files, how a file of a qbs release is downloaded and checked
 releases is older, how a qbs says which version it is and how a program takes the place of an earlier one, and how a feature says whether what it
 installed is older than qbs, and how sandboxes are started
 ([docs/adr/0005-sandboxes.md](../docs/adr/0005-sandboxes.md)).
-`workflows/` runs several features in order to make a project, to bring one in, to save one in Forgejo, to start and connect Forgejo, to update from the page, to finish an update, to make a backlog item of a loose note, to have an item built by a worker, to carry on interrupted work and to remove a project. The
-layer rules are in
-[docs/adr/0001-project-structure.md](../docs/adr/0001-project-structure.md).
+`workflows/` runs several features in order, such as to make a project or to bring one back from its copies.
+[docs/adr/0001-project-structure.md](../docs/adr/0001-project-structure.md) lists these sequences and has the layer rules.
 
 ## Tests
 
