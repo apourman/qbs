@@ -207,6 +207,10 @@ and how to install a certain version.
 An update that is cut off, as when the computer is switched off, leaves a qbs that starts, the
 older or the newer one. Update again to finish it.
 
+Windows Defender may take a new qbs [for a virus by mistake](#what-windows-says-about-an-unknown-publisher),
+and refuse or remove it. The update then says so and leaves you with the earlier version, or puts that one
+back. Try again later, and do not add an exclusion.
+
 On Windows, both ways work while qbs and its window are open. A window that is open goes on as
 it is, and the next one is new. Windows keeps the file of a program that runs, so the earlier one
 stays beside the new one, as `qbs-<number>.old`, until qbs starts again. A download that was cut
