@@ -6,9 +6,9 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"time"
 
 	overviewfiles "github.com/apourman/qbs/core/overview/data"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // Started as qbs-window.exe, the test program writes its words beside itself and ends before
@@ -45,9 +45,7 @@ func TestOwnWindowOnWindowsIsTheOneBesideQbs(t *testing.T) {
 	t.Cleanup(func() {
 		_ = os.Remove(window + ".words")
 		// Windows keeps the file of a program a moment past its end.
-		for try := 0; os.Remove(window) != nil && try < 50; try++ {
-			time.Sleep(100 * time.Millisecond)
-		}
+		machine.Until(func() bool { return os.Remove(window) == nil })
 	})
 	if !(overviewfiles.Desktop{}).OwnWindow(folder) {
 		t.Fatal("the window beside qbs was not started")

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/apourman/qbs/core/overview/data"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 func TestStartsForOneFolderTakeTurns(t *testing.T) {
@@ -27,7 +28,7 @@ func TestStartsForOneFolderTakeTurns(t *testing.T) {
 	select {
 	case release := <-second:
 		release()
-	case <-time.After(10 * time.Second):
+	case <-time.After(machine.Patience):
 		t.Fatal("the second start still waits after the first let go")
 	}
 }

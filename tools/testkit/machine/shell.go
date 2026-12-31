@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 // Git runs git in dir and returns what it says. The folders of tests are deeper than Git
@@ -62,16 +61,15 @@ func Program(t *testing.T, bin, name, show, does string) string {
 	return log
 }
 
-// Eventually waits for a file to hold n lines, since programs start on their own. On a busy
-// computer that takes many times longer than on an idle one, so it gives up only after a minute.
+// Eventually waits for a file to hold n lines, since programs start on their own.
 func Eventually(t *testing.T, path string, n int) string {
 	t.Helper()
-	for began := time.Now(); time.Since(began) < time.Minute; time.Sleep(10 * time.Millisecond) {
-		if data, _ := os.ReadFile(path); bytes.Count(data, []byte("\n")) >= n {
-			return string(data)
-		}
+	var data []byte
+	if !Until(func() bool {
+		data, _ = os.ReadFile(path)
+		return bytes.Count(data, []byte("\n")) >= n
+	}) {
+		t.Fatalf("%s has %q, want %d lines", path, data, n)
 	}
-	data, _ := os.ReadFile(path)
-	t.Fatalf("%s has %q, want %d lines", path, data, n)
-	return ""
+	return string(data)
 }

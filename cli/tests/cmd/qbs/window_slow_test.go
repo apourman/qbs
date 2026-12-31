@@ -38,8 +38,10 @@ func TestASlowWindowsDoesNotHoldTheVersionBack(t *testing.T) {
 		t.Errorf("while Windows says nothing: %s", said)
 	}
 	release()
-	_, said, _ = serving.Get(b, "/api/versions")
-	if !strings.Contains(said, `"window":{"installed":true`) {
+	if !machine.Until(func() bool {
+		_, said, _ = serving.Get(b, "/api/versions")
+		return strings.Contains(said, `"window":{"installed":true`)
+	}) {
 		t.Errorf("once Windows answered: %s", said)
 	}
 }

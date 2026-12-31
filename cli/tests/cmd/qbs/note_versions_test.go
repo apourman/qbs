@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/apourman/qbs/tools/testkit/browser"
 	"github.com/apourman/qbs/tools/testkit/machine"
@@ -108,15 +107,16 @@ func TestQbsKeepsVersionsWhileItRuns(t *testing.T) {
 	machine.Home(t, home)
 	folder := machine.Projects(t, map[string]string{"app/.research/a.md": "# A\n\nOne.\n"})
 	got(t, page(t, program, folder), "/api/app")
-	for range 300 {
-		time.Sleep(100 * time.Millisecond)
-		if found, _ := filepath.Glob(filepath.Join(home, ".local", "share", "qbs", "versions", "app-*.git")); len(found) == 1 {
-			if out, _ := exec.Command("git", "--git-dir", found[0], "show", "main:research/a.md").Output(); string(out) == "# A\n\nOne.\n" {
-				return
-			}
+	if !machine.Until(func() bool {
+		found, _ := filepath.Glob(filepath.Join(home, ".local", "share", "qbs", "versions", "app-*.git"))
+		if len(found) != 1 {
+			return false
 		}
+		out, _ := exec.Command("git", "--git-dir", found[0], "show", "main:research/a.md").Output()
+		return string(out) == "# A\n\nOne.\n"
+	}) {
+		t.Error("there is no version of the note")
 	}
-	t.Error("there is no version of the note")
 }
 
 // sent is what h answers to a change that the page asks for.

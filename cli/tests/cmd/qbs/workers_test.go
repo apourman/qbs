@@ -76,7 +76,8 @@ func TestAWorkerBuildsAnItemFromItsPage(t *testing.T) {
 	open(t, folder, "001-crane", `
 		await until('a button', () => says('Give it to a worker again'));
 		press('Give it to a worker again');
-		await until('the work', () => says('What it changed') && status() === 'doing');
+		// The item's status comes with a later look than its work does.
+		await until('the work', () => says('What it changed') && status() !== 'open');
 		check('it does not say what it changed: ' + box().textContent, says('main.txt') && says('tests/crane.sh') && says('There is a crane.') && says('Its colour') && says('It lifts') && says('Looking around.'));
 		check('a test script is not marked', [...$$('.runs')].length === 1);
 		check('it does not say what waits', says('Waiting for your check') && says('Not done yet. Check these yourself:') && says('The crane on Windows') && says('This runs code a worker wrote on your computer, outside the sandbox. Look at what changed first.'));
@@ -127,6 +128,36 @@ func TestAWorkerBuildsAnItemFromItsPage(t *testing.T) {
 		await until('the sandbox to be gone', () => !lane().includes('kept for the next worker'));`)
 	if left, _ := os.ReadDir(filepath.Join(os.Getenv("HOME"), ".qbs", "sandboxes", "boxes")); len(left) != 0 {
 		t.Errorf("there is still %v", left)
+	}
+}
+
+// The item is open again only once the sandbox of its worker is closed, which takes a while.
+func TestThePageFollowsAnItemUntilItIsOpenAgain(t *testing.T) {
+	folder := harbor(t, map[string]string{"001-crane": "Nobody is signed in."})
+	slow := filepath.Join(os.Getenv("HOME"), ".qbs", "sandboxes", "slow-stop")
+	if err := os.WriteFile(slow, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Remove(slow) })
+	wrong := browser.Play(t, `f.src = '/p/harbor/items/001-crane'; await new Promise(r => { f.onload = r; });`+worker+`
+		await until('a button', () => says('Give it to a worker'));
+		press('Give it to a worker');
+		await until('that nobody is signed in', () => says('Claude is not signed in yet.') && status() === 'doing');
+		// The page draws its board anew for news, which is the worker's end, and not each time it looks.
+		let drawn = 0;
+		new f.contentWindow.MutationObserver(() => drawn++).observe($('#board'), { childList: true });
+		await wait(10000);
+		check('without news the board was drawn ' + drawn + ' times', drawn < 4);
+		await fetch('/test/closed');
+		await until('the item to be open again', () => status() === 'open');`, func() http.Handler {
+		return does(page(t, program, folder), "/test/closed", func() {
+			if err := os.Remove(slow); err != nil {
+				t.Error(err)
+			}
+		})
+	})
+	if wrong != "" {
+		t.Error(wrong)
 	}
 }
 

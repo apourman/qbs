@@ -161,7 +161,7 @@ func TestForgejo(t *testing.T) {
 	}
 	saved := func(when string) {
 		t.Helper()
-		arrived(when, "recipe-box", "main", gitSays(t, code, "rev-parse", "HEAD"), 20*time.Second)
+		arrived(when, "recipe-box", "main", gitSays(t, code, "rev-parse", "HEAD"), machine.Patience)
 	}
 	saved("after making a project")
 	step("made a project")
@@ -177,7 +177,7 @@ func TestForgejo(t *testing.T) {
 	// What a worker brought in goes by itself.
 	machine.Git(t, code, "switch", "-q", "next")
 	machine.Git(t, code, "commit", "-q", "--allow-empty", "-m", "Built "+lanes.ByWorker+"claude).")
-	arrived("a minute after work was brought in", "recipe-box", "next", gitSays(t, code, "rev-parse", "HEAD"), time.Minute)
+	arrived("a minute after work was brought in", "recipe-box", "next", gitSays(t, code, "rev-parse", "HEAD"), 2*machine.Patience) // qbs looks once a minute
 	machine.Git(t, code, "switch", "-q", "main")
 	step("sent brought work")
 
@@ -191,7 +191,7 @@ func TestForgejo(t *testing.T) {
 	if said := post("/api/copies/only-here/save", "{}"); said != nothingWrong {
 		t.Fatal(said)
 	}
-	arrived("after it was moved there", "only-here", "trunk", gitSays(t, only, "rev-parse", "HEAD"), 20*time.Second)
+	arrived("after it was moved there", "only-here", "trunk", gitSays(t, only, "rev-parse", "HEAD"), machine.Patience)
 	if said := machine.Request(page, "GET", "http://localhost/api/copies/only-here", "").Body.String(); !strings.Contains(said, `"in":"forgejo","qbs":true,"unsent":0,"problem":"","unreachable":""`) {
 		t.Errorf("its page says %s", said)
 	}
@@ -289,7 +289,7 @@ func TestForgejo(t *testing.T) {
 	if err := json.Unmarshal([]byte(said), &answer); err != nil {
 		t.Fatalf("%v in %s", err, said)
 	}
-	b.Timeout = 30 * time.Second
+	b.Timeout = machine.Patience
 	if status, _, _ := qbs.Get(b, "/api/update"); status != http.StatusForbidden { // it lets browsers in anew
 		t.Errorf("the new qbs did not take over: %d", status)
 	}

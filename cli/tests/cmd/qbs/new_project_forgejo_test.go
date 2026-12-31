@@ -15,7 +15,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/apourman/qbs/tools/testkit/machine"
 )
@@ -61,16 +60,15 @@ func realForgejo(t *testing.T) (url string, token func(user, scopes string) stri
 		t.Fatal(err)
 	}
 	url = "http://" + at
-	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(100 * time.Millisecond) {
-		if res, err := http.Get(url + "/api/v1/version"); err == nil {
-			res.Body.Close()
-			if res.StatusCode == http.StatusOK {
-				break
-			}
+	if !machine.Until(func() bool {
+		res, err := http.Get(url + "/api/v1/version")
+		if err != nil {
+			return false
 		}
-		if time.Now().After(deadline) {
-			t.Fatal("Forgejo did not start")
-		}
+		res.Body.Close()
+		return res.StatusCode == http.StatusOK
+	}) {
+		t.Fatal("Forgejo did not start")
 	}
 	for _, user := range []string{"me", "octo"} {
 		if out, err := podman("exec", name, "forgejo", "admin", "user", "create", "--username", user, "--random-password", "--email", user+"@example.com", "--must-change-password=false"); err != nil {
@@ -226,10 +224,8 @@ func TestNewProjectWithARealForgejo(t *testing.T) {
 	// Forgejo does part of its work on a push after it has answered.
 	await := func(what, owner, token, want string) {
 		t.Helper()
-		for deadline := time.Now().Add(20 * time.Second); heads(owner, token) != want; time.Sleep(200 * time.Millisecond) {
-			if time.Now().After(deadline) {
-				t.Fatalf("%s has %s, want %s", what, heads(owner, token), want)
-			}
+		if !machine.Until(func() bool { return heads(owner, token) == want }) {
+			t.Fatalf("%s has %s, want %s", what, heads(owner, token), want)
 		}
 	}
 	head := gitSays(t, code, "rev-parse", "HEAD")

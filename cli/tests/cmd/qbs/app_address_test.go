@@ -130,7 +130,7 @@ func (i *icon) end() {
 		if err != nil {
 			i.t.Error(err)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(machine.Patience):
 		i.t.Error("a qbs is still running")
 	}
 }
@@ -479,7 +479,7 @@ func TestAppWindowReusesTheAppThatRuns(t *testing.T) {
 			if err != nil {
 				t.Errorf("%s: %v", what, err)
 			}
-		case <-time.After(10 * time.Second):
+		case <-time.After(machine.Patience):
 			t.Fatalf("%s is still running", what)
 		}
 	}

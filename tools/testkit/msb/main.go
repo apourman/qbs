@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/apourman/qbs/tools/testkit/machine"
 )
@@ -119,6 +120,13 @@ func main() {
 		}
 		b.save()
 	case "start", "stop":
+		// A real one takes a moment to stop: here for as long as a test keeps this file.
+		for command == "stop" {
+			if _, err := os.Stat(filepath.Join(os.Getenv("MSB_HOME"), "slow-stop")); err != nil {
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
 		b := load(args[len(args)-1])
 		b.Running = command == "start"
 		b.save()
