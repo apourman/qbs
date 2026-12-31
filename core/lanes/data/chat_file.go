@@ -19,6 +19,20 @@ type chatFile struct {
 	Trouble   troubleFile `json:"trouble"`
 	Chosen    choiceFile  `json:"chosen"`
 	Running   runningFile `json:"running"`
+	List      listFile    `json:"list"`
+}
+
+type listFile struct {
+	Items   []listedFile `json:"items"`
+	Stopped bool         `json:"stopped"`
+}
+
+type listedFile struct {
+	Item    string   `json:"item"`
+	Title   string   `json:"title"`
+	Touches []string `json:"touches"`
+	Out     bool     `json:"out"`
+	Left    string   `json:"left"`
 }
 
 type choiceFile struct {
@@ -52,6 +66,7 @@ func (f *Folder) chat(project lanes.Project) (lanes.Chat, error) {
 		Session: file.Session, Entries: to(file.Entries, func(e entryFile) lanes.Entry { return lanes.Entry(e) }),
 		Question: file.Question, Unheard: file.Unheard, Handed: file.Handed, Answering: file.Answering, Trouble: lanes.Trouble(file.Trouble),
 		Chosen: lanes.Choice(file.Chosen), Running: runningIn(file.Running),
+		List: lanes.List{Items: to(file.List.Items, func(l listedFile) lanes.Listed { return lanes.Listed(l) }), Stopped: file.List.Stopped},
 	}, err
 }
 
@@ -74,5 +89,6 @@ func (f *Folder) UpdateChat(project lanes.Project, change func(*lanes.Chat)) (la
 	change(&chat)
 	return chat, write(filepath.Join(f.of(project), "chat.json"), chatFile{
 		chat.Session, to(chat.Entries, func(e lanes.Entry) entryFile { return entryFile(e) }), chat.Question, chat.Unheard, chat.Handed, chat.Answering, troubleFile(chat.Trouble), choiceFile(chat.Chosen), runningOut(chat.Running),
+		listFile{to(chat.List.Items, func(l lanes.Listed) listedFile { return listedFile(l) }), chat.List.Stopped},
 	})
 }

@@ -108,6 +108,28 @@ func (i Item) Done() bool { return strings.TrimSpace(i["status"]) == "done" }
 // Closed reports whether i is over with, so that nobody is to work on it.
 func (i Item) Closed() bool { return i["status"] == "done" || i["status"] == "dropped" }
 
+// Title is what i is called, without the quotes that its file may need.
+func (i Item) Title() string {
+	if plain, err := strconv.Unquote(i["title"]); err == nil {
+		return plain
+	}
+	return i["title"]
+}
+
+// Untriaged reports whether i came from outside and nobody has looked at it yet.
+func (i Item) Untriaged() bool { return i["status"] == "triage" || i["triage"] == "needs-triage" }
+
+// Matches reports whether word is in i: its text, its title or any other field.
+func (i Item) Matches(word string) bool {
+	word = strings.ToLower(strings.TrimSpace(word))
+	for field, value := range i {
+		if field != "version" && strings.Contains(strings.ToLower(value), word) {
+			return true
+		}
+	}
+	return false
+}
+
 // BeingBuilt reports whether i is marked as being worked on.
 func (i Item) BeingBuilt() bool { return i["status"] == "doing" }
 

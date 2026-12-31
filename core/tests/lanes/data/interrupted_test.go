@@ -71,7 +71,7 @@ func TestAQbsThatWasKilledLosesNoWork(t *testing.T) {
 	}
 	// Another worker has the sandbox meanwhile, and the first one goes on from what it had made.
 	l.run(l.start("013-rope", "!run echo rope >rope.txt", allChecked))
-	if told, err := usecases.NewTellWorkerUseCase(l.kept, l.shift).Execute(usecases.TellWorkerInput{Project: l.project, ID: id, CarryOn: true}); err != nil || told.Refusal != "" {
+	if told, err := usecases.NewTellWorkerUseCase(l.kept, l.shift, nil).Execute(usecases.TellWorkerInput{Project: l.project, ID: id, CarryOn: true}); err != nil || told.Refusal != "" {
 		t.Fatal(told.Refusal, err)
 	}
 	if w, _ := l.run(id); w.State != domain.Finished || len(w.Changes) != 1 || w.Changes[0].Path != "half.txt" {
@@ -89,7 +89,7 @@ func TestAUsedUpPlanCutsAWorkerOffAndItGoesOnAfterIt(t *testing.T) {
 	if said := w.Steps[len(w.Steps)-2].Text; strings.Contains(said, "hit your") {
 		t.Errorf("Claude's own words stand beside qbs's: %s", said)
 	}
-	if told, err := usecases.NewTellWorkerUseCase(l.kept, l.shift).Execute(usecases.TellWorkerInput{Project: l.project, ID: id, CarryOn: true}); err != nil || told.Refusal != "" {
+	if told, err := usecases.NewTellWorkerUseCase(l.kept, l.shift, nil).Execute(usecases.TellWorkerInput{Project: l.project, ID: id, CarryOn: true}); err != nil || told.Refusal != "" {
 		t.Fatal(told.Refusal, err)
 	}
 	if w, _ = l.run(id); w.State != domain.Finished || w.WaitsForCheck() {

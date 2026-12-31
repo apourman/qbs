@@ -18,6 +18,8 @@ type BringInWorkInput struct {
 // BroughtInWork is what came of it.
 type BroughtInWork struct {
 	Merged lanes.Merged
+	// Worker is whose work it is, once it is in the project.
+	Worker lanes.Worker
 	// Left is what the user has to check before the work is done.
 	Left []string
 	// Done is there when nothing of an item is left.
@@ -67,7 +69,7 @@ func (u BringInWorkUseCase) Execute(ctx context.Context, in BringInWorkInput) (B
 	if err != nil {
 		return BroughtInWork{Merged: merged}, err
 	}
-	brought := BroughtInWork{Merged: merged, Done: done(worker)}
+	brought := BroughtInWork{Merged: merged, Worker: worker, Done: done(worker)}
 	if worker.WaitsForCheck() {
 		brought.Left = worker.Report.Left
 	}

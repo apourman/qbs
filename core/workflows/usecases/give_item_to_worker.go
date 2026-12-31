@@ -2,7 +2,6 @@ package usecases
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
 	backlog "github.com/apourman/qbs/core/backlog/domain"
@@ -34,6 +33,8 @@ type GiveItemToWorkerInput struct {
 	// that it is the chat that gives it.
 	More, Model string
 	ByChat      bool
+	// Touches names the files and folders that it is to change, as the chat expects.
+	Touches []string
 }
 
 // GivenItem is the worker's ID, or why there is none.
@@ -71,16 +72,13 @@ func (u GiveItemToWorkerUseCase) Execute(in GiveItemToWorkerInput) (GivenItem, e
 	case item.Closed():
 		return GivenItem{Refusal: "This item is " + item["status"] + ". Open it again first."}, nil
 	}
-	title := item["title"]
-	if plain, err := strconv.Unquote(title); err == nil {
-		title = plain
-	}
+	title := item.Title()
 	number, _, _ := strings.Cut(item["id"], "-")
 	task := fmt.Sprintf("# %s\n\nItem %s of the project's backlog.\n\n%s", title, number, item["body"])
 	if in.More != "" {
 		task += "\n\n## What the user said about it since\n\n" + in.More
 	}
-	started, err := u.startWorker.Execute(workers.StartWorkerInput{Project: in.Project, Item: in.Item, Title: title, Task: task, Model: in.Model, ByChat: in.ByChat})
+	started, err := u.startWorker.Execute(workers.StartWorkerInput{Project: in.Project, Item: in.Item, Title: title, Task: task, Model: in.Model, ByChat: in.ByChat, Touches: in.Touches})
 	if started.Worker.ID == "" {
 		return GivenItem{Refusal: started.Refusal}, err
 	}

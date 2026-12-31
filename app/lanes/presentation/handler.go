@@ -119,6 +119,14 @@ type (
 	BringInItem interface {
 		Execute(ctx context.Context, in workers.BringInWorkInput) (workers.BroughtInWork, error)
 	}
+	// ShowList shows the list of items that the chat works through.
+	ShowList interface {
+		Execute(project lanes.Project) (workers.ShownList, error)
+	}
+	// ChangeList changes that list as the user says.
+	ChangeList interface {
+		Execute(in workers.ChangeListInput) error
+	}
 	// CheckItem takes the user's word that they checked it.
 	CheckItem interface {
 		Execute(in workers.ConfirmCheckInput) error
@@ -131,6 +139,9 @@ type Items struct {
 	ListItems        ListItems
 	CreateItem       CreateItem
 	AddToItem        AddToItem
+	ShowList         ShowList
+	PutOnList        PutOnList
+	LeaveItem        LeaveItem
 	GiveItemToWorker GiveItemToWorker
 	GiveTaskToWorker GiveTaskToWorker
 	PassOnToWorker   PassOnToWorker
@@ -153,6 +164,7 @@ type Lanes struct {
 	StopChat        StopChat
 	StopLanes       StopLanes
 	LeaveCutOff     LeaveCutOff
+	ChangeList      ChangeList
 	ChooseAtOnce    ChooseAtOnce
 	ShowLane        ShowLane
 	ShowLanes       ShowLanes
@@ -196,6 +208,46 @@ type glimpseView struct {
 	Last     *entryView   `json:"last"`
 	Workers  []workerView `json:"workers"`
 	Problem  string       `json:"problem"`
+	// List is what the chat works through, or null.
+	List *listView `json:"list"`
+}
+
+type listView struct {
+	Stopped bool        `json:"stopped"`
+	Places  []placeView `json:"places"`
+	// Problem is why it cannot be shown.
+	Problem string `json:"problem"`
+}
+
+type placeView struct {
+	Item  string           `json:"item"`
+	Title string           `json:"title"`
+	State lanes.PlaceState `json:"state"`
+	// Over says that the list is done with it, and Behind is what it waits for.
+	Over   bool   `json:"over"`
+	Behind string `json:"behind"`
+	Left   string `json:"left"`
+	// Worker is the latest that built it, or "", and Outside says that its work is not in the project.
+	Worker  string `json:"worker"`
+	Outside bool   `json:"outside"`
+}
+
+// list is that of project, which is read where there is one.
+func (l Lanes) list(project lanes.Project, there bool) *listView {
+	if !there {
+		return nil
+	}
+	var shown workers.ShownList
+	items, err := l.Items(project)
+	if err == nil {
+		shown, err = items.ShowList.Execute(project)
+	}
+	if err != nil {
+		return &listView{Places: []placeView{}, Problem: "qbs cannot read the backlog, so the list stands still: " + err.Error()}
+	}
+	return &listView{Stopped: shown.Stopped, Places: views(shown.Places, func(p lanes.Place) placeView {
+		return placeView{p.Item, p.Title, p.State, p.Over(), p.Behind, p.Left, p.Worker.ID, p.Worker.Made != "" && p.Worker.Brought.Commit == ""}
+	})}
 }
 
 // cutOffView says why work was interrupted. Until is when the plan has room again, or null.
@@ -367,6 +419,8 @@ type chatView struct {
 	Entries  []entryView `json:"entries"`
 	// Waits names the workers whose work waits for the user's check.
 	Waits []string `json:"waits"`
+	// List is what the chat works through, or null.
+	List *listView `json:"list"`
 }
 
 type entryView struct {
@@ -421,7 +475,11 @@ func (l Lanes) Handler() http.Handler {
 			fail(w, err)
 			return
 		}
-		web.Send(w, http.StatusOK, map[string]any{"atOnce": atOnce, "lanes": views(l.ShowLanes.Execute(projects), viewGlimpse)})
+		web.Send(w, http.StatusOK, map[string]any{"atOnce": atOnce, "lanes": views(l.ShowLanes.Execute(projects), func(lane workers.GlimpsedLane) glimpseView {
+			view := viewGlimpse(lane)
+			view.List = l.list(lane.Project, lane.Chat.Lists)
+			return view
+		})})
 	})
 	mux.HandleFunc("POST /api/lanes/at-once", func(w http.ResponseWriter, r *http.Request) {
 		var chosen struct{ Workers int }
@@ -497,7 +555,7 @@ func (l Lanes) Handler() http.Handler {
 		}
 		return chatView{
 			Busy: shown.Now.Busy, Typing: shown.Now.Typing, Trouble: shown.Chat.Trouble.Text, Help: shown.Chat.Trouble.Help, CutOff: viewCutOff(shown.Chat.Trouble), Question: shown.Chat.Question,
-			Entries: views(entries, viewEntry), Waits: texts(shown.Waits),
+			Entries: views(entries, viewEntry), Waits: texts(shown.Waits), List: l.list(project, len(shown.Chat.List.Items) > 0),
 		}, nil
 	})
 	show("/numbers", func(_ *http.Request, project lanes.Project) (any, error) {
@@ -582,6 +640,11 @@ func (l Lanes) Handler() http.Handler {
 	do("leave", func(_ context.Context, project lanes.Project, _ chosen) (any, error) {
 		return refused(""), l.LeaveCutOff.Execute(project)
 	})
+	for _, change := range []workers.ListChange{workers.StopList, workers.GoOnList, workers.ClearList, workers.MoveUp, workers.TakeOut, workers.PutBack} {
+		do("list/"+string(change), func(_ context.Context, project lanes.Project, what chosen) (any, error) {
+			return refused(""), l.ChangeList.Execute(workers.ChangeListInput{Project: project, Change: change, Item: what.Item})
+		})
+	}
 	do("chat/try-again", func(_ context.Context, project lanes.Project, _ chosen) (any, error) {
 		l.TryChatAgain.Execute(project)
 		return refused(""), nil

@@ -56,6 +56,8 @@ type Chat struct {
 	// when the agent was asked last.
 	Chosen  Choice
 	Running Running
+	// List is what it works through.
+	List List
 }
 
 const (
@@ -148,11 +150,13 @@ type Glimpse struct {
 	Last Entry
 	// Trouble is why the chat does not go on.
 	Trouble Trouble
+	// Lists says that it has a list to work through.
+	Lists bool
 }
 
 // Glimpse returns that of c.
 func (c *Chat) Glimpse() Glimpse {
-	seen := Glimpse{Trouble: c.Trouble}
+	seen := Glimpse{Trouble: c.Trouble, Lists: len(c.List.Items) > 0}
 	for _, entry := range c.Entries {
 		switch {
 		case entry.Kind == FromUser || entry.Kind == FromChat:
@@ -250,9 +254,11 @@ func (c *Chat) Lost() {
 	}
 }
 
-// Halt says that the user stopped the agent in an answer, or left it at what cut it off.
+// Halt says that the user stopped the agent in an answer, or left it at what cut it off. Its list
+// stops with it, or the end of a worker would have it go on.
 func (c *Chat) Halt() {
 	c.Trouble = Trouble{}
+	c.List.Stopped = len(c.List.Items) > 0
 	c.TellAgain()
 	c.Answering = false
 	c.Note(stoppedNote)

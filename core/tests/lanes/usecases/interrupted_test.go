@@ -133,11 +133,11 @@ func TestWorkThatWasCutOffGoesOnWhenTheUserSaysSo(t *testing.T) {
 		if cut, err := usecases.NewShowCutOffUseCase(kept, shift).Execute(harbor); err != nil || !slices.Equal(cut.Workers, []string{"1"}) || cut.Chat {
 			t.Errorf("%s: what was cut off is %+v, %v", name, cut, err)
 		}
-		told, err := usecases.NewTellWorkerUseCase(kept, shift).Execute(usecases.TellWorkerInput{Project: harbor, ID: "1", CarryOn: true})
+		told, err := usecases.NewTellWorkerUseCase(kept, shift, nil).Execute(usecases.TellWorkerInput{Project: harbor, ID: "1", CarryOn: true})
 		if w := kept.workers[0]; err != nil || !told.Again || told.Refusal != "" || w.State != lanes.Working || w.CutOff() || len(w.Unheard) != 1 || w.Made == "" {
 			t.Errorf("%s: carrying on: %+v, %v, and it is %+v", name, told, err, w)
 		}
-		if told, _ := usecases.NewTellWorkerUseCase(kept, shift).Execute(usecases.TellWorkerInput{Project: harbor, ID: "1", CarryOn: true}); told.Refusal == "" {
+		if told, _ := usecases.NewTellWorkerUseCase(kept, shift, nil).Execute(usecases.TellWorkerInput{Project: harbor, ID: "1", CarryOn: true}); told.Refusal == "" {
 			t.Errorf("%s: it carries on twice", name)
 		}
 	}
@@ -148,7 +148,7 @@ func TestOnlyUnfinishedWorkCarriesOn(t *testing.T) {
 	brought.Item, brought.State, brought.Brought.Commit = "002-rope", lanes.Stopped, "def"
 	kept := &shelf{workers: []lanes.Worker{done, brought, never}}
 	for id, refused := range map[string]bool{"1": true, "2": true, "3": false} {
-		told, err := usecases.NewTellWorkerUseCase(kept, &crew{}).Execute(usecases.TellWorkerInput{Project: harbor, ID: id, CarryOn: true})
+		told, err := usecases.NewTellWorkerUseCase(kept, &crew{}, nil).Execute(usecases.TellWorkerInput{Project: harbor, ID: id, CarryOn: true})
 		if err != nil || (told.Refusal != "") != refused {
 			t.Errorf("worker %s: %+v, %v", id, told, err)
 		}

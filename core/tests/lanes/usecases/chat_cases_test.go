@@ -116,7 +116,7 @@ func TestAMessageForAWorkerIsHeardWheneverItComes(t *testing.T) {
 	at := lanes.Worker{ID: "1", Title: "Crane", State: lanes.Working, From: lanes.Start{Commit: "abc"}}
 	kept, shift := &shelf{workers: []lanes.Worker{at}}, &crew{on: []string{"1"}}
 	tell := func() usecases.ToldWorker {
-		told, err := usecases.NewTellWorkerUseCase(kept, shift).Execute(usecases.TellWorkerInput{Project: harbor, ID: "1", Message: "Blue"})
+		told, err := usecases.NewTellWorkerUseCase(kept, shift, nil).Execute(usecases.TellWorkerInput{Project: harbor, ID: "1", Message: "Blue"})
 		if err != nil {
 			t.Fatal(err)
 		}

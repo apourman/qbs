@@ -25,13 +25,14 @@ type ToldWorker struct {
 // TellWorkerUseCase gives a worker a message from the project's chat: a change of mind while it
 // works, or what is not right yet once it ended.
 type TellWorkerUseCase struct {
-	lanes lanes.Lanes
-	shift lanes.Shift
+	lanes   lanes.Lanes
+	shift   lanes.Shift
+	backlog lanes.Backlog
 }
 
-// NewTellWorkerUseCase returns the use case over kept.
-func NewTellWorkerUseCase(kept lanes.Lanes, shift lanes.Shift) TellWorkerUseCase {
-	return TellWorkerUseCase{kept, shift}
+// NewTellWorkerUseCase returns the use case over kept, for the project that backlog is of.
+func NewTellWorkerUseCase(kept lanes.Lanes, shift lanes.Shift, backlog lanes.Backlog) TellWorkerUseCase {
+	return TellWorkerUseCase{kept, shift, backlog}
 }
 
 // Execute leaves the message where a worker that is just ending finds it too.
@@ -44,6 +45,19 @@ func (u TellWorkerUseCase) Execute(in TellWorkerInput) (ToldWorker, error) {
 	workers, err := u.lanes.Workers(in.Project)
 	if err != nil {
 		return ToldWorker{}, err
+	}
+	if !in.CarryOn {
+		defer u.shift.Hold(in.Project, theList)()
+		_, places, err := placesOf(u.lanes, u.shift, u.backlog, in.Project)
+		if err != nil {
+			return ToldWorker{}, err
+		}
+		for _, p := range places {
+			// It would be at the same files as another one.
+			if p.Worker.ID == in.ID && p.State == lanes.Ended && p.Behind != "" {
+				return ToldWorker{Refusal: "Its item touches the same files as " + p.Behind + ", whose work is not in the project yet. Tell it once that one is in the project or left."}, nil
+			}
+		}
 	}
 	var told ToldWorker
 	told.Worker, err = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool {
