@@ -20,10 +20,15 @@ type ShownMemories struct {
 	ForAll bool
 	// Unseen says that Now is not where they are: Refusal says which folder qbs leaves alone.
 	Unseen bool
+	// Others are other folders of code whose memories can be in the folder that they are or were
+	// in, so that qbs copies it and never deletes it.
+	Others []string
 	// Linked says that Now leads to Home by a link, so there is nothing to copy.
 	Linked bool
 	// Old is the folder that they were copied from, while it is still there, or "".
 	Old string
+	// CanDelete says that qbs deletes Old when asked: no other folder of code has it.
+	CanDelete bool
 	// Files and Bytes count what is in Now or, once they are with the notes, in Old.
 	Files int
 	Bytes int64
@@ -60,7 +65,7 @@ func (u ShowMemoriesUseCase) Execute(project string) (ShownMemories, error) {
 	plan, err := planMemories(u.disk, u.moves, u.claude, project)
 	shown := ShownMemories{
 		State: plan.state, Now: plan.now.Dir, ForAll: plan.now.ForAll, Unseen: plan.now.Unseen, Home: plan.home, Linked: plan.linked,
-		Settings: plan.settings, Back: plan.back, Refusal: plan.refusal,
+		Settings: plan.settings, Back: plan.back, Refusal: plan.refusal, Others: plan.others,
 	}
 	if err != nil || plan.state == notes.NoPlace {
 		return shown, err
@@ -89,6 +94,7 @@ func (u ShowMemoriesUseCase) Execute(project string) (ShownMemories, error) {
 				return shown, err
 			}
 			shown.Old, shown.Missing = from, notes.MissingNotes(old.Files, now.Files, plan.move.Files)
+			shown.CanDelete = len(plan.others) == 0
 		}
 	}
 	shown.Working = notes.Working(shown.Last, u.now())
@@ -105,9 +111,11 @@ type memoryPlan struct {
 	back bool
 	// move is from the folder that they come or came from, if there is one apart from that of
 	// the notes. known says that qbs remembers it.
-	move     notes.Move
-	known    bool
-	linked   bool
+	move   notes.Move
+	known  bool
+	linked bool
+	// others is who else can have memories in the folder that move is from.
+	others   []string
 	settings []notes.Setting
 	refusal  string
 }
@@ -139,6 +147,7 @@ func planMemories(disk notes.Disk, moves notes.Moves, claude notes.ClaudeSetting
 	}
 	if from.Dir != plan.home && !disk.Same(from.Dir, plan.home) {
 		plan.move.Beside = notes.Folders{shared.Memory: from.Dir}
+		plan.others = from.Others
 		plan.move.Leads = map[string]string{"": moves.Leads(home)}
 		if at := moves.Leads(from.Dir); at != "" {
 			plan.move.Leads[shared.Memory] = at

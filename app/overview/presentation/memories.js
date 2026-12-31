@@ -29,6 +29,7 @@ function memoryNotice(p) {
     said && `<p id="memory-said" role="status" ${failed ? 'class="bad"' : ''}>${esc(said)}</p>`,
     now.state === 'own' && !now.unseen && (now.linked ? '<p>Claude reaches these through a link. It reads them that way, but may refuse to write.</p>'
       : `<p>Claude keeps these in ${now.forAll ? 'one folder for all your projects' : 'a folder of its own'}, not with the notes: ${esc(now.now)}</p>`),
+    now.others.length && (now.state === 'own' || now.old) && `<p class="bad">${sharedFolder(now)}</p>`,
     all && `<p>Claude keeps these with the notes.${now.old ? ` The old ones are still there too, ${files(now.files)}: ${esc(now.old)}` : ''}</p>`,
     now.changed.length && `<p class="bad">Written in the old folder since: ${listed(now.changed)}</p>`,
     all && now.settings.length && '<p class="bad">Claude does not use them in every worktree yet.</p>',
@@ -39,10 +40,13 @@ function memoryNotice(p) {
     all && now.changed.length && press('bring-memories', 'Add those to the notes'),
     all && now.settings.length && press('keep-memories', 'Use them there too…'),
     now.back && press('old-memories', 'Go back…'),
-    now.old && press('delete-memories', 'Delete the old ones…'),
+    now.canDelete && press('delete-memories', 'Delete the old ones…'),
   ].filter(Boolean).join('');
   return `<div class="moved">${words}${buttons && `<div>${buttons}</div>`}</div>`;
 }
+
+// sharedFolder says who else Claude has the folder for that the memories are or were in.
+const sharedFolder = now => `Claude has ${now.state === 'own' ? 'that' : 'the old'} folder for ${esc(now.others.join(', '))} too, so what is in it can be theirs. qbs ${now.state === 'own' ? 'copies all of it, and never deletes it' : 'never deletes it'}.`;
 
 // changeMemories asks qbs to do what is said there, shows it, and returns why it did not, or ''.
 async function changeMemories(does, words, body = {}) {
@@ -59,6 +63,7 @@ function askKeepMemories() {
   if (now.refusal) { recalled.said = now.refusal; recalled.failed = true; showMemories(); return; }
   asking(now.state === 'notes' ? 'Have Claude use them in every worktree?' : 'Keep what Claude remembers with the notes?', `${moves ? `<dl class="kv"><dt>From</dt><dd>${esc(now.now)}</dd><span></span><dt>To</dt><dd>${esc(now.home)}</dd><span></span><dt>Copies</dt><dd>${files(now.files)}, ${size(now.bytes)}</dd><span></span></dl>` : ''}
     ${moves && now.forAll ? '<p class="bad">That is one folder for all your projects, so this copies all of it, and qbs then saves it with the notes of this project. qbs never deletes it.</p>' : ''}
+    ${now.others.length ? `<p class="bad">${sharedFolder(now)}</p>` : ''}
     <p><b>What changes, for this project alone</b></p>${settingLines(now)}
     ${moves ? '<p>qbs copies and compares every file first. The old folder stays until you delete it.</p>' : ''}<p>You can go back, and then the settings are as they were.</p>
     ${moves && now.working ? '<p class="bad">A session seems to work in this project now. It goes on using the old folder until it ends.</p>' : ''}`, 'Change', () =>

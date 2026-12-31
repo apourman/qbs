@@ -187,7 +187,7 @@ func commands() Commands {
 			LetOldNotesGo: notes.NewLetOldNotesGoUseCase(notesDisk(), noteMoves()),
 			Memories: notescli.Memories{
 				ShowMemories:     notes.NewShowMemoriesUseCase(notesDisk(), claude.Moves, claude, time.Now),
-				KeepMemories:     notes.NewKeepMemoriesUseCase(notesDisk(), claude.Moves, claude),
+				KeepMemories:     notes.NewKeepMemoriesUseCase(notesDisk(), claude.Moves, claude, false),
 				UseOldMemories:   notes.NewUseOldMemoriesUseCase(notesDisk(), claude.Moves, claude),
 				LetOldMemoriesGo: notes.NewLetOldMemoriesGoUseCase(notesDisk(), claude.Moves, claude),
 			},

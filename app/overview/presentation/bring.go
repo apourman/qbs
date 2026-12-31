@@ -59,6 +59,7 @@ type originalView struct {
 	NotesBytes int64          `json:"notesBytes"`
 	LeadOut    []string       `json:"leadOut"`
 	NoMemories bool           `json:"noMemories"`
+	SharedWith []string       `json:"sharedWith"`
 	Working    bool           `json:"working"`
 }
 
@@ -109,7 +110,7 @@ func viewOriginal(found workflows.LookedAtOriginal) originalView {
 		Links: code.Links, LargeFiles: code.LargeFiles,
 		Ignored: views(code.Ignored, func(i projects.Ignored) ignoredView { return ignoredView(i) }),
 		Notes:   found.Notes.Kinds, NotesBytes: found.Notes.Bytes, LeadOut: append([]string{}, found.Notes.LeadOut...),
-		NoMemories: found.Notes.ForAll || found.Notes.Unseen, Working: found.Notes.Working,
+		NoMemories: found.Notes.ForAll || found.Notes.Unseen, SharedWith: views(found.Notes.Others, short), Working: found.Notes.Working,
 	}
 	for _, branch := range code.Branches {
 		switch {

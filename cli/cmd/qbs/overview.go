@@ -238,7 +238,7 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 			disk, claude := notesDisk(), claudeSettings()
 			return project.Dir, overviewpage.MemoryKeeper{
 				ShowMemories:     notes.NewShowMemoriesUseCase(disk, claude.Moves, claude, time.Now),
-				KeepMemories:     notes.NewKeepMemoriesUseCase(disk, claude.Moves, claude),
+				KeepMemories:     notes.NewKeepMemoriesUseCase(disk, claude.Moves, claude, false),
 				UseOldMemories:   notes.NewUseOldMemoriesUseCase(disk, claude.Moves, claude),
 				LetOldMemoriesGo: notes.NewLetOldMemoriesGoUseCase(disk, claude.Moves, claude),
 			}, err

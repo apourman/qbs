@@ -8,6 +8,9 @@ type Kept struct {
 	// Unseen says that Claude's settings name a folder that qbs does not look at, so Dir is not
 	// the one.
 	Unseen bool
+	// Others are other folders of code that Claude has Dir for too, since it names it after the
+	// path of the code. What is in it can be theirs.
+	Others []string
 }
 
 // Setting is a line that a file on this computer needs, so that Claude keeps the memories of a

@@ -1,6 +1,7 @@
 package data
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -140,7 +141,35 @@ func (t There) Memories(project string) notes.Kept {
 	if all := named(user, ".claude", "settings.json"); all != "" {
 		return notes.Kept{Dir: all, ForAll: true, Unseen: unseen}
 	}
-	return notes.Kept{Dir: t.From.Join(user, ".claude", "projects", special.ReplaceAllString(project, "-"), "memory"), Unseen: unseen}
+	return notes.Kept{Dir: t.From.Join(user, ".claude", "projects", claudeName(project), "memory"), Unseen: unseen, Others: t.others(user, project)}
+}
+
+// others returns the other folders there that Claude remembers it ran in and names as it names
+// project, as Disk.withOthers does here.
+func (t There) others(user, project string) (others []string) {
+	name := claudeName(project)
+	claude := t.From.Join(user, ".claude", "projects")
+	logs, _ := t.From.List(claude, []string{name}, nil) // none when Claude never ran there
+	logs = slices.DeleteFunc(logs, func(log projects.Entry) bool {
+		// Those deeper down are of helpers of a session, which would crowd out other sessions.
+		return log.Dir || strings.Count(log.Path, "/") != 1 || !strings.HasSuffix(log.Path, ".jsonl")
+	})
+	slices.SortFunc(logs, func(a, b projects.Entry) int { return b.Changed.Compare(a.Changed) })
+	list, _ := t.From.Read(t.From.Join(user, ".claude.json"), 64<<20)
+	dirs := listedIn(list)
+	// ponytail: each log is a call to the other system, so only the newest are read. The list
+	// of projects names the older ones.
+	for _, log := range logs[:min(len(logs), 20)] {
+		head, _ := t.From.Read(t.From.Join(claude, log.Path), 1<<20)
+		dirs = append(dirs, startedIn(bytes.NewReader(head)))
+	}
+	for _, dir := range dirs {
+		if at := t.at(dir); dir != "" && claudeName(at) == name && at != project && !t.Same(dir, project) {
+			others = append(others, dir)
+		}
+	}
+	slices.Sort(others)
+	return slices.Compact(others)
 }
 
 // Holds implements notes.There.
@@ -182,7 +211,7 @@ func (t There) Worked(project string) time.Time {
 		}
 	}
 	claude := t.From.Join(user, ".claude", "projects")
-	name := special.ReplaceAllString(t.at(project), "-")
+	name := claudeName(t.at(project))
 	logs, _ := t.From.List(claude, nil, nil)
 	for _, log := range logs {
 		if folder, _, _ := strings.Cut(log.Path, "/"); strings.HasSuffix(log.Path, ".jsonl") && (folder == name || strings.HasPrefix(folder, name+"--claude-worktrees-")) {
