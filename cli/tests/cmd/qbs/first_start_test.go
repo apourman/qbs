@@ -4,13 +4,25 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/apourman/qbs/tools/testkit/browser"
 	"github.com/apourman/qbs/tools/testkit/machine"
 	"github.com/apourman/qbs/tools/testkit/sandboxes"
 )
+
+// ableProgram is qbs on a computer that can run sandboxes, whatever the one of the test can.
+var ableProgram = sync.OnceValues(func() (string, error) {
+	able := filepath.Join(temp, "able.go")
+	if err := os.WriteFile(able, []byte("package data\n\nimport \"github.com/apourman/qbs/core/sandboxes/domain\"\n\nfunc lacks() domain.Lack { return \"\" }\n"), 0o600); err != nil {
+		return "", err
+	}
+	asks := filepath.Join(source, "..", "..", "..", "..", "core", "sandboxes", "data", "lacks_"+runtime.GOOS+".go")
+	return build(version, usual.url, taken, map[string]string{asks: able})
+})
 
 // Somebody who has never seen qbs opens it, signs in to Claude from the page and has a lane that
 // answers. Sandboxes are there, since getting real ones takes minutes.
@@ -39,7 +51,7 @@ func TestTheFirstStart(t *testing.T) {
 		$('#code-here').click();
 		f.contentWindow.dispatchEvent(new Event('focus'));
 		await wait(300);
-		check('the choice stays', $('#code-here').checked);`, func() http.Handler { return page(t, program, folder) })
+		check('the choice stays', $('#code-here').checked);`, func() http.Handler { return page(t, ableProgram, folder) })
 	if wrong != "" {
 		t.Error("before the press:", wrong)
 	}
@@ -80,7 +92,7 @@ func TestTheFirstStart(t *testing.T) {
 		const box = $('qbs-chat textarea');
 		type(box, '!say Good morning.');
 		$('qbs-chat form').requestSubmit();
-		await until('its answer', () => $('qbs-chat').textContent.includes('Good morning.') && !$('qbs-chat .halt'));`, func() http.Handler { return page(t, program, folder) })
+		await until('its answer', () => $('qbs-chat').textContent.includes('Good morning.') && !$('qbs-chat .halt'));`, func() http.Handler { return page(t, ableProgram, folder) })
 	if wrong != "" {
 		t.Error("from the press to the lane:", wrong)
 	}
@@ -96,13 +108,13 @@ func TestTheFirstStart(t *testing.T) {
 		await wait(500);
 		check('the first start is over', !$('#first-page'));
 		f.src = '/?page=setup'; await new Promise(r => { f.onload = r; });
-		await until('the sign-in on Setup', () => $('#setup').textContent.includes('You signed in just now'));`, func() http.Handler { return page(t, program, folder) })
+		await until('the sign-in on Setup', () => $('#setup').textContent.includes('You signed in just now'));`, func() http.Handler { return page(t, ableProgram, folder) })
 	if wrong != "" {
 		t.Error("afterwards:", wrong)
 	}
 
 	// A sign-in that nobody answers does not outlive qbs, with its sandbox.
-	qbs := startServing(t, program, folder)
+	qbs := startServing(t, ableProgram, folder)
 	served, err := qbs.letIn()
 	if err != nil {
 		t.Fatal(err)
