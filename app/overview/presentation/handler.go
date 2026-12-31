@@ -112,10 +112,13 @@ type Page struct {
 	ConnectGitHub     ConnectGitHub
 	DisconnectGitHub  DisconnectGitHub
 	CreateProject     CreateProject
-	LookAtOriginal    LookAtOriginal
-	BringInProject    BringInProject
-	LookForCopies     LookForCopies
-	BringBack         BringBack
+	KeepFirstStart    KeepFirstStart
+	// SigningIn is nil where nobody can sign in to an agent.
+	SigningIn      *SigningIn
+	LookAtOriginal LookAtOriginal
+	BringInProject BringInProject
+	LookForCopies  LookForCopies
+	BringBack      BringBack
 	// Changing lets one change to the setup or one new project happen at a time, so a
 	// second click finds what the first one made, and the notes folder stays the same
 	// while a project is made. ConnectGitHub holds it too.
@@ -226,7 +229,9 @@ type setupView struct {
 	GitProblem      string            `json:"gitProblem"`
 	SettingsProblem string            `json:"settingsProblem"`
 	Bundled         bundledView       `json:"bundled"`
-	Git             gitView           `json:"git"`
+	// FirstStart is "" before somebody new pressed anything, then begun and over.
+	FirstStart projects.FirstStart `json:"firstStart"`
+	Git        gitView             `json:"git"`
 }
 
 // gitView is the Git that qbs runs.
@@ -356,6 +361,7 @@ func Handler(page Page) http.Handler {
 	addCopies(mux, page.Copies)
 	addVersions(mux, page.Versions)
 	addSaving(mux, page.Saving)
+	addFirst(mux, page)
 	if page.Lanes != nil {
 		for _, path := range []string{"GET /lanes.js", "GET /lanes.css", "GET /chat.js", "GET /chat.css", "GET /numbers.js", "GET /numbers.css", "GET /workshop.js", "GET /workshop.css", "GET /chat/", "GET /api/lanes", "/api/lanes/"} {
 			mux.Handle(path, page.Lanes)
@@ -426,7 +432,7 @@ func Handler(page Page) http.Handler {
 			Folder: short(setup.Folder), Notes: short(setup.Notes), NotesNew: setup.NotesNew,
 			Code: setup.Code, Chosen: setup.Chosen, Forgejo: readyView(setup.Forgejo), GitHub: readyView(setup.GitHub), Nearby: serverView(setup.Nearby),
 			Author: authorView(setup.Author), Git: gitView(setup.Git), GitProblem: setup.GitProblem, SettingsProblem: setup.SettingsProblem,
-			Bundled: bundledView(setup.Bundled),
+			Bundled: bundledView(setup.Bundled), FirstStart: setup.FirstStart,
 		})
 	})
 	// It answers when Git is there. A lock of its own has a second press wait for the first,

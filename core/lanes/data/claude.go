@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"path"
 	"path/filepath"
@@ -62,6 +63,30 @@ func (c Claude) SignIn(ctx context.Context, sandbox string, terminal lanes.Termi
 	err := c.Sandboxes.Run(ctx, sandbox, command)
 	if _, no := errors.AsType[shared.ExitCode](err); no {
 		return nil // it said why, and SignedIn tells
+	}
+	return err
+}
+
+// SignInByLink implements lanes.Agent. Beside asking for a code on a terminal, which nobody answers
+// here, Claude waits for the browser to come back to it. Nothing that it says is read.
+func (c Claude) SignInByLink(ctx context.Context, sandbox string, show func(link string)) error {
+	ctx, stop := context.WithCancelCause(ctx)
+	var door sync.WaitGroup
+	defer door.Wait()
+	defer stop(nil) // before it waits
+	door.Go(func() {
+		if err := (Rooms{Sandboxes: c.Sandboxes}).letIn(ctx, sandbox, show); err != nil {
+			stop(fmt.Errorf("your browser cannot reach the sandbox to sign in: %w", err))
+		}
+	})
+	command := c.command("auth", "login")
+	command.Env["BROWSER"] = signInBrowser
+	err := c.Sandboxes.Run(ctx, sandbox, command)
+	if ctx.Err() != nil {
+		return context.Cause(ctx)
+	}
+	if _, no := errors.AsType[shared.ExitCode](err); no {
+		return nil // SignedIn tells
 	}
 	return err
 }

@@ -2,7 +2,8 @@
 // same kind of lines, and needs no sign-in, network or model.
 //
 // It is signed in when the folder that keeps its sign-in has a file called signed-in, which
-// auth login makes. What it does as a worker or as a chat stands in what it is told, on lines
+// auth login makes: on a terminal for the code right, and with a BROWSER once that came back from
+// the page it was told to open, with ?code=right. What it does as a worker or as a chat stands in what it is told, on lines
 // that start with !:
 //
 //	!run <command>      runs it with sh in the copy of the project
@@ -36,6 +37,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net"
+	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -103,6 +107,8 @@ func main() {
 		if !signedIn {
 			os.Exit(1)
 		}
+	case command == "auth login" && os.Getenv("BROWSER") != "":
+		signInByBrowser(mark)
 	case command == "auth login":
 		fmt.Print("Open https://claude.example/sign-in and paste the code: ")
 		var code string
@@ -132,6 +138,32 @@ func main() {
 		fmt.Fprintln(os.Stderr, "unexpected: claude", command)
 		os.Exit(2)
 	}
+}
+
+// signInByBrowser waits for the browser at a port of its own, as Claude does.
+func signInByBrowser(mark string) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err == nil {
+		back := url.QueryEscape(fmt.Sprintf("http://localhost:%d/callback", listener.Addr().(*net.TCPAddr).Port))
+		err = exec.Command("sh", os.Getenv("BROWSER"), "https://claude.example/authorize?redirect_uri="+back+"&state=made-up").Run()
+	}
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+	_ = http.Serve(listener, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/callback" || r.FormValue("state") != "made-up" {
+			return
+		}
+		code := 1
+		if r.FormValue("code") == "right" && os.WriteFile(mark, nil, 0o600) == nil {
+			code = 0
+		}
+		w.Header().Set("access-control-allow-origin", "*") // a test's page asks for it
+		fmt.Fprint(w, "You can close this window.")
+		_ = http.NewResponseController(w).Flush()
+		go func() { time.Sleep(200 * time.Millisecond); os.Exit(code) }()
+	}))
 }
 
 // offered are the models that it says it can be set to.

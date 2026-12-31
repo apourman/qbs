@@ -57,7 +57,7 @@ func (c show) Execute(context.Context) (sandboxes.ShownSandboxes, error) {
 }
 
 func (c setUp) Execute(_ context.Context, input sandboxes.SetUpSandboxesInput) (string, error) {
-	input.Report("Step 2 of 3: preparing the starting image. This takes a few minutes")
+	input.Report("Step 2 of 3: preparing the starting image")
 	<-c.goOn
 	c.mu.Lock()
 	defer c.mu.Unlock()

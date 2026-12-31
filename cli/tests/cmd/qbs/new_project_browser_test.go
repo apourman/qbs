@@ -175,7 +175,7 @@ func TestNewProjectScreenWithANameGitHubHas(t *testing.T) {
 func TestNewProjectScreenStartsWithTheForgejoWithQbs(t *testing.T) {
 	var c *computer
 	wrong := browser.Play(t, `
-		await until('Setup by itself', () => $('#change-github'));
+		`+onSetup+`await until('Setup', () => $('#change-github'));
 		check('Setup says what qbs will do', $('.do').textContent.includes('Put their code in Forgejoqbs sets it up with your first project'));`+fillIn+`
 		check('it starts there', $('#code').value === 'qbs' && $('#code').selectedOptions[0].textContent === 'In the Forgejo that comes with qbs' && !$('#code-note .bad'));
 		check('and says what that sets up', $('#plan').textContent.includes('Sets up the Forgejo that comes with qbs') && !create.disabled);
@@ -205,7 +205,7 @@ func TestNewProjectScreenStartsWithTheForgejoWithQbs(t *testing.T) {
 func TestNewProjectScreenWithOnlyGitHub(t *testing.T) {
 	var c *computer
 	wrong := browser.Play(t, `
-		await until('Setup by itself', () => $('#change-github'));
+		`+onSetup+`await until('Setup', () => $('#change-github'));
 		check('Setup says what it needs', $('.do').textContent.includes('Put their code on GitHubNeeds GitHub'));`+fillIn+`
 		check('it starts with GitHub and says what is missing', $('#code').value === 'github' && $('#code-note .bad').textContent === 'GitHub is not connected.' && create.disabled);
 		pick('server');

@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/apourman/qbs/core/sandboxes/domain"
@@ -185,8 +186,11 @@ func unpack(packed, to string) error {
 // other, so one of them fails, and pressing again finishes it.
 const base, trial = "qbs-image", "qbs-try"
 
+// imageTakes is about how much disk preparing the image takes.
+const imageTakes = 2 << 30
+
 // Prepare makes the image unless it is there.
-func (m Maker) Prepare(ctx context.Context) error {
+func (m Maker) Prepare(ctx context.Context, report func(percent int)) error {
 	want := wanted()
 	images, err := m.images(ctx)
 	if err != nil {
@@ -196,8 +200,11 @@ func (m Maker) Prepare(ctx context.Context) error {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
-	defer cancel()
+	var following sync.WaitGroup
+	defer following.Wait()
+	defer cancel() // before it waits
 	defer func() { _ = m.Sandboxes.RemoveWith(context.WithoutCancel(ctx), want.Program, base) }()
+	following.Go(func() { m.follow(ctx, report) })
 	// The disk is as small as a sandbox's may be, since it can only grow from here.
 	if _, err := m.Sandboxes.Do(ctx, want.Program, "create", "--quiet", "--replace", "--name", base, "--cpus", "4", "--memory", "2G",
 		"--root-disk", fmt.Sprintf("%dG", shared.LeastSandboxDisk), "--net", "public", debian); err != nil {
@@ -213,6 +220,23 @@ func (m Maker) Prepare(ctx context.Context) error {
 	}
 	_, err = m.Sandboxes.Do(ctx, want.Program, "snapshot", "create", "--quiet", "--sandbox", base, "--name", "ready", want.Image)
 	return err
+}
+
+// follow tells report how far the image is, until ctx ends. Nothing says that, so it is guessed by
+// what is on the disk.
+func (m Maker) follow(ctx context.Context, report func(percent int)) {
+	before, err := m.Disk()
+	for err == nil {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(2 * time.Second):
+		}
+		var now int64
+		if now, err = m.Disk(); err == nil && ctx.Err() == nil {
+			report(int(min(99, max(0, (now-before)*100/imageTakes))))
+		}
+	}
 }
 
 // end is the end of what a command said.

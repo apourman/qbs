@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,13 +15,14 @@ import (
 
 	lanefiles "github.com/apourman/qbs/core/lanes/data"
 	lanes "github.com/apourman/qbs/core/lanes/domain"
+	workers "github.com/apourman/qbs/core/lanes/usecases"
 	shared "github.com/apourman/qbs/core/shared/domain"
 	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // anthropic stands in for Anthropic's servers inside a sandbox, for Claude's own command there.
-// It takes only the sign-in called new, hands that out once for the one called old, and keeps
-// what it was asked in /tmp/asked.
+// It takes only the sign-in called new, hands that out once for the one called old and to whoever
+// brings the code made-up, and keeps what it was asked in /tmp/asked.
 const anthropic = `cat >/tmp/anthropic.py <<'END'
 import http.server, json, ssl
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -35,7 +38,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         with open("/tmp/asked", "a") as file: file.write(path + "\n")
         if path == "/v1/oauth/token":
-            if json.loads(asked).get("refresh_token") != "old": return self.answer(400, {"error": "invalid_grant"})
+            asked = json.loads(asked)
+            if asked.get("refresh_token") != "old" and asked.get("code") != "made-up": return self.answer(400, {"error": "invalid_grant"})
             return self.answer(200, {"token_type": "Bearer", "access_token": "new", "refresh_token": "newer", "expires_in": 28800, "scope": "user:inference user:profile"})
         if path != "/v1/messages": return self.answer(404, {})
         if self.headers.get("authorization") != "Bearer new":
@@ -75,6 +79,59 @@ func (a answered) Start(ctx context.Context, sandbox shared.Sandbox) error {
 		return fmt.Errorf("%w: %s", err, &said)
 	}
 	return nil
+}
+
+// aSignInByLink signs in as somebody on qbs's page does, with a made-up answer of Claude's maker.
+// That Claude opens the BROWSER it is told of, with an address that leads back to a port of its
+// own, is in none of its guides.
+func aSignInByLink(ctx context.Context, t *testing.T, sandboxes shared.Sandboxes, size shared.SandboxSize) {
+	dir := t.TempDir()
+	sandboxes = answered{sandboxes}
+	rooms, kept := roomsIn(dir, sandboxes, size, nil), &lanefiles.Folder{Dir: filepath.Join(dir, "lanes")}
+	agent := lanefiles.Claude{Sandboxes: sandboxes, SignIns: rooms.SignIns}
+	began, answer := time.Now(), make(chan string, 1)
+	signedIn, err := workers.NewSignInToAgentUseCase(kept, rooms, agent).Execute(ctx, workers.SignInToAgentInput{ShowLink: func(link string) {
+		t.Logf("the link came after %.1f s", time.Since(began).Seconds())
+		go func() { answer <- approve(ctx, link) }()
+	}})
+	said := ""
+	select {
+	case said = <-answer:
+	case <-time.After(machine.Patience): // no link came
+	}
+	if !signedIn || err != nil || !strings.HasPrefix(said, "302 https://platform.claude.com/") {
+		t.Fatalf("signed in: %v, %v, and the browser got %q", signedIn, err, said)
+	}
+	t.Logf("signing in took %.1f s", time.Since(began).Seconds())
+	if data, err := os.ReadFile(filepath.Join(rooms.SignIns.Dir, "claude", ".credentials.json")); err != nil || !strings.Contains(string(data), `"accessToken":"new"`) {
+		t.Errorf("the sign-in was not kept: %v", err)
+	}
+	if shown, err := workers.NewShowSignInUseCase(kept, agent).Execute(); err != nil || shown.At.Before(began) {
+		t.Errorf("qbs says %+v, %v", shown, err)
+	}
+	if there, err := rooms.Kept(ctx); err != nil || len(there) != 0 && there["qbs-sign-in"] {
+		t.Errorf("the sandbox goes on: %v, %v", there, err)
+	}
+}
+
+// approve is the browser of somebody who signs in at link: its maker sends it back to the command.
+func approve(ctx context.Context, link string) string {
+	at, err := url.Parse(link)
+	if err != nil {
+		return err.Error()
+	}
+	back := at.Query().Get("redirect_uri") + "?" + url.Values{"code": {"made-up"}, "state": {at.Query().Get("state")}}.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, back, nil)
+	if err != nil {
+		return err.Error()
+	}
+	stays := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	var resp *http.Response
+	if !machine.Until(func() bool { resp, err = stays.Do(req); return err == nil }) {
+		return err.Error()
+	}
+	resp.Body.Close()
+	return fmt.Sprint(resp.StatusCode, " ", resp.Header.Get("Location"))
 }
 
 // aSignInThatRunsOut has Claude's own command meet a sign-in that ran out, a made-up one. That it

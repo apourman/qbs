@@ -16,6 +16,10 @@ type Agent interface {
 	SignedIn(ctx context.Context, sandbox string) (bool, error)
 	// SignIn runs its command for that in sandbox, on the terminal.
 	SignIn(ctx context.Context, sandbox string, terminal Terminal) error
+	// SignInByLink runs it in a sandbox of Rooms.OpenToSignIn, for somebody with a browser on this
+	// computer. show gets the address of its maker's page, which says nothing secret. The browser
+	// brings the answer from there to the command itself, so nothing of it comes this way.
+	SignInByLink(ctx context.Context, sandbox string, show func(link string)) error
 	// Models are those it can use, the cheapest first.
 	Models() []Model
 	// Work has it do what it is told in sandbox, on the copy of the project there. It returns
@@ -99,6 +103,9 @@ type Rooms interface {
 	// project and what the agents keep of it, or nothing of that when project is empty. It
 	// fails with a Trouble that says so when sandboxes are not ready.
 	Open(ctx context.Context, project Project, name string) (Given, error)
+	// OpenToSignIn makes one in which an agent's own command can sign in, and nothing else is
+	// done. A browser on this computer reaches what the command listens with there.
+	OpenToSignIn(ctx context.Context, name string) error
 	// Answer has answer say what qbs answers to each thing that the qbs in the sandbox asks,
 	// until ctx ends.
 	Answer(ctx context.Context, name string, answer func(asked []byte) []byte)

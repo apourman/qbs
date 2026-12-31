@@ -83,7 +83,7 @@ func TestAChatHasTwoWorkersBuildAtOnceAndBringsBothIn(t *testing.T) {
 	folder := harbor(t, someday)
 	// Nobody is signed in: the chat says how, and what was said is not lost.
 	chat(t, folder, `say(0);
-		await until('that nobody is signed in', () => $('.trouble').textContent.includes('Claude is not signed in yet.') && $('.trouble').textContent.includes('qbs workers sign-in'));`, "!say Good morning.")
+		await until('that nobody is signed in', () => $('.trouble').textContent.includes('Claude is not signed in yet.') && $('.trouble a[href="/?page=setup"]'));`, "!say Good morning.")
 	signedIn(t)
 	both := filepath.ToSlash(t.TempDir())
 	// Each waits for the other, so neither would end if they did not run at the same time.

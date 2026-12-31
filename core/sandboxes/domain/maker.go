@@ -31,8 +31,8 @@ type Maker interface {
 	// Fetch downloads the program that qbs was tested with and checks it. It calls report
 	// with how much of it is there, in percent.
 	Fetch(ctx context.Context, report func(percent int)) error
-	// Prepare makes the starting image.
-	Prepare(ctx context.Context) error
+	// Prepare makes the starting image. It calls report as Fetch does, with a good guess.
+	Prepare(ctx context.Context, report func(percent int)) error
 	// Try starts a sandbox from it and, when all that should be in it works, has every new
 	// one start from it.
 	Try(ctx context.Context) error

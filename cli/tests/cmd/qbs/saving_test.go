@@ -94,7 +94,7 @@ func TestOlderNotesBackupsAreStillSeenAfterAChangeOfFolder(t *testing.T) {
 
 func TestAnOldFolderDoesNotSayTheNotesOfTheNewOneAreSaved(t *testing.T) {
 	wrong := browser.Play(t, `
-		await until('Setup by itself', () => $('.do'));
+		`+onSetup+`await until('Setup', () => $('.do'));
 		$('#nav button').click();
 		await until('Home', () => $('.projects'));
 		check('nothing says the notes are saved', !$('#home-head').textContent.includes('saved') && !$('#lists').textContent.includes('Waiting for you'));`, func() http.Handler {
@@ -110,7 +110,7 @@ func TestAnOldFolderDoesNotSayTheNotesOfTheNewOneAreSaved(t *testing.T) {
 
 func TestSetupNamesNoFolderWhenItsSettingsCannotBeRead(t *testing.T) {
 	wrong := browser.Play(t, `
-		await until('Setup by itself', () => $('.do'));
+		`+onSetup+`await until('Setup', () => $('.do'));
 		await until('the report', () => $$('.con').some(r => r.textContent.includes('~/vault')));
 		check('nothing about an unnamed folder', !$('#setup').textContent.includes('on this computer only.'));`, func() http.Handler {
 		c := newComputer(t)
@@ -139,7 +139,7 @@ func TestNewProjectMarksNotesThatNoBackupWasOfferedFor(t *testing.T) {
 func TestSavingScreensSayInWordsWhatFailsAndWhere(t *testing.T) {
 	var c *computer
 	wrong := browser.Play(t, `
-		await until('Setup by itself', () => $('.do'));
+		`+onSetup+`await until('Setup', () => $('.do'));
 		$('#nav button').click();
 		const waiting = await until('the warnings', () => $('#lists').textContent.includes('Waiting for you') && $('#lists'));
 		check('it names the failing folder', waiting.textContent.includes('Saving the notes in ~/vault needs attention') && waiting.textContent.includes('The disk is full.'));

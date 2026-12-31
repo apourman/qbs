@@ -34,7 +34,10 @@ func (c *computer) Fetch(_ context.Context, report func(int)) error {
 	report(50)
 	return c.step("fetch")
 }
-func (c *computer) Prepare(context.Context) error { return c.step("prepare") }
+func (c *computer) Prepare(_ context.Context, report func(int)) error {
+	report(40)
+	return c.step("prepare")
+}
 func (c *computer) Try(context.Context) error {
 	err := c.step("try")
 	if err == nil {

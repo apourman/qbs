@@ -187,6 +187,9 @@ type Plan struct {
 type Account struct {
 	Plan   Plan
 	Offers []Offer
+	// SignedIn is when the user last signed in, or the zero time. A sign-in can have ended since:
+	// only the agent's command knows.
+	SignedIn time.Time
 }
 
 // Measure is what the agent's command answered when asked. Only what it answered is set.

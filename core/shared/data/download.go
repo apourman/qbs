@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -11,7 +12,7 @@ import (
 	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
-// Download writes what is at url to the file to, and refuses it unless it has checksum, that of
+// Download writes what is at url, on GitHub, to the file to, and refuses it unless it has checksum, that of
 // the file that qbs was tested with. report, which may be nil, gets each percent of it once.
 func Download(ctx context.Context, client *http.Client, url, checksum, to string, report func(percent int)) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
@@ -20,7 +21,7 @@ func Download(ctx context.Context, client *http.Client, url, checksum, to string
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return err
+		return errors.New("GitHub did not answer, so check the connection and try again")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {

@@ -81,3 +81,16 @@ func TestMovingTheNotesRemembersWhereTheyWere(t *testing.T) {
 		t.Errorf("by hand: %+v", got)
 	}
 }
+
+// Whoever chose something before there was a first start is not led through one.
+func TestTheFirstStartIsForWhoIsNew(t *testing.T) {
+	for want, s := range map[projects.FirstStart]projects.Settings{
+		"":             {},
+		projects.Begun: {FirstStart: projects.Begun, Code: projects.WithQbs},
+		projects.Over:  {Code: projects.OnGitHub},
+	} {
+		if got := s.Started(); got != want {
+			t.Errorf("%+v: %q, want %q", s, got, want)
+		}
+	}
+}

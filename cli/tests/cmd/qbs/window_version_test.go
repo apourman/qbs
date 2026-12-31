@@ -17,7 +17,7 @@ import (
 )
 
 // windowRow finds the Windows window's row, which is not there until qbs has said.
-const windowRow = comeBack + `const win = () => [...($('#versions')?.closest('section').querySelectorAll('.con') ?? [])].find(c => c.querySelector('b').textContent === 'Windows window');
+const windowRow = onSetup + comeBack + `const win = () => [...($('#versions')?.closest('section').querySelectorAll('.con') ?? [])].find(c => c.querySelector('b').textContent === 'Windows window');
 	const says = () => win()?.querySelector('small').textContent, marked = label => win().querySelector('[aria-label="' + label + '"]');
 `
 

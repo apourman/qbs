@@ -5,8 +5,9 @@ the parts to [workers](workers.md), checks what they made and brings it into the
 tab of the project's page, and its lane in the [workshop](workshop.md) has a box to write to it, its
 question and what waits for your check.
 
-It needs what workers need: sandboxes, which **Setup** makes ready, and `qbs workers sign-in` once in a
-terminal. The chat says so when one is missing, and keeps what you wrote.
+It needs what workers need: sandboxes, which **Setup** makes ready, and
+[the sign-in to Claude](workers.md#before-the-first-one), once. The chat says so when one is missing, and keeps what
+you wrote.
 
 ## Talking to it
 
