@@ -53,7 +53,11 @@ func (u BringInWorkUseCase) Execute(ctx context.Context, in BringInWorkInput) (B
 	}
 	refusal := worker.Refusal()
 	if in.ByChat {
-		refusal = worker.ChatRefusal()
+		chat, err := u.lanes.Chat(in.Project)
+		if err != nil {
+			return BroughtInWork{}, err
+		}
+		refusal = cmp.Or(worker.ChatRefusal(), chat.List.BringInRefusal(worker.Item))
 	}
 	if refusal = cmp.Or(refusal, worker.TakenOver(workers)); refusal != "" {
 		return BroughtInWork{Merged: lanes.Merged{Refusal: refusal}}, nil

@@ -87,13 +87,13 @@ func (u RunWorkerUseCase) Execute(in RunWorkerInput) (*lanes.WorkerEnded, error)
 	if err != nil {
 		return nil, err
 	}
-	if worker.ByChat || worker.CutOff() {
-		var chat lanes.Chat
+	chat, err := u.lanes.Chat(in.Project)
+	// A list waits for the end of whoever builds its item, also one that the user gave it to.
+	if err == nil && (worker.ByChat || worker.CutOff() || chat.List.Has(worker.Item) >= 0) {
 		chat, err = u.lanes.UpdateChat(in.Project, func(c *lanes.Chat) { c.WorkerEnded(worker) })
-		// Whoever stopped it knows, but a list goes on with the rest. What cut it off keeps the chat from
-		// going on too. One that was interrupted waits for the user. It then hears of it with the next message.
-		listed := worker.Item != "" && chat.List.Has(worker.Item) >= 0 && !chat.List.Stopped
-		if (worker.State != lanes.Stopped || listed) && !worker.CutOff() && chat.Trouble.Help != lanes.CarryOn {
+		// Whoever stopped it knows, and what cut it off keeps the chat from going on too. One that
+		// was interrupted waits for the user. It then hears of it with the next message.
+		if worker.State != lanes.Stopped && !worker.CutOff() && chat.Trouble.Help != lanes.CarryOn {
 			u.calls.Wake(in.Project)
 		}
 	}

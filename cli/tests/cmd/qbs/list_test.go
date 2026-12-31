@@ -151,10 +151,11 @@ func TestAProjectThatCannotBeBuiltGetsNoList(t *testing.T) {
 	logs(t, folder, "003-paint", "Paint it", "triage: needs-triage\n")
 	signedIn(t)
 	chat(t, folder, `say(0);
-		await until('that one is not cleared yet', () => says('Refused: Nothing is put on the list, because of item 003-paint. Nobody has looked at it yet.'));
+		await until('that one is not cleared yet', () => says('Refused: Nothing is put on the list, because of item 003. Nobody has looked at it yet.'));
 		await until('why the next one is not taken', () => says("Refused: No worker can take this: the project can't be built in a sandbox."));
 		say(1);
-		await until('why there is no list', () => says("Refused: No worker can take this: the project can't be built in a sandbox. Tell the user why.") && says('| it needs Windows'));`,
+		await until('why there is no list', () => says("Refused: No worker can take this: the project can't be built in a sandbox. Tell the user why.") && says('| it needs Windows'));
+		check('the list it had before says that it can go on: ' + $('qbs-list').textContent, $('qbs-list').textContent.includes("No worker can take this") && ![...$$('qbs-list button')].some(b => b.textContent === 'Go on'));`,
 		lists("2", "rope.txt", "3", ".")+"\n!answer\n"+lists("1", "crane.txt", "2", "rope.txt")+"\n"+takes("1")+"\n"+when("Worker 1 ended", takes("2")),
 		lists("2", "rope.txt")+"\n!answer")
 }

@@ -41,28 +41,32 @@ func (u TellWorkerUseCase) Execute(in TellWorkerInput) (ToldWorker, error) {
 	if err != nil {
 		return ToldWorker{}, err
 	}
+	// What the chat names may be no worker, and must hold nothing else then.
+	if _, err := u.lanes.Worker(in.Project, in.ID); err != nil {
+		return ToldWorker{}, err
+	}
 	defer u.shift.Hold(in.Project, in.ID)()
 	workers, err := u.lanes.Workers(in.Project)
 	if err != nil {
 		return ToldWorker{}, err
 	}
+	refusal := ""
 	if !in.CarryOn {
 		defer u.shift.Hold(in.Project, theList)()
-		_, places, err := placesOf(u.lanes, u.shift, u.backlog, in.Project)
+		list, places, err := placesOf(u.lanes, u.shift, u.backlog, in.Project)
 		if err != nil {
 			return ToldWorker{}, err
 		}
-		for _, p := range places {
-			// It would be at the same files as another one.
-			if p.Worker.ID == in.ID && p.State == lanes.Ended && p.Behind != "" {
-				return ToldWorker{Refusal: "Its item touches the same files as " + p.Behind + ", whose work is not in the project yet. Tell it once that one is in the project or left."}, nil
+		for _, w := range workers {
+			if w.ID == in.ID {
+				refusal = list.TellRefusal(places, w)
 			}
 		}
 	}
 	var told ToldWorker
 	told.Worker, err = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool {
 		on := w.State == lanes.Working && u.shift.On(in.Project, w.ID)
-		if told.Refusal = cmp.Or(lane.Refusal(), w.TakenOver(workers)); on || told.Refusal == "" {
+		if told.Refusal = cmp.Or(lane.Refusal(), w.TakenOver(workers), refusal); on || told.Refusal == "" {
 			if in.CarryOn {
 				told.Again, told.Refusal = true, w.CarryOn(on)
 			} else {

@@ -45,7 +45,7 @@ func (u PutOnListUseCase) Execute(in PutOnListInput) (refusal string, err error)
 	var put []lanes.Listed
 	for _, one := range in.Items {
 		if refusal = items[one.Item].Refusal(); refusal != "" {
-			return "Nothing is put on the list, because of item " + one.Item + ". " + refusal, nil
+			return "Nothing is put on the list, because of item " + lanes.Number(one.Item) + ". " + refusal, nil
 		}
 		if !slices.ContainsFunc(put, func(other lanes.Listed) bool { return other.Item == one.Item }) {
 			put = append(put, lanes.Listed{Item: one.Item, Title: items[one.Item].Title, Touches: one.Touches})

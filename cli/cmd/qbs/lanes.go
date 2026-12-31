@@ -214,7 +214,8 @@ func (l laneCases) items(store overviewfiles.Store, later func(run func() error)
 			ListItems: listItems, CreateItem: backlog.NewCreateItemUseCase(kept), AddToItem: addToItem,
 			ShowList:         workers.NewShowListUseCase(l.kept, l.shift, itsBacklog),
 			PutOnList:        workers.NewPutOnListUseCase(l.kept, l.shift, itsBacklog),
-			LeaveItem:        workflows.NewLeaveItemUseCase(workers.NewGiveUpItemUseCase(l.kept, l.shift, itsBacklog), listItems, addToItem, updateItem),
+			LeaveItem:        workflows.NewLeaveItemUseCase(workers.NewGiveUpItemUseCase(l.kept, l.shift, itsBacklog), addToItem, updateItem),
+			ChangeList:       workflows.NewChangeItemsListUseCase(workers.NewChangeListUseCase(l.kept, l.shift, l.calls, itsBacklog), addToItem, updateItem),
 			GiveItemToWorker: workflows.NewGiveItemToWorkerUseCase(listItems, startWorker, updateItem, buildItem, later),
 			GiveTaskToWorker: workflows.NewGiveTaskToWorkerUseCase(startWorker, buildItem, later),
 			PassOnToWorker:   passOnToWorker,
@@ -226,10 +227,10 @@ func (l laneCases) items(store overviewfiles.Store, later func(run func() error)
 }
 
 // standings implements lanes.Backlog with a project's items.
-type standings struct{ items backlog.ListItemsUseCase }
+type standings struct{ listItems lanespage.ListItems }
 
 func (s standings) Standings() (map[string]lanes.Standing, error) {
-	list, err := s.items.Execute()
+	list, err := s.listItems.Execute()
 	if list == nil && err != nil {
 		return nil, err // one that cannot be read hides no other
 	}
@@ -261,7 +262,6 @@ func (l laneCases) page(store overviewfiles.Store) lanespage.Lanes {
 		StopChat:        workers.NewStopChatUseCase(l.kept, l.calls),
 		StopLanes:       workers.NewStopLanesUseCase(l.kept, l.shift, l.calls),
 		LeaveCutOff:     workers.NewLeaveCutOffUseCase(l.kept),
-		ChangeList:      workers.NewChangeListUseCase(l.kept, l.shift, l.calls),
 		ChooseAtOnce:    workers.NewChooseAtOnceUseCase(l.kept, l.shift),
 		ShowLane:        workers.NewShowLaneUseCase(l.kept, l.shift, l.rooms),
 		ShowLanes:       workers.NewShowLanesUseCase(l.kept, l.shift, l.calls),

@@ -37,8 +37,9 @@ At the end of each item stands what was done, what is left for you to check, and
 something looks. A worker names a picture there when its sandbox could draw one.
 
 **The list is yours.** **Move up** changes the order. **Take out** ends an item, and stops a worker that is at it; what
-it made is kept. Only you can put it back. **Stop the list** has nothing more of it start, and what is at work is still
-checked and brought in. **Stop** beside **Send** and **Stop all** stop the list too. **Go on** has it go on.
+it made is kept, and the item says so. Only you can put it back. **Stop the list** has nothing more of it start, and what
+is at work is still checked and brought in. **Stop** beside **Send** and **Stop all** stop the list too. **Go on** has it
+go on, also when nobody is at it any more, such as after you stopped one of its workers.
 
 An item that you mark as done yourself counts as done, also when a worker's work on it is not in the project yet. The
 list says so.

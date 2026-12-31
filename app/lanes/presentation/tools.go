@@ -122,7 +122,7 @@ func (t Tools) Tools() []lanes.Tool {
 		tool("start_worker", "Start a worker. It returns at once, and a <qbs-event> tells you when the worker ended.", schema{
 			"title":   words("What it does, in three to eight plain words that the user reads."),
 			"task":    words("Everything the worker has to know. It has seen nothing of this conversation. With an item, only what the user said beyond that."),
-			"item":    words("The number of the backlog item that it builds, when there is one. Its text goes to the worker, and qbs keeps its status. It has to be its turn on the list. One that is not on it comes to its end."),
+			"item":    words("The number of the backlog item that it builds, when there is one. Its text goes to the worker, and qbs keeps its status. It has to be its turn on the list. One that is not on it yet comes to its end."),
 			"touches": touches,
 			"model":   schema{"type": "string", "enum": names, "description": strings.TrimSuffix(about, ";") + "."},
 		}, "title", "task", "model"),
@@ -178,7 +178,11 @@ func (t Tools) use(ctx context.Context, project lanes.Project, name string, in a
 	case "list":
 		return t.list(ctx, project, in)
 	case "leave_item":
-		its, item, err := t.find(project, in.Item)
+		its, err := t.Items(project)
+		if err != nil {
+			return "", err
+		}
+		item, err := find(its, in.Item)
 		if err != nil {
 			return "", err
 		}
@@ -243,6 +247,10 @@ func (t Tools) use(ctx context.Context, project lanes.Project, name string, in a
 		}
 		// One that is cut off half-way would leave the project's folder half changed.
 		brought, err := its.BringInItem.Execute(context.WithoutCancel(ctx), workers.BringInWorkInput{Project: project, ID: in.Worker, ByChat: true})
+		if err != nil && brought.Merged.Brought.Commit != "" {
+			said, _ := broughtIn(brought)
+			return said + " Something went wrong after that, so its item may not say so." + quoted(err.Error()), nil
+		}
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			err = errors.New("it could not be brought in." + quoted(err.Error())) // Git names files, which a worker named
 		}
@@ -427,16 +435,6 @@ func (t Tools) startWorker(project lanes.Project, in asked) (string, error) {
 	return said + "End your turn: qbs tells you when it ended.", nil
 }
 
-// find returns the item with that number, or with that id, and what can be done with it.
-func (t Tools) find(project lanes.Project, number string) (Items, backlog.Item, error) {
-	its, err := t.Items(project)
-	if err != nil {
-		return its, nil, err
-	}
-	item, err := find(its, number)
-	return its, item, err
-}
-
 // places are the words for how an item of the list is coming on.
 var places = map[lanes.PlaceState]string{
 	lanes.Next: "can start now", lanes.Done: "done", lanes.Dropped: "dropped", lanes.TakenOut: "taken out by the user", lanes.Gone: "not in the backlog any more",
@@ -449,12 +447,18 @@ func place(p lanes.Place) string {
 		return "waits for " + p.Behind + ", which is not done"
 	case lanes.Crowded:
 		return "waits until " + p.Behind + " is in the project, since both touch the same files"
-	case lanes.AtWork, lanes.Ended:
+	case lanes.Ended:
+		said := "worker " + p.Worker.ID + " is " + state(p.Worker)
+		if p.Worker.State == lanes.Stopped {
+			said += ". Leave it until the user says what is to happen with it, unless you stopped it yourself"
+		}
+		return said
+	case lanes.AtWork:
 		return "worker " + p.Worker.ID + " is " + state(p.Worker)
 	case lanes.GivenUp:
 		return "left. " + p.Left
 	case lanes.Done:
-		if p.Worker.Made != "" && p.Worker.Brought.Commit == "" {
+		if p.Outside() {
 			return "done by the user's word. The work of worker " + p.Worker.ID + " is not in the project"
 		}
 	}
@@ -514,7 +518,7 @@ func next(shown workers.ShownList) string {
 	of := func(state lanes.PlaceState) string {
 		var numbers []string
 		for _, p := range shown.Places {
-			if p.State == state {
+			if p.State == state && (state != lanes.Ended || p.Worker.State != lanes.Stopped) {
 				numbers = append(numbers, lanes.Number(p.Item))
 			}
 		}
@@ -526,6 +530,8 @@ func next(shown workers.ShownList) string {
 	}
 	ready := of(lanes.Next)
 	switch {
+	case shown.Refusal != "" && !lanes.AllOver(shown.Places):
+		return said + "Nothing more of the list can be built: the project can't be built in a sandbox. The tool project says what is missing. Tell the user."
 	case shown.Stopped:
 		return said + "The list is stopped: start nothing more of it. Only the user can have it go on, by pressing Go on beside it."
 	case ready != "":
@@ -570,19 +576,22 @@ func (t Tools) backlog(project lanes.Project, number, match string) (string, err
 		if item.Closed() || !item.Matches(match) {
 			continue
 		}
-		waits := ""
+		about := ""
 		for _, field := range []string{"kind", "area", "tags"} {
 			if item[field] != "" {
-				waits += ", " + field + " " + item[field]
+				about += ", " + field + " " + item[field]
 			}
 		}
 		if item.Untriaged() {
-			waits += ", nobody has looked at it yet"
+			about += ", nobody has looked at it yet"
+		}
+		if item["source"] == "a worker" {
+			about += ", logged by a worker"
 		}
 		if item["waits-on"] != "" {
-			waits += ", waits on " + item["waits-on"]
+			about += ", waits on " + item["waits-on"]
 		}
-		open = append(open, fmt.Sprintf("%s (%s%s): %s", item["id"], item["status"], waits, item["title"]))
+		open = append(open, fmt.Sprintf("%s (%s%s): %s", item["id"], item["status"], about, item["title"]))
 	}
 	which := ""
 	if match != "" {

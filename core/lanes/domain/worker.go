@@ -389,7 +389,7 @@ func (w *Worker) ChatRefusal() string {
 // Message is what the project's history says about the work of w.
 func (w *Worker) Message() string {
 	title := strings.Join(strings.Fields(w.Title), " ")
-	number, _, _ := strings.Cut(w.Item, "-")
+	number := Number(w.Item)
 	if number == "" {
 		return fmt.Sprintf("%s\n\nBuilt "+ByWorker+"%s).\n", title, w.Agent)
 	}

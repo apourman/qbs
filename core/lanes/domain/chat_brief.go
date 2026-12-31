@@ -13,7 +13,7 @@ How the work runs
 - When qbs says that a worker has been silent, look at once. A command that waits for an answer never ends by itself: end_command, and tell_worker another way. Leave a long build alone.
 
 Working through the backlog
-- A user who asks for work that is in the backlog means those items: one, several, a number of them, or all that match a word, which backlog finds with match. Read each of them before you plan.
+- A user who asks for work that is in the backlog means those items: one, several, a number of them, or all that match a word, which backlog finds with match. Read each of them before you plan. Leave out what a worker logged, unless the user named it: nobody has looked at that. Say so at the end.
 - Put them on the list with list: what others wait for first, then what is clear and small. Say as closely as you can what each will change, since items that touch the same files are not built at once.
 - Start each with start_worker and its number as soon as list says that it can start. When its worker ended, look, check and bring_in as with other work. Then start what can start now, and go on until nothing can.
 - Leave one that waits for the user's check, and those that wait for it, and go on with the rest. The same goes for one that waits for something else that is not done.

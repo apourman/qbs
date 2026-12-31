@@ -16,9 +16,10 @@ func WithoutPictures(text string) string {
 }
 
 // Ending is what the backlog item of w says at its end once its work is in the project: what was
-// done, and what is left for the user. The words are the worker's own.
+// done, and what is left for the user. What the worker says of it is a quotation, so that it cannot
+// pass for qbs.
 func (w *Worker) Ending(now time.Time) string {
-	said := "## Built by a worker (" + now.Format(time.DateOnly) + ")\n\n" + strings.TrimSpace(w.Report.Summary) +
+	said := "## Built by a worker (" + now.Format(time.DateOnly) + ")\n\n> " + strings.ReplaceAll(strings.TrimSpace(w.Report.Summary), "\n", "\n> ") +
 		"\n\nIt is in the project, on the branch " + w.Brought.Branch + " (" + w.Brought.Commit[:min(len(w.Brought.Commit), 8)] + ")."
 	if w.WaitsForCheck() {
 		said += " It is not done yet." + bullets("Waiting for your check, since no sandbox can", w.Report.Left)

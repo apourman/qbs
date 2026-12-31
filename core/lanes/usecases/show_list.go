@@ -5,6 +5,10 @@ import lanes "github.com/apourman/qbs/core/lanes/domain"
 // ShownList is the list that a chat works through, as it is now.
 type ShownList struct {
 	Stopped bool
+	// Idle says that something can go on and no worker is at any of it.
+	Idle bool
+	// Refusal is why the project gets no workers, or "".
+	Refusal string
 	Places  []lanes.Place
 }
 
@@ -27,7 +31,11 @@ func NewShowListUseCase(kept lanes.Lanes, shift lanes.Shift, backlog lanes.Backl
 // once somebody with thousands notices.
 func (u ShowListUseCase) Execute(project lanes.Project) (ShownList, error) {
 	list, places, err := placesOf(u.lanes, u.shift, u.backlog, project)
-	return ShownList{list.Stopped, places}, err
+	if err != nil || len(places) == 0 {
+		return ShownList{}, err
+	}
+	lane, err := u.lanes.Lane(project)
+	return ShownList{list.Stopped, lane.Missing == "" && list.StandsStill(places), lane.Refusal(), places}, err
 }
 
 // theList is held, as a worker is, by whoever changes the list or starts something of it.

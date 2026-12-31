@@ -18,14 +18,13 @@ type GiveUpItem interface {
 // LeaveItemUseCase has a project's chat leave an item of its list that it cannot have built.
 type LeaveItemUseCase struct {
 	giveUpItem GiveUpItem
-	listItems  ListItems
 	addToItem  AddToItem
 	updateItem UpdateItem
 }
 
-// NewLeaveItemUseCase returns the use case for the backlog that listItems reads.
-func NewLeaveItemUseCase(giveUpItem GiveUpItem, listItems ListItems, addToItem AddToItem, updateItem UpdateItem) LeaveItemUseCase {
-	return LeaveItemUseCase{giveUpItem, listItems, addToItem, updateItem}
+// NewLeaveItemUseCase returns the use case for the backlog that updateItem changes.
+func NewLeaveItemUseCase(giveUpItem GiveUpItem, addToItem AddToItem, updateItem UpdateItem) LeaveItemUseCase {
+	return LeaveItemUseCase{giveUpItem, addToItem, updateItem}
 }
 
 // Execute writes why at the end of the item, which is open again for whoever takes it up next.
@@ -33,12 +32,12 @@ func (u LeaveItemUseCase) Execute(in workers.GiveUpItemInput) (refusal string, e
 	if refusal, err = u.giveUpItem.Execute(in); err != nil || refusal != "" {
 		return refusal, err
 	}
-	_, err = u.addToItem.Execute(items.AddToItemInput{ID: in.Item, Text: "## Not built (" + time.Now().Format(time.DateOnly) + ")\n\n" + lanes.WithoutPictures(in.Why)})
-	list, problem := u.listItems.Execute()
-	for _, item := range list {
-		if item["id"] == in.Item && item.BeingBuilt() {
-			_, problem = u.updateItem.Execute(items.UpdateItemInput{ID: in.Item, Changes: backlog.Item{"status": "open"}})
-		}
-	}
-	return "", errors.Join(err, problem)
+	return "", reopen(u.addToItem, u.updateItem, in.Item, "## Not built ("+time.Now().Format(time.DateOnly)+")\n\n"+lanes.WithoutPictures(in.Why))
+}
+
+// reopen ends an item that is not built with text.
+func reopen(addToItem AddToItem, updateItem UpdateItem, item, text string) error {
+	_, err := addToItem.Execute(items.AddToItemInput{ID: item, Text: text})
+	_, problem := updateItem.Execute(items.UpdateItemInput{ID: item, Changes: backlog.Item{"status": "open"}})
+	return errors.Join(err, problem)
 }

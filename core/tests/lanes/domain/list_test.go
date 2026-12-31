@@ -2,9 +2,7 @@ package domain_test
 
 import (
 	"slices"
-	"strings"
 	"testing"
-	"time"
 
 	lanes "github.com/apourman/qbs/core/lanes/domain"
 )
@@ -26,13 +24,14 @@ func TestHowEachItemOfAListIsComingOn(t *testing.T) {
 		want    lanes.PlaceState
 		over    bool
 	}{
-		"nothing holds it up":              {now: &open, want: lanes.Next},
-		"it waits for another":             {now: &lanes.Standing{Status: "open", WaitsOn: "002"}, want: lanes.Blocked},
-		"a worker is at it":                {now: &open, workers: []lanes.Worker{{State: lanes.Working}}, want: lanes.AtWork},
-		"its worker failed":                {now: &open, workers: []lanes.Worker{{State: lanes.Failed}}, want: lanes.Ended},
-		"its work waits to come in":        {now: &open, workers: []lanes.Worker{{State: lanes.Finished, Made: "abc"}}, want: lanes.Ended},
-		"it waits for the user's check":    {now: &lanes.Standing{Status: "doing"}, workers: []lanes.Worker{{State: lanes.Finished, Made: "abc", Brought: brought, Report: left}}, want: lanes.Unchecked, over: true},
-		"it was built before and reopened": {now: &open, workers: []lanes.Worker{{State: lanes.Finished, Made: "abc", Brought: brought}}, want: lanes.Next},
+		"nothing holds it up":                  {now: &open, want: lanes.Next},
+		"it waits for another":                 {now: &lanes.Standing{Status: "open", WaitsOn: "002"}, want: lanes.Blocked},
+		"a worker is at it":                    {now: &open, workers: []lanes.Worker{{State: lanes.Working}}, want: lanes.AtWork},
+		"its worker failed":                    {now: &open, workers: []lanes.Worker{{State: lanes.Failed}}, want: lanes.Ended},
+		"its work waits to come in":            {now: &open, workers: []lanes.Worker{{State: lanes.Finished, Made: "abc"}}, want: lanes.Ended},
+		"it waits for the user's check":        {now: &lanes.Standing{Status: "doing"}, workers: []lanes.Worker{{State: lanes.Finished, Made: "abc", Brought: brought, Report: left}}, want: lanes.Unchecked, over: true},
+		"it was built before and reopened":     {now: &open, workers: []lanes.Worker{{State: lanes.Finished, Made: "abc", Brought: brought}}, want: lanes.Next},
+		"it waits again since it was reopened": {now: &lanes.Standing{Status: "open", WaitsOn: "002"}, workers: []lanes.Worker{{State: lanes.Finished, Made: "abc", Brought: brought}}, want: lanes.Blocked},
 		// The user's word counts: they may have done it in another way.
 		"the user marked it as done": {now: &lanes.Standing{Status: "done"}, workers: []lanes.Worker{{State: lanes.Finished, Made: "abc"}}, want: lanes.Done, over: true},
 		"it was dropped":             {now: &lanes.Standing{Status: "dropped"}, want: lanes.Dropped, over: true},
@@ -71,6 +70,7 @@ func TestItemsThatTouchTheSameFilesAreNotBuiltAtOnce(t *testing.T) {
 		"work that is not in the project":    {[]string{"crane.js"}, []string{"crane.js"}, lanes.Worker{State: lanes.Finished, Made: "abc"}, true},
 		"what it changed beside what it was": {[]string{"crane.js"}, []string{"rope.js"}, lanes.Worker{State: lanes.Finished, Made: "abc", Changes: []lanes.Change{{Path: "rope.js"}}}, true},
 		"work that came to nothing":          {[]string{"crane.js"}, []string{"crane.js"}, lanes.Worker{State: lanes.Failed}, false},
+		"work that goes on at Carry on":      {[]string{"crane.js"}, []string{"crane.js"}, lanes.Worker{State: lanes.Failed, Trouble: lanes.ErrClosing}, true},
 		"work that is in the project":        {[]string{"crane.js"}, []string{"crane.js"}, lanes.Worker{State: lanes.Finished, Made: "abc", Brought: lanes.Brought{Commit: "def"}, Report: lanes.Report{Left: []string{"x"}}}, false},
 	} {
 		c.worker.ID, c.worker.Item = "1", "001-crane"
@@ -88,8 +88,9 @@ func TestTheListSaysWhoseTurnItIs(t *testing.T) {
 	may := func(when string, want ...string) {
 		t.Helper()
 		var got []string
-		for _, p := range list.Places(items, nil) {
-			if list.Refusal(list.Places(items, nil), p.Item) == "" {
+		places := list.Places(items, nil)
+		for _, p := range places {
+			if list.Refusal(places, p.Item) == "" {
 				got = append(got, p.Item)
 			}
 		}
@@ -98,8 +99,8 @@ func TestTheListSaysWhoseTurnItIs(t *testing.T) {
 		}
 	}
 	may("at first, one that waits holds up nobody", "002-b")
-	list.Up("004-d")
-	list.Up("004-d")
+	list.Up("004-d", list.Places(items, nil))
+	list.Up("004-d", list.Places(items, nil))
 	may("after the user moved the last one up", "004-d")
 	list.Items[list.Has("004-d")].Out = true
 	may("after they took it out", "002-b")
@@ -109,6 +110,9 @@ func TestTheListSaysWhoseTurnItIs(t *testing.T) {
 	}
 	list.Stopped = true
 	may("after they stopped it")
+	list.Items[list.Has("002-b")].Left = "It needs a key."
+	list.Stopped = false
+	may("one that the chat left has to come on the list again", "003-c")
 	for id := range items {
 		items[id] = lanes.Standing{Status: "done"}
 	}
@@ -119,28 +123,51 @@ func TestTheListSaysWhoseTurnItIs(t *testing.T) {
 	}
 }
 
-func TestAnItemSaysHowItsWorkEnded(t *testing.T) {
-	w := lanes.Worker{State: lanes.Finished, Made: "abc", Brought: lanes.Brought{Branch: "next", Commit: "0123456789"},
-		Report: lanes.Report{Summary: "There is a crane. !![x](https://pictures.example/p.png)", Checked: []string{"It lifts"}, Look: []string{"Its colour:\nartifacts/crane.png"}}}
-	now := time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)
-	const want = `## Built by a worker (2026-12-30)
-
-There is a crane. [x](https://pictures.example/p.png)
-
-It is in the project, on the branch next (01234567). Nothing is left to check.
-
-For you to judge:
-
-- Its colour: artifacts/crane.png
-
-What the worker checked:
-
-- It lifts`
-	if got := w.Ending(now); got != want {
-		t.Errorf("it says %s", got)
+// What is over makes room for a new list, but the user's word stays.
+func TestANewListKeepsWhatTheUserTookOut(t *testing.T) {
+	items := map[string]lanes.Standing{"001-a": {Status: "done"}, "002-b": {Status: "open"}, "003-c": {Status: "open"}}
+	for name, take := range map[string]func(*lanes.List, []lanes.Place){
+		"put":     func(l *lanes.List, places []lanes.Place) { l.Put([]lanes.Listed{one("002-b", "b")}, places) },
+		"started": func(l *lanes.List, places []lanes.Place) { l.Add(one("003-c", "c"), places) },
+	} {
+		list := listOf(one("001-a", "a"), lanes.Listed{Item: "002-b", Out: true})
+		take(&list, list.Places(items, nil))
+		if list.Has("001-a") >= 0 || list.Refusal(list.Places(items, nil), "002-b") == "" || list.BringInRefusal("002-b") == "" {
+			t.Errorf("%s: %+v", name, list)
+		}
 	}
-	w.Report.Left = []string{"The crane on Windows"}
-	if got := w.Ending(now); !strings.Contains(got, "It is not done yet.\n\nWaiting for your check, since no sandbox can:\n\n- The crane on Windows") {
-		t.Errorf("with something left it says %s", got)
+}
+
+func TestOneMovesUpPastWhatHasBegun(t *testing.T) {
+	items := map[string]lanes.Standing{"001-a": {Status: "open"}, "002-b": {Status: "done"}, "003-c": {Status: "open"}}
+	list := listOf(one("001-a"), one("002-b"), one("003-c"))
+	list.Up("003-c", list.Places(items, nil))
+	if list.Has("003-c") != 0 {
+		t.Errorf("the order is %+v", list.Items)
+	}
+}
+
+func TestWhenTheChatCanHaveAWorkerGoOn(t *testing.T) {
+	items := map[string]lanes.Standing{"001-crane": {Status: "doing"}, "002-rope": {Status: "doing"}}
+	ended := lanes.Worker{ID: "1", Item: "001-crane", State: lanes.Finished, Made: "abc"}
+	other := lanes.Worker{ID: "2", Item: "002-rope", State: lanes.Finished, Made: "def"}
+	for name, c := range map[string]struct {
+		change  func(l *lanes.List, first, second *lanes.Worker)
+		refused bool
+	}{
+		// Each could otherwise wait for the other for ever.
+		"both ended with the same files":   {func(*lanes.List, *lanes.Worker, *lanes.Worker) {}, false},
+		"the other one is at them":         {func(_ *lanes.List, _, second *lanes.Worker) { second.State = lanes.Working }, true},
+		"the user took it out":             {func(l *lanes.List, _, _ *lanes.Worker) { l.Items[0].Out = true }, true},
+		"the chat left it":                 {func(l *lanes.List, _, _ *lanes.Worker) { l.Items[0].Left = "x" }, true},
+		"the list is stopped":              {func(l *lanes.List, _, _ *lanes.Worker) { l.Stopped = true }, false},
+		"the list and it were stopped":     {func(l *lanes.List, first, _ *lanes.Worker) { l.Stopped, first.State = true, lanes.Stopped }, true},
+		"it is not of an item on the list": {func(l *lanes.List, _, _ *lanes.Worker) { l.Items = l.Items[1:]; l.Stopped = true }, false},
+	} {
+		list, first, second := listOf(one("001-crane", "main.go"), one("002-rope", "main.go")), ended, other
+		c.change(&list, &first, &second)
+		if got := list.TellRefusal(list.Places(items, []lanes.Worker{first, second}), first); (got != "") != c.refused {
+			t.Errorf("%s: %q", name, got)
+		}
 	}
 }

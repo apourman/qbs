@@ -143,9 +143,23 @@ func (g givesUp) Execute(workers.GiveUpItemInput) (string, error) { return g.ref
 func TestAnItemThatTheChatLeavesIsOpenAgainAndSaysWhy(t *testing.T) {
 	for refusal, then := range map[string]string{"": "open", "A worker is at it.": "doing"} {
 		list := backlogOf("doing")
-		got, err := workflows.NewLeaveItemUseCase(givesUp{refusal}, listsCrane{list}, addsCrane{list}, updatesCrane{list}).Execute(workers.GiveUpItemInput{Item: "001-crane", Why: "It needs a key."})
+		got, err := workflows.NewLeaveItemUseCase(givesUp{refusal}, addsCrane{list}, updatesCrane{list}).Execute(workers.GiveUpItemInput{Item: "001-crane", Why: "It needs a key."})
 		if err != nil || got != refusal || list.item["status"] != then || strings.Contains(list.item["body"], "It needs a key.") != (refusal == "") {
 			t.Errorf("%q: %q, %v, and it is %+v", refusal, got, err, list.item)
+		}
+	}
+}
+
+type changesList struct{ left string }
+
+func (c changesList) Execute(workers.ChangeListInput) (string, error) { return c.left, nil }
+
+func TestAnItemThatIsTakenOutHalfDoneIsOpenAgainAndSaysSo(t *testing.T) {
+	for left, then := range map[string]string{"7": "open", "": "doing"} {
+		list := backlogOf("doing")
+		err := workflows.NewChangeItemsListUseCase(changesList{left}, addsCrane{list}, updatesCrane{list}).Execute(workers.ChangeListInput{Change: workers.TakeOut, Item: "001-crane"})
+		if err != nil || list.item["status"] != then || strings.Contains(list.item["body"], "What worker 7 made for it is kept") != (left != "") {
+			t.Errorf("left by worker %q: %v, and it is %+v", left, err, list.item)
 		}
 	}
 }

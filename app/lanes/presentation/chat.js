@@ -52,7 +52,7 @@
       const log = this.log, end = log.scrollTop + log.clientHeight > log.scrollHeight - 40, now = this.querySelector('.now');
       if (got.error) { now.innerHTML = `<p class="wrong" role="alert">${esc(got.error)}</p>`; return; }
       this.question = got.question; this.waits = got.waits;
-      this.querySelector('qbs-list').show(got.list, listIdle(got.list, got));
+      this.querySelector('qbs-list').show(got.list);
       if (got.entries.length) {
         log.querySelector('.hello')?.remove();
         log.insertAdjacentHTML('beforeend', got.entries.map(e => this.entry(e)).join(''));

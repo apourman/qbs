@@ -24,29 +24,17 @@ func NewGiveUpItemUseCase(kept lanes.Lanes, shift lanes.Shift, backlog lanes.Bac
 	return GiveUpItemUseCase{kept, shift, backlog}
 }
 
-// Execute keeps what a worker made for it. It refuses one that a worker is at, and one that is over.
+// Execute keeps what a worker made for it.
 func (u GiveUpItemUseCase) Execute(in GiveUpItemInput) (refusal string, err error) {
 	defer u.shift.Hold(in.Project, theList)()
 	if in.Why = strings.TrimSpace(in.Why); in.Why == "" {
 		return "Say why, and what the item needs.", nil
 	}
-	_, places, err := placesOf(u.lanes, u.shift, u.backlog, in.Project)
+	list, places, err := placesOf(u.lanes, u.shift, u.backlog, in.Project)
 	if err != nil {
 		return "", err
 	}
-	refusal = "This item is not on the list."
-	for _, p := range places {
-		switch {
-		case p.Item != in.Item:
-		case p.State == lanes.AtWork:
-			refusal = "A worker is at it. Wait until it ended, or stop it first."
-		case p.Over():
-			refusal = "This item is over for the list already."
-		default:
-			refusal = ""
-		}
-	}
-	if refusal != "" {
+	if refusal = list.LeaveRefusal(places, in.Item); refusal != "" {
 		return refusal, nil
 	}
 	_, err = u.lanes.UpdateChat(in.Project, func(c *lanes.Chat) {

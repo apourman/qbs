@@ -110,8 +110,8 @@ workshop.keep = (box, list) => {
       if (waits.length) list.push(['h-checks', `<h3>Waiting for your check <span>${waits.length}</span></h3>`], ...waits.map(w => [`worker ${w.id}`, workerCard(w)]));
       if (lane.list?.problem) list.push(['list', `<p class="wrong">${esc(lane.list.problem)}</p>`]);
       else if (lane.list) {
-        const next = lane.list.places.find(p => p.state === 'next'), idle = listIdle(lane.list, lane);
-        list.push(['h-list', `<h3>Working through the backlog <span>${esc(listCount(lane.list))}</span></h3>`], ['list', `<div class="onlist">${next ? `<p>Next: ${esc(next.title)}</p>` : ''}<div class="acts">${listButtons(lane.list, idle)}<a href="${esc(chat)}">See the list</a></div></div>`]);
+        const next = lane.list.places.find(p => p.state === 'next');
+        list.push(['h-list', `<h3>Working through the backlog <span>${esc(listCount(lane.list))}</span></h3>`], ['list', `<div class="onlist">${next ? `<p>Next: ${esc(next.title)}</p>` : ''}<div class="acts">${listButtons(lane.list)}<a href="${esc(chat)}">See the list</a></div></div>`]);
       }
       if (lane.missing) list.push(['h-workers', '<h3>Workers</h3>'], ['missing', `<div class="cannot">${cannotBuild(lane.missing)}</div>`]);
       else if (others.length) list.push(['h-workers', '<h3>Workers</h3>']);

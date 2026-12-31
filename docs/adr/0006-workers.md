@@ -76,7 +76,7 @@ What is inside is in `core/lanes/domain/inside.go`.
 | `BacklogDesk` | Answers what a worker asks about the backlog. `app/lanes/presentation/desk.go` is the way in. |
 | `Code` | Everything about Git on the computer. |
 | `Lanes`, `Shift` | What is kept of each worker, and which ones this process runs, as many at a time as the user chose, first come first served. |
-| `core/workflows/` | What a worker means for its backlog item. Lanes return events and know no backlog. |
+| `core/workflows/` | What a worker means for its backlog item. Lanes return events and change no backlog. They ask only how its items stand, through the port `Backlog`, for the [list](0008-chat.md#working-through-the-backlog) of a chat. |
 | `app/lanes/` | `<qbs-worker>` and `<qbs-lane>`, two elements that any page of qbs can hold. |
 
 The [chat of the project](0008-chat.md) starts workers too, and tells one more while it works or

@@ -22,11 +22,23 @@ func (u RemindOfListUseCase) Execute(project lanes.Project) error {
 	if err != nil || !list.Going(places) {
 		return err
 	}
-	chat, err := u.lanes.UpdateChat(project, func(c *lanes.Chat) {
+	if lane, err := u.lanes.Lane(project); err != nil || lane.Missing != "" {
+		return err
+	}
+	if _, err = u.lanes.UpdateChat(project, func(c *lanes.Chat) {
 		c.Tell("Something of the list can go on now. See with list what, and do it.")
-	})
+	}); err != nil {
+		return err
+	}
+	return wake(u.lanes, u.calls, project)
+}
+
+// wake has the chat of project hear what it was not told yet, unless it was interrupted: it then hears
+// of it when the user has it carry on.
+func wake(kept lanes.Lanes, calls lanes.Calls, project lanes.Project) error {
+	chat, err := kept.Chat(project)
 	if err == nil && chat.Trouble.Help != lanes.CarryOn {
-		u.calls.Wake(project)
+		calls.Wake(project)
 	}
 	return err
 }

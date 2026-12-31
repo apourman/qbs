@@ -12,8 +12,7 @@ type LeaveCutOffUseCase struct{ lanes lanes.Lanes }
 // NewLeaveCutOffUseCase returns the use case over kept.
 func NewLeaveCutOffUseCase(kept lanes.Lanes) LeaveCutOffUseCase { return LeaveCutOffUseCase{kept} }
 
-// Execute keeps what the workers made. Each can still carry on by itself. The list stops, since nobody
-// would go on with it.
+// Execute keeps what the workers made. Each can still carry on by itself.
 func (u LeaveCutOffUseCase) Execute(project lanes.Project) error {
 	kept := u.lanes
 	workers, err := kept.Workers(project)
@@ -27,5 +26,5 @@ func (u LeaveCutOffUseCase) Execute(project lanes.Project) error {
 	if problem == nil && chat.Trouble.Help == lanes.CarryOn {
 		_, problem = kept.UpdateChat(project, (*lanes.Chat).Halt)
 	}
-	return errors.Join(err, problem, stopList(kept, project))
+	return errors.Join(err, problem)
 }

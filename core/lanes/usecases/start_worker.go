@@ -74,7 +74,7 @@ func (u StartWorkerUseCase) Execute(in StartWorkerInput) (StartWorkerResult, err
 	if in.ByChat && in.Item != "" {
 		// Two that are started at once would not know of each other.
 		defer u.shift.Hold(in.Project, theList)()
-		if refusal, err := u.list(in); err != nil || refusal != "" {
+		if refusal, err := u.turn(in); err != nil || refusal != "" {
 			return StartWorkerResult{Refusal: refusal}, err
 		}
 	}
@@ -91,8 +91,9 @@ func (u StartWorkerUseCase) Execute(in StartWorkerInput) (StartWorkerResult, err
 	return StartWorkerResult{Worker: worker}, err
 }
 
-// list says why it is not the turn of the item, or "". One by itself is a list of one.
-func (u StartWorkerUseCase) list(in StartWorkerInput) (refusal string, err error) {
+// turn says why it is not the turn of the item, or "". One that is not on the list comes to its end,
+// so one by itself is a list of one.
+func (u StartWorkerUseCase) turn(in StartWorkerInput) (refusal string, err error) {
 	list, places, err := placesOf(u.lanes, u.shift, u.backlog, in.Project)
 	if err != nil {
 		return "", err
@@ -103,7 +104,7 @@ func (u StartWorkerUseCase) list(in StartWorkerInput) (refusal string, err error
 			return refusal, err
 		}
 		if _, err = u.lanes.UpdateChat(in.Project, func(c *lanes.Chat) {
-			c.List.Put([]lanes.Listed{{Item: in.Item, Title: in.Title, Touches: in.Touches}}, places)
+			c.List.Add(lanes.Listed{Item: in.Item, Title: in.Title, Touches: in.Touches}, places)
 		}); err != nil {
 			return "", err
 		}

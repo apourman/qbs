@@ -258,7 +258,7 @@ func (c *Chat) Lost() {
 // stops with it, or the end of a worker would have it go on.
 func (c *Chat) Halt() {
 	c.Trouble = Trouble{}
-	c.List.Stopped = len(c.List.Items) > 0
+	c.List.Stopped = true
 	c.TellAgain()
 	c.Answering = false
 	c.Note(stoppedNote)

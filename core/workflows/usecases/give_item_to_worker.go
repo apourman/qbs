@@ -2,7 +2,6 @@ package usecases
 
 import (
 	"fmt"
-	"strings"
 
 	backlog "github.com/apourman/qbs/core/backlog/domain"
 	items "github.com/apourman/qbs/core/backlog/usecases"
@@ -73,8 +72,7 @@ func (u GiveItemToWorkerUseCase) Execute(in GiveItemToWorkerInput) (GivenItem, e
 		return GivenItem{Refusal: "This item is " + item["status"] + ". Open it again first."}, nil
 	}
 	title := item.Title()
-	number, _, _ := strings.Cut(item["id"], "-")
-	task := fmt.Sprintf("# %s\n\nItem %s of the project's backlog.\n\n%s", title, number, item["body"])
+	task := fmt.Sprintf("# %s\n\nItem %s of the project's backlog.\n\n%s", title, lanes.Number(item["id"]), item["body"])
 	if in.More != "" {
 		task += "\n\n## What the user said about it since\n\n" + in.More
 	}
