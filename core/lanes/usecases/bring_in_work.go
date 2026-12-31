@@ -18,6 +18,8 @@ type BringInWorkInput struct {
 // BroughtInWork is what came of it.
 type BroughtInWork struct {
 	Merged lanes.Merged
+	// Worker is whose work it is, once it is in the project.
+	Worker lanes.Worker
 	// Left is what the user has to check before the work is done.
 	Left []string
 	// Done is there when nothing of an item is left.
@@ -51,7 +53,11 @@ func (u BringInWorkUseCase) Execute(ctx context.Context, in BringInWorkInput) (B
 	}
 	refusal := worker.Refusal()
 	if in.ByChat {
-		refusal = worker.ChatRefusal()
+		chat, err := u.lanes.Chat(in.Project)
+		if err != nil {
+			return BroughtInWork{}, err
+		}
+		refusal = cmp.Or(worker.ChatRefusal(), chat.List.BringInRefusal(worker.Item))
 	}
 	if refusal = cmp.Or(refusal, worker.TakenOver(workers)); refusal != "" {
 		return BroughtInWork{Merged: lanes.Merged{Refusal: refusal}}, nil
@@ -67,7 +73,7 @@ func (u BringInWorkUseCase) Execute(ctx context.Context, in BringInWorkInput) (B
 	if err != nil {
 		return BroughtInWork{Merged: merged}, err
 	}
-	brought := BroughtInWork{Merged: merged, Done: done(worker)}
+	brought := BroughtInWork{Merged: merged, Worker: worker, Done: done(worker)}
 	if worker.WaitsForCheck() {
 		brought.Left = worker.Report.Left
 	}

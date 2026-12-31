@@ -14,6 +14,7 @@ qbs-now .cannot { border:1px dashed var(--line-strong); border-radius:8px; paddi
 qbs-now .card-w > * { pointer-events:none; }
 /* A step is one line, which ends in an ellipsis when it is longer. */
 qbs-now .card-w.on .how > span { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+qbs-now .onlist { display:grid; gap:8px; font-size:13px; overflow-wrap:anywhere; } qbs-now .onlist a { color:var(--link); }
 qbs-now .last { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; color:var(--muted); font-size:13px; line-height:1.45; text-decoration:none; overflow-wrap:anywhere; padding:2px 1px; }
 qbs-now .last:hover { color:var(--ink); } qbs-now .last b { font-weight:600; }
 qbs-now .wrong, qbs-say .wrong { color:var(--bug); font-weight:600; font-size:13px; margin:0; overflow-wrap:anywhere; } qbs-now .wrong::before, qbs-say .wrong::before { content:"▲ "; } qbs-say .wrong { margin-top:7px; }

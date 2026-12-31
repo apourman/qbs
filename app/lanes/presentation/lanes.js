@@ -1,6 +1,7 @@
-// What the pages show of a project's workers, as two elements that any page of qbs can hold:
+// What the pages show of a project's workers, as elements that any page of qbs can hold:
 // <qbs-worker project item status> on a backlog item, or <qbs-worker project worker> for one worker
-// whatever it is for, and <qbs-lane project> on a project.
+// whatever it is for, <qbs-lane project> on a project, and <qbs-list project>, the items that its chat
+// works through.
 // They use esc of markdown.js. When something changed that the backlog shows too, they send
 // the page a "lanes" event.
 
@@ -193,6 +194,44 @@ function showWorker(project, id) {
     }
   }
 
+  // <qbs-list project> is what the chat works through. Whoever holds it calls show with the list that
+  // qbs answered, or null.
+  class List extends HTMLElement {
+    connectedCallback() { this.onclick = e => { const b = e.target.closest('[data-list]'); if (b) this.act(b); }; }
+    show(list) {
+      const html = list ? this.html(list) : '';
+      if (html === this.shown) return;
+      const at = this.contains(document.activeElement) && document.activeElement.dataset;
+      this.innerHTML = this.shown = html;
+      if (at?.list) this.querySelector(`[data-list="${at.list}"]${at.item ? `[data-item="${at.item}"]` : ''}`)?.focus({ preventScroll:true });
+    }
+    html(list) {
+      if (list.problem) return `<section><h2 class="sec">Working through the backlog</h2><div class="wk"><p class="bad">${esc(list.problem)}</p></div></section>`;
+      const project = encodeURIComponent(this.getAttribute('project'));
+      const button = (what, text, p, more = '') => `<button class="link" data-list="${what}" data-item="${esc(p.item)}" ${more}>${text}</button>`;
+      const row = (p, i) => `<li data-state="${p.state}"><a href="/p/${project}/items/${encodeURIComponent(p.item)}">${esc(p.title)}</a><span class="how ${p.state === 'working' ? 'on' : p.state === 'done' ? 'ok' : ''}"><span>${esc(listState(p))}</span></span>${
+        p.state === 'out' ? button('back', 'Put back', p) : p.over ? '' : `<span class="acts">${!p.begun && list.places.slice(0, i).some(q => !q.begun) ? button('up', 'Move up', p, `aria-label="Move up: ${esc(p.title)}"`) : ''}${button('out', 'Take out', p, `aria-label="Take out: ${esc(p.title)}"`)}</span>`}</li>`;
+      return `<section><h2 class="sec">Working through the backlog</h2><div class="wk"><p class="quiet">${esc(listCount(list))}</p><ol class="listed">${list.places.map(row).join('')}</ol>${list.over ? '' : list.refusal ? `<p>${esc(list.refusal)}</p>` : list.idle ? '<p>Nobody is at it.</p>' : ''}<div class="acts">${listButtons(list)}</div><p class="bad" role="alert" hidden></p></div></section>`;
+    }
+    async act(b) {
+      const what = b.dataset.list, item = b.dataset.item;
+      if (what === 'out' && b.closest('li').dataset.state === 'working' && !confirm('A worker is at this. It is stopped, and what it made is kept. Take it out?')) return;
+      b.disabled = true;
+      let why;
+      try { why = (await (await fetch(`/api/lanes/${encodeURIComponent(this.getAttribute('project'))}/list/${what}`, { method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify({ item }) })).json()).error; }
+      catch { why = 'qbs stopped answering. Start it again.'; }
+      b.disabled = false;
+      const bad = this.querySelector('[role=alert]');
+      if (bad) { bad.textContent = why ?? ''; bad.hidden = !why; }
+      document.dispatchEvent(new CustomEvent('lanes'));
+    }
+  }
+  const listState = p => ({ next:'Can start', blocked:`Waits for ${p.behind}`, crowded:`Waits for ${p.behind}, which changes the same files`, working:'A worker is at it', ended:'Its worker ended. The chat looks at it',
+    check:'Waiting for your check', done:p.outside ? 'Done. What its worker made is not in the project' : 'Done', dropped:'Dropped', out:'You took it out', left:`Not built. ${p.left}`, gone:'Not in the backlog any more' })[p.state];
+  window.listCount = list => `${list.places.filter(p => p.state === 'done').length} of ${list.places.length} done${!list.over && list.stopped ? ', stopped' : ''}`;
+  window.listButtons = list => { const go = '<button class="btn primary" data-list="go-on">Go on</button>', clear = '<button class="btn" data-list="clear">Clear the list</button>'; return list.over || list.refusal ? clear : list.stopped ? go + clear : `${list.idle ? go : ''}<button class="btn" data-list="stop">Stop the list</button>`; };
+
+  customElements.define('qbs-list', List);
   customElements.define('qbs-worker', Worker);
   customElements.define('qbs-lane', Project);
 }

@@ -2,7 +2,7 @@
 // has two elements that a page puts where it likes: <qbs-now project> shows the question that
 // waits, what waits for the user's check, the workers and what was said last, and
 // <qbs-say project> is a box to write to the project's chat. They use esc of markdown.js, and
-// showWorker, workerCard, cannotBuild and cutOff of lanes.js.
+// showWorker, workerCard, cannotBuild, cutOff and what is said of a list of lanes.js.
 //
 // workshop.lanes has them by project, and workshop.atOnce how many workers work at a time. After each change the page gets a "workshop" event, and a
 // "lanes" one when the backlog may have changed too.
@@ -46,7 +46,7 @@ workshop.keep = (box, list) => {
       if (got) {
         workshop.lanes = new Map(got.map(lane => [lane.project, lane]));
         document.dispatchEvent(new CustomEvent('workshop'));
-        const now = JSON.stringify(got.map(l => [l.project, l.busy, l.missing, l.workers.map(w => [w.id, w.state, w.waits, w.checked, w.brought])])), was = told;
+        const now = JSON.stringify(got.map(l => [l.project, l.busy, l.missing, l.list?.places.map(p => p.state), l.workers.map(w => [w.id, w.state, w.waits, w.checked, w.brought])])), was = told;
         told = now;
         if (was && was !== now) document.dispatchEvent(new CustomEvent('lanes', { detail:'workshop' }));
       }
@@ -88,7 +88,7 @@ workshop.keep = (box, list) => {
         if (this.sending) return;
         this.sending = true;
         if (b.dataset.answer) { this.said = await workshop.say(this.project, b.dataset.answer, +b.closest('[data-n]').dataset.n); }
-        else if (['try-again', 'carry-on', 'leave'].includes(b.dataset.do)) { this.said = await post(this.project, b.dataset.do); await workshop.load(); document.dispatchEvent(new CustomEvent('lanes', { detail:'workshop' })); }
+        else if (b.dataset.list || ['try-again', 'carry-on', 'leave'].includes(b.dataset.do)) { this.said = await post(this.project, b.dataset.list ? `list/${b.dataset.list}` : b.dataset.do); await workshop.load(); document.dispatchEvent(new CustomEvent('lanes', { detail:'workshop' })); }
         this.sending = false;
         this.draw();
         // It is about something that is over soon.
@@ -108,6 +108,11 @@ workshop.keep = (box, list) => {
       if (workshop.stopped(lane)) list.push(['trouble', `<div class="halt"><b>The chat cannot go on</b><p>${esc(lane.trouble)}</p><a class="btn" href="${esc(chat)}">See what to do</a></div>`]);
       if (lane.cutOff) list.push(['cut-off', `<div class="halt">${cutOff(lane.cutOff)}</div>`]);
       if (waits.length) list.push(['h-checks', `<h3>Waiting for your check <span>${waits.length}</span></h3>`], ...waits.map(w => [`worker ${w.id}`, workerCard(w)]));
+      if (lane.list?.problem) list.push(['list', `<p class="wrong">${esc(lane.list.problem)}</p>`]);
+      else if (lane.list) {
+        const next = lane.list.places.find(p => p.state === 'next');
+        list.push(['h-list', `<h3>Working through the backlog <span>${esc(listCount(lane.list))}</span></h3>`], ['list', `<div class="onlist">${next ? `<p>Next: ${esc(next.title)}</p>` : ''}<div class="acts">${listButtons(lane.list)}<a href="${esc(chat)}">See the list</a></div></div>`]);
+      }
       if (lane.missing) list.push(['h-workers', '<h3>Workers</h3>'], ['missing', `<div class="cannot">${cannotBuild(lane.missing)}</div>`]);
       else if (others.length) list.push(['h-workers', '<h3>Workers</h3>']);
       list.push(...others.map(w => [`worker ${w.id}`, workerCard(w)]));

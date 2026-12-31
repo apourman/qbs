@@ -127,7 +127,7 @@ func TestAnItemWithWorkToCheckGetsNoSecondWorker(t *testing.T) {
 	work.Brought.Commit = "def"
 	kept := &shelf{workers: []lanes.Worker{work}}
 	start := func(item string) string {
-		started, err := usecases.NewStartWorkerUseCase(kept, &crew{}, agent{}).Execute(usecases.StartWorkerInput{Project: harbor, Item: item})
+		started, err := usecases.NewStartWorkerUseCase(kept, &crew{}, agent{}, nil).Execute(usecases.StartWorkerInput{Project: harbor, Item: item})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -151,7 +151,7 @@ func TestOnlyTheNewestWorkerOfAnItemGoesOn(t *testing.T) {
 			t.Errorf("bringing in worker %s: %+v, %v", id, brought, err)
 		}
 	}
-	if told, err := usecases.NewTellWorkerUseCase(kept, &crew{}).Execute(usecases.TellWorkerInput{Project: harbor, ID: "1", Message: "Go on"}); err != nil || told.Refusal == "" {
+	if told, err := usecases.NewTellWorkerUseCase(kept, &crew{}, nil).Execute(usecases.TellWorkerInput{Project: harbor, ID: "1", Message: "Go on"}); err != nil || told.Refusal == "" {
 		t.Errorf("telling the older one: %+v, %v", told, err)
 	}
 }
