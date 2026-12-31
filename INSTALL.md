@@ -52,6 +52,43 @@ qbs is not signed with a certificate, so Windows cannot say who made it.
 Before you run it, you can compare the file with the release's `SHA256SUMS`, in PowerShell:
 `Get-FileHash .\qbs-setup_<version>_windows_amd64.exe`.
 
+## Install on Linux
+
+1. On the [release page](https://github.com/apourman/qbs/releases/latest), download
+   `qbs-setup_<version>_linux_amd64`, or `..._arm64` for a computer with an ARM processor.
+2. In a terminal, let it run, and start it:
+
+   ```text
+   chmod +x ~/Downloads/qbs-setup_<version>_linux_amd64
+   ~/Downloads/qbs-setup_<version>_linux_amd64
+   ```
+
+qbs installs for your user only, with no `sudo` and no package manager, adds itself to the menu
+of your desktop and opens. Its projects are in `Projects` in your home folder, or where the qbs
+icon that you had opened them. Where qbs finds no desktop, it installs and does not open.
+
+Where your computer lacks what sandboxes need, the installation says so with the command that
+gives it, as Setup does. Most often it is the right to use KVM:
+`sudo usermod -aG kvm "$USER"`, and then sign out and in again.
+
+This is all it puts on the computer (`~/.local/share` is `XDG_DATA_HOME` where that is set):
+
+| Where | What |
+| --- | --- |
+| `~/.local/bin/qbs` | qbs. |
+| `~/.local/share/doc/qbs/` | `LICENSE` and `THIRD_PARTY_NOTICES.md`. |
+| `~/.local/share/applications/qbs.desktop` | The entry in the menu. |
+| `~/.local/share/icons/hicolor/256x256/apps/qbs.png` | The icon's picture. |
+
+Update from the Setup page, as under [Update](#update).
+
+To remove qbs, run `qbs uninstall`. It stops qbs and removes all of the above and qbs's
+settings in `~/.config/qbs`. Your projects, saved notes and what `qbs sync` installed stay, as
+do the [versions of your notes](docs/adr/0004-note-versions.md). [Sandboxes](docs/sandboxes.md)
+stay too: to delete them, run `qbs sandboxes remove` first. So does what is saved in the
+[Forgejo that comes with qbs](docs/forgejo.md). Why the download is not a `.deb`, `.rpm` or
+AppImage is in [ADR 0013](docs/adr/0013-linux-installer.md).
+
 ## Download a release artifact
 
 Choose the release archive matching the host operating system and CPU. The
@@ -69,7 +106,8 @@ local `make release-artifacts` command writes the binaries named below to
 | Windows ARM64 | `qbs_<version>_windows_arm64.exe` |
 
 Verify the download against `SHA256SUMS`, then place the executable on
-`PATH`. On macOS and Linux, mark it executable with `chmod +x`. On Windows,
+`PATH`. On macOS and Linux, mark it executable with `chmod +x`. On Linux,
+`qbs-setup_..._linux_...` [installs it](#install-on-linux). On Windows,
 open `qbs-setup_..._windows_....exe` to
 [install it](#install-on-windows), or place the `.exe` in a directory on `PATH`.
 

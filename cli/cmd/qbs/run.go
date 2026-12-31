@@ -58,9 +58,10 @@ Commands:
                    the Windows Start menu, where it installs qbs's own window.
                    On Windows itself, --icon also installs qbs for your user and
                    puts it on your PATH
-  setup            on Windows, install qbs as opening the download qbs-setup does
-  uninstall        take away what app --icon installed on Windows; projects and
-                   notes stay
+  setup            on Windows and Linux, install qbs for your user, as starting
+                   the download qbs-setup does
+  uninstall        take away what setup installed, or app --icon on Windows;
+                   projects and notes stay
   backlog          open the board of this project; new adds an item and prints its
                    file, write puts the text of a file in the place of an item, and
                    add puts it at the end of one

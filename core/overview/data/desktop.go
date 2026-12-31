@@ -157,7 +157,11 @@ func (Desktop) Tell(message string) error {
 // AddIcon adds the icon to the Windows Start menu from WSL, and to the menu of the
 // desktop on Linux.
 func (d Desktop) AddIcon(args ...string) (string, error) {
-	command, err := iconCommand(args...)
+	program, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	command, err := iconCommand(program, args...)
 	if err != nil {
 		return "", err
 	}
@@ -171,12 +175,8 @@ func (d Desktop) AddIcon(args ...string) (string, error) {
 	return "", errors.New("qbs can add an icon only on Linux and from WSL; elsewhere, qbs app --window opens the same window")
 }
 
-// iconCommand is this program and args as an icon starts them, each in quotes.
-func iconCommand(args ...string) (string, error) {
-	program, err := os.Executable()
-	if err != nil {
-		return "", err
-	}
+// iconCommand is program and args as an icon starts them, each in quotes.
+func iconCommand(program string, args ...string) (string, error) {
 	var command []string
 	for _, word := range append([]string{program}, args...) {
 		if !readable.MatchString(word) {
@@ -189,17 +189,27 @@ func iconCommand(args ...string) (string, error) {
 
 // addToLinux writes the two files every Linux desktop looks for.
 func (d Desktop) addToLinux(command string) error {
-	data := os.Getenv("XDG_DATA_HOME")
-	if !filepath.IsAbs(data) {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return err
-		}
-		data = filepath.Join(home, ".local", "share")
+	data, err := dataHome()
+	if err != nil {
+		return err
 	}
-	icon := filepath.Join(data, "icons", "hicolor", "256x256", "apps", "qbs.png")
+	entryFile, icon := linuxIcon(data)
 	entry := "[Desktop Entry]\nType=Application\nName=qbs\nComment=Every project's work and notes\nExec=" + command + "\nIcon=" + icon + "\nTerminal=false\nCategories=Development;\n"
-	return errors.Join(write(icon, d.Icon), write(filepath.Join(data, "applications", "qbs.desktop"), []byte(entry)))
+	return errors.Join(write(icon, d.Icon), write(entryFile, []byte(entry)))
+}
+
+// dataHome is where a Linux user's programs keep what is not their settings.
+func dataHome() (string, error) {
+	if data := os.Getenv("XDG_DATA_HOME"); filepath.IsAbs(data) {
+		return data, nil
+	}
+	home, err := os.UserHomeDir()
+	return filepath.Join(home, ".local", "share"), err
+}
+
+// linuxIcon names the two files of the icon in data: its entry and its picture.
+func linuxIcon(data string) (entry, picture string) {
+	return filepath.Join(data, "applications", "qbs.desktop"), filepath.Join(data, "icons", "hicolor", "256x256", "apps", "qbs.png")
 }
 
 // write puts data in path, making its folder.

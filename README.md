@@ -40,8 +40,9 @@ With Go installed:
 go install github.com/apourman/qbs/cli/cmd/qbs@latest
 ```
 
-Or from [GitHub Releases](https://github.com/apourman/qbs/releases): on Windows
-[open `qbs-setup`](INSTALL.md#install-on-windows), elsewhere unpack an archive.
+Or from [GitHub Releases](https://github.com/apourman/qbs/releases): download `qbs-setup` for
+[Windows](INSTALL.md#install-on-windows) or [Linux](INSTALL.md#install-on-linux) and start it,
+elsewhere unpack an archive.
 
 Check the installation:
 

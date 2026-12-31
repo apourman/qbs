@@ -72,6 +72,10 @@ jobs:
   installer:
     if: github.event_name == 'pull_request' && github.base_ref == 'master'
     uses: ./.github/workflows/installer.yml
+  # And the download that installs qbs on Linux.
+  package:
+    if: github.event_name == 'pull_request' && github.base_ref == 'master'
+    uses: ./.github/workflows/package.yml
   # And a computer without Git.
   git:
     if: github.event_name == 'pull_request' && github.base_ref == 'master'
