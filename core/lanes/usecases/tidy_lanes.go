@@ -70,8 +70,7 @@ func (u TidyLanesUseCase) recover(ctx context.Context, project lanes.Project, ke
 		return err
 	}
 	for _, worker := range workers {
-		on := u.shift.On(project, worker.ID)
-		if worker.State != lanes.Working || worker.Sandbox == "" && on {
+		if worker.State != lanes.Working || worker.Sandbox == "" && u.shift.On(project, worker.ID) {
 			continue
 		}
 		save := func(*lanes.Worker) {}
@@ -82,12 +81,12 @@ func (u TidyLanesUseCase) recover(ctx context.Context, project lanes.Project, ke
 		ended, problem := u.lanes.Update(project, worker.ID, func(w *lanes.Worker) bool {
 			save(w)
 			w.Sandbox = ""
-			if w.State = lanes.Working; !on {
+			if w.State = lanes.Working; !u.shift.On(project, w.ID) { // the user may just have had it carry on
 				w.Lost()
 			}
 			return true
 		})
-		if err = errors.Join(err, problem); problem == nil && !on {
+		if err = errors.Join(err, problem); ended.CutOff() {
 			_, problem = u.lanes.UpdateChat(project, func(c *lanes.Chat) { c.WorkerEnded(ended) })
 			err = errors.Join(err, problem)
 		}

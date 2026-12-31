@@ -118,4 +118,63 @@ func aWorkerInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.S
 	if all, err := rooms.Kept(ctx); err != nil || all[name] {
 		t.Errorf("a sandbox whose worker ended still runs: %v, %v", all, err)
 	}
+
+	// A command that hangs is ended, and the agent that waits for it goes on.
+	started, err := workers.NewStartWorkerUseCase(kept, shift, agent).Execute(workers.StartWorkerInput{Project: project, Item: "003-mast", Title: "Add a mast",
+		Task: strings.Join([]string{"!try trap '' TERM; while :; do sleep 1; done", "!run echo mast >mast.txt", "!say It stands.", "!wait"}, "\n")})
+	if err != nil || started.Refusal != "" {
+		t.Fatal(started.Refusal, err)
+	}
+	id = started.Worker.ID
+	reaches := func(what string) {
+		t.Helper()
+		for range 60 {
+			if w, _ := kept.Worker(project, id); len(w.Steps) > 0 && strings.HasPrefix(w.Steps[len(w.Steps)-1].Text, what) {
+				return
+			}
+			time.Sleep(time.Second)
+		}
+		w, _ := kept.Worker(project, id)
+		t.Fatalf("it never came to %q: %+v", what, w)
+	}
+	run := workers.NewRunWorkerUseCase(kept, shift, &lanefiles.Calls{}, code, rooms, deskOf(filepath.Join(dir, "no-backlog")), agent)
+	over := make(chan error, 1)
+	go func() { _, err := run.Execute(workers.RunWorkerInput{Project: project, ID: id}); over <- err }()
+	reaches("Ran trap")
+	time.Sleep(time.Second)
+	if refusal, err := workers.NewEndCommandUseCase(kept, shift, rooms).Execute(ctx, workers.EndCommandInput{Project: project, ID: id}); refusal != "" || err != nil {
+		t.Fatalf("ending the command: %s, %v", refusal, err)
+	}
+	reaches("It stands.")
+	began := time.Now()
+	workers.NewStopWorkerUseCase(shift).Execute(workers.StopWorkerInput{Project: project, ID: id})
+	if err := <-over; err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("stopping it took %.1f s", time.Since(began).Seconds())
+	stopped, err := kept.Worker(project, id)
+	if err != nil || stopped.State != lanes.Stopped || len(stopped.Changes) != 1 || time.Since(began) > 20*time.Second {
+		t.Errorf("a stopped one: %+v, %v", stopped, err)
+	}
+	// A qbs that is killed leaves the sandbox running, with work in it that nobody saved.
+	if err := rooms.Again(ctx, name); err != nil {
+		t.Fatal(err)
+	}
+	if err := sandboxes.Run(ctx, name, shared.SandboxCommand{Args: []string{"sh", "-c", "echo sail >sail.txt"}, Folder: lanes.Copy}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := kept.Update(project, id, func(w *lanes.Worker) bool { w.State, w.Sandbox = lanes.Working, name; return true }); err != nil {
+		t.Fatal(err)
+	}
+	began = time.Now()
+	if err := workers.NewTidyLanesUseCase(kept, shift, &lanefiles.Calls{}, code, rooms, lanefiles.Booths{Rooms: rooms}).Execute(ctx, dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("saving what a killed qbs left took %.1f s", time.Since(began).Seconds())
+	if w, err := kept.Worker(project, id); err != nil || !w.CutOff() || len(w.Changes) != 2 {
+		t.Errorf("one whose qbs was killed: %+v, %v", w, err)
+	}
+	if all, err := rooms.Kept(ctx); err != nil || all[name] {
+		t.Errorf("its sandbox still runs: %v, %v", all, err)
+	}
 }

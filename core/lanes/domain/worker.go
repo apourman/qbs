@@ -49,7 +49,7 @@ func (t Trouble) Error() string { return t.Text }
 
 // UsedUp is the Trouble of work that the limit of the user's plan with agent cut off.
 func UsedUp(agent string, until time.Time) Trouble {
-	text := "The limit of your " + agent + " plan is reached."
+	text := "The limit of your " + agent + " plan was reached."
 	if until.IsZero() {
 		text += " " + agent + " did not say until when."
 	}
