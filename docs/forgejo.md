@@ -32,6 +32,19 @@ account. In Setup, **In the Forgejo that comes with qbs** and **Start it** do th
   taken only when Forgejo has all its branches and tags, since the copy overwrites and deletes.
 - **When a copy is behind or failed**, the project's page says so, why, and what to do.
 
+## Updates
+
+A newer qbs can bring a newer Forgejo. When it next starts, qbs copies everything that is saved in it,
+then updates it. That takes about a minute, and Setup says so meanwhile.
+
+- **An update that fails goes back by itself.** The older Forgejo goes on with everything that was
+  saved, and Setup says why. qbs tries again when it starts, from the next day on.
+- **The copy stays for a week,** `before.raw` beside `disk.raw` in `~/.qbs/forgejo/data`. Setup
+  counts it in what Forgejo takes. To get back what was saved then, quit qbs and give it the name
+  `disk.raw`, in place of that file. The newer Forgejo updates it again, this time without a copy. What
+  was saved in Forgejo since the update is not in it.
+- **Without room for the copy or without internet** there is no update, and nothing changes.
+
 ## Using it
 
 - **Turn off** stops it and keeps everything. To delete it for good, turn it off and delete

@@ -121,11 +121,20 @@ type forgejoView struct {
 	MemoryMB     int    `json:"memoryMB"`
 	MostMemoryMB int    `json:"mostMemoryMB"`
 	Disk         int64  `json:"disk"`
+	Version      string `json:"version"`
+	// Held says which update did not work and why, or is null.
+	Held *heldView `json:"held"`
 	// Problem says why it does not run or nothing is known, or is "".
 	Problem string `json:"problem"`
-	// Doing is what a start does now, or "", and Failed why the last one did not work.
+	// Doing is what a start or an update does now, or "", and Failed why the last start did not
+	// work.
 	Doing  string `json:"doing"`
 	Failed string `json:"failed"`
+}
+
+type heldView struct {
+	Version string `json:"version"`
+	Why     string `json:"why"`
 }
 
 type passwordView struct {
@@ -150,11 +159,14 @@ func addForgejo(mux *http.ServeMux, setup ForgejoSetup, sandboxes *sandboxing) {
 	})
 	mux.HandleFunc("GET /api/forgejo", func(w http.ResponseWriter, r *http.Request) {
 		view := forgejoView{}
-		if view.Doing, view.Failed = starting.now.now(); view.Doing != "" {
+		view.Doing, view.Failed = starting.now.now()
+		shown, err := setup.ShowForgejo.Execute(r.Context())
+		if shown.Release.Updating != "" { // also when a start from this page is what updates it
+			view.Doing = "Updating it to version " + shown.Release.Updating + ". What is saved in it is copied first"
+		} else if view.Doing != "" {
 			web.Send(w, http.StatusOK, view)
 			return
 		}
-		shown, err := setup.ShowForgejo.Execute(r.Context())
 		if err != nil {
 			view.Problem = err.Error()
 		} else if shown.Connected && !shown.Running && setup.kept != nil {
@@ -162,6 +174,10 @@ func addForgejo(mux *http.ServeMux, setup ForgejoSetup, sandboxes *sandboxing) {
 		}
 		view.Address, view.User, view.Connected, view.Running, view.Own = shown.Address, shown.User, shown.Connected, shown.Running, shown.Own
 		view.MemoryMB, view.MostMemoryMB, view.Disk = shown.Use.MemoryMB, shown.Use.MostMemoryMB, shown.Use.Disk
+		view.Version = shown.Release.Version
+		if held := shown.Release.Held; held != nil {
+			view.Held = &heldView{held.Version, held.Why}
+		}
 		web.Send(w, http.StatusOK, view)
 	})
 	// Like making sandboxes ready, it answers at the end and goes on when the page is closed.

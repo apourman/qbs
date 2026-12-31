@@ -16,6 +16,8 @@ type ShownForgejo struct {
 	// Own is where the user's own Forgejo is that qbs works with instead, or "".
 	Own string
 	Use domain.Use
+	// Release is its version and how the last update went.
+	Release domain.Release
 }
 
 // ShowForgejoUseCase says how the Forgejo that comes with qbs is.
@@ -44,6 +46,9 @@ func (u ShowForgejoUseCase) Execute(ctx context.Context) (ShownForgejo, error) {
 		shown.Own = ""
 	}
 	shown.Running = u.server.Answers(ctx)
+	if shown.Release, err = u.server.Release(); err != nil {
+		return shown, err
+	}
 	shown.Use, err = u.server.Use(ctx)
 	return shown, err
 }
