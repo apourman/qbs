@@ -41,6 +41,39 @@ func Build(t *testing.T, name, system string) []byte {
 	return []byte(built[name+system])
 }
 
+// gitLFS does what Git and qbs ask of Git LFS in a sandbox, where nothing is fetched.
+const gitLFS = `#!/bin/sh
+set -eu
+at() { sed -n 's|^oid sha256:\(..\)\(..\)\(.*\)|.git/lfs/objects/\1/\2/\1\2\3|p' "$1"; }
+mkdir -p .git/lfs/objects
+one=.git/lfs/one-$$
+case $1 in
+clean)
+	cat >$one
+	if [ "$(head -c 23 $one)" = 'version https://git-lfs' ]; then cat $one; rm $one; exit; fi
+	printf 'version https://git-lfs.github.com/spec/v1\noid sha256:%s\nsize %s\n' "$(sha256sum <$one | cut -c1-64)" "$(($(wc -c <$one)))" >$one.pointer
+	file=$(at $one.pointer)
+	mkdir -p "${file%/*}"
+	mv $one "$file"
+	cat $one.pointer
+	rm $one.pointer
+	;;
+smudge)
+	cat >$one
+	file=$(at $one)
+	if [ -f "$file" ]; then cat "$file"; else cat $one; fi
+	rm $one
+	;;
+checkout)
+	git ls-files | while read -r name; do
+		[ -f "$name" ] && [ "$(head -c 23 "$name" | tr -d '\0')" = 'version https://git-lfs' ] || continue
+		file=$(at "$name")
+		[ ! -f "$file" ] || cp "$file" "$name"
+	done
+	;;
+esac
+`
+
 // StandIn makes sandboxes ready in dir, where qbs keeps them. Every one that qbs then starts
 // is a folder below dir/boxes.
 func StandIn(t *testing.T, dir string) {
@@ -63,6 +96,7 @@ func StandIn(t *testing.T, dir string) {
 		filepath.Join(bin, "codex"+exe):    Build(t, "codex", runtime.GOOS),
 		filepath.Join(bin, "opencode"+exe): Build(t, "opencode", runtime.GOOS),
 		filepath.Join(bin, "sudo"):         []byte("#!/bin/sh\nexec \"$@\"\n"),
+		filepath.Join(bin, "git-lfs"):      []byte(gitLFS),
 		// What lets the user's browser into a real one. Here it reaches the program as it is.
 		filepath.Join(bin, "python3"):     []byte("#!/bin/sh\n"),
 		filepath.Join(dir, "in-use.json"): []byte(`{"program":"program","image":"stand-in"}`),

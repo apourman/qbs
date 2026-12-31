@@ -40,7 +40,8 @@ before it is renewed.
 
 Open an item and press **Give it to a worker**. It starts from the staging branch of the project,
 `next`, as your code server has it, or from the project's own branch when there is no `next`. So the
-project needs a Git repository with at least one commit. Files that Git ignores do not come along.
+project needs a Git repository with at least one commit. Files that Git ignores do not come along,
+and of [large files](#large-files) those that this computer has.
 
 Beside the button you pick who builds it: Claude with its usual model, or one of its models, Codex's or the free ones. In the
 [chat](chat.md) you say it, or the chat picks one.
@@ -195,7 +196,23 @@ stands still for a few seconds. It says so, and so it does when you have to sign
 - **Put a copy in a folder** gives you the files to look at or try first.
 - **Give it to a worker again** starts anew, and leaves the earlier work behind.
 
-A file that Git LFS keeps shows as a small text file after it came in. `git lfs pull` fetches it.
+## Large files
+
+For a project that keeps its pictures, models or sounds with Git LFS:
+
+- **A worker gets those that are on this computer,** in the project's `.git/lfs`. In the place of any other it finds a small
+  text file, as you do before you fetch it, and its steps say how many. qbs asks no server for them. To get
+  them, run `git lfs pull` in the project's folder first.
+- **What it adds or changes comes back** with its work, and into the project's `.git/lfs` when you bring that in, up to
+  4 GB at a time. In the project's folder it shows as a small text file until you run `git lfs pull` there, for
+  which Git LFS has to be on this computer. **Put a copy in a folder** has the files themselves, but for those that this
+  computer lacks.
+- **Work does not come in** when a large file of it is missing, since nobody could get that later. Nor does it when it
+  changes `.lfsconfig`, which says to which server Git LFS sends the project's files.
+- **With the Git setting `lfs.storage`,** which has Git LFS keep files outside the project's `.git`, a worker
+  gets none of them, and work that adds, changes or deletes one does not come in.
+- **Saving the project in a Forgejo** sends its history and not its large files. Those are on this computer
+  alone until your own Git LFS sends them.
 
 ## Waiting for your check
 

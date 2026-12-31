@@ -127,6 +127,10 @@ var (
 	putScript string
 	//go:embed take.sh
 	takeScript string
+	//go:embed put_large.sh
+	putLargeScript string
+	//go:embed take_large.sh
+	takeLargeScript string
 	//go:embed watch.sh
 	watchScript string
 	//go:embed end.sh
@@ -176,6 +180,26 @@ func (r Rooms) Put(ctx context.Context, name string, bundle io.Reader) error {
 func (r Rooms) Take(ctx context.Context, name, base string, bundle io.Writer) error {
 	if err := r.script(ctx, name, takeScript, nil, bundle, base); err != nil {
 		return fmt.Errorf("what the worker made could not be saved: %w", err)
+	}
+	return nil
+}
+
+// PutLarge implements lanes.Rooms.
+func (r Rooms) PutLarge(ctx context.Context, name string, archive io.Reader) error {
+	if err := r.script(ctx, name, putLargeScript, archive, nil); err != nil {
+		return fmt.Errorf("the project's large files could not be copied into the sandbox: %w", err)
+	}
+	return nil
+}
+
+// TakeLarge implements lanes.Rooms.
+func (r Rooms) TakeLarge(ctx context.Context, name string, files []lanes.LargeFile, archive io.Writer) error {
+	var names strings.Builder
+	for _, file := range files {
+		names.WriteString(file.At() + "\n")
+	}
+	if err := r.script(ctx, name, takeLargeScript, strings.NewReader(names.String()), archive); err != nil {
+		return fmt.Errorf("the large files that the worker made could not be saved: %w", err)
 	}
 	return nil
 }

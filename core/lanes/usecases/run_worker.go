@@ -209,12 +209,11 @@ func (u RunWorkerUseCase) prepare(ctx, watching context.Context, in RunWorkerInp
 	}
 	go u.rooms.Watch(watching, sandbox, u.growing(watching, sandbox, full))
 	u.did(in, "Copying the project into it, from "+start.Branch)
-	if err := through(
-		func(bundle io.Writer) error { return u.code.Pack(ctx, in.Project, copied, bundle) },
-		func(bundle io.Reader) error { return u.rooms.Put(ctx, sandbox, bundle) },
-	); err != nil {
+	away, err := put(ctx, u.code, u.rooms, in.Project, start.Commit, copied, sandbox)
+	if err != nil {
 		return started, given, err
 	}
+	u.did(in, lanes.LargeAway(away))
 	u.did(in, agent.Name()+" is at work")
 	return start, given, nil
 }
@@ -411,13 +410,52 @@ func take(ctx context.Context, kept lanes.Lanes, code lanes.Code, rooms lanes.Ro
 	if !there {
 		report = lanes.NoReport()
 	}
-	return report, made, changes, errors.Join(err, through(
+	problem := through(
 		func(bundle io.Writer) error { return rooms.Take(ctx, sandbox, base, bundle) },
 		func(bundle io.Reader) (err error) {
 			made, changes, err = code.Keep(ctx, in.Project, in.ID, base, bundle)
 			return err
 		},
-	))
+	)
+	if problem == nil && made != "" {
+		problem = takeLarge(ctx, code, rooms, in.Project, sandbox, base, made)
+	}
+	if problem != nil {
+		made, changes = "", nil // without its large files it is not all there
+	}
+	return report, made, changes, errors.Join(err, problem)
+}
+
+// takeLarge saves the large files that made points at and base does not.
+func takeLarge(ctx context.Context, code lanes.Code, rooms lanes.Rooms, project lanes.Project, sandbox, base, made string) error {
+	wanted, err := code.NewLarge(ctx, project, base, made)
+	if err != nil || len(wanted) == 0 {
+		return err
+	}
+	return through(
+		func(archive io.Writer) error { return rooms.TakeLarge(ctx, sandbox, wanted, archive) },
+		func(archive io.Reader) error { return code.KeepLarge(ctx, project, wanted, archive) },
+	)
+}
+
+// put makes the copy in sandbox what project was at commit, which is start or what a worker made of it,
+// and returns how many of its large files are not on this computer. The copy has a pointer in the place
+// of each.
+func put(ctx context.Context, code lanes.Code, rooms lanes.Rooms, project lanes.Project, start, commit, sandbox string) (away int, err error) {
+	if err := through(
+		func(bundle io.Writer) error { return code.Pack(ctx, project, commit, bundle) },
+		func(bundle io.Reader) error { return rooms.Put(ctx, sandbox, bundle) },
+	); err != nil {
+		return 0, err
+	}
+	here, missing, err := code.Large(ctx, project, start, commit)
+	if err != nil || len(here)+len(missing) == 0 {
+		return 0, err
+	}
+	return len(missing), through(
+		func(archive io.Writer) error { return code.PackLarge(ctx, project, here, archive) },
+		func(archive io.Reader) error { return rooms.PutLarge(ctx, sandbox, archive) },
+	)
 }
 
 func (u RunWorkerUseCase) did(in RunWorkerInput, what string) {

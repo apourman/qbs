@@ -103,7 +103,7 @@ its makers, and runs it as programs of their own.
 
 | What | Licence |
 | --- | --- |
-| [Debian](https://www.debian.org/legal/licenses/) 13 and the packages added to it, among them Git, OpenSSH, ripgrep, jq and Python | Each under its own, in `/usr/share/doc/<package>/copyright` in a sandbox |
+| [Debian](https://www.debian.org/legal/licenses/) 13 and the packages added to it, among them Git, Git LFS, OpenSSH, ripgrep, jq and Python | Each under its own, in `/usr/share/doc/<package>/copyright` in a sandbox |
 | [Liberation fonts](https://github.com/liberationfonts/liberation-fonts/blob/main/LICENSE) | SIL Open Font License 1.1 |
 | [DejaVu fonts](https://github.com/dejavu-fonts/dejavu-fonts/blob/master/LICENSE) | Bitstream Vera's, a free licence of their own |
 | [Claude Code](https://code.claude.com/docs/en/legal-and-compliance) | Not open source. Your use of it is under Anthropic's [consumer](https://www.anthropic.com/legal/consumer-terms) or [commercial](https://www.anthropic.com/legal/commercial-terms) terms, whichever your account has |

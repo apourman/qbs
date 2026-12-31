@@ -69,7 +69,8 @@ const (
 // Serving is what the user sees of a project that is served.
 type Serving struct {
 	State ServingState
-	// Address is where to open it, Note what a start is at, and Why why it does not run.
+	// Address is where to open it, Note what a start is at or what lacks while it runs, and Why why it
+	// does not run.
 	Address, Note, Why string
 }
 

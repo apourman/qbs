@@ -130,7 +130,7 @@ function showWorker(project, id) {
       const used = w.tokens.length ? `<ul class="tokens">${w.tokens.map(t => `<li>${esc(modelName(t.model))}: ${esc(tokenSplit(t))}</li>`).join('')}</ul>` : '';
       if (w.state === 'working') return `<div class="wk">${what}<h3>${w.waiting ? 'Waiting for its turn' : '<span class="turning"></span>A worker is at this'} <span class="n">${facts(w)}</span></h3>${used}${behind}${steps}<div class="acts"><button class="btn" data-do="stop">Stop</button><span class="quiet">You can close this page.</span></div>${problem}</div>`;
       if (w.state === 'asking') return `<div class="wk">${what}<h3>${STATES.asking} <span class="n">${facts(w)}</span></h3>${used}<div class="halt"><b>It asks</b><p>${esc(w.report.question)}</p></div><p class="quiet">The chat answers it, or asks you. You can also write the answer to the chat. Nothing of the worker runs meanwhile, and what it made is kept.</p><details data-open="steps" ${this.open('steps')}><summary class="quiet">What it did</summary>${steps}</details><div class="acts"><a class="btn primary" href="/?project=${encodeURIComponent(this.getAttribute('project'))}&page=chat">Open the chat</a><button class="btn" data-do="stop">Stop</button></div>${problem}</div>`;
-      const r = w.report, brought = w.brought ? `<p class="ok">In the project, on the branch ${esc(w.brought)}, as one step in its history.</p>` : '';
+      const r = w.report, brought = w.brought ? `<p class="ok">In the project, on the branch ${esc(w.brought)}, as one step in its history.</p>${w.large ? `<p class="quiet">${esc(w.large)}</p>` : ''}` : '';
       // Work that was interrupted, stopped or failed goes on from where it was.
       const goesOn = w.canCarryOn && !got.refusal && (alone || !over) ? `<button class="btn primary" data-do="carry-on">Carry on</button>` : '';
       const trouble = w.cutOff ? `<div class="halt">${cutOff(w.cutOff, false)}</div>` : w.trouble ? `<p class="bad">${esc(w.trouble)}</p>` : '';
@@ -287,7 +287,7 @@ function showWorker(project, id) {
     }
     html({ state, address, note, why }) {
       const stop = text => `<button class="link" data-stop-serving="1">${text}</button>`;
-      if (state === 'running') return `<p><b class="up">● Running</b> <a href="${esc(address)}" target="_blank" rel="noopener noreferrer">${esc(address.replace(/^http:\/\/|\/$/g, ''))}</a> ${stop('Stop')}</p>`;
+      if (state === 'running') return `<p><b class="up">● Running</b> <a href="${esc(address)}" target="_blank" rel="noopener noreferrer">${esc(address.replace(/^http:\/\/|\/$/g, ''))}</a> ${stop('Stop')}</p>${note ? `<p class="quiet">${esc(note)}</p>` : ''}`;
       if (state === 'starting') return `<p><span class="turning"></span><b>Starting to run</b> ${esc(note)} ${stop('Stop')}</p>`;
       return `<p><b class="down">▲ It did not start</b> ${this.inLane ? `<a href="/?project=${encodeURIComponent(this.project)}&page=chat">See why</a> ` : ''}${stop('Dismiss')}</p>${this.inLane ? '' : `<pre>${esc(why)}</pre>`}`;
     }

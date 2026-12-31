@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"strings"
 	"sync"
 	"time"
@@ -140,10 +139,8 @@ func (u ServeProjectUseCase) run(server lanes.Server, project lanes.Project, ser
 	}
 	defer func() { _ = u.rooms.Close(context.WithoutCancel(ctx), sandbox) }()
 	server.Report(lanes.Starting, "Copying the project into it")
-	if err := through(
-		func(bundle io.Writer) error { return u.code.Pack(ctx, project, start.Commit, bundle) },
-		func(bundle io.Reader) error { return u.rooms.Put(ctx, sandbox, bundle) },
-	); err != nil {
+	away, err := put(ctx, u.code, u.rooms, project, start.Commit, start.Commit, sandbox)
+	if err != nil {
 		return err.Error()
 	}
 	server.Report(lanes.Starting, "Starting it")
@@ -182,8 +179,8 @@ func (u ServeProjectUseCase) run(server lanes.Server, project lanes.Project, ser
 			up = u.stages.Answers(running, address)
 		}
 	}
-	server.Report(lanes.Up, "")
-	settle(lanes.Serving{State: lanes.Up, Address: address})
+	server.Report(lanes.Up, lanes.LargeAway(away))
+	settle(lanes.Serving{State: lanes.Up, Address: address, Note: lanes.LargeAway(away)})
 	select {
 	case <-ctx.Done():
 	case <-server.Changed:
