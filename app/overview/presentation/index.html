@@ -708,7 +708,7 @@ function setupPage() {
       con(named() ? 'ok' : 'bad', 'Your name on your work', named() ? `${name}, ${email}` : 'Git writes it on every change. Projects cannot be made without it.', button('author', named() ? 'Change' : 'Add'),
         form('author', () => field('name', 'Name') + field('email', 'Email', 'Seen by anyone who can see the code.')))]),
     sandboxes ? cons('Sandboxes', sandboxRows(con, button, form)) : '',
-    signIns.length ? cons('Who works for you', signIns.map(s => signInRow(con, s))) : '',
+    signIns.length ? cons('Who works for you', [...signIns.map(s => signInRow(con, s)), freeRow(con)]) : '',
     cons('Your notes', [setup.settingsProblem ? con('bad', 'Notes folder', setup.settingsProblem)
       : con('ok', 'Notes folder', setup.notes + (setup.notesNew ? ', a new folder' : ''), button('notes', 'Change'), form('notes', () => field('folder', 'Folder', 'For your own notes and those of new projects. Projects you have keep theirs where they are, and your own notes are read from the new folder.'))),
       ...data.saved.map(s => con(failing(s) ? 'bad' : 'ok', 'Online backup', backup(s))),

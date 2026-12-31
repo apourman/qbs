@@ -22,6 +22,7 @@ type shelf struct {
 
 func (s *shelf) Lane(lanes.Project) (lanes.Lane, error)          { return s.lane, nil }
 func (s *shelf) SaveLane(_ lanes.Project, lane lanes.Lane) error { s.lane = lane; return nil }
+func (s *shelf) FreeModels(lanes.Project) (bool, error)          { return false, nil }
 func (s *shelf) Workers(lanes.Project) ([]lanes.Worker, error)   { return slices.Clone(s.workers), nil }
 func (s *shelf) Chat(lanes.Project) (lanes.Chat, error)          { return s.chat, nil }
 func (s *shelf) UpdateChat(_ lanes.Project, change func(*lanes.Chat)) (lanes.Chat, error) {

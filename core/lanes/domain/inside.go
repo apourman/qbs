@@ -43,6 +43,7 @@ func Guide() string {
 You are in a sandbox of qbs, not on the user's computer. Where another instruction or a skill says otherwise, this counts.
 
 - **Nobody is there to ask.** Where a skill has you ask or confirm, choose what is sensible and say so in your report. Only a decision that is really the user's is asked, with ` + "`question`" + ` in your report, as your task says.
+- **Run no other AI agent** that is installed here, such as opencode or codex. It would send the project to others, which only the user decides.
 - **Do not push, branch or open a pull request.** qbs takes the files as they are when you end. Where a skill compares commits, such as a review, commit on the branch you are on. Your work began at ` + "`refs/qbs/start`" + `.
 - **The project's notes** are where ` + "`qbs notes specs`, `qbs notes research`, `qbs notes artifacts` and `qbs notes backlog`" + ` say. They are the user's own, and others may write in them now. Read what your task touches. Change or delete only what it needs.
 - **The backlog can only be read**, so change it with qbs, run in the project's folder:

@@ -289,7 +289,8 @@ type Tool struct {
 // Toolbox is all that a chat can do besides talking and searching the web. The rules that
 // matter are behind it, since the agent may be led to use a tool by what it reads.
 type Toolbox interface {
-	Tools() []Tool
+	// Tools returns those of the chat of project.
+	Tools(project Project) []Tool
 	// Use runs the tool called name for the chat of project, with input as JSON. An error is
 	// told to the agent as one.
 	Use(ctx context.Context, project Project, name string, input []byte) (string, error)

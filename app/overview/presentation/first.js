@@ -60,6 +60,8 @@ function signInWith({ agent, doing, ending, link, failed, at }, look = 'primary'
   const wait = sandboxes?.lacks ? `${agent} works in sandboxes, and this computer cannot run one yet.` : !sandboxes?.ready ? 'You can sign in once the sandboxes are ready.' : '';
   return `${failed ? `<div role="alert"><span class="bad">${esc(failed)}</span></div>` : ''}<div class="codeline"><button type="button" class="btn ${look}" id="${id('sign-in')}" data-sign-in="${agent}" ${wait ? 'disabled' : ''}>${failed ? 'Try again' : at ? 'Sign in again' : `Sign in to ${agent}`}</button>${wait ? `<small>${wait}</small>` : ''}</div>`;
 }
+// freeRow is Setup's row of those whom nobody signs in to.
+const freeRow = con => con('ok', 'Free models', ['No sign-in needed, through OpenCode. They are off until you allow them for a project, under Workers on its page, since what they work on goes to others.']);
 // signInRow is Setup's row of one. It gets what the page builds rows from.
 function signInRow(con, now) {
   const { agent, at, failed } = now, { needs, kept, again } = AGENTS[agent], box = now.doing || failed;

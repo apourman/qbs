@@ -38,7 +38,13 @@ type (
 		Execute(projects []lanes.Project) []workers.GlimpsedLane
 	}
 	// ShowAgents says who can be a worker.
-	ShowAgents interface{ Execute() []workers.ReadyAgent }
+	ShowAgents interface {
+		Execute(project lanes.Project) []workers.ReadyAgent
+	}
+	// AllowFreeModels takes the user's word on free models in a project.
+	AllowFreeModels interface {
+		Execute(in workers.AllowFreeModelsInput) error
+	}
 	// ShowItem says how one item is coming on.
 	ShowItem interface {
 		Execute(in workers.ShowItemInput) (workers.ShownItem, error)
@@ -191,6 +197,7 @@ type Lanes struct {
 	ShowLane        ShowLane
 	ShowLanes       ShowLanes
 	ShowAgents      ShowAgents
+	AllowFreeModels AllowFreeModels
 	ShowItem        ShowItem
 	ShowWorker      ShowWorker
 	ShowChat        ShowChat
@@ -217,6 +224,8 @@ type laneView struct {
 	Refusal   string       `json:"refusal"`
 	Workers   []workerView `json:"workers"`
 	Sandboxes int          `json:"sandboxes"`
+	// FreeModels says that the user allowed them here.
+	FreeModels bool `json:"freeModels"`
 	// Unsaved says that clearing them loses work.
 	Unsaved bool `json:"unsaved"`
 }
@@ -470,8 +479,11 @@ func viewGlimpse(lane workers.GlimpsedLane) glimpseView {
 }
 
 // chosen is what the page sends about one worker or item. Model is who is to build the item, or "" for
-// the usual one.
-type chosen struct{ Worker, Item, Model string }
+// the usual one, and Allow whether free models may work on the project.
+type chosen struct {
+	Worker, Item, Model string
+	Allow               bool
+}
 
 // chatView is a chat as its page reads it, again and again.
 type chatView struct {
@@ -518,7 +530,7 @@ func (l Lanes) Close() {
 // lane shows the workers of project.
 func (l Lanes) lane(ctx context.Context, project lanes.Project) (laneView, error) {
 	shown, err := l.ShowLane.Execute(ctx, project)
-	return laneView{shown.Lane.Known, texts(shown.Lane.Limits), shown.Lane.Missing, shown.Lane.Refusal(), views(shown.Workers, viewListed), shown.Sandboxes, shown.Unsaved}, err
+	return laneView{shown.Lane.Known, texts(shown.Lane.Limits), shown.Lane.Missing, shown.Lane.Refusal(), views(shown.Workers, viewListed), shown.Sandboxes, shown.FreeModels, shown.Unsaved}, err
 }
 
 // Handler serves /lanes.js, /lanes.css and what they ask for below /api/lanes/, the page of a
@@ -648,7 +660,7 @@ func (l Lanes) Handler() http.Handler {
 	show("/items/{item}", func(r *http.Request, project lanes.Project) (any, error) {
 		shown, err := l.ShowItem.Execute(workers.ShowItemInput{Project: project, Item: r.PathValue("item")})
 		view := one(shown)
-		view.Agents = views(l.ShowAgents.Execute(), func(a workers.ReadyAgent) agentView {
+		view.Agents = views(l.ShowAgents.Execute(project), func(a workers.ReadyAgent) agentView {
 			return agentView{a.Name, views(a.Models, func(m lanes.Model) modelView { return modelView{m.Name, m.For} })}
 		})
 		return view, err
@@ -709,6 +721,9 @@ func (l Lanes) Handler() http.Handler {
 	do("copy", func(ctx context.Context, project lanes.Project, what chosen) (any, error) {
 		refusal, err := l.CopyWork.Execute(ctx, workers.CopyWorkInput{Project: project, ID: what.Worker})
 		return refused(refusal), err
+	})
+	do("free-models", func(_ context.Context, project lanes.Project, what chosen) (any, error) {
+		return refused(""), l.AllowFreeModels.Execute(workers.AllowFreeModelsInput{Project: project, Allow: what.Allow})
 	})
 	do("try-again", func(_ context.Context, project lanes.Project, _ chosen) (any, error) {
 		return refused(""), l.TryProjectAgain.Execute(project)

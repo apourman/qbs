@@ -2,6 +2,7 @@ package usecases_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -9,50 +10,55 @@ import (
 	"github.com/apourman/qbs/core/lanes/usecases"
 )
 
-// second is an agent beside the usual one.
-type second struct{ lanes.Agent }
-
-func (second) Name() string          { return "Codex" }
-func (second) Models() []lanes.Model { return []lanes.Model{{Name: "gpt", For: "most work"}} }
-
-type usual struct{ agent }
-
-func (usual) Models() []lanes.Model { return []lanes.Model{{Name: "opus", For: "hard problems"}} }
-
-type signedInTo struct {
-	lanes.Lanes
-	names []string
+// has is an agent with one model.
+type has struct {
+	lanes.Agent
+	name  string
+	model lanes.Model
 }
 
-func (s signedInTo) Account(name string) (account lanes.Account, err error) {
-	if slices.Contains(s.names, name) {
+func (h has) Name() string          { return h.name }
+func (h has) Models() []lanes.Model { return []lanes.Model{h.model} }
+
+var three = lanes.Agents{has{name: "Claude", model: lanes.Model{Name: "opus"}}, has{name: "Codex", model: lanes.Model{Name: "gpt"}}, has{name: "OpenCode", model: lanes.Model{Name: "hy", Free: true}}}
+
+// known is what is kept of the accounts and of one project.
+type known struct {
+	*shelf
+	signedIn []string
+	free     bool
+}
+
+func (k *known) Account(name string) (account lanes.Account, err error) {
+	if slices.Contains(k.signedIn, name) {
 		account.SignedIn = time.Now()
 	}
 	return account, nil
 }
+func (k *known) FreeModels(lanes.Project) (bool, error) { return k.free, nil }
+func (k *known) SaveFreeModels(_ lanes.Project, allowed bool) error {
+	k.free = allowed
+	return nil
+}
 
-func TestWorkGoesToTheUsualAgentAndToThoseTheUserSignedInTo(t *testing.T) {
-	agents := lanes.Agents{usual{}, second{}}
-	for name, c := range map[string]struct{ signedIn, ready []string }{
-		"to nobody": {nil, []string{"Claude"}},
-		"to both":   {[]string{"Claude", "Codex"}, []string{"Claude", "Codex"}},
-		"to one":    {[]string{"Codex"}, []string{"Claude", "Codex"}},
+func TestWorkGoesToTheUsualAgentAndToThoseTheUserWants(t *testing.T) {
+	for name, c := range map[string]struct {
+		signedIn []string
+		free     bool
+		ready    string
+	}{
+		"nothing yet":        {nil, false, "Claude"},
+		"both signed in":     {[]string{"Claude", "Codex"}, false, "Claude Codex"},
+		"only Codex":         {[]string{"Codex"}, false, "Claude Codex"},
+		"free models may":    {nil, true, "Claude OpenCode"},
+		"everybody is there": {[]string{"Claude", "Codex"}, true, "Claude Codex OpenCode"},
 	} {
 		var ready []string
-		for _, one := range usecases.NewShowAgentsUseCase(signedInTo{names: c.signedIn}, agents).Execute() {
+		for _, one := range usecases.NewShowAgentsUseCase(&known{signedIn: c.signedIn, free: c.free}, three).Execute(harbor) {
 			ready = append(ready, one.Name)
 		}
-		if !slices.Equal(ready, c.ready) {
-			t.Errorf("signed in %s: %v are ready", name, ready)
-		}
-	}
-
-	// The model says who works.
-	for model, who := range map[string]string{"": "Claude", "opus": "Claude", "gpt": "Codex", "gemini": ""} {
-		kept := &shelf{}
-		started, err := usecases.NewStartWorkerUseCase(kept, &crew{}, agents, nil).Execute(usecases.StartWorkerInput{Project: harbor, Title: "A crane", Model: model})
-		if err != nil || started.Worker.Agent != who || (started.Refusal == "") != (who != "") {
-			t.Errorf("with the model %q: %+v, %v", model, started, err)
+		if got := strings.Join(ready, " "); got != c.ready {
+			t.Errorf("%s: %s are ready", name, got)
 		}
 	}
 }

@@ -11,6 +11,7 @@ on:
       - core/lanes/**
       - tools/testkit/claude/**
       - tools/testkit/codex/**
+      - tools/testkit/opencode/**
       - tools/testkit/sandboxes/**
       - core/shared/domain/sandbox.go
       - core/tests/sandbox_test.go
@@ -18,6 +19,7 @@ on:
       - core/tests/chat_sandbox_test.go
       - core/tests/sign_in_sandbox_test.go
       - core/tests/codex_sandbox_test.go
+      - core/tests/opencode_sandbox_test.go
       - core/tests/notes_sandbox_test.go
       - core/backlog/data/desk.go
       - app/lanes/presentation/desk.go

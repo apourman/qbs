@@ -14,6 +14,8 @@ type ShownLane struct {
 	Workers []lanes.Worker
 	// Sandboxes counts those that are kept for its workers.
 	Sandboxes int
+	// FreeModels says that the user allowed them here.
+	FreeModels bool
 	// Unsaved says that one of them holds work that could not be saved, which clearing loses.
 	Unsaved bool
 }
@@ -37,6 +39,9 @@ func (u ShowLaneUseCase) Execute(ctx context.Context, project lanes.Project) (Sh
 		return ShownLane{}, err
 	}
 	shown := ShownLane{Lane: lane}
+	if shown.FreeModels, err = u.lanes.FreeModels(project); err != nil {
+		return shown, err
+	}
 	workers, err := present(u.lanes, u.shift, project)
 	if err != nil || len(workers) == 0 {
 		return shown, err

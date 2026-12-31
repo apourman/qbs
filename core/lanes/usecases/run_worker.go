@@ -167,6 +167,11 @@ func (u RunWorkerUseCase) whenRoom(ctx context.Context, in RunWorkerInput, start
 // prepare gets everything ready. started says from where, once there is a copy to save. A worker
 // that carries on gets what it made before.
 func (u RunWorkerUseCase) prepare(ctx, watching context.Context, in RunWorkerInput, agent lanes.Agent, worker lanes.Worker, sandbox string, full *atomic.Bool) (started lanes.Start, given lanes.Given, err error) {
+	if refusal, err := notAllowed(u.lanes, in.Project, agent); err != nil {
+		return started, given, err
+	} else if refusal != "" {
+		return started, given, lanes.Trouble{Text: refusal}
+	}
 	start, copied := worker.From, cmp.Or(worker.Made, worker.From.Commit)
 	if start.Commit == "" {
 		u.did(in, "Looking for the newest version of the project")

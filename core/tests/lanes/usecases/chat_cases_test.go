@@ -54,7 +54,7 @@ func (p *parrot) Converse(_ context.Context, _ string, c lanes.Conversation) err
 
 type noTools struct{ lanes.Toolbox }
 
-func (noTools) Tools() []lanes.Tool { return nil }
+func (noTools) Tools(lanes.Project) []lanes.Tool { return nil }
 
 type calls struct{ bells }
 

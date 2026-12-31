@@ -20,8 +20,7 @@ you wrote.
 - **Stop** beside **Send** ends what the chat is at. Its workers go on. Write to it to have it go on.
 - **A question** has answers to press. You can also write another one.
 - **The model** of each worker is the chat's choice: the cheapest that will do, or one of [Codex's](workers.md#codex-as-a-worker) once
-  you signed in to that. Name one, and it takes
-  that.
+  you signed in to that, or a [free one](workers.md#free-models) once you allowed those. Name one, and it takes that.
 
 ## A worker's question
 

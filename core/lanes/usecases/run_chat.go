@@ -152,7 +152,7 @@ func (u RunChatUseCase) converse(ctx context.Context, in RunChatInput) (again bo
 		})
 	}
 	err = u.talker.Converse(talking, in.Project.ChatSandbox(), lanes.Conversation{
-		Brief: lanes.ChatBrief, Tools: u.tools.Tools(),
+		Brief: lanes.ChatBrief, Tools: u.tools.Tools(in.Project),
 		Use: func(ctx context.Context, name string, input []byte) (string, error) {
 			return u.tools.Use(ctx, in.Project, name, input)
 		},
