@@ -73,7 +73,9 @@ Raising version and digest in `server.go` is all that a release needs. A Forgejo
 newer one starts with it, and an older one then refuses it. So `update.go` does it when Forgejo is
 started, in this order. One that runs keeps its version until it is stopped.
 
-1. The new image is downloaded, while nothing has changed. Without internet it ends here.
+1. The new image is downloaded, while nothing has changed. Without internet, or after 5 minutes, it ends
+   here. The sandbox that downloads it holds Forgejo's port, as each sandbox of that name does: a running one
+   is what says that no other program answers there.
 2. The disk is copied to `before.raw`. Of its 256 GB only what was written is read and takes space, which
    Linux and Windows each tell in their own way. The copy is made outside any sandbox, bit by bit, so it
    needs neither of the two Forgejos.

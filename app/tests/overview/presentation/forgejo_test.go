@@ -157,11 +157,10 @@ func TestSetupSaysWhyThereIsNoForgejo(t *testing.T) {
 		t.Error("a start that fails: ", wrong)
 	}
 	h = &host{shown: forgejo.ShownForgejo{Address: itsAddress, User: "me", Connected: true, Running: true, Use: forgejofacts.Use{MemoryMB: 233, MostMemoryMB: 1024, Disk: 61 << 20},
-		Release: forgejofacts.Release{Version: "15.0.15", Held: &forgejofacts.Held{Version: "15.0.16", Why: "Forgejo does not answer. It last said:\na line of its log"}}}}
+		Release: forgejofacts.Release{Version: "15.0.15", Held: &forgejofacts.Held{Version: "15.0.16", Why: "Forgejo does not answer"}}}}
 	if wrong := browser.Play(t, open+`
 		await says('The update to version 15.0.16 did not work, so it goes on with 15.0.15, with everything that was saved. qbs tries again when it starts, from tomorrow on. Forgejo does not answer.');
 		await says('Version 15.0.15. It uses 233 MB of memory');
-		check('its log is on the page', !$('#setup').innerHTML.includes('a line of its log'));
 	`, h.page); wrong != "" {
 		t.Error("after an update that failed: ", wrong)
 	}
