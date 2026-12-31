@@ -370,7 +370,7 @@ func TestSavingOnThePage(t *testing.T) {
 
 		$('#nav button').click();
 		await until('Home', () => $('.projects'));
-		await until('the time', () => text('.top').includes('Notes saved just now'));
+		await until('the time', () => text('#home-head').includes('Notes saved just now'));
 		check('nothing about saving waits', !text('#lists').includes('not saved') && !text('#lists').includes('only on this computer online'));
 		$('#new').click();
 		await until('New project', () => $('[name=saveOnline]') && !$('[name=saveOnline]').closest('label').hidden);
@@ -386,7 +386,7 @@ func TestHomeSaysWhenSavingFailsAndAsksAboutNewProjects(t *testing.T) {
 		const line = title => $$('#lists .r').find(r => r.querySelector('.t')?.textContent === title);
 		const failed = await until('the failure', () => line('Your notes are not saved on GitHub'));
 		check('it says why and since when', failed.textContent.includes('is private') && failed.textContent.includes('Last saved'));
-		check('the top says so', $('.top').textContent.includes('Saving needs attention'));
+		check('the top says so', $('#home-head').textContent.includes('Saving needs attention'));
 		check('it names what may hold a key', !!line('A file is only on this computer'));
 		const asks = await until('the new project', () => line('Save the notes of new-thing online?'));
 		check('nothing asks about the client', !line('Save the notes of client-work online?'));

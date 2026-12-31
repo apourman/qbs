@@ -51,8 +51,10 @@ const until = async (what, yes) => {
     try { const found = yes(); if (found) return found; } catch {}
     const now = await tick();
     end ??= now + %d;
-    if (now > end) throw new Error('it never came to this: ' + what);
+    if (now > end) break;
   }
+  const says = f.contentDocument.body.innerText.replace(/\s+/g, ' ').slice(0, 2000);
+  throw new Error('it never came to this: ' + what + '; the page says: ' + says);
 };
 const type = (box, text) => { box.focus(); box.value = text; box.dispatchEvent(new f.contentWindow.Event('input', { bubbles: true })); };
 const wrong = [], check = (what, yes) => { if (!yes) wrong.push(what); };

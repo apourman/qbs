@@ -1,6 +1,6 @@
 # The qbs app
 
-What qbs's icon opens: the page, with Home, New project, [Bring one in](../docs/bringing-in.md), Setup and each project's
+What qbs's icon opens: the page, with the [workshop](../docs/workshop.md), New project, [Bring one in](../docs/bringing-in.md), Setup and each project's
 [chat](../docs/chat.md), board, [notes](../docs/adr/0003-notes-editor.md) and where its code is
 [saved](../docs/forgejo.md), in a browser on this computer only. The page
 is a library that [`qbs`](../cli/README.md) serves for `qbs app` and `qbs backlog`. On
@@ -48,7 +48,7 @@ that it has the same key and shows the same folder. Closing a window leaves `qbs
 
 **Remove from qbs**, at the end of a project's page, only takes it off the list, by a file in
 `~/.config/qbs/removed/`, and deletes the sandboxes kept for its
-[workers](../docs/workers.md). **Removed projects** on Home brings it back, as New project with
+[workers](../docs/workers.md). **Removed projects** in the workshop brings it back, as New project with
 its name does. `qbs backlog` still opens its board.
 
 ## The version

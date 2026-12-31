@@ -165,6 +165,20 @@ func projectIn(store overviewfiles.Store) func(name string) (lanes.Project, erro
 	}
 }
 
+// projectsOf hands the projects that are on the list, as list finds them, to the lanes.
+func projectsOf(listProjects interface {
+	Execute() ([]overviewdomain.Project, error)
+}) func() ([]lanes.Project, error) {
+	return func() ([]lanes.Project, error) {
+		found, err := listProjects.Execute()
+		var listed []lanes.Project
+		for _, project := range found {
+			listed = append(listed, laneOf(project))
+		}
+		return listed, err
+	}
+}
+
 // tidied has the sandboxes that an earlier qbs left looked after, and says when that is over.
 // Until then no worker or chat gets one: it could be stopped under them.
 type tidied struct {
@@ -220,11 +234,14 @@ func (l laneCases) page(store overviewfiles.Store) lanespage.Lanes {
 	tidy := tidied{workers.NewTidyLanesUseCase(l.kept, l.shift, l.calls, l.rooms, booths), make(chan struct{}), &sync.Once{}}
 	later := func(run func() error) { inBackground(func() error { <-tidy.over; return run() }) }
 	page := lanespage.Lanes{
-		Folder: realFolder(store.Folder), Find: projectIn(store), Items: l.items(store, later),
+		Folder: realFolder(store.Folder), Find: projectIn(store), List: projectsOf(overview.NewListProjectsUseCase(store)), Items: l.items(store, later),
 		ShowLane:        workers.NewShowLaneUseCase(l.kept, l.shift, l.rooms),
+		ShowLanes:       workers.NewShowLanesUseCase(l.kept, l.shift, l.calls),
 		ShowItem:        workers.NewShowItemUseCase(l.kept, l.shift),
 		ShowWorker:      workers.NewShowWorkerUseCase(l.kept, l.shift),
 		ShowChat:        workers.NewShowChatUseCase(l.kept, l.calls),
+		ShowNumbers:     workers.NewShowNumbersUseCase(l.kept, l.talker),
+		ChooseModel:     workers.NewChooseModelUseCase(l.kept, l.talker),
 		SayToChat:       workers.NewSayToChatUseCase(l.kept, l.calls),
 		TryChatAgain:    workers.NewTryChatAgainUseCase(l.calls),
 		CloseChats:      workers.NewCloseChatsUseCase(l.calls),

@@ -1,0 +1,15 @@
+/* The numbers of a lane, <qbs-model>, <qbs-tokens> and <qbs-plan>. They use the colours of ui.css. */
+qbs-model { display:flex; flex-wrap:wrap; gap:6px 8px; align-items:center; min-width:0; }
+qbs-model select { font-size:13px; font-weight:500; border-color:var(--line-strong); border-radius:7px; padding:3px 6px; max-width:100%; color:var(--ink); }
+qbs-model .quiet, .numbers .quiet { color:var(--muted); font-size:12.5px; margin:0; }
+qbs-tokens, qbs-plan { display:block; }
+qbs-tokens:empty, qbs-plan:empty { display:none; }
+.numbers h2 { margin:20px 0 8px; font-size:14px; font-weight:600; }
+.numbers h2 span { font-weight:400; color:var(--muted); font-size:13px; }
+.numbers .kv { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 10px; font-size:13px; overflow-wrap:anywhere; }
+.numbers .kv > span + span { color:var(--muted); white-space:nowrap; }
+.numbers .kv small { grid-column:1 / -1; color:var(--muted); font-size:12px; margin-bottom:6px; }
+.numbers .bar { height:7px; border-radius:4px; background:var(--sunk); overflow:hidden; margin:4px 0; }
+.numbers .bar i { display:block; height:100%; background:var(--accent); }
+.numbers .quiet + .kv { margin-top:8px; }
+.numbers .bar + .quiet { margin-bottom:8px; }

@@ -9,11 +9,13 @@ qbs-chat { display:block; height:100%; container-type:inline-size; }
 .ct .note { color:var(--muted); font-size:13px; margin:0; white-space:pre-wrap; }
 .ct .hello { color:var(--muted); margin:auto 0; }
 .ct .ask, .ct .left, .ct .trouble { border:1px solid var(--bug); border-radius:8px; padding:12px 14px; display:grid; gap:9px; }
-.ct .ask { background:var(--bug-soft); } .ct .left { border-left-width:4px; }
+.ct .ask { background:var(--bug-soft); border-color:#e39b00; } .ct .left { border-left-width:4px; }
 .ct .ask.over { background:none; border-color:var(--line-strong); }
 .ct .ask b, .ct .left b { display:flex; gap:8px; font-weight:600; line-height:1.4; }
-/* A triangle says that something waits for the user, whatever the colours. */
-.ct .log > .waits > b::before { content:""; flex:none; margin-top:5px; align-self:flex-start; border:6px solid transparent; border-top:0; border-bottom:10px solid var(--bug); }
+/* A triangle says that a question waits for the user, and an empty box that a check does,
+   whatever the colours. */
+.ct .log > .waits > b::before { content:""; flex:none; margin-top:5px; align-self:flex-start; border:6px solid transparent; border-top:0; border-bottom:10px solid #e39b00; }
+.ct .log > .left.waits > b::before { width:11px; height:11px; border:2px solid var(--bug); border-radius:2px; margin-top:5px; }
 .ct .left p, .ct .left ul, .ct .trouble p { margin:0; } .ct .left ul { padding-left:18px; }
 .ct .acts { display:flex; flex-wrap:wrap; gap:7px; align-items:center; }
 .ct .ask .btn { white-space:normal; text-align:left; }
@@ -23,9 +25,9 @@ qbs-chat { display:block; height:100%; container-type:inline-size; }
 @media (prefers-reduced-motion: reduce) { .ct .at::before { animation:none; } }
 .ct form { border:1px solid var(--line-strong); border-radius:11px; background:var(--panel); margin-top:8px; } .ct form:focus-within { border-color:var(--link); }
 .ct textarea { display:block; width:100%; border:0; background:none; resize:none; height:66px; padding:11px 13px; outline:0; font-size:15px; }
-.ct form div { display:flex; gap:10px; align-items:center; padding:0 9px 9px 13px; font-size:12.5px; color:var(--muted); } .ct form .btn { margin-left:auto; }
+.ct form > div { display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center; padding:0 9px 9px; font-size:12.5px; color:var(--muted); } .ct form .btn { margin-left:auto; }
 .ct aside { overflow-y:auto; padding-top:18px; }
-.ct aside h2.sec { margin:0 0 8px; font-size:14px; }
+.ct aside h2.sec { margin:0 0 8px; font-size:14px; } .ct aside > * + * { margin-top:20px; }
 @container (max-width: 760px) {
   .ct { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto; gap:10px; padding:0 14px 12px; }
   .ct aside { grid-row:1; max-height:34vh; padding-top:12px; border-bottom:1px solid var(--line); padding-bottom:10px; } .ct { grid-template-rows:auto minmax(0,1fr); }

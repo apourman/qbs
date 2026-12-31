@@ -444,6 +444,9 @@ func (a *app) letIn() (http.Handler, error) {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		query := r.URL.Query()
 		if !query.Has("ticket") {
+			// An answer that comes line by line may begin before all of the question has gone on to
+			// qbs. The server closes the rest of it then, and the proxy drops the answer.
+			_ = http.NewResponseController(w).EnableFullDuplex()
 			pages.ServeHTTP(w, r)
 			return
 		}

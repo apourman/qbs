@@ -1,8 +1,9 @@
 # The chat
 
 Each project has a chat. You say what you want built or changed, and it does the rest: it plans, gives
-the parts to [workers](workers.md), checks what they made and brings it into the project. Open it with
-**Open the chat** on the project's page.
+the parts to [workers](workers.md), checks what they made and brings it into the project. It is the first
+tab of the project's page, and its lane in the [workshop](workshop.md) has a box to write to it, its
+question and what waits for your check.
 
 It needs what workers need: sandboxes, which **Setup** makes ready, and `qbs workers sign-in` once in a
 terminal. The chat says so when one is missing, and keeps what you wrote.
@@ -17,6 +18,20 @@ terminal. The chat says so when one is missing, and keeps what you wrote.
 - **A question** has answers to press. You can also write another one.
 - **The model** of each worker is the chat's choice: the cheapest that will do. Name one, and it takes
   that.
+
+## Model, tokens and plan
+
+Under the box for your message are the model that the chat runs on, how hard it thinks and how full
+the conversation is. You can change the first two there. The change holds from the next answer on,
+and until then the page says what is still in use.
+
+Beside the chat are what is left of your plan and the tokens that the project's chat and workers
+used today, for each model. Each worker shows its model, how long it has worked and its tokens.
+
+Every number is what Claude's own command says, asked without using tokens. What it does not say
+is left out. Where it gives no plan limits, such as with a key in place of a plan, or says them in
+a way that qbs does not know, the page says so. No amount of money is shown. Claude marks the
+question about the limits as experimental, so a newer version may stop answering it.
 
 ## What it does with the project
 

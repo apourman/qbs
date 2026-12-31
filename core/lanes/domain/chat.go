@@ -50,6 +50,10 @@ type Chat struct {
 	Unheard []string
 	// Trouble is why the chat does not go on.
 	Trouble Trouble
+	// Chosen is the model and effort that the user chose, and Running what it really ran on
+	// when the agent was asked last.
+	Chosen  Choice
+	Running Running
 }
 
 const (
@@ -132,6 +136,30 @@ func (c *Chat) Stopped(why string) {
 // Left lists for the user what is left to check of the work of w.
 func (c *Chat) Left(w Worker) {
 	c.add(Entry{Kind: ToCheck, Text: w.Title, List: slices.Clone(w.Report.Left), Worker: w.ID})
+}
+
+// Glimpse is what a chat shows beside those of other projects.
+type Glimpse struct {
+	// Question is the one that waits for the user. Its N is 0 when there is none.
+	Question Entry
+	// Last is what the user or the chat said last. Its N is 0 when nobody said anything.
+	Last Entry
+	// Trouble is why the chat does not go on.
+	Trouble Trouble
+}
+
+// Glimpse returns that of c.
+func (c *Chat) Glimpse() Glimpse {
+	seen := Glimpse{Trouble: c.Trouble}
+	for _, entry := range c.Entries {
+		switch {
+		case entry.Kind == FromUser || entry.Kind == FromChat:
+			seen.Last = entry
+		case entry.N == c.Question:
+			seen.Question = entry
+		}
+	}
+	return seen
 }
 
 // event is how the agent knows what qbs tells it from what the user says.

@@ -235,7 +235,7 @@ func TestNewProjectScreenWithOnlyGitHub(t *testing.T) {
 		check('it leads to the repository', $$('.made a').length === 1 && link.textContent === 'Open repository' && link.href === 'https://github.com/octo/recipe-box');
 		$('#nav button').click();
 		await until('Home', () => $('.projects'));
-		check('Home says where it is', $('.p').textContent.includes('On GitHub') && !$('#lists').textContent.includes('only on this computer'));`, func() http.Handler {
+		check('Home says where it is', $('.lane').textContent.includes('On GitHub') && !$('#lists').textContent.includes('only on this computer'));`, func() http.Handler {
 		c = newComputer(t)
 		for _, name := range []string{".config", "vault"} {
 			if err := os.RemoveAll(c.Path(name)); err != nil {

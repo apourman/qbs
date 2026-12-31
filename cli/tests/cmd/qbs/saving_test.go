@@ -97,7 +97,7 @@ func TestAnOldFolderDoesNotSayTheNotesOfTheNewOneAreSaved(t *testing.T) {
 		await until('Setup by itself', () => $('.do'));
 		$('#nav button').click();
 		await until('Home', () => $('.projects'));
-		check('nothing says the notes are saved', !$('.top').textContent.includes('saved') && !$('#lists').textContent.includes('Waiting for you'));`, func() http.Handler {
+		check('nothing says the notes are saved', !$('#home-head').textContent.includes('saved') && !$('#lists').textContent.includes('Waiting for you'));`, func() http.Handler {
 		c := newComputer(t)
 		c.reported(0, "**No problems.**\n", "vault")
 		c.change("notes", `{"folder":"~/notes"}`)
@@ -144,7 +144,7 @@ func TestSavingScreensSayInWordsWhatFailsAndWhere(t *testing.T) {
 		const waiting = await until('the warnings', () => $('#lists').textContent.includes('Waiting for you') && $('#lists'));
 		check('it names the failing folder', waiting.textContent.includes('Saving the notes in ~/vault needs attention') && waiting.textContent.includes('The disk is full.'));
 		check('it names the stopped one', waiting.textContent.includes('No backup report for the notes in ~/qbs-notes since '));
-		check('the top says so', $('.top').textContent.includes('Saving needs attention'));
+		check('the top says so', $('#home-head').textContent.includes('Saving needs attention'));
 
 		$('[data-to=setup]').click();
 		const rows = () => $$('.con').filter(r => r.textContent.includes('Online backup'));

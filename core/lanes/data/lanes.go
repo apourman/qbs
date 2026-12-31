@@ -25,9 +25,11 @@ import (
 //	lane.json         what qbs learned of the project
 //	workers/<id>.json one for each worker
 //	chat.json         the conversation with the user
+//	tokens.json       what the chat and workers used today (numbers_file.go)
 //	made.git          what they made (code.go)
 //	copies/           what the user took a look at
 type Folder struct {
+	// Dir holds them, and beside them what is the user's own in every project (numbers_file.go).
 	Dir string
 	mu  sync.Mutex
 }
@@ -63,6 +65,8 @@ type workerFile struct {
 	Tried   bool         `json:"tried"`
 	Checked bool         `json:"checked"`
 	Copy    string       `json:"copy"`
+	Running runningFile  `json:"running"`
+	Tokens  spentFile    `json:"tokens"`
 }
 
 type troubleFile struct {
@@ -114,7 +118,7 @@ func to[T, V any](list []T, change func(T) V) []V {
 func written(w lanes.Worker) workerFile {
 	return workerFile{
 		w.Item, w.Title, w.Task, w.Agent, w.Model, w.Session, w.ByChat, w.Unheard, w.Handed, w.State, troubleFile(w.Trouble), w.Started, w.Ended, to(w.Steps, func(s lanes.Step) stepFile { return stepFile(s) }),
-		startFile(w.From), w.Made, to(w.Changes, func(c lanes.Change) changeFile { return changeFile(c) }), reportFile(w.Report), broughtFile(w.Brought), w.Tried, w.Checked, w.Copy,
+		startFile(w.From), w.Made, to(w.Changes, func(c lanes.Change) changeFile { return changeFile(c) }), reportFile(w.Report), broughtFile(w.Brought), w.Tried, w.Checked, w.Copy, runningOut(w.Running), spentOut(w.Tokens),
 	}
 }
 
@@ -123,6 +127,7 @@ func (f workerFile) worker(id string) lanes.Worker {
 		ID: id, Item: f.Item, Title: f.Title, Task: f.Task, Agent: f.Agent, Model: f.Model, Session: f.Session, ByChat: f.ByChat, Unheard: f.Unheard, Handed: f.Handed, State: f.State, Trouble: lanes.Trouble(f.Trouble), Started: f.Started, Ended: f.Ended,
 		Steps: to(f.Steps, func(s stepFile) lanes.Step { return lanes.Step(s) }), From: lanes.Start(f.From), Made: f.Made,
 		Changes: to(f.Changes, func(c changeFile) lanes.Change { return lanes.Change(c) }), Report: lanes.Report(f.Report), Brought: lanes.Brought(f.Brought), Tried: f.Tried, Checked: f.Checked, Copy: f.Copy,
+		Running: runningIn(f.Running), Tokens: spentIn(f.Tokens),
 	}
 }
 

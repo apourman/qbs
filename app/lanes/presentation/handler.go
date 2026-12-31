@@ -21,7 +21,7 @@ import (
 	workflows "github.com/apourman/qbs/core/workflows/usecases"
 )
 
-//go:embed lanes.js lanes.css chat.js chat.css
+//go:embed lanes.js lanes.css chat.js chat.css numbers.js numbers.css workshop.js workshop.css
 var files embed.FS
 
 //go:embed chat.html
@@ -32,6 +32,10 @@ type (
 	// ShowLane says what they do and what they cannot.
 	ShowLane interface {
 		Execute(ctx context.Context, project lanes.Project) (workers.ShownLane, error)
+	}
+	// ShowLanes shows those of many projects at once.
+	ShowLanes interface {
+		Execute(projects []lanes.Project) []workers.GlimpsedLane
 	}
 	// ShowItem says how one item is coming on.
 	ShowItem interface {
@@ -44,6 +48,14 @@ type (
 	// ShowChat shows the conversation of a project.
 	ShowChat interface {
 		Execute(project lanes.Project) (workers.ShownChat, error)
+	}
+	// ShowNumbers shows the model, the tokens and what is left of the plan.
+	ShowNumbers interface {
+		Execute(project lanes.Project) (workers.ShownNumbers, error)
+	}
+	// ChooseModel sets the model and effort of a chat.
+	ChooseModel interface {
+		Execute(in workers.ChooseModelInput) (refusal string, err error)
 	}
 	// SayToChat takes what the user says or answers.
 	SayToChat interface {
@@ -110,12 +122,17 @@ type Lanes struct {
 	Folder string
 	// Find returns the project called name, or an error matching fs.ErrNotExist.
 	Find func(name string) (lanes.Project, error)
+	// List returns all of them that the user did not remove.
+	List func() ([]lanes.Project, error)
 	// Items returns the use cases for the backlog of project.
 	Items           func(project lanes.Project) (Items, error)
 	ShowLane        ShowLane
+	ShowLanes       ShowLanes
 	ShowItem        ShowItem
 	ShowWorker      ShowWorker
 	ShowChat        ShowChat
+	ShowNumbers     ShowNumbers
+	ChooseModel     ChooseModel
 	SayToChat       SayToChat
 	TryChatAgain    TryChatAgain
 	CloseChats      CloseChats
@@ -135,6 +152,20 @@ type laneView struct {
 	Refusal   string       `json:"refusal"`
 	Workers   []workerView `json:"workers"`
 	Sandboxes int          `json:"sandboxes"`
+}
+
+// glimpseView is a lane beside the others, as the page reads all of them again and again.
+type glimpseView struct {
+	Project string `json:"project"`
+	Missing string `json:"missing"`
+	// Busy says that the chat is at work.
+	Busy    bool   `json:"busy"`
+	Trouble string `json:"trouble"`
+	// Question waits for the user, or is null, and Last is what they or the chat said last, or null.
+	Question *entryView   `json:"question"`
+	Last     *entryView   `json:"last"`
+	Workers  []workerView `json:"workers"`
+	Problem  string       `json:"problem"`
 }
 
 // itemView is what an item shows. Worker is null when there was none.
@@ -168,6 +199,9 @@ type workerView struct {
 	Checked bool   `json:"checked"`
 	Brought string `json:"brought"`
 	Copy    string `json:"copy"`
+	// Uses is the model that its agent said it runs on, or "", and Tokens what it used.
+	Uses   string       `json:"uses"`
+	Tokens []tokensView `json:"tokens"`
 }
 
 type stepView struct {
@@ -216,7 +250,42 @@ func viewWorker(w lanes.Worker) workerView {
 		}),
 		Report: reportView{w.Report.Summary, texts(w.Report.Checked), texts(w.Report.Left), texts(w.Report.Look)},
 		Waits:  w.WaitsForCheck(), Checked: w.Checked, Brought: w.Brought.Branch, Copy: w.Copy,
+		Uses: w.Running.Model, Tokens: viewSpent(w.Tokens),
 	}
+}
+
+// viewListed is a worker in a list, which shows neither all steps nor the changes.
+func viewListed(w lanes.Worker) workerView {
+	view := viewWorker(w)
+	view.Steps, view.Changes = view.Steps[max(0, len(view.Steps)-1):], []changeView{}
+	return view
+}
+
+func viewEntry(e lanes.Entry) entryView {
+	return entryView{e.N, e.Kind, e.Text, texts(e.List), e.Worker}
+}
+
+// longestLast is how much a lane shows of what was said last.
+const longestLast = 300
+
+func viewGlimpse(lane workers.GlimpsedLane) glimpseView {
+	view := glimpseView{
+		Project: lane.Project.Name, Missing: lane.Lane.Missing, Busy: lane.Now.Busy, Trouble: lane.Chat.Trouble.Text,
+		Workers: views(lane.Workers, viewListed),
+	}
+	if lane.Problem != nil {
+		view.Problem = lane.Problem.Error()
+	}
+	entry := func(e lanes.Entry) *entryView {
+		if e.N == 0 {
+			return nil
+		}
+		shown := viewEntry(e)
+		return &shown
+	}
+	view.Question, lane.Chat.Last.Text = entry(lane.Chat.Question), lanes.Cut(lane.Chat.Last.Text, longestLast)
+	view.Last = entry(lane.Chat.Last)
+	return view
 }
 
 // chosen is what the page sends about one worker or item.
@@ -262,22 +331,27 @@ func (l Lanes) Close() {
 // lane shows the workers of project.
 func (l Lanes) lane(ctx context.Context, project lanes.Project) (laneView, error) {
 	shown, err := l.ShowLane.Execute(ctx, project)
-	return laneView{shown.Lane.Known, texts(shown.Lane.Limits), shown.Lane.Missing, shown.Lane.Refusal(), views(shown.Workers, func(w lanes.Worker) workerView {
-		view := viewWorker(w)
-		// A list of workers shows neither all steps nor the changes.
-		view.Steps, view.Changes = view.Steps[max(0, len(view.Steps)-1):], []changeView{}
-		return view
-	}), shown.Sandboxes}, err
+	return laneView{shown.Lane.Known, texts(shown.Lane.Limits), shown.Lane.Missing, shown.Lane.Refusal(), views(shown.Workers, viewListed), shown.Sandboxes}, err
 }
 
-// Handler serves /lanes.js, /lanes.css and what they ask for below /api/lanes/, and the page of a
-// project's chat at /chat/<project> with /chat.js and /chat.css.
+// Handler serves /lanes.js, /lanes.css and what they ask for below /api/lanes/, the page of a
+// project's chat at /chat/<project> with /chat.js and /chat.css, the parts that show the numbers
+// with /numbers.js and /numbers.css, and all lanes at /api/lanes for /workshop.js and
+// /workshop.css.
 func (l Lanes) Handler() http.Handler {
 	mux := http.NewServeMux()
 	served := http.FileServerFS(files)
-	for _, name := range []string{"lanes.js", "lanes.css", "chat.js", "chat.css"} {
+	for _, name := range []string{"lanes.js", "lanes.css", "chat.js", "chat.css", "numbers.js", "numbers.css", "workshop.js", "workshop.css"} {
 		mux.Handle("GET /"+name, served)
 	}
+	mux.HandleFunc("GET /api/lanes", func(w http.ResponseWriter, _ *http.Request) {
+		projects, err := l.List()
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		web.Send(w, http.StatusOK, map[string]any{"lanes": views(l.ShowLanes.Execute(projects), viewGlimpse)})
+	})
 	mux.HandleFunc("GET /chat/{project}", func(w http.ResponseWriter, r *http.Request) {
 		if _, err := l.Find(r.PathValue("project")); err != nil {
 			fail(w, err)
@@ -328,8 +402,12 @@ func (l Lanes) Handler() http.Handler {
 		}
 		return chatView{
 			Busy: shown.Now.Busy, Typing: shown.Now.Typing, Trouble: shown.Chat.Trouble.Text, Help: shown.Chat.Trouble.Help, Question: shown.Chat.Question,
-			Entries: views(entries, func(e lanes.Entry) entryView { return entryView{e.N, e.Kind, e.Text, texts(e.List), e.Worker} }), Waits: texts(shown.Waits),
+			Entries: views(entries, viewEntry), Waits: texts(shown.Waits),
 		}, nil
+	})
+	show("/numbers", func(_ *http.Request, project lanes.Project) (any, error) {
+		shown, err := l.ShowNumbers.Execute(project)
+		return viewNumbers(shown), err
 	})
 	show("/items/{item}", func(r *http.Request, project lanes.Project) (any, error) {
 		shown, err := l.ShowItem.Execute(workers.ShowItemInput{Project: project, Item: r.PathValue("item")})
@@ -402,7 +480,25 @@ func (l Lanes) Handler() http.Handler {
 		l.TryChatAgain.Execute(project)
 		return refused(""), nil
 	})
-	// Neither what the user says nor stopping waits for the others.
+	// Neither what the user says, their choice of model nor stopping waits for the others.
+	mux.HandleFunc("POST /api/lanes/{project}/model", func(w http.ResponseWriter, r *http.Request) {
+		var chosen struct{ Model, Effort string }
+		project, err := l.Find(r.PathValue("project"))
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if err := json.NewDecoder(r.Body).Decode(&chosen); err != nil {
+			web.Fail(w, http.StatusBadRequest, "this is not a choice")
+			return
+		}
+		refusal, err := l.ChooseModel.Execute(workers.ChooseModelInput{Project: project, Choice: lanes.Choice{Model: chosen.Model, Effort: chosen.Effort}})
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		web.Send(w, http.StatusOK, refused(refusal))
+	})
 	mux.HandleFunc("POST /api/lanes/{project}/chat", func(w http.ResponseWriter, r *http.Request) {
 		var said struct {
 			Text     string
