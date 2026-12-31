@@ -7,11 +7,12 @@
 // the page a "lanes" event.
 
 // How the numbers of models are written, here and in numbers.js.
-// modelName is what people call a model of Claude's or of OpenAI's, and another one keeps its name.
+// modelName is what people call a model of Claude's or of OpenAI's or a free one, and another one keeps
+// its name.
 const upperFirst = word => word[0].toUpperCase() + word.slice(1);
 const modelName = id => {
-  const claude = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[1m\])?$/.exec(id), gpt = /^gpt-([\d.]+)(?:-([a-z]+))?$/.exec(id);
-  return claude ? `Claude ${upperFirst(claude[1])} ${claude[2]}${claude[3] ? `.${claude[3]}` : ''}` : gpt ? `GPT-${gpt[1]}${gpt[2] ? ` ${upperFirst(gpt[2])}` : ''}` : id;
+  const claude = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[1m\])?$/.exec(id), gpt = /^gpt-([\d.]+)(?:-([a-z]+))?$/.exec(id), free = /^([\w.-]+)-free$/.exec(id);
+  return claude ? `Claude ${upperFirst(claude[1])} ${claude[2]}${claude[3] ? `.${claude[3]}` : ''}` : gpt ? `GPT-${gpt[1]}${gpt[2] ? ` ${upperFirst(gpt[2])}` : ''}` : free ? `${free[1].split('-').map(upperFirst).join(' ')} (free)` : id;
 };
 const tokenCount = n => n < 1000 ? `${n}` : n < 1e6 ? `${+(n / 1000).toFixed(n < 10000 ? 1 : 0)}k` : `${+(n / 1e6).toFixed(1)}M`;
 const tokenTotal = list => list.reduce((sum, t) => sum + t.in + t.out + t.cacheRead + t.cacheWritten, 0);
@@ -198,10 +199,22 @@ function showWorker(project, id) {
         : '<p class="quiet">No worker has reported on this project yet, so qbs does not know if all of it can be built and tested in a sandbox. The first one finds out, and it then says so here.</p>';
       const rows = got.workers.length ? `<div class="cards">${got.workers.slice(0, 12).map(workerCard).join('')}</div>` : '';
       const kept = got.sandboxes ? `<p class="quiet">${got.sandboxes === 1 ? 'A sandbox is' : `${got.sandboxes} sandboxes are`} kept for the next worker, with the tools that were fetched. <button class="link" data-do="clear">Clear ${got.sandboxes === 1 ? 'it' : 'them'}</button></p>` : '';
-      return `<section><h2 class="sec">Workers</h2><div class="wk">${kind}${rows}${kept}${problem}</div></section>`;
+      // What leaves this computer is said before it does, and off is off at once.
+      const others = 'What a free worker reads and writes, this project’s code and notes and your instructions included, goes to OpenCode, which may use it to improve its services, and to whoever runs the model for it, who keeps nothing by what OpenCode says.';
+      const free = got.missing ? '' : got.freeModels ? `<p class="quiet">Free models may work here. ${others} <button class="link" data-do="free-off">Turn them off</button></p>`
+        : opened.has(this.source + 'free') ? `<div class="halt" role="group" aria-label="Free models"><b>Let free models work on this project?</b><p>${others}</p><p>They cost nothing and need no sign-in. They are weaker than Claude, and any of them can be gone one day. Leave them off for work that is private or belongs to others.</p><div class="acts"><button class="btn" data-do="free-on">Allow them for ${esc(this.getAttribute('project'))}</button><button class="btn ghost" data-do="free-no">Leave them off</button></div></div>`
+        : '<p class="quiet">Free models are off here. <button class="link" data-do="free-ask">What they are</button></p>';
+      return `<section><h2 class="sec">Workers</h2><div class="wk">${kind}${rows}${kept}${free}${problem}</div></section>`;
     }
     async act(what, button) {
       if (what === 'open') { showWorker(this.getAttribute('project'), button.dataset.id); return; }
+      if (what.startsWith('free-')) {
+        what === 'free-ask' ? opened.set(this.source + 'free', '') : opened.delete(this.source + 'free');
+        if (what === 'free-on' || what === 'free-off') await this.during(button, 'One moment…', () => this.post('free-models', { allow:what === 'free-on' }));
+        await this.load(); this.draw();
+        this.querySelector('[data-do^="free-"]')?.focus();
+        return;
+      }
       if (what === 'clear' && !confirm(`Clear what is kept for workers?${this.busy(known.get(this.source)) ? ' The one that is at work is stopped.' : ''} The next one fetches its tools again. Copies you made to check are deleted. What workers made can still be brought in, but the chat cannot send it back to them.`)) return;
       await this.during(button, what === 'clear' ? 'Clearing…' : 'One moment…', () => this.post(what));
       await this.load(); this.draw(); this.tell();

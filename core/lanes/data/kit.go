@@ -22,17 +22,18 @@ import (
 // sandboxes can only read. So nothing else beside the originals can be read there, such as the
 // sign-ins of agents, and no link leads anywhere.
 type Kit struct {
-	// Dir is that folder, laid out as Claude reads one that is added to a project. What Codex reads
-	// in another form is below .codex, and codex.sh puts links to it where Codex looks.
+	// Dir is that folder, laid out as Claude reads one that is added to a project. What Codex and
+	// OpenCode read in another form is below .codex and .opencode, and their scripts put links to it
+	// where they look.
 	Dir string
 	// Skills are the folders that agents on this computer have skills in. Of two of one name
 	// the first counts.
 	Skills func() ([]string, error)
 	// Shipped has the packaged skills, for a computer where they are not installed.
 	Shipped fs.FS
-	// Claude is the folder with the user's own instructions and agents for Claude, and Codex that
-	// with those for Codex.
-	Claude, Codex string
+	// Claude is the folder with the user's own instructions and agents for Claude, and Codex and
+	// OpenCode those for them.
+	Claude, Codex, OpenCode string
 	// Usual are files that count where the user has none of the name, by their paths in Dir.
 	Usual   func() (map[string][]byte, error)
 	Program Program
@@ -50,8 +51,8 @@ const (
 	// mostOfOne is the size of a file up to which it comes along.
 	mostOfOne = 16 << 20
 	skillsIn  = ".claude/skills"
-	// codexReads is the one file in which Codex has all instructions.
-	codexReads = ".codex/AGENTS.md"
+	// inOne is the file in which Codex and OpenCode have all instructions, below a folder for each.
+	inOne = "AGENTS.md"
 )
 
 // lay sets the folder right, and says for the user what is not in it. Workers that run see what
@@ -187,12 +188,15 @@ func (k Kit) wanted() (map[string][]byte, error) {
 	if own, err := fs.ReadFile(claude, "CLAUDE.md"); err == nil {
 		wanted["CLAUDE.md"] = own
 	}
-	if own, err := fs.ReadFile(codex, "AGENTS.md"); err == nil {
-		wanted[codexReads] = own
-	}
 	guide := []byte(lanes.Guide())
 	wanted[".claude/rules/qbs-sandbox.md"] = guide
-	wanted[codexReads] = slices.Concat(wanted[codexReads], []byte("\n\n"), guide)
+	for folder, from := range map[string]fs.FS{".codex": codex, ".opencode": os.DirFS(k.OpenCode)} {
+		at := path.Join(folder, inOne)
+		if own, err := fs.ReadFile(from, inOne); err == nil {
+			wanted[at] = own
+		}
+		wanted[at] = slices.Concat(wanted[at], []byte("\n\n"), guide)
+	}
 	return wanted, nil
 }
 

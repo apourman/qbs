@@ -1,5 +1,5 @@
 // Package sandboxes gives tests stand-ins for what qbs runs workers with: a msb whose
-// sandboxes are folders of this computer, and a claude and a codex that do what their task says.
+// sandboxes are folders of this computer, and a claude, a codex and an opencode that do what their task says.
 package sandboxes
 
 import (
@@ -20,7 +20,7 @@ var (
 	turn    sync.Mutex
 )
 
-// Build builds the stand-in called name, claude, codex or msb, for system, and returns its content.
+// Build builds the stand-in called name, claude, codex, opencode or msb, for system, and returns its content.
 func Build(t *testing.T, name, system string) []byte {
 	t.Helper()
 	turn.Lock()
@@ -58,10 +58,11 @@ func StandIn(t *testing.T, dir string) {
 		t.Fatal(err)
 	}
 	for path, content := range map[string][]byte{
-		filepath.Join(bin, "msb"+exe):    Build(t, "msb", runtime.GOOS),
-		filepath.Join(bin, "claude"+exe): Build(t, "claude", runtime.GOOS),
-		filepath.Join(bin, "codex"+exe):  Build(t, "codex", runtime.GOOS),
-		filepath.Join(bin, "sudo"):       []byte("#!/bin/sh\nexec \"$@\"\n"),
+		filepath.Join(bin, "msb"+exe):      Build(t, "msb", runtime.GOOS),
+		filepath.Join(bin, "claude"+exe):   Build(t, "claude", runtime.GOOS),
+		filepath.Join(bin, "codex"+exe):    Build(t, "codex", runtime.GOOS),
+		filepath.Join(bin, "opencode"+exe): Build(t, "opencode", runtime.GOOS),
+		filepath.Join(bin, "sudo"):         []byte("#!/bin/sh\nexec \"$@\"\n"),
 		// What lets the user's browser into a real one. Here it reaches the program as it is.
 		filepath.Join(bin, "python3"):     []byte("#!/bin/sh\n"),
 		filepath.Join(dir, "in-use.json"): []byte(`{"program":"program","image":"stand-in"}`),

@@ -102,8 +102,8 @@ const which = "The number of the worker."
 var touches = schema{"type": "array", "items": schema{"type": "string"}, "description": "The files and folders of the project that it will change, as closely as you can tell, such as [\"shop/cart.js\", \"tests/shop\"]. Items that share one are not built at once. [\".\"] when you cannot tell, and it is then built alone."}
 
 // Tools implements lanes.Toolbox.
-func (t Tools) Tools() []lanes.Tool {
-	names, about := t.models()
+func (t Tools) Tools(project lanes.Project) []lanes.Tool {
+	names, about := t.models(project)
 	return []lanes.Tool{
 		tool("project", "See the project: its files, its latest changes, its workers, and what cannot be built or checked in a sandbox.", schema{}),
 		tool("backlog", "Read the project's backlog: every item that is not done, those of them with a word, or all of one item.", schema{
@@ -456,11 +456,14 @@ func broughtIn(brought workers.BroughtInWork) (string, error) {
 }
 
 // models are the names of those that a worker can use, and what the chat has to know to choose one.
-func (t Tools) models() (names []string, about string) {
+func (t Tools) models(project lanes.Project) (names []string, about string) {
 	about = "Which model does it, and so which agent. Take the cheapest that will do it well, unless the user named one. The cheapest first:"
-	ready := t.ShowAgents.Execute()
+	ready := t.ShowAgents.Execute(project)
 	for i, agent := range ready {
-		if i > 0 {
+		switch {
+		case agent.Models[0].Free:
+			about += " " + agent.Name + " has models that cost nothing and are weaker. What they are sent goes to others, which the user allowed for this project. Take one for small, clear changes only, or when the user asks for it:"
+		case i > 0:
 			about += " " + agent.Name + " is another agent, with a plan of its own. Take it when the user asks for it, for some of several workers at once so that the work is spread, or when " + ready[0].Name + " failed at it or its plan is nearly used up:"
 		}
 		for _, model := range agent.Models {

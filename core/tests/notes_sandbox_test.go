@@ -41,7 +41,7 @@ func roomsIn(home string, sandboxes shared.Sandboxes, size shared.SandboxSize, p
 		Sandboxes: sandboxes, SignIns: lanefiles.SignIns{Dir: filepath.Join(home, "sign-ins")}, Size: func() (shared.SandboxSize, error) { return size, nil },
 		Notes: lanefiles.Notes{FindNotes: notes.NewFindNotesUseCase(disk), KeepNotes: nothingTooBig{}, Home: home, Spare: filepath.Join(home, "spare")},
 		Kit: lanefiles.Kit{
-			Dir: filepath.Join(home, "kit"), Shipped: os.DirFS(filepath.Join("..", "..", ".agents", "skills")), Claude: filepath.Join(home, ".claude"), Codex: filepath.Join(home, ".codex"),
+			Dir: filepath.Join(home, "kit"), Shipped: os.DirFS(filepath.Join("..", "..", ".agents", "skills")), Claude: filepath.Join(home, ".claude"), Codex: filepath.Join(home, ".codex"), OpenCode: filepath.Join(home, ".config", "opencode"),
 			Skills: func() ([]string, error) { return nil, nil }, Program: linux(program), Laying: &sync.Mutex{},
 			Usual: func() (map[string][]byte, error) {
 				usual := map[string][]byte{}

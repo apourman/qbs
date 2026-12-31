@@ -45,16 +45,18 @@ type laneCases struct {
 	// servers are the projects that are served, and stages where.
 	servers *lanefiles.Servers
 	stages  lanefiles.Stages
-	// agents are those that the workers can be, and talker who the chats are.
-	agents lanes.Agents
-	talker lanes.Talker
+	// agents are those that the workers can be, signIns those of them that somebody signs in to, and
+	// talker who the chats are.
+	agents  lanes.Agents
+	signIns []lanes.SignInAgent
+	talker  lanes.Talker
 }
 
 func wireLanes(sandboxes sandboxCases) laneCases {
 	home, _ := os.UserHomeDir()
 	share := filepath.Join(home, ".local", "share", "qbs")
 	kept, signIns := &lanefiles.Folder{Dir: filepath.Join(share, "lanes")}, lanefiles.SignIns{Dir: filepath.Join(share, "sign-ins")}
-	claude := lanefiles.Claude{Sandboxes: sandboxes.counted, SignIns: signIns}
+	claude, codex := lanefiles.Claude{Sandboxes: sandboxes.counted, SignIns: signIns}, lanefiles.Codex{Sandboxes: sandboxes.counted, SignIns: signIns}
 	shelf := notesDisk()
 	findNotes := notes.NewFindNotesUseCase(shelf)
 	rooms := lanefiles.Rooms{
@@ -65,7 +67,7 @@ func wireLanes(sandboxes sandboxCases) laneCases {
 	return laneCases{
 		rooms: rooms, servers: &lanefiles.Servers{}, stages: lanefiles.Stages{Rooms: rooms, Disks: filepath.Join(share, "lanes-disks")},
 		kept: kept, shift: &lanefiles.Shift{Most: kept.AtOnce}, calls: &lanefiles.Calls{}, code: &lanefiles.Code{Folder: kept},
-		agents: lanes.Agents{claude, lanefiles.Codex{Sandboxes: sandboxes.counted, SignIns: signIns}}, talker: claude,
+		agents: lanes.Agents{claude, codex, lanefiles.OpenCode{Sandboxes: sandboxes.counted}}, signIns: []lanes.SignInAgent{claude, codex}, talker: claude,
 	}
 }
 
@@ -73,7 +75,7 @@ func wireLanes(sandboxes sandboxCases) laneCases {
 // and those that are packaged where the user has none.
 func wireKit(home, dir string) lanefiles.Kit {
 	kit := lanefiles.Kit{
-		Dir: dir, Shipped: qbs.BuiltinSkills(), Claude: filepath.Join(home, ".claude"), Codex: codexFolder(home), Laying: &sync.Mutex{},
+		Dir: dir, Shipped: qbs.BuiltinSkills(), Claude: filepath.Join(home, ".claude"), Codex: codexFolder(home), OpenCode: filepath.Join(home, ".config", "opencode"), Laying: &sync.Mutex{},
 		Skills: func() ([]string, error) {
 			catalog, targets, err := skillfiles.SkillDirs{}.Dirs()
 			return append(targets, catalog), err
@@ -83,7 +85,7 @@ func wireKit(home, dir string) lanefiles.Kit {
 			if err != nil {
 				return nil, err
 			}
-			usual := map[string][]byte{".claude/rules/qbs.md": instructions, ".codex/AGENTS.md": instructions}
+			usual := map[string][]byte{".claude/rules/qbs.md": instructions, ".codex/AGENTS.md": instructions, ".opencode/AGENTS.md": instructions}
 			catalog, err := agentfiles.BuiltinCatalog{}.Load()
 			if err != nil {
 				return nil, err
@@ -131,7 +133,7 @@ func (k keepNotes) Execute(project lanes.Project) (tooBig []string, err error) {
 	return tooBig, err
 }
 
-func (l laneCases) signIn(agent lanes.Agent) workers.SignInToAgentUseCase {
+func (l laneCases) signIn(agent lanes.SignInAgent) workers.SignInToAgentUseCase {
 	return workers.NewSignInToAgentUseCase(l.kept, l.rooms, agent)
 }
 
@@ -141,7 +143,7 @@ func (l laneCases) showSignIn(agent lanes.Agent) workers.ShowSignInUseCase {
 
 // signingIn has the user sign in to each agent from the page.
 func (l laneCases) signingIn() (all []*overviewpage.SigningIn) {
-	for _, agent := range l.agents {
+	for _, agent := range l.signIns {
 		all = append(all, overviewpage.NewSigningIn(agent.Name(), l.signIn(agent), l.showSignIn(agent), overviewpage.SignInWait))
 	}
 	return all
@@ -149,7 +151,7 @@ func (l laneCases) signingIn() (all []*overviewpage.SigningIn) {
 
 // signInCommands has them sign in on a terminal.
 func (l laneCases) signInCommands() (all []lanescli.Agent) {
-	for _, agent := range l.agents {
+	for _, agent := range l.signIns {
 		all = append(all, lanescli.Agent{Name: agent.Name(), SignInToAgent: l.signIn(agent)})
 	}
 	return all
@@ -306,6 +308,7 @@ func (l laneCases) page(store overviewfiles.Store) lanespage.Lanes {
 		ShowLane:        workers.NewShowLaneUseCase(l.kept, l.shift, l.rooms),
 		ShowLanes:       workers.NewShowLanesUseCase(l.kept, l.shift, l.calls),
 		ShowAgents:      workers.NewShowAgentsUseCase(l.kept, l.agents),
+		AllowFreeModels: workers.NewAllowFreeModelsUseCase(l.kept, l.shift, l.agents),
 		ShowItem:        workers.NewShowItemUseCase(l.kept, l.shift),
 		ShowWorker:      workers.NewShowWorkerUseCase(l.kept, l.shift),
 		ShowChat:        workers.NewShowChatUseCase(l.kept, l.calls),

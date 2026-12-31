@@ -109,7 +109,7 @@ func newLane(t *testing.T) lane {
 
 // agents are those that its workers can be.
 func (l lane) agents() domain.Agents {
-	return domain.Agents{l.agent, data.Codex{Sandboxes: l.agent.Sandboxes, SignIns: l.agent.SignIns}}
+	return domain.Agents{l.agent, data.Codex{Sandboxes: l.agent.Sandboxes, SignIns: l.agent.SignIns}, data.OpenCode{Sandboxes: l.agent.Sandboxes}}
 }
 
 func (l lane) signIn() {

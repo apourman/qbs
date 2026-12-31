@@ -58,6 +58,9 @@ func (u StartWorkerUseCase) Execute(in StartWorkerInput) (StartWorkerResult, err
 	if !there {
 		return StartWorkerResult{Refusal: "There is no model called " + lanes.Cut(in.Model, 40) + "."}, nil
 	}
+	if refusal, err := notAllowed(u.lanes, u.agents, in.Project, in.Model); err != nil || refusal != "" {
+		return StartWorkerResult{Refusal: refusal}, err
+	}
 	workers, err := u.lanes.Workers(in.Project)
 	if err != nil {
 		return StartWorkerResult{}, err
