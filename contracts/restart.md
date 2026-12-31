@@ -24,7 +24,13 @@ QBS_RESTARTED=5,6
 | Its value | The numbers of the open file descriptors, or on Windows of the inherited socket handles, that listen at the older one's port, with commas between them: the one at `127.0.0.1`, and the one at `::1` where the computer has it. |
 
 Before the start, the older one lets go of the Forgejo that comes with qbs, which goes on running
-and is the newer one's to end.
+and is the newer one's to end. It also ends its workers and chats and saves what they made, before
+it gives its page the ticket for the newer one, since that can take minutes.
+
+An older qbs that closes, for this or for `/api/stop`, holds a lock on the file `closing` beside
+its own lock for each folder of projects (`~/.local/share/qbs/lanes-held/<hash of the folder>/`)
+until what its workers made is saved. A newer one waits for that lock before it looks after what
+an earlier qbs left.
 
 It does so only for `qbs app` and `qbs backlog`, once every request is answered. The ports stay open
 all along, so no other program can take them, and a browser that connects meanwhile waits.

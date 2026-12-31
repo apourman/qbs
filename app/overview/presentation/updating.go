@@ -1,6 +1,7 @@
 package presentation
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"sync"
@@ -30,6 +31,8 @@ type updateView struct {
 	Failed  bool       `json:"failed"`
 	// Restart is the version of the new qbs that can take over from this one now, or "".
 	Restart string `json:"restart"`
+	// AtWork says who is at work, whom a restart interrupts, or is "" when nobody is.
+	AtWork string `json:"atWork"`
 }
 
 // updating runs one update at a time, apart from the page that asked for it, which can be
@@ -47,6 +50,12 @@ type updating struct {
 	changes atomic.Int64
 	// restart is told to have the new qbs take over.
 	restart chan struct{}
+	// atWork says who is at work, or is "".
+	atWork func() string
+	// closeLanes ends the workers and chats, and returns once what they made is saved.
+	closeLanes func()
+	// closing says that it is about to do that for the new qbs, so nothing is begun any more.
+	closing atomic.Bool
 
 	mu  sync.Mutex
 	now updateView
@@ -84,56 +93,98 @@ func (u *updating) report(doing string) {
 }
 
 func (u *updating) view() updateView {
+	atWork := u.atWork()
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	return u.now
+	view := u.now
+	view.AtWork = atWork
+	return view
 }
+
 
 // soon is within what time a page that follows an update asks for the new qbs.
 const soon = 2 * time.Second
 
-// busy reports whether an update runs, or the new qbs is about to take over.
+// busy reports whether an update runs, the new qbs is about to take over, or it waits for the
+// user's word to: another start of qbs then leaves this one, whose page asks them.
 func (u *updating) busy() bool {
+	waiting := u.atWork() != ""
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	return u.now.Busy || u.leaving > 0 || u.now.Restart != "" && !u.now.Failed && time.Since(*u.now.Ended) < soon
+	return u.now.Busy || u.leaving > 0 || u.now.Restart != "" && (waiting || !u.now.Failed && time.Since(*u.now.Ended) < soon)
 }
 
 // counting has next answer, and counts what it still has to change. The wait of leave is no
-// change.
+// change. Once the user said that qbs is to restart, it takes no other change, since what that
+// began would be cut off.
 func (u *updating) counting(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet && r.URL.Path != "/api/restart" {
+		if r.Method != http.MethodGet && r.URL.Path != "/api/restart" && r.URL.Path != "/api/stop" {
 			u.changes.Add(1)
 			defer u.changes.Add(-1)
+			if u.closing.Load() {
+				web.Fail(w, http.StatusConflict, "qbs is restarting to update. Try again in a moment.")
+				return
+			}
 		}
 		next.ServeHTTP(w, r)
 	})
 }
 
+// beat is how often an answer that waits for the work to be saved says that it is there yet,
+// so that no browser gives it up.
+const beat = 10 * time.Second
+
 // leave has the new qbs take over once nothing is being changed any more, which can take as
-// long as making a project does. Only then it answers, with a ticket for the page that asked.
+// long as making a project does, and, on the user's word where somebody is at work, what that
+// made is saved. Only then it answers, with a ticket for the page that asked, since both the
+// ticket and the page wait for the new qbs only so long.
 func (u *updating) leave(w http.ResponseWriter, r *http.Request) {
-	_, _ = io.Copy(io.Discard, r.Body) // only then the context tells that the page has gone
+	var body struct{ Now bool }
+	_ = json.NewDecoder(r.Body).Decode(&body) // without one the user said nothing
+	_, _ = io.Copy(io.Discard, r.Body)        // only then the context tells that the page has gone
+	atWork := u.atWork()
 	u.mu.Lock()
 	if u.now.Busy || u.now.Restart == "" {
 		u.mu.Unlock()
 		web.Fail(w, http.StatusConflict, "no new qbs waits to start")
 		return
 	}
+	if atWork != "" && !body.Now && u.leaving == 0 {
+		u.mu.Unlock()
+		web.Send(w, http.StatusOK, map[string]string{"atWork": atWork})
+		return
+	}
 	u.leaving++
+	u.closing.Store(true)
 	u.mu.Unlock()
 	for u.changes.Load() > 0 {
 		select {
 		case <-r.Context().Done():
 			u.mu.Lock()
 			u.leaving--
+			u.closing.Store(u.leaving > 0)
 			u.mu.Unlock()
 			return
 		case <-time.After(50 * time.Millisecond):
 		}
 	}
-	web.Send(w, http.StatusOK, map[string]string{"ticket": u.ticket()})
+	saved := make(chan struct{})
+	go func() {
+		defer close(saved)
+		u.closeLanes()
+	}()
+	w.Header().Set("content-type", "application/json")
+	for waiting := true; waiting; {
+		select {
+		case <-saved:
+			waiting = false
+		case <-time.After(beat): // JSON may begin with spaces
+			_, _ = io.WriteString(w, " ")
+			_ = http.NewResponseController(w).Flush()
+		}
+	}
+	_ = json.NewEncoder(w).Encode(map[string]string{"ticket": u.ticket()})
 	select {
 	case u.restart <- struct{}{}:
 	default: // another page asked too
@@ -145,6 +196,7 @@ func (u *updating) stays() {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.leaving, u.now.Restart = 0, ""
+	u.closing.Store(false)
 	select {
 	case <-u.restart: // a second page asked, for the same start
 	default:

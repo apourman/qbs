@@ -88,21 +88,21 @@ func (aNewerIsThere) Execute(overview.Running) overview.Version {
 func (updatesByButton) Execute() selfupdate.Way { return selfupdate.ByButton }
 
 // asks returns what asks the qbs behind listener, as the browser that it let in does.
-func asks(t *testing.T, listener net.Listener, port string, key overview.Key) func(method, path string) string {
+func asks(t *testing.T, listener net.Listener, port string, key overview.Key) func(method, path string, body ...string) string {
 	jar, _ := cookiejar.New(nil)
 	b := &http.Client{Jar: jar, Timeout: machine.Patience, Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "tcp", listener.Addr().String())
 	}}}
-	return func(method, path string) string {
+	return func(method, path string, body ...string) string {
 		t.Helper()
-		req, err := http.NewRequest(method, "http://qbs.localhost:"+port+path, strings.NewReader("{}"))
+		req, err := http.NewRequest(method, "http://qbs.localhost:"+port+path, strings.NewReader(append(body, "{}")[0]))
 		if err != nil {
 			t.Fatal(err)
 		}
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Accept", "text/html,*/*")
-		if path == "/api/stop" {
-			req.Header.Set("Authorization", "qbs once."+key.Asks("POST /api/stop", port, "once"))
+		if path == "/api/stop" || path == "/api/app" {
+			req.Header.Set("Authorization", "qbs once."+key.Asks(method+" "+path, port, "once"))
 		}
 		res, err := b.Do(req)
 		if err != nil {
@@ -179,5 +179,101 @@ func TestAReplacedQbsLetsGoOfForgejoAndTakesItBack(t *testing.T) {
 	}
 	if did := strings.Join(r.did, ", "); did != "let go, started, left" {
 		t.Errorf("in all it did %q", did)
+	}
+}
+
+// A restart ends every worker, so it asks first, and saving what they made may take minutes,
+// while the page and its ticket for the new qbs allow 30 seconds.
+func TestARestartAsksFirstAndGivesItsTicketOnceTheWorkIsSaved(t *testing.T) {
+	const words = "1 worker is at work."
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, port, _ := net.SplitHostPort(listener.Addr().String())
+	key := overview.Key("a key of this test, long enough.")
+	r := &replaced{started: make(chan struct{}), goOn: make(chan struct{})}
+	saving, saved := make(chan struct{}), make(chan struct{})
+	var closes, opens atomic.Int32
+	qbs := presentation.App{
+		Open: func(string) presentation.Page {
+			return presentation.Page{Changing: &sync.Mutex{}, KeepVersions: keepNoVersions{},
+				OpenLanes: func() { opens.Add(1) },
+				CloseLanes: func() {
+					if closes.Add(1) == 1 {
+						close(saving)
+						<-saved
+					}
+				},
+				AtWork:  func() string { return words },
+				Saving:  presentation.NoteSaving{SaveNotes: saveNoNotes{}},
+				Forgejo: presentation.ForgejoSetup{KeepForgejo: keepForgejo{r}, LeaveForgejo: leaveForgejo{r}, HandOverForgejo: handOverForgejo{r}}}
+		},
+		ShowVersion: aNewerIsThere{}, ShowUpdateWay: updatesByButton{}, UpdateEverything: updateAtOnce{}, StartSuccessor: startSuccessor{r},
+	}
+	ended := make(chan error, 1)
+	go func() {
+		ended <- qbs.Serve([]net.Listener{listener}, port, key, overview.Running{Started: time.Now().Add(-time.Second)})
+	}()
+	ask := asks(t, listener, port, key)
+	ask("GET", "/?ticket="+key.Ticket(port, time.Now()))
+	if said := ask("GET", "/api/update"); !strings.Contains(said, words) {
+		t.Error("the page is not told who is at work:", said)
+	}
+	ask("POST", "/api/update")
+	if !machine.Until(func() bool { return strings.Contains(ask("GET", "/api/update"), `"restart":"1.3.0"`) }) {
+		t.Fatal("no newer one waits")
+	}
+	if said := ask("POST", "/api/restart"); !strings.Contains(said, words) || strings.Contains(said, "ticket") {
+		t.Fatal("it restarts without the user's word:", said)
+	}
+	if closes.Load() != 0 {
+		t.Fatal("the workers were ended without the user's word")
+	}
+	// However long the user thinks, another start of qbs does not end this one under them.
+	time.Sleep(2100 * time.Millisecond)
+	if said := ask("GET", "/api/app"); !strings.Contains(said, `"updating":true`) || !strings.Contains(said, words) {
+		t.Error("another qbs would stop it, or not learn who is at work:", said)
+	}
+	answer := make(chan string, 1)
+	go func() { answer <- ask("POST", "/api/restart", `{"now":true}`) }()
+	select {
+	case <-saving:
+	case said := <-answer:
+		t.Fatal("it answered before anything was saved:", said)
+	case <-time.After(machine.Patience):
+		t.Fatal("nothing is saved")
+	}
+	select {
+	case said := <-answer:
+		t.Fatal("the ticket is there while the work is being saved:", said)
+	case <-time.After(100 * time.Millisecond):
+	}
+	// The page still answers, and nothing new is begun meanwhile.
+	if said := ask("GET", "/api/update"); !strings.Contains(said, `"restart":"1.3.0"`) {
+		t.Error(said)
+	}
+	if said := ask("POST", "/api/update"); !strings.Contains(said, "restarting") {
+		t.Error("something new was begun while saving:", said)
+	}
+	close(saved)
+	select {
+	case said := <-answer:
+		if !strings.Contains(said, `"ticket"`) {
+			t.Fatal(said)
+		}
+	case <-time.After(machine.Patience):
+		t.Fatal("no ticket")
+	}
+	<-r.started
+	close(r.goOn) // the other one does not start, so this one goes on, and takes its lanes back
+	if !machine.Until(func() bool { return opens.Load() == 2 }) {
+		t.Error("the lanes are not taken back")
+	}
+	ask("POST", "/api/stop")
+	select {
+	case <-ended:
+	case <-time.After(machine.Patience):
+		t.Fatal("it does not stop")
 	}
 }

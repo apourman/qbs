@@ -48,7 +48,7 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 	desktop := overviewfiles.Desktop{Icon: web.Icon, Notices: qbs.Notices, Licence: qbs.Licence}
 	_, usual, _ := net.SplitHostPort(address)
 	home, _ := os.UserHomeDir()
-	instances, records := overviewfiles.Instances{Key: appKey}, overviewfiles.Records{Dir: filepath.Join(home, ".config", "qbs", "apps")}
+	instances, records := overviewfiles.Instances{Key: appKey}, appRecords()
 	checks := executablefiles.Checks{Path: filepath.Join(home, ".config", "qbs", "update-check.json")}
 	showCheck := selfupdate.NewShowCheckUseCase(checks, executable, version)
 	successor := overviewfiles.NewSuccessor()
@@ -112,6 +112,18 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 	return commands
 }
 
+// appRecords keeps where the qbs for each folder listens.
+func appRecords() overviewfiles.Records {
+	home, _ := os.UserHomeDir()
+	return overviewfiles.Records{Dir: filepath.Join(home, ".config", "qbs", "apps")}
+}
+
+// findWork asks the qbs apps that run, the one at address too, who is at work in them.
+func findWork(address string) overview.FindWorkUseCase {
+	_, usual, _ := net.SplitHostPort(address)
+	return overview.NewFindWorkUseCase(overviewfiles.Instances{Key: appKey}, appRecords(), usual)
+}
+
 // appKey is the user's own, so it stays the same when qbs starts again.
 var appKey = overviewfiles.UserKey{}.Key
 
@@ -168,6 +180,7 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 	copyCode := making.NewCopyCodeUseCase(checkout, forgejo, github, func() { time.Sleep(beforeLookingAgain) })
 	return overviewpage.Page{
 		Lanes: workers.Handler(), OpenLanes: workers.Open, CloseLanes: workers.Close,
+		LeavingLanes: workers.Leaving, AtWork: workers.AtWork,
 		Changing:          changing,
 		ShowSetup:         making.NewShowSetupUseCase(disk, settings, projectfiles.Git{}, forgejo, github, bundled{sandboxes}, ownGit),
 		GetGit:            making.NewGetGitUseCase(ownGit),

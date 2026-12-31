@@ -95,6 +95,10 @@ type (
 	}
 	// CloseChats closes every chat.
 	CloseChats interface{ Execute() }
+	// ShowAtWork says who is at work.
+	ShowAtWork interface{ Execute() lanes.WorkNow }
+	// AnnounceClosing says that this qbs is about to close.
+	AnnounceClosing interface{ Execute() }
 	// ShowChange shows what a worker changed in a file.
 	ShowChange interface {
 		Execute(ctx context.Context, in workers.ShowChangeInput) (string, error)
@@ -206,6 +210,10 @@ type Lanes struct {
 	SayToChat       SayToChat
 	TryChatAgain    TryChatAgain
 	CloseChats      CloseChats
+	ShowAtWork      ShowAtWork
+	AnnounceClosing AnnounceClosing
+	// Tidying counts the looks after an earlier qbs that run, which Close waits for.
+	Tidying         *sync.WaitGroup
 	ShowChange      ShowChange
 	CopyWork        CopyWork
 	StopWorker      StopWorker
@@ -511,16 +519,24 @@ type entryView struct {
 
 // Open looks after what an earlier qbs left, while the page is served already.
 func (l Lanes) Open() {
-	go func() {
+	l.Tidying.Go(func() {
 		if err := l.TidyLanes.Execute(context.Background(), l.Folder); err != nil {
 			log.Print("sandboxes of an earlier qbs: ", err)
 		}
-	}()
+	})
 }
+
+// AtWork says who is at work, or "" when nobody is.
+func (l Lanes) AtWork() string { return l.ShowAtWork.Execute().Words() }
+
+// Leaving says that Close comes soon.
+func (l Lanes) Leaving() { l.AnnounceClosing.Execute() }
 
 // Close closes every chat and ends every worker, and saves what they made. All of it can go on when
 // qbs is there again.
 func (l Lanes) Close() {
+	l.Leaving()
+	l.Tidying.Wait()                                                    // or the next qbs would save what an earlier one left while this one does
 	l.CloseChats.Execute()                                              // first, so that none starts another worker
 	_, _ = l.StopWorker.Execute(workers.StopWorkerInput{Closing: true}) // which has no error
 	l.CloseChats.Execute()                                              // which a worker that just ended may have woken

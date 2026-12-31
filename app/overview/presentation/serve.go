@@ -188,6 +188,12 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	stop := make(chan struct{}, 1)
 	mux := http.NewServeMux()
 	page := a.Open(running.Folder)
+	if page.AtWork == nil {
+		page.AtWork = func() string { return "" }
+	}
+	if page.LeavingLanes == nil {
+		page.LeavingLanes = func() {}
+	}
 	var replaced atomic.Bool
 	noted, sent := &watch{}, &watch{}
 	go noted.run(page.KeepVersions.Execute, eachLook, 0, "qbs keeps no versions of some notes")
@@ -222,12 +228,13 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 		},
 		ticket:  func() string { return key.Ticket(port, time.Now().Add(comesBack)) },
 		restart: make(chan struct{}, 1),
+		atWork:  page.AtWork, closeLanes: page.CloseLanes,
 	}
 	pages := Handler(page)
 	mux.Handle("/", pages)
 	mux.Handle("GET /api/setup", kept.wait(pages))
 	mux.HandleFunc("GET /api/app", func(w http.ResponseWriter, _ *http.Request) {
-		web.Send(w, http.StatusOK, map[string]any{"folder": running.Folder, "started": running.Started, "updating": update.busy()})
+		web.Send(w, http.StatusOK, map[string]any{"folder": running.Folder, "started": running.Started, "updating": update.busy(), "atWork": page.AtWork()})
 	})
 	mux.HandleFunc("GET /api/versions", func(w http.ResponseWriter, _ *http.Request) {
 		qbs := a.ShowVersion.Execute(running)
@@ -258,6 +265,7 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	}))
 	mux.HandleFunc("POST /api/restart", update.leave)
 	mux.HandleFunc("POST /api/stop", func(w http.ResponseWriter, _ *http.Request) {
+		page.LeavingLanes() // before whoever asked gets the port, and looks for what is left
 		web.Send(w, http.StatusOK, map[string]any{})
 		select {
 		case stop <- struct{}{}:
@@ -285,6 +293,7 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 		sent.stays()
 		page.Saving.watch.stays()
 		update.stays()
+		page.OpenLanes() // it runs their workers again, and another qbs is to see that
 	}
 }
 
