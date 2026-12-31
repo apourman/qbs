@@ -127,6 +127,8 @@ var (
 	takeScript string
 	//go:embed watch.sh
 	watchScript string
+	//go:embed end.sh
+	endScript string
 )
 
 // script runs text in the home folder of the sandbox called name. Git on Windows may write the
@@ -269,6 +271,25 @@ func (r Rooms) Watch(ctx context.Context, name string, tell func(lanes.Space)) {
 // Grow implements lanes.Rooms.
 func (r Rooms) Grow(ctx context.Context, name string, size shared.SandboxSize) error {
 	return r.Sandboxes.Resize(ctx, name, size.Memory, size.Disk)
+}
+
+// agentMark is in the environment of an agent that is at work in the sandbox called name, and so of
+// all that it runs.
+func agentMark(name string) (key, value string) { return "QBS_AGENT", name }
+
+// EndCommands implements lanes.Rooms.
+func (r Rooms) EndCommands(ctx context.Context, name string) (ended int, err error) {
+	var out bytes.Buffer
+	key, value := agentMark(name)
+	if err := r.script(ctx, name, endScript, nil, &out, key+"="+value); err != nil {
+		return 0, fmt.Errorf("the command could not be ended: %w", err)
+	}
+	return len(bytes.Fields(out.Bytes())), nil
+}
+
+// Again implements lanes.Rooms.
+func (r Rooms) Again(ctx context.Context, name string) error {
+	return r.Sandboxes.Resume(ctx, name)
 }
 
 // Close implements lanes.Rooms.

@@ -3,7 +3,7 @@
 // lets the user choose; <qbs-tokens project> the tokens used today; <qbs-plan project> what is
 // left of the plan, which is the same for every project. Each number comes from the agent's own
 // command, and what that did not say is left out. They use esc of markdown.js, and modelName,
-// tokenCount, tokenTotal and tokenSplit of lanes.js.
+// tokenCount, tokenTotal, tokenSplit, timeOf and dayOf of lanes.js.
 {
   class Numbers extends HTMLElement {
     get project() { return this.getAttribute('project'); }
@@ -74,8 +74,7 @@
     }
   }
 
-  const time = at => at.toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
-  const when = at => at.toDateString() === new Date().toDateString() ? `at ${time(at)}` : `${at.toLocaleDateString('en', { weekday:'short' })} at ${time(at)}`;
+  const when = at => `${dayOf(at)}at ${timeOf(at)}`;
 
   class Plan extends Numbers {
     html(got) {

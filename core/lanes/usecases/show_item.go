@@ -46,20 +46,18 @@ func (u ShowItemUseCase) Execute(in ShowItemInput) (ShownItem, error) {
 	return shown, err
 }
 
-// present returns the workers of project, without calling one at work whose qbs is gone.
+// present returns the workers of project, without calling one at work whose qbs is gone. It only
+// says so: TidyLanesUseCase saves what such a one made and ends it.
 func present(kept lanes.Lanes, shift lanes.Shift, project lanes.Project) ([]lanes.Worker, error) {
 	workers, err := kept.Workers(project)
 	for i, worker := range workers {
 		if worker.State == lanes.Working && !shift.On(project, worker.ID) {
 			// It may have ended by itself since.
-			if workers[i], err = kept.Update(project, worker.ID, func(w *lanes.Worker) bool {
-				lost := w.State == lanes.Working
-				if lost {
-					w.Lost()
-				}
-				return lost
-			}); err != nil {
+			if workers[i], err = kept.Worker(project, worker.ID); err != nil {
 				return nil, err
+			}
+			if workers[i].State == lanes.Working && !shift.On(project, worker.ID) {
+				workers[i].Lost()
 			}
 		}
 	}

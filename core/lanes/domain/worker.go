@@ -32,15 +32,32 @@ const (
 	SignIn Help = "sign-in"
 	// SetUp says that sandboxes are not ready on this computer.
 	SetUp Help = "setup"
+	// CarryOn says that the work was cut off and nothing is wrong with it. It goes on from where
+	// it was when the user says so.
+	CarryOn Help = "carry-on"
 )
 
 // Trouble is why something did not work.
 type Trouble struct {
 	Text string
 	Help Help
+	// Until is when the plan has room again, if that is what the work waits for and the agent said it.
+	Until time.Time
 }
 
 func (t Trouble) Error() string { return t.Text }
+
+// UsedUp is the Trouble of work that the limit of the user's plan with agent cut off.
+func UsedUp(agent string, until time.Time) Trouble {
+	text := "The limit of your " + agent + " plan is reached."
+	if until.IsZero() {
+		text += " " + agent + " did not say until when."
+	}
+	return Trouble{Text: text, Help: CarryOn, Until: until}
+}
+
+// ErrClosing is why work ends that qbs ends because it closes itself.
+var ErrClosing = Trouble{Text: "qbs was closed while this was at work.", Help: CarryOn}
 
 // Worker is one agent and what it was asked, did and made.
 type Worker struct {
@@ -59,9 +76,14 @@ type Worker struct {
 	// Unheard is what it was not told yet, and Handed what it was told and did not take yet.
 	Unheard, Handed []string
 	State           State
-	Trouble         Trouble
-	Started, Ended  time.Time
-	Steps           []Step
+	// Waiting says that it is not its turn yet, or that there is no memory free for it.
+	Waiting bool
+	// Sandbox has its copy while it is at work. A qbs that starts finds there what one that was
+	// killed did not save.
+	Sandbox        string
+	Trouble        Trouble
+	Started, Ended time.Time
+	Steps          []Step
 	// From is what it started from.
 	From Start
 	// Made is the commit with all it changed, or "" when it changed nothing.
@@ -194,10 +216,33 @@ func (w *Worker) Tell(message string, on bool) (again bool, refusal string) {
 	w.Unheard, w.ByChat = append(w.Unheard, message), true
 	w.Did(Step{At: time.Now(), Text: "Was told: " + message})
 	if !on {
-		w.State, w.Trouble, w.Started, w.Ended = Working, Trouble{}, time.Now(), time.Time{}
-		w.Tried, w.Checked, w.Copy = false, false, ""
+		w.begin()
 	}
 	return !on, ""
+}
+
+func (w *Worker) begin() {
+	w.State, w.Trouble, w.Started, w.Ended = Working, Trouble{}, time.Now(), time.Time{}
+	w.Tried, w.Checked, w.Copy = false, false, ""
+}
+
+// CarryOn has w go on with what it was at when it was stopped, cut off or failed. The refusal says
+// why it cannot, or is "".
+func (w *Worker) CarryOn(on bool) (refusal string) {
+	switch {
+	case on:
+		return "The worker is at work."
+	case w.Brought.Commit != "":
+		return "Its work is in the project already."
+	case w.State == Finished:
+		return "The worker has finished. Tell the chat what is still to do."
+	}
+	if w.Session != "" { // otherwise it gets its whole task
+		w.Unheard = append(w.Unheard, "You were interrupted before you were done. Look at how far your copy of the project is, then carry on with your task.")
+	}
+	w.begin()
+	w.Did(Step{At: w.Started, Text: "Carries on"})
+	return ""
 }
 
 // Next takes what w was not told yet, or "".
@@ -222,8 +267,19 @@ func (w *Worker) TellAgain() { w.Unheard, w.Handed = append(w.Handed, w.Unheard.
 
 // Lost ends w, whose qbs ended before it did.
 func (w *Worker) Lost() {
-	w.State, w.Trouble = Failed, Trouble{Text: "qbs was closed while this worker was at work."}
+	w.State, w.Trouble, w.Waiting = Failed, ErrClosing, false
+	if n := len(w.Steps); n > 0 && w.Steps[n-1].At.After(w.Started) {
+		w.Ended = w.Steps[n-1].At // it is not known better
+	}
 }
+
+// CutOff reports whether w was interrupted and is to go on when the user says so.
+func (w *Worker) CutOff() bool {
+	return w.State == Failed && w.Trouble.Help == CarryOn && w.Brought.Commit == ""
+}
+
+// Leave takes w for one that the user stopped, so that nothing waits for it to go on.
+func (w *Worker) Leave() { w.State, w.Trouble = Stopped, Trouble{} }
 
 // WaitsForCheck reports whether something is left that only the user can check.
 func (w *Worker) WaitsForCheck() bool {
@@ -258,14 +314,16 @@ const (
 	mostNews = 3
 )
 
-// Current returns those of workers that matter at now: all that are at work, then all that wait
-// for the user's check, then the few that ended last.
+// Current returns those of workers that matter at now: all that are at work, then all that were
+// cut off, then all that wait for the user's check, then the few that ended last.
 func Current(workers []Worker, now time.Time) []Worker {
-	var working, waiting, ended []Worker
+	var working, cutOff, waiting, ended []Worker
 	for _, w := range Latest(workers) {
 		switch {
 		case w.State == Working:
 			working = append(working, w)
+		case w.CutOff():
+			cutOff = append(cutOff, w)
 		case w.WaitsForCheck():
 			waiting = append(waiting, w)
 		case now.Sub(w.lastAt()) < news:
@@ -273,7 +331,7 @@ func Current(workers []Worker, now time.Time) []Worker {
 		}
 	}
 	slices.SortStableFunc(ended, func(a, b Worker) int { return b.lastAt().Compare(a.lastAt()) })
-	return slices.Concat(working, waiting, ended[:min(len(ended), mostNews)])
+	return slices.Concat(working, cutOff, waiting, ended[:min(len(ended), mostNews)])
 }
 
 // lastAt is when w was last at work, as far as qbs knows.

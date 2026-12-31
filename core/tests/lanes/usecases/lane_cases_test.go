@@ -209,7 +209,7 @@ func TestTidyingStopsWhatNobodyUsesAndRemovesWhatHasNoProject(t *testing.T) {
 		"its project is gone": {folder: "/work", gone: true, left: map[string]bool{}},
 	} {
 		there := oneRoom()
-		if err := usecases.NewTidyLanesUseCase(&shelf{gone: c.gone}, &crew{on: c.on}, &bells{open: c.talks}, there, &booth{}).Execute(t.Context(), c.folder); err != nil {
+		if err := usecases.NewTidyLanesUseCase(&shelf{gone: c.gone}, &crew{on: c.on}, &bells{open: c.talks}, merges{}, there, &booth{}).Execute(t.Context(), c.folder); err != nil {
 			t.Fatal(err)
 		}
 		if len(there.kept) != len(c.left) || there.kept[harbor.Sandbox(1)] != c.left[harbor.Sandbox(1)] {

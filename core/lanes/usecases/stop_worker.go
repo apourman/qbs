@@ -7,6 +7,8 @@ import lanes "github.com/apourman/qbs/core/lanes/domain"
 type StopWorkerInput struct {
 	Project lanes.Project
 	ID      string
+	// Closing says that they end because qbs does, all there are, and go on when the user says so.
+	Closing bool
 }
 
 // StopWorkerUseCase ends workers.
@@ -16,4 +18,10 @@ type StopWorkerUseCase struct{ shift lanes.Shift }
 func NewStopWorkerUseCase(shift lanes.Shift) StopWorkerUseCase { return StopWorkerUseCase{shift} }
 
 // Execute returns when nothing of them runs any more. What they made is saved.
-func (u StopWorkerUseCase) Execute(in StopWorkerInput) { u.shift.End(in.Project, in.ID) }
+func (u StopWorkerUseCase) Execute(in StopWorkerInput) {
+	if in.Closing {
+		u.shift.Close()
+		return
+	}
+	u.shift.End(in.Project, in.ID)
+}

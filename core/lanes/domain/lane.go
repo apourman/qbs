@@ -56,6 +56,12 @@ func (l *Lane) Learn(report Report) {
 	}
 }
 
+const (
+	// UsualAtOnce is how many workers work at a time until the user chooses, and MostAtOnce the
+	// most that they can.
+	UsualAtOnce, MostAtOnce = 3, 12
+)
+
 // Refusal says why the lane gets no worker, or "".
 func (l Lane) Refusal() string {
 	if l.Missing != "" {

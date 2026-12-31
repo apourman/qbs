@@ -38,7 +38,7 @@ const quiet = 10 * time.Minute
 // Execute returns when the chat was quiet for a while, when ctx ends, or when it cannot go on,
 // which the chat then says. What it did not hear waits for the next time.
 func (u RunChatUseCase) Execute(ctx context.Context, in RunChatInput) error {
-	_, err := u.lanes.UpdateChat(in.Project, func(c *lanes.Chat) { c.Trouble = lanes.Trouble{} })
+	_, err := u.lanes.UpdateChat(in.Project, (*lanes.Chat).Open)
 	if err != nil {
 		return err
 	}
@@ -90,8 +90,7 @@ func (u RunChatUseCase) converse(ctx context.Context, in RunChatInput) (again bo
 	talking, over := context.WithCancel(ctx)
 	defer over()
 	var turn sync.Mutex // of what both sides of the conversation change
-	// waiting is what the agent was told and did not take yet.
-	now, waiting, session := lanes.Now{Open: true}, []string(nil), chat.Session
+	now, session := lanes.Now{Open: true}, chat.Session
 	show := func(change func()) {
 		turn.Lock()
 		defer turn.Unlock()
@@ -108,7 +107,7 @@ func (u RunChatUseCase) converse(ctx context.Context, in RunChatInput) (again bo
 				if _, err := u.lanes.UpdateChat(in.Project, func(c *lanes.Chat) { text = c.Hear() }); err != nil {
 					broken = true
 				} else if text != "" {
-					now.Busy, waiting = true, append(waiting, text)
+					now.Busy = true
 				}
 			})
 			if text != "" || broken {
@@ -146,9 +145,6 @@ func (u RunChatUseCase) converse(ctx context.Context, in RunChatInput) (again bo
 			case what.Step.Said:
 				now.Typing = ""
 			}
-			if what.Took && len(waiting) > 0 {
-				waiting = waiting[1:]
-			}
 			now.Busy = !what.Ended
 			if what.Ended {
 				now.Typing = ""
@@ -172,12 +168,8 @@ func (u RunChatUseCase) converse(ctx context.Context, in RunChatInput) (again bo
 	turn.Lock()
 	defer turn.Unlock()
 	lost := errors.Is(err, lanes.ErrForgotten)
-	if len(waiting) == 0 && !lost {
-		return false, err
-	}
-	// It ended before it took that, so it is told again.
 	_, problem := u.lanes.UpdateChat(in.Project, func(c *lanes.Chat) {
-		c.Unheard = append(waiting, c.Unheard...)
+		c.TellAgain() // what it did not take before it ended
 		if lost {
 			c.Session = ""
 			c.Note("The earlier conversation could not be picked up. The chat knows only what is said from here on.")
@@ -218,13 +210,17 @@ func count(kept lanes.Lanes, project lanes.Project, agent string, measure lanes.
 
 // keep adds what the agent did to the conversation.
 func (u RunChatUseCase) keep(in RunChatInput, what lanes.Heard) {
-	if what.Session == "" && what.Step.Text == "" && what.Wrong == "" {
+	if !what.Took && what.Step.Text == "" && !what.Ended {
 		return
 	}
 	_, _ = u.lanes.UpdateChat(in.Project, func(c *lanes.Chat) {
+		if what.Ended {
+			c.Answering = false
+		}
 		switch {
-		case what.Session != "":
+		case what.Took:
 			c.Session = what.Session
+			c.Took()
 		case what.Step.Said:
 			c.Answer(what.Step.Text)
 		case what.Step.Text != "":

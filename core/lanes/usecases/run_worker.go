@@ -37,12 +37,20 @@ func NewRunWorkerUseCase(kept lanes.Lanes, shift lanes.Shift, calls lanes.Calls,
 // saving is how long what a worker made may take to be saved once it ended.
 const saving = 10 * time.Minute
 
+const (
+	// silence is how long a worker may say and do nothing before its project's chat hears of it. A
+	// longer one is told again, each time after twice as long.
+	silence = 3 * time.Minute
+	// memoryAgain is how often a worker looks whether there is memory for it now.
+	memoryAgain = 5 * time.Second
+)
+
 // Execute runs the worker once it is its turn. What it made is saved also when it was stopped or
 // failed, apart from the project, which stays as it is. The event is nil when there is something
 // of it to bring in, or no item that it is for.
 func (u RunWorkerUseCase) Execute(in RunWorkerInput) (*lanes.WorkerEnded, error) {
 	if u.shift.Full() {
-		u.did(in, "Waiting for another worker to end")
+		u.waits(in, "Waiting for another worker to end")
 	}
 	turn := u.shift.Work(in.Project, in.ID)
 	defer turn.End()
@@ -61,6 +69,9 @@ func (u RunWorkerUseCase) Execute(in RunWorkerInput) (*lanes.WorkerEnded, error)
 	if ctx.Err() == nil {
 		started, given, trouble = u.prepare(ctx, watching, in, worker, turn.Sandbox, &full)
 	}
+	if started.Commit != "" { // from now on there is something in it to save
+		_, _ = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool { w.Sandbox = turn.Sandbox; return true })
+	}
 	for {
 		if started.Commit != "" && trouble == nil {
 			trouble = u.work(ctx, in, turn, given.Memory)
@@ -76,13 +87,16 @@ func (u RunWorkerUseCase) Execute(in RunWorkerInput) (*lanes.WorkerEnded, error)
 	if err != nil {
 		return nil, err
 	}
-	if worker.ByChat {
+	if worker.ByChat || worker.CutOff() {
 		_, err = u.lanes.UpdateChat(in.Project, func(c *lanes.Chat) { c.WorkerEnded(worker) })
-		if worker.State != lanes.Stopped { // whoever stopped it knows, and the chat hears it with the next message
+		// Whoever stopped it knows, and what cut it off keeps the chat from going on too. It then
+		// hears of it with the next message.
+		if worker.State != lanes.Stopped && !worker.CutOff() {
 			u.calls.Wake(in.Project)
 		}
 	}
-	if err != nil || worker.Made != "" || worker.Item == "" {
+	// One that was cut off is not over with its item.
+	if err != nil || worker.Made != "" || worker.Item == "" || worker.CutOff() {
 		return nil, err
 	}
 	return &lanes.WorkerEnded{Item: worker.Item}, nil
@@ -107,8 +121,23 @@ func (u RunWorkerUseCase) prepare(ctx, watching context.Context, in RunWorkerInp
 		}
 	}
 	u.did(in, "Starting its sandbox")
-	if given, err = u.rooms.Open(ctx, in.Project, sandbox); err != nil {
-		return started, given, err
+	for waited := false; ; waited = true {
+		given, err = u.rooms.Open(ctx, in.Project, sandbox)
+		full, no := errors.AsType[shared.NoRoom](err)
+		if err != nil && !no {
+			return started, given, err
+		}
+		if !no {
+			break
+		}
+		if !waited {
+			u.waits(in, "Waiting for free memory. "+full.Error())
+		}
+		select {
+		case <-time.After(memoryAgain):
+		case <-ctx.Done():
+			return started, given, ctx.Err()
+		}
 	}
 	for _, lacks := range given.Lacks {
 		u.did(in, lacks)
@@ -144,7 +173,8 @@ func (u RunWorkerUseCase) work(ctx context.Context, in RunWorkerInput, turn lane
 	}
 	ctx, over := context.WithCancel(ctx)
 	defer over()
-	ended := make(chan struct{}, 1)
+	ended, sound := make(chan struct{}, 1), make(chan struct{}, 1)
+	go u.listenFor(ctx, in, sound)
 	first := ""
 	briefing := worker.Session == "" // until it took its task
 	if briefing {
@@ -174,6 +204,10 @@ func (u RunWorkerUseCase) work(ctx context.Context, in RunWorkerInput, turn lane
 		}
 	}
 	return u.agent.Work(ctx, turn.Sandbox, lanes.Talk{Session: worker.Session, Model: worker.Model, Memory: memory, Listen: listen, Heard: func(heard lanes.Heard) {
+		select {
+		case sound <- struct{}{}:
+		default:
+		}
 		if measure := heard.Measure; measure != nil {
 			_, _ = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool {
 				w.Running.Learn(measure.Running)
@@ -206,10 +240,34 @@ func (u RunWorkerUseCase) work(ctx context.Context, in RunWorkerInput, turn lane
 	}})
 }
 
+// listenFor tells the chat when there was no sound of the worker for a while, until ctx ends.
+func (u RunWorkerUseCase) listenFor(ctx context.Context, in RunWorkerInput, sound <-chan struct{}) {
+	last, next := time.Now(), silence
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-sound:
+			last, next = time.Now(), silence
+		case <-time.After(next):
+			next *= 2
+			// It has to do with it from now on, and hears how it ends.
+			worker, err := u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool { w.ByChat = true; return true })
+			if err == nil {
+				_, err = u.lanes.UpdateChat(in.Project, func(c *lanes.Chat) { c.WorkerSilent(worker, time.Since(last)) })
+			}
+			if err == nil {
+				u.calls.Wake(in.Project)
+			}
+		}
+	}
+}
+
 // end saves what the worker made and ends it, or says that it has to go on, since it was told
 // something that it did not hear.
 func (u RunWorkerUseCase) end(ctx context.Context, in RunWorkerInput, sandbox string, started lanes.Start, trouble error, full *atomic.Bool) (worker lanes.Worker, again bool, err error) {
 	stopped := ctx.Err() != nil
+	closing := errors.Is(context.Cause(ctx), lanes.ErrClosing)
 	if stopped {
 		trouble = nil // it ended because the user said so
 	}
@@ -219,7 +277,7 @@ func (u RunWorkerUseCase) end(ctx context.Context, in RunWorkerInput, sandbox st
 	if started.Commit != "" {
 		u.did(in, "Saving what it made")
 		var problem error
-		if report, made, changes, problem = u.take(after, in, sandbox, started.Commit); problem != nil {
+		if report, made, changes, problem = take(after, u.lanes, u.code, u.rooms, in, sandbox, started.Commit); problem != nil {
 			trouble = errors.Join(trouble, problem)
 		}
 		saved = problem == nil
@@ -236,9 +294,12 @@ func (u RunWorkerUseCase) end(ctx context.Context, in RunWorkerInput, sandbox st
 		if !stopped && trouble == nil {
 			w.Handed = nil
 		}
-		w.Ended = time.Now()
+		w.Ended, w.Waiting, w.Sandbox = time.Now(), false, ""
 		if stopped {
 			w.State = lanes.Stopped
+		}
+		if closing {
+			w.State, w.Trouble = lanes.Failed, lanes.ErrClosing
 		}
 		if trouble != nil {
 			w.State = lanes.Failed
@@ -248,7 +309,7 @@ func (u RunWorkerUseCase) end(ctx context.Context, in RunWorkerInput, sandbox st
 				w.Trouble = lanes.Trouble{Text: trouble.Error()}
 			}
 			if full.Load() {
-				w.Trouble = lanes.Trouble{Text: "The disk of its sandbox was full. " + w.Trouble.Text}
+				w.Trouble.Text = "The disk of its sandbox was full. " + w.Trouble.Text
 			}
 		}
 		return true
@@ -275,29 +336,45 @@ func (u RunWorkerUseCase) growing(ctx context.Context, sandbox string, full *ato
 
 // take saves the work and reads the report. What the worker learned about the project holds
 // for the ones after it.
-func (u RunWorkerUseCase) take(ctx context.Context, in RunWorkerInput, sandbox, base string) (report lanes.Report, made string, changes []lanes.Change, err error) {
-	report, there, err := u.rooms.Report(ctx, sandbox)
+func take(ctx context.Context, kept lanes.Lanes, code lanes.Code, rooms lanes.Rooms, in RunWorkerInput, sandbox, base string) (report lanes.Report, made string, changes []lanes.Change, err error) {
+	report, there, err := rooms.Report(ctx, sandbox)
 	if err == nil && there {
 		var lane lanes.Lane
-		if lane, err = u.lanes.Lane(in.Project); err == nil {
+		if lane, err = kept.Lane(in.Project); err == nil {
 			lane.Learn(report)
-			err = u.lanes.SaveLane(in.Project, lane)
+			err = kept.SaveLane(in.Project, lane)
 		}
 	}
 	if !there {
 		report = lanes.NoReport()
 	}
 	return report, made, changes, errors.Join(err, through(
-		func(bundle io.Writer) error { return u.rooms.Take(ctx, sandbox, base, bundle) },
+		func(bundle io.Writer) error { return rooms.Take(ctx, sandbox, base, bundle) },
 		func(bundle io.Reader) (err error) {
-			made, changes, err = u.code.Keep(ctx, in.Project, in.ID, base, bundle)
+			made, changes, err = code.Keep(ctx, in.Project, in.ID, base, bundle)
 			return err
 		},
 	))
 }
 
 func (u RunWorkerUseCase) did(in RunWorkerInput, what string) {
-	_, _ = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool { w.Did(lanes.Step{At: time.Now(), Text: what}); return true })
+	_, _ = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool {
+		now := time.Now()
+		if w.Waiting {
+			w.Waiting, w.Started = false, now // it is timed from here
+		}
+		w.Did(lanes.Step{At: now, Text: what})
+		return true
+	})
+}
+
+// waits says why the worker does not begin yet.
+func (u RunWorkerUseCase) waits(in RunWorkerInput, why string) {
+	_, _ = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool {
+		w.Waiting = true
+		w.Did(lanes.Step{At: time.Now(), Text: why})
+		return true
+	})
 }
 
 // through hands what from writes to to, and returns the error of the one that failed first.
