@@ -134,8 +134,9 @@ func writeNew(program []byte, dir, pattern string, mode os.FileMode) (string, er
 // held is how long another program, such as a virus scanner, may keep a new file from its place.
 const held = 10 * time.Second
 
-// swap renames file over path, and leaves the earlier program as old. Windows replaces a program
-// that runs only when it has another name too, and lets nobody take that away before it ends.
+// swap renames file over path, and leaves the earlier program as old. Windows needs that one to
+// have a second name before: it replaces no program that runs without one, and whoever opens any
+// other meanwhile may be told that there is none.
 func swap(file, path, old string, mode os.FileMode) error {
 	single := os.Link(path, old) // why the program can have no second name
 	if single != nil {

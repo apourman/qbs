@@ -110,56 +110,38 @@ func TestARunningProgramIsReplacedWithoutAMomentWithoutOne(t *testing.T) {
 	}
 }
 
-// A virus scanner, or whatever else reads the program meanwhile, keeps the new one from its place
-// for as long as it does. Windows then lets nobody take away a second name of a program that runs.
-func TestAProgramThatIsReadWhileItIsReplacedIsThereAllTheTime(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, machine.Exe("qbs"))
-	self, err := os.Executable()
-	if err != nil {
+// Windows replaces a file in one step, and yet whoever opens it just then may be told that there is
+// none: a click on the icon would start nothing.
+func TestAProgramThatIsReplacedIsThereForWhoeverOpensIt(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "qbs.exe")
+	if err := os.WriteFile(path, []byte("earlier"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	program, err := os.ReadFile(self)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, program, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	for round := range 5 {
-		end := machine.Wait(t, path, "")
-		reads, err := os.Open(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var read sync.WaitGroup
-		read.Go(func() {
-			time.Sleep(300 * time.Millisecond)
-			reads.Close()
-		})
-		stop := make(chan struct{})
-		var gone atomic.Int32
-		for range 3 {
-			read.Go(func() {
-				for {
-					select {
-					case <-stop:
-						return
-					default:
-						if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
-							gone.Add(1)
-						}
-					}
+	var stop atomic.Bool
+	var opened, none atomic.Int64
+	var others sync.WaitGroup
+	for range 3 {
+		others.Go(func() {
+			for !stop.Load() {
+				if program, err := os.Open(path); err == nil {
+					opened.Add(1)
+					program.Close()
+				} else if errors.Is(err, fs.ErrNotExist) {
+					none.Add(1)
 				}
-			})
+			}
+		})
+	}
+	for range 200 {
+		if err := data.PutProgram([]byte("later"), path, 0o755, nil); err != nil {
+			t.Error(err)
+			break
 		}
-		err = data.PutProgram(program, path, 0o755, nil)
-		close(stop)
-		read.Wait()
-		if n := gone.Load(); err != nil || n > 0 {
-			t.Errorf("round %d: %v, and %d looks found no program", round, err, n)
-		}
-		end()
+	}
+	stop.Store(true)
+	others.Wait()
+	if none.Load() > 0 || opened.Load() == 0 {
+		t.Errorf("it was opened %d times, and %d times there was none", opened.Load(), none.Load())
 	}
 }
 

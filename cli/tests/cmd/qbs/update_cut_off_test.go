@@ -84,6 +84,24 @@ func TestAnUpdateThatIsCutOffLeavesAQbsThatStartsAndASecondFinishesIt(t *testing
 	}
 }
 
+// A new qbs can start while it is tried, and no more once it is in its place, as when a virus
+// scanner takes it there.
+func TestAnUpdateToAQbsThatStartsOnlyOnceLeavesTheEarlierOne(t *testing.T) {
+	c := newComputer(t)
+	newSynced(t, c.Path("."))
+	qbs := install(t, version)
+	tried := filepath.ToSlash(filepath.Join(t.TempDir(), "tried"))
+	publish(t, newest, machine.Carrying(t, "#!/bin/sh\n[ ! -e '"+tried+"' ] || exit 1\n: >'"+tried+"'\necho qbs "+newest+"\n"))
+	said, err := qbs.run("update")
+	if err == nil || strings.Contains(said, "updated") || !strings.Contains(said, "the downloaded qbs does not start") {
+		t.Errorf("it says %q, %v", said, err)
+	}
+	if _, err := os.Stat(tried); err != nil {
+		t.Error("it was not tried:", err)
+	}
+	qbs.is(version)
+}
+
 // What an update could not clear away itself goes when qbs starts the next time.
 func TestTheReplacedQbsGoesWhenQbsStartsAgain(t *testing.T) {
 	if runtime.GOOS != "windows" {

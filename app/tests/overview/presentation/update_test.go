@@ -135,11 +135,10 @@ func TestARestartThatWaitsAsksWhileSomebodyWorks(t *testing.T) {
 func TestThePageSaysThatWindowsTookTheNewQbsForAVirus(t *testing.T) {
 	a := &atWork{waits: true, refusal: selfupdate.TakenForVirus}
 	if wrong := browser.Play(t, open+`
-		await says('1.3.0 is installed');
 		(await until('the choice', () => $('#update-now'))).click();
 		await until('why not', () => $('#updated')?.textContent === '`+selfupdate.TakenForVirus+`');
 		check('a screen reader hears it', $('#said').textContent === '`+selfupdate.TakenForVirus+`');
-		check('no new one waits: ' + $('#version').textContent, $('#version').textContent === 'Version 1.2.3' && !$('#setup').textContent.includes('is installed'));
+		check('no new one waits: ' + $('#version').textContent, $('#version').textContent === 'Update to 1.3.0' && !$('#setup').textContent.includes('is installed'));
 		check('it can be tried again', $('#update') && !$('#go-on'));
 	`, a.page); wrong != "" {
 		t.Error(wrong)
