@@ -8,11 +8,12 @@ import (
 	"io"
 
 	lanes "github.com/apourman/qbs/core/lanes/domain"
+	"github.com/apourman/qbs/core/lanes/usecases"
 )
 
 // SignInToAgent lets the user sign in to the agent that workers are.
 type SignInToAgent interface {
-	Execute(ctx context.Context, terminal lanes.Terminal) (signedIn bool, err error)
+	Execute(ctx context.Context, in usecases.SignInToAgentInput) (signedIn bool, err error)
 }
 
 // Commands runs qbs workers.
@@ -31,7 +32,7 @@ func (c Commands) Workers(args []string, stdout io.Writer) error {
 	if _, err := fmt.Fprintln(stdout, "Starting a sandbox to sign in to Claude in. What you type goes to Claude's own command, and qbs does not read it."); err != nil {
 		return err
 	}
-	signedIn, err := c.SignInToAgent.Execute(context.Background(), c.Terminal)
+	signedIn, err := c.SignInToAgent.Execute(context.Background(), usecases.SignInToAgentInput{Terminal: c.Terminal})
 	if trouble, ok := errors.AsType[lanes.Trouble](err); ok && trouble.Help == lanes.SetUp {
 		return errors.New(trouble.Text + " Run: qbs sandboxes setup")
 	}

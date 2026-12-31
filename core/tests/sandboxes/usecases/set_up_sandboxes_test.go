@@ -34,5 +34,8 @@ func TestSettingUp(t *testing.T) {
 		if c.did != "" && !slices.Contains(said, "Step 1 of 3: downloading what runs sandboxes, 50%") {
 			t.Errorf("%s: the download was not followed: %q", name, said)
 		}
+		if strings.Contains(c.did, "prepare") && !slices.Contains(said, "Step 2 of 3: preparing the starting image. This takes a few minutes, 40%") {
+			t.Errorf("%s: preparing was not followed: %q", name, said)
+		}
 	}
 }

@@ -57,7 +57,7 @@ func TestRealList(t *testing.T) {
 			t.Error("removing everything:", err)
 		}
 	})
-	if err := errors.Join(maker.Fetch(t.Context(), func(int) {}), maker.Prepare(t.Context()), maker.Try(t.Context()),
+	if err := errors.Join(maker.Fetch(t.Context(), func(int) {}), maker.Prepare(t.Context(), func(int) {}), maker.Try(t.Context()),
 		sandboxfiles.Sizes{Path: filepath.Join(home, ".config", "qbs", "sandboxes.json")}.Keep(shared.SandboxSize{Memory: 1, MostMemory: 2, Disk: shared.LeastSandboxDisk})); err != nil {
 		t.Fatal(err)
 	}

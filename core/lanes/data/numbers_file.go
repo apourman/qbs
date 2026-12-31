@@ -86,8 +86,9 @@ func (f *Folder) Count(project lanes.Project, change func(*lanes.Counts)) error 
 }
 
 type accountFile struct {
-	Plan   planFile    `json:"plan"`
-	Offers []offerFile `json:"offers"`
+	Plan     planFile    `json:"plan"`
+	Offers   []offerFile `json:"offers"`
+	SignedIn time.Time   `json:"signedIn,omitzero"`
 }
 
 type planFile struct {
@@ -130,7 +131,7 @@ func (f *Folder) readAccount(name string) (lanes.Account, error) {
 	}
 	return lanes.Account{
 		Plan:   lanes.Plan{State: file.Plan.State, Name: file.Plan.Name, Limits: to(file.Plan.Limits, func(l limitFile) lanes.Limit { return lanes.Limit(l) }), At: file.Plan.At},
-		Offers: to(file.Offers, func(o offerFile) lanes.Offer { return lanes.Offer(o) }),
+		Offers: to(file.Offers, func(o offerFile) lanes.Offer { return lanes.Offer(o) }), SignedIn: file.SignedIn,
 	}, err
 }
 
@@ -146,6 +147,6 @@ func (f *Folder) UpdateAccount(name string, change func(*lanes.Account)) error {
 	plan := account.Plan
 	return write(f.account(name), accountFile{
 		planFile{plan.State, plan.Name, to(plan.Limits, func(l lanes.Limit) limitFile { return limitFile(l) }), plan.At},
-		to(account.Offers, func(o lanes.Offer) offerFile { return offerFile(o) }),
+		to(account.Offers, func(o lanes.Offer) offerFile { return offerFile(o) }), account.SignedIn,
 	})
 }

@@ -48,14 +48,14 @@ func (u SetUpSandboxesUseCase) Execute(ctx context.Context, input SetUpSandboxes
 	if err := memory.Room(setUpMB, made); errors.As(err, &full) {
 		return full.Error(), nil
 	}
-	input.Report("Step 1 of 3: downloading what runs sandboxes")
-	if err := u.maker.Fetch(ctx, func(percent int) {
-		input.Report(fmt.Sprintf("Step 1 of 3: downloading what runs sandboxes, %d%%", percent))
-	}); err != nil {
+	percents := func(doing string) func(percent int) {
+		input.Report(doing)
+		return func(percent int) { input.Report(fmt.Sprintf("%s, %d%%", doing, percent)) }
+	}
+	if err := u.maker.Fetch(ctx, percents("Step 1 of 3: downloading what runs sandboxes")); err != nil {
 		return "", fmt.Errorf("the download did not work: %w", err)
 	}
-	input.Report("Step 2 of 3: preparing the starting image. This takes a few minutes")
-	if err := u.maker.Prepare(ctx); err != nil {
+	if err := u.maker.Prepare(ctx, percents("Step 2 of 3: preparing the starting image. This takes a few minutes")); err != nil {
 		return "", fmt.Errorf("the starting image could not be prepared: %w", err)
 	}
 	input.Report("Step 3 of 3: trying it")

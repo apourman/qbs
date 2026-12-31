@@ -53,7 +53,7 @@ func TestARealSandbox(t *testing.T) {
 		return took
 	}
 	timed("fetching", func() error { return maker.Fetch(ctx, func(int) {}) })
-	timed("preparing", func() error { return maker.Prepare(ctx) })
+	timed("preparing", func() error { return maker.Prepare(ctx, func(int) {}) })
 	timed("trying", func() error { return maker.Try(ctx) })
 	if ready, err := maker.Ready(); ready != domain.Current || err != nil {
 		t.Fatalf("after setting up: %q, %v", ready, err)
@@ -202,6 +202,7 @@ func TestARealSandbox(t *testing.T) {
 	t.Run("a worker builds an item", func(t *testing.T) { aWorkerInARealSandbox(ctx, t, sandboxes, small) })
 	t.Run("a worker has the notes and the skills", func(t *testing.T) { aWorkersNotesInARealSandbox(ctx, t, sandboxes, small) })
 	t.Run("a chat", func(t *testing.T) { aChatInARealSandbox(ctx, t, sandboxes, small) })
+	t.Run("a sign-in by a link", func(t *testing.T) { aSignInByLink(ctx, t, sandboxes, small) })
 	t.Run("a sign-in that ran out", func(t *testing.T) { aSignInThatRunsOut(ctx, t, sandboxes, small) })
 	disk, err := maker.Disk()
 	if err != nil || disk < 1<<30 || disk > 12<<30 {
