@@ -39,7 +39,7 @@ func (r Rooms) Open(ctx context.Context, project lanes.Project, name string) (la
 		if err != nil {
 			return lanes.Given{}, err
 		}
-		return lanes.Given{}, r.open(ctx, shared.Sandbox{Name: name, Folders: folders}, shared.MadeSandbox{})
+		return lanes.Given{}, r.open(ctx, shared.Sandbox{Name: name, Size: booth, Folders: folders}, shared.MadeSandbox{})
 	}
 	folders, err := r.SignIns.folders(project.Workers())
 	if err != nil {

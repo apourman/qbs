@@ -1,0 +1,140 @@
+package tests
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	lanefiles "github.com/apourman/qbs/core/lanes/data"
+	lanes "github.com/apourman/qbs/core/lanes/domain"
+	shared "github.com/apourman/qbs/core/shared/domain"
+)
+
+// anthropic stands in for Anthropic's servers inside a sandbox, for Claude's own command there.
+// It takes only the sign-in called new, hands that out once for the one called old, and keeps
+// what it was asked in /tmp/asked.
+const anthropic = `cat >/tmp/anthropic.py <<'END'
+import http.server, json, ssl
+class Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self): self.answer(404, {})
+    do_HEAD = do_GET
+    def answer(self, code, body, kind="application/json"):
+        body = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self.send_response(code); self.send_header("content-type", kind); self.send_header("content-length", str(len(body))); self.end_headers()
+        self.wfile.write(body)
+    def do_POST(self):
+        asked = self.rfile.read(int(self.headers.get("content-length") or 0)).decode()
+        path = self.path.split("?")[0]
+        with open("/tmp/asked", "a") as file: file.write(path + "\n")
+        if path == "/v1/oauth/token":
+            if json.loads(asked).get("refresh_token") != "old": return self.answer(400, {"error": "invalid_grant"})
+            return self.answer(200, {"token_type": "Bearer", "access_token": "new", "refresh_token": "newer", "expires_in": 28800, "scope": "user:inference user:profile"})
+        if path != "/v1/messages": return self.answer(404, {})
+        if self.headers.get("authorization") != "Bearer new":
+            return self.answer(401, {"type": "error", "error": {"type": "authentication_error", "message": "OAuth token has expired."}})
+        message = {"id": "msg_1", "type": "message", "role": "assistant", "model": "made-up", "content": [], "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}}
+        events = [{"type": "message_start", "message": message}, {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}},
+            {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "Good morning."}}, {"type": "content_block_stop", "index": 0},
+            {"type": "message_delta", "delta": {"stop_reason": "end_turn", "stop_sequence": None}, "usage": {"output_tokens": 1}}, {"type": "message_stop"}]
+        self.answer(200, "".join("event: %s\ndata: %s\n\n" % (event["type"], json.dumps(event)) for event in events).encode(), "text/event-stream")
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 443), Handler)
+context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+context.load_cert_chain("/tmp/made-up.pem", "/tmp/made-up.key")
+server.socket = context.wrap_socket(server.socket, server_side=True)
+server.serve_forever()
+END
+set -e
+touch /tmp/asked
+openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/made-up.key -out /tmp/made-up.pem -days 2 -subj /CN=made-up -addext subjectAltName=DNS:api.anthropic.com,DNS:platform.claude.com 2>/dev/null
+echo 127.0.0.1 api.anthropic.com platform.claude.com console.anthropic.com claude.ai >>/etc/hosts
+claude=$(readlink -f "$(command -v claude)")
+rm -f /usr/local/bin/claude
+printf '#!/bin/sh\nNODE_EXTRA_CA_CERTS=/tmp/made-up.pem exec %s "$@"\n' "$claude" >/usr/local/bin/claude
+chmod 755 /usr/local/bin/claude
+nohup python3 /tmp/anthropic.py >/tmp/anthropic.log 2>&1 &
+for i in $(seq 50); do curl -s --cacert /tmp/made-up.pem https://api.anthropic.com/ >/dev/null && exit; sleep 0.1; done
+cat /tmp/anthropic.log; exit 1`
+
+// answered are sandboxes that begin with that stand-in.
+type answered struct{ shared.Sandboxes }
+
+func (a answered) Start(ctx context.Context, sandbox shared.Sandbox) error {
+	if err := a.Sandboxes.Start(ctx, sandbox); err != nil {
+		return err
+	}
+	var said bytes.Buffer
+	if err := a.Run(ctx, sandbox.Name, shared.SandboxCommand{Administrator: true, Args: []string{"bash", "-c", anthropic}, Out: &said, Err: &said}); err != nil {
+		return fmt.Errorf("%w: %s", err, &said)
+	}
+	return nil
+}
+
+// aSignInThatRunsOut has Claude's own command meet a sign-in that ran out, a made-up one. That it
+// leaves one alone that it cannot write, renews one that it can, and sees a new one while it runs
+// is in none of its guides, and what renews a sign-in works once.
+func aSignInThatRunsOut(ctx context.Context, t *testing.T, sandboxes shared.Sandboxes, size shared.SandboxSize) {
+	dir := t.TempDir()
+	project := lanes.Project{Name: "Harbor", Code: filepath.Join(dir, "Harbor")}
+	sandboxes = answered{sandboxes}
+	rooms := roomsIn(dir, sandboxes, size, nil)
+	booths, agent, chat := lanefiles.Booths{Rooms: rooms}, lanefiles.Claude{Sandboxes: sandboxes, SignIns: rooms.SignIns}, project.ChatSandbox()
+	t.Cleanup(func() {
+		if err := rooms.Remove(context.Background(), chat); err != nil {
+			t.Error(err)
+		}
+	})
+	signIn := filepath.Join(rooms.SignIns.Dir, "claude", ".credentials.json")
+	if err := os.MkdirAll(filepath.Dir(signIn), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := fmt.Sprintf(`{"claudeAiOauth":{"accessToken":"old","refreshToken":"old","expiresAt":%d,"scopes":["user:inference","user:profile"],"subscriptionType":"max"}}`, time.Now().Add(-time.Minute).UnixMilli())
+	if err := os.WriteFile(signIn, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := booths.Open(ctx, project); err != nil {
+		t.Fatal(err)
+	}
+
+	talking, over := context.WithTimeout(ctx, 2*time.Minute)
+	defer over()
+	began, told, said := time.Now(), false, ""
+	err := agent.Converse(talking, chat, lanes.Conversation{Brief: lanes.ChatBrief, Talk: lanes.Talk{
+		Listen: func() (string, bool) {
+			if !told {
+				told = true
+				return "Good morning.", true
+			}
+			<-talking.Done()
+			return "", false
+		},
+		Heard: func(heard lanes.Heard) {
+			if heard.Step.Text != "" {
+				said += heard.Step.Text + "\n"
+			}
+			if heard.Ended {
+				over()
+			}
+		},
+	}})
+	if !strings.HasSuffix(said, "it is renewed\nGood morning.\n") {
+		t.Fatalf("it ended with %v and said %q", err, said)
+	}
+	t.Logf("an answer with a sign-in that ran out took %.1f s", time.Since(began).Seconds())
+	var asked bytes.Buffer
+	if err := sandboxes.Run(ctx, chat, shared.SandboxCommand{Args: []string{"cat", "/tmp/asked"}, Out: &asked}); err != nil || strings.Contains(asked.String(), "oauth") {
+		t.Errorf("a sandbox that cannot write the sign-in used up what renews it: %v\n%s", err, &asked)
+	}
+	var kept struct {
+		SignIn struct{ AccessToken, RefreshToken string } `json:"claudeAiOauth"`
+	}
+	if data, err := os.ReadFile(signIn); err != nil || json.Unmarshal(data, &kept) != nil || kept.SignIn.AccessToken != "new" || kept.SignIn.RefreshToken != "newer" {
+		t.Errorf("the sign-in is %+v, %v", kept, err)
+	}
+}

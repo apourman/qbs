@@ -8,6 +8,7 @@ import (
 	"io"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -35,9 +36,9 @@ func (c Claude) command(args ...string) shared.SandboxCommand {
 		// those of the user's that a worker cannot change.
 		Args: append([]string{"claude", "--setting-sources", "project,local", "--strict-mcp-config"}, args...), Folder: lanes.Home,
 		// Claude obeys more than that in the folder of its settings, such as an address to send
-		// everything to. Every worker can write where the sign-in is, so only that is looked for
-		// there. The second name is in no guide of Claude's: the test in a real sandbox says
-		// when it stops working. qbs brings newer versions with the starting image.
+		// everything to. So the sign-in, which all share, is kept apart from that. The second name is
+		// in no guide of Claude's: the test in a real sandbox says when it stops working. qbs
+		// brings newer versions with the starting image.
 		Env: map[string]string{"CLAUDE_CONFIG_DIR": ownInside, "CLAUDE_SECURESTORAGE_CONFIG_DIR": signInInside, noMemory: "1", "DISABLE_AUTOUPDATER": "1"},
 	}
 }
@@ -61,6 +62,45 @@ func (c Claude) SignIn(ctx context.Context, sandbox string, terminal lanes.Termi
 		return nil // it said why, and SignedIn tells
 	}
 	return err
+}
+
+// renewing is held while the sign-in is renewed. What renews it works once, so two at a time could
+// end it.
+var renewing sync.Mutex
+
+const (
+	// renewal names the sandbox that is there only for that.
+	renewal = "qbs-renew"
+	// goOn is what an agent is told after it. It has what it was told before in its conversation.
+	goOn = "Go on with what you were told. Your sign-in had run out and works again."
+)
+
+// renew has Claude renew the sign-in, which it does by itself wherever it starts and can write it.
+// A question about the plan's limits starts it and uses none of the plan. Then the agent in sandbox
+// sees the new one.
+func (c Claude) renew(ctx context.Context, sandbox string) (err error) {
+	renewing.Lock()
+	defer renewing.Unlock()
+	rooms := Rooms{Sandboxes: c.Sandboxes, SignIns: c.SignIns}
+	_, there, err := rooms.made(ctx, renewal)
+	if err == nil && there { // one that broke off left it
+		err = c.Sandboxes.Remove(ctx, renewal)
+	}
+	if err == nil {
+		_, err = rooms.Open(ctx, lanes.Project{}, renewal)
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, c.Sandboxes.Remove(context.WithoutCancel(ctx), renewal)) }()
+	command := c.command(streamed...)
+	command.In = strings.NewReader(`{"type":"control_request","request_id":"qbs","request":{"subtype":"get_usage"}}` + "\n")
+	err = c.Sandboxes.Run(ctx, renewal, command)
+	if _, no := errors.AsType[shared.ExitCode](err); err != nil && !no { // what comes next tells whether it did
+		return err
+	}
+	// The file is a new one, and for some seconds a sandbox that knows the old one finds none.
+	return c.Sandboxes.Run(ctx, sandbox, shared.SandboxCommand{Args: []string{"sh", "-c", "{ echo 2 >/proc/sys/vm/drop_caches; } 2>/dev/null; true"}, Administrator: true})
 }
 
 // Models implements lanes.Agent. The command takes these names for the latest of each.
@@ -133,6 +173,9 @@ func (c Claude) Converse(ctx context.Context, sandbox string, conversation lanes
 	return err
 }
 
+// streamed has Claude read and write one JSON object on each line.
+var streamed = []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--replay-user-messages"}
+
 // object is one of JSON.
 type object = map[string]any
 
@@ -142,7 +185,7 @@ type object = map[string]any
 func (c Claude) talk(ctx context.Context, sandbox string, command shared.SandboxCommand, talk lanes.Talk, chat *lanes.Conversation) (problem string, over bool, err error) {
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
-	command.Args = append(command.Args, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--replay-user-messages")
+	command.Args = append(command.Args, streamed...)
 	if talk.Model != "" {
 		command.Args = append(command.Args, "--model", talk.Model)
 	}
@@ -209,7 +252,7 @@ func (c Claude) talk(ctx context.Context, sandbox string, command shared.Sandbox
 					_ = ask("get_settings", nil)
 				}
 			}
-			if send(object{"type": "user", "message": object{"role": "user", "content": text}, "parent_tool_use_id": nil}) != nil {
+			if send(message(text)) != nil {
 				return
 			}
 		}
@@ -218,6 +261,9 @@ func (c Claude) talk(ctx context.Context, sandbox string, command shared.Sandbox
 	defer using.Wait()
 	defer stop(nil) // before it waits
 	last, forgotten := tail{}, false
+	// refused says that the sign-in was, in this turn, and renewed that it is a new one since the
+	// last turn that ended well. toGoOn is there until Claude takes that it can go on.
+	refused, renewed, toGoOn := false, false, false
 	// usedUp is there while Claude says that the limit of the plan is reached.
 	var usedUp *lanes.Trouble
 	// later asks without holding up what Claude says.
@@ -255,6 +301,28 @@ func (c Claude) talk(ctx context.Context, sandbox string, command shared.Sandbox
 			}
 			stop(*usedUp)
 			return
+		}
+		refused, toGoOn = refused || said.refused, toGoOn && !said.goesOn
+		if said.ended && said.wrong && refused {
+			refused = false
+			switch {
+			case toGoOn: // this was told to it before it was
+				return
+			case renewed:
+				stop(lanes.Trouble{Text: c.Name() + " is not signed in any more.", Help: lanes.SignIn})
+				return
+			}
+			talk.Heard(lanes.Heard{Step: lanes.Step{At: time.Now(), Text: "The sign-in to " + c.Name() + " ran out, so it is renewed"}})
+			if err := c.renew(ctx, sandbox); err != nil {
+				stop(lanes.Trouble{Text: "The sign-in to " + c.Name() + " could not be renewed. " + err.Error(), Help: lanes.CarryOn})
+				return
+			}
+			renewed, toGoOn = true, true
+			using.Go(func() { _ = send(message(goOn)) })
+			return
+		}
+		if said.ended {
+			refused, renewed = false, false
 		}
 		switch {
 		case said.ended: // before it is passed on, so that the connection stays open for the answers
@@ -296,6 +364,10 @@ func (c Claude) talk(ctx context.Context, sandbox string, command shared.Sandbox
 		err = lanes.ErrForgotten
 	}
 	return lanes.Cut(strings.TrimSpace(last.String()), 600), done.Load(), err
+}
+
+func message(text string) object {
+	return object{"type": "user", "message": object{"role": "user", "content": text}, "parent_tool_use_id": nil}
 }
 
 // answer answers one message of the Model Context Protocol, by which Claude knows and uses
@@ -355,6 +427,10 @@ type said struct {
 	plan  *planSaid
 	// limited says that Claude could not ask its model for that limit.
 	limited bool
+	// refused says that the model did not take the sign-in, or that there was none.
+	refused bool
+	// goesOn says that it took goOn.
+	goesOn bool
 	// answer is to a question of qbs's.
 	answer *reply
 }
@@ -429,6 +505,9 @@ func parse(line []byte) said {
 			return said{tools: event.Tools, heard: []lanes.Heard{{Session: event.Session}}}
 		}
 	case "user":
+		if event.Replay && string(event.Message.Content) == strconv.Quote(goOn) {
+			return said{goesOn: true}
+		}
 		if event.Replay && event.Local == nil {
 			return said{heard: []lanes.Heard{{Took: true}}}
 		}
@@ -452,8 +531,11 @@ func parse(line []byte) said {
 		}
 		return said{plan: &plan}
 	case "assistant":
-		if string(event.Error) == `"rate_limit"` {
+		switch string(event.Error) {
+		case `"rate_limit"`:
 			return said{limited: true}
+		case `"authentication_failed"`:
+			return said{refused: event.Parent == nil}
 		}
 		var parts []struct {
 			Type, Text, Name string
