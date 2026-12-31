@@ -488,7 +488,6 @@ func (l Lanes) Close() {
 	_, _ = l.StopWorker.Execute(workers.StopWorkerInput{Closing: true}) // which has no error
 	l.CloseChats.Execute()                                              // which a worker that just ended may have woken
 	_ = l.StopServing.Execute(workers.StopServingInput{Closing: true})  // which has no error
-	_ = l.StopServing.Execute(workers.StopServingInput{Closing: true})  // which has no error
 }
 
 // lane shows the workers of project.

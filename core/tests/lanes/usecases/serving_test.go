@@ -11,6 +11,7 @@ import (
 	lanes "github.com/apourman/qbs/core/lanes/domain"
 	"github.com/apourman/qbs/core/lanes/usecases"
 	shared "github.com/apourman/qbs/core/shared/domain"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // servers counts who was told of new work and who was stopped.
@@ -39,7 +40,7 @@ func (s *stages) Open(_ context.Context, project lanes.Project, served lanes.Ser
 	}
 	return project.ServingSandbox(served.Port, served.Listens), nil
 }
-func (s *stages) Run(ctx context.Context, _ string, served lanes.Served) (string, error) {
+func (s *stages) Run(ctx context.Context, _, _ string, served lanes.Served) (string, error) {
 	s.ran <- served.Command
 	if s.fails != "" {
 		return s.fails, nil
@@ -93,7 +94,7 @@ func TestAProjectIsServedUntilItIsStoppedAndStartsAgainOnNewWork(t *testing.T) {
 	on.Changed(harbor)
 	select {
 	case <-ran:
-	case <-time.After(10 * time.Second):
+	case <-time.After(machine.Patience):
 		t.Fatal("new work did not start it again")
 	}
 	if err := usecases.NewStopServingUseCase(kept, on).Execute(usecases.StopServingInput{Project: harbor}); err != nil {

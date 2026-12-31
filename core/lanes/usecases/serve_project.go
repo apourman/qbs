@@ -38,7 +38,7 @@ func NewServeProjectUseCase(kept lanes.Lanes, servers lanes.Servers, stages lane
 	return ServeProjectUseCase{kept, servers, stages, code, rooms}
 }
 
-var (
+const (
 	// serverStarts is how long a server has to answer, installing what it needs included, and
 	// serverAsked how often qbs looks.
 	serverStarts = 5 * time.Minute
@@ -47,12 +47,16 @@ var (
 
 // Execute returns when the project is not served any more. It starts from the newest version,
 // and again when new work is brought in.
-func (u ServeProjectUseCase) Execute(in ServeProjectInput) error {
+func (u ServeProjectUseCase) Execute(in ServeProjectInput) (err error) {
 	var once sync.Once
 	settle := func(serving lanes.Serving) {
 		once.Do(func() { in.Settled(serving) })
 	}
-	defer settle(lanes.Serving{}) // it was stopped before it came to anything
+	defer func() {
+		if err == nil { // an error says itself why nothing came of it
+			settle(lanes.Serving{}) // it was stopped before it came to anything
+		}
+	}()
 	fail := func(why string) { settle(lanes.Serving{State: lanes.NotServed, Why: why}) }
 
 	lane, err := u.lanes.Lane(in.Project)
@@ -108,8 +112,11 @@ func (u ServeProjectUseCase) run(server lanes.Server, project lanes.Project, ser
 	default:
 	}
 	start, refusal, err := u.code.Newest(ctx, project)
-	if err != nil || refusal != "" {
-		return reason(refusal, err)
+	if refusal != "" {
+		return refusal
+	}
+	if err != nil {
+		return err.Error()
 	}
 	var sandbox string
 	for {
@@ -129,7 +136,7 @@ func (u ServeProjectUseCase) run(server lanes.Server, project lanes.Project, ser
 		}
 	}
 	if err != nil {
-		return reason("", err)
+		return err.Error()
 	}
 	defer func() { _ = u.rooms.Close(context.WithoutCancel(ctx), sandbox) }()
 	server.Report(lanes.Starting, "Copying the project into it")
@@ -137,14 +144,14 @@ func (u ServeProjectUseCase) run(server lanes.Server, project lanes.Project, ser
 		func(bundle io.Writer) error { return u.code.Pack(ctx, project, start.Commit, bundle) },
 		func(bundle io.Reader) error { return u.rooms.Put(ctx, sandbox, bundle) },
 	); err != nil {
-		return reason("", err)
+		return err.Error()
 	}
 	server.Report(lanes.Starting, "Starting it")
 
 	running, stop := context.WithCancel(ctx)
 	ended := make(chan string, 1)
 	go func() {
-		said, err := u.stages.Run(running, sandbox, served)
+		said, err := u.stages.Run(running, sandbox, address, served)
 		if err != nil {
 			said = strings.TrimSpace(said + "\n" + err.Error())
 		}
@@ -185,12 +192,4 @@ func (u ServeProjectUseCase) run(server lanes.Server, project lanes.Project, ser
 		return "It stopped by itself.\n" + said
 	}
 	return ""
-}
-
-// reason is what keeps a project from running, and never "".
-func reason(refusal string, err error) string {
-	if refusal != "" {
-		return refusal
-	}
-	return err.Error()
 }

@@ -64,8 +64,12 @@ type SandboxDisk struct {
 }
 
 // SandboxPort lets this computer, and no other, reach a server in the sandbox at
-// 127.0.0.1:Here. Inside is the port that the server listens on, at every address.
-type SandboxPort struct{ Here, Inside int }
+// port Here of At, one of its own addresses, or of 127.0.0.1 where At is "". Inside is
+// the port that the server listens on, at every address.
+type SandboxPort struct {
+	At           string
+	Here, Inside int
+}
 
 // SharedFolder is a folder of this computer that a sandbox sees.
 type SharedFolder struct {

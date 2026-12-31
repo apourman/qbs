@@ -16,6 +16,7 @@ import (
 	lanes "github.com/apourman/qbs/core/lanes/domain"
 	workers "github.com/apourman/qbs/core/lanes/usecases"
 	shared "github.com/apourman/qbs/core/shared/domain"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // withADatabase installs Docker, starts a database in it and then a server that asks that for
@@ -129,12 +130,19 @@ func aServerInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.S
 			t.Errorf("what serves it sees folders of this computer: %+v", sandbox.Folders)
 		}
 	}
+	at, err := url.Parse(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"qbs.localhost", "localhost", "127.0.0.1"} {
+		if got := get("http://"+name+":"+at.Port()+"/", "/"); !strings.HasPrefix(got, "403") {
+			t.Errorf("asked for as %s: %s", name, got)
+		}
+	}
 	save("two")
 	on.Changed(project)
-	for deadline := time.Now().Add(time.Minute); get(address, "/") != "200 OK two"; time.Sleep(200 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatalf("new work does not show: %s", get(address, "/"))
-		}
+	if !machine.Until(func() bool { return get(address, "/") == "200 OK two" }) {
+		t.Fatalf("new work does not show: %s", get(address, "/"))
 	}
 
 	again := starts(withADatabase, 3000)
@@ -144,11 +152,9 @@ func aServerInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.S
 	// New work starts it again, and what Docker kept is still there.
 	save("three")
 	on.Changed(project)
-	for deadline := time.Now().Add(3 * time.Minute); get(address, "/") != "200 OK three"; time.Sleep(200 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			shown, _ := workers.NewShowServedUseCase(kept, on).Execute(project)
-			t.Fatalf("new work does not show with a database: %+v", shown)
-		}
+	if !machine.Until(func() bool { return get(address, "/") == "200 OK three" }) {
+		shown, _ := workers.NewShowServedUseCase(kept, on).Execute(project)
+		t.Fatalf("new work does not show with a database: %+v", shown)
 	}
 	if err := stop.Execute(workers.StopServingInput{Project: project}); err != nil {
 		t.Fatal(err)

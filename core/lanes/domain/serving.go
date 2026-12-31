@@ -105,8 +105,8 @@ type Stages interface {
 	// none. It returns its name.
 	Open(ctx context.Context, project Project, served Served) (string, error)
 	// Run runs served's server on the copy in it until it ends or ctx does, and returns the end of
-	// what it said.
-	Run(ctx context.Context, name string, served Served) (said string, err error)
+	// what it said. Meanwhile this computer reaches the server at address, and by no other name.
+	Run(ctx context.Context, name, address string, served Served) (said string, err error)
 	// Answers reports whether something answers at address.
 	Answers(ctx context.Context, address string) bool
 	// Discard deletes the disk of project. Its sandbox is gone.

@@ -147,7 +147,12 @@ func TestRealList(t *testing.T) {
 		return err == nil
 	})
 	get := func() (string, error) {
-		response, err := (&http.Client{Timeout: 5 * time.Second}).Get("http://127.0.0.1:" + address.Port() + "/rope.txt")
+		request, err := http.NewRequest(http.MethodGet, "http://127.0.0.1:"+address.Port()+"/rope.txt", nil)
+		if err != nil {
+			return "", err
+		}
+		request.Host = address.Host
+		response, err := (&http.Client{Timeout: 5 * time.Second}).Do(request)
 		if err != nil {
 			return "", err
 		}

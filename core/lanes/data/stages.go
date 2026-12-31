@@ -42,20 +42,33 @@ func (s Stages) disk(project lanes.Project) string {
 
 // Port implements lanes.Stages.
 func (s Stages) Port(wanted int) (int, error) {
-	if wanted != 0 {
-		at := net.JoinHostPort("127.0.0.1", strconv.Itoa(wanted))
-		// Windows lets two programs have one port, so ask whether one answers there too.
-		if answered, err := net.DialTimeout("tcp", at, time.Second); err == nil {
-			_ = answered.Close()
-		} else if free, err := net.Listen("tcp", at); err == nil {
-			return wanted, free.Close()
+	if wanted != 0 && !taken("127.0.0.1", wanted) && !taken("::1", wanted) {
+		if free, err := listen(wanted); err == nil {
+			return wanted, shut(free)
 		}
 	}
-	free, err := net.Listen("tcp", "127.0.0.1:0")
+	free, err := listen(0)
 	if err != nil {
 		return 0, err
 	}
-	return free.Addr().(*net.TCPAddr).Port, free.Close()
+	return free[0].Addr().(*net.TCPAddr).Port, shut(free)
+}
+
+// taken asks whether a program answers at port of host, since Windows lets two have one port.
+func taken(host string, port int) bool {
+	answered, err := net.DialTimeout("tcp", net.JoinHostPort(host, strconv.Itoa(port)), time.Second)
+	if err != nil {
+		return false
+	}
+	_ = answered.Close()
+	return true
+}
+
+func shut(listeners []net.Listener) (err error) {
+	for _, listener := range listeners {
+		err = errors.Join(err, listener.Close())
+	}
+	return err
 }
 
 // Open implements lanes.Stages. It shares no folder of this computer with the sandbox.
@@ -80,19 +93,24 @@ func (s Stages) Open(ctx context.Context, project lanes.Project, served lanes.Se
 		return name, err
 	}
 	return name, s.Rooms.open(ctx, shared.Sandbox{
-		Name: name, Ports: []shared.SandboxPort{{Here: served.Port, Inside: served.Listens}},
+		Name: name, Ports: []shared.SandboxPort{{At: behind, Here: served.Port, Inside: served.Listens}},
 		Disks: []shared.SandboxDisk{{Here: s.disk(project), Inside: "/var/lib/docker", GB: dockerDisk}},
 	}, made)
 }
 
 // Run implements lanes.Stages.
-func (s Stages) Run(ctx context.Context, name string, served lanes.Served) (string, error) {
+func (s Stages) Run(ctx context.Context, name, address string, served lanes.Served) (string, error) {
+	open, err := front(address)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = open.Close() }()
 	args := []string{"python3", "-c", strings.ReplaceAll(plainServer, "\r\n", "\n")}
 	if served.Command != "" {
 		args = []string{"sh", "-c", serverScript, "sh", served.Command}
 	}
 	said := tail{most: 4 << 10}
-	err := s.Rooms.Sandboxes.Run(ctx, name, shared.SandboxCommand{
+	err = s.Rooms.Sandboxes.Run(ctx, name, shared.SandboxCommand{
 		Args: args, Folder: lanes.Copy, Env: map[string]string{"PORT": strconv.Itoa(served.Listens)}, Out: &said, Err: &said,
 	})
 	if _, ended := errors.AsType[shared.ExitCode](err); ended || ctx.Err() != nil {
