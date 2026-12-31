@@ -19,20 +19,21 @@ func NewSendBroughtWorkUseCase(checkout projects.Checkout, forgejo projects.Forg
 }
 
 // Execute sends a branch only when work was brought into it, since what the user committed
-// by hand is theirs to send, on the main branch too. It stops between projects once leaving says so.
+// by hand is theirs to send, on the main branch too. It stops between projects and in the middle of large
+// files once leaving says so.
 func (u SendBroughtWorkUseCase) Execute(leaving func() bool) error {
 	folders, err := u.folders.Folders()
 	for _, dir := range folders {
 		if leaving() {
 			break
 		}
-		u.send(dir)
+		u.send(dir, leaving)
 	}
 	return err
 }
 
 // send says nothing about a folder without a repository, or whose code goes elsewhere.
-func (u SendBroughtWorkUseCase) send(dir string) {
+func (u SendBroughtWorkUseCase) send(dir string, leaving func() bool) {
 	origin, err := u.checkout.Remote(dir, "origin")
 	if err != nil || origin == "" {
 		return
@@ -63,6 +64,11 @@ func (u SendBroughtWorkUseCase) send(dir string) {
 	case !waits: // it has all, however it got there
 		u.reports.Report(dir, "")
 	case send != nil:
-		u.reports.Report(dir, why(u.forgejo.Send(dir, repository, send, projects.NoTags)))
+		defer u.reports.Do(dir, "")
+		u.reports.Do(dir, "Sending what a worker brought in")
+		tell := telling(u.reports, dir, nil)
+		// What is left of its large files shows on its page, which asks Forgejo.
+		_, err := u.forgejo.Send(dir, repository, send, projects.NoTags, func(at projects.Sending) bool { return tell(at) && !leaving() })
+		u.reports.Report(dir, why(err))
 	}
 }

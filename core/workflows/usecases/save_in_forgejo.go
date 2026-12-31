@@ -19,13 +19,6 @@ type (
 	}
 )
 
-// SaveInForgejoInput is the project to save.
-type SaveInForgejoInput struct {
-	making.SaveProjectInput
-	// Report is told what happens now, in words for the user.
-	Report func(doing string)
-}
-
 // SaveInForgejoUseCase saves a project that there is, starting the Forgejo that comes with
 // qbs first unless the user has one of their own.
 type SaveInForgejoUseCase struct {
@@ -39,17 +32,16 @@ func NewSaveInForgejoUseCase(showForgejo ShowForgejo, startForgejo StartForgejo,
 	return SaveInForgejoUseCase{showForgejo, startForgejo, saveProject}
 }
 
-// Execute returns why it was not saved, or "".
-func (u SaveInForgejoUseCase) Execute(ctx context.Context, in SaveInForgejoInput) (refusal string, err error) {
+// Execute reports what happens first too. in.Report is not nil.
+func (u SaveInForgejoUseCase) Execute(ctx context.Context, in making.SaveProjectInput) (making.SavedProject, error) {
 	shown, err := u.showForgejo.Execute(ctx)
 	if err != nil {
-		return "", err
+		return making.SavedProject{}, err
 	}
 	if shown.Own == "" {
 		if refusal, err := u.startForgejo.Execute(ctx, StartForgejoInput{Report: in.Report, KeepSignIn: true}); refusal != "" || err != nil {
-			return refusal, err
+			return making.SavedProject{Refusal: refusal}, err
 		}
 	}
-	saved, err := u.saveProject.Execute(in.SaveProjectInput)
-	return saved.Refusal, err
+	return u.saveProject.Execute(in)
 }

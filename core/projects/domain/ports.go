@@ -70,8 +70,10 @@ type Checkout interface {
 	// Remote returns the address of the remote called name, or "".
 	Remote(dir, name string) (string, error)
 	AddRemote(dir, name, address string) error
-	// MoveRemote has the remote called name lead to address.
+	// MoveRemote has the remote called name lead to address, and remembers where it led.
 	MoveRemote(dir, name, address string) error
+	// CameFrom returns where a remote led before MoveRemote, without who signs in, or "".
+	CameFrom(dir string) string
 	// DeclineCopy records whether the user wants no copy on GitHub, so that
 	// ship-staged does not offer one.
 	DeclineCopy(dir string, declined bool) error
@@ -214,7 +216,13 @@ type Forgejo interface {
 	Has(repository Repository, commit string) (bool, error)
 	// Send pushes branches of dir to repository as they are, with tags, overwriting nothing
 	// there, for dir to know it as origin. Git in dir may sign in by itself from then on.
-	Send(dir string, repository Repository, branches []string, tags Tags) error
+	// Before them go the large files that repository lacks, of those that branches and what was
+	// sent before point at. Going hears how far those are, and ends all of it with an error by
+	// returning false. What is left of them holds up nothing else.
+	Send(dir string, repository Repository, branches []string, tags Tags, going func(Sending) bool) (LargeLeft, error)
+	// Left returns the large files that repository lacks, of those that what dir sent to it
+	// points at.
+	Left(dir string, repository Repository) (LargeLeft, error)
 	// Tags returns each tag of repository with its commit.
 	Tags(repository Repository) (map[string]string, error)
 	// Copies returns every copy of repository on GitHub, and StopCopy ends one.

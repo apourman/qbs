@@ -18,6 +18,8 @@ type SaveProjectInput struct {
 	// Moves says that the project was brought back from a copy, where its origin still leads. From
 	// now on its home is this Forgejo.
 	Moves bool
+	// Report hears what is done now, in words for the user, or is nil.
+	Report func(doing string)
 }
 
 // SavedProject is what came of it.
@@ -25,6 +27,8 @@ type SavedProject struct {
 	Repository projects.Repository
 	// Refusal says why it was not saved. Nothing was sent.
 	Refusal string
+	// Left are the large files that are not saved, though the rest is.
+	Left projects.LargeLeft
 }
 
 // SaveProjectUseCase saves a project that there is in the Forgejo that qbs works with: one
@@ -85,15 +89,19 @@ func (u SaveProjectUseCase) Execute(in SaveProjectInput) (SavedProject, error) {
 	} else if saved, err = u.repository(in, branches); err != nil || saved.Refusal != "" {
 		return saved, err
 	}
-	err = u.forgejo.Send(in.Dir, saved.Repository, send, tags)
+	defer u.reports.Do(in.Dir, "")
+	u.reports.Do(in.Dir, "Saving it")
+	saved.Left, err = u.forgejo.Send(in.Dir, saved.Repository, send, tags, telling(u.reports, in.Dir, in.Report))
 	u.reports.Report(in.Dir, why(err))
-	if err != nil || origin != "" && !moves {
-		return saved, err
+	switch {
+	case err != nil:
+	case moves:
+		err = u.checkout.MoveRemote(in.Dir, "origin", saved.Repository.Address)
+	case origin == "":
+		err = u.checkout.AddRemote(in.Dir, "origin", saved.Repository.Address)
 	}
-	if moves {
-		return saved, u.checkout.MoveRemote(in.Dir, "origin", saved.Repository.Address)
-	}
-	return saved, u.checkout.AddRemote(in.Dir, "origin", saved.Repository.Address)
+	saved.Left.From = u.checkout.CameFrom(in.Dir)
+	return saved, err
 }
 
 // repository returns the one for the project in in.Dir, made when missing. One that was
@@ -128,6 +136,22 @@ func (u SaveProjectUseCase) repository(in SaveProjectInput, branches []string) (
 		return SavedProject{Refusal: refusal}, nil
 	}
 	return SavedProject{Repository: repository}, nil
+}
+
+// telling has reports and report, which may be nil, hear how far the large files of the project in dir
+// are, once for each percent.
+func telling(reports projects.Reports, dir string, report func(string)) func(projects.Sending) bool {
+	last := ""
+	return func(at projects.Sending) bool {
+		if now := at.String(); now != last {
+			last = now
+			reports.Do(dir, now)
+			if report != nil {
+				report(now)
+			}
+		}
+		return true
+	}
 }
 
 // why is err in words for the project's page, or "".

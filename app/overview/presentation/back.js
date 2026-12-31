@@ -17,7 +17,7 @@ function howFar(p) {
   const at = backing.steps[backKey(p)];
   if (!at) return '';
   if (at.state === 'waits') return '<span class="s">Waits for its turn</span>';
-  if (at.state === 'done') return `<span class="s">${at.kept.length ? `${files(at.kept.length)} here had something else in ${at.kept.length === 1 ? 'it' : 'them'} and stayed as ${at.kept.length === 1 ? 'it is' : 'they are'}: ${esc(at.kept.slice(0, 3).join(', '))}${at.kept.length > 3 ? ' and more' : ''}` : 'It is here'}${at.later ? '. The earlier versions of its notes are only online' : ''}${at.unfit.length ? `. Names that this computer cannot have, so they are only online: ${esc(at.unfit.slice(0, 3).join(', '))}` : ''}</span>`;
+  if (at.state === 'done') return `<span class="s">${at.kept.length ? `${files(at.kept.length)} here had something else in ${at.kept.length === 1 ? 'it' : 'them'} and stayed as ${at.kept.length === 1 ? 'it is' : 'they are'}: ${esc(at.kept.slice(0, 3).join(', '))}${at.kept.length > 3 ? ' and more' : ''}` : 'It is here'}${at.later ? '. The earlier versions of its notes are only online' : ''}${at.unfit.length ? `. Names that this computer cannot have, so they are only online: ${esc(at.unfit.slice(0, 3).join(', '))}` : ''}${at.large.map(said => `. ${esc(said).replace(/\.$/, '')}`).join('')}</span>`;
   if (at.state === 'failed') return `<span class="s" role="alert">${esc(at.step ? `${STEPS[at.step]} did not work. ` : '')}${esc(at.text)}</span>`;
   return `<span class="s" role="status">${STEPS[at.step] ?? 'Beginning'}${at.text && at.step === 'server' ? `. ${esc(at.text)}` : ''}…</span>`;
 }
@@ -67,7 +67,7 @@ function onlyOnThis() {
     return what && `<a class="r" href="${name === LOOSE || !code ? lookAt : `/?project=${encodeURIComponent(name)}`}">${square(name)}<span class="b"><span class="t">${esc(calls(name))}</span><span class="s">${esc(capital(what))}</span></span></a>`;
   }).filter(Boolean);
   return section('Only on this computer', rows.length || '', `<p class="aside">If this computer broke today, nothing would bring these back. Open one to give it a copy.</p><div class="rows">${rows.join('') || `<div class="none">${names.length ? 'All projects and notes have a copy elsewhere' : 'There is nothing here yet'}</div>`}</div>
-    <p class="aside"><b>No copy ever has</b> work that is in no commit, commits and branches that you did not send, files that Git leaves out such as .env, chats and workers, what you wrote in Forgejo itself such as issues, and your sign-ins and Setup.</p>`);
+    <p class="aside"><b>No copy ever has</b> work that is in no commit, commits, branches and large files that you did not send, files that Git leaves out such as .env, chats and workers, what you wrote in Forgejo itself such as issues, and your sign-ins and Setup.</p>`);
 }
 
 // showBack draws the page, and keeps what the user is typing.
@@ -112,7 +112,7 @@ async function getBack() {
       for await (const line of lines(res)) { if (line.step) set({ step:line.step, text:line.text, state: line.state === 'failed' ? 'failed' : 'doing' }); else last = line; }
       if (!last) throw new Error('qbs stopped before it was done.');
       if (last.refusal) set({ state:'failed', step:'', text:last.refusal });
-      else if (last.done) { set({ state:'done', project:last.project, kept:last.kept, unfit:last.unfit, later:last.later }); backing.picked.delete(backKey(p)); }
+      else if (last.done) { set({ state:'done', project:last.project, kept:last.kept, unfit:last.unfit, later:last.later, large:last.large }); backing.picked.delete(backKey(p)); }
     } catch (e) { set({ state:'failed', step:'', text:e instanceof TypeError ? 'qbs stopped answering. Start it again.' : e.message }); }
     await load();
   }

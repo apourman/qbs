@@ -229,41 +229,46 @@ func ask(login projects.Login, method, path string, body, reply any) error {
 	}
 	req.Header.Set("Authorization", "token "+login.Token)
 	req.Header.Set("Content-Type", "application/json")
+	answer, err := tell(client, login, req, path)
+	if err == nil && reply != nil && json.Unmarshal(answer, reply) != nil {
+		return notForgejo(login.Address)
+	}
+	return err
+}
+
+// tell sends req, which is about what, to the server of login and returns its answer.
+func tell(client *http.Client, login projects.Login, req *http.Request, what string) ([]byte, error) {
 	res, err := client.Do(req)
 	if untrusted := (*tls.CertificateVerificationError)(nil); errors.As(err, &untrusted) {
-		return fmt.Errorf("This computer does not trust the certificate of %s.", login.Address)
+		return nil, fmt.Errorf("This computer does not trust the certificate of %s.", login.Address)
 	}
 	if err != nil {
-		return noForgejo(login.Address)
+		return nil, noForgejo(login.Address)
 	}
 	defer res.Body.Close()
 	answer, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	switch {
 	case res.StatusCode == http.StatusNotFound,
 		// Forgejo sends a name a repository had before it was renamed or moved on to
 		// where it is now. Nothing has the name asked for, so it is free.
 		res.StatusCode/100 == 3 && strings.Contains(res.Header.Get("Location"), "/api/v1/repos/"):
-		return fmt.Errorf("Forgejo has no %s: %w", path, fs.ErrNotExist)
+		return nil, fmt.Errorf("Forgejo has no %s: %w", what, fs.ErrNotExist)
 	case res.StatusCode == http.StatusUnauthorized:
-		return projects.NeedsToken("Forgejo no longer accepts the saved token. Make a new one.")
+		return nil, projects.NeedsToken("Forgejo no longer accepts the saved token. Make a new one.")
 	case res.StatusCode == http.StatusForbidden:
-		return projects.NeedsToken("The saved Forgejo token may not do this. Make one that can read and write both repositories and the user.")
+		return nil, projects.NeedsToken("The saved Forgejo token may not do this. Make one that can read and write both repositories and the user.")
 	case res.StatusCode/100 == 3:
-		return notForgejo(login.Address)
+		return nil, notForgejo(login.Address)
 	case res.StatusCode/100 != 2:
 		var said struct{ Message string }
-		_ = json.Unmarshal(answer, &said)
+		_ = json.NewDecoder(bytes.NewReader(answer)).Decode(&said) // it can say more than one thing
 		// Forgejo can repeat what it was sent.
-		return fmt.Errorf("Forgejo answered %d: %s", res.StatusCode, strings.ReplaceAll(said.Message, login.Token, "(token)"))
-	case reply == nil:
-		return nil
-	case json.Unmarshal(answer, reply) != nil:
-		return notForgejo(login.Address)
+		return nil, fmt.Errorf("Forgejo answered %d: %s", res.StatusCode, strings.ReplaceAll(said.Message, login.Token, "(token)"))
 	}
-	return nil
+	return answer, nil
 }
 
 // Account returns the token's user.
@@ -582,10 +587,22 @@ func (f Forgejo) Has(of projects.Repository, commit string) (bool, error) {
 
 // Send pushes branches of dir to to, which dir then knows as origin, and has Git there sign
 // in by itself from then on. Nothing of the project's runs while it does.
-func (f Forgejo) Send(dir string, to projects.Repository, branches []string, tags projects.Tags) error {
+func (f Forgejo) Send(dir string, to projects.Repository, branches []string, tags projects.Tags, going func(projects.Sending) bool) (projects.LargeLeft, error) {
 	login, err := f.login()
 	if err != nil {
-		return err
+		return projects.LargeLeft{}, err
+	}
+	refs := []string{sent}
+	for _, branch := range branches {
+		refs = append(refs, "refs/heads/"+branch)
+	}
+	if tags == projects.AllTags {
+		refs = append(refs, "--tags")
+	}
+	// They go first, so that nobody finds a history there without them that is only on its way.
+	left, err := f.sendLarge(dir, login, to, refs, going)
+	if err != nil {
+		return left, err
 	}
 	if len(branches) > 0 {
 		ctx, cancel := context.WithTimeout(context.Background(), sending)
@@ -593,7 +610,7 @@ func (f Forgejo) Send(dir string, to projects.Repository, branches []string, tag
 		// Since 2.54 Git runs hooks that stand in its settings too, wherever core.hooksPath leads.
 		hooks, err := shared.Off(ctx, dir, `^hook\..*\.event$`, "enabled=false")
 		if err != nil {
-			return err
+			return left, err
 		}
 		env, clean := signing(login, to.Name)
 		follow := "--no-follow-tags" // whatever the user's settings say
@@ -611,10 +628,10 @@ func (f Forgejo) Send(dir string, to projects.Repository, branches []string, tag
 			args = append(args, "refs/tags/*:refs/tags/*")
 		}
 		if _, err := runUntil(ctx, io.Discard, dir, append(env, "GIT_TERMINAL_PROMPT=0"), "git", args...); err != nil {
-			return errors.New(clean.Replace(err.Error()))
+			return left, errors.New(clean.Replace(err.Error()))
 		}
 	}
-	return f.signIn(dir, login.Address, to)
+	return left, f.signIn(dir, login.Address, to)
 }
 
 type mirror struct {

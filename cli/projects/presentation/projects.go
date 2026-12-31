@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	shared "github.com/apourman/qbs/cli/shared/presentation"
 	making "github.com/apourman/qbs/core/projects/usecases"
@@ -42,7 +43,14 @@ func (c Commands) Save(args []string, cwd func() (string, error), stdout io.Writ
 	if err != nil {
 		return err
 	}
-	in := making.SaveProjectInput{Dir: root}
+	step := ""
+	in := making.SaveProjectInput{Dir: root, Report: func(doing string) {
+		// The percents are for a page, which shows them in one place.
+		if doing, _, _ = strings.Cut(doing, ","); doing != step {
+			step = doing
+			_, _ = fmt.Fprintln(stdout, doing+"…")
+		}
+	}}
 	if len(args) == 1 {
 		in.Name = args[0]
 	}
@@ -53,6 +61,16 @@ func (c Commands) Save(args []string, cwd func() (string, error), stdout io.Writ
 	if saved.Refusal != "" {
 		return errors.New(saved.Refusal)
 	}
-	_, err = fmt.Fprintf(stdout, "Saved in Forgejo as %s: %s\n", shared.Printable(saved.Repository.Name), shared.Printable(saved.Repository.Address))
+	what, left := "Saved", shared.Printable(saved.Left.Note())
+	if left != "" {
+		what = "The history is saved"
+	}
+	_, err = fmt.Fprintf(stdout, "%s in Forgejo as %s: %s\n", what, shared.Printable(saved.Repository.Name), shared.Printable(saved.Repository.Address))
+	if err == nil && saved.Left.Here > 0 { // Forgejo did not take some, so a script must hear of it
+		return errors.New(left)
+	}
+	if err == nil && left != "" {
+		_, err = fmt.Fprintln(stdout, left)
+	}
 	return err
 }

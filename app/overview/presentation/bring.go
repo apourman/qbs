@@ -106,8 +106,10 @@ type broughtView struct {
 	Server  string       `json:"server"`
 	Problem string       `json:"problem"`
 	Texts   int          `json:"texts"`
-	Left    []string     `json:"left"`
-	Stayed  []string     `json:"stayed"`
+	// Small says how to get the large files that are only pointers, or is "".
+	Small  string   `json:"small"`
+	Left   []string `json:"left"`
+	Stayed []string `json:"stayed"`
 }
 
 func viewBranch(b projects.Branch) branchView { return branchView{b.Name, b.Ahead, b.Behind, b.Newer} }
@@ -176,7 +178,7 @@ func addBring(mux *http.ServeMux, page Page) {
 		})
 		if done.Name != "" || done.Refusal != "" { // a step that failed said so
 			say(broughtView{Project: done.Name, Refusal: brief(done.Refusal), Behind: views(done.Code.Updated, viewBranch), Apart: views(done.Code.Apart, viewBranch),
-				Server: done.Code.Server, Problem: done.Code.Problem, Texts: done.Code.Texts, Left: append([]string{}, done.Left...), Stayed: views(done.Stayed, short)})
+				Server: done.Code.Server, Problem: done.Code.Problem, Texts: done.Code.Texts, Small: projects.SmallNote(done.Code.Small), Left: append([]string{}, done.Left...), Stayed: views(done.Stayed, short)})
 		}
 	})
 }

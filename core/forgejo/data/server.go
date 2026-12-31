@@ -264,6 +264,7 @@ func settings(port int) map[string]string {
 		"FORGEJO__security__INSTALL_LOCK":                 "true",
 		"FORGEJO__server__ROOT_URL":                       domain.Account{Port: port}.Address() + "/",
 		"FORGEJO__server__DISABLE_SSH":                    "true",
+		"FORGEJO__server__LFS_START_SERVER":               "true", // off unless it is said
 		"FORGEJO__server__START_SSH_SERVER":               "false",
 		"FORGEJO__service__DISABLE_REGISTRATION":          "true",
 		"FORGEJO__service__REQUIRE_SIGNIN_VIEW":           "true",

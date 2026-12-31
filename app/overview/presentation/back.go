@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"time"
 
 	web "github.com/apourman/qbs/app/shared/presentation"
 	notes "github.com/apourman/qbs/core/notes/domain"
+	projects "github.com/apourman/qbs/core/projects/domain"
 	workflows "github.com/apourman/qbs/core/workflows/usecases"
 )
 
@@ -74,6 +76,8 @@ type backView struct {
 	Unfit   []string `json:"unfit"`
 	// Later says that the earlier versions of the notes stayed online.
 	Later bool `json:"later"`
+	// Large says which large files are not here or not in Forgejo, a sentence or more each.
+	Large []string `json:"large"`
 }
 
 func viewCopies(there workflows.CopiesThere) copiesThereView {
@@ -119,6 +123,7 @@ func addBack(mux *http.ServeMux, page Page) {
 				say(createView{Step: step.Name, State: step.State, Text: brief(short(step.Text))})
 			},
 		})
-		say(backView{done.Done, done.Name, brief(done.Refusal), append([]string{}, done.Notes.Kept...), append([]string{}, done.Notes.Unfit...), done.Notes.Commit != "" && !done.Notes.Versions})
+		say(backView{done.Done, done.Name, brief(done.Refusal), append([]string{}, done.Notes.Kept...), append([]string{}, done.Notes.Unfit...), done.Notes.Commit != "" && !done.Notes.Versions,
+			slices.DeleteFunc([]string{projects.SmallNote(done.Small), done.Left.Note()}, func(note string) bool { return note == "" })})
 	})
 }

@@ -23,7 +23,7 @@ type (
 	}
 	// SaveInForgejo saves a project in the Forgejo that qbs works with.
 	SaveInForgejo interface {
-		Execute(context.Context, SaveInForgejoInput) (refusal string, err error)
+		Execute(context.Context, making.SaveProjectInput) (making.SavedProject, error)
 	}
 )
 
@@ -52,6 +52,10 @@ type BroughtBack struct {
 	// Refusal says what to change before anything can be made, or is "".
 	Refusal string
 	Notes   notes.PutBack
+	// Small counts the files that are only pointers to large ones here, and Left are the large files that
+	// the Forgejo that it was saved in lacks.
+	Small int
+	Left  projects.LargeLeft
 }
 
 // BringBackUseCase makes a project of what was saved of it online, with its code and its notes.
@@ -99,11 +103,12 @@ func (u BringBackUseCase) Execute(ctx context.Context, in BringBackInput) Brough
 			return false
 		}
 		return !in.Home || in.Address == "" || in.Here || step("server", func() (string, error) {
-			refusal, err := u.saveInForgejo.Execute(ctx, SaveInForgejoInput{SaveProjectInput: making.SaveProjectInput{Dir: dir, Moves: true},
+			saved, err := u.saveInForgejo.Execute(ctx, making.SaveProjectInput{Dir: dir, Moves: true,
 				Report: func(doing string) { in.Report(Step{Name: "server", State: Doing, Text: doing}) }})
-			if err == nil && refusal != "" {
-				err = errors.New(refusal)
+			if err == nil && saved.Refusal != "" {
+				err = errors.New(saved.Refusal)
 			}
+			done.Left = saved.Left
 			return "", err
 		})
 	}
@@ -113,7 +118,7 @@ func (u BringBackUseCase) Execute(ctx context.Context, in BringBackInput) Brough
 	}
 	if in.Address != "" {
 		brought := u.bringIn.Execute(BringInProjectInput{LookAtOriginalInput: making.LookAtOriginalInput{From: in.Address, Name: in.Name, Back: true}, Report: in.Report, Then: rest})
-		done.Refusal, done.Done = brought.Refusal, brought.Name != ""
+		done.Refusal, done.Done, done.Small = brought.Refusal, brought.Name != "", brought.Code.Small
 		return done
 	}
 	p := projects.Tidy(projects.NewProject{Name: in.Name, About: "Its code had no copy online. This folder was made for its notes.", Code: projects.OnlyHere, SaveOnlineNotOffered: true})

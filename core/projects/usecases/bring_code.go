@@ -69,7 +69,7 @@ func (u BringCodeUseCase) Execute(in BringCodeInput) (BroughtCode, error) {
 		}
 	}
 	done.Branch = branch
-	if done.Texts, err = u.copies.CheckOut(dir, done.Branch); err != nil {
+	if done.Texts, done.Small, err = u.copies.CheckOut(dir, done.Branch); err != nil {
 		return done, err
 	}
 	if err := u.copies.Settle(in.Name, done.CodeBrought); err != nil {

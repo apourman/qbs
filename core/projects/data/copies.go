@@ -204,21 +204,32 @@ func (Copies) Take(dir, branch string) error {
 }
 
 // CheckOut implements projects.Copies.
-func (Copies) CheckOut(dir, branch string) (int, error) {
-	if err := patiently(dir, nil, "checkout", "-q", "-f", branch, "--"); err != nil {
-		return 0, err
+func (Copies) CheckOut(dir, branch string) (texts, small int, err error) {
+	// Without this the user's Git LFS would end it at the first large file that the server lacks.
+	if err := patiently(dir, []string{"GIT_LFS_SKIP_DOWNLOAD_ERRORS=1"}, "checkout", "-q", "-f", branch, "--"); err != nil {
+		return 0, 0, err
 	}
-	if linked, err := git(dir, nil, "config", "--type=bool", "--default", "true", "--get", "core.symlinks"); err != nil || linked == "true" {
-		return 0, err
+	linked, err := git(dir, nil, "config", "--type=bool", "--default", "true", "--get", "core.symlinks")
+	if err != nil {
+		return 0, 0, err
 	}
-	files, err := git(dir, nil, "ls-files", "--stage")
-	texts := 0
-	for line := range strings.Lines(files) {
-		if strings.HasPrefix(line, "120000 ") {
+	files, err := git(dir, nil, "ls-files", "--stage", "-z")
+	if err != nil {
+		return 0, 0, err
+	}
+	paths := map[string][]string{} // by what is in them
+	for entry := range strings.SplitSeq(files, "\x00") {
+		about, path, _ := strings.Cut(entry, "\t")
+		switch mode, rest, _ := strings.Cut(about, " "); {
+		case mode == "120000" && linked != "true":
 			texts++
+		case strings.HasPrefix(mode, "100"):
+			object, _, _ := strings.Cut(rest, " ")
+			paths[object] = append(paths[object], path)
 		}
 	}
-	return texts, err
+	small, err = pointersIn(dir, paths)
+	return texts, small, err
 }
 
 // came is the setting in a copy's own Git settings that says what came of bringing its code.
