@@ -61,8 +61,10 @@ update themselves in a new sandbox. Debian's own packages are those of the day t
   the computer is in, which most networks with IPv6 have. Those are read when a sandbox
   starts, so a laptop that joins another such network meanwhile is not covered.
 - Nothing in it can be reached, unless `Ports` of `Sandbox` names a port when it starts. Then this
-  computer reaches it at `127.0.0.1`, and no other does. Forgejo uses that ([ADR 0007](0007-forgejo.md)), and
-  so does [the sign-in](0006-workers.md#the-sign-in) for as long as it takes.
+  computer reaches it at `127.0.0.1`, or the other address of its own that `Ports` names, and no other
+  computer does. Forgejo uses that ([ADR 0007](0007-forgejo.md)), and
+  so does a project that is open [at an address](0008-chat.md#a-project-at-an-address), and
+  [the sign-in](0006-workers.md#the-sign-in) for as long as it takes.
 
 `core/tests/sandbox_test.go` holds this with real sandboxes, as administrator.
 

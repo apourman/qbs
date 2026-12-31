@@ -51,7 +51,7 @@ workshop.keep = (box, list) => {
         told = now;
         if (was && was !== now) document.dispatchEvent(new CustomEvent('lanes', { detail:'workshop' }));
       }
-      const busy = [...workshop.lanes.values()].some(lane => lane.busy || working(lane) || queued(lane));
+      const busy = [...workshop.lanes.values()].some(lane => lane.busy || working(lane) || queued(lane) || lane.served?.state === 'starting');
       next = setTimeout(workshop.load, busy && document.querySelector('qbs-now') ? 1000 : 3000);
     },
     // say sends text to the chat of project, as an answer to question when that is not 0, and

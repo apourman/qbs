@@ -2,6 +2,7 @@ package usecases
 
 import (
 	"context"
+	"maps"
 
 	lanes "github.com/apourman/qbs/core/lanes/domain"
 )
@@ -42,6 +43,7 @@ func (u ShowLaneUseCase) Execute(ctx context.Context, project lanes.Project) (Sh
 	// A sandbox that cannot be counted is no reason to hide the rest.
 	kept, _ := u.rooms.Kept(ctx)
 	delete(kept, project.ChatSandbox())
+	maps.DeleteFunc(kept, func(name string, _ bool) bool { return project.Serves(name) })
 	shown.Sandboxes = len(project.Sandboxes(kept))
 	return shown, nil
 }

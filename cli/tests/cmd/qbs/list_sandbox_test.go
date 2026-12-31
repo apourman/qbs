@@ -5,6 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -129,5 +132,48 @@ func TestRealList(t *testing.T) {
 	}
 	if log := gitSays(t, code, "log", "--format=%s", "next"); log != "Tie a rope to it\nAdd a crane\nStart" {
 		t.Errorf("its history says %s", log)
+	}
+	// The user asks to see it. The address is one that only this computer reaches.
+	post("chat", map[string]any{"text": `!use serve {"command": "exec python3 -m http.server $PORT", "port": 3000}` + "\n!answer"})
+	var address *url.URL
+	comes("the project at its address", func() bool {
+		var shown struct {
+			Served struct{ State, Address string }
+		}
+		if json.Unmarshal([]byte(shows("served")), &shown) != nil || shown.Served.State != "running" {
+			return false
+		}
+		address, err = url.Parse(shown.Served.Address)
+		return err == nil
+	})
+	get := func() (string, error) {
+		request, err := http.NewRequest(http.MethodGet, "http://127.0.0.1:"+address.Port()+"/rope.txt", nil)
+		if err != nil {
+			return "", err
+		}
+		request.Host = address.Host
+		response, err := (&http.Client{Timeout: 5 * time.Second}).Do(request)
+		if err != nil {
+			return "", err
+		}
+		defer response.Body.Close()
+		body, err := io.ReadAll(response.Body)
+		return strings.TrimSpace(string(body)), err
+	}
+	if said, err := get(); said != "rope" || err != nil || !strings.HasSuffix(address.Hostname(), ".localhost") || address.Hostname() == "qbs.localhost" {
+		t.Errorf("at %s: %q, %v", address, said, err)
+	}
+	post("served/stop", map[string]any{})
+	if said, err := get(); err == nil {
+		t.Errorf("after stopping it still answers %q", said)
+	}
+	made, err := sandboxes.List(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, one := range made {
+		if one.Running && lane.Serves(one.Name) {
+			t.Errorf("%s still runs", one.Name)
+		}
 	}
 }

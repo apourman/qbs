@@ -12,9 +12,9 @@ qbs-worker { border-bottom:1px solid var(--line); padding:16px 22px; }
 .wk ul.plain { padding-left:18px; } .wk li { margin:3px 0; overflow-wrap:anywhere; }
 .wk ul.tokens { list-style:none; padding:0; color:var(--muted); font-size:13px; }
 .wk h3 { flex-wrap:wrap; }
-.wk .turning { width:12px; height:12px; flex:none; border:2px solid var(--line-strong); border-top-color:var(--doing); border-radius:50%; animation:turning 1s linear infinite; }
+.wk .turning, qbs-served .turning { width:12px; height:12px; flex:none; border:2px solid var(--line-strong); border-top-color:var(--doing); border-radius:50%; animation:turning 1s linear infinite; }
 @keyframes turning { to { transform:rotate(1turn); } }
-@media (prefers-reduced-motion: reduce) { .wk .turning { animation:none; } }
+@media (prefers-reduced-motion: reduce) { .wk .turning, qbs-served .turning { animation:none; } }
 .wk ol.steps { list-style:none; margin:0; padding:0 0 0 12px; border-left:2px solid var(--line-strong); font-size:13px; color:var(--muted); max-height:260px; overflow:auto; }
 .wk ol.steps li { white-space:pre-wrap; } .wk ol.steps .said { color:var(--ink); }
 .wk details > summary { cursor:pointer; } .wk details[open] > summary { margin-bottom:8px; }
@@ -52,7 +52,7 @@ qbs-worker { border-bottom:1px solid var(--line); padding:16px 22px; }
 .worker-box::backdrop { background:rgba(10,13,17,.45); } .worker-box .top { display:flex; justify-content:flex-end; padding:8px 8px 0; } .worker-box qbs-worker { border:0; padding-top:0; }
 .wk .what { margin:0; font-size:19px; line-height:1.3; overflow-wrap:anywhere; }
 .wk p a { color:var(--link); text-underline-offset:2px; }
-.wk .link { border:0; background:none; padding:0; color:inherit; text-decoration:underline; text-underline-offset:3px; cursor:pointer; font-size:13px; }
+.wk .link, qbs-served .link { border:0; background:none; padding:0; color:inherit; text-decoration:underline; text-underline-offset:3px; cursor:pointer; font-size:13px; }
 /* The items that a chat works through. Each state is said in words, and one that waits for the user has the
    empty box of a check. */
 .wk .listed { list-style:none; margin:0; padding:0; border:1px solid var(--line); border-radius:8px; }
@@ -61,3 +61,11 @@ qbs-worker { border-bottom:1px solid var(--line); padding:16px 22px; }
 .wk .listed .acts { gap:12px; } .wk .listed :is([data-state=out], [data-state=dropped], [data-state=gone]) a { color:var(--muted); text-decoration:line-through; }
 .wk .listed .how { align-items:baseline; } .wk .listed [data-state=check] .how::before { border-radius:2px; border-color:var(--bug); }
 .wk .listed .link { justify-self:start; }
+
+/* What runs at a project's address. A shape says how it is, beside the colour. */
+qbs-served { display:block; min-width:0; font-size:13px; overflow-wrap:anywhere; }
+qbs-served:empty { display:none; }
+qbs-served p { margin:0; display:flex; flex-wrap:wrap; gap:4px 9px; align-items:center; }
+qbs-served a { color:var(--link); }
+qbs-served .up { color:var(--link); } qbs-served .down { color:var(--bug); }
+qbs-served pre { margin:8px 0 0; padding:9px 10px; border:1px solid var(--line-strong); border-radius:8px; max-height:220px; overflow:auto; white-space:pre-wrap; font-size:12px; }

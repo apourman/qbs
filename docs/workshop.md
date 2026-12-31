@@ -33,6 +33,7 @@ it for good. All of it is in **Setup** and **New project** too.
 - **Working through the backlog** is there while the chat [does that](chat.md#working-through-the-backlog): how many items
   are done, which is next, and **Stop the list**. The whole list is in the chat.
 - **Next in the backlog** has the first items that wait for nothing, and how many are to do.
+- **● Running** has the [address](chat.md#seeing-it-run) at which the project is open now, and **Stop**.
 - **Where its code is saved** stands at the bottom, above the box in which you write to the chat. A text you did
   not send is kept, and is in the chat's own box too.
 

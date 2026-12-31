@@ -101,7 +101,7 @@ func aWorkerInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.S
 	if worker.State != lanes.Finished || len(worker.Changes) != 1 || worker.Changes[0] != (lanes.Change{Path: "main.txt", Kind: lanes.Changed, Added: 1}) {
 		t.Fatalf("it ended as %+v", worker)
 	}
-	brought, err := workers.NewBringInWorkUseCase(kept, shift, code).Execute(ctx, workers.BringInWorkInput{Project: project, ID: id})
+	brought, err := workers.NewBringInWorkUseCase(kept, shift, code, &lanefiles.Servers{}).Execute(ctx, workers.BringInWorkInput{Project: project, ID: id})
 	if err != nil || brought.Done == nil {
 		t.Fatalf("bringing it in: %+v, %v", brought, err)
 	}

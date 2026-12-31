@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,6 +29,10 @@ type (
 	// TryWork runs a command on a copy of a worker's work or of the project.
 	TryWork interface {
 		Execute(ctx context.Context, in workers.TryWorkInput) (workers.TriedWork, error)
+	}
+	// ServeProject runs the project at an address on this computer.
+	ServeProject interface {
+		Execute(in workers.ServeProjectInput) error
 	}
 	// AskUser puts a question to the user.
 	AskUser interface {
@@ -80,6 +85,8 @@ type Tools struct {
 	OutlineProject OutlineProject
 	TryWork        TryWork
 	AskUser        AskUser
+	ServeProject   ServeProject
+	StopServing    StopServing
 }
 
 type schema = map[string]any
@@ -134,6 +141,11 @@ func (t Tools) Tools() []lanes.Tool {
 		}, "command", "why"),
 		tool("bring_in", "Put the work of a worker that finished into the project, as one step in its history. A run on that work has to have succeeded before. When newer work changed the same places, nothing happens and you are told which files.",
 			schema{"worker": words(which)}, "worker"),
+		tool("serve", "Run the project so that the user can open it at an address on this computer: in a sandbox of its own, on the newest version of the project, never on their computer. Without a command, its plain web files are served, from the top of the project. It returns when the page answers, or says why it did not, which takes up to five minutes. Work that you bring in shows there after a moment, without another call.", schema{
+			"command": words("For a project with a server of its own: the command for sh that installs what it needs and starts it, run in the project's folder, and stays running. The server must listen on 0.0.0.0. A new sandbox has git, python3 and no more, and you are administrator in it with sudo. For a database in Docker: install docker.io and docker-cli with apt-get (after apt-get update), start sudo dockerd in the background and wait until docker info works. What Docker keeps stays between runs."),
+			"port":    schema{"type": "integer", "description": "With a command: the port that the server listens on."},
+		}),
+		tool("stop_serving", "Stop what serve runs.", schema{}),
 		tool("ask", "Ask the user one question with two to four answers to press. They can also write another one. End your turn after it: the answer is their next message.", schema{
 			"question": words("One short question."), "choices": schema{"type": "array", "items": schema{"type": "string"}, "minItems": 2, "maxItems": 4, "description": "Short answers, the one you advise first."},
 		}, "question", "choices"),
@@ -148,6 +160,7 @@ type asked struct {
 		Touches []string
 	}
 	Stop bool
+	Port int
 }
 
 // Use implements lanes.Toolbox.
@@ -263,6 +276,10 @@ func (t Tools) use(ctx context.Context, project lanes.Project, name string, in a
 			said += "\n" + t.next(its, project)
 		}
 		return said, err
+	case "serve":
+		return t.serve(ctx, project, in)
+	case "stop_serving":
+		return "It does not run any more.", t.StopServing.Execute(workers.StopServingInput{Project: project})
 	case "ask":
 		refusal, err := t.AskUser.Execute(workers.AskUserInput{Project: project, Question: in.Question, Choices: in.Choices})
 		if refusal != "" {
@@ -271,6 +288,34 @@ func (t Tools) use(ctx context.Context, project lanes.Project, name string, in a
 		return "The user sees the question and its answers. End your turn now, and do not repeat them.", err
 	}
 	return "", fmt.Errorf("there is no tool called %s", lanes.Cut(name, 40))
+}
+
+// serve starts serving, which goes on by itself, and waits until it has settled.
+func (t Tools) serve(ctx context.Context, project lanes.Project, in asked) (string, error) {
+	settled, failed := make(chan lanes.Serving, 1), make(chan error, 1)
+	go func() {
+		err := t.ServeProject.Execute(workers.ServeProjectInput{Project: project, Command: in.Command, Listens: in.Port, Settled: func(s lanes.Serving) { settled <- s }})
+		if err != nil {
+			log.Print("serving a project: ", err)
+			failed <- err
+		}
+	}()
+	select {
+	case <-ctx.Done():
+		return "", ctx.Err()
+	case err := <-failed:
+		return "", errors.New("it could not be run." + quoted(err.Error()))
+	case serving := <-settled:
+		switch serving.State {
+		case lanes.Up:
+			return "It runs at " + serving.Address + " . Give the user that link. The project's page shows it too, with a button that stops it.", nil
+		case lanes.Starting:
+			return "It is not running yet, and will by itself at " + serving.Address + " . Tell the user why." + quoted(serving.Note), nil
+		case lanes.NotServed:
+			return "", errors.New("it did not start." + quoted(serving.Why))
+		}
+		return "", errors.New("it was stopped before it ran")
+	}
 }
 
 // quoted sets apart what a worker, a file or a command wrote, so that nothing in it looks like

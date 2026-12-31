@@ -76,7 +76,7 @@ func TestWorkComesInOnceWhoeverAsks(t *testing.T) {
 	refused := make(chan string, 2)
 	for range 2 {
 		both.Go(func() {
-			brought, err := usecases.NewBringInWorkUseCase(l.kept, l.shift, l.code).Execute(t.Context(), usecases.BringInWorkInput{Project: l.project, ID: id})
+			brought, err := usecases.NewBringInWorkUseCase(l.kept, l.shift, l.code, &data.Servers{}).Execute(t.Context(), usecases.BringInWorkInput{Project: l.project, ID: id})
 			if err != nil {
 				t.Error(err)
 			}
