@@ -68,7 +68,8 @@ func (c Claude) SignIn(ctx context.Context, sandbox string, terminal lanes.Termi
 // SignInToConsole implements lanes.ConsoleAgent. "claude auth login --console" only creates an
 // API key, which stays in the sandbox. The prompt of /login offers the sign-in without one.
 func (c Claude) SignInToConsole(ctx context.Context, sandbox string, terminal lanes.Terminal) error {
-	return c.onTerminal(ctx, sandbox, c.command("/login"), terminal)
+	// Without tools: this sandbox can write the sign-in, and the prompt stays open after it.
+	return c.onTerminal(ctx, sandbox, c.command("/login", "--tools", ""), terminal)
 }
 
 func (c Claude) onTerminal(ctx context.Context, sandbox string, command shared.SandboxCommand, terminal lanes.Terminal) error {

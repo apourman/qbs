@@ -170,8 +170,8 @@ func aConsoleSignInThatRunsOut(ctx context.Context, t *testing.T, sandboxes shar
 }
 
 // renewed puts signIn, the files of one that ran out, where all sandboxes find it, has a chat meet
-// it, and returns what renewed then holds.
-func renewed(ctx context.Context, t *testing.T, sandboxes shared.Sandboxes, size shared.SandboxSize, renewed string, signIn map[string]string) []byte {
+// it, and returns what the file holds then has.
+func renewed(ctx context.Context, t *testing.T, sandboxes shared.Sandboxes, size shared.SandboxSize, holds string, signIn map[string]string) []byte {
 	t.Helper()
 	dir := t.TempDir()
 	project := lanes.Project{Name: "Harbor", Code: filepath.Join(dir, "Harbor")}
@@ -225,7 +225,7 @@ func renewed(ctx context.Context, t *testing.T, sandboxes shared.Sandboxes, size
 	if err := sandboxes.Run(ctx, chat, shared.SandboxCommand{Args: []string{"cat", "/tmp/asked"}, Out: &asked}); err != nil || strings.Contains(asked.String(), "oauth") {
 		t.Errorf("a sandbox that cannot write the sign-in used up what renews it: %v\n%s", err, &asked)
 	}
-	data, err := os.ReadFile(filepath.Join(claude, filepath.FromSlash(renewed)))
+	data, err := os.ReadFile(filepath.Join(claude, filepath.FromSlash(holds)))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -35,10 +35,11 @@ type Commands struct {
 
 // consoleSteps say what to pick at Claude's own prompt for a Console account, which qbs does not drive.
 const consoleSteps = `In Claude's program:
-1. Choose Anthropic Console account, then Sign in with your Console account.
-   Do not choose Create an API key: that key would not reach your workers.
+1. Pick a look if it asks. Choose Anthropic Console account, then Sign in with your
+   Console account. Do not choose Create an API key: that key would not reach your workers.
 2. Open the address it shows, sign in there, and paste the code back.
 3. When it says that you are signed in, press Ctrl+C twice to leave.
+   If it asks how to sign in once more, press Esc first.
 `
 
 // Workers runs qbs workers args.
@@ -73,16 +74,21 @@ func (c Commands) Workers(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if !signedIn && console {
-		return errors.New("you are not signed in; run it again, and choose Sign in with your Console account")
-	}
 	if !signedIn {
-		return errors.New("you are not signed in; run it again")
+		hint := ""
+		if console {
+			hint = ", and choose Sign in with your Console account"
+		}
+		return errors.New("you are not signed in; run it again" + hint)
 	}
 	who := "workers"
 	if agent.Name == c.Agents[0].Name {
 		who = "chats and workers"
 	}
-	_, err = fmt.Fprintf(stdout, "You are signed in, for the %s of every project.\n", who)
+	if _, err := fmt.Fprintf(stdout, "You are signed in, for the %s of every project.\n", who); err != nil || !console {
+		return err
+	}
+	// Claude does not tell which sign-in it has, so leaving its prompt early looks the same.
+	_, err = fmt.Fprintln(stdout, "If you left before signing in there, your earlier sign-in is still the one in use.")
 	return err
 }

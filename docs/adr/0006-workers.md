@@ -130,7 +130,7 @@ computer, for the browser to come back to a port of its own, and that needs no c
 
 **A Console account signs in at Claude's prompt** (`qbs workers sign-in --console`, `/login`). `claude auth login --console`
 only creates an API key, which Claude 2.1.283 keeps in `.claude.json` with its settings, so it would go with the sandbox.
-The prompt also offers to sign in [without a key](https://code.claude.com/docs/en/authentication#sign-in-without-an-api-key),
+The prompt starts without tools, since its sandbox can write the sign-in. It also offers to sign in [without a key](https://code.claude.com/docs/en/authentication#sign-in-without-an-api-key),
 as a profile in `ANTHROPIC_CONFIG_DIR`, which qbs sets to the folder of the sign-in. It cannot be driven from the page.
 When the profile has run out, a worker says that it cannot write `credentials.lock` there, which qbs takes as a sign-in
 to renew. Claude's `auth status` is asked with settings that nothing wrote, so a key that stayed behind does not count.

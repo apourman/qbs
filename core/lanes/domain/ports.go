@@ -34,8 +34,8 @@ type SignInAgent interface {
 	SignInByLink(ctx context.Context, sandbox string, show func(link string)) error
 }
 
-// ConsoleAgent is a SignInAgent that an account of its maker's Console can sign in to too, which is
-// paid for by what is used. Only its own prompt on a terminal keeps that sign-in where sandboxes find it.
+// ConsoleAgent is what a SignInAgent is too when an account of its maker's Console, which is paid
+// for by what is used, can sign in to it. Only its own prompt on a terminal keeps that sign-in where sandboxes find it.
 type ConsoleAgent interface {
 	// SignInToConsole runs that prompt in sandbox, on the terminal.
 	SignInToConsole(ctx context.Context, sandbox string, terminal Terminal) error

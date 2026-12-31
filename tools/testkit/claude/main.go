@@ -110,7 +110,7 @@ func main() {
 		}
 	case command == "auth login" && os.Getenv("BROWSER") != "":
 		signInByBrowser(mark)
-	case command == "/login":
+	case command == "/login --tools ":
 		fmt.Print("Anthropic Console account. How do you want to sign in? ")
 		var way string
 		_, _ = fmt.Scanln(&way)
