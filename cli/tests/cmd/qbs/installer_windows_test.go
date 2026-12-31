@@ -72,7 +72,7 @@ $store.Close()`
 	if err := os.WriteFile(download, []byte(read(setup)), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	opened := start(t, `$p = Start-Process -FilePath $env:QBS_OPEN -PassThru -Wait; exit $p.ExitCode`, "QBS_OPEN="+download)
+	opened := start(t, `$p = Start-Process -FilePath $env:QBS_OPEN -PassThru`+waited, "QBS_OPEN="+download)
 	question := box(t, opened, "1-install-question")
 	if !strings.Contains(question.says, "Install qbs for your Windows account?") || !strings.Contains(question.says, filepath.Join(home, "Projects")) {
 		t.Errorf("it asks %q", question.says)
@@ -175,7 +175,7 @@ $store.Close()`
 	if err := os.WriteFile(kept, []byte("mine"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	removing := start(t, `$p = Start-Process -FilePath $env:QBS_OPEN -ArgumentList 'uninstall --ask' -PassThru -Wait; exit $p.ExitCode`,
+	removing := start(t, `$p = Start-Process -FilePath $env:QBS_OPEN -ArgumentList 'uninstall --ask' -PassThru`+waited,
 		"QBS_OPEN="+filepath.Join(folder, "qbs.exe"))
 	question = box(t, removing, "5-remove-question")
 	if !strings.Contains(question.says, "Remove qbs from this computer?") {
@@ -213,6 +213,10 @@ $store.Close()`
 		t.Error(err)
 	}
 }
+
+// waited ends a script with the exit code of what it started, $p. Start-Process -Wait would
+// wait for what that one opened too, and qbs goes on. The handle has to be read while it runs.
+const waited = `; $null = $p.Handle; $p.WaitForExit(); exit $p.ExitCode`
 
 // start runs a script of PowerShell with env, and returns what will say how it ended.
 func start(t *testing.T, script, env string) <-chan error {
