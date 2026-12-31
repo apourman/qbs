@@ -392,6 +392,10 @@ func (c *Code) BringIn(ctx context.Context, project lanes.Project, w lanes.Worke
 	if refusal, err := c.points(ctx, project, now.Commit, tree); err != nil || refusal != "" {
 		return lanes.Merged{Refusal: refusal}, err
 	}
+	large, refusal, err := c.lay(ctx, project, now.Commit, tree)
+	if err != nil || refusal != "" {
+		return lanes.Merged{Refusal: refusal}, err
+	}
 	env := alone
 	for _, who := range []string{"AUTHOR", "COMMITTER"} {
 		// It is the user who brings it in. Without a name of theirs it is qbs.
@@ -410,7 +414,12 @@ func (c *Code) BringIn(ctx context.Context, project lanes.Project, w lanes.Worke
 	if _, err := c.at(ctx, project.Code, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", c.made(project), ready); err != nil {
 		return lanes.Merged{}, err
 	}
-	return c.move(ctx, project, now.Branch, commit)
+	merged, err := c.move(ctx, project, now.Branch, commit)
+	if merged.Brought.Commit != "" {
+		merged.Brought.Large = len(large)
+		c.drop(project, large)
+	}
+	return merged, err
 }
 
 // points says why what tree changes in from is not brought in, or "".
@@ -426,6 +435,9 @@ func (c *Code) points(ctx context.Context, project lanes.Project, from, tree str
 	// Each change is a line that starts with the modes before and after, then its path.
 	fields := strings.Split(out, "\x00")
 	for i := 0; i+1 < len(fields); i += 2 {
+		if refusal := lanes.ServerRefusal(fields[i+1]); refusal != "" {
+			return refusal, nil
+		}
 		modes := strings.Fields(fields[i])
 		if len(modes) < 2 || modes[1] == "000000" { // it takes the path away
 			continue
@@ -492,9 +504,20 @@ func (c *Code) move(ctx context.Context, project lanes.Project, branch, commit s
 		if err != nil {
 			return lanes.Merged{}, err
 		}
+		was, err := c.at(ctx, dir, "rev-parse", "--verify", ref)
+		if err != nil {
+			return lanes.Merged{}, err
+		}
+		unfold, err := c.fold(ctx, project, dir, was, commit)
+		if err != nil {
+			return lanes.Merged{}, err
+		}
 		_, err = c.at(ctx, dir, append(settings, "-c", "merge.autoStash=false", "merge", "--quiet", "--ff-only", "--no-verify-signatures", "--no-overwrite-ignore", commit)...)
 		if err == nil {
 			return brought, nil
+		}
+		if problem := unfold(); problem != nil {
+			return lanes.Merged{}, errors.Join(err, problem)
 		}
 		// Git names each file that is in the way on a line that starts with a tab.
 		var unsaved []string
@@ -537,5 +560,21 @@ func (c *Code) Copy(ctx context.Context, project lanes.Project, w lanes.Worker) 
 			return "", err
 		}
 	}
-	return folder, nil
+	here, _, err := c.Large(ctx, project, w.Made, w.Made)
+	if err != nil || here == nil {
+		return folder, err
+	}
+	// The files themselves take the places of their pointers.
+	root, err := os.OpenRoot(folder)
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+	return folder, c.read(ctx, project, here, func(file lanes.LargeFile, in io.Reader) error {
+		out, err := root.Create(filepath.FromSlash(file.Path))
+		if err != nil {
+			return err
+		}
+		return errors.Join(copyLarge(out, in, file), out.Close())
+	})
 }

@@ -374,7 +374,9 @@ type workerView struct {
 	Waits   bool   `json:"waits"`
 	Checked bool   `json:"checked"`
 	Brought string `json:"brought"`
-	Copy    string `json:"copy"`
+	// Large says how the large files show that came with it, or is "".
+	Large string `json:"large"`
+	Copy  string `json:"copy"`
 	// Uses is the model that its agent said it runs on, or "", and Tokens what it used.
 	Uses   string       `json:"uses"`
 	Tokens []tokensView `json:"tokens"`
@@ -428,7 +430,7 @@ func viewWorker(w lanes.Worker) workerView {
 			return changeView{c.Path, c.Kind, c.Added, c.Removed, c.RunsInCheck()}
 		}),
 		Report: reportView{w.Report.Summary, texts(w.Report.Checked), texts(w.Report.Left), texts(w.Report.Look), w.Report.Question},
-		Waits:  w.WaitsForCheck(), Checked: w.Checked, Brought: w.Brought.Branch, Copy: w.Copy,
+		Waits:  w.WaitsForCheck(), Checked: w.Checked, Brought: w.Brought.Branch, Large: w.Brought.LargeNote(), Copy: w.Copy,
 		Uses: w.Running.Model, Tokens: viewSpent(w.Tokens),
 	}
 	if w.CutOff() {
