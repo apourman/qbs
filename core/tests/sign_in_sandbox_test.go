@@ -67,15 +67,18 @@ nohup python3 /tmp/anthropic.py >/tmp/anthropic.log 2>&1 &
 for i in $(seq 600); do curl -s --cacert /tmp/made-up.pem https://api.anthropic.com/ >/dev/null && exit; sleep 0.1; done
 cat /tmp/anthropic.log; exit 1`
 
-// answered are sandboxes that begin with that stand-in.
-type answered struct{ shared.Sandboxes }
+// answered are sandboxes that begin with a stand-in for an agent's servers, such as that one.
+type answered struct {
+	shared.Sandboxes
+	by string
+}
 
 func (a answered) Start(ctx context.Context, sandbox shared.Sandbox) error {
 	if err := a.Sandboxes.Start(ctx, sandbox); err != nil {
 		return err
 	}
 	var said bytes.Buffer
-	if err := a.Run(ctx, sandbox.Name, shared.SandboxCommand{Administrator: true, Args: []string{"bash", "-c", anthropic}, Out: &said, Err: &said}); err != nil {
+	if err := a.Run(ctx, sandbox.Name, shared.SandboxCommand{Administrator: true, Args: []string{"bash", "-c", a.by}, Out: &said, Err: &said}); err != nil {
 		return fmt.Errorf("%w: %s", err, &said)
 	}
 	return nil
@@ -86,7 +89,7 @@ func (a answered) Start(ctx context.Context, sandbox shared.Sandbox) error {
 // own, is in none of its guides.
 func aSignInByLink(ctx context.Context, t *testing.T, sandboxes shared.Sandboxes, size shared.SandboxSize) {
 	dir := t.TempDir()
-	sandboxes = answered{sandboxes}
+	sandboxes = answered{sandboxes, anthropic}
 	rooms, kept := roomsIn(dir, sandboxes, size, nil), &lanefiles.Folder{Dir: filepath.Join(dir, "lanes")}
 	agent := lanefiles.Claude{Sandboxes: sandboxes, SignIns: rooms.SignIns}
 	began, answer := time.Now(), make(chan string, 1)
@@ -140,7 +143,7 @@ func approve(ctx context.Context, link string) string {
 func aSignInThatRunsOut(ctx context.Context, t *testing.T, sandboxes shared.Sandboxes, size shared.SandboxSize) {
 	dir := t.TempDir()
 	project := lanes.Project{Name: "Harbor", Code: filepath.Join(dir, "Harbor")}
-	sandboxes = answered{sandboxes}
+	sandboxes = answered{sandboxes, anthropic}
 	rooms := roomsIn(dir, sandboxes, size, nil)
 	booths, agent, chat := lanefiles.Booths{Rooms: rooms}, lanefiles.Claude{Sandboxes: sandboxes, SignIns: rooms.SignIns}, project.ChatSandbox()
 	t.Cleanup(func() {

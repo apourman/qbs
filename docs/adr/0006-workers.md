@@ -71,7 +71,7 @@ What is inside is in `core/lanes/domain/inside.go`.
 
 | Part | What it does |
 | --- | --- |
-| `Agent` in `core/lanes/domain/` | An AI that can be a worker. `data/claude.go` is Claude. Another one implements the same five methods. |
+| `Agent` in `core/lanes/domain/` | An AI that can be a worker: `data/claude.go` and `data/codex.go`. Another one implements the same methods, is wired in `cli/cmd/qbs/lanes.go`, and says in `first.js` what the user has to know before they sign in. No two have a model of one name, so the model that somebody picks says who works. |
 | `Rooms` | The sandboxes of workers: open, put the project in, take the work out, watch, grow, end a command, close. |
 | `BacklogDesk` | Answers what a worker asks about the backlog. `app/lanes/presentation/desk.go` is the way in. |
 | `Code` | Everything about Git on the computer. |
@@ -86,10 +86,10 @@ once it ended. Then it carries on its conversation, on a copy of what it had mad
 
 ## The sign-in
 
-The user signs in once. Setup and the first start run the agent's own command in a sandbox and show its
+The user signs in once to each agent that they want. Setup and, for Claude, the first start run the agent's own command in a sandbox and show its
 link. `qbs workers sign-in` runs it on the user's
 terminal, which qbs hands over and reads nothing of. The agent keeps its
-sign-in in a folder that every sandbox gets to read, and `core/lanes/data/signins.go` is the only place that
+sign-in in a folder that every sandbox of that agent gets to read, and `core/lanes/data/signins.go` is the only place that
 says where. Anthropic's terms do not let qbs handle it, so qbs never opens a file there.
 
 Everything else that Claude keeps, conversations and settings, is in a folder of its own for the workers
@@ -126,7 +126,7 @@ computer, for the browser to come back to a port of its own, and that needs no c
    the sign-in.
 
 `core/lanes/data/door.go` does that. That Claude opens a `BROWSER` with such an address is in none of its guides either, so
-`core/tests/sign_in_sandbox_test.go` holds it, with made-up servers. Codex always waits at port 1455.
+`core/tests/sign_in_sandbox_test.go` holds it, with made-up servers.
 
 **What a worker can still do with it** is in [the guide](../workers.md#your-sign-in): read it, and so use it as
 the user could. Claude needs it where it works, and
@@ -138,6 +138,33 @@ give a worker less, and were turned down:
 | A sign-in for each project | Each can do just as much as one for all. The user would sign in again for every project, and once more [whenever one ends](https://code.claude.com/docs/en/authentication#check-when-a-stored-login-ends). |
 | Claude's own sandbox for commands, which hides the sign-in from them | A worker is no longer administrator in it, so it cannot install what a project needs. Tried: `sudo` refuses. |
 | A token of `claude setup-token`, which reaches less | It is shown to the user and kept by nobody, so qbs would have to keep it and pass it on. It lasts a year. |
+
+## Codex
+
+Codex is run as `codex app-server`, which its maker offers for [use inside other products](https://learn.chatgpt.com/docs/app-server)
+and which says more than `codex exec`: the model, the tokens, when the plan has room again, and it takes a message while it works.
+OpenAI allows signing in with a ChatGPT plan there for local and open-source programs, and not for commercial or hosted ones.
+
+- **Each agent has sandboxes of its own.** A sandbox holds the sign-in of one agent alone, `/sign-in/<agent>`. Otherwise whatever
+  misled one agent could take the user's sign-in to the other. The price is a second sandbox for a project in which both work.
+- **Its home is made anew for each worker,** by `codex.sh`, on the sandbox's own disk, since it holds databases and settings that a
+  worker could leave for the next one. `auth.json` and `sessions` in it are links: to the sign-in, which it can only read, and
+  to the folder that is kept for the project's workers. A conversation carries on from `sessions` alone.
+- **It must not renew the sign-in itself.** Tried with 0.180.0: one that cannot write it asks for a new one all the same, gets it,
+  fails to keep it, and so has used up what renews it. So a worker's Codex has `CODEX_REFRESH_TOKEN_URL_OVERRIDE`, an address
+  at which nobody answers. Its message then has that address in it, by which qbs knows that the sign-in ran out. `Codex.renew`
+  has another sandbox renew it, with `account/read`, and the running one takes the new one with its next message.
+- **Signing in from the page** goes as with Claude, but Codex waits at port 1455 alone, which has to be free on this computer.
+  On a terminal it shows a code to type at its maker's. Before it begins it ends the sign-in that was there, so qbs asks it once more when
+  the user gives up.
+- **The kit has its form of the instructions,** one file `.codex/AGENTS.md` with the user's own and the guide of the sandbox, and its helper agents.
+  The skills are the same files. What the user connected to ChatGPT is turned off.
+
+None of that is promised by a guide of Codex's, so `core/tests/codex_sandbox_test.go` holds it with its own command and made-up servers. qbs sets
+an exact version of it with the starting image.
+
+"Sign in with ChatGPT", which OpenAI recommends to such programs instead, was turned down: the program then gets the user's
+tokens, keeps and renews them, and qbs never handles a sign-in.
 
 ## What a sandbox cannot check
 

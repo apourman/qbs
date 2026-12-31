@@ -91,12 +91,12 @@ func TestEachProjectHasSandboxesOfItsOwn(t *testing.T) {
 	one, other := lanes.Project{Name: "Héllo Wörld " + strings.Repeat("x", 80), Code: "/a/one"}, lanes.Project{Name: "Héllo Wörld " + strings.Repeat("x", 80), Code: "/b/one"}
 	odd := lanes.Project{Name: "…", Code: "/c"}
 	for _, project := range []lanes.Project{one, other, odd} {
-		if refusal := (shared.Sandbox{Name: project.Sandbox(12)}).Refusal(); refusal != "" {
+		if refusal := (shared.Sandbox{Name: project.SandboxOf("Codex", 12)}).Refusal(); refusal != "" {
 			t.Error(refusal)
 		}
 	}
-	kept := map[string]bool{one.Sandbox(1): true, one.Sandbox(2): false, other.Sandbox(1): true, "qbs-forgejo": true}
-	if its := one.Sandboxes(kept); !slices.Equal(its, []string{one.Sandbox(1), one.Sandbox(2)}) {
+	kept := map[string]bool{one.Sandbox(1): true, one.Sandbox(2): false, one.SandboxOf("Codex", 1): true, other.Sandbox(1): true, "qbs-forgejo": true}
+	if its := one.Sandboxes(kept); !slices.Equal(its, []string{one.Sandbox(1), one.Sandbox(2), one.SandboxOf("Codex", 1)}) {
 		t.Errorf("its sandboxes are %v", its)
 	}
 }

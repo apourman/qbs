@@ -113,8 +113,8 @@ type Page struct {
 	DisconnectGitHub  DisconnectGitHub
 	CreateProject     CreateProject
 	KeepFirstStart    KeepFirstStart
-	// SigningIn is nil where nobody can sign in to an agent.
-	SigningIn      *SigningIn
+	// SigningIn has one for each agent that somebody can sign in to, the usual one first.
+	SigningIn      []*SigningIn
 	LookAtOriginal LookAtOriginal
 	BringInProject BringInProject
 	LookForCopies  LookForCopies

@@ -5,10 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"path"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,7 +15,6 @@ import (
 	"time"
 
 	lanes "github.com/apourman/qbs/core/lanes/domain"
-	files "github.com/apourman/qbs/core/shared/data"
 	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
@@ -33,6 +30,7 @@ func (Claude) Name() string { return "Claude" }
 const noMemory = "CLAUDE_CODE_DISABLE_AUTO_MEMORY"
 
 func (c Claude) command(args ...string) shared.SandboxCommand {
+	signIn, own := inside(c.Name())
 	return shared.SandboxCommand{
 		// What one worker left must not steer the next one, so no settings, hooks,
 		// instructions, skills, servers or memory are read from where Claude keeps its own. Work adds
@@ -42,7 +40,7 @@ func (c Claude) command(args ...string) shared.SandboxCommand {
 		// everything to. So the sign-in, which all share, is kept apart from that. The second name is
 		// in no guide of Claude's: the test in a real sandbox says when it stops working. qbs
 		// brings newer versions with the starting image.
-		Env: map[string]string{"CLAUDE_CONFIG_DIR": ownInside, "CLAUDE_SECURESTORAGE_CONFIG_DIR": signInInside, noMemory: "1", "DISABLE_AUTOUPDATER": "1"},
+		Env: map[string]string{"CLAUDE_CONFIG_DIR": own, "CLAUDE_SECURESTORAGE_CONFIG_DIR": signIn, noMemory: "1", "DISABLE_AUTOUPDATER": "1"},
 	}
 }
 
@@ -70,62 +68,17 @@ func (c Claude) SignIn(ctx context.Context, sandbox string, terminal lanes.Termi
 // SignInByLink implements lanes.Agent. Beside asking for a code on a terminal, which nobody answers
 // here, Claude waits for the browser to come back to it. Nothing that it says is read.
 func (c Claude) SignInByLink(ctx context.Context, sandbox string, show func(link string)) error {
-	ctx, stop := context.WithCancelCause(ctx)
-	var door sync.WaitGroup
-	defer door.Wait()
-	defer stop(nil) // before it waits
-	door.Go(func() {
-		if err := (Rooms{Sandboxes: c.Sandboxes}).letIn(ctx, sandbox, show); err != nil {
-			stop(fmt.Errorf("your browser cannot reach the sandbox to sign in: %w", err))
-		}
-	})
-	command := c.command("auth", "login")
-	command.Env["BROWSER"] = signInBrowser
-	err := c.Sandboxes.Run(ctx, sandbox, command)
-	if ctx.Err() != nil {
-		return context.Cause(ctx)
-	}
-	if _, no := errors.AsType[shared.ExitCode](err); no {
-		return nil // SignedIn tells
-	}
-	return err
+	return Rooms{Sandboxes: c.Sandboxes}.signInByLink(ctx, sandbox, c.command("auth", "login"), show)
 }
 
-const (
-	// renewal names the sandbox that is there only for that.
-	renewal = "qbs-renew"
-	// goOn is what an agent is told after it. It has what it was told before in its conversation.
-	goOn = "Go on with what you were told. Your sign-in had run out and works again."
-)
-
 // renew has Claude renew the sign-in, which it does by itself wherever it starts and can write it.
-// A question about the plan's limits starts it and uses none of the plan. Then the agent in sandbox
-// sees the new one. What renews it works once, and two at a time could end it, so one waits for
-// another's turn, also that of another qbs.
-func (c Claude) renew(ctx context.Context, sandbox string) (err error) {
-	defer files.Hold(filepath.Join(c.SignIns.Dir, claudeSignIn))()
-	ctx, late := context.WithTimeout(ctx, 2*time.Minute) // or one that hangs holds up all others
-	defer late()
-	rooms := Rooms{Sandboxes: c.Sandboxes, SignIns: c.SignIns}
-	_, there, err := rooms.made(ctx, renewal)
-	if err == nil && there { // one that broke off left it
-		err = c.Sandboxes.Remove(ctx, renewal)
-	}
-	if err == nil {
-		_, err = rooms.Open(ctx, lanes.Project{}, renewal)
-	}
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, c.Sandboxes.Remove(context.WithoutCancel(ctx), renewal)) }()
-	command := c.command(streamed...)
-	command.In = strings.NewReader(`{"type":"control_request","request_id":"qbs","request":{"subtype":"get_usage"}}` + "\n")
-	err = c.Sandboxes.Run(ctx, renewal, command)
-	if _, no := errors.AsType[shared.ExitCode](err); err != nil && !no { // what comes next tells whether it did
-		return err
-	}
-	// The file is a new one, and for some seconds a sandbox that knows the old one finds none.
-	return c.Sandboxes.Run(ctx, sandbox, shared.SandboxCommand{Args: []string{"sh", "-c", "{ echo 2 >/proc/sys/vm/drop_caches; } 2>/dev/null; true"}, Administrator: true})
+// A question about the plan's limits starts it and uses none of the plan.
+func (c Claude) renew(ctx context.Context, sandbox string) error {
+	return Rooms{Sandboxes: c.Sandboxes, SignIns: c.SignIns}.renew(ctx, c.Name(), sandbox, func(ctx context.Context, renewal string) error {
+		command := c.command(streamed...)
+		command.In = strings.NewReader(`{"type":"control_request","request_id":"qbs","request":{"subtype":"get_usage"}}` + "\n")
+		return c.Sandboxes.Run(ctx, renewal, command)
+	})
 }
 
 // Models implements lanes.Agent. The command takes these names for the latest of each.
@@ -334,12 +287,12 @@ func (c Claude) talk(ctx context.Context, sandbox string, command shared.Sandbox
 			case toGoOn: // this was told to it before it was
 				return
 			case renewed:
-				stop(lanes.Trouble{Text: c.Name() + " is not signed in any more.", Help: lanes.SignIn})
+				stop(refusedAgain(c))
 				return
 			}
-			talk.Heard(lanes.Heard{Step: lanes.Step{At: time.Now(), Text: "The sign-in to " + c.Name() + " ran out, so it is renewed"}})
+			talk.Heard(ranOut(c))
 			if err := c.renew(ctx, sandbox); err != nil {
-				stop(lanes.Trouble{Text: "The sign-in to " + c.Name() + " could not be renewed: " + strings.TrimSuffix(err.Error(), ".") + ".", Help: lanes.CarryOn})
+				stop(notRenewed(c, err))
 				return
 			}
 			renewed = true
@@ -554,10 +507,7 @@ func parse(line []byte) said {
 			if at > 1e11 { // no guide says that it is in seconds
 				at /= 1000
 			}
-			// A worker can write this line itself, and a time too far off cannot be kept in a file.
-			if at < float64(time.Now().AddDate(1, 0, 0).Unix()) {
-				plan.until = time.Unix(int64(at), 0)
-			}
+			plan.until = roomAgain(at)
 		}
 		return said{plan: &plan}
 	case "assistant":

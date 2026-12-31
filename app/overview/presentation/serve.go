@@ -203,8 +203,8 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 		noted.leaving.Store(true) // no project is begun while the workers are ended
 		sent.leaving.Store(true)
 		page.Saving.watch.leave() // first, since it cuts off what is being sent
-		if page.SigningIn != nil {
-			page.SigningIn.leave()
+		for _, one := range page.SigningIn {
+			one.leave()
 		}
 		page.CloseLanes()
 		noted.leave()

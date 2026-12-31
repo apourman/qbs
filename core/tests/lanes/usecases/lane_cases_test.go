@@ -106,7 +106,7 @@ func TestAnItemGetsOneWorkerAndOnlyWhereOneCanBuild(t *testing.T) {
 		refused bool
 	}{"free": {}, "cannot be built": {missing: "Windows", refused: true}, "one is at it": {on: []string{"1"}, refused: true}} {
 		kept := &shelf{lane: lanes.Lane{Missing: c.missing}, workers: []lanes.Worker{ready("1")}}
-		started, err := usecases.NewStartWorkerUseCase(kept, &crew{on: c.on}, agent{}, nil).Execute(usecases.StartWorkerInput{Project: harbor, Item: "001-crane"})
+		started, err := usecases.NewStartWorkerUseCase(kept, &crew{on: c.on}, lanes.Agents{agent{}}, nil).Execute(usecases.StartWorkerInput{Project: harbor, Item: "001-crane"})
 		if err != nil || (started.Refusal != "") != c.refused {
 			t.Errorf("%s: %+v, %v", name, started, err)
 		}
@@ -133,7 +133,7 @@ func TestAnItemWithSomethingLeftIsDoneOnlyOnceCheckedAndIn(t *testing.T) {
 func TestNoWorkerTakesOverWhatWaitsInTheProject(t *testing.T) {
 	kept := &shelf{workers: []lanes.Worker{ready("1", "Windows")}}
 	kept.workers[0].Brought.Commit = "def"
-	give := usecases.NewStartWorkerUseCase(kept, &crew{}, agent{}, nil)
+	give := usecases.NewStartWorkerUseCase(kept, &crew{}, lanes.Agents{agent{}}, nil)
 	if started, err := give.Execute(usecases.StartWorkerInput{Project: harbor, Item: "001-crane"}); err != nil || started.Refusal == "" {
 		t.Errorf("unchecked: %+v, %v", started, err)
 	}

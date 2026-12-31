@@ -39,7 +39,7 @@ type always struct {
 }
 
 func (always) Full() bool { return false }
-func (a always) Work(project lanes.Project, _ string) lanes.Turn {
+func (a always) Work(project lanes.Project, _, _ string) lanes.Turn {
 	ctx, stop := context.WithCancel(context.Background())
 	if a.stop {
 		time.AfterFunc(20*time.Millisecond, stop)
@@ -66,7 +66,7 @@ type room struct {
 	watched  bool
 }
 
-func (r *room) Open(context.Context, lanes.Project, string) (lanes.Given, error) {
+func (r *room) Open(context.Context, lanes.Project, string, string) (lanes.Given, error) {
 	return lanes.Given{}, nil
 }
 func (*room) Answer(context.Context, string, func([]byte) []byte) {}
@@ -136,7 +136,7 @@ func run(t *testing.T, r *room, ends error) *memory {
 	t.Helper()
 	r.told = make(chan struct{})
 	kept := &memory{worker: lanes.Worker{ID: "1", Item: "001-crane", State: lanes.Working}}
-	if _, err := usecases.NewRunWorkerUseCase(kept, always{}, &bells{}, gitless{}, r, noDesk{}, agent{room: r, ends: ends}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
+	if _, err := usecases.NewRunWorkerUseCase(kept, always{}, &bells{}, gitless{}, r, noDesk{}, lanes.Agents{agent{room: r, ends: ends}}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
 		t.Fatal(err)
 	}
 	if !r.closed {
@@ -203,7 +203,7 @@ func TestAStoppedWorkerSaysWhenItsWorkIsLost(t *testing.T) {
 	}{"saved": {nil, lanes.Stopped, ""}, "lost": {errors.New("no more room"), lanes.Failed, "no more room"}} {
 		r := &room{lost: c.lost, told: make(chan struct{})}
 		kept := &memory{worker: lanes.Worker{ID: "1", State: lanes.Working}}
-		if _, err := usecases.NewRunWorkerUseCase(kept, always{stop: true}, &bells{}, gitless{}, r, noDesk{}, stoppable{agent{room: r}}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
+		if _, err := usecases.NewRunWorkerUseCase(kept, always{stop: true}, &bells{}, gitless{}, r, noDesk{}, lanes.Agents{stoppable{agent{room: r}}}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
 			t.Fatal(err)
 		}
 		if kept.worker.State != c.state || kept.worker.Trouble.Text != c.says {
