@@ -209,7 +209,7 @@ func (u RunWorkerUseCase) prepare(ctx, watching context.Context, in RunWorkerInp
 	}
 	go u.rooms.Watch(watching, sandbox, u.growing(watching, sandbox, full))
 	u.did(in, "Copying the project into it, from "+start.Branch)
-	away, err := put(ctx, u.code, u.rooms, in.Project, copied, sandbox)
+	away, err := put(ctx, u.code, u.rooms, in.Project, start.Commit, copied, sandbox)
 	if err != nil {
 		return started, given, err
 	}
@@ -426,29 +426,29 @@ func take(ctx context.Context, kept lanes.Lanes, code lanes.Code, rooms lanes.Ro
 	return report, made, changes, errors.Join(err, problem)
 }
 
-// takeLarge saves the large files that made points at and base does not, but for those that are on this
-// computer already.
+// takeLarge saves the large files that made points at and base does not.
 func takeLarge(ctx context.Context, code lanes.Code, rooms lanes.Rooms, project lanes.Project, sandbox, base, made string) error {
-	_, away, err := code.Large(ctx, project, base, made)
-	if err != nil || len(away) == 0 {
+	wanted, err := code.NewLarge(ctx, project, base, made)
+	if err != nil || len(wanted) == 0 {
 		return err
 	}
 	return through(
-		func(archive io.Writer) error { return rooms.TakeLarge(ctx, sandbox, away, archive) },
-		func(archive io.Reader) error { return code.KeepLarge(ctx, project, away, archive) },
+		func(archive io.Writer) error { return rooms.TakeLarge(ctx, sandbox, wanted, archive) },
+		func(archive io.Reader) error { return code.KeepLarge(ctx, project, wanted, archive) },
 	)
 }
 
-// put makes the copy in sandbox what project was at commit, and returns how many of its large files
-// are not on this computer. The copy has a pointer in the place of each.
-func put(ctx context.Context, code lanes.Code, rooms lanes.Rooms, project lanes.Project, commit, sandbox string) (away int, err error) {
+// put makes the copy in sandbox what project was at commit, which is start or what a worker made of it,
+// and returns how many of its large files are not on this computer. The copy has a pointer in the place
+// of each.
+func put(ctx context.Context, code lanes.Code, rooms lanes.Rooms, project lanes.Project, start, commit, sandbox string) (away int, err error) {
 	if err := through(
 		func(bundle io.Writer) error { return code.Pack(ctx, project, commit, bundle) },
 		func(bundle io.Reader) error { return rooms.Put(ctx, sandbox, bundle) },
 	); err != nil {
 		return 0, err
 	}
-	here, missing, err := code.Large(ctx, project, "", commit)
+	here, missing, err := code.Large(ctx, project, start, commit)
 	if err != nil || len(here)+len(missing) == 0 {
 		return 0, err
 	}

@@ -122,6 +122,9 @@ func (gitless) Keep(_ context.Context, _ lanes.Project, _, _ string, bundle io.R
 func (gitless) Large(context.Context, lanes.Project, string, string) (here, away []lanes.LargeFile, err error) {
 	return nil, nil, nil
 }
+func (gitless) NewLarge(context.Context, lanes.Project, string, string) ([]lanes.LargeFile, error) {
+	return nil, nil
+}
 
 type agent struct {
 	lanes.Agent
@@ -214,5 +217,34 @@ func TestAStoppedWorkerSaysWhenItsWorkIsLost(t *testing.T) {
 		if kept.worker.State != c.state || kept.worker.Trouble.Text != c.says {
 			t.Errorf("%s: it is %s, and says %q", name, kept.worker.State, kept.worker.Trouble.Text)
 		}
+	}
+}
+
+// paints is a Code whose workers made a large file, and keptIn a sandbox that cannot give it.
+type paints struct{ gitless }
+
+func (paints) NewLarge(context.Context, lanes.Project, string, string) ([]lanes.LargeFile, error) {
+	return []lanes.LargeFile{{Path: "crane.png", SHA256: "abcdef", Size: 7}}, nil
+}
+func (paints) KeepLarge(_ context.Context, _ lanes.Project, _ []lanes.LargeFile, archive io.Reader) error {
+	_, err := io.Copy(io.Discard, archive)
+	return err
+}
+
+type keptIn struct{ *room }
+
+func (keptIn) TakeLarge(context.Context, string, []lanes.LargeFile, io.Writer) error {
+	return errors.New("no more room")
+}
+
+// Work without its large files is not all there, so it stays in its sandbox as other work that is not saved.
+func TestWorkIsNotSavedWithoutItsLargeFiles(t *testing.T) {
+	r := &room{there: true, told: make(chan struct{})}
+	kept := &memory{worker: lanes.Worker{ID: "1", State: lanes.Working}}
+	if _, err := usecases.NewRunWorkerUseCase(kept, always{}, &bells{}, paints{}, keptIn{r}, noDesk{}, lanes.Agents{agent{room: r}}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
+		t.Fatal(err)
+	}
+	if w := kept.worker; w.State != lanes.Failed || w.Made != "" || w.Sandbox == "" || w.Trouble.Text != "no more room" {
+		t.Errorf("it is %+v", w)
 	}
 }

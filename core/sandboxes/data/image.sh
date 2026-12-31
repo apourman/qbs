@@ -16,9 +16,12 @@ get opencode https://opencode.ai/install --version "$OPENCODE" --no-modify-path 
 apt-get install -y -q --no-install-recommends git git-lfs openssh-client ripgrep jq procps less unzip xz-utils python3 sudo iproute2 fonts-liberation fonts-dejavu-core
 wait $claude; wait $codex; wait $opencode
 
-# The large files that a worker's copy lacks stay pointers. Without --skip Git LFS would ask a server
-# for each, and a copy knows of none.
-git lfs install --system --skip-repo --skip-smudge
+# Git LFS shows the large files that a copy has, and the pointer of any other. It asks no server: what
+# would fetch one is a program that does nothing.
+git lfs install --system --skip-repo
+git config --system lfs.skipdownloaderrors true
+git config --system lfs.standalonetransferagent none
+git config --system lfs.customtransfer.none.path false
 
 printf 'worker ALL=(ALL) NOPASSWD: ALL\n' >/etc/sudoers.d/worker
 rm -rf /home/worker/.claude/downloads

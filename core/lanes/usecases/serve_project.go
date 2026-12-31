@@ -139,7 +139,7 @@ func (u ServeProjectUseCase) run(server lanes.Server, project lanes.Project, ser
 	}
 	defer func() { _ = u.rooms.Close(context.WithoutCancel(ctx), sandbox) }()
 	server.Report(lanes.Starting, "Copying the project into it")
-	away, err := put(ctx, u.code, u.rooms, project, start.Commit, sandbox)
+	away, err := put(ctx, u.code, u.rooms, project, start.Commit, start.Commit, sandbox)
 	if err != nil {
 		return err.Error()
 	}

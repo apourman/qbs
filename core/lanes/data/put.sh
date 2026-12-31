@@ -12,7 +12,8 @@ fill() {
 	# Otherwise a newer Git tidies up in the background, also while the work is being saved.
 	git -C project config gc.auto 0 && git -C project config maintenance.auto false &&
 	git -C project -c core.hooksPath=/dev/null fetch -q --no-tags --force "$PWD/start.bundle" "+$from:refs/qbs/start" &&
-	git -C project -c core.hooksPath=/dev/null checkout -q --force -B work refs/qbs/start &&
+	# The large files of Git LFS come after this, so it need not look for any.
+	GIT_LFS_SKIP_SMUDGE=1 git -C project -c core.hooksPath=/dev/null checkout -q --force -B work refs/qbs/start &&
 	git -C project clean -ffdq
 }
 [ -d project/.git ] && fill 2>/dev/null || {

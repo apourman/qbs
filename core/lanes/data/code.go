@@ -560,7 +560,7 @@ func (c *Code) Copy(ctx context.Context, project lanes.Project, w lanes.Worker) 
 			return "", err
 		}
 	}
-	here, _, err := c.Large(ctx, project, "", w.Made)
+	here, _, err := c.Large(ctx, project, w.Made, w.Made)
 	if err != nil || here == nil {
 		return folder, err
 	}

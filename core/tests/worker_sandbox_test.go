@@ -121,8 +121,8 @@ func aWorkerInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.S
 		t.Errorf("a sandbox whose worker ended still runs: %v, %v", all, err)
 	}
 
-	// The project keeps its pictures with Git LFS, and this computer has one of the two. The real Git LFS
-	// is only in the sandbox: it knows its files by what is in the history, and makes that for new ones.
+	// The project keeps its pictures with Git LFS, and this computer has one of the two. This test uses the
+	// real Git LFS in the sandbox alone.
 	pointer := func(text string) string {
 		return fmt.Sprintf("version https://git-lfs.github.com/spec/v1\noid sha256:%x\nsize %d\n", sha256.Sum256([]byte(text)), len(text))
 	}
@@ -141,6 +141,8 @@ func aWorkerInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.S
 	git("add", "-A")
 	git("commit", "-qm", "Pictures")
 	id, worker = work("004-hull", `!run test "$(cat ship.png)" = "a ship" && grep -q ^version far.png && git lfs ls-files | grep -q ship.png`,
+		// A file that is not there is no error for Git, and nothing is asked for it.
+		`!run rm far.png ship.png && git checkout -q -- far.png ship.png && grep -q ^version far.png && test "$(cat ship.png)" = "a ship"`,
 		// It may use Git as it likes, and another branch shows the same.
 		`!run printf 'a hull' >hull.png && git add -A && git -c user.name=w -c user.email=w@localhost commit -qm hull && git checkout -q HEAD~1 && git checkout -q work && test "$(cat hull.png)" = "a hull"`,
 		`!run printf ' with sails' >>ship.png`, checked)

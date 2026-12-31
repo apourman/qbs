@@ -182,11 +182,12 @@ For a project that keeps its pictures, models or sounds with Git LFS:
   them, run `git lfs pull` in the project's folder first.
 - **What it adds or changes comes back** with its work, and into the project's `.git/lfs` when you bring that in, up to
   4 GB at a time. In the project's folder it shows as a small text file until you run `git lfs pull` there, for
-  which Git LFS has to be on this computer. **Put a copy in a folder** has the files themselves.
+  which Git LFS has to be on this computer. **Put a copy in a folder** has the files themselves, but for those that this
+  computer lacks.
 - **Work does not come in** when a large file of it is missing, since nobody could get that later. Nor does it when it
   changes `.lfsconfig`, which says to which server Git LFS sends the project's files.
 - **With the Git setting `lfs.storage`,** which has Git LFS keep files outside the project's `.git`, a worker
-  gets none of them, and work with new ones does not come in.
+  gets none of them, and work that adds, changes or deletes one does not come in.
 - **Saving the project in a Forgejo** sends its history and not its large files. Those are on this computer
   alone until your own Git LFS sends them.
 

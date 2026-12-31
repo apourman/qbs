@@ -57,7 +57,7 @@ func (u TryWorkUseCase) Execute(ctx context.Context, in TryWorkInput) (TriedWork
 		if err != nil || refusal != "" {
 			return TriedWork{Refusal: refusal}, err
 		}
-		return u.on(ctx, in, "", start.Commit)
+		return u.on(ctx, in, "", start.Commit, start.Commit)
 	}
 	if sandbox := u.shift.Sandbox(in.Project, in.ID); sandbox != "" {
 		return u.run(ctx, sandbox, in.Command)
@@ -70,7 +70,7 @@ func (u TryWorkUseCase) Execute(ctx context.Context, in TryWorkInput) (TriedWork
 	if commit == "" {
 		return TriedWork{Refusal: "This worker never got a copy of the project."}, nil
 	}
-	tried, err := u.on(ctx, in, worker.Agent, commit)
+	tried, err := u.on(ctx, in, worker.Agent, cmp.Or(worker.Brought.Commit, worker.From.Commit), commit)
 	if err == nil && tried.Refusal == "" && tried.Code == 0 {
 		_, err = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool {
 			same := w.State != lanes.Working && w.Made == worker.Made
@@ -81,9 +81,9 @@ func (u TryWorkUseCase) Execute(ctx context.Context, in TryWorkInput) (TriedWork
 	return tried, err
 }
 
-// on runs the command on a copy of commit, in a sandbox of agent, or of the usual one for "". It has
+// on runs the command on a copy of commit, which a worker made of start or which is start, in a sandbox of agent, or of the usual one for "". It has
 // the tools that its workers installed.
-func (u TryWorkUseCase) on(ctx context.Context, in TryWorkInput, agent, commit string) (TriedWork, error) {
+func (u TryWorkUseCase) on(ctx context.Context, in TryWorkInput, agent, start, commit string) (TriedWork, error) {
 	agent = cmp.Or(agent, u.agent)
 	turn := u.shift.Visit(ctx, in.Project, agent)
 	defer turn.End()
@@ -94,7 +94,7 @@ func (u TryWorkUseCase) on(ctx context.Context, in TryWorkInput, agent, commit s
 		return TriedWork{}, err
 	}
 	defer func() { _ = u.rooms.Close(context.WithoutCancel(ctx), turn.Sandbox) }()
-	away, err := put(turn.Ctx, u.code, u.rooms, in.Project, commit, turn.Sandbox)
+	away, err := put(turn.Ctx, u.code, u.rooms, in.Project, start, commit, turn.Sandbox)
 	if err != nil {
 		return TriedWork{}, err
 	}

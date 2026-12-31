@@ -152,7 +152,7 @@ func TestThePageSaysWhatBecomesOfLargeFiles(t *testing.T) {
 		await until('the work', () => says('Ready to bring in'));
 		check('it does not say what the worker did not get', says("1 large file is not on this computer, so the copy has a small text file in its place. To get it, run git lfs pull in the project's folder."));
 		press('Bring it into the project');
-		await until('how it came in', () => says('In the project, on the branch next') && says("1 large file came along. It shows as a small text file until you run git lfs pull in the project's folder."));`)
+		await until('how it came in', () => says('In the project, on the branch next') && says("1 large file shows as a small text file until you run git lfs pull in the project's folder."));`)
 }
 
 // The item is open again only once the sandbox of its worker is closed, which takes a while.

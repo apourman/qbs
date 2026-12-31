@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -90,23 +91,29 @@ func TestLargeFilesGoToAWorkerAndComeBack(t *testing.T) {
 	}
 
 	brought := l.bringIn(id)
-	if brought.Done == nil || brought.Worker.Brought.Large != 4 || !strings.Contains(brought.Worker.Brought.LargeNote(), "4 large files came along") {
+	if brought.Done == nil || brought.Worker.Brought.Large != 4 || !strings.Contains(brought.Worker.Brought.LargeNote(), "4 large files show as small text files") {
 		t.Fatalf("bringing it in: %+v", brought)
 	}
 	l.says("crane.png", points("a crane"))
 	holds(t, stored(own, "a crane"), "a crane")
 	holds(t, stored(own, "a ship with sails"), "a ship with sails")
 	holds(t, stored(own, "a ship"), "a ship")
-	if left, err := filepath.Glob(filepath.Join(own, "lfs", "qbs-*")); err != nil || len(left) > 0 {
-		t.Errorf("it left %v, %v", left, err)
+	for path := range everything(t, l.project.Code) {
+		if strings.Contains(path, ".qbs-") {
+			t.Errorf("it left %s", path)
+		}
 	}
 	// The next worker, and what the chat runs, have it.
 	if next, _ := l.run(l.start("013-rope", `!run test "$(cat crane.png)" = "a crane"`, allChecked)); next.State != domain.Finished || next.Made != "" {
 		t.Errorf("the next one: %+v", next)
 	}
-	tried, err := usecases.NewTryWorkUseCase(l.kept, l.shift, l.code, l.rooms, "Claude").Execute(t.Context(), usecases.TryWorkInput{Project: l.project, Command: "cat crane.png"})
+	tries := usecases.NewTryWorkUseCase(l.kept, l.shift, l.code, l.rooms, "Claude")
+	tried, err := tries.Execute(t.Context(), usecases.TryWorkInput{Project: l.project, Command: "cat crane.png"})
 	if err != nil || !strings.HasPrefix(tried.Said, "a crane\n2 large files are not on this computer") {
 		t.Errorf("what the chat ran: %+v, %v", tried, err)
+	}
+	if tried, err = tries.Execute(t.Context(), usecases.TryWorkInput{Project: l.project, ID: id, Command: "cat crane.png"}); err != nil || !strings.HasPrefix(tried.Said, "a crane\n") {
+		t.Errorf("what it ran on work that is in the project: %+v, %v", tried, err)
 	}
 }
 
@@ -186,12 +193,13 @@ func TestWorkThatWouldLoseLargeFilesStaysOut(t *testing.T) {
 		before     map[string]string
 		storage    string
 	}{
-		"a pointer to nothing":             {task: "printf '" + points("made up") + "' >a.png", says: "The large file a.png is missing"},
-		"several of them":                  {task: "printf '" + points("made up") + "' >a.png; printf '" + points("this too") + "' >b.png", says: "a.png and 1 more large files are missing"},
-		"another server":                   {task: "printf '[lfs]' >.lfsconfig", says: "It changes .lfsconfig"},
-		"another server in place of one":   {task: "echo >>.lfsconfig", says: "It changes .lfsconfig", before: map[string]string{".lfsconfig": elsewhere}},
-		"no server any more":               {task: "rm .lfsconfig", says: "It changes .lfsconfig", before: map[string]string{".lfsconfig": elsewhere}},
-		"another spelling of its settings": {task: "printf '[lfs]' >.LFSconfig", says: "It changes .LFSconfig"},
+		"a pointer to nothing":             {task: "printf '" + points("made up") + "' >a.png", says: `The large file "a.png" is missing`},
+		"several of them":                  {task: "printf '" + points("made up") + "' >a.png; printf '" + points("this too") + "' >b.png", says: `The large files "a.png" and 1 more are missing`},
+		"one that Git LFS reads too":       {task: "printf '" + strings.Replace(points("made up"), "size ", "\n\nsize 0", 1) + "' >a.png", says: `The large file "a.png" is missing`},
+		"another server":                   {task: "printf '[lfs]' >.lfsconfig", says: `It changes ".lfsconfig"`},
+		"another server in place of one":   {task: "echo >>.lfsconfig", says: `It changes ".lfsconfig"`, before: map[string]string{".lfsconfig": elsewhere}},
+		"no server any more":               {task: "rm .lfsconfig", says: `It changes ".lfsconfig"`, before: map[string]string{".lfsconfig": elsewhere}},
+		"another spelling of its settings": {task: "printf '[lfs]' >.LFSconfig", says: `It changes ".LFSconfig"`},
 		"files kept outside the project":   {task: "printf 'a crane' >crane.png", says: "lfs.storage", storage: "elsewhere"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -219,16 +227,17 @@ func TestWorkThatWouldLoseLargeFilesStaysOut(t *testing.T) {
 	}
 }
 
-// Only what is in the project's own .git goes to a worker, and only when it is what it is called.
+// Of the user's own files only those in the project's .git go to a worker, and only when they are what
+// they are called.
 func TestNoOtherFileGoesToAWorkerAsALargeOne(t *testing.T) {
 	l := newLane(t)
 	own := filepath.Join(l.project.Code, ".git")
 	l.keeps("a ship")
-	if err := firstOf(os.Chmod(stored(own, "a ship"), 0o644), os.WriteFile(stored(own, "a ship"), []byte("A SHIP"), 0o644)); err != nil {
+	if err := errors.Join(os.Chmod(stored(own, "a ship"), 0o644), os.WriteFile(stored(own, "a ship"), []byte("A SHIP"), 0o644)); err != nil {
 		t.Fatal(err)
 	}
 	outside := filepath.Join(l.home, "outside")
-	if err := firstOf(os.MkdirAll(outside, 0o755), os.WriteFile(filepath.Join(outside, large("", "a key").SHA256), []byte("a key"), 0o644), os.MkdirAll(filepath.Dir(filepath.Dir(stored(own, "a key"))), 0o755)); err != nil {
+	if err := errors.Join(os.MkdirAll(outside, 0o755), os.WriteFile(filepath.Join(outside, large("", "a key").SHA256), []byte("a key"), 0o644), os.MkdirAll(filepath.Dir(filepath.Dir(stored(own, "a key"))), 0o755)); err != nil {
 		t.Fatal(err)
 	}
 	machine.Link(t, outside, filepath.Dir(stored(own, "a key")))
@@ -237,18 +246,29 @@ func TestNoOtherFileGoesToAWorkerAsALargeOne(t *testing.T) {
 	if err := l.code.Pack(t.Context(), l.project, base, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
-	if here, away, err := l.code.Large(t.Context(), l.project, "", base); err != nil || here != nil || len(away) != 2 {
+	if here, away, err := l.code.Large(t.Context(), l.project, base, base); err != nil || here != nil || len(away) != 2 {
 		t.Errorf("here are %v, and away %v, %v", here, away, err)
 	}
 }
 
-func firstOf(errs ...error) error {
-	for _, err := range errs {
-		if err != nil {
-			return err
+// A worker can write a pointer to a file that it knows from the history alone. It does not get that.
+func TestAWorkerGetsNoLargeFileByPointingAtIt(t *testing.T) {
+	l := newLane(t)
+	l.calls.Run = func(context.Context, domain.Project, <-chan struct{}) error { return nil } // the chat that hears of it
+	l.keeps("a key")
+	l.keeps("a ship")
+	l.commit(map[string]string{".gitattributes": tracked, "ship.png": points("a ship")})
+	id := l.start("012-crane", "!run printf '"+strings.ReplaceAll(points("a key"), "\n", `\n`)+"' >key.png; cp ship.png second.png", allChecked)
+	l.run(id)
+	if told, err := usecases.NewTellWorkerUseCase(l.kept, l.shift, nil).Execute(usecases.TellWorkerInput{Project: l.project, ID: id, Message: `!run cp key.png got.txt; cp second.png second.txt`}); err != nil || !told.Again {
+		t.Fatal(told, err)
+	}
+	worker, _ := l.run(id)
+	for path, text := range map[string]string{"got.txt": "sha256", "second.txt": "a ship"} {
+		if said, err := l.code.Difference(t.Context(), l.project, worker, path); err != nil || !strings.Contains(said, text) || strings.Contains(said, "a key") {
+			t.Errorf("%s says %q, %v", path, said, err)
 		}
 	}
-	return nil
 }
 
 // The archive that comes out of a sandbox is what a worker says. Nothing counts in it but the
