@@ -286,8 +286,8 @@ function showWorker(project, id) {
     }
   }
 
-  // While another qbs looks after the folder, this one changes no worker or chat. It says so on
-  // every page that shows them, and takes over by itself.
+  // While another qbs looks after the folder, this one leaves that one's workers alone. It says so
+  // on every page until the other one is gone.
   const note = Object.assign(document.createElement('div'), { className:'elsewhere', hidden:true });
   note.setAttribute('role', 'status');
   document.body.prepend(note);
@@ -295,7 +295,7 @@ function showWorker(project, id) {
     if (!document.hidden) try {
       const res = await fetch('/api/elsewhere'), { why } = await res.json();
       note.hidden = !why;
-      if (why && note.textContent !== why) note.innerHTML = `<p>${esc(why)}</p>`;
+      if (why && note.textContent !== why) note.textContent = why;
     } catch {}
     setTimeout(look, 3000);
   })();

@@ -44,6 +44,10 @@ func TestASecondQbsLeavesTheWorkersOfTheFirstAtWork(t *testing.T) {
 	if err != nil || told.Refusal == "" {
 		t.Errorf("the second runs it beside the first: %+v, %v", told, err)
 	}
+	clear := usecases.NewClearLaneUseCase(kept, second, &bells{}, sandboxes, nil, nil)
+	if err := clear.Execute(t.Context(), harbor); err == nil || !sandboxes.kept[name] {
+		t.Errorf("the second cleared it away: %v, and its sandbox runs: %v", err, sandboxes.kept[name])
+	}
 	// And the first sees the second, whose workers it does not know either.
 	if !usecases.NewLookForOthersUseCase(first).Execute(folder) || !usecases.NewLookForOthersUseCase(second).Execute(folder) {
 		t.Error("they do not see each other")

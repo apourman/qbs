@@ -72,7 +72,7 @@ func (u TellWorkerUseCase) Execute(in TellWorkerInput) (ToldWorker, error) {
 		}
 		on := w.State == lanes.Working && u.shift.On(in.Project, w.ID)
 		another := ""
-		if w.State == lanes.Working && !on && elsewhere(u.shift, in.Project) {
+		if w.Anothers(on, func() bool { return elsewhere(u.shift, in.Project) }) {
 			another = "Another qbs may be at this worker. Tell it there, or stop that qbs."
 		}
 		if told.Refusal = cmp.Or(another, lane.Refusal(), w.TakenOver(workers), refusal); on || told.Refusal == "" {

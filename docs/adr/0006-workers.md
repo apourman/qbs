@@ -221,8 +221,9 @@ Which workers run is known only to the qbs that runs them. So each qbs holds a l
 for each folder of projects that it serves, in `~/.local/share/qbs/lanes-held/`, and a crash releases it.
 While another one holds such a lock, a qbs leaves that folder's workers and their sandboxes alone when it
 starts, and a chat too that owes an answer, shows every
-worker there that it does not run itself as at work, and has none of them told or started anew. Its pages
-say so. That goes both ways, and a qbs that is updated lets go before its successor starts.
+worker there that it does not run itself as at work, and has none of them told or started anew. Nor does it clear their sandboxes. Its pages
+say so. That goes both ways, and a qbs that is updated lets go before its successor starts. A qbs that started
+beside another saves what that one left only when it starts again.
 
 ## The sandbox is kept
 

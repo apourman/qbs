@@ -33,7 +33,7 @@ func (u LeaveCutOffUseCase) Execute(project lanes.Project) ([]lanes.WorkerEnded,
 		release := u.shift.Hold(project, worker.ID) // it may be told to carry on just now
 		left := false
 		worker, problem := u.lanes.Update(project, worker.ID, func(w *lanes.Worker) bool {
-			if w.State == lanes.Working && !u.shift.On(project, w.ID) {
+			if w.State == lanes.Working && !u.shift.On(project, w.ID) && !elsewhere(u.shift, project) {
 				w.Lost() // as the page shows it, before anything wrote that
 			}
 			if left = w.CutOff(); left {

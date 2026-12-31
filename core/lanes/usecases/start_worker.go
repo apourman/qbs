@@ -65,7 +65,7 @@ func (u StartWorkerUseCase) Execute(in StartWorkerInput) (StartWorkerResult, err
 	for _, worker := range workers {
 		switch {
 		case in.Item == "" || worker.Item != in.Item:
-		case u.shift.On(in.Project, worker.ID), worker.State == lanes.Working && elsewhere(u.shift, in.Project):
+		case u.shift.On(in.Project, worker.ID), worker.Anothers(false, func() bool { return elsewhere(u.shift, in.Project) }):
 			return StartWorkerResult{Refusal: "A worker is at this already."}, nil
 		case in.ByChat && worker.State == lanes.Asking && worker.TakenOver(workers) == "":
 			return StartWorkerResult{Refusal: "Worker " + worker.ID + " is at this and waits for an answer. Give it with tell_worker, or stop it first."}, nil
