@@ -150,16 +150,42 @@ func TestAnItemThatTheChatLeavesIsOpenAgainAndSaysWhy(t *testing.T) {
 	}
 }
 
-type changesList struct{ left string }
+type changesList struct {
+	left  string
+	ended *lanes.WorkerEnded
+}
 
-func (c changesList) Execute(workers.ChangeListInput) (string, error) { return c.left, nil }
+func (c changesList) Execute(workers.ChangeListInput) (string, *lanes.WorkerEnded, error) {
+	return c.left, c.ended, nil
+}
 
 func TestAnItemThatIsTakenOutHalfDoneIsOpenAgainAndSaysSo(t *testing.T) {
 	for left, then := range map[string]string{"7": "open", "": "doing"} {
 		list := backlogOf("doing")
-		err := workflows.NewChangeItemsListUseCase(changesList{left}, addsCrane{list}, updatesCrane{list}).Execute(workers.ChangeListInput{Change: workers.TakeOut, Item: "001-crane"})
+		err := workflows.NewChangeItemsListUseCase(changesList{left: left}, listsCrane{list}, addsCrane{list}, updatesCrane{list}).Execute(workers.ChangeListInput{Change: workers.TakeOut, Item: "001-crane"})
 		if err != nil || list.item["status"] != then || strings.Contains(list.item["body"], "What worker 7 made for it is kept") != (left != "") {
 			t.Errorf("left by worker %q: %v, and it is %+v", left, err, list.item)
 		}
 	}
+}
+
+// One whose worker waited for an answer and had made nothing is open again too, once it is taken
+// out or that worker is stopped.
+func TestAnItemWhoseAskingWorkerIsEndedIsOpenAgain(t *testing.T) {
+	ended := &lanes.WorkerEnded{Item: "001-crane"}
+	list := backlogOf("doing")
+	err := workflows.NewChangeItemsListUseCase(changesList{ended: ended}, listsCrane{list}, addsCrane{list}, updatesCrane{list}).Execute(workers.ChangeListInput{Change: workers.TakeOut, Item: "001-crane"})
+	if err != nil || list.item["status"] != "open" {
+		t.Errorf("taken out: %v, and it is %+v", err, list.item)
+	}
+	list = backlogOf("doing")
+	if err := workflows.NewStopItemWorkerUseCase(stopsWorker{ended}, listsCrane{list}, updatesCrane{list}).Execute(workers.StopWorkerInput{ID: "7"}); err != nil || list.item["status"] != "open" {
+		t.Errorf("stopped: %v, and it is %+v", err, list.item)
+	}
+}
+
+type stopsWorker struct{ ended *lanes.WorkerEnded }
+
+func (s stopsWorker) Execute(workers.StopWorkerInput) (*lanes.WorkerEnded, error) {
+	return s.ended, nil
 }

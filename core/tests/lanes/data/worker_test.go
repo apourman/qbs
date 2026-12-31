@@ -401,7 +401,7 @@ func TestStoppingAWorkerKeepsWhatItMade(t *testing.T) {
 	if other := l.start("013-rope"); l.project.Sandbox(2) != second(l, other) {
 		t.Error("a second worker shares the sandbox of the first")
 	}
-	usecases.NewStopWorkerUseCase(l.kept, l.shift).Execute(usecases.StopWorkerInput{Project: l.project, ID: id})
+	_, _ = usecases.NewStopWorkerUseCase(l.kept, l.shift).Execute(usecases.StopWorkerInput{Project: l.project, ID: id})
 	if worker := <-over; worker.State != domain.Stopped || worker.Made == "" || !worker.WaitsForCheck() {
 		t.Errorf("it is %+v", worker)
 	}

@@ -97,6 +97,10 @@ type (
 	}
 	// StopWorker ends workers.
 	StopWorker interface {
+		Execute(in workers.StopWorkerInput) (*lanes.WorkerEnded, error)
+	}
+	// StopItemWorker ends one worker, and sees to its item.
+	StopItemWorker interface {
 		Execute(in workers.StopWorkerInput) error
 	}
 	// TryProjectAgain forgets what workers cannot do.
@@ -149,6 +153,7 @@ type Items struct {
 	BringInItem      BringInItem
 	CheckItem        CheckItem
 	CarryOn          CarryOn
+	StopWorker       StopItemWorker
 }
 
 // Lanes serves the workers of the projects in a folder.
@@ -450,9 +455,9 @@ func (l Lanes) Open() {
 // Close closes every chat and ends every worker, and saves what they made. All of it can go on when
 // qbs is there again.
 func (l Lanes) Close() {
-	l.CloseChats.Execute()                                           // first, so that none starts another worker
-	_ = l.StopWorker.Execute(workers.StopWorkerInput{Closing: true}) // which has no error
-	l.CloseChats.Execute()                                           // which a worker that just ended may have woken
+	l.CloseChats.Execute()                                              // first, so that none starts another worker
+	_, _ = l.StopWorker.Execute(workers.StopWorkerInput{Closing: true}) // which has no error
+	l.CloseChats.Execute()                                              // which a worker that just ended may have woken
 }
 
 // lane shows the workers of project.
@@ -722,7 +727,11 @@ func (l Lanes) Handler() http.Handler {
 			web.Fail(w, http.StatusBadRequest, "this names no worker")
 			return
 		}
-		if err := l.StopWorker.Execute(workers.StopWorkerInput{Project: project, ID: what.Worker}); err != nil {
+		items, err := l.Items(project)
+		if err == nil {
+			err = items.StopWorker.Execute(workers.StopWorkerInput{Project: project, ID: what.Worker})
+		}
+		if err != nil {
 			fail(w, err)
 			return
 		}

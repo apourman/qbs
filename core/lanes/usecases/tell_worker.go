@@ -2,6 +2,7 @@ package usecases
 
 import (
 	"cmp"
+	"strings"
 
 	lanes "github.com/apourman/qbs/core/lanes/domain"
 )
@@ -67,7 +68,7 @@ func (u TellWorkerUseCase) Execute(in TellWorkerInput) (ToldWorker, error) {
 	question := "" // that this message answers
 	told.Worker, err = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool {
 		if w.State == lanes.Asking {
-			question = w.Report.Question
+			question = strings.Join(strings.Fields(w.Report.Question), " ")
 		}
 		on := w.State == lanes.Working && u.shift.On(in.Project, w.ID)
 		if told.Refusal = cmp.Or(lane.Refusal(), w.TakenOver(workers), refusal); on || told.Refusal == "" {
@@ -97,7 +98,7 @@ func (u TellWorkerUseCase) Execute(in TellWorkerInput) (ToldWorker, error) {
 		}
 		if question != "" {
 			// The user sees what was answered in their name, whatever the chat says.
-			c.Note("Answered the worker on “" + lanes.Cut(told.Worker.Title, 60) + "”, which asked “" + lanes.Cut(question, 200) + "”: " + in.Message)
+			c.Note("Answered the worker on “" + lanes.Cut(told.Worker.Title, 60) + "”, which asked “" + lanes.Cut(question, 150) + "”: " + in.Message)
 			return
 		}
 		c.Note("Told the worker on “" + told.Worker.Title + "”: " + in.Message)

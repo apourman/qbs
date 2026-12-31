@@ -24,15 +24,16 @@ func NewStopWorkerUseCase(kept lanes.Lanes, shift lanes.Shift) StopWorkerUseCase
 
 // Execute returns when nothing of them runs any more. What they made is saved. One that is named
 // and waits for an answer is stopped too, so that nothing waits for it. Its question stays when
-// many are ended, or when qbs closes.
-func (u StopWorkerUseCase) Execute(in StopWorkerInput) error {
+// many are ended, or when qbs closes. The event is there when one that waited had made nothing
+// for its item.
+func (u StopWorkerUseCase) Execute(in StopWorkerInput) (*lanes.WorkerEnded, error) {
 	if in.Closing {
 		u.shift.Close()
-		return nil
+		return nil, nil
 	}
 	u.shift.End(in.Project, in.ID)
 	if in.ID == "" {
-		return nil
+		return nil, nil
 	}
 	left := false
 	worker, err := u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool {
@@ -42,8 +43,11 @@ func (u StopWorkerUseCase) Execute(in StopWorkerInput) error {
 		return left
 	})
 	if err != nil || !left {
-		return err
+		return nil, err
 	}
 	_, err = u.lanes.UpdateChat(in.Project, func(c *lanes.Chat) { c.WorkerEnded(worker) })
-	return err
+	if err != nil || worker.Made != "" || worker.Item == "" {
+		return nil, err
+	}
+	return &lanes.WorkerEnded{Item: worker.Item}, nil
 }

@@ -33,11 +33,15 @@ func TestTheChatStartsNoSecondWorkerWhileOneAsks(t *testing.T) {
 func TestStoppingOrLeavingWhatAsksHasNothingWaitForIt(t *testing.T) {
 	for name, end := range map[string]func(*shelf) error{
 		"stopped": func(kept *shelf) error {
-			return usecases.NewStopWorkerUseCase(kept, &crew{}).Execute(usecases.StopWorkerInput{Project: harbor, ID: "1"})
+			ended, err := usecases.NewStopWorkerUseCase(kept, &crew{}).Execute(usecases.StopWorkerInput{Project: harbor, ID: "1"})
+			if ended == nil || ended.Item != "001-crane" {
+				t.Errorf("its item stays in progress: %+v", ended)
+			}
+			return err
 		},
 		"its item taken out": func(kept *shelf) error {
 			kept.chat.List = workingThrough("001-crane")
-			_, err := usecases.NewChangeListUseCase(kept, &crew{}, &bells{}, opens{"001-crane"}).Execute(usecases.ChangeListInput{Project: harbor, Change: usecases.TakeOut, Item: "001-crane"})
+			_, _, err := usecases.NewChangeListUseCase(kept, &crew{}, &bells{}, opens{"001-crane"}).Execute(usecases.ChangeListInput{Project: harbor, Change: usecases.TakeOut, Item: "001-crane"})
 			return err
 		},
 		"its item left": func(kept *shelf) error {
@@ -50,5 +54,14 @@ func TestStoppingOrLeavingWhatAsksHasNothingWaitForIt(t *testing.T) {
 		if err := end(kept); err != nil || kept.workers[0].State != lanes.Stopped {
 			t.Errorf("%s: %+v, %v", name, kept.workers[0], err)
 		}
+	}
+}
+
+// Whose conversation is cleared can get no answer, and one whose qbs was killed once it had written
+// its question goes to the chat, which is woken for it.
+func TestAQuestionOfAClearedLaneEndsAndOneOfAKilledQbsReachesTheChat(t *testing.T) {
+	kept := asks()
+	if err := usecases.NewClearLaneUseCase(kept, &crew{}, &bells{}, rooms{}).Execute(t.Context(), harbor); err != nil || kept.workers[0].State != lanes.Stopped {
+		t.Errorf("cleared: %+v, %v", kept.workers[0], err)
 	}
 }

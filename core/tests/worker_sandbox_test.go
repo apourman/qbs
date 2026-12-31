@@ -147,7 +147,7 @@ func aWorkerInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.S
 	}
 	reaches("It stands.")
 	began := time.Now()
-	workers.NewStopWorkerUseCase(kept, shift).Execute(workers.StopWorkerInput{Project: project, ID: id})
+	_, _ = workers.NewStopWorkerUseCase(kept, shift).Execute(workers.StopWorkerInput{Project: project, ID: id})
 	if err := <-over; err != nil {
 		t.Fatal(err)
 	}

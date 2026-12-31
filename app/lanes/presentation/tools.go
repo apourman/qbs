@@ -76,7 +76,6 @@ type Tools struct {
 	Models         []lanes.Model
 	ShowLane       ShowLane
 	ShowWorker     ShowWorker
-	StopWorker     StopWorker
 	EndCommand     EndCommand
 	OutlineProject OutlineProject
 	TryWork        TryWork
@@ -214,7 +213,11 @@ func (t Tools) use(ctx context.Context, project lanes.Project, name string, in a
 		if _, err := t.ShowWorker.Execute(workers.ShowWorkerInput{Project: project, ID: in.Worker}); err != nil {
 			return "", err
 		}
-		if err := t.StopWorker.Execute(workers.StopWorkerInput{Project: project, ID: in.Worker}); err != nil {
+		its, err := t.Items(project)
+		if err != nil {
+			return "", err
+		}
+		if err := its.StopWorker.Execute(workers.StopWorkerInput{Project: project, ID: in.Worker}); err != nil {
 			return "", err
 		}
 		return "It is stopped. What it made is kept.", nil

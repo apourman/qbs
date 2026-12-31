@@ -189,7 +189,7 @@ type reported struct {
 	Limits  texts `json:"limits"`
 	Missing text  `json:"missing"`
 	// Question is what it waits to have answered.
-	Question text `json:"question"`
+	Question texts `json:"question"`
 }
 
 const (
@@ -239,14 +239,15 @@ func (r Rooms) Report(ctx context.Context, name string) (lanes.Report, bool, err
 	// Without the list of what is left, nobody knows that it is empty.
 	var there map[string]json.RawMessage
 	var report reported
-	if json.Unmarshal(out.Bytes(), &there) != nil || json.Unmarshal(out.Bytes(), &report) != nil || there["left"] == nil && report.Question == "" {
+	if json.Unmarshal(out.Bytes(), &there) != nil || json.Unmarshal(out.Bytes(), &report) != nil || there["left"] == nil && len(report.Question) == 0 {
 		return lanes.Report{}, false, nil
 	}
 	if there["left"] == nil {
-		report.Left = lanes.NoReport().Left // one that only asks says nothing of what was checked
+		// One that only asks says nothing of what was checked.
+		report.Left = []string{"Everything it changed: it asked a question and did not say what it built, tested or ran."}
 	}
 	return lanes.Report{
-		Summary: string(report.Summary), Checked: report.Checked, Left: report.Left, Look: report.Look, Limits: report.Limits, Missing: string(report.Missing), Question: string(report.Question),
+		Summary: string(report.Summary), Checked: report.Checked, Left: report.Left, Look: report.Look, Limits: report.Limits, Missing: string(report.Missing), Question: strings.Join(report.Question, " "),
 	}, true, nil
 }
 
