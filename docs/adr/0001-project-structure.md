@@ -154,7 +154,7 @@ project's.
   `GiveItemToWorkerUseCase`, `PassOnToWorkerUseCase`, `BuildItemUseCase`, `BringInItemUseCase` and
   `CheckItemUseCase` read or change an item with `backlog/` before or after one step of `lanes/`, whose
   events say when. `GiveTaskToWorkerUseCase` starts a worker on something that is in no backlog, and
-  then has it work.
+  then has it work. `CarryOnUseCase` has all that was interrupted in a lane go on, workers with their items first.
   `AskLaneUseCase` answers `backlog/`'s own question, a port in its `domain/`, whether anything in the lane
   keeps an item from being done ([ADR 0006](0006-workers.md)).
   `BringInProjectUseCase` runs `projects/`'s steps for code and picked files, then `notes/`'s for the notes and

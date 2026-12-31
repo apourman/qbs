@@ -78,6 +78,8 @@ func (c Claude) Work(ctx context.Context, sandbox string, talk lanes.Talk) error
 	// The sandbox is what holds it, and nobody is there to ask.
 	command := c.command("--dangerously-skip-permissions", "--disallowedTools", "AskUserQuestion", "--add-dir", lanes.Kit)
 	command.Folder = lanes.Copy
+	mark, value := agentMark(sandbox)
+	command.Env[mark] = value
 	command.Env["CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD"] = "1" // or it reads the skills there, and no instructions
 	if talk.Memory != "" {
 		delete(command.Env, noMemory)
@@ -216,6 +218,8 @@ func (c Claude) talk(ctx context.Context, sandbox string, command shared.Sandbox
 	defer using.Wait()
 	defer stop(nil) // before it waits
 	last, forgotten := tail{}, false
+	// usedUp is there while Claude says that the limit of the plan is reached.
+	var usedUp *lanes.Trouble
 	// later asks without holding up what Claude says.
 	later := func(subtype string) {
 		question := asked.question(subtype, nil)
@@ -226,12 +230,30 @@ func (c Claude) talk(ctx context.Context, sandbox string, command shared.Sandbox
 	command.Out = &lines{each: func(line []byte) {
 		said := parse(line)
 		forgotten = forgotten || said.forgotten
+		if said.plan != nil {
+			if usedUp = nil; said.plan.usedUp {
+				trouble := lanes.UsedUp(c.Name(), said.plan.until)
+				usedUp = &trouble
+			}
+		}
 		if answer := said.answer; answer != nil {
 			measure, done := asked.answered(answer.id, answer.ok, answer.response)
 			if measure != nil {
 				talk.Heard(lanes.Heard{Measure: measure})
 			}
 			done()
+			return
+		}
+		if said.limited && usedUp == nil {
+			trouble := lanes.UsedUp(c.Name(), time.Time{})
+			usedUp = &trouble
+		}
+		if said.wrong && usedUp != nil {
+			// It could not go on with anything it is told, so nothing more goes to it.
+			if used := asked.turned(said.spent); len(used) > 0 {
+				talk.Heard(lanes.Heard{Measure: &lanes.Measure{Used: used}})
+			}
+			stop(*usedUp)
 			return
 		}
 		switch {
@@ -328,8 +350,19 @@ type said struct {
 	// totals of the conversation, if Claude says them.
 	used, ended bool
 	spent       lanes.Spent
+	// wrong says that the turn ended with an error, and plan what became known of its limit.
+	wrong bool
+	plan  *planSaid
+	// limited says that Claude could not ask its model for that limit.
+	limited bool
 	// answer is to a question of qbs's.
 	answer *reply
+}
+
+// planSaid is whether the limit of the user's plan is reached, and until when if Claude says so.
+type planSaid struct {
+	usedUp bool
+	until  time.Time
 }
 
 type reply struct {
@@ -370,6 +403,12 @@ func parse(line []byte) said {
 			Subtype string
 			Message json.RawMessage
 		}
+		// Error is on what Claude says in its own name because it could not ask its model.
+		Error json.RawMessage
+		Limit struct {
+			Status   string
+			ResetsAt float64
+		} `json:"rate_limit_info"`
 		Event struct {
 			Type  string
 			Delta struct{ Type, Text string }
@@ -395,12 +434,27 @@ func parse(line []byte) said {
 		}
 		var parts []struct{ Type string }
 		_ = json.Unmarshal(event.Message.Content, &parts)
-		return said{used: slices.ContainsFunc(parts, func(part struct{ Type string }) bool { return part.Type == "tool_result" })}
+		return said{heard: []lanes.Heard{{}}, used: slices.ContainsFunc(parts, func(part struct{ Type string }) bool { return part.Type == "tool_result" })}
 	case "stream_event":
 		if event.Parent == nil && event.Event.Type == "content_block_delta" && event.Event.Delta.Type == "text_delta" {
 			return said{heard: []lanes.Heard{{Typing: event.Event.Delta.Text}}}
 		}
+	case "rate_limit_event":
+		plan := planSaid{usedUp: event.Limit.Status == "rejected"}
+		if at := event.Limit.ResetsAt; plan.usedUp && at > 0 {
+			if at > 1e11 { // no guide says that it is in seconds
+				at /= 1000
+			}
+			// A worker can write this line itself, and a time too far off cannot be kept in a file.
+			if at < float64(time.Now().AddDate(1, 0, 0).Unix()) {
+				plan.until = time.Unix(int64(at), 0)
+			}
+		}
+		return said{plan: &plan}
 	case "assistant":
+		if string(event.Error) == `"rate_limit"` {
+			return said{limited: true}
+		}
 		var parts []struct {
 			Type, Text, Name string
 			Input            map[string]any
@@ -428,7 +482,7 @@ func parse(line []byte) said {
 		if event.IsError {
 			ended.Wrong = cmp.Or(event.Result, strings.Join(event.Errors, ". "), strings.ReplaceAll(event.Subtype, "_", " "))
 		}
-		return said{ended: true, spent: totals(event.Models), heard: []lanes.Heard{ended}}
+		return said{ended: true, wrong: event.IsError, spent: totals(event.Models), heard: []lanes.Heard{ended}}
 	}
 	return said{}
 }

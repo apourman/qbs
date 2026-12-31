@@ -25,9 +25,9 @@ func (u ShowWorkerUseCase) Execute(in ShowWorkerInput) (ShownItem, error) {
 	if err != nil {
 		return ShownItem{}, err
 	}
-	if _, err := present(u.lanes, u.shift, in.Project); err != nil {
-		return ShownItem{}, err
-	}
 	worker, err := u.lanes.Worker(in.Project, in.ID)
+	if err == nil {
+		worker, err = asItIs(u.lanes, u.shift, in.Project, worker)
+	}
 	return ShownItem{Worker: worker, Lane: lane}, err
 }

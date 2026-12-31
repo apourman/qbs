@@ -28,6 +28,8 @@ import (
 //	tokens.json       what the chat and workers used today (numbers_file.go)
 //	made.git          what they made (code.go)
 //	copies/           what the user took a look at
+//
+// settings.json beside them holds for all.
 type Folder struct {
 	// Dir holds them, and beside them what is the user's own in every project (numbers_file.go).
 	Dir string
@@ -53,6 +55,8 @@ type workerFile struct {
 	Unheard []string     `json:"unheard"`
 	Handed  []string     `json:"handed"`
 	State   lanes.State  `json:"state"`
+	Waiting bool         `json:"waiting"`
+	Sandbox string       `json:"sandbox"`
 	Trouble troubleFile  `json:"trouble"`
 	Started time.Time    `json:"started"`
 	Ended   time.Time    `json:"ended"`
@@ -70,8 +74,9 @@ type workerFile struct {
 }
 
 type troubleFile struct {
-	Text string     `json:"text"`
-	Help lanes.Help `json:"help"`
+	Text  string     `json:"text"`
+	Help  lanes.Help `json:"help"`
+	Until time.Time  `json:"until"`
 }
 
 type stepFile struct {
@@ -117,14 +122,14 @@ func to[T, V any](list []T, change func(T) V) []V {
 
 func written(w lanes.Worker) workerFile {
 	return workerFile{
-		w.Item, w.Title, w.Task, w.Agent, w.Model, w.Session, w.ByChat, w.Unheard, w.Handed, w.State, troubleFile(w.Trouble), w.Started, w.Ended, to(w.Steps, func(s lanes.Step) stepFile { return stepFile(s) }),
+		w.Item, w.Title, w.Task, w.Agent, w.Model, w.Session, w.ByChat, w.Unheard, w.Handed, w.State, w.Waiting, w.Sandbox, troubleFile(w.Trouble), w.Started, w.Ended, to(w.Steps, func(s lanes.Step) stepFile { return stepFile(s) }),
 		startFile(w.From), w.Made, to(w.Changes, func(c lanes.Change) changeFile { return changeFile(c) }), reportFile(w.Report), broughtFile(w.Brought), w.Tried, w.Checked, w.Copy, runningOut(w.Running), spentOut(w.Tokens),
 	}
 }
 
 func (f workerFile) worker(id string) lanes.Worker {
 	return lanes.Worker{
-		ID: id, Item: f.Item, Title: f.Title, Task: f.Task, Agent: f.Agent, Model: f.Model, Session: f.Session, ByChat: f.ByChat, Unheard: f.Unheard, Handed: f.Handed, State: f.State, Trouble: lanes.Trouble(f.Trouble), Started: f.Started, Ended: f.Ended,
+		ID: id, Item: f.Item, Title: f.Title, Task: f.Task, Agent: f.Agent, Model: f.Model, Session: f.Session, ByChat: f.ByChat, Unheard: f.Unheard, Handed: f.Handed, State: f.State, Waiting: f.Waiting, Sandbox: f.Sandbox, Trouble: lanes.Trouble(f.Trouble), Started: f.Started, Ended: f.Ended,
 		Steps: to(f.Steps, func(s stepFile) lanes.Step { return lanes.Step(s) }), From: lanes.Start(f.From), Made: f.Made,
 		Changes: to(f.Changes, func(c changeFile) lanes.Change { return lanes.Change(c) }), Report: lanes.Report(f.Report), Brought: lanes.Brought(f.Brought), Tried: f.Tried, Checked: f.Checked, Copy: f.Copy,
 		Running: runningIn(f.Running), Tokens: spentIn(f.Tokens),
@@ -254,6 +259,31 @@ func (f *Folder) Update(project lanes.Project, id string, change func(*lanes.Wor
 		return file.worker(id), nil
 	}
 	return worker, write(f.worker(project, id), written(worker))
+}
+
+type settingsFile struct {
+	AtOnce int `json:"atOnce"`
+}
+
+func (f *Folder) settings() string { return filepath.Join(f.Dir, "settings.json") }
+
+// AtOnce implements lanes.Lanes.
+func (f *Folder) AtOnce() (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	file := settingsFile{lanes.UsualAtOnce}
+	err := read(f.settings(), &file)
+	if errors.Is(err, fs.ErrNotExist) {
+		err = nil
+	}
+	return min(max(file.AtOnce, 1), lanes.MostAtOnce), err
+}
+
+// SaveAtOnce implements lanes.Lanes.
+func (f *Folder) SaveAtOnce(n int) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return write(f.settings(), settingsFile{n})
 }
 
 // Projects implements lanes.Lanes.

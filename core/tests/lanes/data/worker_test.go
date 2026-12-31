@@ -439,7 +439,7 @@ func TestClearingALaneKeepsWhatWasMade(t *testing.T) {
 	if err := os.RemoveAll(l.project.Code); err != nil {
 		t.Fatal(err)
 	}
-	if err := usecases.NewTidyLanesUseCase(l.kept, l.shift, l.calls, l.rooms, data.Booths{Rooms: l.rooms}).Execute(t.Context(), filepath.Dir(l.project.Code)); err != nil {
+	if err := usecases.NewTidyLanesUseCase(l.kept, l.shift, l.calls, l.code, l.rooms, data.Booths{Rooms: l.rooms}).Execute(t.Context(), filepath.Dir(l.project.Code)); err != nil {
 		t.Fatal(err)
 	}
 	if kept, _ := l.rooms.Kept(t.Context()); len(kept) != 0 {

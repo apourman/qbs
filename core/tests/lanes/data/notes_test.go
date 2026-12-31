@@ -374,3 +374,29 @@ func TestTheKitHasTheUsersOwnAndWhatIsPackaged(t *testing.T) {
 		t.Errorf("it has %v", got)
 	}
 }
+
+// A sandbox that a killed qbs left is started again to take the work out, which runs what it has.
+func TestWhatIsWrittenWhileWorkIsTakenOutIsLookedThrough(t *testing.T) {
+	l := newLane(t)
+	l.put(map[string]string{"repos/harbor/.research/crane.md": "crane"})
+	l.opened(notesOf(l.home))
+	name := l.project.Sandbox(1)
+	// Also when an earlier close had looked through them already.
+	if err := l.rooms.Close(t.Context(), name); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.rooms.Again(t.Context(), name); err != nil {
+		t.Fatal(err)
+	}
+	l.put(map[string]string{"repos/harbor/.research/x/.git/HEAD": "ref: refs/heads/main"})
+	if err := l.rooms.Close(t.Context(), name); err != nil {
+		t.Fatal(err)
+	}
+	at := filepath.Join(l.project.Code, ".research", "x")
+	if _, err := os.Stat(filepath.Join(at, ".git")); err == nil {
+		t.Error("a repository stays where Git on this computer would take it for one")
+	}
+	if _, err := os.Stat(filepath.Join(at, "was-git")); err != nil {
+		t.Error(err)
+	}
+}

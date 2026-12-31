@@ -11,10 +11,12 @@ terminal. The chat says so when one is missing, and keeps what you wrote.
 ## Talking to it
 
 - **Several things at once** are fine. Parts that touch different files are built at the same time, up
-  to three.
+  to three unless you [choose another number](workers.md#what-it-takes).
 - **Change your mind** while they work. The chat passes it on to the worker.
 - **Close the page** whenever you like. The work goes on, and the conversation is there when you come
-  back, also after qbs was closed. Closing qbs ends the workers and keeps what they had made.
+  back, also after qbs was closed. Closing qbs, or a crash, interrupts the chat and the
+  workers, and **Carry on** has them [go on](workers.md#stopping-and-carrying-on) once qbs is there again.
+- **Stop** beside **Send** ends what the chat is at. Its workers go on. Write to it to have it go on.
 - **A question** has answers to press. You can also write another one.
 - **The model** of each worker is the chat's choice: the cheapest that will do. Name one, and it takes
   that.

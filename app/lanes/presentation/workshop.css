@@ -5,10 +5,9 @@ qbs-now.wk { display:grid; gap:8px; max-width:none; grid-template-columns:minmax
 qbs-now:empty { display:none; }
 qbs-now.wk h3 { font-size:13px; font-weight:600; color:var(--muted); margin:8px 0 0; justify-content:space-between; }
 qbs-now > :first-child { margin-top:0; }
-qbs-now .ask, qbs-now .halt { background:var(--bug-soft); border:1px solid #e39b00; border-radius:8px; padding:10px 11px; display:grid; gap:9px; justify-items:start; overflow-wrap:anywhere; }
-qbs-now .halt { background:var(--panel); }
-qbs-now .ask > b, qbs-now .halt > b { display:flex; gap:7px; font-weight:600; line-height:1.4; }
-qbs-now .ask > b::before, qbs-now .halt > b::before { content:""; flex:none; margin-top:5px; align-self:flex-start; border:6px solid transparent; border-top:0; border-bottom:10px solid #e39b00; }
+qbs-now .ask { background:var(--bug-soft); border:1px solid #e39b00; border-radius:8px; padding:10px 11px; display:grid; gap:9px; justify-items:start; overflow-wrap:anywhere; }
+qbs-now .ask > b { display:flex; gap:7px; font-weight:600; line-height:1.4; }
+qbs-now .ask > b::before { content:""; flex:none; margin-top:5px; align-self:flex-start; border:6px solid transparent; border-top:0; border-bottom:10px solid #e39b00; }
 qbs-now .ask .btn { white-space:normal; text-align:left; }
 qbs-now .cannot { border:1px dashed var(--line-strong); border-radius:8px; padding:10px 11px; display:grid; gap:9px; font-size:13px; overflow-wrap:anywhere; }
 /* A click counts for the card, whatever changes inside it meanwhile. */
