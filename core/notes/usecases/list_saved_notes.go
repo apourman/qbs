@@ -24,7 +24,7 @@ type SavedPlaceThere struct {
 // SavedNotesThere are those of one project.
 type SavedNotesThere struct {
 	shared.SavedBranch
-	// Start is how the name of the project begins, as notes.SavedAs has it, or notes.Loose.
+	// Start is how the name of the project begins, or notes.Loose.
 	Start string
 	// Here says that this computer saves its notes in this branch.
 	Here bool

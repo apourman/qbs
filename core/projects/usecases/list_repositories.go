@@ -65,6 +65,10 @@ func (u ListRepositoriesUseCase) Execute() []Shelved {
 			if one.Empty || name == "" || listed[strings.ToLower(name)] {
 				continue
 			}
+			// One that was begun goes on from where it began, also when it is in Forgejo by now.
+			if from := u.copies.Unfinished(name); from != "" && from != one.Address {
+				continue
+			}
 			listed[strings.ToLower(name)] = true
 			_, here := u.copies.CodeHere(name)
 			here = here && u.copies.Unfinished(name) == ""

@@ -88,11 +88,21 @@ func (u LookForCopiesUseCase) Execute(ctx context.Context, repository string) (C
 			}
 		}
 	}
+	var names, starts []string
+	for _, p := range there.Projects {
+		names = append(names, p.Name)
+	}
 	for _, place := range saved {
 		for _, branch := range place.Branches {
-			at := slices.IndexFunc(there.Projects, func(p ProjectThere) bool { return notes.SavedAs(p.Name, branch.Start) })
+			starts = append(starts, branch.Start)
+		}
+	}
+	for _, place := range saved {
+		for _, branch := range place.Branches {
+			at := notes.OwnerOf(names, starts, branch.Start)
 			if at < 0 {
-				at = len(there.Projects)
+				at = len(names)
+				names = append(names, notes.ProjectOf(branch.Start))
 				there.Projects = append(there.Projects, ProjectThere{Name: notes.ProjectOf(branch.Start)})
 			}
 			p := &there.Projects[at]

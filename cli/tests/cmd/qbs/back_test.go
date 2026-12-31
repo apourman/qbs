@@ -131,7 +131,7 @@ func TestAnotherComputerGetsProjectsAndNotesBack(t *testing.T) {
 	before, _ := holds(t, notes)
 	c.put("vault/recipe-box/research/oven.md", "# Oven\n\nBakes at 240.\n")
 	c.asks("now", "{}")
-	if after, all := holds(t, notes); after != before || strings.Contains(all, "240") {
+	if after, all := holds(t, notes); after != before || strings.Contains(all, "Bakes at 240.") {
 		t.Errorf("GitHub had\n%sand has\n%s", before, after)
 	}
 	if refused := c.asks("on", `{"place":"github","repository":"my-notes","online":{"recipe-box":true,"garden":true,":notes":true}}`); refused != "" {

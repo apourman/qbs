@@ -18,8 +18,7 @@ const (
 // savedBranch is a branch as Branch and Sent.Next name them.
 var savedBranch = regexp.MustCompile(`^(.+)-[0-9a-f]{12}(?:--[0-9]+)?$`)
 
-// SavedOf returns the beginning of a branch with saved notes, which SavedAs has for the name of its
-// project, or Loose. A branch that qbs did not make is none.
+// SavedOf returns the beginning of a branch with saved notes, which is the name of its project, or Loose. A branch that qbs did not make is none.
 func SavedOf(branch string) (start string, ok bool) {
 	parts := savedBranch.FindStringSubmatch(branch)
 	if parts == nil || noBranch.ReplaceAllString(parts[1], "-") != parts[1] {
@@ -28,22 +27,33 @@ func SavedOf(branch string) (start string, ok bool) {
 	return parts[1], true
 }
 
-// SavedAs reports whether a branch that begins with start can have the notes of the project called
-// name, or of none for "". A repository of versions has only the first 60 letters of it.
+// OwnerOf returns the index of the one of projects, by name, whose notes are in a branch that begins with
+// start, or -1. The name "" stands for the notes of no project, and starts are the beginnings of all
+// branches. A repository on a server can have a plainer name than the project had, such as my-app for my_app.
+// That counts only for a project that no branch has the very name of.
 //
 // ponytail: the notes of a project that is called loose count as those of none, and nothing of them
 // comes back. Its branch would have to say which it is.
-func SavedAs(name, start string) bool {
-	if name == "" || start == Loose {
-		return name == "" && start == Loose
+func OwnerOf(projects, starts []string, start string) int {
+	if start == Loose {
+		return slices.Index(projects, "")
 	}
-	letters := []rune(name)
-	return plain(string(letters[:min(len(letters), 60)])) == plain(start)
+	// A repository of versions has only the first 60 letters of the name.
+	cut := func(name string) string {
+		letters := []rune(name)
+		return string(letters[:min(len(letters), 60)])
+	}
+	exact := func(name, start string) bool { return name != "" && strings.EqualFold(Branch(cut(name)), start) }
+	if at := slices.IndexFunc(projects, func(name string) bool { return exact(name, start) }); at >= 0 {
+		return at
+	}
+	return slices.IndexFunc(projects, func(name string) bool {
+		return name != "" && plain(cut(name)) == plain(start) && !slices.ContainsFunc(starts, func(other string) bool { return exact(name, other) })
+	})
 }
 
 var noLetters = regexp.MustCompile(`[^\p{L}\p{N}]+`)
 
-// plain is name as far as a repository on a server keeps it: my_app is my-app there.
 func plain(name string) string {
 	return strings.Trim(noLetters.ReplaceAllString(strings.ToLower(name), "-"), "-")
 }

@@ -36,12 +36,15 @@ func TestBranchesAndTheirProjects(t *testing.T) {
 			t.Errorf("%s begins with %q, %v", branch, start, ok)
 		}
 	}
-	for _, c := range []struct {
-		name, start string
-		same        bool
-	}{{"recipe-box", "recipe-box", true}, {"Recipe-Box", "recipe-box", true}, {"my_app.web", "my-app-web", true}, {"recipe-box-2", "recipe-box", false}, {"", notes.Loose, true}, {"", "box", false}, {"box", notes.Loose, false}} {
-		if same := notes.SavedAs(c.name, c.start); same != c.same {
-			t.Errorf("%q and %q: %v", c.name, c.start, same)
+	projects := []string{"recipe-box", "my-app", "my_app", "", "web-shop"}
+	starts := []string{"Recipe-Box", "my_app", "my-app", "web.shop", "garden", notes.Loose}
+	for start, want := range map[string]int{"Recipe-Box": 0, "my-app": 1, "my_app": 2, notes.Loose: 3, "web.shop": 4, "garden": -1} {
+		if at := notes.OwnerOf(projects, starts, start); at != want {
+			t.Errorf("the notes of %s go to %d", start, at)
 		}
+	}
+	// my-app has notes of its own, so those of my_app are of a project whose code is not there.
+	if at := notes.OwnerOf([]string{"my-app"}, []string{"my-app", "my_app"}, "my_app"); at != -1 {
+		t.Errorf("the notes of another project go to %d", at)
 	}
 }

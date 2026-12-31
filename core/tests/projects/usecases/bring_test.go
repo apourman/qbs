@@ -21,8 +21,13 @@ type copies struct {
 	took             []string
 }
 
-func (c *copies) CodeHere(name string) (string, bool)  { return "/repos/" + name, c.here == name }
-func (c *copies) Unfinished(string) string             { return c.unfinished }
+func (c *copies) CodeHere(name string) (string, bool) { return "/repos/" + name, c.here == name }
+func (c *copies) Unfinished(name string) string {
+	if c.here != "" && !strings.EqualFold(name, c.here) {
+		return ""
+	}
+	return c.unfinished
+}
 func (c *copies) Brought(string) projects.CodeBrought  { return c.brought }
 func (c *copies) Begin(string, string) (string, error) { return "/building", nil }
 func (c *copies) Compare(string) ([]projects.Branch, error) {
@@ -114,13 +119,13 @@ func (o online) Account() (string, error)                     { return "me", o.f
 func (o online) Repositories() ([]projects.Repository, error) { return o.has, o.fails }
 
 func TestListRepositoriesNamesEachProjectOnce(t *testing.T) {
-	at := func(names ...string) (o online) {
+	at := func(server string, names ...string) (o online) {
 		for _, name := range names {
-			o.has = append(o.has, projects.Repository{Name: "me/" + name})
+			o.has = append(o.has, projects.Repository{Name: "me/" + name, Address: server + "/" + name})
 		}
 		return o
 	}
-	github := at("Lamp", "boat")
+	github := at("github", "Lamp", "boat")
 	github.has = append(github.has, projects.Repository{Name: "me/nothing", Empty: true})
 	for name, c := range map[string]struct {
 		forgejo   projects.Shelf
@@ -128,10 +133,11 @@ func TestListRepositoriesNamesEachProjectOnce(t *testing.T) {
 		want      string
 		connected bool
 	}{
-		"its home and its copy":  {at("lamp"), copies{here: "lamp"}, "lamp here, boat", true},
-		"one that is not whole":  {at("lamp"), copies{here: "lamp", unfinished: "at/lamp"}, "lamp, boat", true},
-		"a server that is off":   {online{fails: errors.New("Forgejo does not answer")}, copies{}, "Lamp, boat", true},
-		"one that is not theirs": {online{fails: projects.NotConnected("no")}, copies{}, "Lamp, boat", false},
+		"its home and its copy":      {at("forgejo", "lamp"), copies{here: "lamp"}, "lamp here, boat", true},
+		"one that began at its home": {at("forgejo", "lamp"), copies{here: "lamp", unfinished: "forgejo/lamp"}, "lamp, boat", true},
+		"one that began at its copy": {at("forgejo", "lamp"), copies{here: "lamp", unfinished: "github/Lamp"}, "Lamp, boat", true},
+		"a server that is off":       {online{fails: errors.New("Forgejo does not answer")}, copies{}, "Lamp, boat", true},
+		"one that is not theirs":     {online{fails: projects.NotConnected("no")}, copies{}, "Lamp, boat", false},
 	} {
 		var got []string
 		all := making.NewListRepositoriesUseCase(c.forgejo, github, &c.copies).Execute()

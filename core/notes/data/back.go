@@ -94,7 +94,9 @@ func (h *History) putBack(bring func(string) (string, error)) (done notes.PutBac
 	// Versions that this computer has stay, and those that come back are not made to follow them.
 	// Where some notes cannot be, the next version would take them for deleted, and saving it would
 	// take them out of the branch.
-	if done.Versions = whole && !h.any(); done.Versions {
+	if _, err := h.git(nil, "merge-base", "--is-ancestor", done.Commit, main); err == nil {
+		done.Versions = true // an earlier try got this far
+	} else if done.Versions = whole && !h.any(); done.Versions {
 		if _, err := h.git(nil, "update-ref", main, done.Commit); err != nil {
 			return done, err
 		}

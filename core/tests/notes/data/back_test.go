@@ -64,8 +64,16 @@ func TestOnlyNotesComeBackAndNoneOverAnother(t *testing.T) {
 		k.git(dir, "fetch", "-q", there, "+main:refs/qbs/back")
 		return k.git(dir, "rev-parse", "refs/qbs/back"), nil
 	})
-	if err != nil || again.Files != 0 || again.Versions {
+	if err != nil || again.Files != 0 || !again.Versions {
 		t.Errorf("a second time it is %+v, %v", again, err)
+	}
+	alone := k.git(there, "-c", "user.name=a", "-c", "user.email=a@example.com", "commit-tree", "-m", "of another computer", "main^{tree}")
+	third, err := of.PutBack("shop", func(dir string) (string, error) {
+		k.git(dir, "fetch", "-q", there, "+main:refs/qbs/back", alone)
+		return alone, nil
+	})
+	if err != nil || third.Versions {
+		t.Errorf("those of another computer: %+v, %v", third, err)
 	}
 	if past, err := k.history(of).Of("research/here.md"); err != nil || len(past) != 2 {
 		t.Errorf("the versions of a note that was here: %v, %v", past, err)
