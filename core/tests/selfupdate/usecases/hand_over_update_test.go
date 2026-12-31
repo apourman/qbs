@@ -29,9 +29,9 @@ func TestHandOverUpdateTellsAFailureFromAQbsThatCannotFinish(t *testing.T) {
 		}
 	}
 	for status, want := range map[int]selfupdate.Finish{
-		0:  selfupdate.Finished, // it went after it had finished, which the next start sees to
-		-1: selfupdate.PutBack,  // it was gone before it began
-		1:  selfupdate.PutBack,  // or while it was at it
+		0:  selfupdate.PutBack, // it went after it had finished, and nothing else would start
+		-1: selfupdate.PutBack, // it was gone before it began
+		1:  selfupdate.PutBack, // or while it was at it
 	} {
 		got := app.NewHandOverUpdateUseCase(&installed{status: status, taken: true}).Execute(func(string) {})
 		if got.Finish != want {

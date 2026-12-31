@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -139,8 +140,8 @@ const held = 10 * time.Second
 func swap(file, path, old string, mode os.FileMode) error {
 	single := os.Link(path, old) // why the program can have no second name
 	if single != nil {
-		if earlier, err := os.ReadFile(path); err == nil {
-			_ = os.WriteFile(old, earlier, mode)
+		if earlier, err := os.ReadFile(path); err == nil && os.WriteFile(old, earlier, mode) != nil {
+			_ = os.Remove(old) // half a program is none to put back
 		}
 	}
 	err := untilFree(func() error { return over(file, path) })
@@ -215,13 +216,12 @@ func PutBack(path string) bool {
 	if !refused(reads(path)) && !gone(path) {
 		return false
 	}
-	last := fs.FileInfo(nil)
-	for _, file := range left(path, "old") {
-		if last == nil || file.ModTime().After(last.ModTime()) {
-			last = file
-		}
+	earlier := left(path, "old")
+	if len(earlier) == 0 {
+		return false
 	}
-	return last != nil && untilFree(func() error { return over(filepath.Join(filepath.Dir(path), last.Name()), path) }) == nil
+	last := slices.MaxFunc(earlier, func(a, b fs.FileInfo) int { return a.ModTime().Compare(b.ModTime()) })
+	return untilFree(func() error { return over(filepath.Join(filepath.Dir(path), last.Name()), path) }) == nil
 }
 
 // Rename gives the folder at from its place, once no other program, such as a virus scanner, holds
