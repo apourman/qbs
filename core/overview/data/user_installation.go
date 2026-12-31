@@ -103,7 +103,7 @@ func (i UserInstallation) AddIcon(projects string) error {
 	if err != nil {
 		return err
 	}
-	command, err := iconCommand(at.program, "app", "--from-icon", projects)
+	command, err := quoted([]string{at.program, "app", "--from-icon", projects})
 	if err != nil {
 		return err
 	}

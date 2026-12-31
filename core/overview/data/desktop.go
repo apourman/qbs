@@ -157,11 +157,7 @@ func (Desktop) Tell(message string) error {
 // AddIcon adds the icon to the Windows Start menu from WSL, and to the menu of the
 // desktop on Linux.
 func (d Desktop) AddIcon(args ...string) (string, error) {
-	program, err := os.Executable()
-	if err != nil {
-		return "", err
-	}
-	command, err := iconCommand(program, args...)
+	command, err := iconCommand(args...)
 	if err != nil {
 		return "", err
 	}
@@ -175,10 +171,19 @@ func (d Desktop) AddIcon(args ...string) (string, error) {
 	return "", errors.New("qbs can add an icon only on Linux and from WSL; elsewhere, qbs app --window opens the same window")
 }
 
-// iconCommand is program and args as an icon starts them, each in quotes.
-func iconCommand(program string, args ...string) (string, error) {
+// iconCommand is this program and args as an icon starts them, each in quotes.
+func iconCommand(args ...string) (string, error) {
+	program, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	return quoted(append([]string{program}, args...))
+}
+
+// quoted is words as the command of an icon, each in quotes.
+func quoted(words []string) (string, error) {
 	var command []string
-	for _, word := range append([]string{program}, args...) {
+	for _, word := range words {
 		if !readable.MatchString(word) {
 			return "", fmt.Errorf("an icon cannot open %s: only letters, numbers, spaces and /._~@+=:,- work in its name", word)
 		}
