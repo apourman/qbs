@@ -114,7 +114,7 @@ func TestAComputerWithoutGit(t *testing.T) {
 	// What a worker brought in goes to the code server by itself, within a minute.
 	there := filepath.Join(c.Forge, "me", "recipe-box.git")
 	for began := time.Now(); machine.Git(t, there, "ls-tree", "--name-only", "next", "soup.txt") == ""; time.Sleep(time.Second) {
-		if time.Since(began) > 3*machine.Patience {
+		if time.Since(began) > time.Minute+machine.Patience { // qbs looks once a minute
 			t.Fatal("the code server never got the work")
 		}
 	}

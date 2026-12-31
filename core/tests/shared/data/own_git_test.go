@@ -128,6 +128,15 @@ func TestQbsBringsAGitWhereThereIsNone(t *testing.T) {
 		t.Error("it kept what a Git does not need")
 	}
 
+	// What is left of one that lost its programs is fetched anew.
+	if err := os.Remove(filepath.Join(home, "cmd", "git")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", tools)
+	if err := git.Bring(context.Background()); err != nil || !strings.Contains(said(t), "1.0") {
+		t.Errorf("after a damaged one: %v, %q", err, said(t))
+	}
+
 	// A later qbs keeps using it until it was asked for its own.
 	git.Release = release(t, "2.0", gitArchive(t, "2.0", "1"))
 	t.Setenv("PATH", tools)
@@ -137,6 +146,14 @@ func TestQbsBringsAGitWhereThereIsNone(t *testing.T) {
 	}
 	if err := git.Bring(context.Background()); err != nil || !strings.Contains(said(t), "2.0") {
 		t.Errorf("the newer one: %v, %q", err, said(t))
+	}
+
+	// A qbs that has neither takes the newest that is there, and offers no older one.
+	git.Release = release(t, "1.5", gitArchive(t, "1.5", "1"))
+	t.Setenv("PATH", tools)
+	git.Use()
+	if state := git.State(); state.Brought != "2.0" || state.Newer {
+		t.Errorf("with an earlier qbs: %+v, %q", state, said(t))
 	}
 
 	// The user installs Git: theirs is used, also by a qbs that was started with its own.

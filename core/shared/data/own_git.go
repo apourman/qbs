@@ -11,13 +11,15 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
 	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
-// GitRelease is a Git that qbs brings, as its makers released it. Size is that of the download.
+// GitRelease is a Git that qbs brings, as its makers released it. Version tells the release
+// apart from other builds of the same Git, and Size is that of the download.
 type GitRelease struct {
 	Version, URL, SHA256 string
 	Size                 int64
@@ -31,8 +33,8 @@ const (
 )
 
 var gitReleases = map[string]GitRelease{
-	"windows/amd64": {"2.56.1", forWindows + "64-bit.zip", "e9a9cad9be796c049d2bf709aadb728d85615011675b8e0c67548bda66f30d28", 52686313},
-	"windows/arm64": {"2.56.1", forWindows + "arm64.zip", "84ae1d8b39131a6ad363004a3681cc9fa7490ce8eb82bc4f956fa047a2701caf", 50605000},
+	"windows/amd64": {"2.56.1.2", forWindows + "64-bit.zip", "e9a9cad9be796c049d2bf709aadb728d85615011675b8e0c67548bda66f30d28", 52686313},
+	"windows/arm64": {"2.56.1.2", forWindows + "arm64.zip", "84ae1d8b39131a6ad363004a3681cc9fa7490ce8eb82bc4f956fa047a2701caf", 50605000},
 	"linux/amd64":   {"2.56.1", forLinux + "x64.tar.gz", "ec5d29407d0cf0a0cbd00bbd89b79a91a8213c03581893fcc5e3709387c9ca19", 67478414},
 	"linux/arm64":   {"2.56.1", forLinux + "arm64.tar.gz", "6b6ee4dd181bc513d4a5b63be9ddfd11c629c870a6bcd4fa5485ab9348f6e8be", 25260990},
 }
@@ -106,10 +108,16 @@ func installedGit() []string {
 }
 
 // brought are the folders with the git of what qbs brought: that of this release first, and
-// then whatever an earlier qbs left.
+// then whatever another qbs left, the newest first.
 func (g OwnGit) brought() []string {
 	dirs := []string{filepath.Join(g.Dir, g.Release.Version, "cmd")}
 	left, _ := os.ReadDir(g.Dir)
+	slices.SortFunc(left, func(a, b os.DirEntry) int {
+		if shared.Older(b.Name(), a.Name()) {
+			return -1
+		}
+		return 1
+	})
 	for _, version := range left {
 		if !strings.HasPrefix(version.Name(), "new-") {
 			dirs = append(dirs, filepath.Join(g.Dir, version.Name(), "cmd"))
@@ -128,7 +136,7 @@ func (g OwnGit) State() shared.GitState {
 		state.Missing = true
 	case g.holds(found):
 		state.Brought = filepath.Base(filepath.Dir(filepath.Dir(found)))
-		state.Newer = g.Release.URL != "" && state.Brought != g.Release.Version
+		state.Newer = g.Release.URL != "" && shared.Older(state.Brought, g.Release.Version)
 	}
 	return state
 }
@@ -143,8 +151,9 @@ func (g OwnGit) Bring(ctx context.Context) error {
 		return errors.New("qbs has no Git for this kind of computer, so install Git")
 	}
 	to := filepath.Join(g.Dir, g.Release.Version)
-	if _, err := os.Stat(to); err != nil {
-		if err := g.fetch(ctx, to); err != nil {
+	if _, err := exec.LookPath(filepath.Join(to, "cmd", "git")); err != nil {
+		// What is left of a damaged one is in the way.
+		if err := errors.Join(os.RemoveAll(to), g.fetch(ctx, to)); err != nil {
 			return fmt.Errorf("qbs could not get Git: %w", err)
 		}
 	}
