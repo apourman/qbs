@@ -46,8 +46,9 @@ QBS_TEST_SANDBOXES=1 go test ./core/tests -run TestARealSandbox -v -count=1
 A new skill goes to workers too, unless it is in `Unfit` in `core/lanes/domain/inside.go` and in
 [docs/workers.md](docs/workers.md#what-it-has-to-work-with), with the reason.
 
-`core/forgejo/data/server.go` names the version of Forgejo and the digest of its image. The tests of it
-download about 110 MB each, and take 1 GB of memory and one to two minutes:
+`core/forgejo/data/server.go` names the version of Forgejo and the digest of its image. Raise both there, and
+qbs [updates what users have](docs/adr/0007-forgejo.md#updating-it). The tests of it
+download about 190 MB, and take 1 GB of memory and one to two minutes:
 
 ```sh
 QBS_TEST_SANDBOXES=1 go test ./core/tests -run TestARealForgejo -v -count=1

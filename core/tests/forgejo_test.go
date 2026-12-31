@@ -31,13 +31,13 @@ type connection struct{ address string }
 func (c *connection) ConnectedAddress() string { return c.address }
 
 // TestARealForgejo sets up the Forgejo that comes with qbs in a folder of its own, uses it and
-// ends its sandbox the hard way. It downloads about 110 MB and takes 1 GB of memory, so it runs
+// ends its sandbox the hard way. It downloads about 190 MB and takes 1 GB of memory, so it runs
 // only when asked to, as .github/workflows/sandbox.yml does.
 func TestARealForgejo(t *testing.T) {
 	if os.Getenv("QBS_TEST_SANDBOXES") == "" {
 		t.Skip("no real sandbox is started; set QBS_TEST_SANDBOXES=1 on a computer that can run them")
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Minute)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Minute)
 	defer cancel()
 	made := files.Microsandbox{Dir: filepath.Join(t.TempDir(), "s")}
 	maker := sandboxfiles.NewMaker(made)
@@ -287,6 +287,50 @@ func TestARealForgejo(t *testing.T) {
 		}
 		if _, err := os.Stat(lost); err == nil {
 			t.Error("there is an empty disk now")
+		}
+	})
+	t.Run("updates an older one and goes back when that fails", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "forgejo")
+		before := forgejofiles.Release{Version: "11.0.16", Image: "codeberg.org/forgejo/forgejo@sha256:f7c2234b9ef3115c00f0b6dc6d2d0923171ab7785995f83ca70fb132b81b79e0"}
+		to.address = ""
+		var err error
+		old := &forgejofiles.Server{Sandboxes: sandboxes, Dir: dir, Newest: before}
+		if login, err = forgejo.NewSetUpForgejoUseCase(old, to).Execute(ctx, forgejo.SetUpForgejoInput{}); err != nil {
+			t.Fatal(err)
+		}
+		if !repository("kept") {
+			t.Fatal("no repository was made")
+		}
+		is := func(when, version string) {
+			t.Helper()
+			if status, said := call(key, "GET", "/version", nil); status != http.StatusOK || !strings.HasPrefix(fmt.Sprint(said["version"]), version+"+") {
+				t.Errorf("%s it is %d, %v", when, status, said)
+			}
+			if status, _ := call(key, "GET", "/repos/me/kept/branches/main", nil); status != http.StatusOK {
+				t.Errorf("%s what was saved is gone: %d", when, status)
+			}
+		}
+		is("before", before.Version)
+		if err := old.Stop(ctx); err != nil {
+			t.Fatal(err)
+		}
+		now := &forgejofiles.Server{Sandboxes: sandboxes, Dir: dir}
+		timed("updating", func() error { return now.Start(ctx) })
+		is("after the update", forgejofiles.Version)
+		if err := now.Stop(ctx); err != nil {
+			t.Fatal(err)
+		}
+		// An older Forgejo refuses the disk of a newer one.
+		broken := &forgejofiles.Server{Sandboxes: sandboxes, Dir: dir, Newest: forgejofiles.Release{Version: "99.0.0", Image: before.Image}}
+		timed("an update that fails", func() error { return broken.Start(ctx) })
+		is("after an update that failed", forgejofiles.Version)
+		if shown, err := broken.Release(); shown.Held == nil || shown.Version != forgejofiles.Version || err != nil {
+			t.Errorf("it is %+v, %v", shown, err)
+		} else {
+			t.Log("it says:", shown.Held.Why)
+		}
+		if err := broken.Stop(ctx); err != nil {
+			t.Fatal(err)
 		}
 	})
 }
