@@ -65,7 +65,7 @@ func aWorkerInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.S
 	}
 	work := func(item string, task ...string) (string, lanes.Worker) {
 		t.Helper()
-		started, err := workers.NewStartWorkerUseCase(kept, shift, agent).Execute(workers.StartWorkerInput{Project: project, Item: item, Title: "Add a crane", Task: strings.Join(task, "\n")})
+		started, err := workers.NewStartWorkerUseCase(kept, shift, agent, nil).Execute(workers.StartWorkerInput{Project: project, Item: item, Title: "Add a crane", Task: strings.Join(task, "\n")})
 		if err != nil || started.Refusal != "" {
 			t.Fatal(started.Refusal, err)
 		}
@@ -120,7 +120,7 @@ func aWorkerInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.S
 	}
 
 	// A command that hangs is ended, and the agent that waits for it goes on.
-	started, err := workers.NewStartWorkerUseCase(kept, shift, agent).Execute(workers.StartWorkerInput{Project: project, Item: "003-mast", Title: "Add a mast",
+	started, err := workers.NewStartWorkerUseCase(kept, shift, agent, nil).Execute(workers.StartWorkerInput{Project: project, Item: "003-mast", Title: "Add a mast",
 		Task: strings.Join([]string{"!try trap '' TERM; while :; do sleep 1; done", "!run echo mast >mast.txt", "!say It stands.", "!wait"}, "\n")})
 	if err != nil || started.Refusal != "" {
 		t.Fatal(started.Refusal, err)

@@ -32,7 +32,17 @@ func (u StopLanesUseCase) Execute(projects []lanes.Project) error {
 }
 
 func (u StopLanesUseCase) one(project lanes.Project) error {
-	err := stopChat(u.lanes, u.calls, project) // first, so that it starts no other worker
+	err := errors.Join(stopChat(u.lanes, u.calls, project), stopList(u.lanes, project)) // first, so that it starts no other worker
 	u.shift.End(project, "")
 	return errors.Join(err, stopChat(u.lanes, u.calls, project)) // which a worker that just ended may have woken
+}
+
+// stopList has nothing more of the list of project started.
+func stopList(kept lanes.Lanes, project lanes.Project) error {
+	chat, err := kept.Chat(project)
+	if err != nil || len(chat.List.Items) == 0 || chat.List.Stopped {
+		return err
+	}
+	_, err = kept.UpdateChat(project, func(c *lanes.Chat) { c.List.Stopped = true })
+	return err
 }

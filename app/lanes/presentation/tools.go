@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -58,6 +57,14 @@ type (
 	AddToItem interface {
 		Execute(in items.AddToItemInput) (backlog.Refusal, error)
 	}
+	// PutOnList puts items on the list that the chat works through.
+	PutOnList interface {
+		Execute(in workers.PutOnListInput) (refusal string, err error)
+	}
+	// LeaveItem ends an item of that list which cannot be built.
+	LeaveItem interface {
+		Execute(in workers.GiveUpItemInput) (refusal string, err error)
+	}
 )
 
 // Tools are the way in for the chat of a project, as the pages are for the user. It implements
@@ -86,6 +93,8 @@ func tool(name, about string, takes schema, needs ...string) lanes.Tool {
 
 const which = "The number of the worker."
 
+var touches = schema{"type": "array", "items": schema{"type": "string"}, "description": "The files and folders of the project that it will change, as closely as you can tell, such as [\"shop/cart.js\", \"tests/shop\"]. Items that share one are not built at once. [\".\"] when you cannot tell, and it is then built alone."}
+
 // Tools implements lanes.Toolbox.
 func (t Tools) Tools() []lanes.Tool {
 	names, about := make([]string, len(t.Models)), "Which model does it. Take the cheapest that will do it well, unless the user named one. The cheapest first:"
@@ -95,15 +104,27 @@ func (t Tools) Tools() []lanes.Tool {
 	}
 	return []lanes.Tool{
 		tool("project", "See the project: its files, its latest changes, its workers, and what cannot be built or checked in a sandbox.", schema{}),
-		tool("backlog", "Read the project's backlog: every item that is not done, or all of one item.", schema{"item": words("The number of one item, such as 012. Leave it out for the list.")}),
+		tool("backlog", "Read the project's backlog: every item that is not done, those of them with a word, or all of one item.", schema{
+			"item": words("The number of one item, such as 012. Leave it out for the list."), "match": words("Or a word that the items have to have in their title, text, kind, area or tags."),
+		}),
+		tool("list", "See the list of backlog items that you work through, how each is coming on and which can start now. With items, put those on it, or change the order. It starts no work. The user sees the list, and can stop it, change its order and take items out.", schema{
+			"items": schema{"type": "array", "description": "In the order to work them, what others wait for first. They come before those on the list that did not begin.", "items": schema{
+				"type": "object", "required": []string{"item", "touches"}, "additionalProperties": false, "properties": schema{"item": words("The number of the item."), "touches": touches},
+			}},
+			"stop": schema{"type": "boolean", "description": "Only when the user told you to stop the list. What is at work goes on. Only they can have it go on again."},
+		}),
+		tool("leave_item", "End an item on the list that cannot be built now, such as one that failed twice or needs something that only the user has. Why is written into the item, which is open again. What a worker made for it is kept.", schema{
+			"item": words("The number of the item."), "why": words("What was found, and what the item needs before somebody can build it."),
+		}, "item", "why"),
 		tool("save_item", "Write to the backlog: a new item, or more text at the end of one that is there. It starts no work.", schema{
 			"title": words("The title of a new item."), "item": words("Or the number of one that is there."), "text": words("The text, in Markdown."),
 		}, "text"),
 		tool("start_worker", "Start a worker. It returns at once, and a <qbs-event> tells you when the worker ended.", schema{
-			"title": words("What it does, in three to eight plain words that the user reads."),
-			"task":  words("Everything the worker has to know. It has seen nothing of this conversation. With an item, only what the user said beyond that."),
-			"item":  words("The number of the backlog item that it builds, when there is one. Its text goes to the worker, and qbs keeps its status."),
-			"model": schema{"type": "string", "enum": names, "description": strings.TrimSuffix(about, ";") + "."},
+			"title":   words("What it does, in three to eight plain words that the user reads."),
+			"task":    words("Everything the worker has to know. It has seen nothing of this conversation. With an item, only what the user said beyond that."),
+			"item":    words("The number of the backlog item that it builds, when there is one. Its text goes to the worker, and qbs keeps its status. It has to be its turn on the list. One that is not on it yet comes to its end."),
+			"touches": touches,
+			"model":   schema{"type": "string", "enum": names, "description": strings.TrimSuffix(about, ";") + "."},
 		}, "title", "task", "model"),
 		tool("tell_worker", "Send a worker a message: a change of mind, or what is not right yet. One at work hears it while it works. One that ended carries on from where it was.", schema{
 			"worker": words(which), "message": words("What to tell it, with everything it has to know."),
@@ -125,8 +146,13 @@ func (t Tools) Tools() []lanes.Tool {
 }
 
 type asked struct {
-	Title, Task, Text, Item, Model, Worker, Message, Command, Why, Question string
-	Choices                                                                 []string
+	Title, Task, Text, Item, Model, Worker, Message, Command, Why, Question, Match string
+	Choices, Touches                                                               []string
+	Items                                                                          []struct {
+		Item    string
+		Touches []string
+	}
+	Stop bool
 }
 
 // Use implements lanes.Toolbox.
@@ -148,7 +174,23 @@ func (t Tools) use(ctx context.Context, project lanes.Project, name string, in a
 	case "project":
 		return t.project(ctx, project)
 	case "backlog":
-		return t.backlog(project, in.Item)
+		return t.backlog(project, in.Item, in.Match)
+	case "list":
+		return t.list(ctx, project, in)
+	case "leave_item":
+		its, err := t.Items(project)
+		if err != nil {
+			return "", err
+		}
+		item, err := find(its, in.Item)
+		if err != nil {
+			return "", err
+		}
+		refusal, err := its.LeaveItem.Execute(workers.GiveUpItemInput{Project: project, Item: item["id"], Why: in.Why})
+		if refusal != "" {
+			err = errors.New(refusal)
+		}
+		return "It is left, and the item says why. " + t.next(its, project), err
 	case "save_item":
 		return t.saveItem(project, in)
 	case "start_worker":
@@ -205,13 +247,21 @@ func (t Tools) use(ctx context.Context, project lanes.Project, name string, in a
 		}
 		// One that is cut off half-way would leave the project's folder half changed.
 		brought, err := its.BringInItem.Execute(context.WithoutCancel(ctx), workers.BringInWorkInput{Project: project, ID: in.Worker, ByChat: true})
+		if err != nil && brought.Merged.Brought.Commit != "" {
+			said, _ := broughtIn(brought)
+			return said + " Something went wrong after that, so its item may not say so." + quoted(err.Error()), nil
+		}
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			err = errors.New("it could not be brought in." + quoted(err.Error())) // Git names files, which a worker named
 		}
 		if err != nil {
 			return "", err
 		}
-		return broughtIn(brought)
+		said, err := broughtIn(brought)
+		if err == nil && brought.Worker.Item != "" {
+			said += "\n" + t.next(its, project)
+		}
+		return said, err
 	case "ask":
 		refusal, err := t.AskUser.Execute(workers.AskUserInput{Project: project, Question: in.Question, Choices: in.Choices})
 		if refusal != "" {
@@ -368,7 +418,7 @@ func (t Tools) startWorker(project lanes.Project, in asked) (string, error) {
 		if item, err = find(its, in.Item); err != nil {
 			return "", err
 		}
-		given, err = its.GiveItemToWorker.Execute(workflows.GiveItemToWorkerInput{Project: project, Item: item["id"], More: in.Task, Model: in.Model, ByChat: true})
+		given, err = its.GiveItemToWorker.Execute(workflows.GiveItemToWorkerInput{Project: project, Item: item["id"], More: in.Task, Model: in.Model, ByChat: true, Touches: in.Touches})
 	}
 	switch {
 	case err != nil:
@@ -376,7 +426,124 @@ func (t Tools) startWorker(project lanes.Project, in asked) (string, error) {
 	case given.Refusal != "":
 		return "", errors.New(given.Refusal)
 	}
-	return "Worker " + given.Worker + " is started. End your turn: qbs tells you when it ended.", nil
+	said := "Worker " + given.Worker + " is started. "
+	if in.Item != "" {
+		if next := t.next(its, project); next != "" {
+			return said + next, nil
+		}
+	}
+	return said + "End your turn: qbs tells you when it ended.", nil
+}
+
+// places are the words for how an item of the list is coming on.
+var places = map[lanes.PlaceState]string{
+	lanes.Next: "can start now", lanes.Done: "done", lanes.Dropped: "dropped", lanes.TakenOut: "taken out by the user", lanes.Gone: "not in the backlog any more",
+	lanes.Unchecked: "in the project, NOT done: it waits for the user's check. Leave it, and what waits for it",
+}
+
+func place(p lanes.Place) string {
+	switch p.State {
+	case lanes.Blocked:
+		return "waits for " + p.Behind + ", which is not done"
+	case lanes.Crowded:
+		return "waits until " + p.Behind + " is in the project, since both touch the same files"
+	case lanes.Ended:
+		said := "worker " + p.Worker.ID + " is " + state(p.Worker)
+		if p.Worker.State == lanes.Stopped {
+			said += ". Leave it until the user says what is to happen with it, unless you stopped it yourself"
+		}
+		return said
+	case lanes.AtWork:
+		return "worker " + p.Worker.ID + " is " + state(p.Worker)
+	case lanes.GivenUp:
+		return "left. " + p.Left
+	case lanes.Done:
+		if p.Outside() {
+			return "done by the user's word. The work of worker " + p.Worker.ID + " is not in the project"
+		}
+	}
+	return places[p.State]
+}
+
+func (t Tools) list(ctx context.Context, project lanes.Project, in asked) (string, error) {
+	its, err := t.Items(project)
+	if err != nil {
+		return "", err
+	}
+	if len(in.Items) > 0 || in.Stop {
+		put := workers.PutOnListInput{Project: project, Stop: in.Stop}
+		for _, one := range in.Items {
+			item, err := find(its, one.Item)
+			if err != nil {
+				return "", err
+			}
+			put.Items = append(put.Items, lanes.Listed{Item: item["id"], Touches: one.Touches})
+		}
+		refusal, err := its.PutOnList.Execute(put)
+		if err != nil {
+			return "", err
+		}
+		if refusal != "" {
+			shown, err := t.ShowLane.Execute(ctx, project)
+			if missing := shown.Lane.Missing; err == nil && missing != "" {
+				refusal += " Tell the user why." + quoted(missing)
+			}
+			return "", errors.New(refusal)
+		}
+	}
+	shown, err := its.ShowList.Execute(project)
+	if err != nil {
+		return "", err
+	}
+	if len(shown.Places) == 0 {
+		return "There is no list.", nil
+	}
+	lines := make([]string, len(shown.Places))
+	for i, p := range shown.Places {
+		lines[i] = fmt.Sprintf("%s: %s: %s", p.Item, p.Title, place(p))
+	}
+	return "The list, in its order. " + next(shown) + quoted(strings.Join(lines, "\n")), nil
+}
+
+// next says what of the list can be done now, or "" when there is none.
+func (t Tools) next(its Items, project lanes.Project) string {
+	shown, err := its.ShowList.Execute(project)
+	if err != nil || len(shown.Places) == 0 {
+		return ""
+	}
+	return next(shown)
+}
+
+func next(shown workers.ShownList) string {
+	of := func(state lanes.PlaceState) string {
+		var numbers []string
+		for _, p := range shown.Places {
+			if p.State == state && (state != lanes.Ended || p.Worker.State != lanes.Stopped) {
+				numbers = append(numbers, lanes.Number(p.Item))
+			}
+		}
+		return strings.Join(numbers, ", ")
+	}
+	said := ""
+	if ended := of(lanes.Ended); ended != "" {
+		said += "The worker of these ended: " + ended + ". Look at its work, then bring it in, tell it more, start another one or leave the item. "
+	}
+	ready := of(lanes.Next)
+	switch {
+	case shown.Refusal != "" && !lanes.AllOver(shown.Places):
+		return said + "Nothing more of the list can be built: the project can't be built in a sandbox. The tool project says what is missing. Tell the user."
+	case shown.Stopped:
+		return said + "The list is stopped: start nothing more of it. Only the user can have it go on, by pressing Go on beside it."
+	case ready != "":
+		return said + "These can start now, in this order: " + ready + "."
+	case said != "":
+		return said
+	case of(lanes.AtWork) != "":
+		return "Nothing else of the list can start now. End your turn: qbs tells you when a worker ended."
+	case of(lanes.Blocked) != "":
+		return "What is left of the list waits for something that only the user can do. Tell them what, and how each item ended."
+	}
+	return "The list is over. Tell the user how each item ended: what was done, its status and what is left."
 }
 
 // find returns the item with that number, or with that id.
@@ -388,7 +555,7 @@ func find(its Items, number string) (backlog.Item, error) {
 	return nil, cmp.Or(err, error(fs.ErrNotExist))
 }
 
-func (t Tools) backlog(project lanes.Project, number string) (string, error) {
+func (t Tools) backlog(project lanes.Project, number, match string) (string, error) {
 	its, err := t.Items(project)
 	if err != nil {
 		return "", err
@@ -406,28 +573,39 @@ func (t Tools) backlog(project lanes.Project, number string) (string, error) {
 	}
 	var open []string
 	for _, item := range list {
-		if item.Closed() {
+		if item.Closed() || !item.Matches(match) {
 			continue
 		}
-		waits := ""
-		if item["waits-on"] != "" {
-			waits = ", waits on " + item["waits-on"]
+		about := ""
+		for _, field := range []string{"kind", "area", "tags"} {
+			if item[field] != "" {
+				about += ", " + field + " " + item[field]
+			}
 		}
-		open = append(open, fmt.Sprintf("%s (%s%s): %s", item["id"], item["status"], waits, item["title"]))
+		if item.Untriaged() {
+			about += ", nobody has looked at it yet"
+		}
+		if item["source"] == "a worker" {
+			about += ", logged by a worker"
+		}
+		if item["waits-on"] != "" {
+			about += ", waits on " + item["waits-on"]
+		}
+		open = append(open, fmt.Sprintf("%s (%s%s): %s", item["id"], item["status"], about, item["title"]))
 	}
-	return fmt.Sprintf("%d items are not done.", len(open)) + quoted(strings.Join(first(open, 200), "\n")), nil
+	which := ""
+	if match != "" {
+		which = " with that word"
+	}
+	return fmt.Sprintf("%d items%s are not done.", len(open), which) + quoted(strings.Join(first(open, 200), "\n")), nil
 }
-
-// pictures begin like this in Markdown.
-var pictures = regexp.MustCompile(`!+\[`)
 
 func (t Tools) saveItem(project lanes.Project, in asked) (string, error) {
 	its, err := t.Items(project)
 	if err != nil {
 		return "", err
 	}
-	// The board shows pictures, which a browser fetches from wherever they are said to be.
-	in.Text = pictures.ReplaceAllString(strings.ReplaceAll(in.Text, "\r", ""), "[")
+	in.Text = lanes.WithoutPictures(in.Text)
 	if in.Item != "" {
 		item, err := find(its, in.Item)
 		if err != nil {
