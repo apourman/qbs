@@ -62,6 +62,41 @@ func TestNoProjectReachesWhatIsKeptForAnother(t *testing.T) {
 	}
 }
 
+func TestAChatMadeWithASignInItCouldWriteIsMadeAnew(t *testing.T) {
+	l := newLane(t)
+	booths := data.Booths{Rooms: l.rooms}
+	if err := booths.Open(t.Context(), l.project); err != nil {
+		t.Fatal(err)
+	}
+	made, err := l.rooms.Sandboxes.List(t.Context())
+	if err != nil || len(made) != 1 {
+		t.Fatalf("there are %+v, %v", made, err)
+	}
+	// As a qbs before this one made it.
+	old := shared.Sandbox{Name: made[0].Name, Folders: made[0].Folders}
+	for i := range old.Folders {
+		old.Folders[i].Write = true
+	}
+	if err := l.rooms.Remove(t.Context(), old.Name); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.rooms.Sandboxes.Start(t.Context(), old); err != nil {
+		t.Fatal(err)
+	}
+	if err := booths.Open(t.Context(), l.project); err != nil {
+		t.Fatal(err)
+	}
+	made, err = l.rooms.Sandboxes.List(t.Context())
+	if err != nil || len(made) != 1 {
+		t.Fatalf("there are %+v, %v", made, err)
+	}
+	for _, folder := range made[0].Folders {
+		if filepath.Base(folder.Here) == "claude" && folder.Write {
+			t.Errorf("it can still write the sign-in: %+v", made[0].Folders)
+		}
+	}
+}
+
 func TestASignInThatRanOutIsRenewedAndTheWorkGoesOn(t *testing.T) {
 	l := newLane(t)
 	l.ranOut("")
@@ -90,7 +125,7 @@ func TestASignInThatCannotBeRenewedIsForTheUser(t *testing.T) {
 	}
 	// Once they signed in, it goes on.
 	l.ranOut("")
-	if told, err := usecases.NewTellWorkerUseCase(l.kept, l.shift).Execute(usecases.TellWorkerInput{Project: l.project, ID: id, CarryOn: true}); err != nil || told.Refusal != "" {
+	if told, err := usecases.NewTellWorkerUseCase(l.kept, l.shift, nil).Execute(usecases.TellWorkerInput{Project: l.project, ID: id, CarryOn: true}); err != nil || told.Refusal != "" {
 		t.Fatal(told.Refusal, err)
 	}
 	if worker, _ := l.run(id); worker.State != domain.Finished {

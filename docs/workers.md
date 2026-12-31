@@ -82,6 +82,7 @@ You sign in once, and Claude uses that in every sandbox. Claude has no way to ke
 there. So a worker that a web page or a file talked into something bad could:
 
 - read the sign-in and send it to somebody, who can then use it too, until you end it,
+- renew it for them, which ends yours, so that you have to sign in again,
 - use up your plan,
 - read your name and email address, and
 - reach what you connected to your Claude account, such as your mail, and your sessions of Claude Code in the cloud.

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"path"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	lanes "github.com/apourman/qbs/core/lanes/domain"
+	files "github.com/apourman/qbs/core/shared/data"
 	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
@@ -64,10 +66,6 @@ func (c Claude) SignIn(ctx context.Context, sandbox string, terminal lanes.Termi
 	return err
 }
 
-// renewing is held while the sign-in is renewed. What renews it works once, so two at a time could
-// end it.
-var renewing sync.Mutex
-
 const (
 	// renewal names the sandbox that is there only for that.
 	renewal = "qbs-renew"
@@ -77,10 +75,12 @@ const (
 
 // renew has Claude renew the sign-in, which it does by itself wherever it starts and can write it.
 // A question about the plan's limits starts it and uses none of the plan. Then the agent in sandbox
-// sees the new one.
+// sees the new one. What renews it works once, and two at a time could end it, so one waits for
+// another's turn, also that of another qbs.
 func (c Claude) renew(ctx context.Context, sandbox string) (err error) {
-	renewing.Lock()
-	defer renewing.Unlock()
+	defer files.Hold(filepath.Join(c.SignIns.Dir, claudeSignIn))()
+	ctx, late := context.WithTimeout(ctx, 2*time.Minute) // or one that hangs holds up all others
+	defer late()
 	rooms := Rooms{Sandboxes: c.Sandboxes, SignIns: c.SignIns}
 	_, there, err := rooms.made(ctx, renewal)
 	if err == nil && there { // one that broke off left it
@@ -317,9 +317,14 @@ func (c Claude) talk(ctx context.Context, sandbox string, command shared.Sandbox
 				stop(lanes.Trouble{Text: "The sign-in to " + c.Name() + " could not be renewed: " + strings.TrimSuffix(err.Error(), ".") + ".", Help: lanes.CarryOn})
 				return
 			}
-			renewed, toGoOn = true, true
-			using.Go(func() { _ = send(message(goOn)) })
-			return
+			renewed = true
+			// Once it was told that nothing follows, it cannot be told to go on: the turn then ends
+			// with what was wrong.
+			if !done.Load() {
+				toGoOn = true
+				using.Go(func() { _ = send(message(goOn)) })
+				return
+			}
 		}
 		if said.ended {
 			refused, renewed = false, false

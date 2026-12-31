@@ -14,6 +14,7 @@ import (
 	lanefiles "github.com/apourman/qbs/core/lanes/data"
 	lanes "github.com/apourman/qbs/core/lanes/domain"
 	shared "github.com/apourman/qbs/core/shared/domain"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // anthropic stands in for Anthropic's servers inside a sandbox, for Claude's own command there.
@@ -59,7 +60,7 @@ rm -f /usr/local/bin/claude
 printf '#!/bin/sh\nNODE_EXTRA_CA_CERTS=/tmp/made-up.pem exec %s "$@"\n' "$claude" >/usr/local/bin/claude
 chmod 755 /usr/local/bin/claude
 nohup python3 /tmp/anthropic.py >/tmp/anthropic.log 2>&1 &
-for i in $(seq 50); do curl -s --cacert /tmp/made-up.pem https://api.anthropic.com/ >/dev/null && exit; sleep 0.1; done
+for i in $(seq 600); do curl -s --cacert /tmp/made-up.pem https://api.anthropic.com/ >/dev/null && exit; sleep 0.1; done
 cat /tmp/anthropic.log; exit 1`
 
 // answered are sandboxes that begin with that stand-in.
@@ -102,7 +103,7 @@ func aSignInThatRunsOut(ctx context.Context, t *testing.T, sandboxes shared.Sand
 		t.Fatal(err)
 	}
 
-	talking, over := context.WithTimeout(ctx, 2*time.Minute)
+	talking, over := context.WithTimeout(ctx, machine.Patience)
 	defer over()
 	began, told, said := time.Now(), false, ""
 	err := agent.Converse(talking, chat, lanes.Conversation{Brief: lanes.ChatBrief, Talk: lanes.Talk{

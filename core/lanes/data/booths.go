@@ -26,6 +26,13 @@ func (b Booths) Open(ctx context.Context, project lanes.Project) error {
 	if err != nil {
 		return err
 	}
+	// It keeps the folders it was made with, such as a sign-in that it could write.
+	if made.Name != "" && !same(made.Folders, sandbox.Folders) {
+		if err := b.Rooms.Remove(ctx, sandbox.Name); err != nil {
+			return err
+		}
+		made = shared.MadeSandbox{}
+	}
 	err = b.Rooms.open(ctx, sandbox, made)
 	if trouble, ok := errors.AsType[lanes.Trouble](err); ok && trouble.Help == "" {
 		// It does not start any more. Nothing in it is worth keeping, so a new one takes its place.
