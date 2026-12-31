@@ -10,6 +10,7 @@ qbs bring ~/old/lantern                                   # look
 qbs bring ~/old/lantern --with .env --apply               # bring it in, with a file that Git ignores
 qbs bring '\\wsl.localhost\Ubuntu\home\me\lantern' lamp   # from WSL, with qbs on Windows, as lamp
 qbs bring https://git.example.com/me/lantern              # from its code server
+qbs bring ~/old/lantern --notes-from ~/papers/lantern     # with a folder of notes outside it
 ```
 
 To bring back all that has a copy online at once, see [Getting everything back](getting-back.md).
@@ -42,6 +43,9 @@ The project goes beside the others. Your choices on Setup say where its notes go
 - Hooks and other settings of its Git, which can start programs.
 - Submodules. Get them with `git submodule update --init`.
 - Links that lead out of a folder of notes, and memories that Claude keeps in one folder for all projects.
+- A folder outside the project that its links or settings lead to, until you say yes to it, on the page
+  or with `--notes-from`. Such a link or setting can name any folder, so look at what is there first.
+  Links into the project's own folder in the notes folder need no yes.
 - Claude's and Codex's conversations.
 
 ## Good to know

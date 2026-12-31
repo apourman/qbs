@@ -165,7 +165,9 @@ stands still for a few seconds. It says so, and so it does when you have to sign
   its history. That step sends nothing. In a project saved in the Forgejo that qbs works with,
   [its own](forgejo.md) or yours, qbs then sends the branch there by itself, within a minute, while
   it runs. When newer work, changes that you did not commit yet or files that Git ignores are in the
-  way, nothing happens and qbs names the files.
+  way, nothing happens and qbs names the files. Nor does it when the work makes a folder of notes or
+  `.claude` a link, or adds or changes `.claude/settings.local.json`, since either can lead qbs to any
+  folder.
 - **The item** then says at its end what was done, what is left for you to check and what only you can judge.
 - **Put a copy in a folder** gives you the files to look at or try first.
 - **Give it to a worker again** starts anew, and leaves the earlier work behind.
