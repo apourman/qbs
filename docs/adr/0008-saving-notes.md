@@ -74,7 +74,8 @@ when a project should no longer be there, and to get versions back is to fetch i
   repository that somebody else made. qbs remembers the answer beside the versions too, so that a lost
   card opens nothing. A card that says yes loses its `save-online-asked: false`, so that a later `false`
   counts. After a no on the page, a yes counts only from a card that was written later: one that comes
-  back with a drive gets the no.
+  back with a drive gets the no. Nor does a yes from before count for a new project at the path, or
+  with the name, of one that was deleted or renamed ([ADR 0004](0004-note-versions.md)).
   Of a project without a yes nothing is sent, not its name either.
 - **Nothing is overwritten or deleted**, and nothing there changes anything here. When somebody
   changed or deleted a branch or the repository, qbs stops, says so, and waits for a press on

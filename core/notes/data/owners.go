@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	shared "github.com/apourman/qbs/core/shared/data"
 )
@@ -28,6 +29,9 @@ type owner struct {
 	// Foreign names the kinds of notes that ever were in a folder that was not the project's own,
 	// with a space between them.
 	Foreign string `json:",omitempty"`
+	// Since is when another project may have been at this place: a yes on a card from before
+	// does not count.
+	Since time.Time `json:",omitzero"`
 }
 
 const ownerFile = "qbs.json"
@@ -95,7 +99,8 @@ func (r repositories) free(start, folder string) string {
 const mark = "qbs-versions"
 
 // markFile returns where the mark of folder belongs: in its Git folder, where Git does not
-// see it and a clone does not get it. It is "" for a linked worktree, which has none.
+// see it and a clone does not get it. It is "" where there is none of the folder's own, such
+// as in a submodule.
 func markFile(folder string) string {
 	git := filepath.Join(folder, ".git")
 	switch info, err := os.Lstat(git); {
@@ -103,9 +108,39 @@ func markFile(folder string) string {
 		return filepath.Join(folder, "."+mark)
 	case err == nil && info.IsDir():
 		return filepath.Join(git, mark)
+	case err == nil && info.Mode().IsRegular():
+		if of := worktreeGit(folder); of != "" {
+			return filepath.Join(of, mark)
+		}
 	}
 	return ""
 }
+
+// worktreeGit returns the folder in which Git keeps what is of the linked worktree in folder
+// alone, which goes when the worktree is removed, or "". Only one that names folder back
+// counts, so a .git file that somebody else made has nothing written elsewhere.
+func worktreeGit(folder string) string {
+	text, _ := os.ReadFile(filepath.Join(folder, ".git"))
+	dir, ok := strings.CutPrefix(strings.TrimSpace(string(text)), "gitdir: ")
+	if !ok {
+		return ""
+	}
+	if !filepath.IsAbs(dir) {
+		dir = filepath.Join(folder, dir)
+	}
+	back, err := os.ReadFile(filepath.Join(dir, "gitdir"))
+	at := filepath.FromSlash(strings.TrimSpace(string(back)))
+	if !filepath.IsAbs(at) {
+		at = filepath.Join(dir, at)
+	}
+	if err != nil || !shared.SameFolder(filepath.Dir(at), folder) {
+		return ""
+	}
+	return dir
+}
+
+// stem is the name of the project that the repository name was made for.
+func stem(name string) string { return name[:max(strings.LastIndex(name, "-"), 0)] }
 
 // marks returns the names in the mark of folder, which may have become a Git repository since
 // it got one.
@@ -129,7 +164,7 @@ func marks(folder string) []string {
 func setMark(folder, name string) error {
 	at := markFile(folder)
 	if at == "" {
-		return errors.New("a linked worktree has no mark")
+		return errors.New("the folder has no place for a mark")
 	}
 	names := marks(folder)
 	if slices.Contains(names, name) {
