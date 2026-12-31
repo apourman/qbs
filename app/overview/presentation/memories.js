@@ -40,7 +40,7 @@ function memoryNotice(p) {
     all && now.changed.length && press('bring-memories', 'Add those to the notes'),
     all && now.settings.length && press('keep-memories', 'Use them there too…'),
     now.back && press('old-memories', 'Go back…'),
-    now.old && !now.others.length && press('delete-memories', 'Delete the old ones…'),
+    now.canDelete && press('delete-memories', 'Delete the old ones…'),
   ].filter(Boolean).join('');
   return `<div class="moved">${words}${buttons && `<div>${buttons}</div>`}</div>`;
 }

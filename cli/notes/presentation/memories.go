@@ -115,7 +115,7 @@ func (m Memories) show(project string) (string, error) {
 	if found.Back {
 		say("\nTo put Claude's settings back and use the old folder again: %s --back", moveMemory)
 	}
-	if found.Old != "" && len(found.Others) == 0 {
+	if found.CanDelete {
 		say("To delete the old ones: %s --delete-old", moveMemory)
 	}
 	return said.String(), nil

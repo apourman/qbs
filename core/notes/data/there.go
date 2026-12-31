@@ -150,7 +150,10 @@ func (t There) others(user, project string) (others []string) {
 	name := claudeName(project)
 	claude := t.From.Join(user, ".claude", "projects")
 	logs, _ := t.From.List(claude, []string{name}, nil) // none when Claude never ran there
-	logs = slices.DeleteFunc(logs, func(log projects.Entry) bool { return log.Dir || !strings.HasSuffix(log.Path, ".jsonl") })
+	logs = slices.DeleteFunc(logs, func(log projects.Entry) bool {
+		// Those deeper down are of helpers of a session, which would crowd out other sessions.
+		return log.Dir || strings.Count(log.Path, "/") != 1 || !strings.HasSuffix(log.Path, ".jsonl")
+	})
 	slices.SortFunc(logs, func(a, b projects.Entry) int { return b.Changed.Compare(a.Changed) })
 	list, _ := t.From.Read(t.From.Join(user, ".claude.json"), 64<<20)
 	dirs := listedIn(list)
@@ -161,7 +164,7 @@ func (t There) others(user, project string) (others []string) {
 		dirs = append(dirs, startedIn(bytes.NewReader(head)))
 	}
 	for _, dir := range dirs {
-		if dir != "" && claudeName(t.at(dir)) == name && t.at(dir) != project && !t.Same(dir, project) {
+		if at := t.at(dir); dir != "" && claudeName(at) == name && at != project && !t.Same(dir, project) {
 			others = append(others, dir)
 		}
 	}

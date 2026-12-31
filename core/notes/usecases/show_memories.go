@@ -27,6 +27,8 @@ type ShownMemories struct {
 	Linked bool
 	// Old is the folder that they were copied from, while it is still there, or "".
 	Old string
+	// CanDelete says that qbs deletes Old when asked: no other folder of code has it.
+	CanDelete bool
 	// Files and Bytes count what is in Now or, once they are with the notes, in Old.
 	Files int
 	Bytes int64
@@ -92,6 +94,7 @@ func (u ShowMemoriesUseCase) Execute(project string) (ShownMemories, error) {
 				return shown, err
 			}
 			shown.Old, shown.Missing = from, notes.MissingNotes(old.Files, now.Files, plan.move.Files)
+			shown.CanDelete = len(plan.others) == 0
 		}
 	}
 	shown.Working = notes.Working(shown.Last, u.now())

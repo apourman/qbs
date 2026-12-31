@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -15,6 +16,15 @@ import (
 // claudeName is what Claude calls its folder about the code at path.
 func claudeName(path string) string { return special.ReplaceAllString(path, "-") }
 
+// called is claudeName as the disk here tells folders apart: Windows takes two names that differ
+// only in capitals for one.
+func called(path string) string {
+	if runtime.GOOS == "windows" {
+		return strings.ToLower(claudeName(path))
+	}
+	return claudeName(path)
+}
+
 // withOthers adds to kept, when it is the folder that Claude names after project, the other
 // folders that it has that name for: those that are on this computer, and those that Claude
 // remembers it ran in, by the logs there and its list of projects.
@@ -22,7 +32,7 @@ func (d Disk) withOthers(project string, kept notes.Kept) notes.Kept {
 	if kept.Dir != filepath.Join(d.sessions(project), "memory") {
 		return kept
 	}
-	name := claudeName(project)
+	name := called(project)
 	dirs := namedBelow(filepath.VolumeName(project)+string(filepath.Separator), name)
 	logs, _ := filepath.Glob(filepath.Join(d.sessions(project), "*.jsonl"))
 	for _, log := range logs {
@@ -33,7 +43,7 @@ func (d Disk) withOthers(project string, kept notes.Kept) notes.Kept {
 	}
 	list, _ := os.ReadFile(filepath.Join(d.Home, ".claude.json")) // none when Claude never ran
 	for _, dir := range append(dirs, listedIn(list)...) {
-		if dir == "" || claudeName(dir) != name {
+		if dir == "" || called(dir) != name {
 			continue
 		}
 		if dir = filepath.Clean(dir); dir != filepath.Clean(project) && !shared.SameFolder(dir, project) {
@@ -53,7 +63,7 @@ func namedBelow(dir, name string) (found []string) {
 			continue
 		}
 		path := filepath.Join(dir, entry.Name())
-		switch as := claudeName(path); {
+		switch as := called(path); {
 		case as == name:
 			found = append(found, path)
 		case strings.HasPrefix(name, as+"-"):

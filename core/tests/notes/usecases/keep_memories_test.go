@@ -545,6 +545,7 @@ func TestSessionsOfTheProjectItselfLeaveItsFolderItsOwn(t *testing.T) {
 
 func TestASharedFolderIsNotCopiedWithoutBeingShown(t *testing.T) {
 	r := newRemembering(t)
+	r.write(r.with, map[string]string{"old.md": "old\n"})
 	r.write(filepath.Dir(r.own), map[string]string{"1.jsonl": ranIn(t, filepath.Join(r.home, "repos-x"))})
 
 	kept, err := app.NewKeepMemoriesUseCase(r.disk, r.moves, r.claude, true).Execute(r.project)
@@ -552,5 +553,19 @@ func TestASharedFolderIsNotCopiedWithoutBeingShown(t *testing.T) {
 		t.Fatalf("keeping: %+v, %v", kept, err)
 	}
 	r.says(r.settings, r.with)
-	r.is("with the notes", r.with, map[string]string{})
+	r.is("with the notes", r.with, map[string]string{"old.md": "old\n"})
+
+	// What is in the shared folder does not count as written since, so nothing brings it along.
+	if shown := r.shown(); len(shown.Changed) != 0 || shown.CanDelete {
+		t.Errorf("shown: %+v", shown)
+	}
+	r.keep()
+	r.is("with the notes", r.with, map[string]string{"old.md": "old\n"})
+	// Going back takes what was written since, and not what was with the notes before.
+	r.write(r.with, map[string]string{"new.md": "new\n"})
+	if back := r.goBack(); back.Refusal != "" || back.Brought != 1 {
+		t.Errorf("going back: %+v", back)
+	}
+	r.is("left with the notes", r.with, map[string]string{"old.md": "old\n"})
+	r.is("in the old folder", r.own, map[string]string{"MEMORY.md": "- [A](a.md)\n", "a.md": "See [b](b.md)\n", "new.md": "new\n"})
 }
