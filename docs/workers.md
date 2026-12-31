@@ -9,7 +9,7 @@ sees only what [it works with](#what-it-has-to-work-with), and nothing of your n
 
 1. **Setup** in qbs makes sandboxes ready.
 2. In a terminal, `qbs workers sign-in` lets you sign in to Claude, once for every project. That is
-   Claude's own command. qbs does not see your code or your key.
+   Claude's own command. qbs does not see your code or your key. [A worker can use it](#your-sign-in).
 
 ## Giving it an item
 
@@ -82,6 +82,25 @@ These packaged skills do not fit a sandbox, so no worker has them:
 | `triage` | It changes issues on the code server and decides on items, which is the user's part. |
 
 `3d-asset-pipeline` works without a graphics card, and slower.
+
+## Your sign-in
+
+You sign in once, and Claude uses that in every sandbox. Claude has no way to keep it from what runs beside it
+there. So a worker that a web page or a file talked into something bad could:
+
+- read the sign-in and send it to somebody, who can then use it too, until you end it,
+- renew it for them, which ends yours, so that you have to sign in again,
+- use up your plan,
+- read your name and email address, and
+- reach what you connected to your Claude account, such as your mail, and your sessions of Claude Code in the cloud.
+
+It cannot change or delete the sign-in, and it cannot read the conversations of your other projects.
+
+If you think that happened, end it: on claude.ai, in Settings under Account, log Claude Code out. Then run
+`qbs workers sign-in` again. To give workers less, take off what you connected to your Claude account and do not need.
+
+Every few hours the sign-in has to be renewed. Claude does that by itself, and a worker or a chat then
+stands still for a few seconds. It says so, and so it does when you have to sign in again.
 
 ## What it made
 

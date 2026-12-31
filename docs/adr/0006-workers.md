@@ -88,9 +88,8 @@ once it ended. Then it carries on its conversation, on a copy of what it had mad
 
 The user signs in once, with `qbs workers sign-in`, which runs the agent's own command on their
 terminal in a sandbox. qbs hands the terminal over and reads nothing of it. The agent keeps its
-sign-in in a folder that every sandbox gets, and `core/lanes/data/signins.go` is the only place that
-says where. So a worker can read it. Anthropic's terms do not let qbs handle it, so qbs never opens a
-file there.
+sign-in in a folder that every sandbox gets to read, and `core/lanes/data/signins.go` is the only place that
+says where. Anthropic's terms do not let qbs handle it, so qbs never opens a file there.
 
 Everything else that Claude keeps, conversations and settings, is in a folder of its own for the workers
 of each project. Claude obeys some of its settings whatever it is told, such as an address to send
@@ -99,6 +98,30 @@ the sign-in apart from them by `CLAUDE_SECURESTORAGE_CONFIG_DIR`. That name is i
 qbs sets an exact version of Claude, and the test in a real sandbox fails when the name stops working.
 Claude is also told to read no settings, hooks, instructions, skills, MCP servers or memory there, since
 an earlier worker of the same project may have left some. The kit is added with `--add-dir`, of which it takes no settings or hooks.
+
+**No worker and no chat can write the sign-in.** Claude also obeys what the organisation of an account sets,
+[without asking when nobody is at a terminal](https://code.claude.com/docs/en/server-managed-settings#when-you-cant-answer-the-approval-dialog).
+A worker that could write the sign-in could put a stranger's there, and every other project's conversations
+would go where that says. This was tried with made-up servers: the next Claude did it.
+
+**So one place renews it.** Claude's access runs out after some hours. What renews it
+[works once](https://code.claude.com/docs/en/env-vars#variables), and two that use it at a time can end the sign-in, so workers and
+chats do not. When Claude says that it is refused, `Claude.renew` starts it for a moment in a sandbox that can write
+the sign-in and runs nothing else, where it renews that by itself and uses none of the plan. The agent is then
+told to go on, about 5 seconds later. It first forgets what it knew of the folder, since otherwise the new file is missing
+there for up to 5 seconds. When that does not help either, the user is asked to sign in. `core/tests/sign_in_sandbox_test.go`
+holds all of it with Claude's own command, since none of its guides promises it.
+
+**What a worker can still do with it** is in [the guide](../workers.md#your-sign-in): read it, and so use it as
+the user could. Claude needs it where it works, and
+[says itself](https://code.claude.com/docs/en/devcontainer) that a container does not keep it from what runs there. These would
+give a worker less, and were turned down:
+
+| Instead | Why not |
+| --- | --- |
+| A sign-in for each project | Each can do just as much as one for all. The user would sign in again for every project, and once more [whenever one ends](https://code.claude.com/docs/en/authentication#check-when-a-stored-login-ends). |
+| Claude's own sandbox for commands, which hides the sign-in from them | A worker is no longer administrator in it, so it cannot install what a project needs. Tried: `sudo` refuses. |
+| A token of `claude setup-token`, which reaches less | It is shown to the user and kept by nobody, so qbs would have to keep it and pass it on. It lasts a year. |
 
 ## What a sandbox cannot check
 

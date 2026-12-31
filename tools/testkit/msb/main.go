@@ -25,7 +25,8 @@ type box struct {
 	Disk    int
 	// Folders maps a path inside to the one here.
 	Folders map[string]string
-	// ReadOnly are the paths inside that only say so: nothing here keeps a test from writing.
+	// ReadOnly are the paths inside that only say so: nothing here keeps a test from writing. What
+	// runs inside finds where they are in STAND_IN_READ_ONLY.
 	ReadOnly []string
 }
 
@@ -201,6 +202,7 @@ func run(args []string) {
 	check(err)
 	cmd := exec.Command(program, command[1:]...)
 	cmd.Dir, cmd.Env = home, append(os.Environ(), "HOME="+home, "USERPROFILE="+home, "GIT_CONFIG_GLOBAL="+filepath.Join(home, ".gitconfig"))
+	cmd.Env = append(cmd.Env, "STAND_IN_READ_ONLY="+here(strings.Join(b.ReadOnly, string(os.PathListSeparator))))
 	for i, arg := range args[:split] {
 		switch arg {
 		case "--env":

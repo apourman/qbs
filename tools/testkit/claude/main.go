@@ -25,7 +25,9 @@
 // It answers qbs's questions about itself as Claude does: the model and effort, how full the
 // conversation is, the tokens of the conversation, which it keeps across runs, and made-up
 // limits of a plan. A file called plan next to the sign-in changes what it says of those: none
-// for a sign-in without limits, or else the JSON to say for rate_limits.
+// for a sign-in without limits, or else the JSON to say for rate_limits. While a file called
+// ran-out is there, no message gets further than that the sign-in is refused. It goes when claude
+// starts where it can write the sign-in, unless it says "for good".
 package main
 
 import (
@@ -177,7 +179,12 @@ type conversation struct {
 	on     map[string][]string
 	obeys  bool
 	answer string
+	// refused are the lines of messages that it could not work on, which it knows with the next.
+	refused []string
 }
+
+// ranOut says that the sign-in did.
+var ranOut = filepath.Join(os.Getenv("CLAUDE_SECURESTORAGE_CONFIG_DIR"), "ran-out")
 
 func (c *conversation) begin(resume string) {
 	folder, _ := os.Getwd()
@@ -190,6 +197,10 @@ func (c *conversation) begin(resume string) {
 		end(err.Error())
 	}
 	c.kept = filepath.Join(c.kept, session+".jsonl")
+	readOnly := slices.ContainsFunc(filepath.SplitList(os.Getenv("STAND_IN_READ_ONLY")), func(at string) bool { return filepath.Clean(at) == filepath.Dir(ranOut) })
+	if data, _ := os.ReadFile(ranOut); string(data) != "for good" && !readOnly {
+		_ = os.Remove(ranOut)
+	}
 	if _, err := os.Stat(c.kept); resume != "" && err != nil {
 		say(object{"type": "result", "subtype": "error_during_execution", "is_error": true, "num_turns": 0, "errors": []string{"No conversation found"}, "startup_failure_reason": "resume_target_not_found"})
 		os.Exit(1)
@@ -378,7 +389,14 @@ func (c *conversation) do(told string) {
 	c.remember(told)
 	say(object{"type": "system", "subtype": "init", "model": "stand-in", "tools": c.has()})
 	took(told)
-	lines := strings.Split(told, "\n")
+	lines := append(c.refused, strings.Split(told, "\n")...)
+	if _, err := os.Stat(ranOut); err == nil {
+		c.refused = lines
+		say(object{"type": "assistant", "error": "authentication_failed", "message": object{"content": []object{{"type": "text", "text": "Failed to authenticate"}}}, "parent_tool_use_id": nil})
+		result("Failed to authenticate", true, c.state.Used)
+		return
+	}
+	c.refused = nil
 	instead := []string(nil)
 	for _, text := range slices.Sorted(maps.Keys(c.on)) {
 		if strings.Contains(told, text) {
