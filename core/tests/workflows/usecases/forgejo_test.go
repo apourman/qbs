@@ -143,7 +143,8 @@ func TestSaveInForgejo(t *testing.T) {
 		"nothing to save":    {"https://forge", servers{refuses: "save"}, []string{"save"}, "no"},
 		"the push is failed": {"https://forge", servers{fails: "save"}, []string{"save"}, "it broke"},
 	} {
-		refusal, err := usecases.NewSaveInForgejoUseCase(stands{&c.f, c.own}, begin{&c.f}, saves{&c.f}).Execute(t.Context(), usecases.SaveInForgejoInput{Report: func(string) {}})
+		saved, err := usecases.NewSaveInForgejoUseCase(stands{&c.f, c.own}, begin{&c.f}, saves{&c.f}).Execute(t.Context(), making.SaveProjectInput{Report: func(string) {}})
+		refusal := saved.Refusal
 		if err != nil {
 			refusal = err.Error()
 		}

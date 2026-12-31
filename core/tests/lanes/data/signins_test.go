@@ -116,6 +116,30 @@ func TestASignInThatRanOutIsRenewedAndTheWorkGoesOn(t *testing.T) {
 	}
 }
 
+// Claude says it in other words when the sign-in is that of a Console account.
+func TestASignInOfAConsoleAccountThatRanOutIsRenewed(t *testing.T) {
+	l := newLane(t)
+	signIns := filepath.Join(l.home, "sign-ins", "claude")
+	if err := os.Remove(filepath.Join(signIns, "signed-in")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(signIns, "configs"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(signIns, "configs", "default.json"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l.ranOut("")
+	worker, _ := l.run(l.start("012-crane", "!run echo four >>main.txt", allChecked))
+	said := ""
+	for _, step := range worker.Steps {
+		said += step.Text + "\n"
+	}
+	if worker.State != domain.Finished || strings.Count(said, "ran out, so it is renewed") != 1 || strings.Contains(said, "EROFS") {
+		t.Fatalf("it ended as %+v", worker)
+	}
+}
+
 func TestASignInThatCannotBeRenewedIsForTheUser(t *testing.T) {
 	l := newLane(t)
 	l.ranOut("for good")

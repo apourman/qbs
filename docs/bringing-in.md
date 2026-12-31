@@ -33,7 +33,7 @@ The project goes beside the others. Your choices on Setup say where its notes go
   branches are as in the folder. qbs goes to no address that would run a program or that is a shared
   folder of another computer.
 - **Large files that Git LFS keeps.** To use them, Git LFS has to be installed here too. From a code
-  server alone, they come only when it is.
+  server alone, they come only when it is. Otherwise qbs says how many are only small text files, and what gets them.
 - Its name and email for commits, its other remotes, and whether it has a copy on GitHub.
 
 ## What stays

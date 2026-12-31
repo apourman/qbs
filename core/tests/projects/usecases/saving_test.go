@@ -11,11 +11,13 @@ import (
 	making "github.com/apourman/qbs/core/projects/usecases"
 )
 
-// reports remembers why the last try to save failed.
+// reports remembers why the last try to save failed, and under "doing" and the folder what is done.
 type reports map[string]string
 
-func (r reports) Report(dir, why string) { r[dir] = why }
-func (r reports) Why(dir string) string  { return r[dir] }
+func (r reports) Report(dir, why string)     { r[dir] = why }
+func (r reports) Why(dir string) string      { return r[dir] }
+func (r reports) SetDoing(dir, doing string) { r["doing"+dir] = doing }
+func (r reports) Doing(dir string) string    { return r["doing"+dir] }
 
 type folders []string
 
@@ -104,6 +106,41 @@ func TestSendBroughtWorkSendsOnlyBranchesWithIt(t *testing.T) {
 	}
 }
 
+// The history is saved whatever becomes of the large files. What is left of them is told, and how far
+// they are while they go.
+func TestSavingSaysWhichLargeFilesAreLeft(t *testing.T) {
+	left := projects.LargeLeft{All: 3, Here: 1, Away: 1, Why: "Forgejo answered 413: too large"}
+	code, at, said := checkout{"branches": "main"}, &host{left: left}, reports{}
+	var heard []string
+	saved, err := making.NewSaveProjectUseCase(code, at, said).Execute(making.SaveProjectInput{Dir: "/box", Report: func(doing string) {
+		if said.Doing("/box") != doing {
+			t.Errorf("the page says %q during %q", said.Doing("/box"), doing)
+		}
+		heard = append(heard, doing)
+	}})
+	if err != nil || saved.Left != left || code["origin"] != "at/box" || len(at.sent) != 1 || said.Doing("/box") != "" {
+		t.Errorf("%+v, %v, origin is %q, sent %q", saved, err, code["origin"], at.sent)
+	}
+	if len(heard) != 100 || heard[7] != "Sending 3 large files, 7%" { // each once
+		t.Errorf("it heard %q", heard)
+	}
+	// Those of a project that moved can still be where it came from.
+	moved := checkout{"origin": "https://github.com/me/box.git", "branches": "main"}
+	if saved, err := making.NewSaveProjectUseCase(moved, at, said).Execute(making.SaveProjectInput{Dir: "/box", Moves: true}); err != nil || saved.Left.From != "https://github.com/me/box.git" {
+		t.Errorf("after moving: %+v, %v", saved, err)
+	}
+}
+
+// Large files can take hours, and qbs is not to wait for them when it ends.
+func TestLeavingCutsOffTheLargeFilesOfBroughtWork(t *testing.T) {
+	code, at, said := checkout{"origin": "at/box", "branches": "next", "unsent next": "1", "marked next": "yes"}, &host{left: projects.LargeLeft{All: 1}}, reports{}
+	asked := 0
+	leaving := func() bool { asked++; return asked > 21 }
+	if err := making.NewSendBroughtWorkUseCase(code, at, folders{"/box"}, said, "by a worker").Execute(leaving); err != nil || at.sent != nil || at.most != 10 || said.Why("/box") != "cut off" || said.Doing("/box") != "" {
+		t.Errorf("sent %q after %d%%, says %v, %v", at.sent, at.most, said, err)
+	}
+}
+
 func TestShowCopiesSaysWhereTheCodeIs(t *testing.T) {
 	own := "http://127.0.0.1:25000"
 	mirror := []projects.Copy{{To: "me/box"}}
@@ -132,6 +169,12 @@ func TestShowCopiesSaysWhereTheCodeIs(t *testing.T) {
 			making.ShownCopies{In: making.InForgejo, Unreachable: "Forgejo does not answer"}},
 		"a copy made public": {checkout{"origin": "at/box", "branches": "main"}, host{copies: mirror, heads: full()}, host{has: repository, heads: full(), public: true}, "",
 			making.ShownCopies{In: making.InForgejo, Copy: making.ShownCopy{On: true, To: "me/box", Public: true}}},
+		"large files missing": {checkout{"origin": "at/box", "branches": "main", "from": "elsewhere"}, host{left: projects.LargeLeft{All: 3, Away: 1}}, host{}, "",
+			making.ShownCopies{In: making.InForgejo, Left: projects.LargeLeft{All: 3, Away: 1, From: "elsewhere"}}},
+		"a copy that gets no large files": {checkout{"origin": "at/box", "branches": "main"}, host{left: projects.LargeLeft{All: 3}, copies: []projects.Copy{{To: "me/box", Key: "key"}}, heads: full()}, host{has: repository, heads: full()}, "",
+			making.ShownCopies{In: making.InForgejo, Left: projects.LargeLeft{All: 3}, Copy: making.ShownCopy{On: true, To: "me/box", NoLarge: 3}}},
+		"a copy that gets them": {checkout{"origin": "at/box", "branches": "main"}, host{left: projects.LargeLeft{All: 3}, copies: mirror, heads: full()}, host{has: repository, heads: full()}, "",
+			making.ShownCopies{In: making.InForgejo, Left: projects.LargeLeft{All: 3}, Copy: making.ShownCopy{On: true, To: "me/box"}}},
 		"a copy that is gone": {checkout{"origin": "at/box", "branches": "main"}, host{copies: mirror}, host{}, "",
 			making.ShownCopies{In: making.InForgejo, Copy: making.ShownCopy{On: true, To: "me/box", Unchecked: "GitHub has no repository me/box any more, or this sign-in cannot see it."}}},
 	} {
@@ -143,6 +186,21 @@ func TestShowCopiesSaysWhereTheCodeIs(t *testing.T) {
 		// GitHub is asked only for a project whose copy is on.
 		if !c.want.Copy.On && github.looked != 0 {
 			t.Errorf("%s: GitHub was asked", name)
+		}
+	}
+}
+
+// While something is sent, the page asks again and again, so nobody else is asked meanwhile.
+func TestShowCopiesAsksNobodyWhileItIsBeingSaved(t *testing.T) {
+	said := reports{}
+	said.SetDoing("/box", "Sending 1 large file, 7%")
+	for origin, want := range map[string]making.ShownCopies{
+		"":       {In: making.NowhereElse, Doing: "Sending 1 large file, 7%"},
+		"at/box": {In: making.InForgejo, Doing: "Sending 1 large file, 7%"},
+	} {
+		got, err := making.NewShowCopiesUseCase(checkout{"origin": origin, "branches": "main"}, &host{silent: true}, &host{}, bundled{}, said).Execute("/box")
+		if err != nil || got != want {
+			t.Errorf("with the origin %q: %+v, %v", origin, got, err)
 		}
 	}
 }

@@ -40,14 +40,20 @@ func (c Claude) command(args ...string) shared.SandboxCommand {
 		// everything to. So the sign-in, which all share, is kept apart from that. The second name is
 		// in no guide of Claude's: the test in a real sandbox says when it stops working. qbs
 		// brings newer versions with the starting image.
-		Env: map[string]string{"CLAUDE_CONFIG_DIR": own, "CLAUDE_SECURESTORAGE_CONFIG_DIR": signIn, noMemory: "1", "DISABLE_AUTOUPDATER": "1"},
+		// A Console account keeps its sign-in as an Anthropic profile, which is elsewhere unless
+		// ANTHROPIC_CONFIG_DIR says so (code.claude.com/docs/en/authentication).
+		Env: map[string]string{"CLAUDE_CONFIG_DIR": own, "CLAUDE_SECURESTORAGE_CONFIG_DIR": signIn, "ANTHROPIC_CONFIG_DIR": signIn, noMemory: "1", "DISABLE_AUTOUPDATER": "1"},
 	}
 }
 
 // SignedIn implements lanes.Agent. Only whether the command succeeds counts: what it prints
 // about the user is not read.
 func (c Claude) SignedIn(ctx context.Context, sandbox string) (bool, error) {
-	err := c.Sandboxes.Run(ctx, sandbox, c.command("auth", "status"))
+	// As a sandbox started later would: with settings that nothing was written to. An API key that
+	// Claude keeps with its settings does not reach one, so it must not count.
+	command := c.command("auth", "status")
+	command.Env["CLAUDE_CONFIG_DIR"] += "-check"
+	err := c.Sandboxes.Run(ctx, sandbox, command)
 	if _, no := errors.AsType[shared.ExitCode](err); no {
 		return false, nil
 	}
@@ -56,7 +62,17 @@ func (c Claude) SignedIn(ctx context.Context, sandbox string) (bool, error) {
 
 // SignIn implements lanes.Agent.
 func (c Claude) SignIn(ctx context.Context, sandbox string, terminal lanes.Terminal) error {
-	command := c.command("auth", "login")
+	return c.onTerminal(ctx, sandbox, c.command("auth", "login"), terminal)
+}
+
+// SignInToConsole implements lanes.ConsoleAgent. "claude auth login --console" only creates an
+// API key, which stays in the sandbox. The prompt of /login offers the sign-in without one.
+func (c Claude) SignInToConsole(ctx context.Context, sandbox string, terminal lanes.Terminal) error {
+	// Without tools: this sandbox can write the sign-in, and the prompt stays open after it.
+	return c.onTerminal(ctx, sandbox, c.command("/login", "--tools", ""), terminal)
+}
+
+func (c Claude) onTerminal(ctx context.Context, sandbox string, command shared.SandboxCommand, terminal lanes.Terminal) error {
 	command.In, command.Out, command.Err, command.Terminal = terminal.In, terminal.Out, terminal.Err, true
 	err := c.Sandboxes.Run(ctx, sandbox, command)
 	if _, no := errors.AsType[shared.ExitCode](err); no {
@@ -452,10 +468,13 @@ func parse(line []byte) said {
 			ID       string `json:"request_id"`
 			Response json.RawMessage
 		}
-		Models    json.RawMessage `json:"modelUsage"`
-		Errors    []string
-		Failure   string `json:"startup_failure_reason"`
-		Message   struct{ Content json.RawMessage }
+		Models  json.RawMessage `json:"modelUsage"`
+		Errors  []string
+		Failure string `json:"startup_failure_reason"`
+		Message struct {
+			Model   string
+			Content json.RawMessage
+		}
 		Tools     []string
 		RequestID string `json:"request_id"`
 		Request   struct {
@@ -511,6 +530,11 @@ func parse(line []byte) said {
 		}
 		return said{plan: &plan}
 	case "assistant":
+		// What Claude says when the sign-in of a Console account ran out: renewing it starts with a
+		// lock in its folder, which a worker cannot write. It says that only after some minutes of trying.
+		if event.Message.Model == "<synthetic>" && strings.Contains(string(event.Message.Content), "credentials.lock") {
+			return said{refused: event.Parent == nil}
+		}
 		switch string(event.Error) {
 		case `"rate_limit"`:
 			return said{limited: true}

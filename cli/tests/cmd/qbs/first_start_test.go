@@ -65,6 +65,7 @@ func TestTheFirstStart(t *testing.T) {
 		$('#get-ready').click();
 		await until('the sign-in', () => $('#sign-in') && !$('#sign-in').disabled);
 		check('it says who keeps the sign-in', says('qbs never sees your password or a code'));
+		check('it does not say how a Console account signs in', [...$$('#first-sign-in details')].some(d => d.textContent.includes('Console account') && d.querySelector('[data-copy="qbs workers sign-in --console"]')));
 		$('#sign-in').click();
 		await until('the link', () => $('#open-sign-in'));
 		check('it opens beside this page', $('#open-sign-in').target === '_blank' && $('#open-sign-in').href.startsWith('https://claude.example/'));

@@ -46,6 +46,8 @@ type CodeBrought struct {
 	Server string
 	// Texts counts the links among the files that are only small text files here.
 	Texts int
+	// Small counts those of its files that are only pointers to large files here, which Git LFS gets.
+	Small int
 	// Problem says why the server did not answer, or "". The project is here all the same.
 	Problem string
 }
@@ -69,8 +71,10 @@ type Copies interface {
 	// Take has branch be where origin has it, also one that is not there yet.
 	Take(dir, branch string) error
 	// CheckOut puts the files of branch in dir. It counts the links among them that are only small
-	// text files here, since Windows lets only some users make links. Git keeps them as links.
-	CheckOut(dir, branch string) (texts int, err error)
+	// text files here, since Windows lets only some users make links. Git keeps them as links. It
+	// counts the pointers to large files too, which the user's own Git LFS replaces, where there is one
+	// and the code server has them.
+	CheckOut(dir, branch string) (texts, small int, err error)
 	// Settle puts the code of name in its place, and remembers what came of bringing it.
 	Settle(name string, brought CodeBrought) error
 	// Brought returns what Settle remembered, until Finish.

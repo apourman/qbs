@@ -15,6 +15,10 @@ Then open **Bring one in**, and there **Get everything back**.
   empty code folder. Look first whether its code is among your other repositories, under another name.
 - **A project that is here already** stays as it is, and so does each of your own notes that has
   something else in it than the saved one. The page names those.
+- **Large files that Git LFS keeps** come by themselves when Git LFS is on the new computer. Otherwise the page
+  says how many are only small text files. To get those, install Git LFS from [git-lfs.com](https://git-lfs.com),
+  then run `git lfs install` and `git lfs pull` in the project's folder. For a project from GitHub that is now saved in a Forgejo, the
+  page also says which of its large files that one lacks, and what gets them there.
 - **Something failed?** The page says what. Press **Bring back** again, now or later, and it goes on from there.
 
 ## The other computer
@@ -33,6 +37,7 @@ The same page lists, under **Only on this computer**, each project and its notes
 computer broke today. Look there before it does. No copy ever has:
 
 - work that is in no commit, and commits and branches that you did not send;
+- large files that the project's page says are not in Forgejo, and in a copy on GitHub that Forgejo makes, all of them;
 - files that Git leaves out, such as `.env`;
 - notes that qbs [did not save](notes.md#saving-them-elsewhere): with something like a password, too large, or kept
   here by you, and the versions of them;

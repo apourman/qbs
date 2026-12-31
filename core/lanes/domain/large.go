@@ -3,42 +3,24 @@ package domain
 import (
 	"fmt"
 	"strings"
+
+	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
-// LargeFile is one that Git LFS keeps beside a project's history. The history has a pointer in its
-// place, a text of three lines that says what the file must be.
-type LargeFile struct {
-	Path string
-	// SHA256 is that of its contents, in hexadecimal digits, and so its name wherever it is kept.
-	SHA256 string
-	Size   int64
-}
-
-// At is where Git LFS keeps f in its folder of such files.
-func (f LargeFile) At() string { return f.SHA256[:2] + "/" + f.SHA256[2:4] + "/" + f.SHA256 }
+// LargeFile is one that Git LFS keeps beside a project's history.
+type LargeFile = shared.LargeFile
 
 // LargeAway says what whoever works on a copy of the project finds in place of n large files that
 // are not on this computer, or "".
 func LargeAway(n int) string {
-	return counted(n, "1 large file is not on this computer, so the copy has a small text file in its place. To get it, run git lfs pull in the project's folder.",
+	return shared.Counted(n, "1 large file is not on this computer, so the copy has a small text file in its place. To get it, run git lfs pull in the project's folder.",
 		"%d large files are not on this computer, so the copy has small text files in their place. To get them, run git lfs pull in the project's folder.")
 }
 
 // LargeNote says how the large files show that b added or changed, or is "".
 func (b Brought) LargeNote() string {
-	return counted(b.Large, "1 large file shows as a small text file until you run git lfs pull in the project's folder.",
+	return shared.Counted(b.Large, "1 large file shows as a small text file until you run git lfs pull in the project's folder.",
 		"%d large files show as small text files until you run git lfs pull in the project's folder.")
-}
-
-// counted is one for an n of 1, many with n in it for more, and "" for none.
-func counted(n int, one, many string) string {
-	switch n {
-	case 0:
-		return ""
-	case 1:
-		return one
-	}
-	return fmt.Sprintf(many, n)
 }
 
 // MissingRefusal says why work is not brought in that has only pointers to the large files at paths.

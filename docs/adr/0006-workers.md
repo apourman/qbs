@@ -36,7 +36,7 @@ without the hooks that Git takes from its settings since 2.54.
 ### Large files
 
 For a file that Git LFS keeps, the history has a pointer of three lines, and the file is beside it in `.git/lfs/objects`, named
-for the SHA-256 of what it holds. qbs moves those files by itself (`core/lanes/data/large.go`). It never runs the user's
+for the SHA-256 of what it holds. qbs moves those files by itself (`core/lanes/data/large.go`, with what [saving](0007-forgejo.md#large-files) needs too in `core/shared/data/large.go`). It never runs the user's
 Git LFS, which would run what the project's settings name and ask a server.
 
 - **In:** the files that the start points at and that are in the project's own `.git`, each checked against its name. A worker that goes on
@@ -147,6 +147,13 @@ computer, for the browser to come back to a port of its own, and that needs no c
 
 `core/lanes/data/door.go` does that. That Claude opens a `BROWSER` with such an address is in none of its guides either, so
 `core/tests/sign_in_sandbox_test.go` holds it, with made-up servers.
+
+**A Console account signs in at Claude's prompt** (`qbs workers sign-in --console`, `/login`). `claude auth login --console`
+only creates an API key, which Claude 2.1.283 keeps in `.claude.json` with its settings, so it would go with the sandbox.
+The prompt starts without tools, since its sandbox can write the sign-in. It also offers to sign in [without a key](https://code.claude.com/docs/en/authentication#sign-in-without-an-api-key),
+as a profile in `ANTHROPIC_CONFIG_DIR`, which qbs sets to the folder of the sign-in. It cannot be driven from the page.
+When the profile has run out, a worker says that it cannot write `credentials.lock` there, which qbs takes as a sign-in
+to renew. Claude's `auth status` is asked with settings that nothing wrote, so a key that stayed behind does not count.
 
 **What a worker can still do with it** is in [the guide](../workers.md#your-sign-in): read it, and so use it as
 the user could. Claude needs it where it works, and
