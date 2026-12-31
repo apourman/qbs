@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/apourman/qbs/core/forgejo/domain"
-	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
 // Release is a version of Forgejo and the image that it runs from.
@@ -36,8 +35,23 @@ func (s *Server) newest() Release {
 type releaseFile struct {
 	Release
 	// Next is the one that an update has begun to change the disk to. The copy counts then.
-	Next *Release     `json:"next,omitempty"`
-	Held *domain.Held `json:"held,omitempty"`
+	Next *Release  `json:"next,omitempty"`
+	Held *heldFile `json:"held,omitempty"`
+}
+
+type heldFile struct {
+	Version string    `json:"version"`
+	Since   time.Time `json:"since"`
+	Why     string    `json:"why"`
+	// Said is what a Forgejo that did not answer said last, for whoever looks into it.
+	Said string `json:"said,omitempty"`
+}
+
+func (h *heldFile) held() *domain.Held {
+	if h == nil {
+		return nil
+	}
+	return &domain.Held{Version: h.Version, Since: h.Since, Why: h.Why}
 }
 
 func releaseIn(folder string) string { return filepath.Join(folder, "release.json") }
@@ -64,7 +78,7 @@ func (s *Server) readRelease() (releaseFile, error) {
 func (s *Server) Release() (domain.Release, error) {
 	is, err := s.readRelease()
 	updating, _ := s.updating.Load().(string)
-	return domain.Release{Version: is.Version, Updating: updating, Held: is.Held}, err
+	return domain.Release{Version: is.Version, Updating: updating, Held: is.Held.held()}, err
 }
 
 // startSaved starts Forgejo with what is saved, and with the newest release if that is due.
@@ -79,7 +93,7 @@ func (s *Server) startSaved(ctx context.Context, port int) error {
 			return err
 		}
 	}
-	if to := s.newest(); domain.UpdateDue(is.Version, to.Version, is.Held, time.Now()) {
+	if to := s.newest(); domain.UpdateDue(is.Version, to.Version, is.Held.held(), time.Now()) {
 		s.updating.Store(to.Version)
 		defer s.updating.Store("")
 		failed := s.update(ctx, is, to, port)
@@ -95,13 +109,14 @@ func (s *Server) startSaved(ctx context.Context, port int) error {
 		if is.Next != nil {
 			return failed // it could not go back, so the next start does
 		}
-		is.Held = &domain.Held{Version: to.Version, Since: time.Now(), Why: failed.Error()}
+		is.Held = &heldFile{Version: to.Version, Since: time.Now(), Why: failed.Error()}
+		if said, ok := errors.AsType[silent](failed); ok {
+			is.Held.Why, is.Held.Said = noAnswer, string(said)
+		}
 		if err := keep(releaseIn(s.data()), is); err != nil {
 			return err
 		}
 		s.updating.Store("")
-	} else if info, err := os.Stat(s.before()); err == nil && time.Since(info.ModTime()) > domain.KeepsCopy {
-		_ = os.Remove(s.before()) // the next start tries again
 	}
 	return s.start(ctx, s.data(), is.Image, port, safely, 90*time.Second)
 }
@@ -109,7 +124,9 @@ func (s *Server) startSaved(ctx context.Context, port int) error {
 // update has the newer release change a disk that it copied first.
 func (s *Server) update(ctx context.Context, is releaseFile, to Release, port int) error {
 	// First what can fail without the internet, while nothing has changed.
-	if err := s.Sandboxes.Start(ctx, shared.Sandbox{Name: name, Image: to.Image, Size: size}); err != nil {
+	soon, cancel := context.WithTimeout(ctx, 5*time.Minute) // nothing else starts meanwhile
+	defer cancel()
+	if err := s.boot(soon, to.Image, port); err != nil {
 		return fmt.Errorf("it could not be downloaded: %w", err)
 	}
 	if err := s.stop(ctx); err != nil {
@@ -125,12 +142,39 @@ func (s *Server) update(ctx context.Context, is releaseFile, to Release, port in
 	if err := s.start(ctx, s.data(), to.Image, port, safely, 10*time.Minute); err != nil {
 		return errors.Join(err, s.goBack(&is))
 	}
-	return s.updated(is)
+	if err := s.updated(is); err != nil {
+		// The next start would take the copy for what counts, so nothing is saved in this one.
+		if running := s.stop(ctx); running != nil {
+			return errors.Join(err, running)
+		}
+		return errors.Join(err, s.goBack(&is))
+	}
+	return nil
 }
 
 // updated writes down that the disk belongs to the newer release now.
 func (s *Server) updated(is releaseFile) error {
 	return keep(releaseIn(s.data()), releaseFile{Release: *is.Next})
+}
+
+// noteUpdate writes down an update whose Forgejo answers, after the qbs that began it was ended.
+func (s *Server) noteUpdate(ctx context.Context) error {
+	is, err := s.readRelease()
+	if err != nil || is.Next == nil {
+		return nil // one that cannot be read stops a start where it matters
+	}
+	account, err := s.Account()
+	if err != nil || !s.answers(ctx, account.Port) {
+		return err
+	}
+	return s.updated(is)
+}
+
+// dropCopy removes the copy from before an update once it has been kept long enough.
+func (s *Server) dropCopy() {
+	if info, err := os.Stat(s.before()); err == nil && time.Since(info.ModTime()) > domain.KeepsCopy {
+		_ = os.Remove(s.before()) // the next start tries again
+	}
 }
 
 // goBack puts the copy in place of a disk that an update has begun to change. Without a copy

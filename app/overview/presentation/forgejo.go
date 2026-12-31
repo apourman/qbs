@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -160,11 +159,14 @@ func addForgejo(mux *http.ServeMux, setup ForgejoSetup, sandboxes *sandboxing) {
 	})
 	mux.HandleFunc("GET /api/forgejo", func(w http.ResponseWriter, r *http.Request) {
 		view := forgejoView{}
-		if view.Doing, view.Failed = starting.now.now(); view.Doing != "" {
+		view.Doing, view.Failed = starting.now.now()
+		shown, err := setup.ShowForgejo.Execute(r.Context())
+		if shown.Release.Updating != "" { // also when a start from this page is what updates it
+			view.Doing = "Updating it to version " + shown.Release.Updating + ". What is saved in it is copied first"
+		} else if view.Doing != "" {
 			web.Send(w, http.StatusOK, view)
 			return
 		}
-		shown, err := setup.ShowForgejo.Execute(r.Context())
 		if err != nil {
 			view.Problem = err.Error()
 		} else if shown.Connected && !shown.Running && setup.kept != nil {
@@ -173,13 +175,8 @@ func addForgejo(mux *http.ServeMux, setup ForgejoSetup, sandboxes *sandboxing) {
 		view.Address, view.User, view.Connected, view.Running, view.Own = shown.Address, shown.User, shown.Connected, shown.Running, shown.Own
 		view.MemoryMB, view.MostMemoryMB, view.Disk = shown.Use.MemoryMB, shown.Use.MostMemoryMB, shown.Use.Disk
 		view.Version = shown.Release.Version
-		if shown.Release.Updating != "" {
-			view.Doing = "Updating it to version " + shown.Release.Updating + ". What is saved in it is copied first"
-		}
 		if held := shown.Release.Held; held != nil {
-			// What Forgejo itself said last is in its folder, for whoever looks into it.
-			why, _, _ := strings.Cut(held.Why, " It last said:\n")
-			view.Held = &heldView{held.Version, why}
+			view.Held = &heldView{held.Version, held.Why}
 		}
 		web.Send(w, http.StatusOK, view)
 	})

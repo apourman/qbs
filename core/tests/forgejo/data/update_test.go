@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/apourman/qbs/core/forgejo/data"
 	files "github.com/apourman/qbs/core/shared/data"
@@ -26,6 +28,8 @@ type updating struct {
 	runs    *http.Server
 	// saw is what each release found on the disk.
 	saw []string
+	// changed is called once a release has had the disk, unless it is nil.
+	changed func()
 }
 
 const saved = "all that was saved"
@@ -42,6 +46,9 @@ func (u *updating) Start(_ context.Context, sandbox shared.Sandbox) error {
 		return errors.New("no internet")
 	}
 	u.image = sandbox.Image
+	if len(sandbox.Ports) != 1 {
+		u.t.Errorf("the sandbox of %q leaves Forgejo's port free for another program", sandbox.Image)
+	}
 	if len(sandbox.Disks) == 0 {
 		return nil
 	}
@@ -61,6 +68,9 @@ func (u *updating) Start(_ context.Context, sandbox shared.Sandbox) error {
 				return err
 			}
 		}
+	}
+	if u.changed != nil {
+		u.changed()
 	}
 	if sandbox.Image == "broken" {
 		return nil
@@ -171,6 +181,31 @@ func TestAnUpdateOfForgejoCopiesWhatIsSavedFirst(t *testing.T) {
 	if takes, err := files.Taken(filepath.Join(dir, "data", "before.raw")); err != nil || takes > 1<<20 {
 		t.Errorf("the copy takes %d bytes, %v", takes, err)
 	}
+	// Kept long enough, it goes, also while Forgejo runs on.
+	long := time.Now().Add(-8 * 24 * time.Hour)
+	if err := errors.Join(os.Chtimes(filepath.Join(dir, "data", "before.raw"), long, long), server.Start(t.Context())); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "data", "before.raw")); !errors.Is(err, fs.ErrNotExist) {
+		t.Error("the copy is still there: ", err)
+	}
+}
+
+// Without that written down the next start takes the copy for what counts, so nothing may be
+// saved in the newer one.
+func TestAnUpdateOfForgejoThatCannotBeWrittenDownGoesBack(t *testing.T) {
+	dir := have(t, saved, older)
+	u := &updating{t: t}
+	u.changed = func() {
+		if err := os.MkdirAll(filepath.Join(dir, "data", "release.json.new"), 0o700); err != nil {
+			t.Error(err)
+		}
+	}
+	server := &data.Server{Sandboxes: u, Dir: dir, Newest: data.Release{Version: "1.0.10", Image: "new"}}
+	if err := server.Start(t.Context()); err == nil || u.image != "" {
+		t.Errorf("it runs %q, %v", u.image, err)
+	}
+	holds(t, dir, "disk.raw", saved)
 }
 
 func TestAnUpdateOfForgejoThatFailsGoesBack(t *testing.T) {
@@ -188,6 +223,9 @@ func TestAnUpdateOfForgejoThatFailsGoesBack(t *testing.T) {
 					t.Errorf("it is %+v from %q, %v", now, u.image, err)
 				}
 				holds(t, dir, "disk.raw", saved)
+				if now, _ := server.Release(); now.Held != nil && strings.Contains(now.Held.Why, "last said") {
+					t.Errorf("its log is in why: %q", now.Held.Why)
+				}
 				if err := server.Stop(t.Context()); err != nil {
 					t.Fatal(err)
 				}
@@ -247,7 +285,7 @@ func TestAnUpdateOfForgejoThatWasCutOffBeginsAnew(t *testing.T) {
 	t.Run("by ending qbs", func(t *testing.T) {
 		dir := have(t, saved, older)
 		ctx, cancel := context.WithCancel(t.Context())
-		u := &ending{updating{t: t}, cancel}
+		u := &updating{t: t, changed: cancel}
 		server := &data.Server{Sandboxes: u, Dir: dir, Newest: data.Release{Version: "2.0.0", Image: "broken"}}
 		if err := server.Start(ctx); !errors.Is(err, context.Canceled) {
 			t.Error(err)
@@ -257,18 +295,4 @@ func TestAnUpdateOfForgejoThatWasCutOffBeginsAnew(t *testing.T) {
 		}
 		holds(t, dir, "disk.raw", saved)
 	})
-}
-
-// ending is a computer on which qbs is ended once the newer Forgejo has changed the disk.
-type ending struct {
-	updating
-	end context.CancelFunc
-}
-
-func (e *ending) Start(ctx context.Context, sandbox shared.Sandbox) error {
-	err := e.updating.Start(ctx, sandbox)
-	if len(sandbox.Disks) > 0 {
-		e.end()
-	}
-	return err
 }

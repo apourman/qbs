@@ -99,7 +99,13 @@ func keep(path string, what any) error {
 		return err
 	}
 	next := path + ".new" // a crash leaves the old one
-	if err := os.WriteFile(next, data, 0o600); err != nil {
+	file, err := os.OpenFile(next, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = file.Write(data)
+	// On the disk before it takes the place, or a power cut can leave it empty or old.
+	if err = errors.Join(err, file.Sync(), file.Close()); err != nil {
 		return err
 	}
 	return os.Rename(next, path)
@@ -235,12 +241,10 @@ func (s *Server) Start(ctx context.Context) error {
 		if err := s.startSaved(ctx, account.Port); err != nil {
 			return err
 		}
-	} else if is, err := s.readRelease(); err == nil && is.Next != nil {
-		// The qbs that began the update was ended, and the update was not.
-		if err := s.updated(is); err != nil {
-			return err
-		}
+	} else if err := s.noteUpdate(ctx); err != nil {
+		return err
 	}
+	s.dropCopy()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.release == nil {
@@ -273,14 +277,7 @@ func settings(port int) map[string]string {
 func (s *Server) start(ctx context.Context, folder, image string, port int, options string, patience time.Duration) (err error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute+patience) // the first time it downloads the image
 	defer cancel()
-	if free(port) != nil {
-		return fmt.Errorf("another program uses port %d, where Forgejo always answers. End that program, or restart the computer", port)
-	}
-	if err := s.Sandboxes.Start(ctx, shared.Sandbox{
-		Name: name, Image: image, Size: size,
-		Disks: []shared.SandboxDisk{{Here: disk(folder), Inside: inside, GB: diskGB}},
-		Ports: []shared.SandboxPort{{Here: port, Inside: 3000}},
-	}); err != nil {
+	if err := s.boot(ctx, image, port, shared.SandboxDisk{Here: disk(folder), Inside: inside, GB: diskGB}); err != nil {
 		return err
 	}
 	defer func() {
@@ -307,8 +304,27 @@ func (s *Server) start(ctx context.Context, folder, image string, port int, opti
 	}
 	var said bytes.Buffer
 	_ = s.run(context.WithoutCancel(ctx), false, nil, &said, "tail -c 600 /tmp/said")
-	return fmt.Errorf("Forgejo does not answer. It last said:\n%s", strings.ToValidUTF8(strings.TrimSpace(said.String()), ""))
+	return silent(strings.ToValidUTF8(strings.TrimSpace(said.String()), ""))
 }
+
+// boot makes Forgejo's sandbox. Each one holds the port, since a running one is what says that
+// Forgejo, and no other program, answers there.
+func (s *Server) boot(ctx context.Context, image string, port int, disks ...shared.SandboxDisk) error {
+	if free(port) != nil {
+		return fmt.Errorf("another program uses port %d, where Forgejo always answers. End that program, or restart the computer", port)
+	}
+	return s.Sandboxes.Start(ctx, shared.Sandbox{
+		Name: name, Image: image, Size: size, Disks: disks,
+		Ports: []shared.SandboxPort{{Here: port, Inside: 3000}},
+	})
+}
+
+// silent is a Forgejo that started and does not answer. It holds what that one last said.
+type silent string
+
+const noAnswer = "Forgejo does not answer"
+
+func (s silent) Error() string { return noAnswer + ". It last said:\n" + string(s) }
 
 func (s *Server) run(ctx context.Context, administrator bool, env map[string]string, out *bytes.Buffer, script string) error {
 	if out == nil {
@@ -340,7 +356,7 @@ func (s *Server) Leave(ctx context.Context) error {
 		return err
 	}
 	defer last()
-	return s.stop(ctx)
+	return errors.Join(s.noteUpdate(ctx), s.stop(ctx))
 }
 
 // HandOver lets go of what says that this qbs uses it.
@@ -361,7 +377,7 @@ func (s *Server) Stop(ctx context.Context) error {
 	}
 	defer release()
 	s.HandOver()
-	return s.stop(ctx)
+	return errors.Join(s.noteUpdate(ctx), s.stop(ctx))
 }
 
 // stop lets Forgejo finish and has everything written before the sandbox goes. Nothing in the
