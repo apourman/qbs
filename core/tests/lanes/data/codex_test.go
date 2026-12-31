@@ -5,7 +5,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -58,6 +57,7 @@ func allSteps(w domain.Worker) (said string) {
 }
 
 func TestCodexBuildsAnItemAndCarriesOnItsConversation(t *testing.T) {
+	links(t)
 	l := withCodex(t, "fresh")
 	id := l.startCodex("012-crane", "!run echo four >>main.txt", "!say It has four lines.", allChecked)
 	worker, _ := l.run(id)
@@ -142,9 +142,7 @@ func TestEachAgentHasASandboxWithNoOthersSignIn(t *testing.T) {
 }
 
 func TestCodexGetsTheUsersInstructionsAndNothingThatAnEarlierWorkerLeft(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the stand-in for a sandbox makes copies and no links here")
-	}
+	links(t)
 	l := withCodex(t, "fresh")
 	for path, text := range map[string]string{"AGENTS.md": "Write plainly.", "agents/critic.toml": "mine", "auth.json": "of the user's own Codex", "config.toml": "secret"} {
 		at := filepath.Join(l.home, ".codex", filepath.FromSlash(path))
@@ -178,9 +176,7 @@ func TestCodexGetsTheUsersInstructionsAndNothingThatAnEarlierWorkerLeft(t *testi
 }
 
 func TestASignInToCodexThatRanOutIsRenewedElsewhere(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the stand-in for a sandbox makes copies and no links here")
-	}
+	links(t)
 	l := withCodex(t, "ran out")
 	worker, _ := l.run(l.startCodex("012-crane", "!run echo four >>main.txt", allChecked))
 	if worker.State != domain.Finished || len(worker.Changes) != 1 || strings.Count(allSteps(worker), "The sign-in to Codex ran out, so it is renewed") != 1 {

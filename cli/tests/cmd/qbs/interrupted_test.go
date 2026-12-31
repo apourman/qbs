@@ -126,6 +126,7 @@ func TestStopEndsTheChatAtOnceAndStopAllEverything(t *testing.T) {
 		await until('the choice to hold', async () => (await (await f.contentWindow.fetch('/api/lanes')).json()).atOnce === 1);
 		say(0, 'harbor');
 		await until('one at work and one that waits', () => has('harbor', '1 working, 1 waiting') && top().includes('1 worker busy, 1 waits its turn') && has('harbor', 'Waiting for another worker to end'));
+		await until('that something is made', () => has('harbor', 'Half of it.'));
 		$('#stop-all').click();
 		await until('nobody to work', () => has('harbor', 'Nobody working') && top().includes('Nobody working') && !$('#stop-all') && has('harbor', 'Stopped') && [...lane('harbor').querySelectorAll('.card-w')].length === 2);
 		check('what the user stopped is called interrupted', !lane('harbor').querySelector('.halt'));
@@ -133,5 +134,5 @@ func TestStopEndsTheChatAtOnceAndStopAllEverything(t *testing.T) {
 		await until('its worker', () => $('.worker-box').textContent.includes('Stopped') && $('.worker-box').textContent.includes('half.txt'));
 		press($('.worker-box'), 'Carry on');
 		await until('its work', () => $('.worker-box').textContent.includes('Bring it into the project') && $('.worker-box').textContent.includes('Finished') || $('.worker-box').textContent.includes('Ready to bring in'));`,
-		starts("A crane", "!run echo half >half.txt", "!wait")+"\n"+starts("A boat", "!wait"))
+		starts("A crane", "!run echo half >half.txt", "!say Half of it.", "!wait")+"\n"+starts("A boat", "!wait"))
 }

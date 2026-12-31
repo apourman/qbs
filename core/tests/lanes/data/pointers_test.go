@@ -49,23 +49,27 @@ func TestAWorkerBringsNoPointerToOtherNotes(t *testing.T) {
 			if err := os.MkdirAll(project.Code, 0o755); err != nil {
 				t.Fatal(err)
 			}
+			// add puts what may be a link in the next commit in dir, also where Windows makes none.
+			add := func(dir, mode, path, content string) {
+				hash := exec.Command("git", "hash-object", "-w", "--stdin")
+				hash.Dir, hash.Stdin = dir, strings.NewReader(content)
+				blob, err := hash.Output()
+				if err != nil {
+					t.Fatal(err)
+				}
+				machine.Git(t, dir, "-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", mode+","+strings.TrimSpace(string(blob))+","+path)
+			}
 			machine.Git(t, project.Code, "init", "-q", "-b", "next")
 			if c.linked != "" {
-				machine.Link(t, c.linked, filepath.Join(project.Code, ".research"))
-				machine.Git(t, project.Code, "add", ".research")
+				add(project.Code, "120000", ".research", c.linked)
 			}
 			machine.Git(t, project.Code, "commit", "-q", "--allow-empty", "-m", "start")
+			machine.Git(t, project.Code, "reset", "-q", "--hard") // the folder has it too
 			base := machine.Git(t, project.Code, "rev-parse", "HEAD")
 
 			sent := filepath.Join(home, "sent")
 			machine.Git(t, home, "clone", "-q", project.Code, sent)
-			hash := exec.Command("git", "hash-object", "-w", "--stdin")
-			hash.Dir, hash.Stdin = sent, strings.NewReader(c.content)
-			blob, err := hash.Output()
-			if err != nil {
-				t.Fatal(err)
-			}
-			machine.Git(t, sent, "-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", c.mode+","+strings.TrimSpace(string(blob))+","+c.path)
+			add(sent, c.mode, c.path, c.content)
 			machine.Git(t, sent, "-c", "core.protectNTFS=false", "commit", "-q", "-m", "work")
 			machine.Git(t, sent, "update-ref", "refs/qbs/made", "HEAD")
 			machine.Git(t, sent, "bundle", "create", "-q", "../bundle", "refs/qbs/made", "^"+strings.TrimSpace(base))

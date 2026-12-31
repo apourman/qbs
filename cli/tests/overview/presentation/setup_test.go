@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -132,7 +133,7 @@ func TestSetUpOnLinuxNamesTheOneCommandThatGivesTheMissingRight(t *testing.T) {
 	if err := commands.SetUp(nil, &said); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Installed qbs in /home/alex/.local/bin", "opens the projects in /home/alex/Projects", domain.NoRight.Help().What, "    " + `sudo usermod -aG kvm "$USER"` + "\n", "qbs is opening.", "/home/alex/.local/bin/qbs uninstall"} {
+	for _, want := range []string{"Installed qbs in " + filepath.FromSlash("/home/alex/.local/bin"), "opens the projects in /home/alex/Projects", domain.NoRight.Help().What, "    " + `sudo usermod -aG kvm "$USER"` + "\n", "qbs is opening.", "/home/alex/.local/bin/qbs uninstall"} {
 		if !strings.Contains(said.String(), want) {
 			t.Errorf("said %q, want %q", said.String(), want)
 		}

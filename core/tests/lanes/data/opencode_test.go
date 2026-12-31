@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -183,9 +182,7 @@ func TestAYesToFreeModelsIsForThatProjectAlone(t *testing.T) {
 }
 
 func TestAFreeModelGetsNoSignInAndTheUsersInstructions(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the stand-in for a sandbox makes copies and no links here")
-	}
+	links(t)
 	l := withFree(t)
 	at := filepath.Join(l.home, ".config", "opencode", "AGENTS.md")
 	if err := os.MkdirAll(filepath.Dir(at), 0o700); err != nil {

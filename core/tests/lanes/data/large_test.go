@@ -195,7 +195,8 @@ func TestWorkThatWouldLoseLargeFilesStaysOut(t *testing.T) {
 	}{
 		"a pointer to nothing":             {task: "printf '" + points("made up") + "' >a.png", says: `The large file "a.png" is missing`},
 		"several of them":                  {task: "printf '" + points("made up") + "' >a.png; printf '" + points("this too") + "' >b.png", says: `The large files "a.png" and 1 more are missing`},
-		"one that Git LFS reads too":       {task: "printf '" + strings.Replace(points("made up"), "size ", "ext-0-a sha256:b\n\nsize 0", 1) + "' >a.png", says: `The large file "a.png" is missing`},
+		"one that Git LFS reads too":       {task: "printf '" + strings.Replace(points("made up"), "size ", "ext-0-a sha256:"+strings.Repeat("b", 64)+"\n\nsize 0", 1) + "' >a.png", says: `The large file "a.png" is missing`},
+		"one larger than any file":         {task: "printf '" + strings.Replace(points("made up"), "size 7", "size 1000000000000000000", 1) + "' >a.png", says: `The large file "a.png" is missing`},
 		"another server":                   {task: "printf '[lfs]' >.lfsconfig", says: `It changes ".lfsconfig"`},
 		"another server in place of one":   {task: "echo >>.lfsconfig", says: `It changes ".lfsconfig"`, before: map[string]string{".lfsconfig": elsewhere}},
 		"no server any more":               {task: "rm .lfsconfig", says: `It changes ".lfsconfig"`, before: map[string]string{".lfsconfig": elsewhere}},

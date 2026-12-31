@@ -71,6 +71,14 @@ func (l lane) commit(files map[string]string) {
 	l.git(l.project.Code, "push", "-q", "origin", "next")
 }
 
+// links has the stand-in for a sandbox make links, as a real one does: the sh of Git for Windows
+// makes copies unless it is told this. It skips the test where Windows lets this user make none.
+func links(t *testing.T) {
+	t.Helper()
+	machine.Symlink(t, t.TempDir(), filepath.Join(t.TempDir(), "link"))
+	t.Setenv("MSYS", "winsymlinks:native")
+}
+
 func newLane(t *testing.T) lane {
 	t.Helper()
 	home, err := filepath.EvalSymlinks(t.TempDir())

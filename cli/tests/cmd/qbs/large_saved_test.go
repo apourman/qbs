@@ -164,7 +164,7 @@ func TestBringingBackSaysWhichLargeFilesDidNotCome(t *testing.T) {
 	if wrong != "" {
 		t.Fatal(wrong)
 	}
-	if origin := gitSays(t, c.Path("repos", "fleet"), "remote", "get-url", "origin"); !strings.Contains(origin, "localhost:2222") {
+	if origin := gitSays(t, c.Path("repos", "fleet"), "remote", "get-url", "origin"); origin != c.origin("fleet") {
 		t.Errorf("its home is %s", origin)
 	}
 	if said := machine.Request(c.Page, "GET", "http://localhost/api/copies/fleet", "").Body.String(); !strings.Contains(said, "git lfs fetch --all https://github.com/octo/fleet.git") {
