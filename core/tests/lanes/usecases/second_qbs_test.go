@@ -48,6 +48,11 @@ func TestASecondQbsLeavesTheWorkersOfTheFirstAtWork(t *testing.T) {
 	if err := clear.Execute(t.Context(), harbor); err == nil || !sandboxes.kept[name] {
 		t.Errorf("the second cleared it away: %v, and its sandbox runs: %v", err, sandboxes.kept[name])
 	}
+	kept.workers[0].Agent = "OpenCode" // a free one
+	off := usecases.NewAllowFreeModelsUseCase(&known{shelf: kept, free: true}, second, three)
+	if err := off.Execute(usecases.AllowFreeModelsInput{Project: harbor}); err == nil {
+		t.Error("the second says nothing of the free worker that goes on in the first")
+	}
 	// And the first sees the second, whose workers it does not know either.
 	if !usecases.NewLookForOthersUseCase(first).Execute(folder) || !usecases.NewLookForOthersUseCase(second).Execute(folder) {
 		t.Error("they do not see each other")

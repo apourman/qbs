@@ -25,7 +25,8 @@ func NewAllowFreeModelsUseCase(kept lanes.Lanes, shift lanes.Shift, agents lanes
 }
 
 // Execute holds at once: every worker that is at work with a free model ends when they are not
-// allowed any more. What it made is kept.
+// allowed any more. What it made is kept. One that another qbs may be at cannot be ended from
+// here, and the error says so.
 func (u AllowFreeModelsUseCase) Execute(in AllowFreeModelsInput) error {
 	if err := u.lanes.SaveFreeModels(in.Project, in.Allow); err != nil || in.Allow {
 		return err
@@ -34,6 +35,10 @@ func (u AllowFreeModelsUseCase) Execute(in AllowFreeModelsInput) error {
 	var ending sync.WaitGroup
 	for _, worker := range workers {
 		if agent, known := u.agents.Named(worker.Agent); known && lanes.Free(agent) {
+			if worker.Anothers(u.shift.On(in.Project, worker.ID), func() bool { return elsewhere(u.shift, in.Project) }) {
+				err = lanes.Trouble{Text: "Free models are off. Another qbs may be at a free worker here: stop it there, or stop that qbs."}
+				continue
+			}
 			ending.Go(func() { u.shift.End(in.Project, worker.ID) }) // which waits until its work is saved
 		}
 	}
