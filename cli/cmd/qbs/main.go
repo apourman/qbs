@@ -95,13 +95,24 @@ func main() {
 	// Every part runs "git" by that name, so which one that is comes before all of them.
 	home, _ := os.UserHomeDir()
 	releasefiles.NewOwnGit(home).Use()
-	if err := commands().Run(os.Args[1:], os.Stdin, stdout, stderr); err != nil {
+	self, _ := os.Executable()
+	if err := commands().Run(arguments(runtime.GOOS, self, os.Args[1:]), os.Stdin, stdout, stderr); err != nil {
 		fmt.Fprintln(stderr, "qbs:", err)
 		if errors.Is(err, updatecli.ErrPartFailed) {
 			os.Exit(selfupdatedomain.PartFailed)
 		}
 		os.Exit(1)
 	}
+}
+
+// arguments are those qbs was started with. The download for Windows that installs qbs is qbs
+// itself under the name qbs-setup, and a double-click gives it none.
+func arguments(system, program string, args []string) []string {
+	name := strings.ToLower(program[strings.LastIndexAny(program, `/\`)+1:])
+	if system == "windows" && len(args) == 0 && strings.HasPrefix(name, "qbs-setup") {
+		return []string{"setup"}
+	}
+	return args
 }
 
 // commands wires the outbound adapters into the use cases the CLI runs.

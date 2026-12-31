@@ -87,7 +87,15 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 		CheckConnection: overview.NewCheckConnectionUseCase(overviewfiles.Connections{}),
 	}
 	if runtime.GOOS == "windows" {
-		installation := overviewfiles.Installation{Name: installName, Desktop: desktop, Settings: filepath.Join(home, ".config", "qbs")}
+		installation := overviewfiles.Installation{Name: installName, Desktop: desktop, Settings: filepath.Join(home, ".config", "qbs"),
+			NotesFolder: func() string {
+				notes, _ := projectfiles.Settings{Home: home}.NotesFolders()
+				return notes
+			}}
+		commands.ShowInstallation = overview.NewShowInstallationUseCase(installation)
+		commands.ShowBox = overview.NewShowBoxUseCase(overviewfiles.Boxes{})
+		commands.SwitchOnSandboxes = sandboxes.SwitchOnSandboxes
+		commands.DefaultProjects = filepath.Join(home, "Projects")
 		commands.InstallQbs = overview.NewInstallQbsUseCase(installation, releasefiles.GitHub{Client: http.DefaultClient}, version, runtime.GOARCH)
 		commands.UninstallQbs = overview.NewUninstallQbsUseCase(installation)
 	}

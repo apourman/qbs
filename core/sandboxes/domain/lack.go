@@ -17,6 +17,14 @@ const (
 	NoRight Lack = "right to kvm"
 )
 
+// WindowsPart is the part of Windows that runs virtual machines.
+type WindowsPart interface {
+	// Lacks returns NoHypervisor when it is off.
+	Lacks() Lack
+	// SwitchOn switches it on. Windows asks for an administrator, and it runs after a restart.
+	SwitchOn() error
+}
+
 // Help says in plain words what is missing and what to do about it.
 type Help struct {
 	What string

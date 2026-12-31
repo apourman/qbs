@@ -18,6 +18,9 @@ type UninstalledQbs struct {
 	Icon bool
 	// WSL is the distribution whose qbs the icon opens, which therefore stays, or "".
 	WSL string
+	// Projects is the folder that the icon opened, or "" when qbs does not know it, and Notes
+	// that of the notes. Both stay.
+	Projects, Notes string
 }
 
 // Execute takes qbs away, but leaves projects and notes, and an icon that does not start the
@@ -35,5 +38,11 @@ func (u UninstallQbsUseCase) Execute() (UninstalledQbs, error) {
 	if !installed && !ours {
 		return UninstalledQbs{}, nil
 	}
-	return UninstalledQbs{Installed: true, Icon: ours, WSL: icon.Distribution()}, u.installation.Remove(ours)
+	// Read before the settings that name it go.
+	notes, err := u.installation.Notes()
+	if err != nil {
+		return UninstalledQbs{}, err
+	}
+	done := UninstalledQbs{Installed: true, Icon: ours, WSL: icon.Distribution(), Projects: icon.Projects(), Notes: notes}
+	return done, u.installation.Remove(ours)
 }

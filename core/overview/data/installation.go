@@ -23,6 +23,16 @@ type Installation struct {
 	Desktop Desktop
 	// Settings is the folder of this user's own settings of qbs.
 	Settings string
+	// NotesFolder says where the user's notes are.
+	NotesFolder func() string
+}
+
+// Notes implements domain.Installation.
+func (i Installation) Notes() (string, error) {
+	if i.NotesFolder == nil {
+		return "", nil
+	}
+	return i.NotesFolder(), nil
 }
 
 func (i Installation) folder() (string, error) {
@@ -71,8 +81,61 @@ func iconCalled(name string) (overview.Icon, bool, error) {
 	return overview.Icon{Target: words[1], Arguments: words[2]}, true, nil
 }
 
-// Put copies this program into the folder, unless it runs from there, and adds the folder
-// to the PATH.
+// appEntry is the entry in Windows's list of installed apps, in this user's own part of the
+// registry. It names no version: an update replaces qbs and leaves the entry.
+const appEntry = `$ErrorActionPreference = "Stop"
+$key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey("Software\Microsoft\Windows\CurrentVersion\Uninstall\$env:QBS_NAME")
+$key.SetValue("DisplayName", $env:QBS_NAME)
+$key.SetValue("Publisher", "qbs")
+$key.SetValue("InstallLocation", $env:QBS_FOLDER)
+$key.SetValue("DisplayIcon", "$env:QBS_FOLDER\qbs.ico")
+$key.SetValue("UninstallString", '"' + "$env:QBS_FOLDER\qbs.exe" + '" uninstall --ask')
+$key.SetValue("NoModify", 1, "DWord")
+$key.SetValue("NoRepair", 1, "DWord")`
+
+const removeAppEntry = `$ErrorActionPreference = "Stop"
+[Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree("Software\Microsoft\Windows\CurrentVersion\Uninstall\$env:QBS_NAME", $false)`
+
+// PutLinux puts the qbs for Linux of release version beside this one, in place of any other.
+func (i Installation) PutLinux(archive []byte, version string) error {
+	program, err := shared.FromTar(archive, "qbs")
+	if err != nil {
+		return err
+	}
+	name, err := i.in("qbs-linux-" + version)
+	if err != nil {
+		return err
+	}
+	older, _ := filepath.Glob(filepath.Join(filepath.Dir(name), "qbs-linux-*"))
+	for _, one := range older {
+		_ = os.Remove(one)
+	}
+	return shared.PutProgram(program, name, 0o755, nil)
+}
+
+const startProgram = `$ErrorActionPreference = "Stop"
+Start-Process -FilePath $env:QBS_PROGRAM -ArgumentList $env:QBS_ARGUMENTS -WorkingDirectory $env:USERPROFILE -WindowStyle $env:QBS_STYLE`
+
+// Open implements domain.Installation. What it starts is not a child of this program's
+// terminal, so it goes on when that closes.
+func (i Installation) Open(projects string) error {
+	window, err := i.in("qbs-window.exe")
+	if err != nil {
+		return err
+	}
+	program, arguments, shows := window, asArgument(projects), "Normal"
+	if _, err := os.Stat(window); errors.Is(err, fs.ErrNotExist) {
+		if program, err = i.in("qbs.exe"); err != nil {
+			return err
+		}
+		arguments, shows = `"app" "--from-icon" `+arguments, "Minimized"
+	}
+	_, err = powershell(startProgram, "QBS_PROGRAM="+program, "QBS_ARGUMENTS="+arguments, "QBS_STYLE="+shows)
+	return err
+}
+
+// Put copies this program into the folder, unless it runs from there, adds the folder to the
+// PATH and enters qbs in the list of installed apps.
 func (i Installation) Put() (string, error) {
 	folder, err := i.folder()
 	if err != nil {
@@ -94,6 +157,9 @@ func (i Installation) Put() (string, error) {
 		if err := shared.PutProgram(whole, program, 0o755, nil); err != nil {
 			return "", err
 		}
+	}
+	if _, err := powershell(appEntry, "QBS_NAME="+i.Name, "QBS_FOLDER="+folder); err != nil {
+		return "", err
 	}
 	path, err := userPath()
 	if err != nil {
@@ -214,7 +280,7 @@ func (i Installation) Remove(icon bool) error {
 		files[n] = filepath.Join(folder, name)
 	}
 	// No name of a Windows user holds what Glob would take for a pattern.
-	for _, pattern := range []string{"qbs-*.old", "qbs-*.new", "qbs-*.new.exe"} {
+	for _, pattern := range []string{"qbs-*.old", "qbs-*.new", "qbs-*.new.exe", "qbs-linux-*"} {
 		found, _ := filepath.Glob(filepath.Join(folder, pattern))
 		files = append(files, found...)
 	}
@@ -227,6 +293,9 @@ func (i Installation) Remove(icon bool) error {
 		}
 	}
 	if err := errors.Join(removeWindowData(), os.RemoveAll(i.Settings)); err != nil {
+		return err
+	}
+	if _, err := powershell(removeAppEntry, "QBS_NAME="+i.Name); err != nil {
 		return err
 	}
 	if !runsThere {

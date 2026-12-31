@@ -30,6 +30,18 @@ func (i Icon) OpensWindows() bool {
 	return program == "qbs.exe" || program == "qbs-window.exe" && strings.HasPrefix(i.Arguments, `"`)
 }
 
+// Projects returns the folder of projects that an icon of a qbs on Windows opens, or "". It
+// is the last of the words in quotes, without the backslashes that guard its end.
+func (i Icon) Projects() string {
+	words := strings.Split(i.Arguments, `"`)
+	if !i.OpensWindows() || len(words) < 3 {
+		return ""
+	}
+	folder := words[len(words)-2]
+	ends := len(folder) - len(strings.TrimRight(folder, `\`))
+	return folder[:len(folder)-ends/2]
+}
+
 // program is the file name of what the icon starts, in small letters.
 func (i Icon) program() string {
 	return strings.ToLower(i.Target[strings.LastIndex(i.Target, `\`)+1:])
@@ -89,6 +101,14 @@ type Installation interface {
 	AddWindowIcon(projects string) error
 	// AddBrowserIcon points the icon at the installed qbs, which it runs with args.
 	AddBrowserIcon(args ...string) error
+	// PutLinux puts the qbs for Linux of release version beside it, from that release's
+	// archive, for the workers.
+	PutLinux(archive []byte, version string) error
+	// Open starts the installed qbs on the folder of projects, in its window when that is
+	// installed.
+	Open(projects string) error
+	// Notes returns the folder of the user's notes.
+	Notes() (string, error)
 	// Remove closes qbs and its window, and takes away the folder, the PATH entry, what the
 	// window kept and the settings of qbs, but no project or note. It takes the icon too
 	// when icon says so.

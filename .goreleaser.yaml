@@ -12,11 +12,11 @@ builds:
   - id: qbs
     main: ./cli/cmd/qbs
     binary: qbs
-    env:
+    env: &env
       - CGO_ENABLED=0
-    flags:
+    flags: &flags
       - -trimpath
-    ldflags:
+    ldflags: &ldflags
       - -s -w -X main.version={{ .Version }}
     goos:
       - linux
@@ -25,9 +25,27 @@ builds:
     goarch:
       - amd64
       - arm64
+  # The installer for Windows: the same qbs.exe, which installs itself when it is opened under
+  # this name (docs/adr/0012-windows-installer.md). It is built again only to be named so.
+  - id: setup
+    main: ./cli/cmd/qbs
+    binary: qbs
+    env: *env
+    flags: *flags
+    ldflags: *ldflags
+    goos:
+      - windows
+    goarch:
+      - amd64
+      - arm64
 
 archives:
-  - formats: [tar.gz]
+  - id: setup
+    ids: [setup]
+    formats: [binary]
+    name_template: qbs-setup_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+  - ids: [qbs]
+    formats: [tar.gz]
     format_overrides:
       - goos: windows
         formats: [zip]

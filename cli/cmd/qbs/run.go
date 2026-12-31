@@ -27,6 +27,7 @@ Usage:
   qbs init
   qbs sync
   qbs app [--window | --icon] [folder]
+  qbs setup
   qbs uninstall
   qbs bring <folder or address> [name] [--with <path>]... [--apply]
   qbs backlog
@@ -57,6 +58,7 @@ Commands:
                    the Windows Start menu, where it installs qbs's own window.
                    On Windows itself, --icon also installs qbs for your user and
                    puts it on your PATH
+  setup            on Windows, install qbs as opening the download qbs-setup does
   uninstall        take away what app --icon installed on Windows; projects and
                    notes stay
   backlog          open the board of this project; new adds an item and prints its
@@ -155,6 +157,8 @@ func (c Commands) Run(args []string, input io.Reader, stdout, stderr io.Writer) 
 		})
 	case "app":
 		return c.Overview.Run(args[1:], currentDirectory, stdout)
+	case "setup":
+		return c.Overview.SetUp(args[1:], stdout)
 	case "uninstall":
 		return c.Overview.Uninstall(args[1:], stdout)
 	case "bring":

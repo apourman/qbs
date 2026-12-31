@@ -25,6 +25,15 @@ func DownloadWindow(releases shared.Releases, version, processor string) ([]byte
 	return shared.DownloadChecked(releases, version, file)
 }
 
+// DownloadLinux returns the archive with the qbs for Linux of release version, checked the
+// same way. A worker takes it into its sandbox.
+func DownloadLinux(releases shared.Releases, version, processor string) ([]byte, error) {
+	if !shared.Released(version) {
+		return nil, fmt.Errorf("this qbs, %s, is not from a release", version)
+	}
+	return shared.DownloadChecked(releases, version, fmt.Sprintf("qbs_%s_linux_%s.tar.gz", version, processor))
+}
+
 // Window is qbs's own window, as it is installed on this computer.
 type Window struct {
 	Installed bool

@@ -68,6 +68,10 @@ jobs:
   window:
     if: github.event_name == 'pull_request' && github.base_ref == 'master'
     uses: ./.github/workflows/window.yml
+  # And the installer for Windows.
+  installer:
+    if: github.event_name == 'pull_request' && github.base_ref == 'master'
+    uses: ./.github/workflows/installer.yml
   # And a computer without Git.
   git:
     if: github.event_name == 'pull_request' && github.base_ref == 'master'
