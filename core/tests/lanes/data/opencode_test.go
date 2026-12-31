@@ -164,6 +164,22 @@ func TestAYesToFreeModelsIsForThatProjectAlone(t *testing.T) {
 	is(false, "in one with a yes of its own")
 	l.allow(true)
 	is(true, "after a yes for that one")
+
+	// A link that somebody put there leads nowhere, neither for reading nor for writing.
+	there, other := filepath.Join(l.project.Code, ".git", "qbs-free-models"), filepath.Join(t.TempDir(), "other")
+	if err := os.Rename(there, other); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(other, there); err != nil {
+		t.Skip("this computer makes no links: ", err)
+	}
+	is(false, "through a link")
+	before, _ := os.ReadFile(other)
+	l.allow(true)
+	is(true, "after a yes in place of the link")
+	if after, err := os.ReadFile(other); err != nil || string(after) != string(before) {
+		t.Errorf("the yes was written through the link: %q, %v", after, err)
+	}
 }
 
 func TestAFreeModelGetsNoSignInAndTheUsersInstructions(t *testing.T) {

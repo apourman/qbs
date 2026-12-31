@@ -331,6 +331,9 @@ func (f *Folder) FreeModels(project lanes.Project) (bool, error) {
 		}
 		return false, err
 	}
+	if info, err := os.Lstat(there); err != nil || !info.Mode().IsRegular() { // a link could lead to anything
+		return false, nil
+	}
 	its, err := os.ReadFile(there)
 	return err == nil && string(its) == yes, nil
 }
@@ -346,8 +349,16 @@ func (f *Folder) SaveFreeModels(project lanes.Project, allowed bool) error {
 	if info, err := os.Lstat(filepath.Dir(there)); err != nil || !info.IsDir() {
 		return errors.New("only a project with a Git folder of its own can allow free models")
 	}
+	if err := os.Remove(there); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
 	yes := rand.Text()
-	if err := os.WriteFile(there, []byte(yes), 0o600); err != nil {
+	file, err := os.OpenFile(there, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // never through a link that somebody put there
+	if err != nil {
+		return err
+	}
+	_, err = file.WriteString(yes)
+	if err = errors.Join(err, file.Close()); err != nil {
 		return err
 	}
 	return write(here, yes)
