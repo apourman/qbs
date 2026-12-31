@@ -175,7 +175,8 @@ OpenCode offers models that need no account, to [its own program alone](https://
   one for what OpenCode asks beside the work, and allows no other provider. The project's own settings, which would win over that, are not read, so its `AGENTS.md`
   is named there. `core/tests/opencode_sandbox_test.go` holds that nothing else is asked.
 - **The user allows them for each project,** in a file of its own, `free-models.json`. A worker that ends writes what it learned in the
-  project's `lane.json`, and could bring back there what the user had just turned off. `notAllowed` is asked when a worker is wanted and again
+  project's `lane.json`, and could bring back there what the user had just turned off. The yes is a made-up word that has to stand in the project's Git folder too,
+  so another project that comes to its place does not have it. `notAllowed` is asked when a worker is wanted and again
   when it begins, since the chat can name any model.
 - **Nobody signs in,** so `OpenCode` is an `Agent` and no `SignInAgent`, and its sandboxes have no sign-in.
 - **A conversation is kept as a file,** with `opencode export`, and brought back with `opencode import` in the folder of the copy. OpenCode itself keeps

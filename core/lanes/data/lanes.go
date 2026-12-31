@@ -3,6 +3,7 @@
 package data
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -310,28 +311,46 @@ func (f *Folder) AtOnce() (int, error) {
 	return min(max(file.AtOnce, 1), lanes.MostAtOnce), err
 }
 
-// free is a file of its own beside the lane, which workers that end write.
-func (f *Folder) free(project lanes.Project) string {
-	return filepath.Join(f.of(project), "free-models.json")
+// free is where the user's yes to free models is: a word that qbs makes up, in a file of its own beside
+// the lane, which workers that end write. The same word is in the project's Git folder. That goes with
+// the project and comes with no clone, so neither another project at its place has the yes, nor one that
+// somebody else made.
+func (f *Folder) free(project lanes.Project) (here, there string) {
+	return filepath.Join(f.of(project), "free-models.json"), filepath.Join(project.Code, ".git", "qbs-free-models")
 }
 
 // FreeModels implements lanes.Lanes.
 func (f *Folder) FreeModels(project lanes.Project) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	var allowed bool
-	err := read(f.free(project), &allowed)
-	if errors.Is(err, fs.ErrNotExist) {
-		err = nil
+	var yes string
+	here, there := f.free(project)
+	if err := read(here, &yes); err != nil || yes == "" {
+		if errors.Is(err, fs.ErrNotExist) {
+			err = nil
+		}
+		return false, err
 	}
-	return allowed && err == nil, err
+	its, err := os.ReadFile(there)
+	return err == nil && string(its) == yes, nil
 }
 
 // SaveFreeModels implements lanes.Lanes.
 func (f *Folder) SaveFreeModels(project lanes.Project, allowed bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return write(f.free(project), allowed)
+	here, there := f.free(project)
+	if !allowed {
+		return write(here, "")
+	}
+	if info, err := os.Lstat(filepath.Dir(there)); err != nil || !info.IsDir() {
+		return errors.New("only a project with a Git folder of its own can allow free models")
+	}
+	yes := rand.Text()
+	if err := os.WriteFile(there, []byte(yes), 0o600); err != nil {
+		return err
+	}
+	return write(here, yes)
 }
 
 // SaveAtOnce implements lanes.Lanes.

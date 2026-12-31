@@ -136,6 +136,36 @@ func TestNothingGoesToAFreeModelBeforeTheUserAllowsIt(t *testing.T) {
 	}
 }
 
+func TestAYesToFreeModelsIsForThatProjectAlone(t *testing.T) {
+	l := withFree(t)
+	is := func(want bool, when string) {
+		t.Helper()
+		if allowed, err := l.kept.FreeModels(l.project); allowed != want || err != nil {
+			t.Errorf("%s they are allowed: %v, %v", when, allowed, err)
+		}
+	}
+	is(true, "after the yes")
+	// Another project takes its place, also one with a yes that somebody else put there.
+	if err := os.Rename(l.project.Code, l.project.Code+"-before"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(l.project.Code, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	is(false, "in an empty folder at its place")
+	if err := usecases.NewAllowFreeModelsUseCase(l.kept, l.shift, l.agents()).Execute(usecases.AllowFreeModelsInput{Project: l.project, Allow: true}); err == nil {
+		t.Error("a project without a repository can allow them")
+	}
+	l.git(l.project.Code, "init", "-q")
+	is(false, "in another project at its place")
+	if err := os.WriteFile(filepath.Join(l.project.Code, ".git", "qbs-free-models"), []byte("yes"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	is(false, "in one with a yes of its own")
+	l.allow(true)
+	is(true, "after a yes for that one")
+}
+
 func TestAFreeModelGetsNoSignInAndTheUsersInstructions(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the stand-in for a sandbox makes copies and no links here")
