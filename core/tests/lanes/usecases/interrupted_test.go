@@ -198,7 +198,7 @@ func TestLeavingItEndsWhatWaitsToGoOnAndStoppingAllDoesNot(t *testing.T) {
 		t.Errorf("after stopping all, the worker is %+v, and the chat %+v", w, kept.chat)
 	}
 	kept = there()
-	if err := usecases.NewLeaveCutOffUseCase(kept).Execute(harbor); err != nil {
+	if _, err := usecases.NewLeaveCutOffUseCase(kept, &crew{}).Execute(harbor); err != nil {
 		t.Fatal(err)
 	}
 	if w := kept.workers[0]; w.State != lanes.Stopped || kept.chat.Trouble.Text != "" || kept.chat.Answering || len(kept.chat.Unheard) != 1 {

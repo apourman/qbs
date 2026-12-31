@@ -202,7 +202,7 @@ function showWorker(project, id) {
     }
     async act(what, button) {
       if (what === 'open') { showWorker(this.getAttribute('project'), button.dataset.id); return; }
-      if (what === 'clear' && !confirm(`Clear what is kept for workers?${this.busy(known.get(this.source)) ? ' The one that is at work is stopped.' : ''} The next one fetches its tools again. Copies you made to check are deleted. What workers made can still be brought in, but the chat cannot send it back to them.`)) return;
+      if (what === 'clear' && !confirm(`Clear what is kept for workers?${this.busy(known.get(this.source)) ? ' The one that is at work is stopped.' : ''} The next one fetches its tools again. Copies you made to check are deleted. What workers made can still be brought in, but the chat cannot send it back to them.${known.get(this.source)?.unsaved ? ' What a worker made last could not be saved, and clearing loses it.' : ''}`)) return;
       await this.during(button, what === 'clear' ? 'Clearing…' : 'One moment…', () => this.post(what));
       await this.load(); this.draw(); this.tell();
     }

@@ -254,7 +254,8 @@ func TestStoppingEverythingStopsTheListToo(t *testing.T) {
 		"the chat": func(kept *shelf) error { return usecases.NewStopChatUseCase(kept, &bells{busy: true}).Execute(harbor) },
 		"leave it": func(kept *shelf) error {
 			kept.chat.Trouble = lanes.ErrClosing
-			return usecases.NewLeaveCutOffUseCase(kept).Execute(harbor)
+			_, err := usecases.NewLeaveCutOffUseCase(kept, &crew{}).Execute(harbor)
+			return err
 		},
 	} {
 		kept := &shelf{chat: lanes.Chat{List: workingThrough("001-crane")}}

@@ -94,7 +94,7 @@ func newLane(t *testing.T) lane {
 	signIns := data.SignIns{Dir: filepath.Join(home, "sign-ins")}
 	kept := &data.Folder{Dir: filepath.Join(home, "lanes")}
 	l := lane{T: t, home: home, server: filepath.Join(home, "server.git"), project: domain.Project{Name: "harbor", Code: filepath.Join(home, "repos", "harbor")},
-		kept: kept, shift: &data.Shift{}, calls: &data.Calls{}, code: &data.Code{Folder: kept}, rooms: data.Rooms{Sandboxes: made, SignIns: signIns, Size: size, Notes: notesOf(home), Kit: kit(home)}, agent: data.Claude{Sandboxes: made, SignIns: signIns}}
+		kept: kept, shift: &data.Shift{Workers: kept.Workers}, calls: &data.Calls{}, code: &data.Code{Folder: kept}, rooms: data.Rooms{Sandboxes: made, SignIns: signIns, Size: size, Notes: notesOf(home), Kit: kit(home)}, agent: data.Claude{Sandboxes: made, SignIns: signIns}}
 	if err := os.MkdirAll(l.project.Code, 0o755); err != nil {
 		t.Fatal(err)
 	}
