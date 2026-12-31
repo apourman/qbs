@@ -26,7 +26,7 @@ func TestNoProjectReachesWhatIsKeptForAnother(t *testing.T) {
 	other := domain.Project{Name: "lighthouse", Code: filepath.Join(l.home, "repos", "lighthouse")}
 	owner := map[string]string{}
 	for _, project := range []domain.Project{l.project, other} {
-		if _, err := l.rooms.Open(t.Context(), project, project.Sandbox(1)); err != nil {
+		if _, err := l.rooms.Open(t.Context(), project, "Claude", project.Sandbox(1)); err != nil {
 			t.Fatal(err)
 		}
 		if err := (data.Booths{Rooms: l.rooms}).Open(t.Context(), project); err != nil {

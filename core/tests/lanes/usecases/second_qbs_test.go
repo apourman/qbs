@@ -36,7 +36,7 @@ func TestASecondQbsLeavesTheWorkersOfTheFirstAtWork(t *testing.T) {
 	if shown, err := show.Execute(usecases.ShowItemInput{Project: harbor, Item: "001-crane"}); err != nil || shown.Worker.State != lanes.Working {
 		t.Errorf("the second shows %+v, %v", shown.Worker, err)
 	}
-	given, err := usecases.NewStartWorkerUseCase(kept, second, agent{}, nil).Execute(usecases.StartWorkerInput{Project: harbor, Item: "001-crane"})
+	given, err := usecases.NewStartWorkerUseCase(kept, second, lanes.Agents{agent{}}, nil).Execute(usecases.StartWorkerInput{Project: harbor, Item: "001-crane"})
 	if err != nil || given.Refusal == "" {
 		t.Errorf("the second gives the item away again: %+v, %v", given, err)
 	}

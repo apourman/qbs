@@ -7,8 +7,12 @@
 // the page a "lanes" event.
 
 // How the numbers of models are written, here and in numbers.js.
-// modelName is what people call a model of Claude's, and another one keeps its name.
-const modelName = id => { const m = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[1m\])?$/.exec(id); return m ? `Claude ${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ''}` : id; };
+// modelName is what people call a model of Claude's or of OpenAI's, and another one keeps its name.
+const upperFirst = word => word[0].toUpperCase() + word.slice(1);
+const modelName = id => {
+  const claude = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[1m\])?$/.exec(id), gpt = /^gpt-([\d.]+)(?:-([a-z]+))?$/.exec(id);
+  return claude ? `Claude ${upperFirst(claude[1])} ${claude[2]}${claude[3] ? `.${claude[3]}` : ''}` : gpt ? `GPT-${gpt[1]}${gpt[2] ? ` ${upperFirst(gpt[2])}` : ''}` : id;
+};
 const tokenCount = n => n < 1000 ? `${n}` : n < 1e6 ? `${+(n / 1000).toFixed(n < 10000 ? 1 : 0)}k` : `${+(n / 1e6).toFixed(1)}M`;
 const tokenTotal = list => list.reduce((sum, t) => sum + t.in + t.out + t.cacheRead + t.cacheWritten, 0);
 const tokenSplit = t => [[t.in, 'in'], [t.out, 'out'], [t.cacheRead, 'cache read'], [t.cacheWritten, 'cache written']].filter(([n]) => n).map(([n, what]) => `${tokenCount(n)} ${what}`).join(' · ');
@@ -37,10 +41,12 @@ function showWorker(project, id) {
 }
 {
   // A page draws its elements anew whenever it likes, so what is known and open stays here.
-  const known = new Map(), opened = new Map();
+  const known = new Map(), opened = new Map(), picked = new Map();
   const list = (items, cls = 'plain') => `<ul class="${cls}">${items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`;
   const lasted = s => s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`;
-  const who = w => w.uses ? modelName(w.uses) : w.model ? `${w.agent} ${w.model[0].toUpperCase()}${w.model.slice(1)}` : w.agent;
+  // agentWith names an agent and the model that it was given or runs on.
+  const agentWith = (agent, model) => { const name = modelName(model); return !model || name.startsWith(agent) ? name || agent : `${agent} ${upperFirst(name)}`; };
+  const who = w => agentWith(w.agent, w.uses || w.model);
   // Which model, how long, and the tokens once its agent counted any.
   const facts = w => `${esc(who(w))}, ${lasted(w.seconds)}${w.tokens.length ? `, ${tokenCount(tokenTotal(w.tokens))} tokens` : ''}`;
   const STATES = { working:'At work', finished:'Finished', failed:'Did not finish', stopped:'Stopped', asking:'Waiting for an answer' };
@@ -55,7 +61,11 @@ function showWorker(project, id) {
   class Lane extends HTMLElement {
     static observedAttributes = ['project', 'item', 'worker', 'status'];
     get at() { return `/api/lanes/${encodeURIComponent(this.getAttribute('project'))}`; }
-    connectedCallback() { this.onclick = e => { const b = e.target.closest('[data-do]'); if (b) this.act(b.dataset.do, b); }; this.draw(); this.load(); }
+    connectedCallback() {
+      this.onclick = e => { const b = e.target.closest('[data-do]'); if (b) this.act(b.dataset.do, b); };
+      this.onchange = e => { if (e.target.name === 'model') { picked.set(this.source, e.target.value); this.draw(); } };
+      this.draw(); this.load();
+    }
     disconnectedCallback() { clearTimeout(this.next); this.turn = 0; }
     attributeChangedCallback(name, was, is) { if (this.isConnected && was !== is) { if (name !== 'status') this.said = this.clash = ''; this.draw(); this.load(); } }
     async load() {
@@ -76,7 +86,7 @@ function showWorker(project, id) {
     draw() {
       const got = known.get(this.source), html = !got || got.error === '' ? '' : got.error ? `<div class="wk"><p class="bad">${esc(got.error)}</p></div>` : this.html(got);
       const steps = this.querySelector('.steps'), end = !steps || steps.scrollTop + steps.clientHeight > steps.scrollHeight - 8, top = steps?.scrollTop ?? 0;
-      const at = this.contains(document.activeElement) && document.activeElement.dataset, focus = at?.do && `[data-do="${at.do}"]${at.id ? `[data-id="${at.id}"]` : ''}`;
+      const at = this.contains(document.activeElement) && document.activeElement.dataset, focus = at?.do ? `[data-do="${at.do}"]${at.id ? `[data-id="${at.id}"]` : ''}` : at && document.activeElement.name && `[name="${document.activeElement.name}"]`;
       this.innerHTML = html;
       const now = this.querySelector('.steps');
       if (now) now.scrollTop = end ? now.scrollHeight : top;
@@ -107,9 +117,12 @@ function showWorker(project, id) {
     busy(got) { return ['working', 'asking'].includes(got?.worker?.state) || got?.closing; }
     html(got) {
       const w = got.worker, alone = this.hasAttribute('worker'), over = alone || ['done', 'dropped'].includes(this.getAttribute('status')), problem = this.said ? `<p class="bad" role="alert">${esc(this.said)}</p>` : '';
-      const give = (text, look = '') => got.refusal || over ? '' : `<button class="btn ${look}" data-do="give">${text}</button>`;
+      const pick = picked.get(this.source) ?? '', usual = got.agents[0]?.name ?? '', option = (value, text) => `<option value="${esc(value)}" ${value === pick ? 'selected' : ''}>${esc(text)}</option>`;
+      const builder = got.agents.find(a => a.models.some(m => m.name === pick))?.name ?? usual;
+      const whom = `<select name="model" aria-label="Who builds it">${option('', `${usual}, its usual model`)}${got.agents.map(a => `<optgroup label="${esc(a.name)}">${a.models.map(m => option(m.name, `${agentWith(a.name, m.name)}: ${m.for}`)).join('')}</optgroup>`).join('')}</select>`;
+      const give = (text, look = '') => got.refusal || over ? '' : `<button class="btn ${look}" data-do="give">${text}</button>${whom}`;
       const refused = got.refusal && !over ? `<p>${esc(got.refusal)} <a href="/?project=${encodeURIComponent(this.getAttribute('project'))}">See why</a></p>` : '';
-      if (!w) return over ? '' : `<div class="wk">${refused || `<div class="acts">${give('Give it to a worker', 'primary')}</div><p class="quiet">Claude builds it in a sandbox, on its own copy. The project stays as it is until you bring the work in.</p>${got.limits.length ? limits(got.limits) : ''}`}${problem}</div>`;
+      if (!w) return over ? '' : `<div class="wk">${refused || `<div class="acts">${give('Give it to a worker', 'primary')}</div><p class="quiet">${esc(builder)} builds it in a sandbox, on its own copy. The project stays as it is until you bring the work in.</p>${got.limits.length ? limits(got.limits) : ''}`}${problem}</div>`;
       const what = alone ? `<h2 class="what">${esc(w.title)}</h2>${w.item ? `<p class="quiet"><a href="/p/${encodeURIComponent(this.getAttribute('project'))}/items/${encodeURIComponent(w.item)}">Backlog item ${esc(w.item.split('-')[0])}</a></p>` : ''}` : '';
       const steps = `<ol class="steps" tabindex="0" aria-label="What the worker does">${w.steps.map(s => `<li class="${s.said ? 'said' : ''}">${esc(s.text)}</li>`).join('')}</ol>`;
       const behind = w.behind ? `<p class="quiet">${esc(w.behind)}</p>` : '';
@@ -120,7 +133,7 @@ function showWorker(project, id) {
       // Work that was interrupted, stopped or failed goes on from where it was.
       const goesOn = w.canCarryOn && !got.refusal && (alone || !over) ? `<button class="btn primary" data-do="carry-on">Carry on</button>` : '';
       const trouble = w.cutOff ? `<div class="halt">${cutOff(w.cutOff, false)}</div>` : w.trouble ? `<p class="bad">${esc(w.trouble)}</p>` : '';
-      const help = { 'sign-in': '<div class="acts"><a class="btn" href="/?page=setup">Sign in to Claude in Setup</a></div>', setup: '<div class="acts"><a class="btn" href="/?page=setup">Open Setup</a></div>' }[w.help] ?? '';
+      const help = { 'sign-in': `<div class="acts"><a class="btn" href="/?page=setup">Sign in to ${esc(w.agent)} in Setup</a></div>`, setup: '<div class="acts"><a class="btn" href="/?page=setup">Open Setup</a></div>' }[w.help] ?? '';
       const head = `${what}<h3>${esc(w.waits && !w.cutOff ? STATES[w.state] : state(w))} <span class="n">${facts(w)}</span></h3>${used}`;
       const did = `<details data-open="steps" ${this.open('steps')}><summary class="quiet">What it did</summary>${steps}</details>`;
       if (!w.made) return `<div class="wk">${head}${trouble}${help}${w.state === 'finished' ? `<p>It changed nothing.${r.summary ? ` ${esc(r.summary)}` : ''}</p>${r.left.length ? `<p>What is missing:</p>${list(r.left)}` : ''}` : ''}${did}${refused}<div class="acts">${goesOn}${give('Give it to a worker again', goesOn ? '' : 'primary')}</div>${problem}</div>`;
@@ -155,7 +168,7 @@ function showWorker(project, id) {
       if (what === 'give') {
         if (w?.made && !w.brought && !confirm('What the last worker made is then left behind. Go on?')) return;
         for (const key of [...opened.keys()]) if (key.startsWith(this.source)) opened.delete(key);
-        await this.during(button, 'Starting…', () => this.post('give', { item }));
+        await this.during(button, 'Starting…', () => this.post('give', { item, model:picked.get(this.source) ?? '' }));
       }
       else if (what === 'carry-on') await this.during(button, 'Starting…', () => this.post('carry-on', { worker: w.id }));
       else if (what === 'stop') await this.during(button, 'Stopping…', () => this.post('stop', { worker: w.id }));

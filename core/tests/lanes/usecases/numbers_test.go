@@ -125,7 +125,7 @@ func TestWhatTheAgentSaysOfAChatAndAWorkerIsKept(t *testing.T) {
 
 	r := &room{told: make(chan struct{}), there: true}
 	worker := both{&memory{worker: lanes.Worker{ID: "1", State: lanes.Working}}, &counted{}}
-	work := usecases.NewRunWorkerUseCase(worker, always{}, &bells{}, gitless{}, r, noDesk{}, counting{agent{room: r}})
+	work := usecases.NewRunWorkerUseCase(worker, always{}, &bells{}, gitless{}, r, noDesk{}, lanes.Agents{counting{agent{room: r}}})
 	if _, err := work.Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
 		t.Fatal(err)
 	}

@@ -15,7 +15,7 @@ type StartWorkerInput struct {
 	Item, Title string
 	// Task is all it is told about it.
 	Task string
-	// Model is the one to use, or "" for the agent's usual one.
+	// Model is the one to use, which also says which agent does it, or "" for the usual ones.
 	Model string
 	// ByChat says that the project's chat wants it, which then hears of it.
 	ByChat bool
@@ -34,13 +34,13 @@ type StartWorkerResult struct {
 type StartWorkerUseCase struct {
 	lanes   lanes.Lanes
 	shift   lanes.Shift
-	agent   lanes.Agent
+	agents  lanes.Agents
 	backlog lanes.Backlog
 }
 
-// NewStartWorkerUseCase returns the use case for workers that are agent, in the project that backlog is of.
-func NewStartWorkerUseCase(kept lanes.Lanes, shift lanes.Shift, agent lanes.Agent, backlog lanes.Backlog) StartWorkerUseCase {
-	return StartWorkerUseCase{kept, shift, agent, backlog}
+// NewStartWorkerUseCase returns the use case for workers that are one of agents, in the project that backlog is of.
+func NewStartWorkerUseCase(kept lanes.Lanes, shift lanes.Shift, agents lanes.Agents, backlog lanes.Backlog) StartWorkerUseCase {
+	return StartWorkerUseCase{kept, shift, agents, backlog}
 }
 
 // Execute refuses a project that cannot be built in a sandbox, and an item that a worker is at
@@ -54,8 +54,9 @@ func (u StartWorkerUseCase) Execute(in StartWorkerInput) (StartWorkerResult, err
 	if refusal := lane.Refusal(); refusal != "" {
 		return StartWorkerResult{Refusal: refusal}, nil
 	}
-	if in.Model != "" && !slices.ContainsFunc(u.agent.Models(), func(model lanes.Model) bool { return model.Name == in.Model }) {
-		return StartWorkerResult{Refusal: u.agent.Name() + " has no model called " + lanes.Cut(in.Model, 40) + "."}, nil
+	agent, there := u.agents.With(in.Model)
+	if !there {
+		return StartWorkerResult{Refusal: "There is no model called " + lanes.Cut(in.Model, 40) + "."}, nil
 	}
 	workers, err := u.lanes.Workers(in.Project)
 	if err != nil {
@@ -81,7 +82,7 @@ func (u StartWorkerUseCase) Execute(in StartWorkerInput) (StartWorkerResult, err
 		}
 	}
 	worker, err := u.lanes.Add(in.Project, lanes.Worker{
-		Item: in.Item, Title: in.Title, Task: in.Task, Agent: u.agent.Name(), Model: in.Model, ByChat: in.ByChat, State: lanes.Working, Started: time.Now(),
+		Item: in.Item, Title: in.Title, Task: in.Task, Agent: agent.Name(), Model: in.Model, ByChat: in.ByChat, State: lanes.Working, Started: time.Now(),
 	})
 	if err != nil {
 		return StartWorkerResult{}, err

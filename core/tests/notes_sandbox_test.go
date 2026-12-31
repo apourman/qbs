@@ -41,7 +41,7 @@ func roomsIn(home string, sandboxes shared.Sandboxes, size shared.SandboxSize, p
 		Sandboxes: sandboxes, SignIns: lanefiles.SignIns{Dir: filepath.Join(home, "sign-ins")}, Size: func() (shared.SandboxSize, error) { return size, nil },
 		Notes: lanefiles.Notes{FindNotes: notes.NewFindNotesUseCase(disk), KeepNotes: nothingTooBig{}, Home: home, Spare: filepath.Join(home, "spare")},
 		Kit: lanefiles.Kit{
-			Dir: filepath.Join(home, "kit"), Shipped: os.DirFS(filepath.Join("..", "..", ".agents", "skills")), Claude: filepath.Join(home, ".claude"),
+			Dir: filepath.Join(home, "kit"), Shipped: os.DirFS(filepath.Join("..", "..", ".agents", "skills")), Claude: filepath.Join(home, ".claude"), Codex: filepath.Join(home, ".codex"),
 			Skills: func() ([]string, error) { return nil, nil }, Program: linux(program), Laying: &sync.Mutex{},
 			Usual: func() (map[string][]byte, error) {
 				usual := map[string][]byte{}
@@ -49,11 +49,16 @@ func roomsIn(home string, sandboxes shared.Sandboxes, size shared.SandboxSize, p
 				if err != nil {
 					return nil, err
 				}
-				helpers, err := agents.Generate(catalog, agents.Claude)
-				for _, helper := range helpers {
-					usual[helper.Path] = helper.Data
+				for _, harness := range []agents.Harness{agents.Claude, agents.Codex} {
+					helpers, err := agents.Generate(catalog, harness)
+					if err != nil {
+						return nil, err
+					}
+					for _, helper := range helpers {
+						usual[helper.Path] = helper.Data
+					}
 				}
-				return usual, err
+				return usual, nil
 			},
 		},
 	}
@@ -140,7 +145,7 @@ func aWorkersNotesInARealSandbox(ctx context.Context, t *testing.T, sandboxes sh
 		}
 	})
 	began := time.Now()
-	given, err := rooms.Open(ctx, project, name)
+	given, err := rooms.Open(ctx, project, "Claude", name)
 	if err != nil || len(given.Lacks) != 0 || given.Memory == "" {
 		t.Fatalf("it was given %+v, %v", given, err)
 	}
@@ -255,7 +260,7 @@ func aWorkersNotesInARealSandbox(ctx context.Context, t *testing.T, sandboxes sh
 	if err := rooms.Close(ctx, name); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := rooms.Open(ctx, project, name); err != nil {
+	if _, err := rooms.Open(ctx, project, "Claude", name); err != nil {
 		t.Fatal(err)
 	}
 	inside("test -f ~/kept")

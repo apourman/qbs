@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -38,6 +39,10 @@ type History struct {
 	find func() (shared.Notes, error)
 	// own returns the project's other folders, or is nil.
 	own func(found shared.Notes) (homes []string, memory string)
+
+	// unsure says that these may be the versions of another project that was at this place.
+	// Nothing new is taken into them then, and nothing of them is saved online.
+	unsure atomic.Bool
 
 	mu sync.Mutex
 	// head is the latest commit that this qbs knows, and kept the ID of each file in it.
@@ -210,33 +215,46 @@ func (h *History) tree(commit string) (map[string]string, error) {
 	return files, err
 }
 
+// aside reports whether the file at path says nothing about whose project it is: what Claude
+// remembers, which goes by the name of the folder, and the lists of notes, which many have.
+func aside(path string) bool {
+	return strings.HasPrefix(path, shared.Memory+"/") || slices.Contains(shared.NoteLists, path)
+}
+
 // shares reports whether there are notes now, and whether any of them is one that was kept
-// last, or nothing ever was. What Claude remembers and the lists of notes do not count: Claude goes by the name of
-// the folder, and many projects have the same lists.
-func (h *History) shares() (has, same bool, err error) {
+// last, or else one that was deleted and is back. Those that are aside do not count.
+func (h *History) shares() (has, same, back bool, err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	now, err := h.look()
 	defer now.close()
 	if err != nil {
-		return false, false, err
+		return false, false, false, err
 	}
 	if err := h.learn(); err != nil {
-		return false, false, err
+		return false, false, false, err
+	}
+	deleted, err := h.Deleted()
+	if err != nil {
+		return false, false, false, err
 	}
 	for path := range now.files {
-		if strings.HasPrefix(path, shared.Memory+"/") || slices.Contains(shared.NoteLists, path) {
+		if aside(path) {
 			continue
 		}
 		has = true
-		if h.kept[path] == "" {
+		content, err := now.read(path)
+		if err != nil {
 			continue
 		}
-		if content, err := now.read(path); err == nil && notes.PastID(content) == h.kept[path] {
-			return true, true, nil
+		switch id := notes.PastID(content); {
+		case h.kept[path] == id:
+			return true, true, false, nil
+		case slices.ContainsFunc(deleted, func(was notes.Deleted) bool { return was.Path == path && was.ID == id }):
+			back = true
 		}
 	}
-	return has, h.head == "", nil
+	return has, back, back, nil // what is back counts as the same
 }
 
 // used is how much room the versions take.
@@ -496,7 +514,7 @@ func (h *History) keep(now there, paths []string) (more bool, err error) {
 		if err != nil {
 			return false, err
 		}
-		if more, err = h.add(now, gone()); err == nil {
+		if more, err = h.add(now, gone(), paths != nil); err == nil {
 			return more, nil
 		}
 		// Another qbs that added something first is no reason to give up.
@@ -508,8 +526,8 @@ func (h *History) keep(now there, paths []string) (more bool, err error) {
 const settled = 2 * time.Second
 
 // add makes one version in which the files at gone are not there, and those of now are as
-// they are, up to a batch of them.
-func (h *History) add(now there, gone []string) (more bool, err error) {
+// they are, up to a batch of them. asked says that somebody does something with those very files.
+func (h *History) add(now there, gone []string, asked bool) (more bool, err error) {
 	used, err := h.used()
 	if err != nil {
 		return false, err
@@ -545,7 +563,9 @@ func (h *History) add(now there, gone []string) (more bool, err error) {
 		}
 		h.seen[path] = file
 		read += len(content)
-		if file.id == "" || file.id == kept[path] {
+		// While unsure, only what somebody may change or delete now is taken in, so that it
+		// can come back, and never what would say that this is the project of these versions.
+		if file.id == "" || file.id == kept[path] || h.unsure.Load() && !(asked && aside(path)) {
 			continue
 		}
 		fmt.Fprintf(&changes, "M 100644 inline \"%s\"\ndata %d\n%s\n", quoted.Replace(path), len(content), content)
@@ -669,6 +689,24 @@ func (h *History) logOf(head string, args ...string) ([]record, error) {
 
 // Of implements notes.History.
 func (h *History) Of(path string) ([]notes.Past, error) {
+	// While unsure, a file that is there is not the one of its name that was, so only what it
+	// holds now is its version.
+	only := ""
+	if h.unsure.Load() {
+		h.mu.Lock()
+		now, err := h.look(path)
+		now.close()
+		only = h.seen[path].id
+		h.mu.Unlock()
+		if err != nil {
+			return nil, err
+		}
+		if now.gone(path) {
+			only = ""
+		} else if only == "" {
+			return nil, nil
+		}
+	}
 	records, err := h.log("--follow", "-M", "--", path)
 	var list []notes.Past
 	for _, line := range records {
@@ -684,6 +722,9 @@ func (h *History) Of(path string) ([]notes.Past, error) {
 		if line.did == 'C' {
 			break // what comes before is another note, which this one was made from
 		}
+	}
+	if only != "" {
+		list = slices.DeleteFunc(list[:min(len(list), 1)], func(past notes.Past) bool { return past.ID != only })
 	}
 	return list, err
 }

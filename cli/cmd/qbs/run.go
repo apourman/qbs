@@ -38,7 +38,7 @@ Usage:
   qbs notes move [memory] [--apply | --back | --delete-old [--with-missing]]
   qbs save [name]
   qbs sandboxes [setup | remove]
-  qbs workers sign-in
+  qbs workers sign-in [codex]
   qbs clean [--apply]
   qbs usage [--days N]
   qbs skills import <path> [--force]
@@ -87,7 +87,8 @@ Commands:
                    this computer; setup makes them ready, and remove takes
                    everything about them away
   workers sign-in  sign in to Claude once, for the chats and workers of every
-                   project, with Claude's own command
+                   project, with Claude's own command; with codex, sign in to
+                   Codex for workers, with Codex's own
   clean            list the worktrees, build output and temp folders old
                    sessions left; --apply removes those that may go
   usage            show the tokens Claude Code and Codex used in the last 7 days,

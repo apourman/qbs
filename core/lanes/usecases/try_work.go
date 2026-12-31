@@ -33,11 +33,13 @@ type TryWorkUseCase struct {
 	shift lanes.Shift
 	code  lanes.Code
 	rooms lanes.Rooms
+	// agent is the usual one.
+	agent string
 }
 
-// NewTryWorkUseCase returns the use case over rooms.
-func NewTryWorkUseCase(kept lanes.Lanes, shift lanes.Shift, code lanes.Code, rooms lanes.Rooms) TryWorkUseCase {
-	return TryWorkUseCase{kept, shift, code, rooms}
+// NewTryWorkUseCase returns the use case over rooms, where agent is the name of the usual one.
+func NewTryWorkUseCase(kept lanes.Lanes, shift lanes.Shift, code lanes.Code, rooms lanes.Rooms, agent string) TryWorkUseCase {
+	return TryWorkUseCase{kept, shift, code, rooms, agent}
 }
 
 // trying is how long one command may take.
@@ -55,7 +57,7 @@ func (u TryWorkUseCase) Execute(ctx context.Context, in TryWorkInput) (TriedWork
 		if err != nil || refusal != "" {
 			return TriedWork{Refusal: refusal}, err
 		}
-		return u.on(ctx, in, start.Commit)
+		return u.on(ctx, in, "", start.Commit)
 	}
 	if sandbox := u.shift.Sandbox(in.Project, in.ID); sandbox != "" {
 		return u.run(ctx, sandbox, in.Command)
@@ -68,7 +70,7 @@ func (u TryWorkUseCase) Execute(ctx context.Context, in TryWorkInput) (TriedWork
 	if commit == "" {
 		return TriedWork{Refusal: "This worker never got a copy of the project."}, nil
 	}
-	tried, err := u.on(ctx, in, commit)
+	tried, err := u.on(ctx, in, worker.Agent, commit)
 	if err == nil && tried.Refusal == "" && tried.Code == 0 {
 		_, err = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool {
 			same := w.State != lanes.Working && w.Made == worker.Made
@@ -79,14 +81,16 @@ func (u TryWorkUseCase) Execute(ctx context.Context, in TryWorkInput) (TriedWork
 	return tried, err
 }
 
-// on runs the command on a copy of commit.
-func (u TryWorkUseCase) on(ctx context.Context, in TryWorkInput, commit string) (TriedWork, error) {
-	turn := u.shift.Visit(ctx, in.Project)
+// on runs the command on a copy of commit, in a sandbox of agent, or of the usual one for "". It has
+// the tools that its workers installed.
+func (u TryWorkUseCase) on(ctx context.Context, in TryWorkInput, agent, commit string) (TriedWork, error) {
+	agent = cmp.Or(agent, u.agent)
+	turn := u.shift.Visit(ctx, in.Project, agent)
 	defer turn.End()
 	if turn.Problem != nil {
 		return TriedWork{}, turn.Problem
 	}
-	if _, err := u.rooms.Open(turn.Ctx, in.Project, turn.Sandbox); err != nil {
+	if _, err := u.rooms.Open(turn.Ctx, in.Project, agent, turn.Sandbox); err != nil {
 		return TriedWork{}, err
 	}
 	defer func() { _ = u.rooms.Close(context.WithoutCancel(ctx), turn.Sandbox) }()

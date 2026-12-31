@@ -107,6 +107,11 @@ func newLane(t *testing.T) lane {
 	return l
 }
 
+// agents are those that its workers can be.
+func (l lane) agents() domain.Agents {
+	return domain.Agents{l.agent, data.Codex{Sandboxes: l.agent.Sandboxes, SignIns: l.agent.SignIns}}
+}
+
 func (l lane) signIn() {
 	l.Helper()
 	at := filepath.Join(l.home, "sign-ins", "claude")
@@ -123,7 +128,7 @@ const allChecked = `!report {"summary": "It is built.", "checked": ["All tests p
 // start asks for a worker that does what the lines of task say.
 func (l lane) start(item string, task ...string) string {
 	l.Helper()
-	started, err := usecases.NewStartWorkerUseCase(l.kept, l.shift, l.agent, nil).Execute(usecases.StartWorkerInput{Project: l.project, Item: item, Title: "Add a crane", Task: strings.Join(task, "\n")})
+	started, err := usecases.NewStartWorkerUseCase(l.kept, l.shift, l.agents(), nil).Execute(usecases.StartWorkerInput{Project: l.project, Item: item, Title: "Add a crane", Task: strings.Join(task, "\n")})
 	if err != nil || started.Refusal != "" {
 		l.Fatal(started.Refusal, err)
 	}
@@ -132,7 +137,7 @@ func (l lane) start(item string, task ...string) string {
 
 func (l lane) run(id string) (domain.Worker, *domain.WorkerEnded) {
 	l.Helper()
-	ended, err := usecases.NewRunWorkerUseCase(l.kept, l.shift, l.calls, l.code, l.rooms, desk(l.project), l.agent).Execute(usecases.RunWorkerInput{Project: l.project, ID: id})
+	ended, err := usecases.NewRunWorkerUseCase(l.kept, l.shift, l.calls, l.code, l.rooms, desk(l.project), l.agents()).Execute(usecases.RunWorkerInput{Project: l.project, ID: id})
 	if err != nil {
 		l.Fatal(err)
 	}
@@ -395,7 +400,7 @@ func TestStoppingAWorkerKeepsWhatItMade(t *testing.T) {
 	}) {
 		t.Fatalf("it never waited: %+v", l.worker(id))
 	}
-	if again, err := usecases.NewStartWorkerUseCase(l.kept, l.shift, l.agent, nil).Execute(usecases.StartWorkerInput{Project: l.project, Item: "012-crane"}); err != nil || again.Refusal == "" {
+	if again, err := usecases.NewStartWorkerUseCase(l.kept, l.shift, l.agents(), nil).Execute(usecases.StartWorkerInput{Project: l.project, Item: "012-crane"}); err != nil || again.Refusal == "" {
 		t.Errorf("a second worker got the item: %+v, %v", again, err)
 	}
 	if other := l.start("013-rope"); l.project.Sandbox(2) != second(l, other) {
@@ -409,7 +414,7 @@ func TestStoppingAWorkerKeepsWhatItMade(t *testing.T) {
 
 // second ends the worker called id before it began, and returns the sandbox it had.
 func second(l lane, id string) string {
-	turn := l.shift.Work(l.project, id)
+	turn := l.shift.Work(l.project, id, "Claude")
 	sandbox, end := turn.Sandbox, turn.End
 	end()
 	return sandbox

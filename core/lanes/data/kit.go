@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -21,15 +22,17 @@ import (
 // sandboxes can only read. So nothing else beside the originals can be read there, such as the
 // sign-ins of agents, and no link leads anywhere.
 type Kit struct {
-	// Dir is that folder, laid out as Claude reads one that is added to a project.
+	// Dir is that folder, laid out as Claude reads one that is added to a project. What Codex reads
+	// in another form is below .codex, and codex.sh puts links to it where Codex looks.
 	Dir string
 	// Skills are the folders that agents on this computer have skills in. Of two of one name
 	// the first counts.
 	Skills func() ([]string, error)
 	// Shipped has the packaged skills, for a computer where they are not installed.
 	Shipped fs.FS
-	// Claude is the folder with the user's own instructions and agents for Claude.
-	Claude string
+	// Claude is the folder with the user's own instructions and agents for Claude, and Codex that
+	// with those for Codex.
+	Claude, Codex string
 	// Usual are files that count where the user has none of the name, by their paths in Dir.
 	Usual   func() (map[string][]byte, error)
 	Program Program
@@ -47,6 +50,8 @@ const (
 	// mostOfOne is the size of a file up to which it comes along.
 	mostOfOne = 16 << 20
 	skillsIn  = ".claude/skills"
+	// codexReads is the one file in which Codex has all instructions.
+	codexReads = ".codex/AGENTS.md"
 )
 
 // lay sets the folder right, and says for the user what is not in it. Workers that run see what
@@ -168,18 +173,26 @@ func (k Kit) wanted() (map[string][]byte, error) {
 			}
 		}
 	}
-	claude := os.DirFS(k.Claude)
-	for _, name := range []string{"rules", "agents"} {
-		if part, err := fs.Sub(claude, name); err == nil {
-			if err := take(wanted, part, ".claude/"+name, true); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return nil, fmt.Errorf("read your %s for Claude: %w", name, err)
+	claude, codex := os.DirFS(k.Claude), os.DirFS(k.Codex)
+	for _, part := range []struct {
+		of       fs.FS
+		name, to string
+	}{{claude, "rules", ".claude/rules"}, {claude, "agents", ".claude/agents"}, {codex, "agents", ".codex/agents"}} {
+		if from, err := fs.Sub(part.of, part.name); err == nil {
+			if err := take(wanted, from, part.to, true); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return nil, fmt.Errorf("read your %s: %w", part.to, err)
 			}
 		}
 	}
 	if own, err := fs.ReadFile(claude, "CLAUDE.md"); err == nil {
 		wanted["CLAUDE.md"] = own
 	}
-	wanted[".claude/rules/qbs-sandbox.md"] = []byte(lanes.Guide())
+	if own, err := fs.ReadFile(codex, "AGENTS.md"); err == nil {
+		wanted[codexReads] = own
+	}
+	guide := []byte(lanes.Guide())
+	wanted[".claude/rules/qbs-sandbox.md"] = guide
+	wanted[codexReads] = slices.Concat(wanted[codexReads], []byte("\n\n"), guide)
 	return wanted, nil
 }
 

@@ -54,8 +54,9 @@ type place struct {
 type work struct {
 	ctx  context.Context
 	stop context.CancelCauseFunc
-	// n is of its sandbox, and 0 while it waits for its turn.
+	// n is of its sandbox, and 0 while it waits for its turn, and agent who works there.
 	n       int
+	agent   string
 	problem error
 	visit   bool
 	rung    chan struct{}
@@ -74,8 +75,8 @@ func (s *Shift) begin(ctx context.Context, at place) *work {
 	return its
 }
 
-// room gives its the first sandbox of the project that nobody has, and that holds no work of
-// another. A worker whose work is still in one gets that. The caller holds mu.
+// room gives its the first sandbox of the project and its agent that nobody has, and that holds no
+// work of another. A worker whose work is still in one gets that. The caller holds mu.
 func (s *Shift) room(at place, its *work) {
 	unsaved, err := s.unsaved(at.project)
 	if its.ctx.Err() != nil {
@@ -87,16 +88,16 @@ func (s *Shift) room(at place, its *work) {
 	}
 	taken := map[int]bool{}
 	for other, theirs := range s.on {
-		if other.project == at.project {
+		if other.project == at.project && theirs.agent == its.agent {
 			taken[theirs.n] = true
 		}
 	}
 	free := func(n int) bool {
-		id := unsaved[at.project.Sandbox(n)]
+		id := unsaved[at.project.SandboxOf(its.agent, n)]
 		return !taken[n] && (id == "" || id == at.id)
 	}
 	for n := 1; n <= len(taken)+len(unsaved); n++ {
-		if unsaved[at.project.Sandbox(n)] == at.id && free(n) {
+		if unsaved[at.project.SandboxOf(its.agent, n)] == at.id && free(n) {
 			its.n = n
 			return
 		}
@@ -133,7 +134,7 @@ func (s *Shift) turn(at place, its *work) lanes.Turn {
 		s.look()
 	}}
 	if its.n > 0 {
-		turn.Sandbox = at.project.Sandbox(its.n)
+		turn.Sandbox = at.project.SandboxOf(its.agent, its.n)
 	}
 	return turn
 }
@@ -209,11 +210,12 @@ func (s *Shift) Look() {
 }
 
 // Work implements lanes.Shift.
-func (s *Shift) Work(project lanes.Project, id string) lanes.Turn {
+func (s *Shift) Work(project lanes.Project, id, agent string) lanes.Turn {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	at := place{project, id}
 	its := s.on[at]
+	its.agent = agent
 	if before := its.before; before != nil {
 		s.mu.Unlock()
 		<-before.ended
@@ -241,13 +243,13 @@ func (s *Shift) Work(project lanes.Project, id string) lanes.Turn {
 }
 
 // Visit implements lanes.Shift.
-func (s *Shift) Visit(ctx context.Context, project lanes.Project) lanes.Turn {
+func (s *Shift) Visit(ctx context.Context, project lanes.Project, agent string) lanes.Turn {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.visits++
 	at := place{project, "visit " + strconv.Itoa(s.visits)}
 	its := s.begin(ctx, at)
-	its.visit = true
+	its.visit, its.agent = true, agent
 	s.room(at, its)
 	return s.turn(at, its)
 }
@@ -264,7 +266,7 @@ func (s *Shift) Sandbox(project lanes.Project, id string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if its := s.on[place{project, id}]; its != nil && its.n > 0 {
-		return project.Sandbox(its.n)
+		return project.SandboxOf(its.agent, its.n)
 	}
 	return ""
 }

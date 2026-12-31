@@ -40,7 +40,7 @@ func TestTwoItemsWithTheSameFilesThatAreStartedAtOnce(t *testing.T) {
 	for i := range 20 {
 		second := []string{"001-crane", "002-rope"}[i%2] // or the same item twice
 		kept, shift := &lanefiles.Folder{Dir: filepath.Join(t.TempDir(), "lanes")}, &lanefiles.Shift{}
-		start := usecases.NewStartWorkerUseCase(kept, shift, agent{}, opens{"001-crane", "002-rope"})
+		start := usecases.NewStartWorkerUseCase(kept, shift, lanes.Agents{agent{}}, opens{"001-crane", "002-rope"})
 		var started atomic.Int32
 		var both sync.WaitGroup
 		for _, item := range []string{"001-crane", second} {
@@ -65,7 +65,7 @@ func TestTheUserGivesAnyItemToAWorker(t *testing.T) {
 	kept := &shelf{chat: lanes.Chat{List: workingThrough("001-crane", "002-rope")}}
 	kept.chat.List.Stopped = true
 	for byChat, refused := range map[bool]bool{true: true, false: false} {
-		got, err := usecases.NewStartWorkerUseCase(kept, &crew{}, agent{}, opens{"001-crane", "002-rope"}).Execute(usecases.StartWorkerInput{Project: harbor, Item: "002-rope", ByChat: byChat})
+		got, err := usecases.NewStartWorkerUseCase(kept, &crew{}, lanes.Agents{agent{}}, opens{"001-crane", "002-rope"}).Execute(usecases.StartWorkerInput{Project: harbor, Item: "002-rope", ByChat: byChat})
 		if err != nil || (got.Refusal != "") != refused {
 			t.Errorf("by the chat %v: %+v, %v", byChat, got, err)
 		}
@@ -102,7 +102,7 @@ func TestTheChatHearsOfTheEndOfWhoeverBuildsAnItemOfItsList(t *testing.T) {
 			who = stoppable{agent{room: r}}
 		}
 		kept := &shelf{workers: []lanes.Worker{{ID: "1", Item: "001-crane", State: lanes.Working}}, chat: lanes.Chat{List: c.list}}
-		if _, err := usecases.NewRunWorkerUseCase(kept, always{stop: c.stop}, calls, gitless{}, r, noDesk{}, who).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
+		if _, err := usecases.NewRunWorkerUseCase(kept, always{stop: c.stop}, calls, gitless{}, r, noDesk{}, lanes.Agents{who}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
 			t.Fatal(err)
 		}
 		if calls.woken != c.woken {

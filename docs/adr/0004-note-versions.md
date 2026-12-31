@@ -50,10 +50,18 @@ no other project that gets its name has them:
   names still is the original, so the copy gets a repository of its own.
 
 A folder in the right place without the first file is either the same project, cloned again, or
-another one. It counts as the same when one of its notes is what was kept last, or while it has
-none, so that lost notes can be found. Otherwise it gets a repository of its own. The old one
-stays on the disk, and nothing shows it. A linked worktree has no `.git` folder of its own, so
-its versions stay with its path.
+another one. It counts as the same when one of its notes is what was kept last, or one that was
+deleted and is back. While it has no notes of its own it cannot be told: the old notes are under
+**Deleted**, so that lost ones can be brought back, nothing new is taken into their versions
+except a memory or a list of notes that somebody changes or
+deletes on the page, and nothing is saved online.
+Otherwise it gets a repository of its own. The old one stays on the disk, and nothing shows it.
+In either of the last two cases, and when a deleted note comes back, an earlier yes to saving
+online no longer counts, that of a card from before too, and qbs asks again. A card from before
+does not count either for a new project with the name of one that was renamed or deleted.
+
+A linked worktree has its mark in the folder that Git keeps for it alone, which goes with the
+worktree. A submodule has no such place, so its versions stay with its path.
 
 `qbs.json` also remembers the project's folder in the notes folder, and the text of its card.
 When that whole folder was deleted, the notes still belong there, and the first one that comes
