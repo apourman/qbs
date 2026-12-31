@@ -1,9 +1,11 @@
 package presentation
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
 
 	shared "github.com/apourman/qbs/cli/shared/presentation"
@@ -17,16 +19,59 @@ type SwitchOnSandboxes interface {
 	Execute(in sandboxes.SwitchOnSandboxesInput) (sandboxes.SwitchedOnSandboxes, error)
 }
 
-// SetUp runs qbs setup, which is what opening the download qbs-setup does: after one yes it
-// installs qbs for this user and opens it.
+// InstallForUser installs qbs on Linux for one user.
+type InstallForUser interface {
+	Execute(in app.InstallForUserInput) (app.InstalledForUser, error)
+}
+
+// ShowSandboxes says what this computer lacks for sandboxes.
+type ShowSandboxes interface {
+	Execute(ctx context.Context) (sandboxes.ShownSandboxes, error)
+}
+
+// SetUp runs qbs setup, which is what opening the download qbs-setup does. On Windows it
+// installs qbs for this user after one yes and opens it; on Linux, running the download is
+// the yes.
 func (c Commands) SetUp(args []string, stdout io.Writer) error {
 	if len(args) > 0 {
 		return errors.New("setup does not accept arguments")
 	}
+	if c.InstallForUser != nil {
+		return c.setUpForUser(stdout)
+	}
 	if c.InstallQbs == nil {
-		return errors.New("setup installs qbs on Windows, and this is not Windows")
+		return errors.New("setup installs qbs on Windows and on Linux outside WSL, and this is neither")
 	}
 	return c.boxed("qbs was not installed", func() error { return c.setUp(stdout) })
+}
+
+// setUpForUser installs qbs on Linux, and says what sandboxes still lack in the words of
+// the Setup page.
+func (c Commands) setUpForUser(stdout io.Writer) error {
+	done, err := c.InstallForUser.Execute(app.InstallForUserInput{Projects: c.DefaultProjects, BySudo: c.BySudo})
+	if err != nil {
+		return err
+	}
+	said := []string{fmt.Sprintf("Installed qbs in %s, for your user only.", shared.Printable(filepath.Dir(done.Program))),
+		fmt.Sprintf("It is in the menu of your desktop, and opens the projects in %s.", shared.Printable(done.Projects))}
+	if !done.OnPath {
+		said = append(said, "A terminal finds it as qbs once you have signed out and in again.")
+	}
+	// qbs is installed by now, and its Setup page says the same.
+	if sandboxes, _ := c.ShowSandboxes.Execute(context.Background()); sandboxes.Help.What != "" {
+		said = append(said, "", sandboxes.Help.What)
+		if sandboxes.Help.Command != "" {
+			said = append(said, "", "    "+sandboxes.Help.Command, "")
+		}
+		said = append(said, sandboxes.Help.Steps...)
+		said = append(said, "")
+	}
+	if done.Opened {
+		said = append(said, "qbs is opening.")
+	}
+	said = append(said, "To take qbs away again, run: "+shared.Printable(done.Program)+" uninstall")
+	_, err = fmt.Fprintln(stdout, strings.Join(said, "\n"))
+	return err
 }
 
 func (c Commands) setUp(stdout io.Writer) error {

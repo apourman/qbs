@@ -14,6 +14,8 @@ func NewUninstallQbsUseCase(installation overview.Installation) UninstallQbsUseC
 type UninstalledQbs struct {
 	// Installed is false when there was nothing to take away.
 	Installed bool
+	// Linux says that it was installed on Linux.
+	Linux bool
 	// Icon says that the icon of the Start menu was taken too.
 	Icon bool
 	// WSL is the distribution whose qbs the icon opens, which therefore stays, or "".

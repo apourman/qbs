@@ -1,6 +1,7 @@
 package presentation_test
 
 import (
+	"context"
 	"errors"
 	"io"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"github.com/apourman/qbs/cli/overview/presentation"
 	overview "github.com/apourman/qbs/core/overview/domain"
 	app "github.com/apourman/qbs/core/overview/usecases"
+	domain "github.com/apourman/qbs/core/sandboxes/domain"
 	sandboxes "github.com/apourman/qbs/core/sandboxes/usecases"
 )
 
@@ -91,5 +93,33 @@ func TestRemovingFromWindowsListAsksFirstAndSaysWhereThingsStay(t *testing.T) {
 				t.Errorf("said %q", box.Says)
 			}
 		}
+	}
+}
+
+type linuxInstall struct{ opened bool }
+
+func (l linuxInstall) Execute(in app.InstallForUserInput) (app.InstalledForUser, error) {
+	return app.InstalledForUser{Program: "/home/alex/.local/bin/qbs", Projects: in.Projects, OnPath: true, Opened: l.opened}, nil
+}
+
+type lacksRight struct{}
+
+func (lacksRight) Execute(context.Context) (sandboxes.ShownSandboxes, error) {
+	return sandboxes.ShownSandboxes{Help: domain.NoRight.Help()}, nil
+}
+
+func TestSetUpOnLinuxNamesTheOneCommandThatGivesTheMissingRight(t *testing.T) {
+	var said strings.Builder
+	commands := presentation.Commands{InstallForUser: linuxInstall{opened: true}, ShowSandboxes: lacksRight{}, DefaultProjects: "/home/alex/Projects"}
+	if err := commands.SetUp(nil, &said); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Installed qbs in /home/alex/.local/bin", "opens the projects in /home/alex/Projects", domain.NoRight.Help().What, "    " + `sudo usermod -aG kvm "$USER"` + "\n", "qbs is opening.", "/home/alex/.local/bin/qbs uninstall"} {
+		if !strings.Contains(said.String(), want) {
+			t.Errorf("said %q, want %q", said.String(), want)
+		}
+	}
+	if err := commands.SetUp([]string{"x"}, io.Discard); err == nil {
+		t.Error("setup took an argument")
 	}
 }
