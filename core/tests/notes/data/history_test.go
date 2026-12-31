@@ -717,7 +717,7 @@ func TestTheYesOnACardOfADeletedProjectDoesNotCountForTheNextOne(t *testing.T) {
 	k := keeps(t)
 	home := filepath.Join(k.versions+"-of", "shop")
 	card := filepath.Join(home, shared.NotesCard)
-	if err := errors.Join(os.MkdirAll(home, 0o755), os.WriteFile(card, []byte("---\nonline: true\n---\n"), 0o644),
+	if err := errors.Join(os.MkdirAll(home, 0o755), os.WriteFile(card, []byte("---\nsave-online: true\n---\n"), 0o644),
 		os.Chtimes(card, time.Now().Add(-time.Hour), time.Now().Add(-time.Hour))); err != nil {
 		t.Fatal(err)
 	}
@@ -725,4 +725,53 @@ func TestTheYesOnACardOfADeletedProjectDoesNotCountForTheNextOne(t *testing.T) {
 	k.project("shop", "of the new one", true)
 	k.named("shop")
 	k.asks("a new project", k.choices())
+}
+
+func TestANewProjectAtARenamedOnesPathDoesNotTakeTheYesOfItsCard(t *testing.T) {
+	k := keeps(t)
+	home := filepath.Join(k.versions+"-of", "shop")
+	if err := errors.Join(os.MkdirAll(home, 0o755), os.WriteFile(filepath.Join(home, shared.NotesCard), []byte("---\nsave-online: false\n---\n"), 0o644)); err != nil {
+		t.Fatal(err)
+	}
+	shop := k.project("shop", "one", true)
+	of := k.open()
+	k.all(k.history(of))
+	if err := k.copyOf(of, "shop").Choose(notes.Online); err != nil {
+		t.Fatal(err)
+	}
+	k.rename(shop.dir, filepath.Join(filepath.Dir(k.dir), "store"))
+	k.named("store")
+	k.project("shop", "of the new one", true)
+	k.named("shop")
+	k.asks("a new project", k.choices())
+}
+
+// worktree makes the project called shop a linked worktree, and returns Git's folder of it.
+func (k kept) worktree() string {
+	k.Helper()
+	git := filepath.Join(k.TempDir(), "worktrees", "shop")
+	if err := errors.Join(os.MkdirAll(git, 0o755), os.MkdirAll(k.dir, 0o755),
+		os.WriteFile(filepath.Join(git, "gitdir"), []byte(filepath.Join(k.dir, ".git")+"\n"), 0o644),
+		os.WriteFile(filepath.Join(k.dir, ".git"), []byte("gitdir: "+git+"\n"), 0o644)); err != nil {
+		k.Fatal(err)
+	}
+	return git
+}
+
+func TestANewLinkedWorktreeAtARemovedOnesPathGetsNeitherItsYesNorItsVersions(t *testing.T) {
+	k := keeps(t)
+	git := k.worktree()
+	k.write("research/a.md", "one")
+	of := k.open()
+	k.all(k.history(of))
+	if err := k.copyOf(of, "shop").Choose(notes.Online); err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(os.RemoveAll(k.dir), os.RemoveAll(git)); err != nil {
+		t.Fatal(err)
+	}
+	k.worktree()
+	k.write("research/a.md", "of the new one")
+	k.asks("a new worktree", k.choices())
+	k.same("its own versions", k.was(k.named("shop"), "research/a.md"), "of the new one")
 }

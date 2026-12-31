@@ -85,13 +85,17 @@ func (h *Histories) in(folder string, all map[string]owner, loose bool, find fun
 		start = notes.Loose
 	}
 	free := dir.free(start, real)
-	var since time.Time // set when another project was at this place
+	// since is set when another project was at this place, or had this name and so this card.
+	var since time.Time
 	for name, of := range all {
-		if of.Folder != real || of.Loose != loose {
+		if of.Loose != loose {
 			continue
 		}
-		if !loose {
+		if !loose && (of.Folder == real || strings.EqualFold(stem(name), stem(free)) || strings.EqualFold(filepath.Base(of.Home), start)) {
 			since = time.Now()
+		}
+		if of.Folder != real {
+			continue
 		}
 		// Without its mark it may be another project, in the place of one that was renamed
 		// or deleted, or the same one, cloned again.

@@ -254,7 +254,7 @@ func (h *History) shares() (has, same, back bool, err error) {
 			back = true
 		}
 	}
-	return has, back, back, nil
+	return has, back, back, nil // what is back counts as the same
 }
 
 // used is how much room the versions take.
