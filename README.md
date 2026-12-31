@@ -203,8 +203,8 @@ commit and release conventions.
 
 ## License
 
-[MIT](LICENSE). Some bundled skills keep
-[their authors' own notice](THIRD_PARTY_NOTICES.md).
+[MIT](LICENSE), with [third-party
+notices](THIRD_PARTY_NOTICES.md).
 
 ## Design principles
 

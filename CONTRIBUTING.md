@@ -36,7 +36,7 @@ The tests that play a person on qbs's pages run in chrome-headless-shell, and ar
 
 `core/sandboxes/data/maker.go` names the exact versions of microsandbox, Debian and the agents that
 sandboxes get. Raise them there: nothing else brings users newer ones. The checksums of microsandbox are
-in its release. Then run the test that starts real sandboxes, on Windows or on Linux with KVM. It takes a
+in its release, and `THIRD_PARTY_NOTICES.md` names versions and links that follow them. Then run the test that starts real sandboxes, on Windows or on Linux with KVM. It takes a
 few minutes and 3 GB of memory. It also has a worker build an item, looks at the notes and skills a worker has, and talks to a chat, with a stand-in for Claude:
 
 ```sh
@@ -47,7 +47,7 @@ A new skill goes to workers too, unless it is in `Unfit` in `core/lanes/domain/i
 [docs/workers.md](docs/workers.md#what-it-has-to-work-with), with the reason.
 
 `core/forgejo/data/server.go` names the version of Forgejo and the digest of its image. Raise both there, and
-qbs [updates what users have](docs/adr/0007-forgejo.md#updating-it). The tests of it
+qbs [updates what users have](docs/adr/0007-forgejo.md#updating-it). `THIRD_PARTY_NOTICES.md` links that version. The tests of it
 download about 190 MB, and take 1 GB of memory and one to two minutes:
 
 ```sh
