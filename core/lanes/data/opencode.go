@@ -45,7 +45,7 @@ func (o OpenCode) Work(ctx context.Context, sandbox string, talk lanes.Talk) err
 	_, own := inside(o.Name())
 	rooms := Rooms{Sandboxes: o.Sandboxes}
 	var said bytes.Buffer
-	if err := rooms.script(ctx, sandbox, openCodeScript, nil, &said, own, lanes.Kit, talk.Model, talk.Session); err != nil {
+	if err := rooms.script(ctx, sandbox, openCodeScript, nil, &said, own, lanes.Kit, talk.Model, talk.Session, lanes.Copy); err != nil {
 		return err
 	}
 	if strings.TrimSpace(said.String()) == "forgotten" {
