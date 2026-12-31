@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -121,11 +122,20 @@ type forgejoView struct {
 	MemoryMB     int    `json:"memoryMB"`
 	MostMemoryMB int    `json:"mostMemoryMB"`
 	Disk         int64  `json:"disk"`
+	Version      string `json:"version"`
+	// Held says which update did not work and why, or is null.
+	Held *heldView `json:"held"`
 	// Problem says why it does not run or nothing is known, or is "".
 	Problem string `json:"problem"`
-	// Doing is what a start does now, or "", and Failed why the last one did not work.
+	// Doing is what a start or an update does now, or "", and Failed why the last start did not
+	// work.
 	Doing  string `json:"doing"`
 	Failed string `json:"failed"`
+}
+
+type heldView struct {
+	Version string `json:"version"`
+	Why     string `json:"why"`
 }
 
 type passwordView struct {
@@ -162,6 +172,15 @@ func addForgejo(mux *http.ServeMux, setup ForgejoSetup, sandboxes *sandboxing) {
 		}
 		view.Address, view.User, view.Connected, view.Running, view.Own = shown.Address, shown.User, shown.Connected, shown.Running, shown.Own
 		view.MemoryMB, view.MostMemoryMB, view.Disk = shown.Use.MemoryMB, shown.Use.MostMemoryMB, shown.Use.Disk
+		view.Version = shown.Release.Version
+		if shown.Release.Updating != "" {
+			view.Doing = "Updating it to version " + shown.Release.Updating + ". What is saved in it is copied first"
+		}
+		if held := shown.Release.Held; held != nil {
+			// What Forgejo itself said last is in its folder, for whoever looks into it.
+			why, _, _ := strings.Cut(held.Why, " It last said:\n")
+			view.Held = &heldView{held.Version, why}
+		}
 		web.Send(w, http.StatusOK, view)
 	})
 	// Like making sandboxes ready, it answers at the end and goes on when the page is closed.

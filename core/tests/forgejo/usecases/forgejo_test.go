@@ -55,6 +55,7 @@ func (s *server) Stop(context.Context) error              { s.running = false; r
 func (s *server) Key(context.Context) (string, error)     { return "key", s.step("key") }
 func (s *server) Knows(context.Context) (bool, error)     { return s.fails != "knows", nil }
 func (s *server) Answers(context.Context) bool            { return s.running }
+func (s *server) Release() (domain.Release, error)        { return domain.Release{Version: "15.0.15"}, nil }
 func (s *server) Use(context.Context) (domain.Use, error) { return domain.Use{Disk: 7}, nil }
 
 type connected string
@@ -176,9 +177,9 @@ func TestShowForgejo(t *testing.T) {
 	}{
 		"none":              {server{}, "", usecases.ShownForgejo{}},
 		"a user's own":      {server{}, owned, usecases.ShownForgejo{Own: owned}},
-		"it runs":           {server{made: true, running: true}, ours, usecases.ShownForgejo{Address: ours, User: "me", Connected: true, Running: true, Use: domain.Use{Disk: 7}}},
-		"it rests":          {server{made: true}, "", usecases.ShownForgejo{Address: ours, User: "me", Use: domain.Use{Disk: 7}}},
-		"it rests, for own": {server{made: true}, owned, usecases.ShownForgejo{Address: ours, User: "me", Own: owned, Use: domain.Use{Disk: 7}}},
+		"it runs":           {server{made: true, running: true}, ours, usecases.ShownForgejo{Address: ours, User: "me", Connected: true, Running: true, Use: domain.Use{Disk: 7}, Release: domain.Release{Version: "15.0.15"}}},
+		"it rests":          {server{made: true}, "", usecases.ShownForgejo{Address: ours, User: "me", Use: domain.Use{Disk: 7}, Release: domain.Release{Version: "15.0.15"}}},
+		"it rests, for own": {server{made: true}, owned, usecases.ShownForgejo{Address: ours, User: "me", Own: owned, Use: domain.Use{Disk: 7}, Release: domain.Release{Version: "15.0.15"}}},
 	} {
 		if got, err := usecases.NewShowForgejoUseCase(&c.server, c.to).Execute(t.Context()); got != c.want || err != nil {
 			t.Errorf("%s: %+v, %v", name, got, err)

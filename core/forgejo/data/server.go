@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/apourman/qbs/core/forgejo/domain"
@@ -28,8 +29,8 @@ import (
 
 const (
 	// Version is the release of Forgejo in image: its long-term version, unchanged, in the
-	// variant that needs no root, for both processors. A newer one changes what users have saved
-	// at their next start, so do not raise it before qbs copies that first (Backlog 247).
+	// variant that needs no root, for both processors. Raise both here: with a newer one, qbs
+	// updates what users have saved when it next starts their Forgejo.
 	Version = "15.0.15"
 	image   = "codeberg.org/forgejo/forgejo@sha256:976f532ed1953db0464b45f7efacaf5a28da77b57cd2ce56fb5c00a4bc2d8507"
 
@@ -42,12 +43,20 @@ const (
 // size was enough for a push of 300 MB. Forgejo itself uses about 230 MB.
 var size = shared.SandboxSize{Memory: 1, MostMemory: 1, Disk: shared.LeastSandboxDisk}
 
+// safely mounts a disk that holds what users have saved. With commit=1 what nobody waits for,
+// such as large files, is on it a second later.
+const safely = "commit=1,barrier=1"
+
 // Server implements domain.Server. Everything is below Dir: data/ is the Forgejo that was set
 // up, whole, and new/ one that is being made.
 type Server struct {
 	Sandboxes shared.Sandboxes
 	Dir       string
-	mu        sync.Mutex
+	// Newest is the release to run, or zero for the one that comes with qbs.
+	Newest Release
+	// updating is the version that Start updates to now, or "".
+	updating atomic.Value
+	mu       sync.Mutex
 	// release lets go of what says that this qbs uses the Forgejo, or is nil.
 	release func()
 }
@@ -83,16 +92,17 @@ func (s *Server) Account() (domain.Account, error) {
 	return domain.Account(file), nil
 }
 
-func keepAccount(folder string, account domain.Account) error {
-	data, err := json.Marshal(accountFile(account))
+// keep writes what as the file at path, which only the user can read.
+func keep(path string, what any) error {
+	data, err := json.Marshal(what)
 	if err != nil {
 		return err
 	}
-	next := accountIn(folder) + ".new" // a crash leaves the old one
+	next := path + ".new" // a crash leaves the old one
 	if err := os.WriteFile(next, data, 0o600); err != nil {
 		return err
 	}
-	return os.Rename(next, accountIn(folder))
+	return os.Rename(next, path)
 }
 
 // turn waits until no other qbs starts or stops the Forgejo.
@@ -145,7 +155,10 @@ func (s *Server) Make(ctx context.Context) (account domain.Account, err error) {
 	}
 	// Made without waiting for the disk, its tables take 3 seconds in place of 30. stop has all
 	// of it written.
-	if err := s.start(ctx, folder, account.Port, "commit=30,barrier=0"); err != nil {
+	if err := keep(releaseIn(folder), releaseFile{Release: s.newest()}); err != nil {
+		return account, err
+	}
+	if err := s.start(ctx, folder, s.newest().Image, account.Port, "commit=30,barrier=0", 90*time.Second); err != nil {
 		return account, err
 	}
 	// The password that Forgejo makes up here is seen by nobody, and gives way to one from qbs.
@@ -219,7 +232,12 @@ func (s *Server) Start(ctx context.Context) error {
 		if err := s.stop(ctx); err != nil {
 			return err
 		}
-		if err := s.start(ctx, s.data(), account.Port, "commit=1,barrier=1"); err != nil {
+		if err := s.startSaved(ctx, account.Port); err != nil {
+			return err
+		}
+	} else if is, err := s.readRelease(); err == nil && is.Next != nil {
+		// The qbs that began the update was ended, and the update was not.
+		if err := s.updated(is); err != nil {
 			return err
 		}
 	}
@@ -250,9 +268,10 @@ func settings(port int) map[string]string {
 	}
 }
 
-// start runs Forgejo with the disk in folder, mounted with options, and waits until it answers.
-func (s *Server) start(ctx context.Context, folder string, port int, options string) (err error) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute) // the first time it downloads the image
+// start runs Forgejo from image with the disk in folder, mounted with options, and waits until
+// it answers, up to patience.
+func (s *Server) start(ctx context.Context, folder, image string, port int, options string, patience time.Duration) (err error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute+patience) // the first time it downloads the image
 	defer cancel()
 	if free(port) != nil {
 		return fmt.Errorf("another program uses port %d, where Forgejo always answers. End that program, or restart the computer", port)
@@ -269,18 +288,22 @@ func (s *Server) start(ctx context.Context, folder string, port int, options str
 			_ = s.stop(context.WithoutCancel(ctx))
 		}
 	}()
-	// With commit=1 what nobody waits for, such as large files, is on the disk a second later.
 	if err := s.run(ctx, true, nil, nil, `set -e; mount -o remount,`+options+` `+inside+`; chown 1000:1000 `+inside+`
 		echo 100 >/proc/sys/vm/dirty_expire_centisecs; echo 100 >/proc/sys/vm/dirty_writeback_centisecs`); err != nil {
 		return fmt.Errorf("prepare Forgejo's disk: %w", err)
 	}
-	if err := s.run(ctx, false, settings(port), nil, `setsid nohup /usr/bin/dumb-init -- /usr/local/bin/docker-entrypoint.sh >/tmp/said 2>&1 </dev/null &`); err != nil {
+	if err := s.run(ctx, false, settings(port), nil, `setsid nohup sh -c '/usr/bin/dumb-init -- /usr/local/bin/docker-entrypoint.sh; touch /tmp/ended' >/tmp/said 2>&1 </dev/null &`); err != nil {
 		return fmt.Errorf("start Forgejo: %w", err)
 	}
-	for deadline := time.Now().Add(90 * time.Second); time.Now().Before(deadline) && ctx.Err() == nil; time.Sleep(100 * time.Millisecond) {
+	began := time.Now()
+	for try := 1; time.Since(began) < patience && ctx.Err() == nil; try++ {
 		if healthy(ctx, port) {
 			return nil
 		}
+		if try%20 == 0 && s.run(ctx, false, nil, nil, "test -e /tmp/ended") == nil {
+			break // it gave up, such as on a disk of a newer release
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 	var said bytes.Buffer
 	_ = s.run(context.WithoutCancel(ctx), false, nil, &said, "tail -c 600 /tmp/said")
@@ -414,6 +437,8 @@ func (s *Server) Use(ctx context.Context) (domain.Use, error) {
 	if use.Disk, err = files.Taken(disk(s.data())); err != nil {
 		return use, err
 	}
+	copied, _ := files.Taken(s.before()) // there is one for a week after an update
+	use.Disk += copied
 	made, err := s.made(ctx)
 	if made == nil || !made.Running || err != nil {
 		return use, err
@@ -578,5 +603,5 @@ func (s *Server) setPassword(ctx context.Context, folder string, account domain.
 		return account, fmt.Errorf("Forgejo did not take this password (%s)", resp.Status)
 	}
 	account.Password = password
-	return account, keepAccount(folder, account)
+	return account, keep(accountIn(folder), accountFile(account))
 }

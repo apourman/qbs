@@ -67,6 +67,29 @@ Git's files were empty, and one that was killed right after its first start neve
 was confirmed to be there and whole. Where the disk or the account file is missing, qbs says so
 and never makes an empty Forgejo in its place.
 
+## Updating it
+
+Raising version and digest in `server.go` is all that a release needs. A Forgejo changes its data when a
+newer one starts with it, and an older one then refuses it. So `update.go` does it when Forgejo is
+started, in this order. One that runs keeps its version until it is stopped.
+
+1. The new image is downloaded, while nothing has changed. Without internet it ends here.
+2. The disk is copied to `before.raw`. Of its 256 GB only what was written is read and takes space, which
+   Linux and Windows each tell in their own way. The copy is made outside any sandbox, bit by bit, so it
+   needs neither of the two Forgejos.
+3. `release.json` gets `next`: from now on the copy counts and not the disk.
+4. The new one starts. Once it answers, `release.json` names it.
+
+When a step fails, the copy takes the place of the disk with one rename, and the older image starts. The
+failure is written down, so that not each start tries again; after a day, or with another version, one
+does. When qbs or the computer ends in between, the next start finds `next` and goes back first. If the
+sandbox went on without qbs and answers, the update is done.
+
+An older qbs beside a newer one starts what `release.json` names, never its own older one.
+
+Tried on 30 December 2026: from the long-term version before, 11.0.16, to 15.0.15, and then with an image that
+refuses the disk. `core/tests/forgejo_test.go` does both.
+
 ## Where the code is
 
 - `core/forgejo/`: the Forgejo that comes with qbs, and only that. `projects/` works with whichever
@@ -105,8 +128,6 @@ starts it first. Where this computer cannot run sandboxes they go to GitHub, as 
 
 - **Saving notes** is built: [ADR 0008](0008-saving-notes.md). No project takes the repository for
   them, also while it is empty, since its copy on GitHub would send the notes on.
-- **Updating it.** Raising the digest alone would change everyone's data at their next start, with no
-  way back. So copy `data/` while it is stopped, then start the newer image. A running one keeps its
-  older image until it is stopped. The disk cannot be made larger yet.
+- **The disk** cannot be made larger yet.
 - **The lane.** `ShowCopiesUseCase` says how a project's copies are, and asks GitHub at each call for
   a project whose copy is on.
