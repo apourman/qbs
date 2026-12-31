@@ -521,12 +521,11 @@ async function comeBack(was) {
   const agreedNow = agreed; agreed = false;
   if (versions && was?.restart) versions.installed = was.restart; // for how it ends if the new one does not start
   if (update && was?.restart) update.newer = false;
-  const version = was?.failed ? '' : was?.restart || pressed, slow = setTimeout(show, 1000, ''); // it finishes what it was asked before
+  const version = was?.failed ? '' : was?.restart || pressed, slow = setTimeout(show, 1000, agreedNow ? SAVING : ''); // it finishes what it was asked before
   let ticket, atWork;
-  // It answers once the work is saved, which can take minutes.
-  const saving = agreedNow && setTimeout(show, 1000, SAVING);
+  // Where somebody works, it answers once that is saved, which can take minutes.
   try { ({ ticket, atWork } = await (await fetch('/api/restart', { method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify({ now:agreedNow }) })).json()); } catch {}
-  clearTimeout(slow); clearTimeout(saving);
+  clearTimeout(slow);
   // Somebody began to work since the user last looked, so they decide.
   if (atWork) { updating = { ...updating, ...was, busy:false, starting:false, doing:'' }; ask(atWork, () => comeBack(was)); return; }
   show(RESTARTING); gone = true;
@@ -778,7 +777,7 @@ function able() {
 // showSetup brings the page in line, and the first start, which has parts of it.
 function showSetup() {
   $('attention').hidden = !broken();
-  $('version').hidden = !versions; $('version').innerHTML = !versions ? '' : updateAsked ? 'The update waits for you' : updating?.busy ? [RESTARTING, SAVING].includes(updating.doing) ? esc(doing()) : `Version ${esc(versions.version)}` : finishing(versions) ? esc(finishing(versions)) : versions.window?.command || skills?.command ? '<span class="bad">Update unfinished</span>' : update?.newer ? `${DOWN}Update to ${esc(update.latest)}` : `Version ${esc(versions.version)}`;
+  $('version').hidden = !versions; $('version').innerHTML = !versions ? '' : updateAsked ? 'The update waits for you' : updating?.busy ? [RESTARTING, SAVING].includes(updating.doing) ? esc(doing()) : `Version ${esc(versions.version)}` : finishing(versions) ? esc(appWaits(versions)) : versions.window?.command || skills?.command ? '<span class="bad">Update unfinished</span>' : update?.newer ? `${DOWN}Update to ${esc(update.latest)}` : `Version ${esc(versions.version)}`;
   // The form nobody asked for goes once Git has a name from elsewhere.
   if (edit?.must && !edit.busy && named()) edit = null;
   // So does the code of someone who signed in another way, or no longer needs GitHub for code.

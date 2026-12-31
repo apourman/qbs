@@ -529,13 +529,10 @@ func (l Lanes) Open() {
 // AtWork says who is at work, or "" when nobody is.
 func (l Lanes) AtWork() string { return l.ShowAtWork.Execute().Words() }
 
-// Leaving says that Close comes soon.
-func (l Lanes) Leaving() { l.AnnounceClosing.Execute() }
-
 // Close closes every chat and ends every worker, and saves what they made. All of it can go on when
 // qbs is there again.
 func (l Lanes) Close() {
-	l.Leaving()
+	l.AnnounceClosing.Execute()
 	l.Tidying.Wait()                                                    // or the next qbs would save what an earlier one left while this one does
 	l.CloseChats.Execute()                                              // first, so that none starts another worker
 	_, _ = l.StopWorker.Execute(workers.StopWorkerInput{Closing: true}) // which has no error

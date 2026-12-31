@@ -9,6 +9,7 @@ import (
 	"github.com/apourman/qbs/core/lanes/data"
 	"github.com/apourman/qbs/core/lanes/domain"
 	"github.com/apourman/qbs/core/lanes/usecases"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 func TestAWorkerThatCarriesOnWaitsUntilItsWorkBeforeIsOver(t *testing.T) {
@@ -210,7 +211,7 @@ func TestTheNextQbsWaitsForOneThatCloses(t *testing.T) {
 	<-closed
 	select {
 	case <-waited:
-	case <-time.After(10 * time.Second):
+	case <-time.After(machine.Patience):
 		t.Fatal("the next one waits for one that has closed")
 	}
 	if next.Elsewhere(folder) {

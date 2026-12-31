@@ -40,6 +40,7 @@ func TestQbsCutsOffASaveBeforeItEnds(t *testing.T) {
 	qbs := presentation.App{
 		Open: func(string) presentation.Page {
 			return presentation.Page{Changing: &sync.Mutex{}, KeepVersions: keepNoVersions{}, OpenLanes: func() {}, CloseLanes: func() {},
+				LeavingLanes: func() {}, AtWork: func() string { return "" },
 				Saving:  presentation.NoteSaving{SaveNotes: save, TurnOffSaving: turnsOff{}},
 				Forgejo: presentation.ForgejoSetup{KeepForgejo: keepForgejo{r}, LeaveForgejo: leaveForgejo{r}, HandOverForgejo: handOverForgejo{r}}}
 		},

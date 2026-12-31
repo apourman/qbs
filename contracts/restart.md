@@ -27,13 +27,16 @@ Before the start, the older one lets go of the Forgejo that comes with qbs, whic
 and is the newer one's to end. It also ends its workers and chats and saves what they made, before
 it gives its page the ticket for the newer one, since that can take minutes.
 
+It does so only for `qbs app` and `qbs backlog`, once every request is answered. The ports stay open
+all along, so no other program can take them, and a browser that connects meanwhile waits.
+
 An older qbs that closes, for this or for `/api/stop`, holds a lock on the file `closing` beside
 its own lock for each folder of projects (`~/.local/share/qbs/lanes-held/<hash of the folder>/`)
 until what its workers made is saved. A newer one waits for that lock before it looks after what
 an earlier qbs left.
 
-It does so only for `qbs app` and `qbs backlog`, once every request is answered. The ports stay open
-all along, so no other program can take them, and a browser that connects meanwhile waits.
+While somebody works in it, what it answers at `/api/app` says who in `atWork`, so that `qbs update`
+of another version can ask first.
 
 ## What the newer qbs does
 

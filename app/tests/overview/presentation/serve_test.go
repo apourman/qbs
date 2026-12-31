@@ -127,6 +127,7 @@ func TestAReplacedQbsLetsGoOfForgejoAndTakesItBack(t *testing.T) {
 	qbs := presentation.App{
 		Open: func(string) presentation.Page {
 			return presentation.Page{Changing: &sync.Mutex{}, KeepVersions: keepNoVersions{}, OpenLanes: func() {}, CloseLanes: func() {},
+				LeavingLanes: func() {}, AtWork: func() string { return "" },
 				Saving:  presentation.NoteSaving{SaveNotes: saveNoNotes{}},
 				Forgejo: presentation.ForgejoSetup{KeepForgejo: keepForgejo{r}, LeaveForgejo: leaveForgejo{r}, HandOverForgejo: handOverForgejo{r}}}
 		},
@@ -195,6 +196,8 @@ func TestARestartAsksFirstAndGivesItsTicketOnceTheWorkIsSaved(t *testing.T) {
 	r := &replaced{started: make(chan struct{}), goOn: make(chan struct{})}
 	saving, saved := make(chan struct{}), make(chan struct{})
 	var closes, opens atomic.Int32
+	var idle atomic.Bool
+	changing, changed := make(chan struct{}), make(chan struct{})
 	qbs := presentation.App{
 		Open: func(string) presentation.Page {
 			return presentation.Page{Changing: &sync.Mutex{}, KeepVersions: keepNoVersions{},
@@ -205,7 +208,17 @@ func TestARestartAsksFirstAndGivesItsTicketOnceTheWorkIsSaved(t *testing.T) {
 						<-saved
 					}
 				},
-				AtWork:  func() string { return words },
+				LeavingLanes: func() {},
+				AtWork: func() string {
+					if idle.Load() {
+						return ""
+					}
+					return words
+				},
+				Lanes: http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+					close(changing)
+					<-changed
+				}),
 				Saving:  presentation.NoteSaving{SaveNotes: saveNoNotes{}},
 				Forgejo: presentation.ForgejoSetup{KeepForgejo: keepForgejo{r}, LeaveForgejo: leaveForgejo{r}, HandOverForgejo: handOverForgejo{r}}}
 		},
@@ -229,6 +242,21 @@ func TestARestartAsksFirstAndGivesItsTicketOnceTheWorkIsSaved(t *testing.T) {
 	}
 	if closes.Load() != 0 {
 		t.Fatal("the workers were ended without the user's word")
+	}
+	// Somebody may begin to work while a restart waits for a change to end.
+	idle.Store(true)
+	change, answered := make(chan string, 1), make(chan string, 1)
+	go func() { change <- ask("POST", "/api/lanes/say") }()
+	<-changing
+	go func() { answered <- ask("POST", "/api/restart") }()
+	if !machine.Until(func() bool { return strings.Contains(ask("POST", "/api/nothing"), "restarting") }) {
+		t.Fatal("the restart does not wait for the change")
+	}
+	idle.Store(false)
+	close(changed)
+	<-change
+	if said := <-answered; !strings.Contains(said, words) || closes.Load() != 0 {
+		t.Fatal("it restarts over who began meanwhile:", said)
 	}
 	// However long the user thinks, another start of qbs does not end this one under them.
 	time.Sleep(2100 * time.Millisecond)

@@ -186,7 +186,7 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 	copyCode := making.NewCopyCodeUseCase(checkout, forgejo, github, func() { time.Sleep(beforeLookingAgain) })
 	return overviewpage.Page{
 		Lanes: workers.Handler(), OpenLanes: workers.Open, CloseLanes: workers.Close,
-		LeavingLanes: workers.Leaving, AtWork: workers.AtWork,
+		LeavingLanes: workers.AnnounceClosing.Execute, AtWork: workers.AtWork,
 		Changing:          changing,
 		ShowSetup:         making.NewShowSetupUseCase(disk, settings, projectfiles.Git{}, forgejo, github, bundled{sandboxes}, ownGit),
 		GetGit:            making.NewGetGitUseCase(ownGit),

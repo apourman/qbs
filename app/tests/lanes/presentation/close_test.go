@@ -9,6 +9,7 @@ import (
 	"github.com/apourman/qbs/app/lanes/presentation"
 	lanes "github.com/apourman/qbs/core/lanes/domain"
 	workers "github.com/apourman/qbs/core/lanes/usecases"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 type (
@@ -40,7 +41,7 @@ func TestCloseWaitsForTheLookAfterAnEarlierQbs(t *testing.T) {
 	close(tidy.done)
 	select {
 	case <-closed:
-	case <-time.After(10 * time.Second):
+	case <-time.After(machine.Patience):
 		t.Fatal("it does not close")
 	}
 }

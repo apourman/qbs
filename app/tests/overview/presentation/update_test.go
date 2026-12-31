@@ -105,6 +105,7 @@ func TestARestartThatWaitsAsksWhileSomebodyWorks(t *testing.T) {
 		await says('`+whoIsAtWork+`');
 		(await until('the choice', () => $('#update-leave'))).click();
 		await until('the way on', () => $('#go-on') && !$('#update-now'));
+		await until('the way on, at the top too', () => $('#version').textContent.includes('Go on to 1.3.0'));
 		$('#go-on').click();
 		(await until('the question again', () => $('#update-now'))).click();
 		while (!(await (await fetch('/did')).text()).includes('now=true')) await tick();

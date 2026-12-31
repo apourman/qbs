@@ -54,8 +54,6 @@ type updating struct {
 	atWork func() string
 	// closeLanes ends the workers and chats, and returns once what they made is saved.
 	closeLanes func()
-	// closing says that it is about to do that for the new qbs, so nothing is begun any more.
-	closing atomic.Bool
 
 	mu  sync.Mutex
 	now updateView
@@ -121,7 +119,10 @@ func (u *updating) counting(next http.Handler) http.Handler {
 		if r.Method != http.MethodGet && r.URL.Path != "/api/restart" && r.URL.Path != "/api/stop" {
 			u.changes.Add(1)
 			defer u.changes.Add(-1)
-			if u.closing.Load() {
+			u.mu.Lock()
+			closing := u.leaving > 0 // for the new qbs, so nothing is begun any more
+			u.mu.Unlock()
+			if closing {
 				web.Fail(w, http.StatusConflict, "qbs is restarting to update. Try again in a moment.")
 				return
 			}
@@ -155,17 +156,28 @@ func (u *updating) leave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u.leaving++
-	u.closing.Store(true)
 	u.mu.Unlock()
 	for u.changes.Load() > 0 {
 		select {
 		case <-r.Context().Done():
 			u.mu.Lock()
 			u.leaving--
-			u.closing.Store(u.leaving > 0)
 			u.mu.Unlock()
 			return
 		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	// What was still being changed may have set somebody to work.
+	if atWork = u.atWork(); atWork != "" && !body.Now {
+		u.mu.Lock()
+		alone := u.leaving == 1 // or another page has the user's word
+		if alone {
+			u.leaving--
+		}
+		u.mu.Unlock()
+		if alone {
+			web.Send(w, http.StatusOK, map[string]string{"atWork": atWork})
+			return
 		}
 	}
 	saved := make(chan struct{})
@@ -195,7 +207,6 @@ func (u *updating) stays() {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.leaving, u.now.Restart = 0, ""
-	u.closing.Store(false)
 	select {
 	case <-u.restart: // a second page asked, for the same start
 	default:

@@ -188,12 +188,6 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	stop := make(chan struct{}, 1)
 	mux := http.NewServeMux()
 	page := a.Open(running.Folder)
-	if page.AtWork == nil {
-		page.AtWork = func() string { return "" }
-	}
-	if page.LeavingLanes == nil {
-		page.LeavingLanes = func() {}
-	}
 	var replaced atomic.Bool
 	noted, sent := &watch{}, &watch{}
 	go noted.run(page.KeepVersions.Execute, eachLook, 0, "qbs keeps no versions of some notes")
@@ -293,7 +287,7 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 		sent.stays()
 		page.Saving.watch.stays()
 		update.stays()
-		page.OpenLanes() // it runs their workers again, and another qbs is to see that
+		page.OpenLanes() // it serves the lanes again, and another qbs is to see that
 	}
 }
 
