@@ -22,6 +22,7 @@ type sandboxCases struct {
 	SetUpSandboxes    sandboxes.SetUpSandboxesUseCase
 	RemoveSandboxes   sandboxes.RemoveSandboxesUseCase
 	ChangeSandboxSize sandboxes.ChangeSandboxSizeUseCase
+	SwitchOnSandboxes sandboxes.SwitchOnSandboxesUseCase
 }
 
 // wireSandboxes keeps sandboxes beside the skills, in the user's own folder.
@@ -40,5 +41,6 @@ func wireSandboxes() sandboxCases {
 		SetUpSandboxes:    sandboxes.NewSetUpSandboxesUseCase(maker, counted, computer),
 		RemoveSandboxes:   sandboxes.NewRemoveSandboxesUseCase(maker),
 		ChangeSandboxSize: sandboxes.NewChangeSandboxSizeUseCase(sizes, computer),
+		SwitchOnSandboxes: sandboxes.NewSwitchOnSandboxesUseCase(sandboxfiles.HypervisorPart{}),
 	}
 }

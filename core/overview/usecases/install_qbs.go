@@ -35,6 +35,8 @@ const (
 type InstallQbsInput struct {
 	Projects string
 	Icon     IconChoice
+	// Open starts qbs once it is installed.
+	Open bool
 }
 
 // InstalledQbs is what was installed.
@@ -64,9 +66,10 @@ func (u InstallQbsUseCase) Execute(in InstallQbsInput) (InstalledQbs, error) {
 		return done, nil
 	}
 	window, noWindow := overview.DownloadWindow(u.releases, u.version, u.processor)
+	linux, noLinux := overview.DownloadLinux(u.releases, u.version, u.processor)
 	var wrong shared.ChecksumError
-	if errors.As(noWindow, &wrong) {
-		return InstalledQbs{}, fmt.Errorf("nothing was installed: %w", noWindow)
+	if wrongly := errors.Join(noWindow, noLinux); errors.As(wrongly, &wrong) {
+		return InstalledQbs{}, fmt.Errorf("nothing was installed: %w", wrongly)
 	}
 	if done.Folder, err = u.installation.Put(); err != nil {
 		return InstalledQbs{}, err
@@ -76,11 +79,19 @@ func (u InstallQbsUseCase) Execute(in InstallQbsInput) (InstalledQbs, error) {
 	}
 	done.NoWindow = noWindow
 	done.Kept = done.WSL != "" && in.Icon == IconStays
+	// Without the qbs for Linux, the first worker fetches it.
+	if noLinux == nil {
+		_ = u.installation.PutLinux(linux, u.version)
+	}
 	switch {
 	case done.Kept:
-		return done, nil
 	case noWindow == nil:
-		return done, u.installation.AddWindowIcon(in.Projects)
+		err = u.installation.AddWindowIcon(in.Projects)
+	default:
+		err = u.installation.AddBrowserIcon("app", "--from-icon", in.Projects)
 	}
-	return done, u.installation.AddBrowserIcon("app", "--from-icon", in.Projects)
+	if err != nil || !in.Open {
+		return done, err
+	}
+	return done, u.installation.Open(in.Projects)
 }

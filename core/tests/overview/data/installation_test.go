@@ -24,7 +24,7 @@ func TestInstallationPutsQbsOnWindowsAndTakesItAllAway(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", local)
 	installation := overviewfiles.Installation{
 		Name:     "qbs-test-" + strconv.Itoa(os.Getpid()),
-		Desktop:  overviewfiles.Desktop{Icon: []byte("png"), Notices: []byte("licences")},
+		Desktop:  overviewfiles.Desktop{Icon: []byte("png"), Notices: []byte("licences"), Licence: []byte("licence")},
 		Settings: filepath.Join(t.TempDir(), "qbs"),
 	}
 	// The folder's name has a space and a letter outside English, as a user's name may.

@@ -4,6 +4,7 @@ package presentation
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -65,6 +66,18 @@ type (
 	UninstallQbs interface {
 		Execute() (app.UninstalledQbs, error)
 	}
+	// ShowInstallation says where qbs is or goes on Windows.
+	ShowInstallation interface {
+		Execute(in app.ShowInstallationInput) (app.ShownInstallation, error)
+	}
+	// AddWebView installs what qbs's window needs, where Windows lacks it.
+	AddWebView interface {
+		Execute(in app.AddWebViewInput) (asks bool, err error)
+	}
+	// ShowBox puts a box of Windows on the screen.
+	ShowBox interface {
+		Execute(box overview.Box) (yes bool, err error)
+	}
 	// ReadKey reads the key that keeps others on this computer out.
 	ReadKey interface{ Execute() (overview.Key, error) }
 	// CheckConnection reports whether a connection comes from this user.
@@ -109,6 +122,13 @@ type Commands struct {
 	// UninstallQbs are nil elsewhere.
 	InstallQbs   InstallQbs
 	UninstallQbs UninstallQbs
+	// ShowInstallation, ShowBox and SwitchOnSandboxes serve qbs setup and uninstall --ask,
+	// on Windows. DefaultProjects is the folder of projects for one who has no icon yet.
+	ShowInstallation  ShowInstallation
+	ShowBox           ShowBox
+	SwitchOnSandboxes SwitchOnSandboxes
+	AddWebView        AddWebView
+	DefaultProjects   string
 	// Input is where the answer to a question of AddIcon or InstallQbs is read.
 	Input io.Reader
 	// Address is where the page is served, unless something else uses it.
@@ -310,21 +330,67 @@ func (c Commands) install(folder string, stdout io.Writer) error {
 	return err
 }
 
-// Uninstall runs qbs uninstall args.
+// Uninstall runs qbs uninstall args. With --ask it is what Windows's list of installed apps
+// runs, so it asks and answers in boxes.
 func (c Commands) Uninstall(args []string, stdout io.Writer) error {
-	if len(args) > 0 {
+	ask := len(args) == 1 && args[0] == "--ask"
+	if len(args) > 0 && !ask {
 		return errors.New("uninstall does not accept arguments")
 	}
 	if c.UninstallQbs == nil {
 		return errors.New("uninstall takes away what qbs app --icon installs on Windows, and this is not Windows")
 	}
+	if ask {
+		return c.boxed("qbs was not removed", func() error { return c.askAndUninstall(stdout) })
+	}
 	done, err := c.UninstallQbs.Execute()
 	if err != nil {
 		return err
 	}
-	if !done.Installed {
-		_, err = fmt.Fprintln(stdout, "qbs is not installed for your Windows account, so there is nothing to take away.")
+	_, err = fmt.Fprint(stdout, tookAway(done))
+	return err
+}
+
+func (c Commands) askAndUninstall(stdout io.Writer) error {
+	shown, err := c.ShowInstallation.Execute(app.ShowInstallationInput{})
+	if err != nil {
 		return err
+	}
+	yes, err := c.ShowBox.Execute(overview.Box{Kind: overview.CarefulQuestion, Says: "Remove qbs from this computer?\n\n" + stays(cmp.Or(shown.Projects, c.usualProjects()), shown.Notes)})
+	if err != nil || !yes {
+		return err
+	}
+	done, err := c.UninstallQbs.Execute()
+	if err != nil {
+		return err
+	}
+	done.Projects = cmp.Or(done.Projects, c.usualProjects())
+	_, err = c.ShowBox.Execute(overview.Box{Says: tookAway(done)})
+	return err
+}
+
+// usualProjects is the folder that qbs setup made for projects, or "" when there is none. It
+// is named where no icon says which folder was opened.
+func (c Commands) usualProjects() string {
+	if _, err := os.Stat(c.DefaultProjects); err != nil {
+		return ""
+	}
+	return c.DefaultProjects
+}
+
+// boxed runs do, and says in a box why it failed, since its terminal closes with it.
+func (c Commands) boxed(failed string, do func() error) error {
+	err := do()
+	if err != nil {
+		_, _ = c.ShowBox.Execute(overview.Box{Says: failed + ": " + err.Error()})
+	}
+	return err
+}
+
+// tookAway says what an uninstall did, and where what it left is.
+func tookAway(done app.UninstalledQbs) string {
+	if !done.Installed {
+		return "qbs is not installed for your Windows account, so there is nothing to take away.\n"
 	}
 	said := "Took qbs away: the program, its window, its settings and its PATH entry.\n"
 	switch {
@@ -333,8 +399,19 @@ func (c Commands) Uninstall(args []string, stdout io.Writer) error {
 	case done.WSL != "":
 		said += fmt.Sprintf("The icon in your Start menu opens qbs in %s, so it stays.\n", shared.Printable(done.WSL))
 	}
-	_, err = fmt.Fprint(stdout, said+"Your projects and saved notes are where they were, and so is what qbs sync gave your agents.\n")
-	return err
+	return said + stays(done.Projects, done.Notes) + "\n"
+}
+
+// stays says where the user's projects and notes are, which an uninstall leaves.
+func stays(projects, notes string) string {
+	said := "Your projects and saved notes are where they were, and so is what qbs sync gave your agents."
+	if projects != "" {
+		said += "\nProjects: " + shared.Printable(projects)
+	}
+	if notes != "" {
+		said += "\nNotes: " + shared.Printable(notes)
+	}
+	return said
 }
 
 // printAddress prints the line that gives another program a way into the app for folder,

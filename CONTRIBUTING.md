@@ -64,7 +64,9 @@ sets the first release PR to `0.0.1`. The `simple` strategy writes the plain
 merges the release PR into `master`, then creates the `v0.0.1` tag and a draft
 GitHub release. GoReleaser validates the tagged `VERSION`, builds six CGO-free
 binaries and the Windows window for two processors, uploads the binaries'
-archives, the window's files and `SHA256SUMS`, and publishes the draft only
+archives, the installer for Windows (`qbs-setup_*.exe`,
+[ADR 0012](docs/adr/0012-windows-installer.md)), the window's files, `LICENSE`, the notices and
+`SHA256SUMS`, and publishes the draft only
 after successful uploads. A build or validation failure leaves the release as
 a draft for investigation.
 
