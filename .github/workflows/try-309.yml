@@ -17,8 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [before, after, raw]
-        copy: [1, 2]
+        copy: [1, 2, 3, 4, 5, 6]
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -26,17 +25,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: As it was
-        if: matrix.what == 'before'
+      - name: Steps
         shell: bash
         run: |
-          git fetch -q --depth 1 origin next
-          git show FETCH_HEAD:core/shared/data/program.go > core/shared/data/program.go
-          echo 'func PutBack(string) bool { return false }' >> core/shared/data/program.go
-      - name: Under load
-        shell: bash
-        run: |
-          [ ${{ matrix.what }} != raw ] || export QBS_RAW=1
-          go test -count=1 -timeout 25m -v -run 'TestProbeUnderLoad' ./core/tests/shared/data
-          [ ${{ matrix.what }} = raw ] || go test -count=20 -v -run 'TestARunningProgram' ./core/tests/shared/data | grep -v RUN
+          systeminfo | grep -iE "OS Name|OS Version|Processor|Memory:" ; echo "TEMP $TEMP"
+          go test -count=1 -timeout 25m -v -run 'TestProbeOldSwapSteps' ./core/tests/shared/data
         continue-on-error: true

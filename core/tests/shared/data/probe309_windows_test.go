@@ -8,41 +8,14 @@ import (
 	"path/filepath"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
-	"github.com/apourman/qbs/core/shared/data"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // Temporary, for Backlog 309.
-
-// load keeps the processors and the disk busy, as the tests of other packages do.
-func load(t *testing.T) (end func()) {
-	dir := t.TempDir()
-	var stop atomic.Bool
-	var busy sync.WaitGroup
-	for n := range 4 {
-		busy.Go(func() {
-			for x := 1; !stop.Load(); x = x*31 + 7 {
-			}
-		})
-		busy.Go(func() {
-			whole := make([]byte, 8<<20)
-			for !stop.Load() {
-				at := filepath.Join(dir, fmt.Sprint(n))
-				file, err := os.Create(at)
-				if err != nil {
-					continue
-				}
-				_, _ = file.Write(whole)
-				_ = file.Sync()
-				file.Close()
-				_ = os.Remove(at)
-			}
-		})
-	}
-	return func() { stop.Store(true); busy.Wait() }
-}
 
 func posixly(from, to string) error {
 	root, err := os.OpenRoot(filepath.Dir(to))
@@ -53,97 +26,110 @@ func posixly(from, to string) error {
 	return root.Rename(filepath.Base(from), filepath.Base(to))
 }
 
-func TestProbeUnderLoad(t *testing.T) {
-	raw := func(names int, rename func(from, to string) error) func(program []byte, path string) error {
-		rounds := 0
-		return func(program []byte, path string) error {
-			rounds++
-			file, old := filepath.Join(filepath.Dir(path), fmt.Sprintf("qbs-%d.new.exe", rounds)), filepath.Join(filepath.Dir(path), fmt.Sprintf("qbs-%d.old", rounds))
-			if err := os.WriteFile(file, program, 0o755); err != nil {
-				return err
-			}
-			if names == 2 {
-				if err := os.Link(path, old); err != nil {
-					return err
+func number(err error) string {
+	var no syscall.Errno
+	if errors.As(err, &no) {
+		return fmt.Sprintf("%d", uintptr(no))
+	}
+	return fmt.Sprint(err)
+}
+
+// The earlier swap with a running program at path, step by step.
+func TestProbeOldSwapSteps(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	program, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, way := range []string{"MoveFileEx", "POSIX"} {
+		for _, running := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, running %v", way, running), func(t *testing.T) {
+				rename := os.Rename
+				if way == "POSIX" {
+					rename = posixly
 				}
-				defer os.Remove(old)
-			}
-			var err error
-			for range 200 {
-				if err = rename(file, path); err == nil {
-					return nil
-				}
-				time.Sleep(time.Millisecond)
-			}
-			return err
-		}
-	}
-	ways := []struct {
-		name string
-		put  func(program []byte, path string) error
-	}{
-		{"PutProgram", func(program []byte, path string) error { return data.PutProgram(program, path, 0o755, nil) }},
-	}
-	if os.Getenv("QBS_RAW") != "" {
-		ways = append(ways[:0:0], []struct {
-			name string
-			put  func(program []byte, path string) error
-		}{
-			{"MoveFileEx, 1 name", raw(1, os.Rename)}, {"MoveFileEx, 2 names", raw(2, os.Rename)},
-			{"POSIX, 1 name", raw(1, posixly)}, {"POSIX, 2 names", raw(2, posixly)},
-		}...)
-	}
-	for _, way := range ways {
-		for _, size := range []int{5, 8 << 20} {
-			for _, looks := range []string{"stat", "open"} {
-				t.Run(fmt.Sprintf("%s, %d bytes, %s", way.name, size, looks), func(t *testing.T) {
-					defer load(t)()
-					path := filepath.Join(t.TempDir(), "qbs.exe")
-					program := make([]byte, size)
+				said := map[string]int{}
+				rounds, last, slowest := 0, 0, time.Duration(0)
+				none := 0
+				for until := time.Now().Add(60 * time.Second); time.Now().Before(until); rounds++ {
+					dir := t.TempDir()
+					path, file, old := filepath.Join(dir, "qbs.exe"), filepath.Join(dir, "qbs-1.new.exe"), filepath.Join(dir, "qbs-1.old")
 					if err := os.WriteFile(path, program, 0o755); err != nil {
 						t.Fatal(err)
 					}
+					end := func() {}
+					if running {
+						end = machine.Wait(t, path, "")
+					}
 					var stop atomic.Bool
-					var looked, none, gaps, longest atomic.Int64
-					var watchers sync.WaitGroup
-					for range 2 {
-						watchers.Go(func() {
-							var since time.Time
-							for !stop.Load() {
-								var err error
-								if looks == "stat" {
-									_, err = os.Stat(path)
-								} else {
-									var file *os.File
-									if file, err = os.Open(path); err == nil {
-										file.Close()
-									}
-								}
-								looked.Add(1)
-								if errors.Is(err, fs.ErrNotExist) {
-									none.Add(1)
-									if since.IsZero() {
-										since = time.Now()
-										gaps.Add(1)
-									}
-									longest.Store(max(longest.Load(), int64(time.Since(since))))
-								} else {
-									since = time.Time{}
-								}
+					var gone atomic.Int64
+					var watcher sync.WaitGroup
+					watcher.Go(func() {
+						for !stop.Load() {
+							if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+								gone.Add(1)
 							}
-						})
-					}
-					rounds, failed := 0, 0
-					for until := time.Now().Add(25 * time.Second); time.Now().Before(until); rounds++ {
-						if err := way.put(program, path); err != nil {
-							failed++
 						}
+					})
+					new, _ := os.Create(file)
+					_, _ = new.Write(program)
+					_ = new.Sync()
+					new.Close()
+					began, steps := time.Now(), ""
+					for {
+						if err := rename(file, path); err == nil {
+							steps += " R"
+							break
+						} else {
+							steps += " r" + number(err)
+						}
+						single := os.Link(path, old)
+						if single != nil {
+							steps += " l" + number(single)
+							said["link "+number(single)]++
+						} else {
+							if err := rename(file, path); err == nil {
+								steps += " LR"
+								break
+							} else {
+								steps += " Lr" + number(err)
+							}
+							if err := os.Remove(old); err != nil {
+								steps += " d" + number(err)
+								said["remove "+number(err)]++
+							}
+						}
+						if time.Since(began) > 2*time.Second {
+							if single != nil {
+								last++
+							}
+							steps += " END"
+							break
+						}
+						time.Sleep(20 * time.Millisecond)
 					}
+					took := time.Since(began)
 					stop.Store(true)
-					watchers.Wait()
-					t.Logf("RESULT %s, %d bytes, %s: replaced %d times, %d failed; looked %d times, none %d times in %d gaps, the longest %v", way.name, size, looks, rounds, failed, looked.Load(), none.Load(), gaps.Load(), time.Duration(longest.Load()))
-				})
-			}
+					watcher.Wait()
+					end()
+					if slowest < took {
+						slowest = took
+					}
+					if gone.Load() > 0 {
+						none++
+					}
+					if took > 500*time.Millisecond || gone.Load() > 0 {
+						if len(steps) > 300 {
+							steps = steps[:200] + " … " + steps[len(steps)-90:]
+						}
+						t.Logf("round %d took %v, %d looks found none:%s", rounds, took, gone.Load(), steps)
+					}
+				}
+				t.Logf("RESULT %s, running %v: %d rounds, %d came to the last way, %d with a moment without one, slowest %v; %v", way, running, rounds, last, none, slowest, said)
+			})
 		}
 	}
 }
