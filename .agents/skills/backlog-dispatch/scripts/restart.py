@@ -30,6 +30,21 @@ NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 LIMIT = re.compile(rb"hit your [^\n]{0,60}limit", re.I)
 
 
+# The exit code that a signal asked for.
+asked = []
+
+
+def stop(number, _):
+    asked.append(128 + number)
+    sys.exit(128 + number)
+
+
+def go_on():
+    """End here when a signal asked for it and was lost: Python drops what is raised inside a __del__."""
+    if asked:
+        sys.exit(asked[0])
+
+
 def say(text):
     print(time.strftime("%d %b %H:%M"), text, flush=True)
 
@@ -103,6 +118,7 @@ def start(agent, names, root):
         child = subprocess.Popen([*agent, "/backlog-dispatch resume " + " ".join(names)], cwd=root,
                                  stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
         try:
+            go_on()
             code = child.wait()
         finally:
             if child.poll() is None:
@@ -165,6 +181,7 @@ def watch(root, folder, wanted, agent, every, quiet, after_limit, tries):
         if news != said:
             say(news)
         said = None if free else news
+        go_on()
         if free:
             limited = start(agent, free, root)
             for name in free:
@@ -173,6 +190,7 @@ def watch(root, folder, wanted, agent, every, quiet, after_limit, tries):
             if limited:
                 say(f"the account's limit is used up; next try in {after_limit / 60:g} minutes")
                 wait = after_limit
+        go_on()
         time.sleep(wait)
 
 
@@ -200,7 +218,9 @@ def main(argv):
     except BlockingIOError:
         sys.exit("another restart.py watches this project already")
     for number in (signal.SIGTERM, signal.SIGHUP):
-        signal.signal(number, lambda n, _: sys.exit(128 + n))
+        signal.signal(number, stop)
+    # go_on ends it then, so there is nothing to tell.
+    sys.unraisablehook = lambda lost: lost.exc_type is SystemExit or sys.__unraisablehook__(lost)
     return watch(root, folder, got.lists, agent, got.every * 60, got.quiet * 60, got.after_limit * 60, got.tries)
 
 

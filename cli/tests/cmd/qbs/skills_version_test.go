@@ -122,6 +122,7 @@ func TestTheSkillsRowFollowsWhatQbsSyncInstalled(t *testing.T) {
 			await fetch('/test/' + path);
 			comeBack();
 			await until(path, () => says() === 'Older than qbs' + notes && line() === 'Update unfinished');
+			await until('the button', () => $('#update'));
 			check(path + ' has a triangle and the button', marked('Needs attention').querySelector('.tri') && !skills().querySelector('code') && $('#update').textContent === 'Update');
 		};
 		await current('the first sync');

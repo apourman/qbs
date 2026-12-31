@@ -135,6 +135,31 @@ def test_leaves_a_list_someone_works_on(p):
         p.waits("crash: someone is on it")
 
 
+# Delivers SIGTERM while a __del__ runs, where Python drops what the handler raises.
+INTERRUPT = """import os, runpy, signal, subprocess, sys
+destroy, script = subprocess.Popen.__del__, sys.argv.pop(1)
+def interrupted(self, *args, **kwargs):
+    if signal.getsignal(signal.SIGTERM) != signal.SIG_DFL:  # the script listens by now
+        subprocess.Popen.__del__ = destroy
+        os.kill(os.getpid(), signal.SIGTERM)
+    destroy(self, *args, **kwargs)
+subprocess.Popen.__del__ = interrupted
+sys.path.insert(0, os.path.dirname(script))
+sys.argv[0] = script
+runpy.run_path(script, run_name="__main__")
+"""
+
+
+def test_ends_when_the_signal_arrives_where_it_cannot_be_raised(p):
+    p.list()
+    p.working(sessionId="top-1")
+    command = [sys.executable, "-B", "-c", INTERRUPT, SCRIPT, "--every", "0.0005", "--quiet", "1", "--", "agent"]
+    loop = subprocess.run(command, cwd=p.root, env=p.env, text=True, timeout=60,
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    assert loop.returncode == 128 + signal.SIGTERM and "Traceback" not in loop.stdout, (loop.returncode, loop.stdout)
+    assert not p.started(), p.started()
+
+
 def test_other_sessions_are_not_on_it(p):
     for session in (
         {"sessionId": "top-1", "status": "idle"},                         # its turn is over

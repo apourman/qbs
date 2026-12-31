@@ -84,6 +84,7 @@ func TestTheWindowsWindowRowFollowsWhatIsInstalled(t *testing.T) {
 		await older('one from before qbs kept track', '/test/old');
 		const bad = $('#version .bad');
 		check('the line has a triangle, in the colour of text', bad && f.contentWindow.getComputedStyle(bad, '::before').borderBottomStyle === 'solid' && f.contentWindow.getComputedStyle(bad).color === f.contentWindow.getComputedStyle(f.contentDocument.body).color);
+		await until('the button', () => $('#update'));
 		check('the button, in place of a command', !win().querySelector('code') && $('#update').textContent === 'Update');
 		$('#version').click();
 		await until('its part of Setup', () => f.contentDocument.activeElement === $('#versions'));

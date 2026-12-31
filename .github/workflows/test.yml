@@ -8,6 +8,12 @@ on:
 permissions:
   contents: read
 
+env:
+  # The pages' tests play a person in this browser. Where one is needed, they fail without it
+  # instead of being skipped, so that they cannot drop out unseen.
+  CHROME_VERSION: 159.0.8154.112
+  QBS_TEST_NEEDS_CHROME: '1'
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -23,7 +29,11 @@ jobs:
       - run: pip install numpy==2.3.4 openimageio==3.1.13.1
       # The shells a WSL user may log in to, which the window's tests run and skip when missing.
       - run: sudo apt-get update && sudo apt-get install -y zsh fish
-      - run: make test
+      - name: A browser for the pages
+        run: |
+          installed=$(npx --yes @puppeteer/browsers@3.3.1 install "chrome-headless-shell@$CHROME_VERSION" --path "$RUNNER_TEMP/browser" | tail -n 1)
+          echo "QBS_TEST_CHROME=${installed#* }" >> "$GITHUB_ENV"
+      - run: make test GOTESTFLAGS=-v
   # qbs on plain Windows, at every promotion: it takes 12 to 21 minutes, too long to wait for at each
   # merge into next. The window's own program is tested by window.yml.
   windows:
@@ -44,11 +54,10 @@ jobs:
           wsl.exe --status
           if ($LASTEXITCODE -eq 0) { throw 'WSL still works' }
           exit 0
-      # The pages' tests play a person in this browser, and are skipped without one.
       - name: A browser for the pages
         shell: bash
         run: |
-          installed=$(npx --yes @puppeteer/browsers@3.3.1 install chrome-headless-shell@stable --path "$RUNNER_TEMP/browser" | tail -n 1)
+          installed=$(npx --yes @puppeteer/browsers@3.3.1 install "chrome-headless-shell@$CHROME_VERSION" --path "$RUNNER_TEMP/browser" | tail -n 1)
           echo "QBS_TEST_CHROME=${installed#* }" >> "$GITHUB_ENV"
       # The tests of the program play every update for real, which is slow here.
       - run: go test -v -timeout 20m ./...

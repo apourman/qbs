@@ -25,6 +25,10 @@ also runs the Go tests on plain Windows, with WSL switched off, which takes 12 t
 before. A test skipped on Windows says what Windows lacks. Wait for every check before merging. `tools/testkit/machine` gives a test a home
 folder and stand-in programs that work on both.
 
+The tests that play a person on qbs's pages run in chrome-headless-shell, and are skipped without one. Point
+`QBS_TEST_CHROME` at it. CI installs the version that the workflow names on both systems and sets
+`QBS_TEST_NEEDS_CHROME`, so a missing browser fails there.
+
 ## Sandboxes
 
 `core/sandboxes/data/maker.go` names the exact versions of microsandbox, Debian and the agents that

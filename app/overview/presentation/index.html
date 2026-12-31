@@ -414,13 +414,18 @@ function showPlan() {
 
 // loadSetup asks what this computer has. Asking takes a moment, so away from the pages
 // that show it an answer is good for a while.
-let asks = 0, checked = 0, greeted = false, choosing = 0, kept = Promise.resolve();
-async function loadSetup() {
+let asks = 0, checked = 0, greeted = false, choosing = 0, kept = Promise.resolve(), setupLooks = 0, newestLook;
+function loadSetup() {
   if (run?.busy || setup && !['new', 'setup'].includes(view.page) && Date.now() - checked < 600000) return;
+  return newestLook = askSetup(++setupLooks);
+}
+async function askSetup(look) {
   const ask = ++asks;
   let got = null;
   try { got = JSON.parse(await get('/api/setup')); } catch {}
-  if (ask !== asks || choosing) return; // it was changed or asked again meanwhile, or is changing
+  if (look !== setupLooks) return newestLook; // a newer look overtook this one, and whoever waits needs what it brings
+  if (choosing) { await kept; return loadSetup(); } // an answer is being kept, so look again once it is
+  if (ask !== asks) return; // it was changed meanwhile
   const first = !setup; setup = got; checked = Date.now();
   // Setup opens by itself, once, for someone who has not used qbs yet.
   if (setup && !setup.chosen && !greeted && loaded && !data.projects.length && !data.removed.length && !location.search) {
@@ -709,10 +714,14 @@ function showSetup() {
   if (setup && !edit && !setup.gitProblem && !named()) edit = { what:'author', values:{ ...setup.author }, must:true };
   const html = setupPage(), at = document.activeElement, id = box.contains(at) && at.id, caret = at?.selectionStart;
   if (box.shown === html) return;
+  const was = id && at.getBoundingClientRect(), port = $('scroll').getBoundingClientRect();
   box.innerHTML = box.shown = html;
   if ($('edit-token')) $('edit-token').value = edit.values.token;
   if (!id) return;
   $(id)?.focus({ preventScroll:true });
+  // What arrives above it must not push it from where the user sees it. Out of sight, it must
+  // not move what they read instead.
+  if ($(id) && was.bottom > port.top && was.top < port.bottom) $('scroll').scrollTop += $(id).getBoundingClientRect().top - was.top;
   if (caret != null && $(id)?.type === 'text') $(id).setSelectionRange(caret, caret);
 }
 
