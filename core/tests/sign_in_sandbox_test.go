@@ -141,9 +141,40 @@ func approve(ctx context.Context, link string) string {
 // leaves one alone that it cannot write, renews one that it can, and sees a new one while it runs
 // is in none of its guides, and what renews a sign-in works once.
 func aSignInThatRunsOut(ctx context.Context, t *testing.T, sandboxes shared.Sandboxes, size shared.SandboxSize) {
+	old := fmt.Sprintf(`{"claudeAiOauth":{"accessToken":"old","refreshToken":"old","expiresAt":%d,"scopes":["user:inference","user:profile"],"subscriptionType":"max"}}`, time.Now().Add(-time.Minute).UnixMilli())
+	kept := renewed(ctx, t, answered{sandboxes, anthropic}, size, ".credentials.json", map[string]string{".credentials.json": old})
+	var now struct {
+		SignIn struct{ AccessToken, RefreshToken string } `json:"claudeAiOauth"`
+	}
+	if json.Unmarshal(kept, &now) != nil || now.SignIn.AccessToken != "new" || now.SignIn.RefreshToken != "newer" {
+		t.Errorf("the sign-in is %+v", now)
+	}
+}
+
+// aConsoleSignInThatRunsOut does it with a made-up profile of a Console account, as Claude's prompt
+// for one leaves it. A worker finds it, although "claude auth login" left nothing.
+func aConsoleSignInThatRunsOut(ctx context.Context, t *testing.T, sandboxes shared.Sandboxes, size shared.SandboxSize) {
+	// Or it tries for some minutes before it says that it cannot renew.
+	soon := strings.Replace(anthropic, "NODE_EXTRA_CA_CERTS=", "CLAUDE_CODE_MAX_RETRIES=1 NODE_EXTRA_CA_CERTS=", 1)
+	kept := renewed(ctx, t, answered{sandboxes, soon}, size, "credentials/default.json", map[string]string{
+		"configs/default.json":     `{"version":"1.0","organization_id":"00000000-0000-0000-0000-000000000000","authentication":{"type":"user_oauth","client_id":"made-up"}}`,
+		"credentials/default.json": `{"version":"1.0","type":"oauth_token","access_token":"old","refresh_token":"old","expires_at":1}`,
+	})
+	var now struct {
+		Access  string `json:"access_token"`
+		Refresh string `json:"refresh_token"`
+	}
+	if json.Unmarshal(kept, &now) != nil || now.Access != "new" || now.Refresh != "newer" {
+		t.Errorf("the sign-in is %+v", now)
+	}
+}
+
+// renewed puts signIn, the files of one that ran out, where all sandboxes find it, has a chat meet
+// it, and returns what renewed then holds.
+func renewed(ctx context.Context, t *testing.T, sandboxes shared.Sandboxes, size shared.SandboxSize, renewed string, signIn map[string]string) []byte {
+	t.Helper()
 	dir := t.TempDir()
 	project := lanes.Project{Name: "Harbor", Code: filepath.Join(dir, "Harbor")}
-	sandboxes = answered{sandboxes, anthropic}
 	rooms := roomsIn(dir, sandboxes, size, nil)
 	booths, agent, chat := lanefiles.Booths{Rooms: rooms}, lanefiles.Claude{Sandboxes: sandboxes, SignIns: rooms.SignIns}, project.ChatSandbox()
 	t.Cleanup(func() {
@@ -151,13 +182,15 @@ func aSignInThatRunsOut(ctx context.Context, t *testing.T, sandboxes shared.Sand
 			t.Error(err)
 		}
 	})
-	signIn := filepath.Join(rooms.SignIns.Dir, "claude", ".credentials.json")
-	if err := os.MkdirAll(filepath.Dir(signIn), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	old := fmt.Sprintf(`{"claudeAiOauth":{"accessToken":"old","refreshToken":"old","expiresAt":%d,"scopes":["user:inference","user:profile"],"subscriptionType":"max"}}`, time.Now().Add(-time.Minute).UnixMilli())
-	if err := os.WriteFile(signIn, []byte(old), 0o600); err != nil {
-		t.Fatal(err)
+	claude := filepath.Join(rooms.SignIns.Dir, "claude")
+	for name, content := range signIn {
+		file := filepath.Join(claude, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := booths.Open(ctx, project); err != nil {
 		t.Fatal(err)
@@ -192,10 +225,9 @@ func aSignInThatRunsOut(ctx context.Context, t *testing.T, sandboxes shared.Sand
 	if err := sandboxes.Run(ctx, chat, shared.SandboxCommand{Args: []string{"cat", "/tmp/asked"}, Out: &asked}); err != nil || strings.Contains(asked.String(), "oauth") {
 		t.Errorf("a sandbox that cannot write the sign-in used up what renews it: %v\n%s", err, &asked)
 	}
-	var kept struct {
-		SignIn struct{ AccessToken, RefreshToken string } `json:"claudeAiOauth"`
+	data, err := os.ReadFile(filepath.Join(claude, filepath.FromSlash(renewed)))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if data, err := os.ReadFile(signIn); err != nil || json.Unmarshal(data, &kept) != nil || kept.SignIn.AccessToken != "new" || kept.SignIn.RefreshToken != "newer" {
-		t.Errorf("the sign-in is %+v, %v", kept, err)
-	}
+	return data
 }

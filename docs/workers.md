@@ -10,9 +10,30 @@ sees only what [it works with](#what-it-has-to-work-with), and nothing of your n
 1. **Setup** in qbs makes sandboxes ready.
 2. **Sign in to Claude** there opens Claude's own page in your browser, once for every project. In a
    terminal, `qbs workers sign-in` does the same. Both run Claude's own command, and qbs does not see
-   your password, code or key. [A worker can use the sign-in](#your-sign-in).
+   your password, code or key. [A worker can use the sign-in](#your-sign-in). Both need a Claude plan; for a
+   Console account see [below](#with-a-console-account).
 
 [The first start](workshop.md#the-first-start) has both.
+
+## With a Console account
+
+A [Claude Console](https://platform.claude.com) account pays for what you use instead of a plan. Run
+`qbs workers sign-in --console` in a terminal. It opens Claude's own program in a sandbox: choose **Anthropic
+Console account**, then **Sign in with your Console account**, open the address it shows, paste the code back, and
+press Ctrl+C twice when it says that you are signed in. Signing in this way or with a plan replaces the other.
+
+The page has no button for it: Claude's command for signing in from there only creates an API key for a Console
+account, which it keeps where no worker gets it. For the same reason these do not work:
+
+- **An API key,** whether Claude creates it (**Create an API key** at the same prompt) or you have one. Claude has no
+  prompt that keeps a key you type where workers find it, and qbs would have to hold the key itself, which it never does.
+  So an organization that turned off signing in without a key cannot use its Console account with qbs.
+- **Amazon Bedrock, Google Cloud, Microsoft Foundry** and other providers. Claude keeps their setup with its
+  settings, and qbs reads none of those.
+
+Claude [keeps this sign-in as a profile](https://code.claude.com/docs/en/authentication#sign-in-without-an-api-key),
+which qbs has it put beside the sign-in of a plan. When it runs out, a worker may stand still for some minutes
+before it is renewed.
 
 ## Giving it an item
 
@@ -151,8 +172,9 @@ there, and neither has Codex. So a worker that a web page or a file talked into 
 
 It cannot change or delete the sign-in, and it cannot read the conversations of your other projects.
 
-If you think that happened, end it: on claude.ai, in Settings under Account, log Claude Code out. Then run
-**Sign in again** in Setup. For Codex that alone is enough: its command ends the earlier sign-in first, also when you
+If you think that happened, end it: on claude.ai, in Settings under Account, log Claude Code out. For a
+[Console account](#with-a-console-account), end its sessions at platform.claude.com, or ask its admin. Then run
+**Sign in again** in Setup, or `qbs workers sign-in --console`. For Codex that alone is enough: its command ends the earlier sign-in first, also when you
 then cancel. To give workers less, take off what you connected to your Claude account and do not need.
 
 Every few hours the sign-in has to be renewed. Claude does that by itself, and a worker or a chat then

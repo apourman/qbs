@@ -3,7 +3,9 @@
 //
 // It is signed in when the folder that keeps its sign-in has a file called signed-in, which
 // auth login makes: on a terminal for the code right, and with a BROWSER once that came back from
-// the page it was told to open, with ?code=right. What it does as a worker or as a chat stands in what it is told, on lines
+// the page it was told to open, with ?code=right. /login stands for its prompt for a Console
+// account: the word console leaves a profile in the folder for those, and key leaves an API key
+// with its settings. Either way of signing in ends the other. What it does as a worker or as a chat stands in what it is told, on lines
 // that start with !:
 //
 //	!run <command>      runs it with sh in the copy of the project
@@ -93,8 +95,7 @@ func main() {
 	}
 	words := strings.Split(args, "\x00")
 	mark := filepath.Join(os.Getenv("CLAUDE_SECURESTORAGE_CONFIG_DIR"), "signed-in")
-	_, err := os.Stat(mark)
-	signedIn := err == nil
+	signedIn := there(mark) || there(profile) || there(apiKey)
 	flag := func(name string) string {
 		if i := slices.Index(words, name); i >= 0 && i+1 < len(words) {
 			return words[i+1]
@@ -109,6 +110,22 @@ func main() {
 		}
 	case command == "auth login" && os.Getenv("BROWSER") != "":
 		signInByBrowser(mark)
+	case command == "/login":
+		fmt.Print("Anthropic Console account. How do you want to sign in? ")
+		var way string
+		_, _ = fmt.Scanln(&way)
+		left := map[string]string{"console": profile, "key": apiKey}[way]
+		if left == "" {
+			os.Exit(1)
+		}
+		signOut(mark)
+		if err := os.MkdirAll(filepath.Dir(left), 0o700); err != nil {
+			end(err.Error())
+		}
+		if err := os.WriteFile(left, nil, 0o600); err != nil {
+			end(err.Error())
+		}
+		fmt.Println("Signed in.")
 	case command == "auth login":
 		fmt.Print("Open https://claude.example/sign-in and paste the code: ")
 		var code string
@@ -116,6 +133,7 @@ func main() {
 			fmt.Println("That is not the code.")
 			os.Exit(1)
 		}
+		signOut(mark)
 		if err := os.WriteFile(mark, nil, 0o600); err != nil {
 			fmt.Println(err)
 			os.Exit(1)
@@ -140,6 +158,24 @@ func main() {
 	}
 }
 
+// What signing in with a Console account leaves: a profile, or an API key with the settings.
+var (
+	profile = filepath.Join(os.Getenv("ANTHROPIC_CONFIG_DIR"), "configs", "default.json")
+	apiKey  = filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), "api-key")
+)
+
+func there(file string) bool {
+	_, err := os.Stat(file)
+	return err == nil
+}
+
+// signOut ends what an earlier sign-in left, as Claude does before a new one.
+func signOut(mark string) {
+	for _, file := range []string{mark, profile, apiKey} {
+		_ = os.Remove(file)
+	}
+}
+
 // signInByBrowser waits for the browser at a port of its own, as Claude does.
 func signInByBrowser(mark string) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -156,6 +192,7 @@ func signInByBrowser(mark string) {
 			return
 		}
 		code := 1
+		signOut(mark)
 		if r.FormValue("code") == "right" && os.WriteFile(mark, nil, 0o600) == nil {
 			code = 0
 		}
@@ -422,8 +459,15 @@ func (c *conversation) do(told string) {
 	say(object{"type": "system", "subtype": "init", "model": "stand-in", "tools": c.has()})
 	took(told)
 	lines := append(c.refused, strings.Split(told, "\n")...)
-	if _, err := os.Stat(ranOut); err == nil {
+	if there(ranOut) {
 		c.refused = lines
+		if there(profile) {
+			// Claude cannot write the lock that renewing a profile takes, and says so.
+			text := "API Error: EROFS: read-only file system, mkdir '" + filepath.Join(filepath.Dir(ranOut), "credentials.lock") + "'"
+			say(object{"type": "assistant", "error": "unknown", "message": object{"model": "<synthetic>", "content": []object{{"type": "text", "text": text}}}, "parent_tool_use_id": nil})
+			result(text, true, c.state.Used)
+			return
+		}
 		say(object{"type": "assistant", "error": "authentication_failed", "message": object{"content": []object{{"type": "text", "text": "Failed to authenticate"}}}, "parent_tool_use_id": nil})
 		result("Failed to authenticate", true, c.state.Used)
 		return

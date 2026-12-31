@@ -43,13 +43,16 @@ async function askSignIn(agent, what) {
 
 // AGENTS is what the user has to know of each before they sign in, and page whose that is.
 const AGENTS = {
-  Claude: { page:'Claude’s page', needs:'You need a Claude plan with Claude Code, such as Pro or Max. You sign in on Claude’s own page, and qbs never sees your password or a code.',
+  Claude: { page:'Claude’s page', needs:'You need a Claude plan with Claude Code, such as Pro or Max, or a Console account. With a plan you sign in on Claude’s own page, and qbs never sees your password or a code.',
     kept:'Claude’s own command keeps the sign-in on this computer. Every chat and worker can use it, so once is enough.', again:'A chat or a worker says when you have to do it again.', command:'qbs workers sign-in', does:'It does the same:' },
   Codex: { page:'OpenAI’s page', needs:'Not needed: it only gives you more workers to choose from, with a plan of their own. You need a ChatGPT plan with Codex, such as Plus or Pro. You sign in on OpenAI’s own page, and qbs never sees your password or a code.',
     kept:'Codex’s own command keeps the sign-in on this computer, for every worker that is Codex. OpenAI may learn from what they send, until you turn that off in ChatGPT’s settings.', again:'A worker says when you have to do it again.',
     command:'qbs workers sign-in codex', does:'It shows a code to type on OpenAI’s page, which you first have to allow in ChatGPT’s security settings:' },
 };
 const signedIn = () => !!claude()?.at && !claude().doing;
+// Claude's own command takes a Console account only at its prompt in a terminal, so under the
+// sign-in to Claude this page says how.
+const consoleWay = ({ agent, doing }) => agent !== 'Claude' || doing ? '' : `<details><summary class="more">Use a Console account instead</summary><small>A Console account pays for what you use. Run this command in a terminal and follow its steps. It takes the place of a sign-in with a plan. An API key does not work, since it would not reach your workers.</small><div class="codeline"><code class="command">qbs workers sign-in --console</code><button type="button" class="btn" data-copy="qbs workers sign-in --console">Copy</button></div></details>`;
 // signInWith is what the user presses to sign in, and how it goes.
 function signInWith({ agent, doing, ending, link, failed, at }, look = 'primary') {
   const { page, command, does } = AGENTS[agent], id = name => agent === 'Claude' ? name : `${name}-${agent.toLowerCase()}`;
@@ -66,7 +69,7 @@ const freeRow = con => con('ok', 'Free models', ['No sign-in needed, through Ope
 function signInRow(con, now) {
   const { agent, at, failed } = now, { needs, kept, again } = AGENTS[agent], box = now.doing || failed;
   return con(failed ? 'bad' : at ? 'ok' : 'no', agent, at ? [`You signed in ${ago(at)}. ${again}`, kept] : [needs, kept],
-    box ? '' : signInWith(now, at || agent !== 'Claude' ? '' : 'primary'), box ? `<div class="edit">${signInWith(now)}</div>` : '');
+    box ? '' : signInWith(now, at || agent !== 'Claude' ? '' : 'primary'), (box ? `<div class="edit">${signInWith(now)}</div>` : '') + consoleWay(now));
 }
 
 // lacks are the parts that qbs still has to get, each with what it is for and how many bytes it is.
@@ -172,7 +175,7 @@ function showFirst() {
   const connect = toConnect().length ? `<div class="cons">${toConnect().map(host).join('')}</div>` : '';
   redraw($('first-code'), on && !changing ? `<div class="cons">${con('ok', 'Where your code lives', CODE[setup.code][0], '<button type="button" class="btn" id="change-place">Change</button>')}</div>${connect}` : codeChoices(setup.bundled.possible ? undefined : Object.entries(CODE).filter(([k]) => k !== 'qbs')) + connect);
   redraw($('first-gets'), gets());
-  redraw($('first-sign-in'), !on || !claude() ? '' : `<h2 class="sec">Sign in to Claude</h2>${signedIn() && !claude().failed ? `<div class="cons">${con('ok', 'You are signed in', AGENTS.Claude.kept, signInWith(claude(), ''))}</div>` : `<p class="aside">${AGENTS.Claude.needs} ${AGENTS.Claude.kept}</p><div class="signing">${signInWith(claude())}</div>`}`);
+  redraw($('first-sign-in'), !on || !claude() ? '' : `<h2 class="sec">Sign in to Claude</h2>${signedIn() && !claude().failed ? `<div class="cons">${con('ok', 'You are signed in', AGENTS.Claude.kept, signInWith(claude(), ''), consoleWay(claude()))}</div>` : `<p class="aside">${AGENTS.Claude.needs} ${AGENTS.Claude.kept}</p><div class="signing">${signInWith(claude())}${consoleWay(claude())}</div>`}`);
   fill($('first-end'), on ? '<p class="aside">What you leave out here is in Setup. With a ChatGPT plan you can sign in to Codex there too, and have more workers to choose from. <button type="button" class="more" style="padding:0" id="skip-first">Skip the rest</button></p>' : '');
   fill($('first-steps'), steps());
   const form = $('first-project'), busy = !!run?.busy, wait = needs(), at = run && Object.entries(run.steps).findLast(([, s]) => s.state !== 'done');

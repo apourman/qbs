@@ -33,10 +33,22 @@ type Commands struct {
 	Terminal lanes.Terminal
 }
 
+// consoleSteps say what to pick at Claude's own prompt for a Console account, which qbs does not drive.
+const consoleSteps = `In Claude's program:
+1. Choose Anthropic Console account, then Sign in with your Console account.
+   Do not choose Create an API key: that key would not reach your workers.
+2. Open the address it shows, sign in there, and paste the code back.
+3. When it says that you are signed in, press Ctrl+C twice to leave.
+`
+
 // Workers runs qbs workers args.
 func (c Commands) Workers(args []string, stdout io.Writer) error {
+	console := len(args) > 1 && args[len(args)-1] == "--console"
+	if console {
+		args = args[:len(args)-1]
+	}
 	if len(args) == 0 || len(args) > 2 || args[0] != "sign-in" {
-		return errors.New("workers takes sign-in, and the name of an agent such as codex after it")
+		return errors.New("workers takes sign-in, and the name of an agent such as codex or --console after it")
 	}
 	agent := c.Agents[0]
 	if len(args) == 2 {
@@ -49,12 +61,20 @@ func (c Commands) Workers(args []string, stdout io.Writer) error {
 	if _, err := fmt.Fprintf(stdout, "Starting a sandbox to sign in to %s in. What you type goes to %s's own command, and qbs does not read it.\n", agent.Name, agent.Name); err != nil {
 		return err
 	}
-	signedIn, err := agent.SignInToAgent.Execute(context.Background(), usecases.SignInToAgentInput{Terminal: c.Terminal})
+	if console && agent.Name == c.Agents[0].Name {
+		if _, err := fmt.Fprint(stdout, consoleSteps); err != nil {
+			return err
+		}
+	}
+	signedIn, err := agent.SignInToAgent.Execute(context.Background(), usecases.SignInToAgentInput{Terminal: c.Terminal, Console: console})
 	if trouble, ok := errors.AsType[lanes.Trouble](err); ok && trouble.Help == lanes.SetUp {
 		return errors.New(trouble.Text + " Run: qbs sandboxes setup")
 	}
 	if err != nil {
 		return err
+	}
+	if !signedIn && console {
+		return errors.New("you are not signed in; run it again, and choose Sign in with your Console account")
 	}
 	if !signedIn {
 		return errors.New("you are not signed in; run it again")
