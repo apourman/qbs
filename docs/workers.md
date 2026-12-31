@@ -188,8 +188,7 @@ For a project that keeps its pictures, models or sounds with Git LFS:
   changes `.lfsconfig`, which says to which server Git LFS sends the project's files.
 - **With the Git setting `lfs.storage`,** which has Git LFS keep files outside the project's `.git`, a worker
   gets none of them, and work that adds, changes or deletes one does not come in.
-- **Saving the project in a Forgejo** sends its history and not its large files. Those are on this computer
-  alone until your own Git LFS sends them.
+- **Saving the project in a Forgejo** [sends them too](forgejo.md#your-projects-in-it).
 
 ## Waiting for your check
 

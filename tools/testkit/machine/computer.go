@@ -124,6 +124,8 @@ type Computer struct {
 	NoLarge bool
 	// Elsewhere is where the Forgejo says that large files go to and come from.
 	Elsewhere string
+	// OnLarge is called when a large file begins to come, or is nil.
+	OnLarge func()
 }
 
 // Large is where the Forgejo keeps the large files of the user's repository called name, each
@@ -166,6 +168,9 @@ func (c *Computer) large(w http.ResponseWriter, r *http.Request, name, what stri
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"objects": body.Objects})
 	case r.Method == "PUT":
+		if c.OnLarge != nil {
+			c.OnLarge()
+		}
 		data, err := io.ReadAll(r.Body)
 		if err != nil || fmt.Sprintf("%x", sha256.Sum256(data)) != oid || strconv.Itoa(len(data)) != size {
 			http.Error(w, `{"message":"content hash does not match OID"}`, http.StatusUnprocessableEntity)

@@ -117,6 +117,7 @@ starts it first. Where this computer cannot run sandboxes they go to GitHub, as 
   send, and the page counts them.
 - **Nothing of a project runs** while qbs sends without being asked: hooks and the file monitor are
   off, as for bringing in ([ADR 0006](0006-workers.md)).
+- **Large files go first, by qbs's own hand** (`core/projects/data/large.go`). See [below](#large-files).
 - **The copy on GitHub is Forgejo's push mirror** with a key of its own, as New project made it
   already. The page reads it back from Forgejo, which says why the last one failed, and asks GitHub
   for its branches only for a project whose copy is on. A repository on GitHub that was there is
@@ -125,6 +126,29 @@ starts it first. Where this computer cannot run sandboxes they go to GitHub, as 
 - **A runner runs what arrives.** The Forgejo that comes with qbs has none. A Forgejo of the
   user's own, or a GitHub copy, that has one runs the project's workflows on what qbs sends by
   itself, a worker's changes to them included.
+
+### Large files
+
+The history has only a pointer to a file that Git LFS keeps, and Git LFS sends the files themselves from a hook.
+qbs runs no hook of a project's, so without the following they would stay on this computer alone.
+
+- **qbs sends them itself,** through the address that Forgejo has for Git LFS. It reads the pointers of all that is
+  saved or about to be, asks which files are missing, and sends those from the project's `.git/lfs/objects`, each
+  read through first and compared with the size and SHA-256 of its pointer. They are streamed, and not all in memory.
+- **To that Forgejo alone.** The address is made from the one that the history goes to. `.lfsconfig`, the
+  settings of Git LFS and the addresses in the server's answer are not used, so none of them can lead the key away.
+- **Before the history,** so that nobody finds a pointer there to a file that is on its way. When Forgejo does not
+  take one, or this computer does not have it, the history goes all the same: it was saved before too.
+  When qbs ends in the middle, or Forgejo is gone, both wait for the next time.
+- **What is missing is asked anew** each time the project's page opens, and nothing is said to be saved from memory. A
+  `git push` of the user's without Git LFS leaves them out too.
+- **The Forgejo that comes with qbs has `LFS_START_SERVER` on,** which is off unless it is said. One that runs since
+  before takes them from its next start on.
+- **The copy on GitHub gets none:** Forgejo sends large files only where it signs in with a password, and
+  that copy has a key. qbs sends nothing to GitHub in its place, so the page says it.
+- **Getting them back** is left to the user's own Git LFS, and qbs counts what is still a pointer. Without
+  `GIT_LFS_SKIP_DOWNLOAD_ERRORS`, one file that the server lacks would keep the whole project from coming back.
+  A project that moves to another Forgejo remembers where it came from, since its files may still be there alone.
 
 ## What later work builds on
 
