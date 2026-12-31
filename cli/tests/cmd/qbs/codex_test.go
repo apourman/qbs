@@ -94,7 +94,7 @@ func TestFreeModelsWorkOnlyWhereTheUserAllowsThem(t *testing.T) {
 		await go('/?project=harbor');
 		await until('that they are off', () => lane().includes('Free models are off here.'));
 		await click('What they are');
-		await until('what goes to whom', () => lane().includes('this project’s code and notes and your instructions included, goes to OpenCode, which may use it to improve its services'));
+		await until('what goes to whom', () => lane().includes('such as this project’s code, its notes and your instructions for agents, goes to OpenCode, which may use it to improve its services'));
 		await click('Leave them off');
 		await until('that they still are', () => lane().includes('Free models are off here.'));
 		await click('What they are');

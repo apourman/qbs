@@ -310,11 +310,7 @@ func (f *Folder) AtOnce() (int, error) {
 	return min(max(file.AtOnce, 1), lanes.MostAtOnce), err
 }
 
-// freeFile is a file of its own beside the lane, which workers that end write.
-type freeFile struct {
-	Allowed bool `json:"allowed"`
-}
-
+// free is a file of its own beside the lane, which workers that end write.
 func (f *Folder) free(project lanes.Project) string {
 	return filepath.Join(f.of(project), "free-models.json")
 }
@@ -323,19 +319,19 @@ func (f *Folder) free(project lanes.Project) string {
 func (f *Folder) FreeModels(project lanes.Project) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	var file freeFile
-	err := read(f.free(project), &file)
+	var allowed bool
+	err := read(f.free(project), &allowed)
 	if errors.Is(err, fs.ErrNotExist) {
 		err = nil
 	}
-	return file.Allowed && err == nil, err
+	return allowed && err == nil, err
 }
 
 // SaveFreeModels implements lanes.Lanes.
 func (f *Folder) SaveFreeModels(project lanes.Project, allowed bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return write(f.free(project), freeFile{allowed})
+	return write(f.free(project), allowed)
 }
 
 // SaveAtOnce implements lanes.Lanes.

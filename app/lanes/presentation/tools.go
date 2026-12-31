@@ -461,7 +461,7 @@ func (t Tools) models(project lanes.Project) (names []string, about string) {
 	ready := t.ShowAgents.Execute(project)
 	for i, agent := range ready {
 		switch {
-		case agent.Models[0].Free:
+		case agent.Free:
 			about += " " + agent.Name + " has models that cost nothing and are weaker. What they are sent goes to others, which the user allowed for this project. Take one for small, clear changes only, or when the user asks for it:"
 		case i > 0:
 			about += " " + agent.Name + " is another agent, with a plan of its own. Take it when the user asks for it, for some of several workers at once so that the work is spread, or when " + ready[0].Name + " failed at it or its plan is nearly used up:"

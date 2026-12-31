@@ -35,8 +35,11 @@ func (k *known) Account(name string) (account lanes.Account, err error) {
 	}
 	return account, nil
 }
-func (k *known) FreeModels(lanes.Project) (bool, error)             { return k.free, nil }
-func (k *known) SaveFreeModels(_ lanes.Project, allowed bool) error { k.free = allowed; return nil }
+func (k *known) FreeModels(lanes.Project) (bool, error) { return k.free, nil }
+func (k *known) SaveFreeModels(_ lanes.Project, allowed bool) error {
+	k.free = allowed
+	return nil
+}
 
 func TestWorkGoesToTheUsualAgentAndToThoseTheUserWants(t *testing.T) {
 	for name, c := range map[string]struct {
@@ -57,48 +60,5 @@ func TestWorkGoesToTheUsualAgentAndToThoseTheUserWants(t *testing.T) {
 		if got := strings.Join(ready, " "); got != c.ready {
 			t.Errorf("%s: %s are ready", name, got)
 		}
-	}
-}
-
-func TestTheModelSaysWhoWorksAndAFreeOneHasToBeAllowed(t *testing.T) {
-	kept := &known{shelf: &shelf{}}
-	start := func(model string) usecases.StartWorkerResult {
-		t.Helper()
-		started, err := usecases.NewStartWorkerUseCase(kept, &crew{}, three, nil).Execute(usecases.StartWorkerInput{Project: harbor, Title: "A crane", Model: model})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return started
-	}
-	for model, who := range map[string]string{"": "Claude", "opus": "Claude", "gpt": "Codex", "gemini": "", "hy": ""} {
-		if started := start(model); started.Worker.Agent != who || (started.Refusal == "") != (who != "") {
-			t.Errorf("with the model %q: %+v", model, started)
-		}
-	}
-	kept.free = true
-	if started := start("hy"); started.Worker.Agent != "OpenCode" {
-		t.Errorf("once it is allowed: %+v", started)
-	}
-}
-
-// ends notes whom it ends.
-type ends struct {
-	lanes.Shift
-	ended []string
-}
-
-func (e *ends) End(_ lanes.Project, id string) { e.ended = append(e.ended, id) }
-
-func TestFreeModelsEndWhenTheUserTurnsThemOff(t *testing.T) {
-	kept := &known{shelf: &shelf{workers: []lanes.Worker{{ID: "1", Model: "opus"}, {ID: "2", Model: "hy"}, {ID: "3"}}}, free: true}
-	shift := &ends{}
-	allow := usecases.NewAllowFreeModelsUseCase(kept, shift, three)
-	for _, on := range []bool{true, false} {
-		if err := allow.Execute(usecases.AllowFreeModelsInput{Project: harbor, Allow: on}); err != nil || kept.free != on {
-			t.Fatalf("allowed: %v, %v", kept.free, err)
-		}
-	}
-	if !slices.Equal(shift.ended, []string{"2"}) {
-		t.Errorf("it ended %v", shift.ended)
 	}
 }

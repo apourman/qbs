@@ -338,7 +338,6 @@ type agentView struct {
 type modelView struct {
 	Name string `json:"name"`
 	For  string `json:"for"`
-	Free bool   `json:"free"`
 }
 
 type workerView struct {
@@ -647,7 +646,7 @@ func (l Lanes) Handler() http.Handler {
 		shown, err := l.ShowItem.Execute(workers.ShowItemInput{Project: project, Item: r.PathValue("item")})
 		view := one(shown)
 		view.Agents = views(l.ShowAgents.Execute(project), func(a workers.ReadyAgent) agentView {
-			return agentView{a.Name, views(a.Models, func(m lanes.Model) modelView { return modelView{m.Name, m.For, m.Free} })}
+			return agentView{a.Name, views(a.Models, func(m lanes.Model) modelView { return modelView{m.Name, m.For} })}
 		})
 		return view, err
 	})

@@ -45,11 +45,9 @@ type laneCases struct {
 	// servers are the projects that are served, and stages where.
 	servers *lanefiles.Servers
 	stages  lanefiles.Stages
-	// agents are those that the workers can be, signIns those of them that somebody signs in to, and
-	// talker who the chats are.
-	agents  lanes.Agents
-	signIns []lanes.SignInAgent
-	talker  lanes.Talker
+	// agents are those that the workers can be, and talker who the chats are.
+	agents lanes.Agents
+	talker lanes.Talker
 }
 
 func wireLanes(sandboxes sandboxCases) laneCases {
@@ -67,7 +65,7 @@ func wireLanes(sandboxes sandboxCases) laneCases {
 	return laneCases{
 		rooms: rooms, servers: &lanefiles.Servers{}, stages: lanefiles.Stages{Rooms: rooms, Disks: filepath.Join(share, "lanes-disks")},
 		kept: kept, shift: &lanefiles.Shift{Most: kept.AtOnce, Workers: kept.Workers}, calls: &lanefiles.Calls{}, code: &lanefiles.Code{Folder: kept},
-		agents: lanes.Agents{claude, codex, lanefiles.OpenCode{Sandboxes: sandboxes.counted}}, signIns: []lanes.SignInAgent{claude, codex}, talker: claude,
+		agents: lanes.Agents{claude, codex, lanefiles.OpenCode{Sandboxes: sandboxes.counted}}, talker: claude,
 	}
 }
 
@@ -143,16 +141,20 @@ func (l laneCases) showSignIn(agent lanes.Agent) workers.ShowSignInUseCase {
 
 // signingIn has the user sign in to each agent from the page.
 func (l laneCases) signingIn() (all []*overviewpage.SigningIn) {
-	for _, agent := range l.signIns {
-		all = append(all, overviewpage.NewSigningIn(agent.Name(), l.signIn(agent), l.showSignIn(agent), overviewpage.SignInWait))
+	for _, agent := range l.agents {
+		if agent, signs := agent.(lanes.SignInAgent); signs {
+			all = append(all, overviewpage.NewSigningIn(agent.Name(), l.signIn(agent), l.showSignIn(agent), overviewpage.SignInWait))
+		}
 	}
 	return all
 }
 
 // signInCommands has them sign in on a terminal.
 func (l laneCases) signInCommands() (all []lanescli.Agent) {
-	for _, agent := range l.signIns {
-		all = append(all, lanescli.Agent{Name: agent.Name(), SignInToAgent: l.signIn(agent)})
+	for _, agent := range l.agents {
+		if agent, signs := agent.(lanes.SignInAgent); signs {
+			all = append(all, lanescli.Agent{Name: agent.Name(), SignInToAgent: l.signIn(agent)})
+		}
 	}
 	return all
 }

@@ -1,6 +1,10 @@
 package usecases
 
-import lanes "github.com/apourman/qbs/core/lanes/domain"
+import (
+	"sync"
+
+	lanes "github.com/apourman/qbs/core/lanes/domain"
+)
 
 // AllowFreeModelsInput is the user's word on a project.
 type AllowFreeModelsInput struct {
@@ -20,25 +24,27 @@ func NewAllowFreeModelsUseCase(kept lanes.Lanes, shift lanes.Shift, agents lanes
 	return AllowFreeModelsUseCase{kept, shift, agents}
 }
 
-// Execute holds at once: a worker that is at work with a free model ends when they are not allowed
-// any more. What it made is kept.
+// Execute holds at once: every worker that is at work with a free model ends when they are not
+// allowed any more. What it made is kept.
 func (u AllowFreeModelsUseCase) Execute(in AllowFreeModelsInput) error {
 	if err := u.lanes.SaveFreeModels(in.Project, in.Allow); err != nil || in.Allow {
 		return err
 	}
 	workers, err := u.lanes.Workers(in.Project)
+	var ending sync.WaitGroup
 	for _, worker := range workers {
-		if u.agents.Free(worker.Model) {
-			u.shift.End(in.Project, worker.ID)
+		if agent, known := u.agents.Named(worker.Agent); known && lanes.Free(agent) {
+			ending.Go(func() { u.shift.End(in.Project, worker.ID) }) // which waits until its work is saved
 		}
 	}
+	ending.Wait()
 	return err
 }
 
-// notAllowed says why model may not work on project, or "". It is asked before a worker is there and
+// notAllowed says why agent may not work on project, or "". It is asked before a worker is there and
 // again when one begins, since the chat can name any model and the user can change their mind.
-func notAllowed(kept lanes.Lanes, agents lanes.Agents, project lanes.Project, model string) (refusal string, err error) {
-	if !agents.Free(model) {
+func notAllowed(kept lanes.Lanes, project lanes.Project, agent lanes.Agent) (refusal string, err error) {
+	if !lanes.Free(agent) {
 		return "", nil
 	}
 	allowed, err := kept.FreeModels(project)

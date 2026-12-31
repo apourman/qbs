@@ -58,11 +58,11 @@ func (a Agents) With(name string) (Agent, bool) {
 	return a[i], true
 }
 
-// Free reports whether model is one that each project has to allow.
-func (a Agents) Free(model string) bool {
-	return model != "" && slices.ContainsFunc(a, func(agent Agent) bool {
-		return slices.ContainsFunc(agent.Models(), func(one Model) bool { return one.Free && one.Name == model })
-	})
+// Free reports whether agent works with free models, which each project has to allow. Those of one
+// agent all are, or none.
+func Free(agent Agent) bool {
+	models := agent.Models()
+	return len(models) > 0 && models[0].Free
 }
 
 // Model is one that an agent can use.

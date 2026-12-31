@@ -1,12 +1,12 @@
 package data
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"io"
 	"regexp"
 	"strings"
 	"time"
@@ -42,10 +42,8 @@ func (OpenCode) Models() []lanes.Model {
 // it was told before. It keeps its conversations in a database, which breaks when two machines share it,
 // so what is kept for the next time is a copy of the conversation in a file.
 func (o OpenCode) Work(ctx context.Context, sandbox string, talk lanes.Talk) error {
-	_, own := inside(o.Name())
-	rooms := Rooms{Sandboxes: o.Sandboxes}
-	var said bytes.Buffer
-	if err := rooms.script(ctx, sandbox, openCodeScript, nil, &said, own, lanes.Kit, talk.Model, talk.Session, lanes.Copy); err != nil {
+	var said tail
+	if err := o.script(ctx, sandbox, &said, lanes.Kit, talk.Model, lanes.Copy, talk.Session); err != nil {
 		return err
 	}
 	if strings.TrimSpace(said.String()) == "forgotten" {
@@ -61,13 +59,11 @@ func (o OpenCode) Work(ctx context.Context, sandbox string, talk lanes.Talk) err
 			break
 		}
 		turn := openCodeTurn{model: talk.Model, session: talk.Session, heard: talk.Heard}
-		if err := o.turn(ctx, sandbox, text, &turn); err != nil {
-			return err
-		}
+		err := o.turn(ctx, sandbox, text, &turn)
 		talk.Session, wrong = turn.session, turn.wrong
-		if talk.Session != "" {
-			// It is needed only to carry on, so work that is done does not fail for it.
-			_ = rooms.script(ctx, sandbox, `opencode export "$2" >"$1/$2.new" 2>/dev/null && mv "$1/$2.new" "$1/$2.json"`, nil, nil, own, talk.Session)
+		o.keep(ctx, sandbox, talk.Session)
+		if err != nil {
+			return err
 		}
 		talk.Heard(lanes.Heard{Ended: true, Wrong: wrong})
 	}
@@ -75,6 +71,23 @@ func (o OpenCode) Work(ctx context.Context, sandbox string, talk lanes.Talk) err
 		return lanes.Trouble{Text: "OpenCode stopped: " + lanes.Cut(wrong, 600)}
 	}
 	return nil
+}
+
+// script runs opencode.sh with args after the folder that is kept for the project's workers.
+func (o OpenCode) script(ctx context.Context, sandbox string, out io.Writer, args ...string) error {
+	_, own := inside(o.Name())
+	return Rooms{Sandboxes: o.Sandboxes}.script(ctx, sandbox, openCodeScript, nil, out, append([]string{own}, args...)...)
+}
+
+// keep saves the conversation for the next time, also when its turn was ended. Work that is done does
+// not fail for it.
+func (o OpenCode) keep(ctx context.Context, sandbox, session string) {
+	if session == "" {
+		return
+	}
+	ctx, late := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer late()
+	_ = o.script(ctx, sandbox, nil, "", "", "", session)
 }
 
 // turn tells it text, and returns when it did what that says.
@@ -86,7 +99,7 @@ func (o OpenCode) turn(ctx context.Context, sandbox, text string, turn *openCode
 	}
 	var last tail
 	err := o.Sandboxes.Run(ctx, sandbox, shared.SandboxCommand{
-		Args: args, Folder: lanes.Copy, Env: map[string]string{mark: value, "OPENCODE_DISABLE_AUTOUPDATE": "1"},
+		Args: args, Folder: lanes.Copy, Env: map[string]string{mark: value, "OPENCODE_DISABLE_AUTOUPDATE": "1", "OPENCODE_DISABLE_PROJECT_CONFIG": "1"},
 		In: strings.NewReader(text), Out: &lines{each: turn.hear}, Err: &last,
 	})
 	if ctx.Err() != nil {

@@ -6,8 +6,9 @@ import lanes "github.com/apourman/qbs/core/lanes/domain"
 type ReadyAgent struct {
 	// Name is what people call it.
 	Name string
-	// Models are those it can use, the cheapest first.
+	// Models are those it can use, the cheapest first, and Free says that they are free ones.
 	Models []lanes.Model
+	Free   bool
 }
 
 // ShowAgentsUseCase says who can be a worker.
@@ -27,10 +28,9 @@ func NewShowAgentsUseCase(kept lanes.Lanes, agents lanes.Agents) ShowAgentsUseCa
 func (u ShowAgentsUseCase) Execute(project lanes.Project) (ready []ReadyAgent) {
 	allowed, _ := u.lanes.FreeModels(project)
 	for i, agent := range u.agents {
-		models := agent.Models()
 		account, _ := u.lanes.Account(agent.Name())
-		if i == 0 || !account.SignedIn.IsZero() || allowed && u.agents.Free(models[0].Name) {
-			ready = append(ready, ReadyAgent{agent.Name(), models})
+		if i == 0 || !account.SignedIn.IsZero() || allowed && lanes.Free(agent) {
+			ready = append(ready, ReadyAgent{agent.Name(), agent.Models(), lanes.Free(agent)})
 		}
 	}
 	return ready

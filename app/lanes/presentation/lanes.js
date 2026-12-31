@@ -12,7 +12,7 @@
 const upperFirst = word => word[0].toUpperCase() + word.slice(1);
 const modelName = id => {
   const claude = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[1m\])?$/.exec(id), gpt = /^gpt-([\d.]+)(?:-([a-z]+))?$/.exec(id), free = /^([\w.-]+)-free$/.exec(id);
-  return claude ? `Claude ${upperFirst(claude[1])} ${claude[2]}${claude[3] ? `.${claude[3]}` : ''}` : gpt ? `GPT-${gpt[1]}${gpt[2] ? ` ${upperFirst(gpt[2])}` : ''}` : free ? `${free[1].split('-').map(upperFirst).join(' ')} (free)` : id;
+  return claude ? `Claude ${upperFirst(claude[1])} ${claude[2]}${claude[3] ? `.${claude[3]}` : ''}` : gpt ? `GPT-${gpt[1]}${gpt[2] ? ` ${upperFirst(gpt[2])}` : ''}` : free ? `${free[1].split('-').filter(Boolean).map(upperFirst).join(' ').replace('Deepseek', 'DeepSeek')} (free)` : id;
 };
 const tokenCount = n => n < 1000 ? `${n}` : n < 1e6 ? `${+(n / 1000).toFixed(n < 10000 ? 1 : 0)}k` : `${+(n / 1e6).toFixed(1)}M`;
 const tokenTotal = list => list.reduce((sum, t) => sum + t.in + t.out + t.cacheRead + t.cacheWritten, 0);
@@ -200,7 +200,7 @@ function showWorker(project, id) {
       const rows = got.workers.length ? `<div class="cards">${got.workers.slice(0, 12).map(workerCard).join('')}</div>` : '';
       const kept = got.sandboxes ? `<p class="quiet">${got.sandboxes === 1 ? 'A sandbox is' : `${got.sandboxes} sandboxes are`} kept for the next worker, with the tools that were fetched. <button class="link" data-do="clear">Clear ${got.sandboxes === 1 ? 'it' : 'them'}</button></p>` : '';
       // What leaves this computer is said before it does, and off is off at once.
-      const others = 'What a free worker reads and writes, this project’s code and notes and your instructions included, goes to OpenCode, which may use it to improve its services, and to whoever runs the model for it, who by OpenCode’s word keeps nothing.';
+      const others = 'What a free worker reads and writes, such as this project’s code, its notes and your instructions for agents, goes to OpenCode, which may use it to improve its services, and to whoever runs the model for it, who by OpenCode’s word keeps nothing.';
       const free = got.missing ? '' : got.freeModels ? `<p class="quiet">Free models may work here. ${others} <button class="link" data-do="free-off">Turn them off</button></p>`
         : opened.has(this.source + 'free') ? `<div class="halt" role="group" aria-label="Free models"><b>Let free models work on this project?</b><p>${others}</p><p>They cost nothing and need no sign-in. They are weaker than Claude, and any of them can be gone one day. Leave them off for work that is private or belongs to others.</p><div class="acts"><button class="btn" data-do="free-on">Allow them for ${esc(this.getAttribute('project'))}</button><button class="btn ghost" data-do="free-no">Leave them off</button></div></div>`
         : '<p class="quiet">Free models are off here. <button class="link" data-do="free-ask">What they are</button></p>';

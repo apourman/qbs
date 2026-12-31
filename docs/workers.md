@@ -52,16 +52,17 @@ runs on a server for others.
 ## Free models
 
 Two models work without a sign-in or a cost, through the program OpenCode: Hy4 Flash and DeepSeek V4.1 Flash. They are
-weaker than Claude and good for small, clear changes. Each can be gone one day, and qbs then says that it does not answer.
+weaker than Claude and good for small, clear changes. Each can be gone one day, and a worker then says that it stopped, and why.
 
-**They are off until you allow them for a project,** on its page, under Workers. What such a worker reads and writes, the
-project's code and notes and your instructions included, goes to OpenCode, which may use it to improve its services, and to whoever
-runs the model, who keeps nothing by [what OpenCode says](https://opencode.ai/docs/console/models/#privacy). qbs asks no other
-model of OpenCode's, since the makers of those may learn from what they get. Leave them off for work that is private or not yours.
+**They are off until you allow them for a project,** on its page, under Workers. What such a worker reads and writes, such as the
+project's code, its notes and your instructions for agents, goes to OpenCode, which may use it to improve its services, and to whoever
+runs the model, who by [OpenCode's word](https://opencode.ai/docs/console/models/#privacy) keeps nothing. qbs offers no other free
+model, since most of their makers may learn from what they get. Leave them off for work that is private or not yours.
 
 - **Off is off at once:** a free worker that is at work then ends, and what it made is kept. The chat cannot turn them on.
 - **It does what any worker does,** in a sandbox that has no sign-in of yours at all. Your instructions for it come from
-  `~/.config/opencode/AGENTS.md`. It gets your skills, and not your helper agents, whose models cost money.
+  `~/.config/opencode/AGENTS.md`, and it can read those for Claude and Codex too. It gets your skills. The project's own settings for OpenCode,
+  such as another model or a helper agent, do not count, since they could send the work elsewhere.
 - **It hears a message once it has done what it was at,** and not in the middle of it.
 
 ## When a worker asks

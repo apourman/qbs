@@ -58,7 +58,7 @@ func main() {
 		data, err := os.ReadFile(args[1])
 		check(err)
 		keep(strings.TrimSuffix(filepath.Base(args[1]), ".json"), data)
-	case len(args) >= 8 && strings.HasPrefix(strings.Join(args, " "), "run --format json --auto --title qbs --model opencode/"):
+	case len(args) >= 10 && args[8] == "--dir" && os.Getenv("OPENCODE_DISABLE_PROJECT_CONFIG") != "" && strings.HasPrefix(strings.Join(args, " "), "run --format json --auto --title qbs --model opencode/"):
 		var config struct {
 			Providers    []string `json:"enabled_providers"`
 			Small, Share string
@@ -70,8 +70,8 @@ func main() {
 			fail("unexpected: it could ask others with", string(data))
 		}
 		session := "ses_" + fmt.Sprint(time.Now().UnixNano())
-		if len(args) == 10 && args[8] == "--session" {
-			session = args[9]
+		if len(args) == 12 && args[10] == "--session" {
+			session = args[11]
 			if _, err := os.Stat(kept(session)); err != nil {
 				fail("\x1b[91mError: \x1b[0mSession not found")
 			}

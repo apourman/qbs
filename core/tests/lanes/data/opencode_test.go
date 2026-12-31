@@ -2,6 +2,7 @@ package data_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -61,7 +62,15 @@ func TestAFreeModelBuildsAnItemWithoutASignIn(t *testing.T) {
 	if worker, _ = l.run(id); worker.State != domain.Finished || !strings.Contains(allSteps(worker), "I was told 2 things.") {
 		t.Fatalf("it did not carry on: %+v", worker)
 	}
+	// Nor is it gone when qbs was killed before it could save it: the sandbox has it.
 	if err := l.rooms.Forget(l.project); err != nil {
+		t.Fatal(err)
+	}
+	l.carryOn(id, "!recall\n"+allChecked)
+	if worker, _ = l.run(id); worker.State != domain.Finished || !strings.Contains(allSteps(worker), "I was told 3 things.") {
+		t.Fatalf("it did not carry on from its sandbox: %+v", worker)
+	}
+	if err := errors.Join(l.rooms.Remove(t.Context(), l.project.SandboxOf("OpenCode", 1)), l.rooms.Forget(l.project)); err != nil {
 		t.Fatal(err)
 	}
 	l.carryOn(id, "!recall")
@@ -111,6 +120,13 @@ func TestNothingGoesToAFreeModelBeforeTheUserAllowsIt(t *testing.T) {
 	if worker, _ := l.run(id); worker.State != domain.Failed || !strings.Contains(worker.Trouble.Text, "Free models are off for this project") || strings.Contains(allSteps(worker), "echo five >>main.txt\nSaving") {
 		t.Errorf("it went on: %+v", worker)
 	}
+	// Once they are allowed again, it has not forgotten what it was at when it was ended.
+	l.allow(true)
+	l.carryOn(id, "!recall\n"+allChecked)
+	if worker, _ := l.run(id); worker.State != domain.Finished || !strings.Contains(allSteps(worker), "I was told 2 things.") {
+		t.Errorf("it did not carry on: %+v", worker)
+	}
+	l.allow(false)
 	// What a worker learned about the project is another file, so it brings nothing back.
 	if err := usecases.NewTryProjectAgainUseCase(l.kept).Execute(l.project); err != nil {
 		t.Fatal(err)
