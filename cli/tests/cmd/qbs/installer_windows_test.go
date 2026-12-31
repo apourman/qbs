@@ -70,6 +70,10 @@ $store.Close()`
 
 	// The runner's own terminal would be in every picture.
 	minimise("CASCADIA_HOSTING_WINDOW_CLASS")
+	// The runner may have a box of its own up, about its paging file.
+	if found, _, _ := findWindow.Call(utf16("#32770"), utf16("System Properties")); found != 0 {
+		sendMessage.Call(found, 0x0010, 0, 0) // WM_CLOSE
+	}
 
 	// Opened as from Explorer: no argument, in a terminal of its own.
 	download := filepath.Join(t.TempDir(), setup)
