@@ -195,6 +195,11 @@ Without a terminal, press **Check for updates** in Setup in `qbs app`, and then 
 you back to the same page on the new version. qbs asks GitHub for the latest release only when you
 check or run `qbs update`, never by itself.
 
+While a worker or a chat is at work, both ways ask before they go on: the page offers **Update
+now** and **Not now**, and `qbs update` asks `[y/N]`, where no answer is a no. The new qbs takes
+over by interrupting them. Their work is saved, which can take a few minutes, and **Carry on** has
+them go on.
+
 Where qbs may not write to its own folder, run `sudo qbs update` first and then
 `qbs update`. [What `qbs update` does](cli/README.md#what-qbs-update-does) has the details,
 and how to install a certain version.
