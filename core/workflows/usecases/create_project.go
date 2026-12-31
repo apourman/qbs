@@ -180,6 +180,9 @@ func (u CreateProjectUseCase) Execute(ctx context.Context, in CreateProjectInput
 			if err == nil && kept.Refusal != "" {
 				err = errors.New(kept.Refusal)
 			}
+			if err == nil && kept.Home == "" {
+				return "Nothing to write: its notes are with its code", nil
+			}
 			return kept.Home, err
 		}},
 		{"forgejo", p.Code == projects.OnServer, func() (string, error) {

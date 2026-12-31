@@ -30,9 +30,16 @@ type remembering struct {
 
 func TestANewProjectTakesNothingThatClaudeRememberedForItsPath(t *testing.T) {
 	r := newRemembering(t) // Claude's folder holds what a deleted project at this path left
-	before := map[string]string{"MEMORY.md": "- [A](a.md)\n", "a.md": "See [b](b.md)\n"}
+	r.keep()               // that project had them copied, and it is gone with its notes and settings
+	r.write(r.own, map[string]string{"later.md": "of the old one\n"})
+	for _, gone := range []string{r.with, filepath.Dir(r.settings)} {
+		if err := os.RemoveAll(gone); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := map[string]string{"MEMORY.md": "- [A](a.md)\n", "a.md": "See [b](b.md)\n", "later.md": "of the old one\n"}
 	for range 2 { // and made again after a failed try
-		kept, err := app.NewKeepMemoriesOfNewProjectUseCase(r.disk, r.moves, r.claude).Execute(r.project)
+		kept, err := app.NewKeepMemoriesUseCase(r.disk, r.moves, r.claude, true, true).Execute(r.project)
 		if err != nil || kept.Refusal != "" || kept.Compared != 0 {
 			t.Fatalf("keeping: %+v, %v", kept, err)
 		}
@@ -73,7 +80,7 @@ func (r remembering) shown() app.ShownMemories {
 
 func (r remembering) keep() app.KeptMemories {
 	r.t.Helper()
-	kept, err := app.NewKeepMemoriesUseCase(r.disk, r.moves, r.claude, false).Execute(r.project)
+	kept, err := app.NewKeepMemoriesUseCase(r.disk, r.moves, r.claude, false, false).Execute(r.project)
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -312,7 +319,7 @@ func TestMemoriesSurviveACutOff(t *testing.T) {
 	for _, after := range []bool{false, true} {
 		r := newRemembering(t)
 		stops := cutSettings{r.claude, after}
-		if _, err := app.NewKeepMemoriesUseCase(r.disk, r.moves, stops, false).Execute(r.project); err == nil {
+		if _, err := app.NewKeepMemoriesUseCase(r.disk, r.moves, stops, false, false).Execute(r.project); err == nil {
 			t.Fatal("it was not cut off")
 		}
 		if inUse := r.shown().Now; !maps.Equal(r.read(inUse), all) {
@@ -568,7 +575,7 @@ func TestASharedFolderIsNotCopiedWithoutBeingShown(t *testing.T) {
 	r.write(r.with, map[string]string{"old.md": "old\n"})
 	r.write(filepath.Dir(r.own), map[string]string{"1.jsonl": ranIn(t, filepath.Join(r.home, "repos-x"))})
 
-	kept, err := app.NewKeepMemoriesUseCase(r.disk, r.moves, r.claude, true).Execute(r.project)
+	kept, err := app.NewKeepMemoriesUseCase(r.disk, r.moves, r.claude, true, false).Execute(r.project)
 	if err != nil || kept.Refusal != "" || kept.Compared != 0 {
 		t.Fatalf("keeping: %+v, %v", kept, err)
 	}
