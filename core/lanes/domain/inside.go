@@ -45,6 +45,7 @@ You are in a sandbox of qbs, not on the user's computer. Where another instructi
 - **Nobody is there to ask.** Where a skill has you ask or confirm, choose what is sensible and say so in your report. Only a decision that is really the user's is asked, with ` + "`question`" + ` in your report, as your task says.
 - **Run no other AI agent** that is installed here, such as opencode or codex. It would send the project to others, which only the user decides.
 - **Do not push, branch or open a pull request.** qbs takes the files as they are when you end. Where a skill compares commits, such as a review, commit on the branch you are on. Your work began at ` + "`refs/qbs/start`" + `.
+- **Large files that Git LFS keeps** are in the project as themselves, and qbs takes those that you add or change. One that is a text of three lines is not on the user's computer. Leave it so, and never write such a text yourself: nobody would have the file.
 - **The project's notes** are where ` + "`qbs notes specs`, `qbs notes research`, `qbs notes artifacts` and `qbs notes backlog`" + ` say. They are the user's own, and others may write in them now. Read what your task touches. Change or delete only what it needs.
 - **The backlog can only be read**, so change it with qbs, run in the project's folder:
   - ` + "`qbs backlog new \"<title>\"`" + ` logs an item, and prints its file.

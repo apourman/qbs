@@ -254,7 +254,7 @@ func (m Maker) images(ctx context.Context) (map[string]bool, error) {
 }
 
 // check fails unless each command of the image starts and the usual user may become root.
-const check = `set -e; for command in claude codex opencode git; do "$command" --version; done; test "$(id -un)" = worker; test "$(sudo -n id -u)" = 0`
+const check = `set -e; for command in claude codex opencode git git-lfs; do "$command" --version; done; test "$(id -un)" = worker; test "$(sudo -n id -u)" = 0`
 
 // Try starts a sandbox with the memory it needs for this alone.
 func (m Maker) Try(ctx context.Context) error {

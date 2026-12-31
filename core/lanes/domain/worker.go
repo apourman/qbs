@@ -164,7 +164,11 @@ func (s *Start) Choose(here, there string, holds func(commit, earlier string) bo
 const ByWorker = "by a worker of qbs ("
 
 // Brought is where a worker's work is in the project.
-type Brought struct{ Branch, Commit string }
+type Brought struct {
+	Branch, Commit string
+	// Large counts the large files in it, which show as pointers in the project's folder.
+	Large int
+}
 
 // Report is a worker's own, in its words.
 type Report struct {

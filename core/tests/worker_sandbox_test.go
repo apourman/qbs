@@ -3,6 +3,8 @@ package tests
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -117,6 +119,47 @@ func aWorkerInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.S
 	}
 	if all, err := rooms.Kept(ctx); err != nil || all[name] {
 		t.Errorf("a sandbox whose worker ended still runs: %v, %v", all, err)
+	}
+
+	// The project keeps its pictures with Git LFS, and this computer has one of the two. The real Git LFS
+	// is only in the sandbox: it knows its files by what is in the history, and makes that for new ones.
+	pointer := func(text string) string {
+		return fmt.Sprintf("version https://git-lfs.github.com/spec/v1\noid sha256:%x\nsize %d\n", sha256.Sum256([]byte(text)), len(text))
+	}
+	stored := func(text string) string {
+		return filepath.Join(project.Code, ".git", "lfs", "objects", filepath.FromSlash(lanes.LargeFile{SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte(text)))}.At()))
+	}
+	if err := os.MkdirAll(filepath.Dir(stored("a ship")), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for path, text := range map[string]string{stored("a ship"): "a ship", filepath.Join(project.Code, ".gitattributes"): "*.png filter=lfs diff=lfs merge=lfs -text\n",
+		filepath.Join(project.Code, "ship.png"): pointer("a ship"), filepath.Join(project.Code, "far.png"): pointer("far away")} {
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git("add", "-A")
+	git("commit", "-qm", "Pictures")
+	id, worker = work("004-hull", `!run test "$(cat ship.png)" = "a ship" && grep -q ^version far.png && git lfs ls-files | grep -q ship.png`,
+		// It may use Git as it likes, and another branch shows the same.
+		`!run printf 'a hull' >hull.png && git add -A && git -c user.name=w -c user.email=w@localhost commit -qm hull && git checkout -q HEAD~1 && git checkout -q work && test "$(cat hull.png)" = "a hull"`,
+		`!run printf ' with sails' >>ship.png`, checked)
+	if worker.State != lanes.Finished || len(worker.Changes) != 2 {
+		t.Fatalf("with large files it ended as %+v", worker)
+	}
+	if brought, err := workers.NewBringInWorkUseCase(kept, shift, code, &lanefiles.Servers{}).Execute(ctx, workers.BringInWorkInput{Project: project, ID: id}); err != nil || brought.Merged.Brought.Large != 2 {
+		t.Fatalf("bringing in large files: %+v, %v", brought, err)
+	}
+	for _, text := range []string{"a hull", "a ship with sails"} {
+		if got, err := os.ReadFile(stored(text)); err != nil || string(got) != text {
+			t.Errorf("the project's large file says %q, %v", got, err)
+		}
+	}
+	if got := git("show", "HEAD:hull.png"); got != strings.TrimSpace(pointer("a hull")) {
+		t.Errorf("the history has %q", got)
+	}
+	if _, worker := work("005-keel", `!run test "$(cat hull.png)" = "a hull" && test "$(cat ship.png)" = "a ship with sails"`, checked); worker.State != lanes.Finished || worker.Made != "" {
+		t.Errorf("the one after: %+v", worker)
 	}
 
 	// A command that hangs is ended, and the agent that waits for it goes on.

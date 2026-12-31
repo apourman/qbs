@@ -153,6 +153,11 @@ type Rooms interface {
 	Put(ctx context.Context, name string, bundle io.Reader) error
 	// Take saves what the copy is now, and writes what is new since base to bundle.
 	Take(ctx context.Context, name, base string, bundle io.Writer) error
+	// PutLarge gives the copy in it the large files that archive holds, a tar archive with each At its
+	// place, instead of those that an earlier worker left.
+	PutLarge(ctx context.Context, name string, archive io.Reader) error
+	// TakeLarge writes such an archive with those of files that are in it. One that it has not is left out.
+	TakeLarge(ctx context.Context, name string, files []LargeFile, archive io.Writer) error
 	// Report reads the one that the worker left, and says whether there is one.
 	Report(ctx context.Context, name string) (Report, bool, error)
 	// Try runs command with sh on the copy in it, and returns how that ended. Of what it says
@@ -193,6 +198,13 @@ type Code interface {
 	// Keep keeps what a worker made as one commit on base, and returns that, or "" when it
 	// changed nothing.
 	Keep(ctx context.Context, project Project, worker, base string, bundle io.Reader) (made string, changes []Change, err error)
+	// Large returns the large files that to points at and from does not, or all of them when from is
+	// "". here are those that this computer has, and away the others. Both commits were in Pack or Keep.
+	Large(ctx context.Context, project Project, from, to string) (here, away []LargeFile, err error)
+	// PackLarge writes files, which are here, to a tar archive for Rooms.PutLarge.
+	PackLarge(ctx context.Context, project Project, files []LargeFile, archive io.Writer) error
+	// KeepLarge keeps those of files that archive has and that are what their pointers say.
+	KeepLarge(ctx context.Context, project Project, files []LargeFile, archive io.Reader) error
 	// Difference returns what w changed in the file at path, as Git writes it.
 	Difference(ctx context.Context, project Project, w Worker, path string) (string, error)
 	// BringIn puts what w made on the project's staging branch, as one commit.

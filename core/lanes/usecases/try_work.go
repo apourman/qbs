@@ -3,7 +3,7 @@ package usecases
 import (
 	"cmp"
 	"context"
-	"io"
+	"strings"
 	"time"
 
 	lanes "github.com/apourman/qbs/core/lanes/domain"
@@ -94,13 +94,13 @@ func (u TryWorkUseCase) on(ctx context.Context, in TryWorkInput, agent, commit s
 		return TriedWork{}, err
 	}
 	defer func() { _ = u.rooms.Close(context.WithoutCancel(ctx), turn.Sandbox) }()
-	if err := through(
-		func(bundle io.Writer) error { return u.code.Pack(turn.Ctx, in.Project, commit, bundle) },
-		func(bundle io.Reader) error { return u.rooms.Put(turn.Ctx, turn.Sandbox, bundle) },
-	); err != nil {
+	away, err := put(turn.Ctx, u.code, u.rooms, in.Project, commit, turn.Sandbox)
+	if err != nil {
 		return TriedWork{}, err
 	}
-	return u.run(turn.Ctx, turn.Sandbox, in.Command)
+	tried, err := u.run(turn.Ctx, turn.Sandbox, in.Command)
+	tried.Said = strings.TrimSpace(tried.Said + "\n" + lanes.LargeAway(away))
+	return tried, err
 }
 
 func (u TryWorkUseCase) run(ctx context.Context, sandbox, command string) (TriedWork, error) {

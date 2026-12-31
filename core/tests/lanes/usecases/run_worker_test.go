@@ -119,6 +119,10 @@ func (gitless) Keep(_ context.Context, _ lanes.Project, _, _ string, bundle io.R
 	return string(data), []lanes.Change{{Path: "main.go"}}, err
 }
 
+func (gitless) Large(context.Context, lanes.Project, string, string) (here, away []lanes.LargeFile, err error) {
+	return nil, nil, nil
+}
+
 type agent struct {
 	lanes.Agent
 	room *room

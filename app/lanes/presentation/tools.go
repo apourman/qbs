@@ -308,7 +308,7 @@ func (t Tools) serve(ctx context.Context, project lanes.Project, in asked) (stri
 	case serving := <-settled:
 		switch serving.State {
 		case lanes.Up:
-			return "It runs at " + serving.Address + " . Give the user that link. The project's page shows it too, with a button that stops it.", nil
+			return strings.TrimSpace("It runs at " + serving.Address + " . Give the user that link. The project's page shows it too, with a button that stops it. " + serving.Note), nil
 		case lanes.Starting:
 			return "It is not running yet, and will by itself at " + serving.Address + " . Tell the user why." + quoted(serving.Note), nil
 		case lanes.NotServed:
@@ -448,7 +448,7 @@ func broughtIn(brought workers.BroughtInWork) (string, error) {
 	case len(merged.Unsaved) > 0:
 		return "", errors.New("nothing changed in the project, since files on the user's computer are in the way. They changed them and did not commit that, or Git ignores them. Tell them which, and that they commit, undo or move them first." + quoted(bullets("Files:", merged.Unsaved)))
 	}
-	said := "It is in the project, on the branch " + brought.Merged.Brought.Branch + ", on the user's computer. Nothing was released."
+	said := strings.TrimSpace("It is in the project, on the branch " + brought.Merged.Brought.Branch + ", on the user's computer. Nothing was released. " + brought.Merged.Brought.LargeNote())
 	if len(brought.Left) > 0 {
 		return said + " It is NOT done: the user has to check what no worker could. qbs shows them this list. Pass it on, and do not call the work done." + quoted(bullets("Left to check:", brought.Left)), nil
 	}

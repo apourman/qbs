@@ -29,11 +29,27 @@ through the input and output of a command, as Git bundles.
 
 A project can have hooks and filters of its own that are files in it, which a worker may have
 changed. So whatever Git does in the project for qbs runs without hooks and without filters, also
-without the hooks that Git takes from its settings since 2.54. One
-price: a file that Git LFS keeps shows as its pointer after it was brought in, until the user
-fetches it.
+without the hooks that Git takes from its settings since 2.54.
 
 `core/tests/lanes/data/worker_test.go` holds this with a worker that changes all of them.
+
+### Large files
+
+For a file that Git LFS keeps, the history has a pointer of three lines, and the file is beside it in `.git/lfs/objects`, named
+for the SHA-256 of what it holds. qbs moves those files by itself (`core/lanes/data/large.go`). It never runs the user's
+Git LFS, which would run what the project's settings name and ask a server.
+
+- **In:** the files that the start points at and that are in the project's own `.git`, each checked against its name. In the sandbox
+  Git LFS itself puts them where the pointers are, and makes pointers of what the worker adds. It fetches nothing by
+  itself there, so a file that this computer lacks stays a pointer, and the worker's steps say how many.
+- **Out:** a worker writes the pointers and could write any, so a pointer only says what to look for. qbs reads the pointers of the
+  one commit and asks the sandbox for the files that this computer lacks. Of the archive that comes, it uses only
+  the contents of a file that it asked for, and only when size and SHA-256 are right, up to 4 GB in all. Until the work is
+  brought in they stay in `made.git`. Then they go to the project's `.git/lfs/objects`, never in the place of another file.
+- **What is refused:** work with a pointer to a file that is nowhere here and that the project's history never had, since nobody could get it later.
+  And work that adds, changes or deletes `.lfsconfig`, which would have the user's Git LFS send files to another server.
+- **What was left out:** in the project's folder a new file shows as its pointer until the user runs `git lfs pull`. qbs could write the
+  file there, but Git would take it for a change of the user's until their own Git LFS looked at it, and the next work on it would be refused.
 
 ## The notes, the skills and qbs
 
