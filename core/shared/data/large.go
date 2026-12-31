@@ -27,7 +27,7 @@ import (
 // pointer is the text that Git LFS keeps in the history, with what it has to say of the file and without
 // the space around it. Git LFS writes one form of it and reads others too: with empty lines, zeros
 // before the size, and the lines of extensions anywhere.
-var pointer = regexp.MustCompile(strings.ReplaceAll(`^(ext)*version [^\r\n]+[\r\n]+(ext)*oid sha256:([0-9a-f]{64})[\r\n]+(ext)*size \+?0*([1-9][0-9]{0,17})$`, "(ext)", `(?:ext-[^\r\n]+[\r\n]+)`))
+var pointer = regexp.MustCompile(strings.ReplaceAll(`^(ext)*version [^\r\n]+[\r\n]+(ext)*oid sha256:([0-9a-f]{64})[\r\n]+(ext)*size \+?0*([1-9][0-9]{0,18})$`, "(ext)", `(?:ext-[^\r\n]+[\r\n]+)`))
 
 // LongestPointer is as much as Git LFS reads of one.
 const LongestPointer = 1024
@@ -46,8 +46,8 @@ func ReadPointer(text []byte) (file shared.LargeFile, ok bool) {
 	if says == nil {
 		return file, false
 	}
-	size, _ := strconv.ParseInt(string(says[2]), 10, 64)
-	return shared.LargeFile{SHA256: string(says[1]), Size: size}, true
+	size, err := strconv.ParseInt(string(says[2]), 10, 64)
+	return shared.LargeFile{SHA256: string(says[1]), Size: size}, err == nil
 }
 
 // Pointers returns those of objects, one on each line, that point at large files. git runs Git on the
