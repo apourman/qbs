@@ -237,7 +237,7 @@ func (l laneCases) page(store overviewfiles.Store) lanespage.Lanes {
 	later := func(run func() error) { inBackground(func() error { <-tidy.over; return run() }) }
 	page := lanespage.Lanes{
 		Folder: realFolder(store.Folder), Find: projectIn(store), List: projectsOf(overview.NewListProjectsUseCase(store)), Items: l.items(store, later),
-		AtOnce:          l.kept.AtOnce,
+		ShowAtOnce:      workers.NewShowAtOnceUseCase(l.kept),
 		StopChat:        workers.NewStopChatUseCase(l.kept, l.calls),
 		StopLanes:       workers.NewStopLanesUseCase(l.kept, l.shift, l.calls),
 		LeaveCutOff:     workers.NewLeaveCutOffUseCase(l.kept),

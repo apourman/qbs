@@ -75,7 +75,9 @@ func (u TidyLanesUseCase) recover(ctx context.Context, project lanes.Project, ke
 		}
 		save := func(*lanes.Worker) {}
 		if _, there := kept[worker.Sandbox]; there {
-			save = u.save(ctx, project, worker)
+			var closing error
+			save, closing = u.save(ctx, project, worker)
+			err = errors.Join(err, closing)
 			kept[worker.Sandbox] = false
 		}
 		ended, problem := u.lanes.Update(project, worker.ID, func(w *lanes.Worker) bool {
@@ -98,27 +100,26 @@ func (u TidyLanesUseCase) recover(ctx context.Context, project lanes.Project, ke
 	return errors.Join(err, problem)
 }
 
-// save fetches what worker made from its sandbox, and returns what that changes about it.
-func (u TidyLanesUseCase) save(ctx context.Context, project lanes.Project, worker lanes.Worker) func(*lanes.Worker) {
+// save fetches what worker made from its sandbox, and returns what that changes about it. closing
+// is why the sandbox could not be closed after it.
+func (u TidyLanesUseCase) save(ctx context.Context, project lanes.Project, worker lanes.Worker) (change func(*lanes.Worker), closing error) {
 	ctx, cancel := context.WithTimeout(ctx, saving)
 	defer cancel()
-	// Its agent may still run in there.
-	err := u.rooms.Close(ctx, worker.Sandbox)
-	if err == nil {
-		err = u.rooms.Again(ctx, worker.Sandbox)
-	}
 	var report lanes.Report
 	var made string
 	var changes []lanes.Change
+	// Its agent may still run in there.
+	err := u.rooms.Again(ctx, worker.Sandbox)
 	if err == nil {
 		report, made, changes, err = take(ctx, u.lanes, u.code, u.rooms, RunWorkerInput{Project: project, ID: worker.ID}, worker.Sandbox, worker.From.Commit)
-		err = errors.Join(err, u.rooms.Close(context.WithoutCancel(ctx), worker.Sandbox))
 	}
+	// Also after a failure, since this is what looks through the notes.
+	closing = u.rooms.Close(context.WithoutCancel(ctx), worker.Sandbox)
 	return func(w *lanes.Worker) {
 		if err != nil {
 			w.Did(lanes.Step{At: time.Now(), Text: "What it made last could not be saved: " + err.Error()})
 			return
 		}
 		w.Finish(report, made, changes, false)
-	}
+	}, closing
 }

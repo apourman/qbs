@@ -185,20 +185,59 @@ func TestAChatThatWasCutOffKnowsItWhenItGoesOn(t *testing.T) {
 	}
 }
 
-func TestStoppingAndLeavingEndWhatWaitsToGoOn(t *testing.T) {
+func TestLeavingItEndsWhatWaitsToGoOnAndStoppingAllDoesNot(t *testing.T) {
 	cut := lanes.Worker{ID: "1", State: lanes.Failed, Trouble: lanes.ErrClosing}
-	for name, does := range map[string]func(kept *shelf, calls *bells) error{
-		"stopping all": func(kept *shelf, calls *bells) error {
-			return usecases.NewStopLanesUseCase(kept, &crew{}, calls).Execute([]lanes.Project{harbor})
-		},
-		"leaving it": func(kept *shelf, _ *bells) error { return usecases.NewLeaveCutOffUseCase(kept).Execute(harbor) },
-	} {
-		kept, calls := &shelf{workers: []lanes.Worker{cut}, chat: lanes.Chat{Answering: true, Trouble: lanes.ErrClosing}}, &bells{open: true}
-		if err := does(kept, calls); err != nil {
+	there := func() *shelf {
+		return &shelf{workers: []lanes.Worker{cut}, chat: lanes.Chat{Answering: true, Trouble: lanes.ErrClosing}}
+	}
+	kept := there()
+	if err := usecases.NewStopLanesUseCase(kept, &crew{}, &bells{open: true}).Execute([]lanes.Project{harbor}); err != nil {
+		t.Fatal(err)
+	}
+	if w := kept.workers[0]; !w.CutOff() || kept.chat.Trouble.Help != lanes.CarryOn {
+		t.Errorf("after stopping all, the worker is %+v, and the chat %+v", w, kept.chat)
+	}
+	kept = there()
+	if err := usecases.NewLeaveCutOffUseCase(kept).Execute(harbor); err != nil {
+		t.Fatal(err)
+	}
+	if w := kept.workers[0]; w.State != lanes.Stopped || kept.chat.Trouble.Text != "" || kept.chat.Answering || len(kept.chat.Unheard) != 1 {
+		t.Errorf("after leaving it, the worker is %+v, and the chat %+v", w, kept.chat)
+	}
+}
+
+func TestOnlyAChatThatIsAtSomethingIsStopped(t *testing.T) {
+	for _, busy := range []bool{false, true} {
+		kept, calls := &shelf{}, &bells{open: true, busy: busy}
+		if err := usecases.NewStopChatUseCase(kept, calls).Execute(harbor); err != nil {
 			t.Fatal(err)
 		}
-		if w := kept.workers[0]; w.State != lanes.Stopped || kept.chat.Trouble.Text != "" || kept.chat.Answering || len(kept.chat.Unheard) != 1 {
-			t.Errorf("%s: the worker is %+v, and the chat %+v", name, w, kept.chat)
+		if calls.open || (len(kept.chat.Entries) > 0) != busy {
+			t.Errorf("busy %v: it is open %v, and the chat %+v", busy, calls.open, kept.chat)
 		}
+	}
+}
+
+func TestAChatKnowsWhatWasSaidAndNotAnswered(t *testing.T) {
+	var chat lanes.Chat
+	chat.Say("Sail", 0)
+	chat.WorkerEnded(lanes.Worker{ID: "1", State: lanes.Failed, Trouble: lanes.ErrClosing})
+	if chat.Lost(); chat.Trouble.Help != lanes.CarryOn {
+		t.Errorf("with a worker's end noted since: %+v", chat)
+	}
+	chat.Halt()
+	if chat.Lost(); chat.Trouble.Text != "" {
+		t.Errorf("one that the user stopped waits for an answer: %+v", chat)
+	}
+}
+
+func TestAnInterruptedChatIsNotWokenByAWorker(t *testing.T) {
+	r, calls := &room{told: make(chan struct{})}, &bells{}
+	kept := &shelf{workers: []lanes.Worker{{ID: "1", State: lanes.Working, ByChat: true}}, chat: lanes.Chat{Trouble: lanes.ErrClosing}}
+	if _, err := usecases.NewRunWorkerUseCase(kept, always{}, calls, gitless{}, r, noDesk{}, agent{room: r}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
+		t.Fatal(err)
+	}
+	if calls.woken != 0 || len(kept.chat.Unheard) != 1 {
+		t.Errorf("it was woken %d times, and is told %q", calls.woken, kept.chat.Unheard)
 	}
 }

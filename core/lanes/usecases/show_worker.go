@@ -26,11 +26,8 @@ func (u ShowWorkerUseCase) Execute(in ShowWorkerInput) (ShownItem, error) {
 		return ShownItem{}, err
 	}
 	worker, err := u.lanes.Worker(in.Project, in.ID)
-	if err == nil && worker.State == lanes.Working && !u.shift.On(in.Project, in.ID) {
-		// It may have ended by itself since.
-		if worker, err = u.lanes.Worker(in.Project, in.ID); worker.State == lanes.Working {
-			worker.Lost()
-		}
+	if err == nil {
+		worker, err = asItIs(u.lanes, u.shift, in.Project, worker)
 	}
 	return ShownItem{Worker: worker, Lane: lane}, err
 }

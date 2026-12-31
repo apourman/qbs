@@ -75,6 +75,8 @@ type (
 	LeaveCutOff interface {
 		Execute(project lanes.Project) error
 	}
+	// ShowAtOnce says how many workers work at a time.
+	ShowAtOnce interface{ Execute() (int, error) }
 	// ChooseAtOnce sets how many workers work at a time.
 	ChooseAtOnce interface {
 		Execute(n int) (refusal string, err error)
@@ -146,9 +148,8 @@ type Lanes struct {
 	// List returns all of them that the user did not remove.
 	List func() ([]lanes.Project, error)
 	// Items returns the use cases for the backlog of project.
-	Items func(project lanes.Project) (Items, error)
-	// AtOnce returns how many workers work at a time.
-	AtOnce          func() (int, error)
+	Items           func(project lanes.Project) (Items, error)
+	ShowAtOnce      ShowAtOnce
 	StopChat        StopChat
 	StopLanes       StopLanes
 	LeaveCutOff     LeaveCutOff
@@ -293,7 +294,7 @@ func viewWorker(w lanes.Worker) workerView {
 	}
 	view := workerView{
 		ID: w.ID, Item: w.Item, Title: w.Title, Agent: w.Agent, Model: w.Model, State: w.State, Waiting: w.Waiting, Trouble: w.Trouble.Text, Help: w.Trouble.Help,
-		CanCarryOn: (w.State == lanes.Stopped || w.State == lanes.Failed) && w.Brought.Commit == "",
+		CanCarryOn: w.CanCarryOn(),
 		Started:    w.Started, Seconds: int(max(until.Sub(w.Started), 0).Seconds()),
 		Steps:  views(w.Steps, func(s lanes.Step) stepView { return stepView{s.Said, s.Text} }),
 		Branch: w.From.Branch, Behind: w.From.Behind, Made: w.Made != "",
@@ -415,7 +416,7 @@ func (l Lanes) Handler() http.Handler {
 			fail(w, err)
 			return
 		}
-		atOnce, err := l.AtOnce()
+		atOnce, err := l.ShowAtOnce.Execute()
 		if err != nil {
 			fail(w, err)
 			return

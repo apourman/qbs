@@ -119,7 +119,8 @@ type Rooms interface {
 	// EndCommands ends what the agent in it runs at the moment, and not the agent, which then goes
 	// on. It returns how many programs those were.
 	EndCommands(ctx context.Context, name string) (int, error)
-	// Again starts one that was closed, just as it is.
+	// Again ends what runs in it, if anything, and starts it just as it is, to take work out. What it
+	// could write is looked through only by the Close after that.
 	Again(ctx context.Context, name string) error
 	// Close stops it and keeps what is in it. It starts again with the memory it began with.
 	Close(ctx context.Context, name string) error

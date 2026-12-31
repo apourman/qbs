@@ -56,11 +56,17 @@ func (l *Lane) Learn(report Report) {
 	}
 }
 
-const (
-	// UsualAtOnce is how many workers work at a time until the user chooses, and MostAtOnce the
-	// most that they can.
-	UsualAtOnce, MostAtOnce = 3, 12
-)
+// UsualAtOnce is how many workers work at a time until the user chooses, and MostAtOnce the most
+// that they can.
+const UsualAtOnce, MostAtOnce = 3, 12
+
+// AtOnceRefusal says why n workers cannot work at a time, or "".
+func AtOnceRefusal(n int) string {
+	if n < 1 || n > MostAtOnce {
+		return fmt.Sprintf("Choose between 1 and %d workers.", MostAtOnce)
+	}
+	return ""
+}
 
 // Refusal says why the lane gets no worker, or "".
 func (l Lane) Refusal() string {

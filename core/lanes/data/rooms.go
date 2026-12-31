@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -287,16 +289,33 @@ func (r Rooms) EndCommands(ctx context.Context, name string) (ended int, err err
 	return len(bytes.Fields(out.Bytes())), nil
 }
 
-// Again implements lanes.Rooms.
+// Again implements lanes.Rooms. The notes are not settled in between: what runs in the sandbox next
+// can write them, so only the Close after it may.
 func (r Rooms) Again(ctx context.Context, name string) error {
+	if _, err := r.stop(ctx, name); err != nil {
+		return err
+	}
+	// Close looks through the notes only while there is this folder.
+	if err := os.MkdirAll(filepath.Join(r.Notes.Spare, name), 0o700); err != nil {
+		return err
+	}
 	return r.Sandboxes.Resume(ctx, name)
 }
 
 // Close implements lanes.Rooms.
 func (r Rooms) Close(ctx context.Context, name string) error {
-	made, _, err := r.made(ctx, name)
+	made, err := r.stop(ctx, name)
 	if err != nil {
 		return err
+	}
+	return r.Notes.settle(name, made.Folders)
+}
+
+// stop ends what runs in the sandbox called name, if it does, and returns it.
+func (r Rooms) stop(ctx context.Context, name string) (shared.MadeSandbox, error) {
+	made, _, err := r.made(ctx, name)
+	if err != nil {
+		return made, err
 	}
 	if made.Running {
 		if size, err := r.Size(); err == nil {
@@ -304,10 +323,10 @@ func (r Rooms) Close(ctx context.Context, name string) error {
 			_ = r.Sandboxes.Resize(ctx, name, size.Memory, 0)
 		}
 		if err := r.Sandboxes.Stop(ctx, name); err != nil {
-			return err
+			return made, err
 		}
 	}
-	return r.Notes.settle(name, made.Folders)
+	return made, nil
 }
 
 // Remove implements lanes.Rooms.

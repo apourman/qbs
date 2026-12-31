@@ -445,7 +445,10 @@ func parse(line []byte) said {
 			if at > 1e11 { // no guide says that it is in seconds
 				at /= 1000
 			}
-			plan.until = time.Unix(int64(at), 0)
+			// A worker can write this line itself, and a time too far off cannot be kept in a file.
+			if at < float64(time.Now().AddDate(1, 0, 0).Unix()) {
+				plan.until = time.Unix(int64(at), 0)
+			}
 		}
 		return said{plan: &plan}
 	case "assistant":

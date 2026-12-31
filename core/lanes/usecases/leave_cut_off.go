@@ -13,9 +13,8 @@ type LeaveCutOffUseCase struct{ lanes lanes.Lanes }
 func NewLeaveCutOffUseCase(kept lanes.Lanes) LeaveCutOffUseCase { return LeaveCutOffUseCase{kept} }
 
 // Execute keeps what the workers made. Each can still carry on by itself.
-func (u LeaveCutOffUseCase) Execute(project lanes.Project) error { return leave(u.lanes, project) }
-
-func leave(kept lanes.Lanes, project lanes.Project) error {
+func (u LeaveCutOffUseCase) Execute(project lanes.Project) error {
+	kept := u.lanes
 	workers, err := kept.Workers(project)
 	for _, worker := range workers {
 		if worker.CutOff() {

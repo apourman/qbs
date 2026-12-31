@@ -20,7 +20,7 @@ func NewStopLanesUseCase(kept lanes.Lanes, shift lanes.Shift, calls lanes.Calls)
 }
 
 // Execute returns when nothing of projects runs any more. What the workers made is saved. What was
-// interrupted before does not wait to go on any more.
+// interrupted before still waits to go on.
 func (u StopLanesUseCase) Execute(projects []lanes.Project) error {
 	problems := make([]error, len(projects))
 	var all sync.WaitGroup
@@ -34,6 +34,5 @@ func (u StopLanesUseCase) Execute(projects []lanes.Project) error {
 func (u StopLanesUseCase) one(project lanes.Project) error {
 	err := stopChat(u.lanes, u.calls, project) // first, so that it starts no other worker
 	u.shift.End(project, "")
-	err = errors.Join(err, stopChat(u.lanes, u.calls, project)) // which a worker that just ended may have woken
-	return errors.Join(err, leave(u.lanes, project))
+	return errors.Join(err, stopChat(u.lanes, u.calls, project)) // which a worker that just ended may have woken
 }

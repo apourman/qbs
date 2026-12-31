@@ -210,7 +210,7 @@ func (w *Worker) Tell(message string, on bool) (again bool, refusal string) {
 		return false, "There is nothing in this message."
 	case w.Brought.Commit != "":
 		return false, "Its work is in the project already. Start a new worker for what is to change."
-	case !on && w.From.Commit == "":
+	case !on && w.From.Commit == "" && !w.CutOff(): // one that was cut off before it began gets its task
 		return false, "It never got to work. Start a new one."
 	}
 	w.Unheard, w.ByChat = append(w.Unheard, message), true
@@ -271,6 +271,11 @@ func (w *Worker) Lost() {
 	if n := len(w.Steps); n > 0 && w.Steps[n-1].At.After(w.Started) {
 		w.Ended = w.Steps[n-1].At // it is not known better
 	}
+}
+
+// CanCarryOn reports whether the user can have w, which is not at work, go on.
+func (w *Worker) CanCarryOn() bool {
+	return w.State != Working && w.State != Finished && w.Brought.Commit == ""
 }
 
 // CutOff reports whether w was interrupted and is to go on when the user says so.

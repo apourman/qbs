@@ -21,7 +21,7 @@ The item shows what the worker does while it does it. You can close the page.
 
 ## Stopping and carrying on
 
-**Stop** ends a worker within seconds, and **Stop all** in the workshop ends everything. What it had made
+**Stop** ends a worker within seconds, and **Stop all** in the workshop ends everything that runs. What it had made
 is kept, and **Carry on** has it go on from there, also after it failed.
 
 When qbs was closed, updated or ended by a crash while a worker was at it, or the limit of your plan was

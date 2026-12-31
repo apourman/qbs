@@ -228,9 +228,23 @@ func (c *Chat) Open() {
 	}
 }
 
+// stoppedNote is what a chat says when the user ends what it was at.
+const stoppedNote = "You stopped the chat"
+
+// unanswered reports whether the user said something that nothing followed but what qbs noted,
+// such as that a worker ended.
+func (c *Chat) unanswered() bool {
+	for _, entry := range slices.Backward(c.Entries) {
+		if entry.Kind != Noted || entry.Text == stoppedNote {
+			return entry.Kind == FromUser
+		}
+	}
+	return false
+}
+
 // Lost says why c does not go on when its qbs ended while there was something to answer.
 func (c *Chat) Lost() {
-	waits := c.Answering || len(c.Handed) > 0 || len(c.Entries) > 0 && c.Entries[len(c.Entries)-1].Kind == FromUser
+	waits := c.Answering || len(c.Handed) > 0 || c.unanswered()
 	if waits && c.Trouble == (Trouble{}) {
 		c.Trouble = ErrClosing
 	}
@@ -241,7 +255,7 @@ func (c *Chat) Halt() {
 	c.Trouble = Trouble{}
 	c.TellAgain()
 	c.Answering = false
-	c.Note("You stopped the chat")
+	c.Note(stoppedNote)
 	c.Tell("The user stopped you before you were done. Do not go on with that unless they say so.")
 }
 

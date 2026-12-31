@@ -69,11 +69,12 @@ type bells struct {
 	lanes.Calls
 	woken int
 	open  bool
+	busy  bool
 }
 
 func (b *bells) Wake(lanes.Project)          { b.woken++ }
 func (b *bells) End(lanes.Project)           { b.open = false }
-func (b *bells) Now(lanes.Project) lanes.Now { return lanes.Now{Open: b.open} }
+func (b *bells) Now(lanes.Project) lanes.Now { return lanes.Now{Open: b.open, Busy: b.busy} }
 
 // rooms are sandboxes by name, and whether each runs.
 type rooms struct {
