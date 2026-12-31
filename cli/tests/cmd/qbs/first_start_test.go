@@ -100,4 +100,21 @@ func TestTheFirstStart(t *testing.T) {
 	if wrong != "" {
 		t.Error("afterwards:", wrong)
 	}
+
+	// A sign-in that nobody answers does not outlive qbs, with its sandbox.
+	qbs := startServing(t, program, folder)
+	served, err := qbs.letIn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	machine.Request(served, "POST", "http://localhost/api/sign-in", "{}")
+	if !machine.Until(func() bool {
+		return strings.Contains(machine.Request(served, "GET", "http://localhost/api/sign-in", "").Body.String(), "https://claude.example/")
+	}) {
+		t.Error("the link did not come")
+	}
+	qbs.stop(t)
+	if _, err := os.Stat(filepath.Join(home, ".qbs", "sandboxes", "boxes", "qbs-sign-in")); err == nil {
+		t.Error("the sandbox to sign in is still there")
+	}
 }

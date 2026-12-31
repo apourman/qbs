@@ -62,7 +62,7 @@
       // Only the question that waits has answers to press, and only what waits is marked so.
       for (const ask of log.querySelectorAll('.ask')) { const open = +ask.dataset.n === got.question; ask.classList.toggle('waits', open); ask.classList.toggle('over', !open); ask.querySelector('.acts').hidden = !open; }
       for (const left of log.querySelectorAll('.left')) { const waits = got.waits.includes(left.dataset.worker); left.classList.toggle('waits', waits); left.querySelector('b').textContent = waits ? 'Waiting for your check' : 'This does not wait for your check any more'; }
-      const help = { 'sign-in':'<p>Run this in a terminal. Claude’s own command then lets you sign in, once for every project, and qbs sees nothing of it.</p><div class="acts"><code class="command">qbs workers sign-in</code><button class="btn" data-copy="qbs workers sign-in">Copy</button></div>', setup:'<div class="acts"><a class="btn" href="/?page=setup">Open Setup</a></div>' }[got.help] ?? '';
+      const help = { 'sign-in':'<div class="acts"><a class="btn" href="/?page=setup">Sign in to Claude in Setup</a></div>', setup:'<div class="acts"><a class="btn" href="/?page=setup">Open Setup</a></div>' }[got.help] ?? '';
       const stop = this.querySelector('[data-stop]');
       if (stop.hidden === got.busy) { stop.hidden = !got.busy; stop.disabled = false; stop.textContent = 'Stop'; }
       const html = got.cutOff && !got.busy ? `<div class="halt">${cutOff(got.cutOff)}</div>` : got.trouble && !got.busy ? `<div class="trouble"><p class="wrong">${esc(got.trouble)}</p>${help}<div class="acts"><button class="btn primary" data-again="1">Try again</button><span class="note">Nothing you said is lost.</span></div></div>`

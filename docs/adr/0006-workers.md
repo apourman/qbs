@@ -126,7 +126,7 @@ computer, for the browser to come back to a port of its own, and that needs no c
    the sign-in.
 
 `core/lanes/data/door.go` does that. That Claude opens a `BROWSER` with such an address is in none of its guides either, so
-`core/tests/sign_in_sandbox_test.go` holds it, with made-up servers. Codex waits at a port that is always the same.
+`core/tests/sign_in_sandbox_test.go` holds it, with made-up servers. Codex always waits at port 1455.
 
 **What a worker can still do with it** is in [the guide](../workers.md#your-sign-in): read it, and so use it as
 the user could. Claude needs it where it works, and

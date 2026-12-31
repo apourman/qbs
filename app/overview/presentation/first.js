@@ -75,7 +75,7 @@ function doneSoFar() {
 function timeLeft() {
   const done = doneSoFar(), seconds = sandboxes?.seconds ?? 0;
   if (nowDoing().startsWith('Starting Forgejo')) return 'About a minute left';
-  if (done < 8 || seconds < 15) return 'This takes 3 to 10 minutes, mostly by your connection';
+  if (done < 20 || seconds < 15) return 'This takes 3 to 10 minutes, mostly by your connection';
   const minutes = Math.round(seconds * (100 - done) / done / 60);
   return minutes < 1 ? 'Less than a minute left' : `About ${minutes} minute${minutes === 1 ? '' : 's'} left`;
 }

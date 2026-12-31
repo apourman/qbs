@@ -39,7 +39,7 @@ func aNewcomer() *newcomer {
 	setup := simpleSetup{}.Execute()
 	setup.Code, setup.Chosen, setup.Author, setup.Bundled.Possible = projects.WithQbs, false, projects.Author{}, true
 	setup.Git, setup.GitProblem = shared.GitState{Missing: true, Download: 53 << 20}, "the program git is not installed on this computer"
-	return &newcomer{setup: setup, doing: "Step 2 of 3: preparing the starting image. This takes a few minutes, 40%", goOn: make(chan struct{}, 10)}
+	return &newcomer{setup: setup, doing: "Step 2 of 3: preparing the starting image, 40%", goOn: make(chan struct{}, 10)}
 }
 
 func (n *newcomer) change(did string, how func()) {

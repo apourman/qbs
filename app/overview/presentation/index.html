@@ -437,7 +437,7 @@ async function askSetup(look) {
   if (choosing) { await kept; return loadSetup(); } // an answer is being kept, so look again once it is
   if (ask !== asks) return; // it was changed meanwhile
   const first = !setup; setup = got; checked = Date.now();
-  if (setup && picked) setup.code = picked;
+  if (setup && picked && view.page === 'first') setup.code = picked;
   // The first start opens by itself for someone new, until it is over.
   if (!greeted && isNew() && !location.search) {
     history.replaceState(null, '', url({ page:'first' })); fromUrl(); render(); loadParts();

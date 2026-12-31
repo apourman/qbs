@@ -249,3 +249,14 @@ type noOwnGit struct{}
 
 func (noOwnGit) State() shared.GitState      { return shared.GitState{} }
 func (noOwnGit) Bring(context.Context) error { return nil }
+
+func TestTheFirstStartKeepsTheOtherChoices(t *testing.T) {
+	s := &settings{now: projects.Settings{Code: projects.WithQbs, NoGitHub: true}}
+	keep := making.NewKeepFirstStartUseCase(s)
+	if refusal, err := keep.Execute("tomorrow"); refusal == "" || err != nil || s.now.FirstStart != "" {
+		t.Errorf("another word: %q, %v, %+v", refusal, err, s.now)
+	}
+	if refusal, err := keep.Execute(projects.Begun); refusal != "" || err != nil || !reflect.DeepEqual(s.now, projects.Settings{Code: projects.WithQbs, NoGitHub: true, FirstStart: projects.Begun}) {
+		t.Errorf("begun: %q, %v, %+v", refusal, err, s.now)
+	}
+}
