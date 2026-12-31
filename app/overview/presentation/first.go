@@ -1,0 +1,151 @@
+package presentation
+
+import (
+	"context"
+	_ "embed"
+	"errors"
+	"net/http"
+	"sync"
+	"time"
+
+	web "github.com/apourman/qbs/app/shared/presentation"
+	workers "github.com/apourman/qbs/core/lanes/usecases"
+	projects "github.com/apourman/qbs/core/projects/domain"
+)
+
+//go:embed first.js
+var firstScript []byte
+
+// The use cases of the first start that no other page has.
+type (
+	// KeepFirstStart remembers how far it is.
+	KeepFirstStart interface {
+		Execute(projects.FirstStart) (refusal string, err error)
+	}
+	// SignInToAgent lets the user sign in to the agent. It takes as long as they do.
+	SignInToAgent interface {
+		Execute(ctx context.Context, in workers.SignInToAgentInput) (signedIn bool, err error)
+	}
+	// ShowSignIn says when they last did.
+	ShowSignIn interface {
+		Execute() (workers.ShownSignIn, error)
+	}
+)
+
+// SignInWait is how long a sign-in waits for the user. It holds a sandbox meanwhile.
+const SignInWait = 20 * time.Minute
+
+// SigningIn has the user sign in to the agent, one at a time. Every page can follow it, and it
+// goes on when the page that began it is closed.
+type SigningIn struct {
+	signInToAgent SignInToAgent
+	showSignIn    ShowSignIn
+	wait          time.Duration
+
+	mu sync.Mutex
+	// link is where the user signs in, once the agent's command said so, and failed why the last
+	// try did not work.
+	link, failed string
+	// stop ends the one that runs, and is nil while none does. running is done when it is over.
+	stop    context.CancelFunc
+	running sync.WaitGroup
+}
+
+// NewSigningIn returns the one that runs signInToAgent, which waits that long.
+func NewSigningIn(signInToAgent SignInToAgent, showSignIn ShowSignIn, wait time.Duration) *SigningIn {
+	return &SigningIn{signInToAgent: signInToAgent, showSignIn: showSignIn, wait: wait}
+}
+
+// agentSignInView is how the sign-in to the agent stands.
+type agentSignInView struct {
+	Agent string `json:"agent"`
+	// At is when the user last signed in, or null.
+	At     *time.Time `json:"at"`
+	Doing  bool       `json:"doing"`
+	Link   string     `json:"link"`
+	Failed string     `json:"failed"`
+}
+
+func (s *SigningIn) view() (agentSignInView, error) {
+	shown, err := s.showSignIn.Execute()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	view := agentSignInView{Agent: shown.Agent, Doing: s.stop != nil, Link: s.link, Failed: s.failed}
+	if !shown.At.IsZero() {
+		view.At = &shown.At
+	}
+	return view, err
+}
+
+// begin starts one, unless one runs.
+func (s *SigningIn) begin() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stop != nil {
+		return
+	}
+	ctx, stop := context.WithTimeout(context.Background(), s.wait)
+	s.link, s.failed, s.stop = "", "", stop
+	s.running.Go(func() {
+		defer stop()
+		signedIn, err := s.signInToAgent.Execute(ctx, workers.SignInToAgentInput{ShowLink: func(link string) {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			s.link = link
+		}})
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.link, s.stop = "", nil
+		switch {
+		case signedIn && err == nil, errors.Is(ctx.Err(), context.Canceled): // the user gave up
+		case ctx.Err() != nil:
+			s.failed = "Nobody signed in for a while, so qbs stopped waiting."
+		case err != nil:
+			s.failed = err.Error()
+		default:
+			s.failed = "You are not signed in yet."
+		}
+	})
+}
+
+// leave gives up the one that runs, and returns once its sandbox is gone.
+func (s *SigningIn) leave() {
+	s.mu.Lock()
+	if s.stop != nil {
+		s.stop()
+	}
+	s.mu.Unlock()
+	s.running.Wait()
+}
+
+// addFirst adds what the first start alone uses, and Setup's part about the sign-in, to mux.
+func addFirst(mux *http.ServeMux, page Page) {
+	mux.HandleFunc("GET /first.js", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("content-type", "text/javascript; charset=utf-8")
+		_, _ = w.Write(firstScript)
+	})
+	mux.HandleFunc("POST /api/setup/first-start", change(page.Changing, func(body struct{ State projects.FirstStart }) (string, error) {
+		return page.KeepFirstStart.Execute(body.State)
+	}))
+	if page.SigningIn == nil {
+		return
+	}
+	mux.HandleFunc("GET /api/sign-in", func(w http.ResponseWriter, _ *http.Request) {
+		view, err := page.SigningIn.view()
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		w.Header().Set("cache-control", "no-store")
+		web.Send(w, http.StatusOK, view)
+	})
+	// Both answer at once, or qbs would not end before the user signed in.
+	mux.HandleFunc("POST /api/sign-in", change(&sync.Mutex{}, func(struct{}) (string, error) {
+		page.SigningIn.begin()
+		return "", nil
+	}))
+	mux.HandleFunc("POST /api/sign-in/stop", change(&sync.Mutex{}, func(struct{}) (string, error) {
+		page.SigningIn.leave()
+		return "", nil
+	}))
+}

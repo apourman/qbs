@@ -118,6 +118,10 @@ func (l laneCases) signIn() workers.SignInToAgentUseCase {
 	return workers.NewSignInToAgentUseCase(l.kept, l.rooms, l.agent)
 }
 
+func (l laneCases) showSignIn() workers.ShowSignInUseCase {
+	return workers.NewShowSignInUseCase(l.kept, l.agent)
+}
+
 func (l laneCases) clearLane() workers.ClearLaneUseCase {
 	return workers.NewClearLaneUseCase(l.kept, l.shift, l.calls, l.rooms)
 }

@@ -22,7 +22,9 @@ type Setup struct {
 	Nearby projects.Server
 	// Bundled is about the Forgejo that comes with qbs.
 	Bundled Bundled
-	Author  projects.Author
+	// FirstStart is how far somebody new is.
+	FirstStart projects.FirstStart
+	Author     projects.Author
 	// Git is how the Git that qbs runs stands here.
 	Git shared.GitState
 	// GitProblem says why Git cannot be used, and SettingsProblem why the user's
@@ -87,8 +89,9 @@ func (u ShowSetupUseCase) Execute() Setup {
 	if setup.Places, err = u.disk.Places(); err == nil {
 		settings, err = u.settings.Settings()
 	}
+	setup.FirstStart = settings.Started()
 	if err != nil {
-		setup.SettingsProblem = err.Error()
+		setup.SettingsProblem, setup.FirstStart = err.Error(), projects.Over // there were some
 	}
 	if setup.Code, setup.Chosen = settings.Code, settings.Code != ""; !setup.Chosen {
 		// A server that stopped working is still where the user's code is.
