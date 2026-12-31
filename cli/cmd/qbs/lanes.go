@@ -13,6 +13,8 @@ import (
 
 	"github.com/apourman/qbs"
 	lanespage "github.com/apourman/qbs/app/lanes/presentation"
+	overviewpage "github.com/apourman/qbs/app/overview/presentation"
+	lanescli "github.com/apourman/qbs/cli/lanes/presentation"
 	agentfiles "github.com/apourman/qbs/core/agents/data"
 	agents "github.com/apourman/qbs/core/agents/domain"
 	backlogfiles "github.com/apourman/qbs/core/backlog/data"
@@ -131,6 +133,22 @@ func (l laneCases) signIn(agent lanes.Agent) workers.SignInToAgentUseCase {
 
 func (l laneCases) showSignIn(agent lanes.Agent) workers.ShowSignInUseCase {
 	return workers.NewShowSignInUseCase(l.kept, agent)
+}
+
+// signingIn has the user sign in to each agent from the page.
+func (l laneCases) signingIn() (all []*overviewpage.SigningIn) {
+	for _, agent := range l.agents {
+		all = append(all, overviewpage.NewSigningIn(l.signIn(agent), l.showSignIn(agent), overviewpage.SignInWait))
+	}
+	return all
+}
+
+// signInCommands has them sign in on a terminal.
+func (l laneCases) signInCommands() (all []lanescli.Agent) {
+	for _, agent := range l.agents {
+		all = append(all, lanescli.Agent{Name: agent.Name(), SignInToAgent: l.signIn(agent)})
+	}
+	return all
 }
 
 func (l laneCases) clearLane() workers.ClearLaneUseCase {
@@ -281,6 +299,7 @@ func (l laneCases) page(store overviewfiles.Store) lanespage.Lanes {
 		ChooseAtOnce:    workers.NewChooseAtOnceUseCase(l.kept, l.shift),
 		ShowLane:        workers.NewShowLaneUseCase(l.kept, l.shift, l.rooms),
 		ShowLanes:       workers.NewShowLanesUseCase(l.kept, l.shift, l.calls),
+		ShowAgents:      workers.NewShowAgentsUseCase(l.kept, l.agents),
 		ShowItem:        workers.NewShowItemUseCase(l.kept, l.shift),
 		ShowWorker:      workers.NewShowWorkerUseCase(l.kept, l.shift),
 		ShowChat:        workers.NewShowChatUseCase(l.kept, l.calls),
@@ -297,7 +316,7 @@ func (l laneCases) page(store overviewfiles.Store) lanespage.Lanes {
 		TidyLanes:       tidy,
 	}
 	runChat := workers.NewRunChatUseCase(l.kept, l.calls, booths, l.talker, lanespage.Tools{
-		Items: page.Items, Models: l.agent.Models(), ShowLane: page.ShowLane, ShowWorker: page.ShowWorker, EndCommand: workers.NewEndCommandUseCase(l.kept, l.shift, l.rooms),
+		Items: page.Items, ShowAgents: page.ShowAgents, ShowLane: page.ShowLane, ShowWorker: page.ShowWorker, EndCommand: workers.NewEndCommandUseCase(l.kept, l.shift, l.rooms),
 		OutlineProject: workers.NewOutlineProjectUseCase(l.code), TryWork: workers.NewTryWorkUseCase(l.kept, l.shift, l.code, l.rooms, l.agents[0].Name()), AskUser: workers.NewAskUserUseCase(l.kept),
 	})
 	l.calls.Run = func(ctx context.Context, project lanes.Project, rung <-chan struct{}) error {

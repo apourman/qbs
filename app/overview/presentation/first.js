@@ -9,50 +9,62 @@ const begun = () => setup.firstStart === 'begun';
 // another place after that.
 let picked = '', changing = false;
 
-// claude is how the sign-in to it stands. It is null until qbs said so.
-let claude = null, asksSignIn = 0, followingSignIn = 0;
+// signIns are how the sign-in to each agent stands, Claude first, who is in every chat. There are none
+// until qbs said so.
+let signIns = [], asksSignIn = 0, followingSignIn = 0;
+const claude = () => signIns[0];
 async function loadSignIn() {
-  const ask = ++asksSignIn, before = claude;
+  const ask = ++asksSignIn, before = signIns;
   clearTimeout(followingSignIn);
   let got = null;
   try { got = JSON.parse(await get('/api/sign-in')); } catch {}
   if (ask !== asksSignIn) return;
-  claude = got ?? claude;
-  if (claude?.doing) followingSignIn = setTimeout(loadSignIn, 700);
-  const atButton = document.activeElement?.id === 'sign-in' || document.activeElement === document.body;
-  if (claude?.link && !before?.link) say('Open Claude’s page to sign in.');
-  else if (before?.doing && claude && !claude.doing) say(claude.failed || (claude.at !== before.at ? 'You are signed in to Claude.' : ''));
+  signIns = got ?? signIns;
+  if (signIns.some(s => s.doing)) followingSignIn = setTimeout(loadSignIn, 700);
+  const focused = document.activeElement;
+  let opened = '';
+  signIns.forEach((now, i) => {
+    const was = before[i];
+    if (now.link && !was?.link) { say(`Open ${AGENTS[now.agent].page} to sign in.`); if (focused === document.body || focused?.dataset.signIn === now.agent) opened = now.agent; }
+    else if (was?.doing && !now.doing) say(now.failed || (now.at !== was.at ? `You are signed in to ${now.agent}.` : ''));
+  });
   showSetup();
-  if (claude?.link && !before?.link && atButton) $('open-sign-in')?.focus();
+  if (opened) document.querySelector(`[data-open-sign-in="${opened}"]`)?.focus();
 }
-// askSignIn starts one, or stops it when what is /stop.
-async function askSignIn(what) {
+// askSignIn starts one to agent, or stops it when what is /stop.
+async function askSignIn(agent, what) {
   asksSignIn++; clearTimeout(followingSignIn);
-  claude = { ...claude, doing:true, ending:!!what, link:'', failed:'' }; showSetup();
-  const problem = await post(`/api/sign-in${what}`, {});
+  signIns = signIns.map(s => s.agent === agent ? { ...s, doing:true, ending:!!what, link:'', failed:'' } : s); showSetup();
+  const problem = await post(`/api/sign-in${what}`, { agent });
   await loadSignIn();
-  if (problem && claude) { claude.failed = problem; showSetup(); }
+  const now = signIns.find(s => s.agent === agent);
+  if (problem && now) { now.failed = problem; showSetup(); }
 }
 
-const SIGN_IN = 'You need a Claude plan with Claude Code, such as Pro or Max. You sign in on Claude’s own page, and qbs never sees your password or a code.';
-const KEPT = 'Claude’s own command keeps the sign-in on this computer. Every chat and worker can use it, so once is enough.';
-const signedIn = () => !!claude?.at && !claude.doing;
+// AGENTS is what the user has to know of each before they sign in, and page whose that is.
+const AGENTS = {
+  Claude: { page:'Claude’s page', needs:'You need a Claude plan with Claude Code, such as Pro or Max. You sign in on Claude’s own page, and qbs never sees your password or a code.',
+    kept:'Claude’s own command keeps the sign-in on this computer. Every chat and worker can use it, so once is enough.', again:'A chat or a worker says when you have to do it again.', command:'qbs workers sign-in', does:'It does the same:' },
+  Codex: { page:'OpenAI’s page', needs:'Not needed: it only gives you more workers to choose from, with a plan of their own. You need a ChatGPT plan with Codex, such as Plus or Pro. You sign in on OpenAI’s own page, and qbs never sees your password or a code.',
+    kept:'Codex’s own command keeps the sign-in on this computer, for every worker that is Codex. OpenAI may learn from what they send, until you turn that off in ChatGPT’s settings.', again:'A worker says when you have to do it again.',
+    command:'qbs workers sign-in codex', does:'It shows a code to type on OpenAI’s page, which you first have to allow in ChatGPT’s security settings:' },
+};
+const signedIn = () => !!claude()?.at && !claude().doing;
 // signInWith is what the user presses to sign in, and how it goes.
-function signInWith(look = 'primary') {
-  const { doing, ending, link, failed, at } = claude;
-  if (doing && !link) return `<div class="wait"><span class="spin"></span>${ending ? 'Ending it…' : 'Starting Claude’s own sign-in. This takes some seconds.'}</div>`;
-  if (doing) return `<div class="codeline"><a class="btn primary" id="open-sign-in" href="${esc(link)}" target="_blank" rel="noopener">Open Claude’s page</a><button type="button" class="btn ghost" id="stop-sign-in">Cancel</button></div>
+function signInWith({ agent, doing, ending, link, failed, at }, look = 'primary') {
+  const { page, command, does } = AGENTS[agent], id = name => agent === 'Claude' ? name : `${name}-${agent.toLowerCase()}`;
+  if (doing && !link) return `<div class="wait"><span class="spin"></span>${ending ? 'Ending it…' : `Starting ${agent}’s own sign-in. This takes some seconds.`}</div>`;
+  if (doing) return `<div class="codeline"><a class="btn primary" id="${id('open-sign-in')}" data-open-sign-in="${agent}" href="${esc(link)}" target="_blank" rel="noopener">Open ${page}</a><button type="button" class="btn ghost" id="${id('stop-sign-in')}" data-stop-sign-in="${agent}">Cancel</button></div>
     <div class="wait"><span class="spin"></span>Waiting for you to sign in there. This page then goes on by itself.</div>
-    <details><summary class="more">It does not go on?</summary><small>Then your browser cannot reach the sandbox. Copy this command, press Cancel above, and run it in a terminal. It does the same:</small><div class="codeline"><code class="command">qbs workers sign-in</code><button type="button" class="btn" data-copy="qbs workers sign-in">Copy</button></div></details>`;
-  const wait = sandboxes?.lacks ? 'Claude works in sandboxes, and this computer cannot run one yet.' : !sandboxes?.ready ? 'You can sign in once the sandboxes are ready.' : '';
-  return `${failed ? `<div role="alert"><span class="bad">${esc(failed)}</span></div>` : ''}<div class="codeline"><button type="button" class="btn ${look}" id="sign-in" ${wait ? 'disabled' : ''}>${failed ? 'Try again' : at ? 'Sign in again' : 'Sign in to Claude'}</button>${wait ? `<small>${wait}</small>` : ''}</div>`;
+    <details><summary class="more">It does not go on?</summary><small>Then your browser cannot reach the sandbox. Copy this command, press Cancel above, and run it in a terminal. ${does}</small><div class="codeline"><code class="command">${command}</code><button type="button" class="btn" data-copy="${command}">Copy</button></div></details>`;
+  const wait = sandboxes?.lacks ? `${agent} works in sandboxes, and this computer cannot run one yet.` : !sandboxes?.ready ? 'You can sign in once the sandboxes are ready.' : '';
+  return `${failed ? `<div role="alert"><span class="bad">${esc(failed)}</span></div>` : ''}<div class="codeline"><button type="button" class="btn ${look}" id="${id('sign-in')}" data-sign-in="${agent}" ${wait ? 'disabled' : ''}>${failed ? 'Try again' : at ? 'Sign in again' : `Sign in to ${agent}`}</button>${wait ? `<small>${wait}</small>` : ''}</div>`;
 }
-// signInRow is Setup's row of it. It gets what the page builds rows from.
-function signInRow(con) {
-  if (!claude) return '';
-  const box = claude.doing || claude.failed;
-  return con(claude.failed ? 'bad' : claude.at ? 'ok' : 'no', 'Claude', claude.at ? [`You signed in ${ago(claude.at)}. A chat or a worker says when you have to do it again.`, KEPT] : [SIGN_IN, KEPT],
-    box ? '' : signInWith(claude.at ? '' : 'primary'), box ? `<div class="edit">${signInWith()}</div>` : '');
+// signInRow is Setup's row of one. It gets what the page builds rows from.
+function signInRow(con, now) {
+  const { agent, at, failed } = now, { needs, kept, again } = AGENTS[agent], box = now.doing || failed;
+  return con(failed ? 'bad' : at ? 'ok' : 'no', agent, at ? [`You signed in ${ago(at)}. ${again}`, kept] : [needs, kept],
+    box ? '' : signInWith(now, at || agent !== 'Claude' ? '' : 'primary'), box ? `<div class="edit">${signInWith(now)}</div>` : '');
 }
 
 // lacks are the parts that qbs still has to get, each with what it is for and how many bytes it is.
@@ -130,7 +142,7 @@ function steps() {
   return [(setup.git.missing || setup.git.brought) && part('Git', gettingGit, setup.git.missing && !setup.git.download ? 'Install it first' : ''),
     part('Sandboxes', !!doing && !forgejo, cannot), usual() === 'qbs' && part('Forgejo', forgejo, cannot),
     ...toConnect().map(host => { const { account } = setup[host]; return row(account ? 'ok' : 'no', HOSTS[host], account ? `Connected as ${account}` : 'You connect it'); }),
-    signedIn() ? row('ok', 'Your sign-in to Claude', 'You are signed in') : row(claude?.doing ? 'doing' : 'no', 'Your sign-in to Claude', 'On Claude’s own page'),
+    signedIn() ? row('ok', 'Your sign-in to Claude', 'You are signed in') : row(claude()?.doing ? 'doing' : 'no', 'Your sign-in to Claude', 'On Claude’s own page'),
     row(run?.busy ? 'doing' : 'no', 'Your first project', 'You name it, and its lane opens')].filter(Boolean).join('');
 }
 
@@ -158,7 +170,7 @@ function showFirst() {
   const connect = toConnect().length ? `<div class="cons">${toConnect().map(host).join('')}</div>` : '';
   redraw($('first-code'), on && !changing ? `<div class="cons">${con('ok', 'Where your code lives', CODE[setup.code][0], '<button type="button" class="btn" id="change-place">Change</button>')}</div>${connect}` : codeChoices(setup.bundled.possible ? undefined : Object.entries(CODE).filter(([k]) => k !== 'qbs')) + connect);
   redraw($('first-gets'), gets());
-  redraw($('first-sign-in'), !on || !claude ? '' : `<h2 class="sec">Sign in to Claude</h2>${signedIn() && !claude.failed ? `<div class="cons">${con('ok', 'You are signed in', KEPT, signInWith(''))}</div>` : `<p class="aside">${SIGN_IN} ${KEPT}</p><div class="signing">${signInWith()}</div>`}`);
+  redraw($('first-sign-in'), !on || !claude() ? '' : `<h2 class="sec">Sign in to Claude</h2>${signedIn() && !claude().failed ? `<div class="cons">${con('ok', 'You are signed in', AGENTS.Claude.kept, signInWith(claude(), ''))}</div>` : `<p class="aside">${AGENTS.Claude.needs} ${AGENTS.Claude.kept}</p><div class="signing">${signInWith(claude())}</div>`}`);
   fill($('first-end'), on ? '<p class="aside">What you leave out here is in Setup. <button type="button" class="more" style="padding:0" id="skip-first">Skip the rest</button></p>' : '');
   fill($('first-steps'), steps());
   const form = $('first-project'), busy = !!run?.busy, wait = needs(), at = run && Object.entries(run.steps).findLast(([, s]) => s.state !== 'done');
@@ -200,8 +212,8 @@ function firstClick(b) {
   else if (b?.id === 'skip-first') leaveFirst().then(left => { if (left) { go(HOME); $('scroll').scrollTop = 0; } });
   else if (b?.id === 'open-first') { go({ ...HOME, page:'first' }); $('scroll').scrollTop = 0; }
   else if (b?.id === 'change-place') { changing = true; showFirst(); $(`code-${setup.code}`)?.focus(); }
-  else if (b?.id === 'sign-in') askSignIn('');
-  else if (b?.id === 'stop-sign-in') askSignIn('/stop').then(() => $('sign-in')?.focus());
+  else if (b?.dataset.signIn) askSignIn(b.dataset.signIn, '');
+  else if (b?.dataset.stopSignIn) { const agent = b.dataset.stopSignIn; askSignIn(agent, '/stop').then(() => document.querySelector(`[data-sign-in="${agent}"]`)?.focus()); }
   else return false;
   return true;
 }

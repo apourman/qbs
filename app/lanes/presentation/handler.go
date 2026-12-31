@@ -37,6 +37,8 @@ type (
 	ShowLanes interface {
 		Execute(projects []lanes.Project) []workers.GlimpsedLane
 	}
+	// ShowAgents says who can be a worker.
+	ShowAgents interface{ Execute() []workers.ReadyAgent }
 	// ShowItem says how one item is coming on.
 	ShowItem interface {
 		Execute(in workers.ShowItemInput) (workers.ShownItem, error)
@@ -173,6 +175,7 @@ type Lanes struct {
 	ChooseAtOnce    ChooseAtOnce
 	ShowLane        ShowLane
 	ShowLanes       ShowLanes
+	ShowAgents      ShowAgents
 	ShowItem        ShowItem
 	ShowWorker      ShowWorker
 	ShowChat        ShowChat
@@ -283,6 +286,18 @@ type itemView struct {
 	Limits  []string    `json:"limits"`
 	Refusal string      `json:"refusal"`
 	Worker  *workerView `json:"worker"`
+	// Agents are those that the item can be given to, the usual one first.
+	Agents []agentView `json:"agents"`
+}
+
+type agentView struct {
+	Name   string      `json:"name"`
+	Models []modelView `json:"models"`
+}
+
+type modelView struct {
+	Name string `json:"name"`
+	For  string `json:"for"`
 }
 
 type workerView struct {
@@ -416,8 +431,9 @@ func viewGlimpse(lane workers.GlimpsedLane) glimpseView {
 	return view
 }
 
-// chosen is what the page sends about one worker or item.
-type chosen struct{ Worker, Item string }
+// chosen is what the page sends about one worker or item. Model is who is to build the item, or "" for
+// the usual one.
+type chosen struct{ Worker, Item, Model string }
 
 // chatView is a chat as its page reads it, again and again.
 type chatView struct {
@@ -543,7 +559,7 @@ func (l Lanes) Handler() http.Handler {
 		return l.lane(r.Context(), project)
 	})
 	one := func(shown workers.ShownItem) itemView {
-		view := itemView{Closing: shown.Closing, Limits: texts(shown.Lane.Limits), Refusal: shown.Lane.Refusal()}
+		view := itemView{Closing: shown.Closing, Limits: texts(shown.Lane.Limits), Refusal: shown.Lane.Refusal(), Agents: []agentView{}}
 		if shown.Worker.ID != "" {
 			worker := viewWorker(shown.Worker)
 			view.Worker = &worker
@@ -576,7 +592,11 @@ func (l Lanes) Handler() http.Handler {
 	})
 	show("/items/{item}", func(r *http.Request, project lanes.Project) (any, error) {
 		shown, err := l.ShowItem.Execute(workers.ShowItemInput{Project: project, Item: r.PathValue("item")})
-		return one(shown), err
+		view := one(shown)
+		view.Agents = views(l.ShowAgents.Execute(), func(a workers.ReadyAgent) agentView {
+			return agentView{a.Name, views(a.Models, func(m lanes.Model) modelView { return modelView{m.Name, m.For} })}
+		})
+		return view, err
 	})
 	show("/workers/{worker}/change", func(r *http.Request, project lanes.Project) (any, error) {
 		text, err := l.ShowChange.Execute(r.Context(), workers.ShowChangeInput{Project: project, ID: r.PathValue("worker"), Path: r.URL.Query().Get("path")})
@@ -612,7 +632,7 @@ func (l Lanes) Handler() http.Handler {
 		if err != nil {
 			return nil, err
 		}
-		given, err := items.GiveItemToWorker.Execute(workflows.GiveItemToWorkerInput{Project: project, Item: what.Item})
+		given, err := items.GiveItemToWorker.Execute(workflows.GiveItemToWorkerInput{Project: project, Item: what.Item, Model: what.Model})
 		return refused(given.Refusal), err
 	})
 	do("bring-in", func(ctx context.Context, project lanes.Project, what chosen) (any, error) {

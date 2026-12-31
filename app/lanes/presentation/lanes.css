@@ -8,6 +8,7 @@ qbs-worker { border-bottom:1px solid var(--line); padding:16px 22px; }
 .wk h3 { margin:0; font-size:14px; font-weight:600; display:flex; gap:8px; align-items:center; }
 .wk h3 .n { color:var(--faint); font-weight:400; }
 .wk .acts { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.wk .acts select { font-size:13px; max-width:100%; }
 .wk ul.plain { padding-left:18px; } .wk li { margin:3px 0; overflow-wrap:anywhere; }
 .wk ul.tokens { list-style:none; padding:0; color:var(--muted); font-size:13px; }
 .wk h3 { flex-wrap:wrap; }

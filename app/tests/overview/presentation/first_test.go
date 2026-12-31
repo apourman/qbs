@@ -150,7 +150,7 @@ func (n *newcomer) page() http.Handler {
 	mux.Handle("/", presentation.Handler(presentation.Page{
 		Lanes: noLanes{}.Handler(), Changing: &sync.Mutex{}, ShowOverview: noProjects{}, ListLostNotes: noneLost{}, ShowSetup: setupFor{n},
 		GetGit: getGit{n}, ChooseCodeHome: codeHome{n}, NameAuthor: nameAuthor{n}, CreateProject: create{n}, KeepFirstStart: keepStart{n},
-		SigningIn: presentation.NewSigningIn(signIn{n}, showSignIn{n}, time.Hour),
+		SigningIn: []*presentation.SigningIn{presentation.NewSigningIn(signIn{n}, showSignIn{n}, time.Hour)},
 		Saving:    presentation.NoteSaving{ShowSaving: nothingSaved{}},
 		Sandboxes: presentation.SandboxSetup{ShowSandboxes: sandboxesFor{n}, SetUpSandboxes: getSandboxes{n}},
 		Forgejo:   presentation.ForgejoSetup{ShowForgejo: forgejoFor{n}, StartForgejo: presentation.NewStarter(getForgejo{n})},

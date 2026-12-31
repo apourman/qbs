@@ -49,11 +49,16 @@ func roomsIn(home string, sandboxes shared.Sandboxes, size shared.SandboxSize, p
 				if err != nil {
 					return nil, err
 				}
-				helpers, err := agents.Generate(catalog, agents.Claude)
-				for _, helper := range helpers {
-					usual[helper.Path] = helper.Data
+				for _, harness := range []agents.Harness{agents.Claude, agents.Codex} {
+					helpers, err := agents.Generate(catalog, harness)
+					if err != nil {
+						return nil, err
+					}
+					for _, helper := range helpers {
+						usual[helper.Path] = helper.Data
+					}
 				}
-				return usual, err
+				return usual, nil
 			},
 		},
 	}
