@@ -29,7 +29,7 @@ func (u AskLaneUseCase) Execute(id string) (backlog.Refusal, error) {
 	switch {
 	case err != nil:
 		return "", err
-	case shown.Worker.State == lanes.Working:
+	case shown.Worker.State == lanes.Working, shown.Worker.State == lanes.Asking:
 		return backlog.AtWork, nil
 	case shown.Worker.WaitsForCheck():
 		return backlog.Unchecked, nil

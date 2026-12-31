@@ -69,6 +69,7 @@ func (u TidyLanesUseCase) recover(ctx context.Context, project lanes.Project, ke
 	if err != nil {
 		return err
 	}
+	asks := false
 	for _, worker := range workers {
 		if worker.State != lanes.Working || worker.Sandbox == "" && u.shift.On(project, worker.ID) {
 			continue
@@ -83,19 +84,26 @@ func (u TidyLanesUseCase) recover(ctx context.Context, project lanes.Project, ke
 		ended, problem := u.lanes.Update(project, worker.ID, func(w *lanes.Worker) bool {
 			save(w)
 			w.Sandbox = ""
+			if w.State == lanes.Asking {
+				return true // it was done with its turn, and its question stands
+			}
 			if w.State = lanes.Working; !u.shift.On(project, w.ID) { // the user may just have had it carry on
 				w.Lost()
 			}
 			return true
 		})
-		if err = errors.Join(err, problem); ended.CutOff() {
+		if err = errors.Join(err, problem); ended.CutOff() || ended.State == lanes.Asking {
 			_, problem = u.lanes.UpdateChat(project, func(c *lanes.Chat) { c.WorkerEnded(ended) })
 			err = errors.Join(err, problem)
+			asks = asks || ended.State == lanes.Asking
 		}
 	}
 	chat, problem := u.lanes.Chat(project)
 	if problem == nil && len(chat.Entries) > 0 && !u.calls.Now(project).Open {
 		_, problem = u.lanes.UpdateChat(project, (*lanes.Chat).Lost)
+	}
+	if asks && problem == nil {
+		problem = wake(u.lanes, u.calls, project) // or the question would reach nobody
 	}
 	return errors.Join(err, problem)
 }

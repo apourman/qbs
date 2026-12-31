@@ -184,6 +184,12 @@ func (c *Chat) WorkerEnded(w Worker) {
 		c.Tell(fmt.Sprintf("Worker %s was interrupted. %s What it made until then is kept, and nobody is at it now. It goes on when the user presses Carry on, or when you tell_worker so.", w.ID, w.Trouble.Text))
 		return
 	}
+	if w.State == Asking {
+		// Its words stay out of this: the chat reads them as the answer of a tool.
+		c.Note("Waits for an answer: " + w.Title)
+		c.Tell(fmt.Sprintf("Worker %s asks something and waits for the answer. Read its question with look_at_worker. Answer with tell_worker only what the user said or the project's notes say, and tell the user that you did. Otherwise use ask.", w.ID))
+		return
+	}
 	c.Note(map[State]string{Finished: "Finished: ", Stopped: "Stopped: ", Failed: "Did not finish: "}[w.State] + w.Title)
 	c.Tell(fmt.Sprintf("Worker %s ended. It is: %s. Read what it did with look_at_worker.", w.ID, w.State))
 }

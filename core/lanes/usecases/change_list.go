@@ -37,27 +37,28 @@ func NewChangeListUseCase(kept lanes.Lanes, shift lanes.Shift, calls lanes.Calls
 }
 
 // Execute has the chat hear of it. An item that is taken out while a worker is at it has that one stop,
-// and what it made is kept: left names the worker when that is not in the project.
-func (u ChangeListUseCase) Execute(in ChangeListInput) (left string, err error) {
+// and what it made is kept: left names the worker when that is not in the project. The event is
+// there when one that waited for an answer had made nothing, which nobody else ends.
+func (u ChangeListUseCase) Execute(in ChangeListInput) (left string, ended *lanes.WorkerEnded, err error) {
 	if err = u.change(in); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if in.Change == TakeOut {
-		if err = u.end(in); err != nil {
-			return "", err
+		if ended, err = u.end(in); err != nil {
+			return "", nil, err
 		}
 	}
 	list, places, err := placesOf(u.lanes, u.shift, u.backlog, in.Project)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if at := list.Has(in.Item); in.Change == TakeOut && at >= 0 && places[at].Outside() {
 		left = places[at].Worker.ID
 	}
 	if in.Change != GoOnList && (in.Change != PutBack && in.Change != TakeOut || !list.StandsStill(places)) {
-		return left, nil
+		return left, ended, nil
 	}
-	return left, wake(u.lanes, u.calls, in.Project)
+	return left, ended, wake(u.lanes, u.calls, in.Project)
 }
 
 func (u ChangeListUseCase) change(in ChangeListInput) error {
@@ -100,17 +101,28 @@ func (u ChangeListUseCase) change(in ChangeListInput) error {
 	return err
 }
 
-// end has nobody at the item any more, and nobody go on with it at Carry on.
-func (u ChangeListUseCase) end(in ChangeListInput) error {
+// end has nobody at the item any more, and nobody go on with it at Carry on or with an answer.
+func (u ChangeListUseCase) end(in ChangeListInput) (ended *lanes.WorkerEnded, err error) {
 	workers, err := u.lanes.Workers(in.Project)
 	for _, worker := range workers {
-		switch {
-		case err != nil || worker.Item != in.Item:
-		case u.shift.On(in.Project, worker.ID):
-			u.shift.End(in.Project, worker.ID)
-		case worker.CutOff():
-			_, err = u.lanes.Update(in.Project, worker.ID, func(w *lanes.Worker) bool { w.Leave(); return true })
+		if err != nil || worker.Item != in.Item {
+			continue
 		}
+		if u.shift.On(in.Project, worker.ID) {
+			u.shift.End(in.Project, worker.ID)
+		}
+		// Also one that asked just as it was ended.
+		_, err = u.lanes.Update(in.Project, worker.ID, func(w *lanes.Worker) bool {
+			asked := w.State == lanes.Asking
+			if asked && w.Made == "" {
+				ended = &lanes.WorkerEnded{Item: in.Item}
+			}
+			if asked || w.CutOff() {
+				w.Leave()
+				return true
+			}
+			return false
+		})
 	}
-	return err
+	return ended, err
 }

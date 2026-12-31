@@ -22,6 +22,8 @@ it for good. All of it is in **Setup** and **New project** too.
 
 - **A question** of the project's [chat](chat.md) has its answers to press. It is the same question
   that the chat shows: an answer in one of them counts for both, and only the first one counts.
+- **Waiting for an answer** has the workers that [asked something](workers.md#when-a-worker-asks) and wait,
+  each with its question.
 - **Waiting for your check** lists work that no [worker](workers.md) could check to the end. Open one
   for the list, what changed and **I checked it**.
 - **Workers** are those at work, and up to three that ended in the last three days. Open one for all

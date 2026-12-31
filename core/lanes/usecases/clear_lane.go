@@ -34,8 +34,14 @@ func (u ClearLaneUseCase) Execute(ctx context.Context, project lanes.Project) er
 		return err // it never had a sandbox
 	}
 	for _, worker := range workers {
-		if worker.Copy != "" {
-			_, problem := u.lanes.Update(project, worker.ID, func(w *lanes.Worker) bool { w.Copy = ""; return true })
+		if worker.Copy != "" || worker.State == lanes.Asking {
+			_, problem := u.lanes.Update(project, worker.ID, func(w *lanes.Worker) bool {
+				w.Copy = ""
+				if w.State == lanes.Asking {
+					w.Leave() // its conversation goes, so no answer can reach it
+				}
+				return true
+			})
 			err = errors.Join(err, problem)
 		}
 	}

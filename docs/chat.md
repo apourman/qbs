@@ -21,6 +21,16 @@ terminal. The chat says so when one is missing, and keeps what you wrote.
 - **The model** of each worker is the chat's choice: the cheapest that will do. Name one, and it takes
   that.
 
+## A worker's question
+
+A worker that cannot go on without a decision asks and waits. The chat answers by itself only what you told it or
+what your project's notes say, and says that it did: the chat shows what the worker asked and what was answered.
+Everything else it asks you, with answers to press. It makes up no approval. To delete or publish something, to spend
+money and to approve anything stays yours to say.
+
+The lane shows the worker and its question while it waits. Meanwhile others work, and on a list, items that change the
+same files wait with it.
+
 ## Working through the backlog
 
 Tell it what to take: one item, some of them, the next five, or all that match a word, such as "do everything

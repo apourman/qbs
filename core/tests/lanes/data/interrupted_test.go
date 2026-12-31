@@ -1,6 +1,7 @@
 package data_test
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -25,6 +26,29 @@ func (l lane) reaches(id, what string) {
 	}
 }
 
+// killedQbs takes away what a qbs knows while its worker works, as a crash does, and has l be
+// another one over what is on the disk.
+func (l *lane) killedQbs(id string, over <-chan struct{}) {
+	l.Helper()
+	copied := func() {
+		if err := os.CopyFS(filepath.Join(l.home, "after"), os.DirFS(filepath.Join(l.home, "lanes"))); err != nil {
+			l.Fatal(err)
+		}
+	}
+	if machine.Until(func() bool { return l.worker(id).Sandbox != "" }); l.worker(id).Session == "" {
+		l.Fatalf("it is %+v", l.worker(id))
+	}
+	copied()
+	// The sandbox is left as the worker had it, and the first qbs writes to the lanes of its own.
+	l.shift.End(l.project, id)
+	<-over
+	if err := l.rooms.Again(l.Context(), l.project.Sandbox(1)); err != nil {
+		l.Fatal(err)
+	}
+	l.kept = &data.Folder{Dir: filepath.Join(l.home, "after")}
+	l.shift, l.calls, l.code = &data.Shift{}, &data.Calls{}, &data.Code{Folder: l.kept}
+}
+
 // TestAQbsThatWasKilledLosesNoWork takes away what a qbs knows while its worker works, as a crash
 // does, and starts another one over what is on the disk.
 func TestAQbsThatWasKilledLosesNoWork(t *testing.T) {
@@ -36,23 +60,7 @@ func TestAQbsThatWasKilledLosesNoWork(t *testing.T) {
 	if _, err := l.kept.UpdateChat(l.project, func(c *domain.Chat) { c.Say("Build it", 0); c.Hear(); c.Took() }); err != nil {
 		t.Fatal(err)
 	}
-	copied := func() {
-		if err := os.CopyFS(filepath.Join(l.home, "after"), os.DirFS(filepath.Join(l.home, "lanes"))); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if machine.Until(func() bool { return l.worker(id).Sandbox != "" }); l.worker(id).Session == "" {
-		t.Fatalf("it is %+v", l.worker(id))
-	}
-	copied()
-	// The sandbox is left as the worker had it, and the first qbs writes to the lanes of its own.
-	l.shift.End(l.project, id)
-	<-over
-	if err := l.rooms.Again(t.Context(), l.project.Sandbox(1)); err != nil {
-		t.Fatal(err)
-	}
-	l.kept = &data.Folder{Dir: filepath.Join(l.home, "after")}
-	l.shift, l.calls, l.code = &data.Shift{}, &data.Calls{}, &data.Code{Folder: l.kept}
+	l.killedQbs(id, over)
 
 	if shown, err := usecases.NewShowItemUseCase(l.kept, l.shift).Execute(usecases.ShowItemInput{Project: l.project, Item: "012-crane"}); err != nil || !shown.Worker.CutOff() || l.worker(id).State != domain.Working {
 		t.Errorf("before it is looked after: %+v, %v", shown.Worker, err)
@@ -125,5 +133,30 @@ func TestACommandThatHangsIsEndedAndItsWorkerGoesOn(t *testing.T) {
 	}
 	if refusal, err := end.Execute(t.Context(), in); refusal == "" || err != nil {
 		t.Errorf("one that ended has a command: %v", err)
+	}
+}
+
+func TestAQuestionThatWasWrittenBeforeAQbsWasKilledStillReachesTheChat(t *testing.T) {
+	l := newLane(t)
+	id := l.start("012-crane", "!run echo half >half.txt", `!report {"question": "Which colour?"}`, "!say Half of it.", "!wait")
+	over := make(chan struct{})
+	go func() { defer close(over); l.run(id) }()
+	l.reaches(id, "Half of it.")
+	l.killedQbs(id, over)
+	woken := make(chan struct{}, 1)
+	l.calls.Run = func(context.Context, domain.Project, <-chan struct{}) error { woken <- struct{}{}; return nil }
+	if err := usecases.NewTidyLanesUseCase(l.kept, l.shift, l.calls, l.code, l.rooms, data.Booths{Rooms: l.rooms}).Execute(t.Context(), filepath.Dir(l.project.Code)); err != nil {
+		t.Fatal(err)
+	}
+	if w := l.worker(id); w.State != domain.Asking || w.Report.Question != "Which colour?" || w.Made == "" {
+		t.Errorf("it is %+v", w)
+	}
+	select {
+	case <-woken:
+	case <-time.After(machine.Patience):
+		t.Error("the chat was not woken")
+	}
+	if chat, err := l.kept.Chat(l.project); err != nil || !strings.Contains(strings.Join(chat.Unheard, "\n"), "Worker 1 asks") {
+		t.Errorf("the chat is %+v, %v", chat, err)
 	}
 }
