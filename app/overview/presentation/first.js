@@ -153,7 +153,7 @@ function steps() {
 
 // needs says what a first project waits for, or is ''.
 const needs = () => setup.gitProblem ? 'Git' : setup.settingsProblem ? 'a notes folder' : usual() === 'qbs' && !setup.bundled.connected ? 'Forgejo' : away(usual()) ? `you to connect ${HOSTS[away(usual())]}` : '';
-const MAKING = { server:'Starting Forgejo', home:'Making a home for its notes', code:'Making its code folder', forgejo:'Creating its repository', github:'Sending it to GitHub', work:'Adding the first work' };
+const MAKING = { server:'Starting Forgejo', home:'Making a home for its notes', code:'Making its code folder', memories:'Keeping what Claude remembers with its notes', forgejo:'Creating its repository', github:'Sending it to GitHub', work:'Adding the first work' };
 // author is who the user says they are, until Git knows.
 let author = null;
 
@@ -163,6 +163,7 @@ const firstPage = () => `<div id="first-page"><a class="logo" href="/">qbs</a><d
       <label class="fl"><b>What is it called?</b><input name="name" required maxlength="80" value="${esc(draft.name)}"><span id="first-refusal" role="alert"></span></label>
       <label class="fl"><b>What is it?</b><textarea name="about" required maxlength="2000" placeholder="A sentence or two">${esc(draft.about)}</textarea></label>
       <div id="first-author" hidden><label class="fl"><b>Your name</b><input name="author-name" maxlength="200" autocomplete="name"></label><label class="fl"><b>Your email</b><input name="author-email" maxlength="200" autocomplete="email"><small style="margin:6px 0 0">Git writes both on every change. Whoever can see the code can see them.</small></label></div>
+      <p class="hint">What Claude remembers about it is kept with its notes: qbs writes one line in Claude’s settings for the project, on this computer only.</p>
       <div class="codeline"><button class="btn primary big" id="make-first">Create it and open its lane</button><small id="first-making" class="hint" role="status"></small></div></form>
     <div id="first-end"></div></div>
   <div class="do"><h2 class="sec">How far it is</h2><ol id="first-steps"></ol></div></div></div>`;
