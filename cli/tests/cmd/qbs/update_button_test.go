@@ -882,8 +882,10 @@ func TestWhenTheNewQbsCannotBeStartedTheOldGoesOn(t *testing.T) {
 				mode, from, to = 0o755, away, qbs.path
 			}
 			var err error
-			if runtime.GOOS == "windows" { // which has no such modes
-				err = os.Rename(from, to)
+			if runtime.GOOS == "windows" { // which has no such modes, and takes one that is gone for a virus
+				if err = os.Rename(from, to); err == nil && !can {
+					err = os.WriteFile(qbs.path, []byte("no program"), 0o600)
+				}
 			} else {
 				err = os.Chmod(qbs.path, mode)
 			}

@@ -39,6 +39,15 @@ func newComputer(t *testing.T) *computer {
 	return c
 }
 
+// origin is where the project called name reaches its home in Forgejo. Windows may have no SSH key
+// for that, so there it is the web address, where qbs signs in with the token.
+func (c *computer) origin(name string) string {
+	if runtime.GOOS == "windows" {
+		return c.URL + "/me/" + name + ".git"
+	}
+	return "ssh://git@localhost:2222/me/" + name + ".git"
+}
+
 // notes is what qbs notes says about the project called name, asked in its code folder.
 func (c *computer) notes(name, kind string) string {
 	c.T.Helper()
@@ -95,13 +104,8 @@ func TestNewProjectSetsUpEverything(t *testing.T) {
 		}
 	}
 	config := c.Read("repos", "recipe-box", ".git", "config")
-	// Windows may have no SSH key for Forgejo, so the project reaches it at the web address,
-	// with the token.
-	origin, signsIn := "ssh://git@localhost:2222/me/recipe-box.git", runtime.GOOS == "windows"
-	if signsIn {
-		origin = c.URL + "/me/recipe-box.git"
-	}
-	for _, want := range []string{origin, "https://github.com/octo/recipe-box.git", "merge = refs/heads/main"} {
+	signsIn := runtime.GOOS == "windows"
+	for _, want := range []string{c.origin("recipe-box"), "https://github.com/octo/recipe-box.git", "merge = refs/heads/main"} {
 		if !strings.Contains(config, want) {
 			t.Errorf("no %s in\n%s", want, config)
 		}

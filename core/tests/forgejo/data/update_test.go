@@ -8,7 +8,9 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -134,6 +136,11 @@ func makeDisk(t *testing.T, path, text string) {
 		t.Fatal(err)
 	}
 	defer disk.Close()
+	if runtime.GOOS == "windows" { // where only a file that is marked has holes, as microsandbox's disks are
+		if said, err := exec.Command("fsutil", "sparse", "setflag", path).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, said)
+		}
+	}
 	if err := disk.Truncate(1 << 30); err != nil {
 		t.Fatal(err)
 	}

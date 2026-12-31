@@ -97,7 +97,7 @@ func TestAnotherComputerGetsProjectsAndNotesBack(t *testing.T) {
 	}
 	// It lives in the Forgejo of this computer now, with all that GitHub had, so that the copy
 	// can be switched on again without losing a branch or a tag there.
-	if got, want := gitSays(t, code, "remote", "get-url", "origin"), "ssh://git@localhost:2222/me/recipe-box.git"; got != want {
+	if got, want := gitSays(t, code, "remote", "get-url", "origin"), c.origin("recipe-box"); got != want {
 		t.Errorf("origin is %s, want %s", got, want)
 	}
 	refs := func(dir string) string {
@@ -180,7 +180,7 @@ func TestBringingBackAgainGoesOnWhereItFailed(t *testing.T) {
 		t.Errorf("what is left to do is not offered: %s", there)
 	}
 	clear(c.Fail)
-	if said := back("false", "octo/my-notes", branch); !strings.Contains(said, `"done":true`) || !strings.Contains(said, `"kept":["research/oven.md"]`) || !strings.Contains(origin(), "localhost:2222") {
+	if said := back("false", "octo/my-notes", branch); !strings.Contains(said, `"done":true`) || !strings.Contains(said, `"kept":["research/oven.md"]`) || origin() != c.origin("recipe-box") {
 		t.Errorf("in the end: %s, and origin is %s", said, origin())
 	}
 	if got := c.Read("vault", "recipe-box", "research", "oven.md"); got != "# Mine\n" {
