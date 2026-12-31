@@ -2,6 +2,7 @@
 package presentation
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"io"
@@ -47,6 +48,9 @@ type ShowWindow interface {
 	Execute(waits string) (overview.ShownWindow, error)
 }
 
+// FindWork says who is at work in the qbs apps that run, one line for each app.
+type FindWork interface{ Execute() []string }
+
 // Commands holds the use cases of qbs update, and of qbs finish-update.
 type Commands struct {
 	UpdateQbs      UpdateQbs
@@ -55,6 +59,9 @@ type Commands struct {
 	// Synced compares each part that qbs sync installs.
 	Synced     []ComparePart
 	ShowWindow ShowWindow
+	FindWork   FindWork
+	// Input is where the answer is read, where somebody is at work.
+	Input io.Reader
 }
 
 // Run runs qbs update args. It prints the version installed, and what the installed qbs says
@@ -66,6 +73,9 @@ func (c Commands) Run(args []string, stdout io.Writer) error {
 	version := ""
 	if len(args) == 1 {
 		version = args[0]
+	}
+	if goOn, err := c.askWhoIsAtWork(stdout); err != nil || !goOn {
+		return err
 	}
 	qbs, err := c.UpdateQbs.Execute(version)
 	if errors.Is(err, fs.ErrPermission) {
@@ -101,6 +111,31 @@ func (c Commands) Run(args []string, stdout io.Writer) error {
 		return ErrPartFailed
 	}
 	return nil
+}
+
+// askWhoIsAtWork has the user decide, where somebody is at work in a qbs that runs, since the
+// new qbs takes its place by interrupting them. Only yes goes on: Enter, and no answer at all,
+// is a no.
+func (c Commands) askWhoIsAtWork(stdout io.Writer) (goOn bool, err error) {
+	if c.FindWork == nil {
+		return true, nil
+	}
+	atWork := c.FindWork.Execute()
+	if len(atWork) == 0 {
+		return true, nil
+	}
+	if _, err := fmt.Fprintf(stdout, "%s\nUpdate now? [y/N] ", strings.Join(atWork, "\n")); err != nil {
+		return false, err
+	}
+	answer, _ := bufio.NewReader(c.Input).ReadString('\n')
+	if !strings.HasSuffix(answer, "\n") {
+		fmt.Fprintln(stdout)
+	}
+	if word := strings.ToLower(strings.TrimSpace(answer)); word == "y" || word == "yes" {
+		return true, nil
+	}
+	_, err = fmt.Fprintln(stdout, "qbs is not updated.")
+	return false, err
 }
 
 // withoutSudo says how the user finishes an update that was run with sudo.

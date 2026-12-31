@@ -95,6 +95,18 @@ func (c *Calls) Now(project lanes.Project) lanes.Now {
 	return lanes.Now{}
 }
 
+// Busy implements lanes.Calls.
+func (c *Calls) Busy() (busy int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, its := range c.on {
+		if its.now.Busy {
+			busy++
+		}
+	}
+	return busy
+}
+
 // End implements lanes.Calls.
 func (c *Calls) End(project lanes.Project) {
 	c.mu.Lock()

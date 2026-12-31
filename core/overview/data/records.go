@@ -22,8 +22,21 @@ func (r Records) file(folder string) string {
 }
 
 // Port takes only a port from the file, since it becomes part of an address.
-func (r Records) Port(folder string) (string, bool) {
-	text, err := os.ReadFile(r.file(folder))
+func (r Records) Port(folder string) (string, bool) { return port(r.file(folder)) }
+
+// Ports lists what is recorded for every folder.
+func (r Records) Ports() (ports []string) {
+	files, _ := os.ReadDir(r.Dir) // none yet
+	for _, file := range files {
+		if found, ok := port(filepath.Join(r.Dir, file.Name())); ok && !strings.HasPrefix(file.Name(), ".") {
+			ports = append(ports, found)
+		}
+	}
+	return ports
+}
+
+func port(file string) (string, bool) {
+	text, err := os.ReadFile(file)
 	if err != nil {
 		return "", false
 	}
