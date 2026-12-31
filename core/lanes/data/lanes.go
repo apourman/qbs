@@ -113,6 +113,7 @@ type reportFile struct {
 type broughtFile struct {
 	Branch string `json:"branch"`
 	Commit string `json:"commit"`
+	Large  int    `json:"large"`
 }
 
 func to[T, V any](list []T, change func(T) V) []V {

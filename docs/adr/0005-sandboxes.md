@@ -33,7 +33,7 @@ uses nor changes another microsandbox of the user's: it sets `MSB_HOME` and drop
 `MSB_` setting.
 
 1. **The program.** One exact release from GitHub, compared with the checksum that is in qbs.
-2. **The starting image.** Debian 13 by its digest, common tools and fonts, and Claude, Codex and
+2. **The starting image.** Debian 13 by its digest, common tools such as Git with Git LFS, fonts, and Claude, Codex and
    OpenCode, each fetched by its own maker's installer in an exact version. Nobody is signed in.
    What is needed only meanwhile is written to memory, since space once written stays taken in
    every sandbox made from the image.

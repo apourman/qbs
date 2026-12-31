@@ -127,6 +127,8 @@ func main() {
 		}
 		home := filepath.Join(boxes, b.Name, "home")
 		check(os.MkdirAll(home, 0o700))
+		// What the starting image has for every Git in it.
+		check(os.WriteFile(filepath.Join(home, ".gitconfig"), []byte("[filter \"lfs\"]\n\tclean = git-lfs clean -- %f\n\tsmudge = git-lfs smudge -- %f\n\trequired = true\n"), 0o600))
 		for inside, folder := range b.Folders {
 			// What is told where it is by a file or a program finds it there. Windows may allow no link.
 			if name, in := strings.CutPrefix(inside, "/home/worker/qbs-notes/"); in {

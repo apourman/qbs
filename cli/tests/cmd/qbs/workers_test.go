@@ -131,6 +131,30 @@ func TestAWorkerBuildsAnItemFromItsPage(t *testing.T) {
 	}
 }
 
+// The page says which large files of Git LFS a worker did not get, and how those show that came in.
+func TestThePageSaysWhatBecomesOfLargeFiles(t *testing.T) {
+	folder := harbor(t, map[string]string{"001-crane": "!run printf 'a crane' >crane.png\n" + `!report {"summary": "There is a crane.", "checked": ["It lifts"], "left": []}`})
+	code := filepath.Join(folder, "harbor")
+	for name, text := range map[string]string{".gitattributes": "*.png filter=lfs -text\n", "ship.png": "version https://git-lfs.github.com/spec/v1\noid sha256:" + strings.Repeat("ab", 32) + "\nsize 9\n"} {
+		if err := os.WriteFile(filepath.Join(code, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	machine.Git(t, code, "add", "-A")
+	machine.Git(t, code, "-c", "user.name=Sam", "-c", "user.email=sam@example.com", "commit", "-qm", "A ship")
+	var said bytes.Buffer
+	if err := runQbs("", []string{"workers", "sign-in"}, strings.NewReader("right\n"), &said, &said); err != nil {
+		t.Fatalf("signing in: %v, %s", err, &said)
+	}
+	open(t, folder, "001-crane", `
+		await until('a button', () => says('Give it to a worker'));
+		press('Give it to a worker');
+		await until('the work', () => says('Ready to bring in'));
+		check('it does not say what the worker did not get', says("1 large file is not on this computer, so the copy has a small text file in its place. To get it, run git lfs pull in the project's folder."));
+		press('Bring it into the project');
+		await until('how it came in', () => says('In the project, on the branch next') && says("1 large file shows as a small text file until you run git lfs pull in the project's folder."));`)
+}
+
 // The item is open again only once the sandbox of its worker is closed, which takes a while.
 func TestThePageFollowsAnItemUntilItIsOpenAgain(t *testing.T) {
 	folder := harbor(t, map[string]string{"001-crane": "Nobody is signed in."})

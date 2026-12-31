@@ -68,6 +68,10 @@ func (newest) Pack(_ context.Context, _ lanes.Project, _ string, bundle io.Write
 	return err
 }
 
+func (newest) Large(context.Context, lanes.Project, string, string) (here, away []lanes.LargeFile, err error) {
+	return nil, nil, nil
+}
+
 type copied struct{ lanes.Rooms }
 
 func (copied) Put(_ context.Context, _ string, bundle io.Reader) error {
