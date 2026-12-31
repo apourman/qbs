@@ -99,9 +99,8 @@ async function getReady() {
   getting = false; showSetup();
 }
 
-// WORKS is what qbs does without sandboxes or the internet, and WAITS what it does not.
-const WORKS = 'Making projects, with their backlog and notes, and keeping their code on this computer', WAITS = 'Claude’s chats and workers, and the Forgejo that comes with qbs';
-const without = () => `<dl class="kv"><dt>Works</dt><dd>${WORKS}</dd><dt>Waits</dt><dd>${WAITS}</dd></dl>`;
+// without says what qbs does without sandboxes, and with no internet to get Git from either.
+const without = online => { const git = online || !setup.gitProblem; return `<dl class="kv"><dt>Works</dt><dd>${git ? 'Making projects, with their backlog and notes, and keeping their code on this computer' : 'Writing notes'}</dd><dt>Waits</dt><dd>${git ? '' : 'Making projects, which needs Git, '}Claude’s chats and workers, and the Forgejo that comes with qbs</dd></dl>`; };
 
 // gets is the part about what qbs gets: before the press, while it does, and what went wrong.
 function gets() {
@@ -111,7 +110,7 @@ function gets() {
     <p><b>${doing ? timeLeft() : gettingGit ? 'Getting Git, which takes a moment' : 'Beginning'}</b></p><p class="hint">${doing ? `${esc(doing)}. You can close this page: it goes on while qbs runs.` : gettingGit ? 'It comes from GitHub, for qbs alone.' : ''}</p></div>`;
   const cannot = sandboxes.lacks ? `<div class="moved"><b class="bad">This computer cannot run sandboxes yet</b><p>${esc(sandboxes.lacks.what)}</p>
     ${sandboxes.lacks.command ? `<div class="codeline"><code class="command">${esc(sandboxes.lacks.command)}</code><button type="button" class="btn" data-copy="${esc(sandboxes.lacks.command)}">Copy</button></div>` : ''}
-    ${sandboxes.lacks.steps.length ? `<ol>${sandboxes.lacks.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}<div><button type="button" class="btn primary" id="check">Check again</button></div>${without()}</div>` : '';
+    ${sandboxes.lacks.steps.length ? `<ol>${sandboxes.lacks.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}<div><button type="button" class="btn primary" id="check">Check again</button></div>${without(true)}</div>` : '';
   if (failed) return `${cannot}<div class="moved" role="alert"><b class="bad">qbs is not ready yet</b><p>${esc(sentenceOf(capital(failed)))}</p>${list.length || refusedFirst ? '<div><button type="button" class="btn primary" id="get-ready">Try again</button></div>' : ''}${cannot ? '' : `<p class="hint">What is here already stays. Until it works:</p>${without()}`}</div>`;
   if (begun()) return cannot + (list.length ? `<div class="moved"><b>Not everything is here yet</b><p>Still to come: ${list.map(([part]) => part).join(' and ')}, ${amountOf(list)} to download. What is here already stays.</p><div><button type="button" class="btn primary" id="get-ready">Carry on</button></div></div>` : '');
   const offline = navigator.onLine === false && list.length ? `<div class="moved"><b class="bad">This computer is not connected to the internet</b><p>qbs needs it to get ready. Connect it first, or go on without for now.</p>${without()}</div>` : '';
@@ -164,11 +163,10 @@ function showFirst() {
   fill($('first-steps'), steps());
   const form = $('first-project'), busy = !!run?.busy, wait = needs(), at = run && Object.entries(run.steps).findLast(([, s]) => s.state !== 'done');
   form.hidden = !on;
-  // The boxes stay once they are there, so that nothing that is typed in them goes.
-  if (!named() && !author) {
-    author = { ...setup.author }; $('first-author').hidden = false;
-  }
-  if (author) for (const key of ['name', 'email']) { const box = form.elements[`author-${key}`]; $('first-author').hidden = false; box.required = true; if (box.value !== author[key]) box.value = author[key]; }
+  // What is typed there stays when Git gets a name from elsewhere.
+  if (!named()) author ??= { ...setup.author };
+  $('first-author').hidden = !author;
+  for (const key of ['name', 'email']) { const box = form.elements[`author-${key}`]; box.required = !!author; if (author && box.value !== author[key]) box.value = author[key]; }
   for (const el of form.elements) el.disabled = busy;
   $('make-first').disabled = busy || !!wait;
   $('make-first').textContent = busy ? 'Creating…' : run?.failed ? 'Try again' : 'Create it and open its lane';

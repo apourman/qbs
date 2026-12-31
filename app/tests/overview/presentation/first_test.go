@@ -193,6 +193,7 @@ func TestTheFirstStartGetsEverythingAtOnePress(t *testing.T) {
 		press('make-first');
 		await says('There is already a project called Recipe box. Choose another name.');
 		check('the focus is on the name', f.contentDocument.activeElement.name === 'name');
+		check('it asks again who the user is', $('#first-author').hidden && $('#first-project').checkValidity());
 		press('skip-first');
 		await until('the workshop', () => $('#new-first'));`, n.page); wrong != "" {
 		t.Error(wrong)
