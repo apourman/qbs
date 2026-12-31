@@ -49,8 +49,8 @@ func (u ClearLaneUseCase) Execute(ctx context.Context, project lanes.Project) er
 		}
 	}
 	u.calls.End(project) // which a worker that ended may have woken
-	kept, problem := u.rooms.Kept(ctx)
-	err = errors.Join(err, problem, u.lanes.Forget(project))
+	kept, unlisted := u.rooms.Kept(ctx)
+	err = errors.Join(err, unlisted, u.lanes.Forget(project))
 	for _, name := range project.Sandboxes(kept) {
 		problem := u.rooms.Remove(ctx, name)
 		err = errors.Join(err, problem)
@@ -59,10 +59,11 @@ func (u ClearLaneUseCase) Execute(ctx context.Context, project lanes.Project) er
 		}
 	}
 	// No worker's sandbox is held for it any more. It is read again, since workers ended meanwhile.
-	workers, problem = u.lanes.Workers(project)
-	err = errors.Join(err, problem)
-	for _, worker := range workers {
-		if _, there := kept[worker.Sandbox]; worker.Sandbox != "" && !there {
+	after, unread := u.lanes.Workers(project)
+	err = errors.Join(err, unread)
+	for _, worker := range after {
+		// Without the list of them nothing is known to be gone.
+		if _, there := kept[worker.Sandbox]; unlisted == nil && worker.Sandbox != "" && !there {
 			_, problem := u.lanes.Update(project, worker.ID, func(w *lanes.Worker) bool { w.Sandbox = ""; return true })
 			err = errors.Join(err, problem)
 		}

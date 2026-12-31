@@ -161,3 +161,27 @@ func TestClearingALaneSaysWhatItLosesAndThenHoldsNoSandbox(t *testing.T) {
 		t.Errorf("it names %q, and there are %v", w.Sandbox, there.kept)
 	}
 }
+
+// unlisted cannot say which sandboxes there are.
+type unlisted struct{ *holding }
+
+func (unlisted) Kept(context.Context) (map[string]bool, error) { return nil, noMemory }
+
+func TestWorkThatMayStillBeThereIsNeitherForgottenNorLeftBehind(t *testing.T) {
+	failed := killed()
+	failed.Lost()
+	failed.Made, failed.Checked = "abc", true
+	kept := &shelf{workers: []lanes.Worker{failed}}
+	_ = usecases.NewClearLaneUseCase(kept, &crew{}, &bells{}, unlisted{holds(nil, nil)}, &servers{}, &stages{}).Execute(t.Context(), harbor)
+	if kept.workers[0].Sandbox == "" {
+		t.Error("its sandbox is forgotten")
+	}
+	if refusal := kept.workers[0].Refusal(); refusal == "" {
+		t.Error("its earlier work can be brought in")
+	}
+	// What comes out later was not looked at.
+	tidy(t, kept, holds(nil, nil))
+	if w := kept.workers[0]; w.Checked || w.Made != "made" || w.Refusal() != "" {
+		t.Errorf("after it is saved: %+v", w)
+	}
+}

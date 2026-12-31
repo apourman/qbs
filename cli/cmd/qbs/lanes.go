@@ -220,18 +220,18 @@ func (l laneCases) items(store overviewfiles.Store, later func(run func() error)
 		passOnToWorker := workflows.NewPassOnToWorkerUseCase(workers.NewTellWorkerUseCase(l.kept, l.shift, itsBacklog), listItems, updateItem, buildItem, later)
 		return lanespage.Items{
 			ListItems: listItems, CreateItem: backlog.NewCreateItemUseCase(kept), AddToItem: addToItem,
-			ShowList:         workers.NewShowListUseCase(l.kept, l.shift, itsBacklog),
-			PutOnList:        workers.NewPutOnListUseCase(l.kept, l.shift, itsBacklog),
-			LeaveItem:        workflows.NewLeaveItemUseCase(workers.NewGiveUpItemUseCase(l.kept, l.shift, itsBacklog), addToItem, updateItem),
-			StopWorker:       workflows.NewStopItemWorkerUseCase(workers.NewStopWorkerUseCase(l.kept, l.shift), listItems, updateItem),
-			ChangeList:       workflows.NewChangeItemsListUseCase(workers.NewChangeListUseCase(l.kept, l.shift, l.calls, itsBacklog), listItems, addToItem, updateItem),
-			GiveItemToWorker: workflows.NewGiveItemToWorkerUseCase(listItems, startWorker, updateItem, buildItem, later),
-			GiveTaskToWorker: workflows.NewGiveTaskToWorkerUseCase(startWorker, buildItem, later),
-			PassOnToWorker:   passOnToWorker,
-			BringInItem:      workflows.NewBringInItemUseCase(workers.NewBringInWorkUseCase(l.kept, l.shift, l.code, l.servers), addToItem, updateItem, remindOfList),
-			CheckItem:        workflows.NewCheckItemUseCase(workers.NewConfirmCheckUseCase(l.kept), addToItem, updateItem, remindOfList),
-			CarryOn:          workflows.NewCarryOnUseCase(workers.NewShowCutOffUseCase(l.kept, l.shift), passOnToWorker, workers.NewTryChatAgainUseCase(l.calls)),
-			LeaveCutOff:      workflows.NewLeaveInterruptedUseCase(workers.NewLeaveCutOffUseCase(l.kept, l.shift), listItems, updateItem),
+			ShowList:             workers.NewShowListUseCase(l.kept, l.shift, itsBacklog),
+			PutOnList:            workers.NewPutOnListUseCase(l.kept, l.shift, itsBacklog),
+			LeaveItem:            workflows.NewLeaveItemUseCase(workers.NewGiveUpItemUseCase(l.kept, l.shift, itsBacklog), addToItem, updateItem),
+			StopWorker:           workflows.NewStopItemWorkerUseCase(workers.NewStopWorkerUseCase(l.kept, l.shift), listItems, updateItem),
+			ChangeList:           workflows.NewChangeItemsListUseCase(workers.NewChangeListUseCase(l.kept, l.shift, l.calls, itsBacklog), listItems, addToItem, updateItem),
+			GiveItemToWorker:     workflows.NewGiveItemToWorkerUseCase(listItems, startWorker, updateItem, buildItem, later),
+			GiveTaskToWorker:     workflows.NewGiveTaskToWorkerUseCase(startWorker, buildItem, later),
+			PassOnToWorker:       passOnToWorker,
+			BringInItem:          workflows.NewBringInItemUseCase(workers.NewBringInWorkUseCase(l.kept, l.shift, l.code, l.servers), addToItem, updateItem, remindOfList),
+			CheckItem:            workflows.NewCheckItemUseCase(workers.NewConfirmCheckUseCase(l.kept), addToItem, updateItem, remindOfList),
+			CarryOn:              workflows.NewCarryOnUseCase(workers.NewShowCutOffUseCase(l.kept, l.shift), passOnToWorker, workers.NewTryChatAgainUseCase(l.calls)),
+			LeaveInterruptedWork: workflows.NewLeaveInterruptedWorkUseCase(workers.NewLeaveCutOffUseCase(l.kept, l.shift), listItems, updateItem),
 		}, nil
 	}
 }

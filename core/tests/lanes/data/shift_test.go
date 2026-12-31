@@ -1,6 +1,7 @@
 package data_test
 
 import (
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -159,5 +160,19 @@ func TestASandboxWithUnsavedWorkIsOnlyItsWorkers(t *testing.T) {
 	}
 	if got := sandbox("7"); got != project.Sandbox(3) {
 		t.Errorf("the worker gets %q, not its own", got)
+	}
+}
+
+// Writing a worker may ask the shift while another reads them for its sandbox.
+func TestReadingTheWorkersHoldsUpNobodyWhoAsksTheShift(t *testing.T) {
+	project := domain.Project{Name: "harbor", Code: "/work/harbor"}
+	var shift data.Shift
+	shift.Workers = func(domain.Project) ([]domain.Worker, error) {
+		shift.On(project, "2")
+		return nil, errors.New("one of them cannot be read")
+	}
+	shift.Begin(project, "1")
+	if turn := shift.Work(project, "1"); turn.Sandbox != "" || turn.Problem == nil {
+		t.Errorf("it got %q, %v", turn.Sandbox, turn.Problem)
 	}
 }

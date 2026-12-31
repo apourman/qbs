@@ -121,7 +121,7 @@ func (u TidyLanesUseCase) save(ctx context.Context, project lanes.Project, worke
 	return func(w *lanes.Worker) {
 		switch {
 		case err != nil:
-			w.Did(lanes.Unsaved(err))
+			w.Did(lanes.NotSaved(err))
 		case w.State == lanes.Working:
 			w.Finish(report, made, changes, false)
 			w.Sandbox = ""

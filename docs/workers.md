@@ -42,7 +42,7 @@ After a crash, qbs saves what the worker had made when you start it again.
 
 When work cannot be saved, such as without free memory, it stays in its sandbox, and the worker says so.
 No other worker gets that sandbox. **Carry on** saves the work before it goes on, and qbs tries again each
-time it starts. **Clear it** on the project's page, or removing the project from qbs, loses that work.
+time it starts. Until then its earlier work cannot be brought into the project. **Clear it** on the project's page, or removing the project from qbs, loses that work.
 
 When nothing is heard of a worker for three minutes, the project's chat is told. It ends the command that
 hangs, stops the worker, or leaves it when it is only slow.

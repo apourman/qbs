@@ -71,8 +71,8 @@ type (
 	StopLanes interface {
 		Execute(projects []lanes.Project) error
 	}
-	// LeaveCutOff leaves what was interrupted as it is.
-	LeaveCutOff interface {
+	// LeaveInterruptedWork leaves what was interrupted as it is.
+	LeaveInterruptedWork interface {
 		Execute(project lanes.Project) error
 	}
 	// ShowAtOnce says how many workers work at a time.
@@ -148,21 +148,21 @@ type (
 // Items are the use cases that need the backlog of one project, or change it too. Those about
 // the backlog alone fail with an error matching fs.ErrNotExist when the project has none.
 type Items struct {
-	ListItems        ListItems
-	CreateItem       CreateItem
-	AddToItem        AddToItem
-	ShowList         ShowList
-	PutOnList        PutOnList
-	LeaveItem        LeaveItem
-	ChangeList       ChangeList
-	GiveItemToWorker GiveItemToWorker
-	GiveTaskToWorker GiveTaskToWorker
-	PassOnToWorker   PassOnToWorker
-	BringInItem      BringInItem
-	CheckItem        CheckItem
-	CarryOn          CarryOn
-	LeaveCutOff      LeaveCutOff
-	StopWorker       StopItemWorker
+	ListItems            ListItems
+	CreateItem           CreateItem
+	AddToItem            AddToItem
+	ShowList             ShowList
+	PutOnList            PutOnList
+	LeaveItem            LeaveItem
+	ChangeList           ChangeList
+	GiveItemToWorker     GiveItemToWorker
+	GiveTaskToWorker     GiveTaskToWorker
+	PassOnToWorker       PassOnToWorker
+	BringInItem          BringInItem
+	CheckItem            CheckItem
+	CarryOn              CarryOn
+	LeaveInterruptedWork LeaveInterruptedWork
+	StopWorker           StopItemWorker
 }
 
 // Lanes serves the workers of the projects in a folder.
@@ -694,7 +694,7 @@ func (l Lanes) Handler() http.Handler {
 		if err != nil {
 			return nil, err
 		}
-		return refused(""), items.LeaveCutOff.Execute(project)
+		return refused(""), items.LeaveInterruptedWork.Execute(project)
 	})
 	for _, change := range []workers.ListChange{workers.StopList, workers.GoOnList, workers.ClearList, workers.MoveUp, workers.TakeOut, workers.PutBack} {
 		do("list/"+string(change), func(_ context.Context, project lanes.Project, what chosen) (any, error) {

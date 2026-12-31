@@ -214,12 +214,15 @@ func (w *Worker) Finish(report Report, made string, changes []Change, diskFull b
 // stays as it was.
 func (w *Worker) Rescued(report Report, made string, changes []Change) {
 	state, byChat := w.State, w.ByChat
+	if made != w.Made {
+		w.Tried, w.Checked, w.Copy = false, false, "" // they were about other work
+	}
 	w.Finish(report, made, changes, false)
 	w.State, w.ByChat, w.Sandbox = state, byChat, ""
 }
 
-// Unsaved says why nothing was saved of what w made last, for its steps.
-func Unsaved(why error) Step {
+// NotSaved says why nothing was saved of what w made last, for its steps.
+func NotSaved(why error) Step {
 	return Step{At: time.Now(), Text: "What it made last stays in its sandbox, not saved: " + why.Error()}
 }
 
@@ -408,6 +411,9 @@ func (w *Worker) Refusal() string {
 		return "The worker waits for an answer to its question. Answer it, or stop the worker first."
 	case w.Brought.Commit != "":
 		return "This is in the project already."
+	case w.Sandbox != "":
+		// What comes out of there later would look as if it were in the project too.
+		return "What it made last is not saved yet. Press Carry on, which saves it first."
 	case w.Made == "":
 		return "The worker changed nothing."
 	}

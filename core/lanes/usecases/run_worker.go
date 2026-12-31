@@ -65,8 +65,8 @@ func (u RunWorkerUseCase) Execute(in RunWorkerInput) (*lanes.WorkerEnded, error)
 	defer enough()
 	var started lanes.Start
 	var given lanes.Given
-	var trouble error
-	if ctx.Err() == nil && worker.Sandbox != "" {
+	trouble := turn.Problem
+	if ctx.Err() == nil && trouble == nil && worker.Sandbox != "" {
 		worker, trouble = u.recover(ctx, in, worker)
 	}
 	if ctx.Err() == nil && trouble == nil {
@@ -86,7 +86,9 @@ func (u RunWorkerUseCase) Execute(in RunWorkerInput) (*lanes.WorkerEnded, error)
 	}
 	enough()
 	// Its memory is free for others then. The tools that it installed stay for the next.
-	_ = u.rooms.Close(context.WithoutCancel(ctx), turn.Sandbox)
+	if turn.Sandbox != "" {
+		_ = u.rooms.Close(context.WithoutCancel(ctx), turn.Sandbox)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -119,7 +121,7 @@ func (u RunWorkerUseCase) recover(ctx context.Context, in RunWorkerInput, worker
 	var changes []lanes.Change
 	_, there := kept[worker.Sandbox]
 	if there {
-		u.did(in, "Saving what it made before")
+		u.waits(in, "Saving what it made before") // its own work has not begun
 		err = u.whenRoom(ctx, in, func() (problem error) {
 			report, made, changes, problem, _ = rescue(ctx, u.lanes, u.code, u.rooms, in.Project, worker)
 			return problem
@@ -343,7 +345,7 @@ func (u RunWorkerUseCase) end(ctx context.Context, in RunWorkerInput, sandbox st
 			w.Sandbox = ""
 		case started.Commit != "": // what is in there is not saved, and stays
 			w.Sandbox = sandbox
-			w.Did(lanes.Unsaved(trouble))
+			w.Did(lanes.NotSaved(trouble))
 		}
 		if stopped {
 			w.State = lanes.Stopped

@@ -175,7 +175,8 @@ Nothing goes on by itself, since that would spend the user's plan unasked.
 - **A sandbox with work that is not saved is never cleared** unless the user says so. A worker's file names
   its sandbox for as long as that is so, whatever failed: after a kill, a stop, a closing or an ordinary end.
   `Shift` gives no other worker or check that sandbox, since the copy that goes in would take the work's
-  place. The worker itself saves the work before it gets a new copy, and every start of qbs tries again.
+  place. The worker itself saves the work before it gets a new copy, and every start of qbs tries again. Its
+  earlier work cannot be brought in meanwhile.
   Tidying keeps it also when the project's folder is gone. Only clearing the lane, removing the project and
   `qbs sandboxes remove` delete it.
 - **When the plan is used up,** Claude says so with a `rate_limit_event` whose status is `rejected`, or with

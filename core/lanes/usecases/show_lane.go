@@ -42,8 +42,9 @@ func (u ShowLaneUseCase) Execute(ctx context.Context, project lanes.Project) (Sh
 		return shown, err
 	}
 	shown.Workers = lanes.Latest(workers)
-	for _, id := range lanes.Held(workers) {
-		shown.Unsaved = shown.Unsaved || !u.shift.On(project, id)
+	for _, w := range workers {
+		// One at work holds its own sandbox too, and saves it. One that waits has not come to that.
+		shown.Unsaved = shown.Unsaved || w.Sandbox != "" && (w.Waiting || !u.shift.On(project, w.ID))
 	}
 	// A sandbox that cannot be counted is no reason to hide the rest.
 	kept, _ := u.rooms.Kept(ctx)
