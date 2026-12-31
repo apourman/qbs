@@ -42,6 +42,7 @@ func Build(t *testing.T, name, system string) []byte {
 }
 
 // gitLFS does what Git and qbs ask of Git LFS in a sandbox, where nothing is fetched.
+// On Windows the real one does it: the sh of Git for Windows finds the one that comes with it first.
 const gitLFS = `#!/bin/sh
 set -eu
 at() { sed -n 's|^oid sha256:\(..\)\(..\)\(.*\)|.git/lfs/objects/\1/\2/\1\2\3|p' "$1"; }
