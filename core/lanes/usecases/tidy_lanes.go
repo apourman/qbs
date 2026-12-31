@@ -26,8 +26,12 @@ func NewTidyLanesUseCase(kept lanes.Lanes, shift lanes.Shift, calls lanes.Calls,
 
 // Execute removes those of projects in folder that are gone, and stops the others that run
 // with no worker or chat in them. What workers had made in them is saved first. A sandbox whose
-// work could not be saved is never removed. Another qbs may look after other folders.
+// work could not be saved is never removed. Another qbs may look after other folders, and this
+// one leaves a folder alone that another looks after.
 func (u TidyLanesUseCase) Execute(ctx context.Context, folder string) error {
+	if !u.shift.Claim(folder) {
+		return nil
+	}
 	projects, err := u.lanes.Projects()
 	if err != nil || len(projects) == 0 {
 		return err

@@ -61,7 +61,7 @@ func wireLanes(sandboxes sandboxCases) laneCases {
 	}
 	return laneCases{
 		rooms: rooms, servers: &lanefiles.Servers{}, stages: lanefiles.Stages{Rooms: rooms, Disks: filepath.Join(share, "lanes-disks")},
-		kept: kept, shift: &lanefiles.Shift{Most: kept.AtOnce, Workers: kept.Workers}, calls: &lanefiles.Calls{}, code: &lanefiles.Code{Folder: kept},
+		kept: kept, shift: &lanefiles.Shift{Most: kept.AtOnce, Workers: kept.Workers, Locks: filepath.Join(share, "lanes-held")}, calls: &lanefiles.Calls{}, code: &lanefiles.Code{Folder: kept},
 		agent: claude, talker: claude,
 	}
 }
@@ -290,6 +290,7 @@ func (l laneCases) page(store overviewfiles.Store) lanespage.Lanes {
 		TryProjectAgain: workers.NewTryProjectAgainUseCase(l.kept),
 		ClearLane:       l.clearLane(),
 		TidyLanes:       tidy,
+		LookAfter:       workers.NewLookAfterFolderUseCase(l.shift),
 	}
 	runChat := workers.NewRunChatUseCase(l.kept, l.calls, booths, l.talker, lanespage.Tools{
 		Items: page.Items, Models: l.agent.Models(), ShowLane: page.ShowLane, ShowWorker: page.ShowWorker, EndCommand: workers.NewEndCommandUseCase(l.kept, l.shift, l.rooms),

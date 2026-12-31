@@ -56,6 +56,10 @@ type crew struct {
 	on, rung []string
 }
 
+// Nobody else has the folder of a crew.
+func (c *crew) Claim(string) bool     { return true }
+func (c *crew) Elsewhere(string) bool { return false }
+
 func (c *crew) On(_ lanes.Project, id string) bool {
 	return id == "" && len(c.on) > 0 || slices.Contains(c.on, id)
 }

@@ -147,7 +147,7 @@ it could not build, test or run, and what of the project no worker can.
 - **While something is left, the item is not done.** Only the user's own click on "I checked it"
   changes that. `UpdateItemUseCase` of the backlog holds it for every way in: it cannot be made without
   an `AskLane`, which it asks before it marks an item as done, and it refuses while a worker is at the
-  item too. A second qbs that runs beside the first does not know its workers yet. Nor does a new worker take over work that is in the project unchecked. Whoever edits
+  item too, also when that worker is [another qbs's](#two-qbs-beside-each-other). Nor does a new worker take over work that is in the project unchecked. Whoever edits
   the item's file by hand is the user, and stays free to: a worker can only read it. No report, one that cannot be read, or a disk that was full counts as something left,
   and so does a limit of the project that the worker met and forgot to count for its own change.
 - **How something looks or plays holds nothing up.** It is listed for the user to judge.
@@ -188,7 +188,13 @@ Nothing goes on by itself, since that would spend the user's plan unasked.
 - **A command that hangs** is found by a mark in the environment of the agent, which all that it starts has
   too. What was started by something with the mark is ended, and the agent goes on with a command that failed.
 
-A second qbs beside the first still takes the first one's workers for lost when it starts.
+## Two qbs beside each other
+
+Which workers run is known only to the qbs that runs them. So one qbs looks after a folder of projects: it
+holds a lock on a file of that folder's in `~/.local/share/qbs/lanes-held/` while it serves, and a crash
+releases it. Another one leaves that folder's sandboxes alone when it starts, shows its workers as at work,
+and changes no worker or chat there. Its pages say so. It takes over once the first one ends, so a qbs that
+is updated lets go before its successor starts.
 
 ## The sandbox is kept
 

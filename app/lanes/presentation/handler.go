@@ -145,6 +145,13 @@ type (
 	}
 )
 
+// LookAfter has this qbs look after the workers of a folder's projects, and returns false while
+// another qbs does.
+type LookAfter interface{ Execute(folder string) bool }
+
+// elsewhere is why a qbs changes no worker or chat while another looks after the folder.
+const elsewhere = "Another qbs is looking after this folder. Use that one. To use this one instead, stop that one, and this one takes over."
+
 // Items are the use cases that need the backlog of one project, or change it too. Those about
 // the backlog alone fail with an error matching fs.ErrNotExist when the project has none.
 type Items struct {
@@ -175,6 +182,7 @@ type Lanes struct {
 	List func() ([]lanes.Project, error)
 	// Items returns the use cases for the backlog of project.
 	Items           func(project lanes.Project) (Items, error)
+	LookAfter       LookAfter
 	ShowAtOnce      ShowAtOnce
 	StopChat        StopChat
 	StopLanes       StopLanes
@@ -499,7 +507,8 @@ func (l Lanes) lane(ctx context.Context, project lanes.Project) (laneView, error
 }
 
 // Handler serves /lanes.js, /lanes.css and what they ask for below /api/lanes/, the page of a
-// project's chat at /chat/<project> with /chat.js and /chat.css, the parts that show the numbers
+// project's chat at /chat/<project> with /chat.js and /chat.css, whether another qbs has the
+// folder at /api/elsewhere, the parts that show the numbers
 // with /numbers.js and /numbers.css, and all lanes at /api/lanes for /workshop.js and
 // /workshop.css.
 func (l Lanes) Handler() http.Handler {
@@ -508,6 +517,13 @@ func (l Lanes) Handler() http.Handler {
 	for _, name := range []string{"lanes.js", "lanes.css", "chat.js", "chat.css", "numbers.js", "numbers.css", "workshop.js", "workshop.css"} {
 		mux.Handle("GET /"+name, served)
 	}
+	mux.HandleFunc("GET /api/elsewhere", func(w http.ResponseWriter, _ *http.Request) {
+		why := ""
+		if !l.LookAfter.Execute(l.Folder) {
+			why = elsewhere
+		}
+		web.Send(w, http.StatusOK, map[string]string{"why": why})
+	})
 	mux.HandleFunc("GET /api/lanes", func(w http.ResponseWriter, _ *http.Request) {
 		projects, err := l.List()
 		if err != nil {
@@ -792,7 +808,14 @@ func (l Lanes) Handler() http.Handler {
 		}
 		web.Send(w, http.StatusOK, refused(""))
 	})
-	return mux
+	// Two that change one folder's workers would each take the other's for lost.
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && !l.LookAfter.Execute(l.Folder) {
+			web.Fail(w, http.StatusConflict, elsewhere)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
 }
 
 func fail(w http.ResponseWriter, err error) {

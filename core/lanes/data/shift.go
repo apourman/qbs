@@ -2,12 +2,16 @@ package data
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"sync"
 
 	lanes "github.com/apourman/qbs/core/lanes/domain"
+	shared "github.com/apourman/qbs/core/shared/data"
 )
 
 // Shift implements lanes.Shift for the workers that this process runs.
@@ -18,6 +22,11 @@ type Shift struct {
 	// Workers reads those of a project. A sandbox that one of them names holds work of it that is
 	// not saved, so no other gets it.
 	Workers func(lanes.Project) ([]lanes.Worker, error)
+	// Locks has a file for each folder of projects that a qbs looks after. Without it none is
+	// claimed, and no other qbs is seen.
+	Locks string
+	// claimed lets go of each folder that this one looks after.
+	claimed map[string]func()
 	mu      sync.Mutex
 	on      map[place]*work
 	held    map[place]*sync.Mutex
@@ -259,7 +268,51 @@ func (s *Shift) On(project lanes.Project, id string) bool { return len(s.these(p
 func (s *Shift) End(project lanes.Project, id string) { s.end(s.these(project, id), nil) }
 
 // Close implements lanes.Shift.
-func (s *Shift) Close() { s.end(s.these(lanes.Project{}, ""), lanes.ErrClosing) }
+func (s *Shift) Close() {
+	s.end(s.these(lanes.Project{}, ""), lanes.ErrClosing)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, release := range s.claimed {
+		release()
+	}
+	s.claimed = nil
+}
+
+// Claim implements lanes.Shift.
+func (s *Shift) Claim(folder string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	release, busy := s.try(folder)
+	if !busy && release != nil {
+		if s.claimed == nil {
+			s.claimed = map[string]func(){}
+		}
+		s.claimed[filepath.Clean(folder)] = release
+	}
+	return !busy
+}
+
+// Elsewhere implements lanes.Shift.
+func (s *Shift) Elsewhere(folder string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	release, busy := s.try(folder)
+	if !busy && release != nil {
+		release()
+	}
+	return busy
+}
+
+// try locks the file of folder, unless this one has it already or there are no files. The
+// caller holds mu, or two looks of this one would take each other for another qbs.
+func (s *Shift) try(folder string) (release func(), busy bool) {
+	folder = filepath.Clean(folder)
+	if s.Locks == "" || s.claimed[folder] != nil {
+		return nil, false
+	}
+	name := sha256.Sum256([]byte(folder))
+	return shared.TryHold(filepath.Join(s.Locks, hex.EncodeToString(name[:])))
+}
 
 func (s *Shift) end(these []*work, why error) {
 	for _, its := range these {
