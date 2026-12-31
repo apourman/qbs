@@ -27,7 +27,7 @@ The item shows what the worker does while it does it, with the model and the tok
 
 ## Codex as a worker
 
-Codex is OpenAI's agent. You need none: it only gives you more workers to choose from, with a plan of its own.
+Codex is OpenAI's agent. You do not need it: it only gives you more workers to choose from, with a plan of its own.
 The chats stay Claude.
 
 1. In **Setup**, under Who works for you, press **Sign in to Codex**. Codex's own command opens OpenAI's page,
