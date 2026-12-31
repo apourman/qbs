@@ -156,6 +156,7 @@ func aSignInThatRunsOut(ctx context.Context, t *testing.T, sandboxes shared.Sand
 func aConsoleSignInThatRunsOut(ctx context.Context, t *testing.T, sandboxes shared.Sandboxes, size shared.SandboxSize) {
 	// Or it tries for some minutes before it says that it cannot renew.
 	soon := strings.Replace(anthropic, "NODE_EXTRA_CA_CERTS=", "CLAUDE_CODE_MAX_RETRIES=1 NODE_EXTRA_CA_CERTS=", 1)
+	soon = strings.Replace(soon, `exec %s "$@"`, `exec %s --debug-to-stderr "$@" 2>>$([ -w /sign-in/claude ] && echo /sign-in/claude/debug.log || echo /tmp/debug.log)`, 1)
 	kept := renewed(ctx, t, answered{sandboxes, soon}, size, "credentials/default.json", map[string]string{
 		"configs/default.json":     `{"version":"1.0","organization_id":"00000000-0000-0000-0000-000000000000","authentication":{"type":"user_oauth","client_id":"made-up"}}`,
 		"credentials/default.json": `{"version":"1.0","type":"oauth_token","access_token":"old","refresh_token":"old","expires_at":1}`,
@@ -218,6 +219,9 @@ func renewed(ctx context.Context, t *testing.T, sandboxes shared.Sandboxes, size
 		},
 	}})
 	if !strings.HasSuffix(said, "it is renewed\nGood morning.\n") {
+		var seen bytes.Buffer
+		_ = sandboxes.Run(ctx, chat, shared.SandboxCommand{Args: []string{"sh", "-c", "ls -lnR /sign-in/claude; cat /sign-in/claude/credentials/default.json; echo; echo ---renewal; grep -i 'wif\\|oauth\\|profile\\|credential\\|ERROR' /sign-in/claude/debug.log | tail -40; echo ---chat; grep -i 'wif\\|oauth\\|profile\\|credential\\|ERROR' /tmp/debug.log | tail -40; echo ---asked; cat /tmp/asked"}, Out: &seen})
+		t.Log(seen.String())
 		t.Fatalf("it ended with %v and said %q", err, said)
 	}
 	t.Logf("an answer with a sign-in that ran out took %.1f s", time.Since(began).Seconds())
