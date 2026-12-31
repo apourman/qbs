@@ -1,0 +1,30 @@
+name: Try on Windows
+on:
+  push:
+    branches: [fix/windows-stop-test]
+permissions:
+  contents: read
+env:
+  CHROME_VERSION: 159.0.8154.112
+  QBS_TEST_NEEDS_CHROME: '1'
+jobs:
+  try:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: A browser for the pages
+        shell: bash
+        run: |
+          installed=$(npx --yes @puppeteer/browsers@3.3.1 install "chrome-headless-shell@$CHROME_VERSION" --path "$RUNNER_TEMP/browser" | tail -n 1)
+          echo "QBS_TEST_CHROME=${installed#* }" >> "$GITHUB_ENV"
+      - name: Beside other tests, as in a full run
+        shell: bash
+        run: |
+          (while :; do go test ./core/tests/lanes/data ./core/tests/notes/... -count=1 >/dev/null 2>&1; done) &
+          load=$!
+          go test ./cli/tests/cmd/qbs -run "^TestInterruptedWorkGoesOnAtOnePressAfterARestart$" -v -count=12 -timeout 35m
+          kill $load
