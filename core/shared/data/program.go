@@ -7,12 +7,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
+
+	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
 // FromTar returns the program called name in a release archive for Linux or macOS.
@@ -35,30 +39,77 @@ func FromTar(archive []byte, name string) ([]byte, error) {
 	}
 }
 
-// PutProgram puts program in path, whose folder is there, once check, which may be nil, takes
-// the file it is in. Until then an earlier one stays whole, and what fails or breaks off
-// leaves it so.
+// PutProgram puts program in path, whose folder is there, once check takes the file it is in,
+// and asks check again for path. Check may be nil, which takes what can be read. An earlier
+// program stays whole until the new one is there in one step, and comes back when that one
+// does not last, so what fails or breaks off leaves one of the two. The error is a
+// shared.TakenForVirus where a virus scanner is why.
 func PutProgram(program []byte, path string, mode os.FileMode, check func(file string) error) error {
 	name, exe := strings.CutSuffix(filepath.Base(path), ".exe")
 	ends := ".new"
 	if exe {
 		ends = ".new.exe" // Windows starts nothing that is named otherwise
 	}
+	if check == nil {
+		check = reads
+	}
 	file, err := writeNew(program, filepath.Dir(path), name+"-*"+ends, mode)
 	defer os.Remove(file) // finds nothing once it is renamed
+	if err == nil {
+		err = check(file)
+	}
+	old := strings.TrimSuffix(file, ends) + ".old"
+	if err == nil {
+		err = swap(file, path, old, mode)
+	}
 	if err != nil {
-		return err
+		return taken(file, err)
 	}
-	if check != nil {
-		if err := check(file); err != nil {
-			return err
+	if err := check(path); err != nil {
+		err = taken(path, err)
+		if gone(old) {
+			return err // there was no earlier one
 		}
-	}
-	if err := swap(file, path, strings.TrimSuffix(file, ends)+".old"); err != nil {
+		if back := untilFree(func() error { return over(old, path) }); back != nil {
+			return fmt.Errorf("%v; the earlier one is still at %s: %w", err, old, back)
+		}
 		return err
 	}
 	ClearReplaced(path)
 	return nil
+}
+
+// reads opens file, which is when a virus scanner looks at it.
+func reads(file string) error {
+	program, err := os.Open(file)
+	if err != nil {
+		return err
+	}
+	defer program.Close()
+	if _, err = program.Read(make([]byte, 1)); errors.Is(err, io.EOF) {
+		return nil
+	}
+	return err
+}
+
+// taken makes err a shared.TakenForVirus where Windows says so, or where file is gone just after
+// it was put there, as a scanner of Windows leaves it.
+func taken(file string, err error) error {
+	if refused(err) || runtime.GOOS == "windows" && file != "" && gone(file) {
+		return shared.TakenForVirus{Err: err}
+	}
+	return err
+}
+
+// refused reports whether Windows says that a file has a virus or unwanted software in it, or had
+// and is deleted for it. No other system has an error of these numbers.
+func refused(err error) bool {
+	return errors.Is(err, syscall.Errno(225)) || errors.Is(err, syscall.Errno(226))
+}
+
+func gone(file string) bool {
+	_, err := os.Lstat(file)
+	return errors.Is(err, fs.ErrNotExist)
 }
 
 // writeNew puts program in a new file in dir, named as pattern says, and returns its path, or ""
@@ -81,62 +132,94 @@ func writeNew(program []byte, dir, pattern string, mode os.FileMode) (string, er
 }
 
 // held is how long another program, such as a virus scanner, may keep a new file from its place.
-const held = 2 * time.Second
+const held = 10 * time.Second
 
-// swap renames file over path. Windows refuses that while path runs, unless the program has
-// another name too: then path is the earlier one until, in one step, it is the new one. The
-// other name, old, stays for as long as it runs.
-func swap(file, path, old string) error {
-	var err, single error // single says why the program can have no second name
-	for since := time.Now(); ; time.Sleep(20 * time.Millisecond) {
-		if err = os.Rename(file, path); err == nil {
-			return nil
-		}
-		if single = os.Link(path, old); single == nil {
-			if err = os.Rename(file, path); err == nil {
-				return nil
-			}
-			_ = os.Remove(old)
-		}
-		if time.Since(since) > held {
-			break
+// swap renames file over path, and leaves the earlier program as old. Windows replaces a program
+// that runs only when it has another name too, and lets nobody take that away before it ends.
+func swap(file, path, old string, mode os.FileMode) error {
+	single := os.Link(path, old) // why the program can have no second name
+	if single != nil {
+		if earlier, err := os.ReadFile(path); err == nil {
+			_ = os.WriteFile(old, earlier, mode)
 		}
 	}
-	// ponytail: a disk without second names, such as a memory stick, has no program at path
-	// between these two. One that breaks off just there leaves it as old.
+	err := untilFree(func() error { return over(file, path) })
+	if err == nil {
+		return nil
+	}
+	// ponytail: a program that runs from a disk without second names, such as a memory stick,
+	// is not at path between these two. An update that breaks off just there leaves it as old.
 	if single == nil || os.Rename(path, old) != nil {
+		_ = os.Remove(old)
 		return err
 	}
-	if err = os.Rename(file, path); err != nil {
+	if err = over(file, path); err != nil {
 		err = errors.Join(err, os.Rename(old, path))
 	}
 	return err
 }
 
+// over renames file to path, in the same folder, in one step. Windows has two ways, and
+// os.Rename takes the one that it refuses while anybody so much as looks at path.
+func over(file, path string) error {
+	folder, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer folder.Close()
+	return folder.Rename(filepath.Base(file), filepath.Base(path))
+}
+
 // leftover is what follows a program's name in the files that PutProgram makes beside it.
 var leftover = regexp.MustCompile(`^-\d+\.(old|new)(\.exe)?$`)
+
+// left returns what PutProgram left beside path: with "old" the earlier programs, and with
+// "new" those that never got into place.
+func left(path, kind string) (files []fs.FileInfo) {
+	name := strings.TrimSuffix(filepath.Base(path), ".exe")
+	all, _ := os.ReadDir(filepath.Dir(path))
+	for _, file := range all {
+		rest, ours := strings.CutPrefix(file.Name(), name)
+		if is := leftover.FindStringSubmatch(rest); !ours || is == nil || is[1] != kind {
+			continue
+		}
+		if info, err := file.Info(); err == nil {
+			files = append(files, info)
+		}
+	}
+	return files
+}
 
 // checked is longer than a new program takes from its last byte to its place.
 const checked = time.Minute
 
-// ClearReplaced deletes what PutProgram left beside path: earlier programs, but for one that
-// still runs, and new ones that never got into place.
+// ClearReplaced deletes what PutProgram left beside path, but for an earlier program that still
+// runs.
 func ClearReplaced(path string) {
-	name := strings.TrimSuffix(filepath.Base(path), ".exe")
-	files, _ := os.ReadDir(filepath.Dir(path))
-	for _, file := range files {
-		rest, ours := strings.CutPrefix(file.Name(), name)
-		kind := leftover.FindStringSubmatch(rest)
-		if !ours || kind == nil {
-			continue
-		}
-		if kind[1] == "new" { // another qbs may be putting it there now
-			if info, err := file.Info(); err != nil || time.Since(info.ModTime()) < checked {
-				continue
-			}
-		}
+	for _, file := range left(path, "old") {
 		_ = os.Remove(filepath.Join(filepath.Dir(path), file.Name()))
 	}
+	for _, file := range left(path, "new") {
+		if time.Since(file.ModTime()) >= checked { // or another qbs may be putting it there now
+			_ = os.Remove(filepath.Join(filepath.Dir(path), file.Name()))
+		}
+	}
+}
+
+// PutBack puts the program that PutProgram replaced last in path again, where a virus scanner
+// took the new one since, and reports whether it did. Only one that still runs can be put back,
+// and only Windows keeps the file of that.
+func PutBack(path string) bool {
+	if !refused(reads(path)) && !gone(path) {
+		return false
+	}
+	last := fs.FileInfo(nil)
+	for _, file := range left(path, "old") {
+		if last == nil || file.ModTime().After(last.ModTime()) {
+			last = file
+		}
+	}
+	return last != nil && untilFree(func() error { return over(filepath.Join(filepath.Dir(path), last.Name()), path) }) == nil
 }
 
 // Rename gives the folder at from its place, once no other program, such as a virus scanner, holds
@@ -147,9 +230,9 @@ func Rename(from, to string) error {
 
 // untilFree renames again until no other program holds what is renamed.
 func untilFree(rename func() error) error {
-	for since := time.Now(); ; time.Sleep(100 * time.Millisecond) {
+	for since := time.Now(); ; time.Sleep(20 * time.Millisecond) {
 		err := rename()
-		if err == nil || time.Since(since) > 5*held {
+		if err == nil || time.Since(since) > held {
 			return err
 		}
 	}

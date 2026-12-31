@@ -41,7 +41,10 @@ type installed struct {
 	finished    int  // how often it was asked to
 	version     string
 	cleared     bool // whether what earlier updates left was to be deleted
+	taken       bool // whether Windows took it for a virus, so that the earlier one can come back
 }
+
+func (i *installed) PutBack() bool { return i.taken }
 
 func (i *installed) ClearReplaced() { i.cleared = true }
 

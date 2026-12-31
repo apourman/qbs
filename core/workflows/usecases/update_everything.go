@@ -64,6 +64,9 @@ func (u UpdateEverythingUseCase) Execute(in UpdateEverythingInput) UpdatedEveryt
 		}
 		in.Report("updating qbs to " + in.Version)
 		qbs, err := u.updateQbs.Execute(in.Version)
+		if errors.As(err, new(shared.TakenForVirus)) {
+			return UpdatedEverything{Refusal: selfupdate.TakenForVirus}
+		}
 		if err != nil {
 			why := err.Error()
 			if errors.As(err, new(shared.Unreachable)) {
@@ -75,6 +78,9 @@ func (u UpdateEverythingUseCase) Execute(in UpdateEverythingInput) UpdatedEveryt
 	}
 	in.Report("checking the other parts")
 	rest := u.handOverUpdate.Execute(in.Report)
+	if rest.Finish == selfupdate.PutBack {
+		return UpdatedEverything{Refusal: selfupdate.TakenForVirus}
+	}
 	for line := range strings.Lines(rest.Lines) {
 		done.Lines = append(done.Lines, strings.TrimSuffix(line, "\n"))
 	}

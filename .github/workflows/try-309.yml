@@ -21,12 +21,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: What gives way
+      - name: One step
         run: go test -count=1 -v -run TestProbe ./core/tests/shared/data
         continue-on-error: true
       - name: The replacing tests
-        run: go test -count=1 -v -run 'TestAProgramThatIs|TestARunningProgram' ./core/tests/shared/data
-        continue-on-error: true
-      - name: The replacing tests, 10 times beside a busy computer
-        run: go test -count=10 -run 'TestAProgramThatIsRead|TestARunningProgram' ./core/tests/shared/data
+        run: go test -count=1 -v -run 'TestAProgramThatIs|TestARunningProgram|TestPutBack' ./core/tests/shared/data
         continue-on-error: true

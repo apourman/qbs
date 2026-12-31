@@ -277,7 +277,8 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 		// On Windows this process stays, and only waits for the new one, which has the rest.
 		replaced.Store(true)
 		kept.handOver()
-		log.Print("the new qbs does not start: ", a.StartSuccessor.Execute(listeners)) // the page says how to finish
+		failed := a.StartSuccessor.Execute(listeners)
+		log.Print("the new qbs does not start: ", failed) // the page says how to finish
 		replaced.Store(false)
 		kept.look()
 		for _, listener := range listeners {
@@ -286,7 +287,7 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 		noted.stays()
 		sent.stays()
 		page.Saving.watch.stays()
-		update.stays()
+		update.stays(errors.As(failed, new(shared.TakenForVirus)))
 		page.OpenLanes() // it serves the lanes again, and another qbs is to see that
 	}
 }

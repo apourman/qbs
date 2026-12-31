@@ -232,6 +232,34 @@ func TestAProgramThatIsRefusedLeavesTheEarlierOne(t *testing.T) {
 	}
 }
 
+// Windows keeps the file of a program that runs, so there is one to put back after an update.
+func TestPutBackTakesTheLastOneWhereNoneIsLeft(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "qbs.exe")
+	for age, name := range []string{"qbs-7.new.exe", "qbs.exe", "qbs-9.old", "qbs-1.old", "qbs-window-3.old"} {
+		file, at := filepath.Join(dir, name), time.Now().Add(-time.Duration(age)*time.Hour)
+		if err := errors.Join(os.WriteFile(file, []byte(name), 0o755), os.Chtimes(file, at, at)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	holds := func(back bool, want string) {
+		t.Helper()
+		if got := data.PutBack(path); got != back {
+			t.Errorf("PutBack = %v, want %v", got, back)
+		}
+		if got, _ := os.ReadFile(path); string(got) != want {
+			t.Errorf("%q is there, want %q", got, want)
+		}
+	}
+	holds(false, "qbs.exe")
+	for _, want := range []string{"qbs-9.old", "qbs-1.old", ""} {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		holds(want != "", want)
+	}
+}
+
 func TestClearReplacedDeletesOnlyWhatAnUpdateLeft(t *testing.T) {
 	dir := t.TempDir()
 	keeps := []string{"qbs-12.new.exe", "qbs-2.0.old", "qbs-backup.old", "qbs-window-3.old", "qbs.exe", "qbs.old"}

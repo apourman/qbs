@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/apourman/qbs/app/overview/presentation"
+	selfupdate "github.com/apourman/qbs/core/selfupdate/domain"
 	"github.com/apourman/qbs/tools/testkit/browser"
 )
 
@@ -18,6 +19,8 @@ type atWork struct {
 	did []string
 	// waits says that the new qbs is installed already.
 	waits bool
+	// refusal is why the new qbs does not start, or "".
+	refusal string
 }
 
 const whoIsAtWork = "1 worker is at work. Its work is saved when qbs restarts, and goes on at Carry on."
@@ -54,8 +57,12 @@ func (a *atWork) page() http.Handler {
 		if a.waits {
 			ended, restart = `"2026-12-30T10:00:00Z"`, "1.3.0"
 		}
+		refusal := ""
+		if !a.waits && a.refusal != "" {
+			ended, refusal = `"2026-12-30T10:00:00Z"`, a.refusal
+		}
 		view, _ := json.Marshal(whoIsAtWork)
-		say(w, fmt.Sprintf(`{"button":true,"busy":false,"doing":"","ended":%s,"refusal":"","lines":[],"failed":false,"restart":%q,"atWork":%s}`, ended, restart, view))
+		say(w, fmt.Sprintf(`{"button":true,"busy":false,"doing":"","ended":%s,"refusal":%q,"lines":[],"failed":false,"restart":%q,"atWork":%s}`, ended, refusal, restart, view))
 	})
 	mux.HandleFunc("POST /api/update", func(w http.ResponseWriter, _ *http.Request) {
 		a.mu.Lock()
@@ -120,5 +127,21 @@ func TestARestartThatWaitsAsksWhileSomebodyWorks(t *testing.T) {
 	}
 	if did := a.done(); !strings.HasPrefix(did, "restart now=false, restart now=false, restart now=true") {
 		t.Error("it did", did)
+	}
+}
+
+// Windows can take the new qbs for a virus once it is in its place. The earlier one is there again
+// then, and the page must not say that the new one waits.
+func TestThePageSaysThatWindowsTookTheNewQbsForAVirus(t *testing.T) {
+	a := &atWork{waits: true, refusal: selfupdate.TakenForVirus}
+	if wrong := browser.Play(t, open+`
+		await says('1.3.0 is installed');
+		(await until('the choice', () => $('#update-now'))).click();
+		await until('why not', () => $('#updated')?.textContent === '`+selfupdate.TakenForVirus+`');
+		check('a screen reader hears it', $('#said').textContent === '`+selfupdate.TakenForVirus+`');
+		check('no new one waits: ' + $('#version').textContent, $('#version').textContent === 'Version 1.2.3' && !$('#setup').textContent.includes('is installed'));
+		check('it can be tried again', $('#update') && !$('#go-on'));
+	`, a.page); wrong != "" {
+		t.Error(wrong)
 	}
 }

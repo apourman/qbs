@@ -64,6 +64,10 @@ func TestUpdateEverythingInstallsOnlyWhatWasOffered(t *testing.T) {
 			workflows.UpdatedEverything{Lines: []string{"could not update qbs: broken"}, Failed: true}},
 		"offline": {offer, "1.3.0", fmt.Errorf("download it: %w", shared.Unreachable{Err: errors.New("no route")}), fine, []string{qbs, install},
 			workflows.UpdatedEverything{Lines: []string{"could not update qbs: " + selfupdate.Offline}, Failed: true}},
+		"Windows takes the new qbs for a virus": {offer, "1.3.0", fmt.Errorf("replace it: %w", shared.TakenForVirus{Err: errors.New("no")}), fine, []string{qbs, install},
+			workflows.UpdatedEverything{Refusal: selfupdate.TakenForVirus}},
+		"Windows takes it once it is in place": {offer, "1.3.0", nil, updating.HandedOver{Finish: selfupdate.PutBack}, []string{qbs, install, rest, handOver, skills},
+			workflows.UpdatedEverything{Refusal: selfupdate.TakenForVirus}},
 		"another version than the one offered": {offer: offer, version: "1.2.9"},
 		"none was offered":                     {offer: none, version: "1.3.0"},
 		"never checked":                        {version: "1.3.0"},
@@ -71,10 +75,12 @@ func TestUpdateEverythingInstallsOnlyWhatWasOffered(t *testing.T) {
 		var did []string
 		got := workflows.NewUpdateEverythingUseCase(c.offer, updatesQbs{c.qbsErr, &did}, handsOver{c.rest, &did}).
 			Execute(workflows.UpdateEverythingInput{Version: c.version, Report: func(doing string) { did = append(did, doing) }})
-		if refused := c.did == nil; (got.Refusal != "") != refused {
-			t.Errorf("%s: it refuses with %q", name, got.Refusal)
+		if refused := c.did == nil; refused {
+			if got.Refusal == "" {
+				t.Errorf("%s: it does not refuse", name)
+			}
+			got.Refusal = ""
 		}
-		got.Refusal = ""
 		if !reflect.DeepEqual(got, c.want) || !reflect.DeepEqual(did, c.did) {
 			t.Errorf("%s: did %q and says %+v, want %q and %+v", name, did, got, c.did, c.want)
 		}

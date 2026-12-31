@@ -1,6 +1,7 @@
 package presentation_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -16,6 +17,7 @@ import (
 	"github.com/apourman/qbs/app/overview/presentation"
 	overview "github.com/apourman/qbs/core/overview/domain"
 	selfupdate "github.com/apourman/qbs/core/selfupdate/domain"
+	shared "github.com/apourman/qbs/core/shared/domain"
 	workflows "github.com/apourman/qbs/core/workflows/usecases"
 	"github.com/apourman/qbs/tools/testkit/machine"
 )
@@ -28,6 +30,7 @@ type replaced struct {
 	did            []string
 	started        chan struct{} // closed when the other qbs is started
 	goOn           chan struct{} // and then found not to start
+	fails          error         // why, or nil for no reason of note
 }
 
 func (r *replaced) does(what string) {
@@ -68,7 +71,7 @@ func (s startSuccessor) Execute([]net.Listener) error {
 	s.does("started")
 	close(s.started)
 	<-s.goOn
-	return errors.New("it does not start")
+	return cmp.Or(s.fails, errors.New("it does not start"))
 }
 
 func (keepNoVersions) Execute(func() bool) error { return nil }
@@ -117,7 +120,7 @@ func asks(t *testing.T, listener net.Listener, port string, key overview.Key) fu
 // On Windows the older qbs stays as a process while the newer one runs. It must not look after
 // Forgejo then, nor count as one that uses it, or the newer one could never end it.
 func TestAReplacedQbsLetsGoOfForgejoAndTakesItBack(t *testing.T) {
-	r := &replaced{started: make(chan struct{}), goOn: make(chan struct{})}
+	r := &replaced{started: make(chan struct{}), goOn: make(chan struct{}), fails: shared.TakenForVirus{Err: errors.New("no")}}
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -167,6 +170,7 @@ func TestAReplacedQbsLetsGoOfForgejoAndTakesItBack(t *testing.T) {
 
 	close(r.goOn) // the other one does not start, so this one goes on
 	until("it answers again", func() bool { return strings.Contains(ask("GET", "/api/update"), `"busy":false`) })
+	until("it says why", func() bool { return strings.Contains(ask("GET", "/api/update"), selfupdate.TakenForVirus) })
 	// It takes Forgejo back without waiting for the next look.
 	until("it looks after Forgejo again", func() bool { return r.looks.Load() == 2 && r.running.Load() == 1 })
 	ask("POST", "/api/stop")

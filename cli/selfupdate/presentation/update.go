@@ -78,6 +78,9 @@ func (c Commands) Run(args []string, stdout io.Writer) error {
 		return err
 	}
 	qbs, err := c.UpdateQbs.Execute(version)
+	if errors.As(err, new(shared.TakenForVirus)) {
+		return errors.New(selfupdate.TakenForVirus)
+	}
 	if errors.Is(err, fs.ErrPermission) {
 		if runtime.GOOS == "windows" {
 			return fmt.Errorf("%w; run it again in a terminal that you open as administrator", err)
@@ -103,6 +106,8 @@ func (c Commands) Run(args []string, stdout io.Writer) error {
 		}
 	case selfupdate.NotAsRoot:
 		said += c.withoutSudo(version)
+	case selfupdate.PutBack:
+		return errors.New(selfupdate.TakenForVirus)
 	}
 	if _, err := io.WriteString(stdout, said); err != nil {
 		return err

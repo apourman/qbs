@@ -8,6 +8,7 @@ import (
 
 	printed "github.com/apourman/qbs/cli/shared/presentation"
 	selfupdate "github.com/apourman/qbs/core/selfupdate/domain"
+	shared "github.com/apourman/qbs/core/shared/domain"
 	workflows "github.com/apourman/qbs/core/workflows/usecases"
 )
 
@@ -36,6 +37,9 @@ func (c Commands) Finish(args []string, stdout, stderr io.Writer) error {
 
 // line says what happened to part.
 func line(part workflows.FinishedPart) string {
+	if errors.As(part.Err, new(shared.TakenForVirus)) {
+		return fmt.Sprintf("could not update the %s: Windows took the new one for a virus. The earlier one is still there and works. Try again later", part.Name)
+	}
 	if part.Err != nil {
 		return fmt.Sprintf("could not update the %s: %v", part.Name, part.Err)
 	}

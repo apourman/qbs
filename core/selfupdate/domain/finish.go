@@ -25,6 +25,9 @@ const (
 	Unfinished
 	// NotAsRoot says that the user has to finish it without sudo.
 	NotAsRoot
+	// PutBack says that Windows took the new qbs away or refuses it, and that the earlier one is
+	// in its place again.
+	PutBack
 )
 
 // FinishOf reads the exit status of a qbs that ran FinishCommand.

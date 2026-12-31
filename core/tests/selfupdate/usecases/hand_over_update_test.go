@@ -28,6 +28,16 @@ func TestHandOverUpdateTellsAFailureFromAQbsThatCannotFinish(t *testing.T) {
 			t.Errorf("status %d: %+v, want %+v", c.status, got, want)
 		}
 	}
+	for status, want := range map[int]selfupdate.Finish{
+		0:  selfupdate.Finished, // it went after it had finished, which the next start sees to
+		-1: selfupdate.PutBack,  // it was gone before it began
+		1:  selfupdate.PutBack,  // or while it was at it
+	} {
+		got := app.NewHandOverUpdateUseCase(&installed{status: status, taken: true}).Execute(func(string) {})
+		if got.Finish != want {
+			t.Errorf("one that Windows takes, status %d: %+v, want %v", status, got, want)
+		}
+	}
 	qbs := &installed{bySudo: true}
 	if got := app.NewHandOverUpdateUseCase(qbs).Execute(nil); got != (app.HandedOver{Finish: selfupdate.NotAsRoot}) || qbs.finished != 0 {
 		t.Errorf("with sudo: %+v, started %d times", got, qbs.finished)

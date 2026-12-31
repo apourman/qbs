@@ -114,6 +114,9 @@ func TestRunSaysHowFarTheUpdateCame(t *testing.T) {
 	unwritable := func(string) (app.UpdatedQbs, error) {
 		return app.UpdatedQbs{}, fmt.Errorf("create updated qbs: %w", fs.ErrPermission)
 	}
+	virus := func(string) (app.UpdatedQbs, error) {
+		return app.UpdatedQbs{}, fmt.Errorf("replace qbs executable: %w", shared.TakenForVirus{Err: errors.New("no")})
+	}
 	const lines = "updated the skills\n"
 	again := "run it again with sudo"
 	if runtime.GOOS == "windows" {
@@ -136,6 +139,8 @@ func TestRunSaysHowFarTheUpdateCame(t *testing.T) {
 		"a version with sudo and a window": {[]string{"1.2.3"}, replaced, handOver{Finish: selfupdate.NotAsRoot}, window{installed: true}, "updated qbs to 1.2.3\nTo finish updating without sudo, run qbs sync for the skills, agents and shared instructions, and qbs app --icon <folder> for the Windows window, with the folder that your icon opens.\n", ""},
 		"sudo and a silent Windows":        {[]string{"1.2.3"}, replaced, handOver{Finish: selfupdate.NotAsRoot}, window{installed: true, err: errors.New("unreadable")}, "updated qbs to 1.2.3\nTo update the skills, agents and shared instructions, run qbs sync without sudo.\n", ""},
 		"needs sudo":                       {nil, unwritable, handOver{Lines: lines}, window{}, "", again},
+		"Windows takes it for a virus":     {nil, virus, handOver{Lines: lines}, window{}, "", selfupdate.TakenForVirus},
+		"and does so once it is there":     {nil, replaced, handOver{Finish: selfupdate.PutBack}, window{}, "updated qbs to 1.2.3\n", selfupdate.TakenForVirus},
 	} {
 		var out bytes.Buffer
 		err := presentation.Commands{UpdateQbs: c.qbs, HandOverUpdate: c.rest, ShowWindow: c.window}.Run(c.args, &out)

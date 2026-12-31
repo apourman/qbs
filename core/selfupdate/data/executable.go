@@ -79,8 +79,8 @@ func (e Executable) Finish(report func(doing string)) (lines string, status int)
 	return said.String(), cmd.ProcessState.ExitCode()
 }
 
-// Replace starts the new qbs once before it takes the place of the installed one, so a failure
-// on the way leaves the installed one whole.
+// Replace starts the new qbs before it takes the place of the installed one, and once it has, so
+// a failure on the way leaves the installed one whole.
 func (e Executable) Replace(archive []byte) error {
 	path, err := e.Path()
 	if err != nil {
@@ -103,16 +103,25 @@ func (e Executable) Replace(archive []byte) error {
 		return fmt.Errorf("read release archive: %w", err)
 	}
 	err = shared.PutProgram(program, path, info.Mode().Perm(), func(file string) error {
-		if _, err := shared.VersionOf(file); err != nil {
-			// Not wrapped: a refusal to start it is no refusal to write here.
-			return fmt.Errorf("the downloaded qbs does not start: %v", err)
+		_, err := shared.VersionOf(file)
+		if errors.Is(err, fs.ErrPermission) {
+			err = errors.New(err.Error()) // a refusal to start it is no refusal to write here
 		}
-		return nil
+		if err != nil {
+			err = fmt.Errorf("the downloaded qbs does not start: %w", err)
+		}
+		return err
 	})
 	if err != nil {
 		return fmt.Errorf("replace qbs executable: %w", err)
 	}
 	return nil
+}
+
+// PutBack finds an earlier one only on Windows, which keeps the file of the qbs that runs.
+func (e Executable) PutBack() bool {
+	path, err := e.Path()
+	return err == nil && shared.PutBack(path)
 }
 
 // ClearReplaced looks beside the installed qbs, where its window is too on Windows. Elsewhere
