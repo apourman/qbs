@@ -10,42 +10,26 @@ env:
 jobs:
   try:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          - args: ./core/tests/lanes/data -run "^(TestWorkThatWouldLoseLargeFilesStaysOut|TestCodex.*|TestASignInToCodexThatRanOutIsRenewedElsewhere|TestAFreeModelGetsNoSignInAndTheUsersInstructions|TestAWorkerBringsNoPointerToOtherNotes)$"
-          - args: ./core/tests/forgejo/data ./cli/tests/overview/presentation -run "^(TestAnUpdateOfForgejo.*|TestSetUpOnLinux.*)$"
-          - args: ./cli/tests/cmd/qbs -run "^(TestStopEndsTheChatAtOnceAndStopAllEverything|TestWhenTheNewQbsCannotBeStartedTheOldGoesOn)$"
-          - args: ./cli/tests/cmd/qbs -run "^(TestAnotherComputerGetsProjectsAndNotesBack|TestBringingBack.*|TestNewProjectSetsUpEverything)$"
+          - args: ./core/tests/lanes/data -run "^TestDiag" -count=1
+          - args: ./...
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Switch WSL off
+        run: |
+          Set-Service wslservice -StartupType Disabled
+          Stop-Service wslservice -Force
+          exit 0
       - name: A browser for the pages
         shell: bash
         run: |
           installed=$(npx --yes @puppeteer/browsers@3.3.1 install "chrome-headless-shell@$CHROME_VERSION" --path "$RUNNER_TEMP/browser" | tail -n 1)
           echo "QBS_TEST_CHROME=${installed#* }" >> "$GITHUB_ENV"
-      - run: go test ${{ matrix.args }} -v -count=4 -timeout 35m
-  lfs:
-    runs-on: windows-latest
-    steps:
-      - name: Which Git LFS runs, and what it takes for a pointer
-        shell: bash
-        run: |
-          mkdir -p "$RUNNER_TEMP/first" "$RUNNER_TEMP/p" && cd "$RUNNER_TEMP/p"
-          printf '#!/bin/sh\necho the stand-in\n' >"$RUNNER_TEMP/first/git-lfs"; chmod +x "$RUNNER_TEMP/first/git-lfs"
-          export PATH="$RUNNER_TEMP/first:$PATH" GIT_CONFIG_NOSYSTEM=1
-          git init -q .
-          echo "sh finds: $(command -v git-lfs)"
-          git -c alias.w='!command -v git-lfs; git-lfs version' w
-          oid=$(printf 'made up' | sha256sum | cut -c1-64)
-          lfs=$(git -c alias.w='!command -v git-lfs' w)
-          for ext in b $(printf 'b%.0s' $(seq 64)); do
-            printf 'version https://git-lfs.github.com/spec/v1\noid sha256:%s\next-0-a sha256:%s\n\nsize 07\n' $oid $ext >a
-            echo "== ext $ext becomes"; "$lfs" clean a <a
-          done
-          find .git/lfs/objects -type f
+      - run: go test ${{ matrix.args }} -v -timeout 30m
