@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -91,7 +92,15 @@ func aSignInToCodexByLink(ctx context.Context, t *testing.T, sandboxes shared.Sa
 	agent := lanefiles.Codex{Sandboxes: sandboxes, SignIns: rooms.SignIns}
 	began, answer := time.Now(), make(chan string, 1)
 	signedIn, err := workers.NewSignInToAgentUseCase(kept, rooms, agent).Execute(ctx, workers.SignInToAgentInput{ShowLink: func(link string) {
-		go func() { answer <- approve(ctx, link) }()
+		go func() {
+			said := approve(ctx, link)
+			if _, page, sent := strings.Cut(said, " "); sent { // Codex waits until the browser has its last page
+				if resp, err := http.Get(page); err == nil {
+					resp.Body.Close()
+				}
+			}
+			answer <- said
+		}()
 	}})
 	said := ""
 	select {
@@ -210,7 +219,7 @@ func codexInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.San
 		}
 	}
 
-	in(": >/tmp/saw")
+	in("sudo truncate -s 0 /tmp/saw")
 	if steps := tell("Thank you."); steps != "Good morning." {
 		t.Errorf("carrying on it did %q", steps)
 	}
