@@ -36,7 +36,8 @@ function comesAlong(f) {
   const rows = [['Code', f.onServer ? 'All of it, with its whole history' : `${some(f.branches, 'branch')} with the whole history${f.branch ? `, on ${esc(f.branch)}` : ''}`]];
   if (!f.onServer) rows.push(['Notes', n ? `${files(n)}, ${size(f.notesBytes)}` : 'It has none'], ['Claude', f.notes?.memory ? `${files(f.notes.memory)} that it remembers` : 'It remembers nothing here']);
   if (f.server) rows.push(['Code server', esc(f.server)]);
-  return section('Comes along', '', `<dl class="kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd><span></span>`).join('')}</dl>`);
+  const theirs = f.notes?.memory && f.sharedWith?.length ? `<p class="bad">Claude has its folder for ${esc(f.sharedWith.join(', '))} too, so some of what it remembers can be theirs.</p>` : '';
+  return section('Comes along', '', `<dl class="kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd><span></span>`).join('')}</dl>${theirs}`);
 }
 function staysBehind(f) {
   if (f.onServer) return '';
