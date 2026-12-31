@@ -33,6 +33,14 @@ type TurnedAway string
 
 func (e TurnedAway) Error() string { return "GitHub returned " + string(e) }
 
+// TakenForVirus says that Windows takes a downloaded program for a virus or for unwanted software:
+// it opens and starts it for nobody, or took it away.
+type TakenForVirus struct{ Err error }
+
+func (e TakenForVirus) Error() string { return "Windows took it for a virus" }
+
+func (e TakenForVirus) Unwrap() error { return e.Err }
+
 // CheckVersion refuses a version that cannot name a release. The version has no
 // leading v.
 func CheckVersion(version string) error {

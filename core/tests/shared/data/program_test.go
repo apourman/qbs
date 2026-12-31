@@ -1,14 +1,19 @@
 package data_test
 
 import (
+	"bytes"
 	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -105,6 +110,108 @@ func TestARunningProgramIsReplacedWithoutAMomentWithoutOne(t *testing.T) {
 	}
 }
 
+// replaces has a copy of this test program replace the program it names, again and again.
+const replaces = "QBS_TEST_REPLACES"
+
+func init() {
+	path := os.Getenv(replaces)
+	if path == "" {
+		return
+	}
+	program, err := os.ReadFile(path)
+	for err == nil {
+		if err = data.PutProgram(program, path, 0o755, nil); err == nil {
+			_, err = os.Stdout.WriteString("replaced\n")
+		}
+	}
+	os.Stderr.WriteString(err.Error())
+	os.Exit(1)
+}
+
+func TestAnUpdateThatIsEndedAtAnyMomentLeavesAWholeProgram(t *testing.T) {
+	path := filepath.Join(t.TempDir(), machine.Exe("qbs"))
+	program := bytes.Repeat([]byte("whole"), 100_000)
+	if err := os.WriteFile(path, program, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for moment := range 40 {
+		var said bytes.Buffer
+		update := exec.Command(self)
+		update.Env, update.Stderr = append(os.Environ(), replaces+"="+path), &said
+		out, err := update.StdoutPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := update.Start(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.ReadFull(out, make([]byte, len("replaced\n"))); err != nil {
+			t.Fatalf("it replaced nothing: %v %s", err, &said)
+		}
+		time.Sleep(time.Duration(moment) * 250 * time.Microsecond)
+		_ = update.Process.Kill()
+		_ = update.Wait()
+		if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, program) {
+			t.Fatalf("ended at moment %d, it leaves %d bytes, %v", moment, len(got), err)
+		}
+	}
+}
+
+// Windows refuses to open or to start what it takes for a virus, with an error of its own, or
+// takes the file away. It may do so once the new program is in its place.
+func TestAProgramThatIsTakenForAVirusLeavesTheEarlierOne(t *testing.T) {
+	const virus = syscall.Errno(225) // ERROR_VIRUS_INFECTED, which no other system has
+	for name, c := range map[string]struct {
+		check func(file string, inPlace bool) error
+		taken bool
+	}{
+		"while it is tried": {func(file string, _ bool) error {
+			return fmt.Errorf("start %s: %w", file, &fs.PathError{Op: "fork/exec", Path: file, Err: virus})
+		}, true},
+		"in its place": {func(file string, inPlace bool) error {
+			if inPlace {
+				return &fs.PathError{Op: "fork/exec", Path: file, Err: virus}
+			}
+			return nil
+		}, true},
+		"gone from its place": {func(file string, inPlace bool) error {
+			if !inPlace {
+				return nil
+			}
+			if err := os.Remove(file); err != nil {
+				t.Error(err)
+			}
+			_, err := os.Stat(file)
+			return err
+		}, runtime.GOOS == "windows"},
+		"it only does not start there": {func(_ string, inPlace bool) error {
+			if inPlace {
+				return errors.New("it ends at once")
+			}
+			return nil
+		}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "qbs.exe")
+			if err := os.WriteFile(path, []byte("earlier"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			err := data.PutProgram([]byte("later"), path, 0o755, func(file string) error { return c.check(file, file == path) })
+			if got, _ := os.ReadFile(path); err == nil || string(got) != "earlier" || len(filesIn(t, dir)) != 1 {
+				t.Errorf("%v, leaving %q in %q", err, got, filesIn(t, dir))
+			}
+			if taken := err != nil && strings.Contains(err.Error(), "for a virus"); taken != c.taken {
+				t.Errorf("it says %v", err)
+			}
+		})
+	}
+}
+
 func TestAProgramThatIsRefusedLeavesTheEarlierOne(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "qbs.exe")
@@ -120,6 +227,34 @@ func TestAProgramThatIsRefusedLeavesTheEarlierOne(t *testing.T) {
 	})
 	if got, _ := os.ReadFile(path); err != refused || string(got) != "earlier" || len(filesIn(t, dir)) != 1 {
 		t.Errorf("%v, leaving %q in %q", err, got, filesIn(t, dir))
+	}
+}
+
+// Windows keeps the file of a program that runs, so there is one to put back after an update.
+func TestPutBackTakesTheLastOneWhereNoneIsLeft(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "qbs.exe")
+	for age, name := range []string{"qbs-7.new.exe", "qbs.exe", "qbs-9.old", "qbs-1.old", "qbs-window-3.old"} {
+		file, at := filepath.Join(dir, name), time.Now().Add(-time.Duration(age)*time.Hour)
+		if err := errors.Join(os.WriteFile(file, []byte(name), 0o755), os.Chtimes(file, at, at)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	holds := func(back bool, want string) {
+		t.Helper()
+		if got := data.PutBack(path); got != back {
+			t.Errorf("PutBack = %v, want %v", got, back)
+		}
+		if got, _ := os.ReadFile(path); string(got) != want {
+			t.Errorf("%q is there, want %q", got, want)
+		}
+	}
+	holds(false, "qbs.exe")
+	for _, want := range []string{"qbs-9.old", "qbs-1.old", ""} {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		holds(want != "", want)
 	}
 }
 

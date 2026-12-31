@@ -10,6 +10,8 @@ On Linux and macOS, the older qbs replaces its own process with the installed pr
 Windows, where no program can, it starts the installed one as a child, stops listening and doing
 anything else, and only waits for it: whoever started the older one sees one process that goes on,
 and gets the status that the newer one ends with. A later update makes that one wait in turn.
+When Windows takes the newer one for a virus, then or while it runs, the older one puts its own file
+back in the place of the installed program.
 
 The newer qbs gets the arguments, the folder, the standard input and outputs and the environment
 that the older one was started with itself, and one variable more:

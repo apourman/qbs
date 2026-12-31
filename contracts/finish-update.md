@@ -13,8 +13,8 @@ qbs --version
 prints one line on standard output, `qbs <version>`, and ends with status 0. `<version>` has no
 leading `v` and no spaces.
 
-An update starts a downloaded qbs this way before it puts it in place, and refuses one that
-gives another answer. The page asks the program file this way when it changed while qbs ran.
+An update starts a downloaded qbs this way before it puts it in place, and again once it is there. It
+refuses one that gives another answer. The page asks the program file this way when it changed while qbs ran.
 
 ## Finishing
 

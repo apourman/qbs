@@ -6,11 +6,14 @@ import (
 	"os/exec"
 	"syscall"
 	"unsafe"
+
+	shared "github.com/apourman/qbs/core/shared/data"
+	domain "github.com/apourman/qbs/core/shared/domain"
 )
 
 // Start starts the new qbs, and only stays for whoever waits for this process, such as a
 // terminal, which gets the status that the new one ends with. On Windows no program takes the
-// place of another in its process.
+// place of another in its process. One that Windows takes for a virus makes room for the earlier one.
 func (s Successor) Start(listeners []net.Listener) error {
 	copies, err := copied(listeners)
 	handles := make([]syscall.Handle, len(copies))
@@ -29,8 +32,12 @@ func (s Successor) Start(listeners []net.Listener) error {
 				_ = syscall.CloseHandle(handles[i])
 				_ = listener.Close()
 			}
-			_ = next.Wait() // the status says what an error would
+			_ = next.Wait()            // the status says what an error would
+			_ = shared.PutBack(s.path) // where Windows took the new one for a virus while it ran
 			os.Exit(next.ProcessState.ExitCode())
+		}
+		if shared.PutBack(s.path) {
+			err = domain.TakenForVirus{Err: err}
 		}
 	}
 	for _, handle := range handles {

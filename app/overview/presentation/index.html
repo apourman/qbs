@@ -533,7 +533,11 @@ async function comeBack(was) {
   for (const end = Date.now() + 30000; Date.now() < end; await new Promise(r => setTimeout(r, 150))) {
     let res, got = null;
     try { res = await fetch('/api/update', { signal:AbortSignal.timeout(2000) }); if (res.ok) got = await res.json(); } catch { continue; }
-    if (got?.ended && !got.restart) { now = got; break; } // the new one does not start, so this one goes on
+    if (got?.ended && !got.restart) { // the new one does not start, so this one goes on
+      now = got;
+      if (got.refusal) await Promise.all([loadVersions(), loadUpdate()]); // and is the installed one again
+      break;
+    }
     // The new one knows of no update. It refuses this browser's pass, unless another tab got a new one.
     if (got ? got.ended : res.status !== 403 || !ticket) continue;
     sessionStorage.back = JSON.stringify({ version, draft });

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	web "github.com/apourman/qbs/app/shared/presentation"
+	selfupdate "github.com/apourman/qbs/core/selfupdate/domain"
 	workflows "github.com/apourman/qbs/core/workflows/usecases"
 )
 
@@ -202,11 +203,15 @@ func (u *updating) leave(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// stays says that the new qbs could not be started, so that this one goes on.
-func (u *updating) stays() {
+// stays says that the new qbs could not be started, so that this one goes on. TakenForVirus says
+// that this one is in its place again too, and the user is told why.
+func (u *updating) stays(takenForVirus bool) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.leaving, u.now.Restart = 0, ""
+	if takenForVirus {
+		u.now.Refusal = selfupdate.TakenForVirus
+	}
 	select {
 	case <-u.restart: // a second page asked, for the same start
 	default:
