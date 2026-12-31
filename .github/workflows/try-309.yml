@@ -1,0 +1,48 @@
+name: Try 309
+
+# Temporary, for Backlog 309. It goes before the merge.
+on:
+  push:
+    branches: [fix/309-refused-update]
+
+permissions:
+  contents: read
+
+jobs:
+  try:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: How Defender is set here
+        run: |
+          Get-MpComputerStatus | Format-List AMRunningMode, AntivirusEnabled, RealTimeProtectionEnabled, OnAccessProtectionEnabled, BehaviorMonitorEnabled, IsTamperProtected
+          Get-MpPreference | Format-List Disable*, ExclusionPath, ExclusionProcess, ExclusionExtension
+          ver; Get-ComputerInfo -Property WindowsProductName, OsBuildNumber
+      - name: The replacing test, as it was
+        run: go test -count=30 -run TestARunningProgramIsReplaced ./core/tests/shared/data
+        continue-on-error: true
+      - name: Ways to replace
+        run: go test -count=1 -v -run TestProbeWays ./core/tests/shared/data
+        continue-on-error: true
+      - name: Defender as Windows sets it
+        run: |
+          Set-MpPreference -DisableRealtimeMonitoring $false -DisableIOAVProtection $false -DisableBehaviorMonitoring $false -DisableBlockAtFirstSeen $false -DisableScriptScanning $false
+          foreach ($path in (Get-MpPreference).ExclusionPath) { Remove-MpPreference -ExclusionPath $path }
+          Start-Service WinDefend -ErrorAction Continue
+          Start-Sleep 5
+          Get-MpComputerStatus | Format-List AMRunningMode, AntivirusEnabled, RealTimeProtectionEnabled, OnAccessProtectionEnabled, BehaviorMonitorEnabled
+          Get-MpPreference | Format-List DisableRealtimeMonitoring, ExclusionPath
+        continue-on-error: true
+      - name: What Defender says
+        run: go test -count=1 -v -run TestProbeWhat ./core/tests/shared/data; Get-MpThreatDetection | Format-List Resources, ThreatStatusID, ActionSuccess, InitialDetectionTime
+        continue-on-error: true
+      - name: Ways to replace, with Defender
+        run: go test -count=1 -v -run TestProbeWays ./core/tests/shared/data
+        continue-on-error: true
+      - name: The replacing test, as it was, with Defender
+        run: go test -count=30 -run TestARunningProgramIsReplaced ./core/tests/shared/data
+        continue-on-error: true
