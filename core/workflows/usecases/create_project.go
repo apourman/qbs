@@ -71,7 +71,7 @@ const (
 	Failed State = "failed"
 )
 
-// Step is one step of making a project: server, home, code, forgejo, github or work.
+// Step is one step of making a project: server, home, code, memories, forgejo, github or work.
 type Step struct {
 	Name  string
 	State State
@@ -104,6 +104,7 @@ type CreateProjectUseCase struct {
 	hostCodeOnGitHub HostCodeOnGitHub
 	copyCode         CopyCode
 	initWorkspace    InitWorkspace
+	keepMemories     KeepMemories
 	restoreProject   RestoreProject
 	findBacklog      FindBacklog
 	listItems        func(items string) ListItems
@@ -112,8 +113,8 @@ type CreateProjectUseCase struct {
 
 // NewCreateProjectUseCase returns the use case over the use cases it runs.
 // listItems and createItem open theirs for the backlog kept in the directory items.
-func NewCreateProjectUseCase(startForgejo StartForgejo, makeHome MakeHome, makeCode MakeCode, hostCode HostCode, hostCodeOnGitHub HostCodeOnGitHub, copyCode CopyCode, initWorkspace InitWorkspace, restoreProject RestoreProject, findBacklog FindBacklog, listItems func(items string) ListItems, createItem func(items string) CreateItem) CreateProjectUseCase {
-	return CreateProjectUseCase{startForgejo, makeHome, makeCode, hostCode, hostCodeOnGitHub, copyCode, initWorkspace, restoreProject, findBacklog, listItems, createItem}
+func NewCreateProjectUseCase(startForgejo StartForgejo, makeHome MakeHome, makeCode MakeCode, hostCode HostCode, hostCodeOnGitHub HostCodeOnGitHub, copyCode CopyCode, initWorkspace InitWorkspace, keepMemories KeepMemories, restoreProject RestoreProject, findBacklog FindBacklog, listItems func(items string) ListItems, createItem func(items string) CreateItem) CreateProjectUseCase {
+	return CreateProjectUseCase{startForgejo, makeHome, makeCode, hostCode, hostCodeOnGitHub, copyCode, initWorkspace, keepMemories, restoreProject, findBacklog, listItems, createItem}
 }
 
 // Execute stops at the first step that fails, which it reports. Code that is to live in the
@@ -172,6 +173,14 @@ func (u CreateProjectUseCase) Execute(ctx context.Context, in CreateProjectInput
 				err = u.restoreProject.Execute(p.Slug())
 			}
 			return dir, err
+		}},
+		{"memories", true, func() (string, error) {
+			// Without this no worker would remember anything in the project.
+			kept, err := u.keepMemories.Execute(dir)
+			if err == nil && kept.Refusal != "" {
+				err = errors.New(kept.Refusal)
+			}
+			return kept.Home, err
 		}},
 		{"forgejo", p.Code == projects.OnServer, func() (string, error) {
 			var err error

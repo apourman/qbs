@@ -288,7 +288,7 @@ func TestNewProjectWithARealForgejo(t *testing.T) {
 	}
 	// Without the copy: the repository on GitHub still has the old name.
 	steps, last := c.Create(strings.Replace(recipeBox, `"copy":true`, `"copy":false`, 1))
-	if got := strings.Join(steps, ", "); got != "home done, code done, forgejo done, work done" {
+	if got := strings.Join(steps, ", "); got != "home done, code done, memories done, forgejo done, work done" {
 		t.Fatalf("with the old name: %v, then %v", steps, last)
 	}
 	// This client follows redirects, so only the name tells the two apart.

@@ -30,6 +30,8 @@ type KeepMemoriesUseCase struct {
 	claude notes.ClaudeSettings
 	// unasked says that nobody is shown what is copied.
 	unasked bool
+	// fresh says that the project was only just made, so that nothing is its yet.
+	fresh bool
 }
 
 // NewKeepMemoriesUseCase returns the use case over disk, claude and moves, which are those of
@@ -37,7 +39,15 @@ type KeepMemoriesUseCase struct {
 // then copies nothing from a folder that can hold another project's memories, and only has Claude
 // keep them with the notes from now on.
 func NewKeepMemoriesUseCase(disk notes.Disk, moves notes.Moves, claude notes.ClaudeSettings, unasked bool) KeepMemoriesUseCase {
-	return KeepMemoriesUseCase{disk, moves, claude, unasked}
+	return KeepMemoriesUseCase{disk: disk, moves: moves, claude: claude, unasked: unasked}
+}
+
+// NewKeepMemoriesOfNewProjectUseCase returns the use case for a project that was only just made.
+// It has nothing yet: what Claude's own folder holds for its path is another's, such as that of a
+// deleted project that was there, so none of it is copied. Claude only keeps what it remembers
+// with the notes from now on.
+func NewKeepMemoriesOfNewProjectUseCase(disk notes.Disk, moves notes.Moves, claude notes.ClaudeSettings) KeepMemoriesUseCase {
+	return KeepMemoriesUseCase{disk: disk, moves: moves, claude: claude, unasked: true, fresh: true}
 }
 
 // Execute copies the memories of the project whose code is in the folder project, compares them,
@@ -51,12 +61,15 @@ func (u KeepMemoriesUseCase) Execute(project string) (KeptMemories, error) {
 		return KeptMemories{Refusal: plan.refusal}, err
 	}
 	if plan.state == notes.NoPlace {
+		if u.fresh { // an earlier try left the notes with the code, where they can stay
+			return KeptMemories{}, nil
+		}
 		return KeptMemories{Refusal: "The project's notes are with its code. Move them to the notes folder first."}, nil
 	}
 	kept := KeptMemories{Home: plan.home, Settings: plan.settings, Others: plan.others}
 	first := plan.state == notes.InOwnFolder
 	way := plan.move.Way("", false)
-	apart := u.unasked && len(plan.others) > 0
+	apart := u.fresh || u.unasked && len(plan.others) > 0
 	copies := len(way.From) > 0 && !apart
 	if apart && first && !plan.known && len(way.From) > 0 {
 		err := u.leave(project, plan.move)

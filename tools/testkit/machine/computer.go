@@ -99,7 +99,7 @@ const (
 	// RecipeBox asks for a project with a copy on GitHub.
 	RecipeBox = `{"name":" Recipe  box","about":"Keeps our recipes.\n","builtWith":"Go","first":["Add a recipe: paste a link"," ","Make a list"],"code":"server","copy":true,"saveOnline":true}`
 	// AllDone is every step of RecipeBox, finished.
-	AllDone = "home done, code done, forgejo done, github done, work done"
+	AllDone = "home done, code done, memories done, forgejo done, github done, work done"
 )
 
 // Computer is a home directory with projects and a notes vault, and a Forgejo and a

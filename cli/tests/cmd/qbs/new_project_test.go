@@ -72,8 +72,17 @@ func TestNewProjectSetsUpEverything(t *testing.T) {
 			t.Errorf("no %q in the card:\n%s", want, card)
 		}
 	}
-	if made, _ := os.ReadDir(code); len(made) != 3 { // .git, README.md and docs
+	if made, _ := os.ReadDir(code); len(made) != 4 { // .git, .claude, README.md and docs
 		t.Errorf("the code folder holds %v", made)
+	}
+	// Claude keeps what it remembers with the notes from the start.
+	memory, err := filepath.EvalSymlinks(c.Path("vault", "recipe-box", "memory"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrote, _ := json.Marshal(memory)
+	if got := c.Read("repos", "recipe-box", ".claude", "settings.local.json"); got != `{"autoMemoryDirectory": `+string(wrote)+"}\n" {
+		t.Errorf("Claude's settings = %q", got)
 	}
 	if _, err := os.Stat(filepath.Join(code, "docs", "agents", "backlog.md")); err != nil {
 		t.Error("qbs init did not run:", err)
@@ -133,7 +142,7 @@ func TestNewProjectSetsUpEverything(t *testing.T) {
 func TestNewProjectDoesOnlyWhatIsAskedFor(t *testing.T) {
 	c := newComputer(t)
 	steps, _ := c.Create(`{"name":"plain","about":"A thing.","code":"here"}`)
-	if got := strings.Join(steps, ", "); got != "home done, code done, work done" {
+	if got := strings.Join(steps, ", "); got != "home done, code done, memories done, work done" {
 		t.Errorf("got %s", got)
 	}
 	if len(c.Asked) > 0 {
@@ -143,7 +152,7 @@ func TestNewProjectDoesOnlyWhatIsAskedFor(t *testing.T) {
 		t.Errorf("the card lets its notes be saved online:\n%s", card)
 	}
 	steps, _ = c.Create(`{"name":"no copy","about":"A thing.","code":"server"}`)
-	if got := strings.Join(steps, ", "); got != "home done, code done, forgejo done, work done" {
+	if got := strings.Join(steps, ", "); got != "home done, code done, memories done, forgejo done, work done" {
 		t.Errorf("got %s", got)
 	}
 	if got := gitSays(t, c.Path("repos", "no-copy"), "config", "forgejo.mirror"); got != "no" {
@@ -161,7 +170,7 @@ func TestNewProjectDoesOnlyWhatIsAskedFor(t *testing.T) {
 // straightToGitHub is recipeBox for someone without a Forgejo.
 var straightToGitHub = strings.Replace(recipeBox, `"code":"server","copy":true`, `"code":"github"`, 1)
 
-const gitHubDone = "home done, code done, github done, work done"
+const gitHubDone = "home done, code done, memories done, github done, work done"
 
 func TestNewProjectGoesStraightToGitHub(t *testing.T) {
 	c := newComputer(t)
@@ -246,7 +255,7 @@ func TestNewProjectOnGitHubCanBeTriedAgain(t *testing.T) {
 				_ = os.Remove(at.Path("github", "fail"))
 			}
 			steps, last := at.Create(straightToGitHub)
-			if strings.Join(steps, ", ") != "home done, code done, github failed" || !strings.Contains(last["text"], c.says) {
+			if strings.Join(steps, ", ") != "home done, code done, memories done, github failed" || !strings.Contains(last["text"], c.says) {
 				t.Fatalf("got %v, then %v", steps, last)
 			}
 			if _, err := os.Stat(at.Path("github", "octo", "recipe-box")); (err == nil) != c.made {
@@ -331,7 +340,7 @@ func TestNewProjectSendsNoTokenToAProxy(t *testing.T) {
 	defer proxy.Close()
 	t.Setenv("http_proxy", proxy.URL)
 	t.Setenv("no_proxy", "")
-	if steps, _ := c.Create(`{"name":"box","about":"A box.","code":"server"}`); strings.Join(steps, ", ") != "home done, code done, forgejo done, work done" {
+	if steps, _ := c.Create(`{"name":"box","about":"A box.","code":"server"}`); strings.Join(steps, ", ") != "home done, code done, memories done, forgejo done, work done" {
 		t.Errorf("got %v", steps)
 	}
 }
@@ -356,7 +365,7 @@ func TestForgejoTokenGoesToOneLocalhost(t *testing.T) {
 	usualName := "http://localhost:" + port
 	machine.Git(t, c.Home, "config", "--global", "forgejo.url", usualName)
 	c.Page = page(t, sync.OnceValues(func() (string, error) { return build(version, usualName, taken, nil) }), c.Path("repos"))
-	if steps, last := c.Create(`{"name":"box","about":"A box.","code":"server"}`); strings.Join(steps, ", ") != "home done, code done, forgejo done, work done" {
+	if steps, last := c.Create(`{"name":"box","about":"A box.","code":"server"}`); strings.Join(steps, ", ") != "home done, code done, memories done, forgejo done, work done" {
 		t.Errorf("got %v, then %v", steps, last)
 	}
 	c.change("disconnect-forgejo", "{}")
@@ -397,11 +406,11 @@ func TestNewProjectRefusesANameInUse(t *testing.T) {
 
 func TestNewProjectCanBeTriedAgain(t *testing.T) {
 	for at, done := range map[string]string{
-		"GET /api/v1/repos/me/recipe-box":               "home done, code done, forgejo failed",
-		"POST /api/v1/user/repos":                       "home done, code done, forgejo failed",
-		"POST /me/recipe-box.git":                       "home done, code done, forgejo failed",
-		"GET /api/v1/repos/me/recipe-box/push_mirrors":  "home done, code done, forgejo done, github failed",
-		"POST /api/v1/repos/me/recipe-box/push_mirrors": "home done, code done, forgejo done, github failed",
+		"GET /api/v1/repos/me/recipe-box":               "home done, code done, memories done, forgejo failed",
+		"POST /api/v1/user/repos":                       "home done, code done, memories done, forgejo failed",
+		"POST /me/recipe-box.git":                       "home done, code done, memories done, forgejo failed",
+		"GET /api/v1/repos/me/recipe-box/push_mirrors":  "home done, code done, memories done, forgejo done, github failed",
+		"POST /api/v1/repos/me/recipe-box/push_mirrors": "home done, code done, memories done, forgejo done, github failed",
 	} {
 		t.Run(at, func(t *testing.T) {
 			c := newComputer(t)
@@ -543,7 +552,7 @@ func TestNewProjectDropsTheLinksOfAnEarlierQbs(t *testing.T) {
 	if steps, last := c.Create(`{"name":"box","about":"A box.","code":"here"}`); last["project"] != "box" {
 		t.Fatalf("got %v, then %v", steps, last)
 	}
-	if left, _ := filepath.Glob(filepath.Join(dir, ".[^g]*")); len(left) > 0 {
+	if left, _ := filepath.Glob(filepath.Join(dir, ".[^gc]*")); len(left) > 0 {
 		t.Errorf("left %v in the code", left)
 	}
 	if got := c.Read("vault", "box", "specs", "one", "spec.md"); got != "# Mine" {

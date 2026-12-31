@@ -406,6 +406,7 @@ function showPlan() {
   for (const el of form.querySelectorAll('textarea, [name=name], [name=first], [name=builtWith]')) el.disabled = busy;
   const steps = [want.code === 'qbs' && setup && (!setup.bundled.connected || now?.steps.server?.state !== 'done' && now?.steps.server) && ['server', 'Sets up the Forgejo that comes with qbs', 'The first time, this downloads up to 1 GB and takes a few minutes'],
     ['home', 'Makes a home for its notes', `${setup?.notes || '…'}/${name}`], ['code', 'Makes its code folder', `${setup?.folder ?? '…'}/${name}`],
+    ['memories', 'Keeps what Claude remembers with its notes', 'Writes one line in Claude’s settings for this project, on this computer only'],
     SERVERS[want.code] && ['forgejo', 'Creates its Forgejo repository', 'Private, with main and next branches'],
     want.code === 'github' ? ['github', 'Creates its GitHub repository', 'Private, with main and next branches'] : want.copy && ['github', 'Turns on the GitHub copy', 'Private, updated after every change'],
     ['work', 'Adds the first work', n ? `Your ${n === 1 ? 'item' : `${n} items`}, plus one to set up the code` : 'One item, to set up the code']].filter(Boolean);

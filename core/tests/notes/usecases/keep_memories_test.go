@@ -28,6 +28,26 @@ type remembering struct {
 	settings  string
 }
 
+func TestANewProjectTakesNothingThatClaudeRememberedForItsPath(t *testing.T) {
+	r := newRemembering(t) // Claude's folder holds what a deleted project at this path left
+	before := map[string]string{"MEMORY.md": "- [A](a.md)\n", "a.md": "See [b](b.md)\n"}
+	for range 2 { // and made again after a failed try
+		kept, err := app.NewKeepMemoriesOfNewProjectUseCase(r.disk, r.moves, r.claude).Execute(r.project)
+		if err != nil || kept.Refusal != "" || kept.Compared != 0 {
+			t.Fatalf("keeping: %+v, %v", kept, err)
+		}
+		r.says(r.settings, r.with)
+		r.is("with the notes", r.with, map[string]string{})
+		r.is("in the old folder", r.own, before)
+	}
+	// Nothing there counts as written since, so nothing brings it along later.
+	if shown := r.shown(); len(shown.Changed) != 0 {
+		t.Errorf("shown: %+v", shown)
+	}
+	r.keep()
+	r.is("with the notes", r.with, map[string]string{})
+}
+
 func newRemembering(t *testing.T) remembering {
 	c := newComputer(t)
 	if err := os.Remove(filepath.Join(c.project, ".git")); err != nil {
