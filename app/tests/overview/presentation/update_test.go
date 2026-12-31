@@ -36,7 +36,13 @@ func (a *atWork) page() http.Handler {
 		fmt.Fprint(w, body)
 	}
 	mux.HandleFunc("GET /api/versions", func(w http.ResponseWriter, _ *http.Request) {
-		say(w, `{"version":"1.2.3","released":true,"installed":"","inTerminal":false,"window":null}`)
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		installed := ""
+		if a.waits {
+			installed = "1.3.0"
+		}
+		say(w, fmt.Sprintf(`{"version":"1.2.3","released":true,"installed":%q,"inTerminal":false,"window":null}`, installed))
 	})
 	mux.HandleFunc("GET /api/update-check", func(w http.ResponseWriter, _ *http.Request) {
 		say(w, `{"at":"2026-12-30T10:00:00Z","latest":"1.3.0","newer":true,"news":[],"page":"","command":""}`)
