@@ -14,10 +14,10 @@ import (
 // reports remembers why the last try to save failed, and under "doing" and the folder what is done.
 type reports map[string]string
 
-func (r reports) Report(dir, why string)  { r[dir] = why }
-func (r reports) Why(dir string) string   { return r[dir] }
-func (r reports) Do(dir, doing string)    { r["doing"+dir] = doing }
-func (r reports) Doing(dir string) string { return r["doing"+dir] }
+func (r reports) Report(dir, why string)     { r[dir] = why }
+func (r reports) Why(dir string) string      { return r[dir] }
+func (r reports) SetDoing(dir, doing string) { r["doing"+dir] = doing }
+func (r reports) Doing(dir string) string    { return r["doing"+dir] }
 
 type folders []string
 
@@ -193,7 +193,7 @@ func TestShowCopiesSaysWhereTheCodeIs(t *testing.T) {
 // While something is sent, the page asks again and again, so nobody else is asked meanwhile.
 func TestShowCopiesAsksNobodyWhileItIsBeingSaved(t *testing.T) {
 	said := reports{}
-	said.Do("/box", "Sending 1 large file, 7%")
+	said.SetDoing("/box", "Sending 1 large file, 7%")
 	for origin, want := range map[string]making.ShownCopies{
 		"":       {In: making.NowhereElse, Doing: "Sending 1 large file, 7%"},
 		"at/box": {In: making.InForgejo, Doing: "Sending 1 large file, 7%"},

@@ -100,7 +100,7 @@ func addCopies(mux *http.ServeMux, setup CopySetup) {
 			fail(w, err)
 			return
 		}
-		view := copiesView{In: shown.In, Qbs: shown.Qbs, Unsent: shown.Unsent, Problem: shown.Problem, Unreachable: shown.Unreachable, Doing: shown.Doing, Left: shown.Left.Note(), Send: shown.Left.Here > 0 && shown.Left.Why == "", Copy: gitHubCopyView{
+		view := copiesView{In: shown.In, Qbs: shown.Qbs, Unsent: shown.Unsent, Problem: shown.Problem, Unreachable: shown.Unreachable, Doing: shown.Doing, Left: shown.Left.Note(), Send: shown.Left.CanSend(), Copy: gitHubCopyView{
 			On: shown.Copy.On, NoLarge: shown.Copy.NoLarge, To: shown.Copy.To, Failed: shown.Copy.Failed, Behind: shown.Copy.Behind, Public: shown.Copy.Public, Unchecked: shown.Copy.Unchecked,
 		}}
 		if shown.Copy.To != "" {

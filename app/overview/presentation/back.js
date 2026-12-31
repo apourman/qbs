@@ -117,7 +117,8 @@ async function getBack() {
     await load();
   }
   backing.busy = ''; showBack();
-  say(Object.values(backing.steps).some(s => s.state === 'failed') ? 'Some did not come back.' : 'All of it is here.');
+  const all = Object.values(backing.steps);
+  say(all.some(s => s.state === 'failed') ? 'Some did not come back.' : all.some(s => s.large?.length) ? 'It is here, but not all large files.' : 'All of it is here.');
   followSaving();
 }
 

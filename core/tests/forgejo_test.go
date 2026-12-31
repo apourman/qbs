@@ -344,7 +344,7 @@ func TestARealForgejo(t *testing.T) {
 }
 
 // savesLargeFiles has qbs save a project in the real Forgejo at address, to which key opens, and bring it
-// back as on another computer. The user's own Git LFS then gets its large file, as qbs tells them.
+// back as on another computer. The user's own Git LFS then gets its large file, as qbs says.
 func savesLargeFiles(t *testing.T, address, key string) {
 	t.Helper()
 	home := t.TempDir()

@@ -1,7 +1,6 @@
 package data_test
 
 import (
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"net/http"
@@ -10,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/apourman/qbs/core/projects/data"
@@ -23,25 +23,25 @@ type fleet struct {
 	*machine.Computer
 	dir     string
 	forgejo data.Forgejo
+	// gone has the Forgejo answer nobody.
+	gone atomic.Bool
 }
 
 func newFleet(t *testing.T) *fleet {
 	t.Helper()
-	c := machine.New(t, func(forgejo http.Handler) string {
-		server := httptest.NewServer(forgejo)
+	f := &fleet{}
+	f.Computer = machine.New(t, func(forgejo http.Handler) string {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if forgejo.ServeHTTP(w, r); f.gone.Load() {
+				panic(http.ErrAbortHandler)
+			}
+		}))
 		t.Cleanup(server.Close)
 		return server.URL
 	})
-	f := &fleet{c, c.Path("repos", "box"), data.Forgejo{TokenFile: c.Path(".config", "qbs", "forgejo-token"), SignsIn: true}}
-	machine.Git(t, c.Home, "init", "-q", "-b", "main", f.dir)
+	f.dir, f.forgejo = f.Path("repos", "box"), data.Forgejo{TokenFile: f.Path(".config", "qbs", "forgejo-token"), SignsIn: true}
+	machine.Git(t, f.Home, "init", "-q", "-b", "main", f.dir)
 	return f
-}
-
-func sum(text string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(text))) }
-
-// points is what Git LFS has in the history for a large file with text.
-func points(text string) string {
-	return fmt.Sprintf("version https://git-lfs.github.com/spec/v1\noid sha256:%s\nsize %d\n", sum(text), len(text))
 }
 
 func (f *fleet) commit(files map[string]string) {
@@ -62,7 +62,7 @@ func (f *fleet) write(path, text string) {
 
 // stored is where the project keeps the large file with text.
 func (f *fleet) stored(text string) string {
-	return filepath.Join(f.dir, ".git", "lfs", "objects", sum(text)[:2], sum(text)[2:4], sum(text))
+	return filepath.Join(f.dir, ".git", "lfs", "objects", machine.Sum(text)[:2], machine.Sum(text)[2:4], machine.Sum(text))
 }
 
 func (f *fleet) save() (domain.LargeLeft, error) {
@@ -77,7 +77,7 @@ func (f *fleet) save() (domain.LargeLeft, error) {
 // has lists the large files that Forgejo has of texts.
 func (f *fleet) has(texts ...string) (there []string) {
 	for _, text := range texts {
-		if got, err := os.ReadFile(filepath.Join(f.Large("box"), sum(text))); err == nil && string(got) == text {
+		if got, err := os.ReadFile(filepath.Join(f.Large("box"), machine.Sum(text))); err == nil && string(got) == text {
 			there = append(there, text)
 		}
 	}
@@ -101,8 +101,8 @@ func TestLargeFilesGoToTheProjectsForgejoAndNowhereElse(t *testing.T) {
 	script := machine.Script(t, f.Path("bin", "own"), "#!/bin/sh\necho \"$0 $*\" >>'"+filepath.ToSlash(ran)+"'\n")
 	f.write(filepath.Join(f.dir, ".git", "hooks", "pre-push"), "#!/bin/sh\necho pre-push >>'"+filepath.ToSlash(ran)+"'\n")
 	_ = os.Chmod(filepath.Join(f.dir, ".git", "hooks", "pre-push"), 0o755)
-	f.commit(map[string]string{"old.png": points("an old ship")}) // only the history has it
-	f.commit(map[string]string{"old.png": "none", "ship.png": points("a ship"), "twin.png": points("a ship"), "far.png": points("far away"),
+	f.commit(map[string]string{"old.png": machine.Pointer("an old ship")}) // only the history has it
+	f.commit(map[string]string{"old.png": "none", "ship.png": machine.Pointer("a ship"), "twin.png": machine.Pointer("a ship"), "far.png": machine.Pointer("far away"),
 		".lfsconfig": "[lfs]\n\turl = " + elsewhere.URL + "\n", ".gitattributes": "*.png filter=lfs diff=lfs merge=lfs -text\n"})
 	for name, value := range map[string]string{
 		"lfs.url": elsewhere.URL, "lfs.standalonetransferagent": "own", "lfs.customtransfer.own.path": script,
@@ -158,10 +158,10 @@ func TestLargeFilesGoToTheProjectsForgejoAndNowhereElse(t *testing.T) {
 // Only a file of the project's own goes, and only when it is what its pointer says.
 func TestNothingElseGoesAsALargeFile(t *testing.T) {
 	f := newFleet(t)
-	f.commit(map[string]string{"ship.png": points("a ship"), "key.png": points("a key")})
+	f.commit(map[string]string{"ship.png": machine.Pointer("a ship"), "key.png": machine.Pointer("a key")})
 	f.write(f.stored("a ship"), "A SHIP")
 	outside := f.Path("outside")
-	f.write(filepath.Join(outside, sum("a key")), "a key")
+	f.write(filepath.Join(outside, machine.Sum("a key")), "a key")
 	if err := os.MkdirAll(filepath.Dir(filepath.Dir(f.stored("a key"))), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -198,11 +198,11 @@ func TestTheHistoryIsSavedWhenLargeFilesAreNotTaken(t *testing.T) {
 			f := newFleet(t)
 			f.NoLarge = c.off
 			f.forgejo.WithoutSSH = func(string) bool { return c.bundle }
-			f.commit(map[string]string{"ship.png": points("a ship"), "crane.png": points("a crane")})
+			f.commit(map[string]string{"ship.png": machine.Pointer("a ship"), "crane.png": machine.Pointer("a crane")})
 			f.write(f.stored("a ship"), "a ship")
 			f.write(f.stored("a crane"), "a crane")
 			if c.fails > 0 {
-				f.Fail["PUT /me/box.git/info/lfs/objects/"+sum("a ship")] = c.fails
+				f.Fail["PUT /me/box.git/info/lfs/objects/"+machine.Sum("a ship")] = c.fails
 			}
 			left, err := f.save()
 			want := domain.LargeLeft{All: 2, Here: 2, Why: left.Why}
@@ -241,7 +241,7 @@ func TestAskingWhichLargeFilesAreLeft(t *testing.T) {
 	}
 	files := map[string]string{}
 	for i := range 205 { // more than go in one question
-		files[fmt.Sprintf("%d.png", i)] = points(fmt.Sprintf("ship %d", i))
+		files[fmt.Sprintf("%d.png", i)] = machine.Pointer(fmt.Sprintf("ship %d", i))
 	}
 	f.commit(files)
 	f.write(f.stored("ship 7"), "ship 7")
@@ -263,7 +263,7 @@ func TestAskingWhichLargeFilesAreLeft(t *testing.T) {
 // What is cut off, or a server that is gone, has the history wait too, so that all of it is tried again.
 func TestWhatIsCutOffIsNotSaved(t *testing.T) {
 	f := newFleet(t)
-	f.commit(map[string]string{"ship.png": points("a ship")})
+	f.commit(map[string]string{"ship.png": machine.Pointer("a ship")})
 	f.write(f.stored("a ship"), "a ship")
 	made, err := f.forgejo.Create("box", "")
 	if err != nil {
@@ -279,6 +279,55 @@ func TestWhatIsCutOffIsNotSaved(t *testing.T) {
 	}
 }
 
+// A connection that breaks off once has the file left out when Forgejo is there, and all of it wait when
+// Forgejo is gone, since then nothing else would send the file later.
+func TestAConnectionThatBreaksOffHalfWay(t *testing.T) {
+	for name, gone := range map[string]bool{"and Forgejo answers": false, "and Forgejo is gone": true} {
+		t.Run(name, func(t *testing.T) {
+			f := newFleet(t)
+			f.commit(map[string]string{"ship.png": machine.Pointer("a ship"), "crane.png": machine.Pointer("a crane")})
+			f.write(f.stored("a ship"), "a ship")
+			f.write(f.stored("a crane"), "a crane")
+			f.OnLarge = func() {
+				f.OnLarge = nil
+				f.gone.Store(gone)
+				panic(http.ErrAbortHandler)
+			}
+			left, err := f.save()
+			if gone {
+				if err == nil || !strings.Contains(err.Error(), "does not answer") || f.arrived() {
+					t.Errorf("saving it: %+v, %v", left, err)
+				}
+				f.gone.Store(false)
+			} else if err != nil || left.Here != 1 || !strings.Contains(left.Why, "stopped answering") || !f.arrived() {
+				t.Errorf("saving it: %+v, %v", left, err)
+			}
+			if left, err := f.save(); err != nil || left != (domain.LargeLeft{All: 2}) || !f.arrived() {
+				t.Errorf("the next time: %+v, %v", left, err)
+			}
+		})
+	}
+}
+
+// The first time all tags go, also one on a commit that no branch has.
+func TestTheLargeFilesOfATagCount(t *testing.T) {
+	f := newFleet(t)
+	f.commit(map[string]string{"README.md": "# Box\n"})
+	machine.Git(t, f.dir, "switch", "-q", "-c", "side")
+	f.commit(map[string]string{"ship.png": machine.Pointer("a ship")})
+	machine.Git(t, f.dir, "tag", "v1")
+	machine.Git(t, f.dir, "switch", "-q", "main")
+	machine.Git(t, f.dir, "branch", "-q", "-D", "side")
+	want := domain.LargeLeft{All: 1, Away: 1}
+	if left, err := f.save(); err != nil || left != want {
+		t.Errorf("saving it: %+v, %v", left, err)
+	}
+	repository, _ := f.forgejo.Named(f.URL + "/me/box.git")
+	if left, err := f.forgejo.Left(f.dir, repository); err != nil || left != want {
+		t.Errorf("asking what is left: %+v, %v", left, err)
+	}
+}
+
 // Without Git LFS, or where the server lacks one, a project that comes back has pointers in the place of
 // its large files. It comes all the same, and says how many.
 func TestAProjectThatComesBackCountsItsPointers(t *testing.T) {
@@ -288,7 +337,7 @@ func TestAProjectThatComesBackCountsItsPointers(t *testing.T) {
 	}{"with Git LFS": {true, 1}, "without it": {false, 3}} {
 		t.Run(name, func(t *testing.T) {
 			f := newFleet(t)
-			f.commit(map[string]string{".gitattributes": "*.png filter=lfs -text\n", "ship.png": points("a ship"), "fleet/twin.png": points("a ship"), "gone.png": points("gone"), "README.md": "# Box\n"})
+			f.commit(map[string]string{".gitattributes": "*.png filter=lfs -text\n", "ship.png": machine.Pointer("a ship"), "fleet/twin.png": machine.Pointer("a ship"), "gone.png": machine.Pointer("gone"), "README.md": "# Box\n"})
 			f.write(f.stored("a ship"), "a ship")
 			if _, err := f.save(); err != nil {
 				t.Fatal(err)
@@ -315,7 +364,7 @@ printf %s "${text%.}"
 				t.Fatalf("%+v, %v", brought, err)
 			}
 			got := f.Read("back", "box", "ship.png")
-			if want := map[bool]string{true: "a ship", false: points("a ship")}[c.installed]; got != want {
+			if want := map[bool]string{true: "a ship", false: machine.Pointer("a ship")}[c.installed]; got != want {
 				t.Errorf("the file has %q", got)
 			}
 		})

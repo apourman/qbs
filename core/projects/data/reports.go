@@ -12,8 +12,8 @@ func (r *Reports) Report(dir, why string) { remember(&r.whys, dir, why) }
 // Why returns it, or "".
 func (r *Reports) Why(dir string) string { return remembered(&r.whys, dir) }
 
-// Do keeps doing for the project in dir, and forgets it when doing is "".
-func (r *Reports) Do(dir, doing string) { remember(&r.doings, dir, doing) }
+// SetDoing keeps doing for the project in dir, and forgets it when doing is "".
+func (r *Reports) SetDoing(dir, doing string) { remember(&r.doings, dir, doing) }
 
 // Doing returns it, or "".
 func (r *Reports) Doing(dir string) string { return remembered(&r.doings, dir) }

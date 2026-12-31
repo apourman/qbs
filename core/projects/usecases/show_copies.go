@@ -121,7 +121,7 @@ func (u ShowCopiesUseCase) Execute(dir string) (ShownCopies, error) {
 	shown.Left.From = u.checkout.CameFrom(dir)
 	if len(copies) > 0 {
 		shown.Copy = u.copy(repository, copies)
-		if projects.Shown(copies).Key != "" { // Forgejo sends no large files where it signs in with a key
+		if !projects.Shown(copies).TakesLarge() {
 			shown.Copy.NoLarge = shown.Left.All
 		}
 	}

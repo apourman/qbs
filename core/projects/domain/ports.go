@@ -125,6 +125,9 @@ type Copy struct {
 	To, ID string
 }
 
+// TakesLarge reports whether Forgejo sends large files to c. It does not where it signs in with a key.
+func (c Copy) TakesLarge() bool { return c.Key == "" }
+
 // NotConnected is the error of a Host the user has not connected, and says what is
 // missing. Any other means that a connection no longer works.
 type NotConnected string

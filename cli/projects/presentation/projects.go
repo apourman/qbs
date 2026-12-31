@@ -43,11 +43,8 @@ func (c Commands) Save(args []string, cwd func() (string, error), stdout io.Writ
 	if err != nil {
 		return err
 	}
-	step := ""
 	in := making.SaveProjectInput{Dir: root, Report: func(doing string) {
-		// The percents are for a page, which shows them in one place.
-		if doing, _, _ = strings.Cut(doing, ","); doing != step {
-			step = doing
+		if strings.HasSuffix(doing, "0%") { // each percent has a place only on the page
 			_, _ = fmt.Fprintln(stdout, doing+"…")
 		}
 	}}

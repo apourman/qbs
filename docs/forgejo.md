@@ -28,9 +28,10 @@ account. In Setup, **In the Forgejo that comes with qbs** and **Start it** do th
   are not there yet, with **Save now**. Git asks `qbs git-credential` for the key, which gives it
   only while Forgejo runs.
 - **Large files that Git LFS keeps** go along, from the project's folder on this computer. The page never says
-  that a project is saved while one is missing in Forgejo: it says how many, and why. One that this computer
-  does not have either can only come from one that does, with `git lfs push --all origin` there. On a Forgejo
-  of your own, its setting `LFS_START_SERVER` has to be on.
+  that a project is saved while one is missing in Forgejo: it says how many, and **Save now** tries again and
+  says why one is not taken. When this computer does not have one either, copy `.git/lfs` from the project's
+  folder on a computer that has it, then save again. On a Forgejo of your own, its setting `LFS_START_SERVER`
+  has to be on.
 - **A copy on GitHub** is a switch on the project's page, once GitHub is connected in Setup.
   qbs makes a private repository there, and Forgejo keeps it up to date by itself. Switching it off
   stops that, and GitHub keeps what it has. A repository of that name that is there already is

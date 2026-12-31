@@ -17,7 +17,7 @@ Then open **Bring one in**, and there **Get everything back**.
   something else in it than the saved one. The page names those.
 - **Large files that Git LFS keeps** come by themselves when Git LFS is on the new computer. Otherwise the page
   says how many are only small text files. To get those, install Git LFS from [git-lfs.com](https://git-lfs.com),
-  then run `git lfs pull` in the project's folder. For a project from GitHub that is now saved in a Forgejo, the
+  then run `git lfs install` and `git lfs pull` in the project's folder. For a project from GitHub that is now saved in a Forgejo, the
   page also says which of its large files that one lacks, and what gets them there.
 - **Something failed?** The page says what. Press **Bring back** again, now or later, and it goes on from there.
 

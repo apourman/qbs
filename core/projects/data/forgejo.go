@@ -229,15 +229,15 @@ func ask(login projects.Login, method, path string, body, reply any) error {
 	}
 	req.Header.Set("Authorization", "token "+login.Token)
 	req.Header.Set("Content-Type", "application/json")
-	answer, err := tell(client, login, req, path)
+	answer, err := exchange(client, login, req, path)
 	if err == nil && reply != nil && json.Unmarshal(answer, reply) != nil {
 		return notForgejo(login.Address)
 	}
 	return err
 }
 
-// tell sends req, which is about what, to the server of login and returns its answer.
-func tell(client *http.Client, login projects.Login, req *http.Request, what string) ([]byte, error) {
+// exchange sends req, which is about what, to the server of login and returns its answer.
+func exchange(client *http.Client, login projects.Login, req *http.Request, what string) ([]byte, error) {
 	res, err := client.Do(req)
 	if untrusted := (*tls.CertificateVerificationError)(nil); errors.As(err, &untrusted) {
 		return nil, fmt.Errorf("This computer does not trust the certificate of %s.", login.Address)
@@ -265,10 +265,15 @@ func tell(client *http.Client, login projects.Login, req *http.Request, what str
 	case res.StatusCode/100 != 2:
 		var said struct{ Message string }
 		_ = json.NewDecoder(bytes.NewReader(answer)).Decode(&said) // it can say more than one thing
-		// Forgejo can repeat what it was sent.
-		return nil, fmt.Errorf("Forgejo answered %d: %s", res.StatusCode, strings.ReplaceAll(said.Message, login.Token, "(token)"))
+		return nil, fmt.Errorf("Forgejo answered %d: %s", res.StatusCode, unsigned(req, login, said.Message))
 	}
 	return answer, nil
+}
+
+// unsigned is words of the server's without what req was signed in with, which it can repeat.
+func unsigned(req *http.Request, login projects.Login, words string) string {
+	_, sign, _ := strings.Cut(req.Header.Get("Authorization"), " ")
+	return strings.NewReplacer(sign, "(token)", login.Token, "(token)").Replace(words)
 }
 
 // Account returns the token's user.
@@ -592,15 +597,15 @@ func (f Forgejo) Send(dir string, to projects.Repository, branches []string, tag
 	if err != nil {
 		return projects.LargeLeft{}, err
 	}
-	refs := []string{sent}
+	refs := slices.Clone(sent)
 	for _, branch := range branches {
 		refs = append(refs, "refs/heads/"+branch)
 	}
-	if tags == projects.AllTags {
-		refs = append(refs, "--tags")
-	}
 	// They go first, so that nobody finds a history there without them that is only on its way.
 	left, err := f.sendLarge(dir, login, to, refs, going)
+	if err == nil {
+		login, err = f.login() // they can have taken hours
+	}
 	if err != nil {
 		return left, err
 	}

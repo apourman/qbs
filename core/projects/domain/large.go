@@ -2,8 +2,9 @@ package domain
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
+
+	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
 // LargeLeft are the large files, those that Git LFS keeps beside a project's history, that a project's
@@ -23,7 +24,7 @@ type LargeLeft struct {
 // Note says it in words for the user, or is "".
 func (l LargeLeft) Note() string {
 	left := l.Here + l.Away
-	said := counted(left, "1 large file is not in Forgejo.", "%d large files are not in Forgejo.")
+	said := shared.Counted(left, "1 large file is not in Forgejo.", "%d large files are not in Forgejo.")
 	if l.Why != "" && l.Here > 0 {
 		said += " " + strings.TrimSuffix(l.Why, ".") + "."
 	}
@@ -31,32 +32,24 @@ func (l LargeLeft) Note() string {
 	case l.Away == 0:
 		return said
 	case l.Here > 0:
-		said += counted(l.Away, " 1 of them is not in the project's folder either, so qbs cannot send it.", " %d of them are not in the project's folder either, so qbs cannot send them.")
+		said += shared.Counted(l.Away, " 1 of them is not in the project's folder either, so qbs cannot send it.", " %d of them are not in the project's folder either, so qbs cannot send them.")
 	default:
-		said += counted(l.Away, " It is not in the project's folder either, so qbs cannot send it.", " They are not in the project's folder either, so qbs cannot send them.")
+		said += shared.Counted(l.Away, " It is not in the project's folder either, so qbs cannot send it.", " They are not in the project's folder either, so qbs cannot send them.")
 	}
 	if l.From != "" {
 		return said + " Run git lfs fetch --all " + l.From + " in that folder, then save again."
 	}
-	return said + " Run git lfs push --all origin on a computer that has " + counted(l.Away, "it.", "them.")
+	return said + " If another computer has " + shared.Counted(l.Away, "it", "them") + ", copy .git/lfs from the project's folder there into this one's, then save again."
 }
+
+// CanSend reports whether saving again may send some of them.
+func (l LargeLeft) CanSend() bool { return l.Here > 0 && l.Why == "" }
 
 // SmallNote says that n large files are only pointers in a project that came from somewhere else, and
 // how to get them, or is "".
 func SmallNote(n int) string {
-	return counted(n, "1 large file is only a small text file here. To get it, install Git LFS from git-lfs.com, then run git lfs pull in the project's folder.",
-		"%d large files are only small text files here. To get them, install Git LFS from git-lfs.com, then run git lfs pull in the project's folder.")
-}
-
-// counted is one for an n of 1, many for more, with n where it has a place for it, and "" for none.
-func counted(n int, one, many string) string {
-	switch n {
-	case 0:
-		return ""
-	case 1:
-		return one
-	}
-	return strings.Replace(many, "%d", strconv.Itoa(n), 1)
+	return shared.Counted(n, "1 large file is only a small text file here. To get it, install Git LFS from git-lfs.com, then run git lfs install and git lfs pull in the project's folder.",
+		"%d large files are only small text files here. To get them, install Git LFS from git-lfs.com, then run git lfs install and git lfs pull in the project's folder.")
 }
 
 // Sending says how far the sending of a project's large files is.
@@ -67,5 +60,5 @@ type Sending struct {
 }
 
 func (s Sending) String() string {
-	return fmt.Sprintf("Sending %s, %d%%", counted(s.Files, "1 large file", "%d large files"), 100*s.Sent/max(s.Size, 1))
+	return fmt.Sprintf("Sending %s, %d%%", shared.Counted(s.Files, "1 large file", "%d large files"), 100*s.Sent/max(s.Size, 1))
 }

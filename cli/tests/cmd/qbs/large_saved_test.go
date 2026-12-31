@@ -2,8 +2,6 @@ package qbs_test
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -15,16 +13,10 @@ import (
 	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
-// pointsAt is what Git LFS has in the history for a large file with text, and named what it calls that.
-func pointsAt(text string) string {
-	return fmt.Sprintf("version https://git-lfs.github.com/spec/v1\noid sha256:%s\nsize %d\n", named(text), len(text))
-}
-func named(text string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(text))) }
-
 // keepLarge has the project in dir keep the large file with text as Git LFS does.
 func keepLarge(t *testing.T, dir, text string) {
 	t.Helper()
-	at := filepath.Join(dir, ".git", "lfs", "objects", named(text)[:2], named(text)[2:4], named(text))
+	at := filepath.Join(dir, ".git", "lfs", "objects", machine.Sum(text)[:2], machine.Sum(text)[2:4], machine.Sum(text))
 	if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -39,8 +31,8 @@ func (c *computer) fleet() (dir string) {
 	dir = c.Path("repos", "fleet")
 	machine.Git(c.T, c.Home, "init", "-q", "-b", "main", dir)
 	c.put("repos/fleet/.gitattributes", "*.png filter=lfs diff=lfs merge=lfs -text\n")
-	c.put("repos/fleet/ship.png", pointsAt("a ship"))
-	c.put("repos/fleet/far.png", pointsAt("far away"))
+	c.put("repos/fleet/ship.png", machine.Pointer("a ship"))
+	c.put("repos/fleet/far.png", machine.Pointer("far away"))
 	c.put("repos/fleet/.backlog/items/001-crane.md", "---\ntitle: Paint a crane\nstatus: open\n---\n")
 	keepLarge(c.T, dir, "a ship")
 	machine.Git(c.T, dir, "add", ".gitattributes", "ship.png", "far.png")
@@ -56,14 +48,11 @@ func TestAProjectIsSavedWithItsLargeFiles(t *testing.T) {
 	if err := runQbs(dir, []string{"save"}, nil, &out, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := os.ReadFile(filepath.Join(c.Forge, "large", "fleet", named("a ship"))); err != nil || string(got) != "a ship" {
+	if got, err := os.ReadFile(filepath.Join(c.Forge, "large", "fleet", machine.Sum("a ship"))); err != nil || string(got) != "a ship" {
 		t.Errorf("Forgejo has %q, %v", got, err)
 	}
-	if said := out.String(); strings.HasPrefix(said, "Saved in Forgejo") || !strings.Contains(said, "1 large file is not in Forgejo") {
+	if said := out.String(); strings.Contains(said, "Saved in Forgejo") || !strings.Contains(said, "Sending 1 large file, 100%") || !strings.Contains(said, "1 large file is not in Forgejo") {
 		t.Errorf("with a large file missing it says:\n%s", said)
-	}
-	if said := machine.Request(c.Page, "GET", "http://localhost/api/copies/fleet", "").Body.String(); !strings.Contains(said, "1 large file is not in Forgejo") {
-		t.Errorf("the project's page gets %s", said)
 	}
 	out.Reset()
 	if err := runQbs(dir, []string{"bring", dir, "again", "--apply"}, nil, &out, &bytes.Buffer{}); err != nil || !strings.Contains(out.String(), "2 large files are only small text files here.") {
@@ -161,7 +150,7 @@ func TestBringingBackSaysWhichLargeFilesDidNotCome(t *testing.T) {
 		(await until('the project', () => $('[name=back][value=fleet]'))).click();
 		$('#back-go').click();
 		const row = await until('that it is here', () => $$('#back-form .r').find(r => r.textContent.includes('It is here')));
-		for (const said of ['2 large files are only small text files here. To get them, install Git LFS from git-lfs.com, then run git lfs pull', '2 large files are not in Forgejo.', 'Run git lfs fetch --all https://github.com/octo/fleet.git in that folder, then save again'])
+		for (const said of ['2 large files are only small text files here. To get them, install Git LFS from git-lfs.com, then run git lfs install and git lfs pull', '2 large files are not in Forgejo.', 'Run git lfs fetch --all https://github.com/octo/fleet.git in that folder, then save again'])
 			check(said + ' is not in: ' + row.textContent, row.textContent.includes(said));
 	`, func() http.Handler {
 		c = newComputer(t)

@@ -89,8 +89,8 @@ func (u SaveProjectUseCase) Execute(in SaveProjectInput) (SavedProject, error) {
 	} else if saved, err = u.repository(in, branches); err != nil || saved.Refusal != "" {
 		return saved, err
 	}
-	defer u.reports.Do(in.Dir, "")
-	u.reports.Do(in.Dir, "Saving it")
+	defer u.reports.SetDoing(in.Dir, "")
+	u.reports.SetDoing(in.Dir, "Saving it")
 	saved.Left, err = u.forgejo.Send(in.Dir, saved.Repository, send, tags, telling(u.reports, in.Dir, in.Report))
 	u.reports.Report(in.Dir, why(err))
 	switch {
@@ -145,7 +145,7 @@ func telling(reports projects.Reports, dir string, report func(string)) func(pro
 	return func(at projects.Sending) bool {
 		if now := at.String(); now != last {
 			last = now
-			reports.Do(dir, now)
+			reports.SetDoing(dir, now)
 			if report != nil {
 				report(now)
 			}

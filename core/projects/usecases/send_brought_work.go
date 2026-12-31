@@ -64,8 +64,8 @@ func (u SendBroughtWorkUseCase) send(dir string, leaving func() bool) {
 	case !waits: // it has all, however it got there
 		u.reports.Report(dir, "")
 	case send != nil:
-		defer u.reports.Do(dir, "")
-		u.reports.Do(dir, "Sending what a worker brought in")
+		defer u.reports.SetDoing(dir, "")
+		u.reports.SetDoing(dir, "Sending what a worker brought in")
 		tell := telling(u.reports, dir, nil)
 		// What is left of its large files shows on its page, which asks Forgejo.
 		_, err := u.forgejo.Send(dir, repository, send, projects.NoTags, func(at projects.Sending) bool { return tell(at) && !leaving() })

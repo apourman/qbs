@@ -139,7 +139,8 @@ qbs runs no hook of a project's, so without the following they would stay on thi
   settings of Git LFS and the addresses in the server's answer are not used, so none of them can lead the key away.
 - **Before the history,** so that nobody finds a pointer there to a file that is on its way. When Forgejo does not
   take one, or this computer does not have it, the history goes all the same: it was saved before too.
-  When qbs ends in the middle, or Forgejo is gone, both wait for the next time.
+  When qbs ends in the middle, or Forgejo is gone, both wait for the next time, since nothing sends a large file
+  by itself once the history is there.
 - **What is missing is asked anew** each time the project's page opens, and nothing is said to be saved from memory. A
   `git push` of the user's without Git LFS leaves them out too.
 - **The Forgejo that comes with qbs has `LFS_START_SERVER` on,** which is off unless it is said. One that runs since

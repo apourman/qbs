@@ -32,7 +32,7 @@ func NewSaveInForgejoUseCase(showForgejo ShowForgejo, startForgejo StartForgejo,
 	return SaveInForgejoUseCase{showForgejo, startForgejo, saveProject}
 }
 
-// Execute reports what happens first too. in.Report is not nil.
+// Execute has in.Report, which it needs, hear of the start too.
 func (u SaveInForgejoUseCase) Execute(ctx context.Context, in making.SaveProjectInput) (making.SavedProject, error) {
 	shown, err := u.showForgejo.Execute(ctx)
 	if err != nil {

@@ -22,8 +22,8 @@ type Reports interface {
 	// Report keeps why for the project in dir, and forgets it when why is "".
 	Report(dir, why string)
 	Why(dir string) string
-	// Do keeps what is done now for the project in dir, in words for the user, or "" once it is.
-	Do(dir, doing string)
+	// SetDoing keeps what is done now for the project in dir, in words for the user, or "" once it is.
+	SetDoing(dir, doing string)
 	Doing(dir string) string
 }
 

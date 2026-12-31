@@ -128,6 +128,14 @@ type Computer struct {
 	OnLarge func()
 }
 
+// Sum is the SHA-256 of text, and so what Git LFS calls a large file with it.
+func Sum(text string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(text))) }
+
+// Pointer is what Git LFS has in the history for a large file with text.
+func Pointer(text string) string {
+	return fmt.Sprintf("version https://git-lfs.github.com/spec/v1\noid sha256:%s\nsize %d\n", Sum(text), len(text))
+}
+
 // Large is where the Forgejo keeps the large files of the user's repository called name, each
 // named for its SHA-256.
 func (c *Computer) Large(name string) string { return filepath.Join(c.Forge, "large", name) }
@@ -172,7 +180,7 @@ func (c *Computer) large(w http.ResponseWriter, r *http.Request, name, what stri
 			c.OnLarge()
 		}
 		data, err := io.ReadAll(r.Body)
-		if err != nil || fmt.Sprintf("%x", sha256.Sum256(data)) != oid || strconv.Itoa(len(data)) != size {
+		if err != nil || Sum(string(data)) != oid || strconv.Itoa(len(data)) != size {
 			http.Error(w, `{"message":"content hash does not match OID"}`, http.StatusUnprocessableEntity)
 			return
 		}
