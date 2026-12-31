@@ -221,6 +221,27 @@ func (Checkout) Branches(dir string) (names []string, byDefault string, err erro
 	return names, head, nil
 }
 
+// TakeBranches makes a branch of each that only origin has.
+func (Checkout) TakeBranches(dir string) error {
+	there, err := git(dir, nil, "for-each-ref", "--format=%(refname:lstrip=3)", "refs/remotes/origin")
+	if err != nil {
+		return err
+	}
+	here, err := git(dir, nil, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads")
+	if err != nil {
+		return err
+	}
+	for _, branch := range strings.Fields(there) {
+		if branch == "HEAD" || slices.Contains(strings.Fields(here), branch) {
+			continue
+		}
+		if err := (Copies{}).Take(dir, branch); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Unsent returns what branch has that no branch of origin has.
 func (Checkout) Unsent(dir, branch, mark string) (projects.Unsent, error) {
 	since := []string{"refs/heads/" + branch, "--not", "--remotes=origin", "--"}

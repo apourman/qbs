@@ -196,6 +196,8 @@ func TestForgejo(t *testing.T) {
 		t.Errorf("its page says %s", said)
 	}
 	step("moved a project there")
+	backElsewhere(t, first.Address, strings.TrimSpace(string(token)), code)
+	step("brought it back on a second computer")
 	gone := func(when string) {
 		t.Helper()
 		if _, err := http.Get(first.Address); err == nil {
@@ -303,6 +305,57 @@ func TestForgejo(t *testing.T) {
 	qbs.stop(t)
 	gone("after the new qbs was told to stop")
 	step("updated qbs from the page")
+}
+
+// backElsewhere has a second computer, a home folder of its own, connect the real Forgejo at url as
+// somebody's own and bring back from there the project whose code is in the folder code.
+func backElsewhere(t *testing.T, url, token, code string) {
+	t.Run("on a second computer", func(t *testing.T) {
+		home := t.TempDir()
+		machine.Home(t, home)
+		t.Setenv("QBS_HOME", filepath.Join(home, "q"))
+		t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(home, ".gitconfig"))
+		machine.Git(t, home, "config", "--global", "user.name", "Sam")
+		machine.Git(t, home, "config", "--global", "user.email", "sam@example.com")
+		repos := filepath.Join(home, "repos")
+		if err := os.MkdirAll(repos, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		there := page(t, program, repos)
+		post := func(path, body string) string {
+			return machine.Request(there, "POST", "http://localhost"+path, body).Body.String()
+		}
+		if said := post("/api/setup/forgejo", `{"address":"`+url+`","token":"`+token+`"}`); said != nothingWrong {
+			t.Fatal(said)
+		}
+		var found struct {
+			Projects []struct {
+				Name, Address string
+				Here          bool
+				Notes         []struct{ Place, Repository, Branch string }
+			}
+		}
+		if err := json.Unmarshal([]byte(post("/api/back/look", "{}")), &found); err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range found.Projects {
+			if p.Name != "recipe-box" || len(p.Notes) != 1 {
+				continue
+			}
+			body, _ := json.Marshal(map[string]any{"name": p.Name, "address": p.Address, "here": p.Here, "place": p.Notes[0].Place, "repository": p.Notes[0].Repository, "branch": p.Notes[0].Branch})
+			if said := post("/api/back", string(body)); !strings.Contains(said, `"done":true`) {
+				t.Fatal(said)
+			}
+			if got, want := gitSays(t, filepath.Join(repos, "recipe-box"), "rev-parse", "HEAD"), gitSays(t, code, "rev-parse", "HEAD"); got != want {
+				t.Errorf("its code is at %s, want %s", got, want)
+			}
+			if items, _ := filepath.Glob(filepath.Join(home, "qbs-notes", "recipe-box", "backlog", "items", "001-*.md")); len(items) != 1 {
+				t.Errorf("of its work there is %v", items)
+			}
+			return
+		}
+		t.Errorf("it finds %+v", found)
+	})
 }
 
 // savesNotes has page save the notes of a project in the real Forgejo at url, by itself, until

@@ -17,6 +17,7 @@ async function loadSaving() {
   saving = got;
   if (view.page === 'setup') showSetup();
   if (view.page === 'new') showPlan();
+  if (view.page === 'back') showBack();
   // Drawing the lists anew would take a button from under somebody, so only where they differ.
   if (view.page === 'saving' || !view.page && !view.project && JSON.stringify(savingHome()) !== was) render();
   else showSaved();
@@ -82,7 +83,7 @@ function savingRows(con, button, form, connectGitHub) {
   }
   // Without settings qbs does not know which folder that would be about.
   if (!github.connected && !github.on && !setup.settingsProblem) list.push(connectGitHub(onlyHere() ? 'Online backup' : 'Your notes on GitHub', `${onlyHere() || 'They are not saved on GitHub.'} qbs can save them in a private repository on GitHub.`));
-  if (savedIn().length) list.push(`<div class="con"><div><span class="mark"></span><span><a class="more" style="padding:0" href="${lookAt}">What is saved, and what is not</a></span></div></div>`);
+  list.push(`<div class="con"><div><span class="mark"></span><span>${savedIn().length ? `<a class="more" style="padding:0" href="${lookAt}">What is saved, and what is not</a><br>` : ''}<button type="button" class="more" style="padding:0" data-page="back">Get everything back, and what no copy has</button></span></div></div>`);
   return list;
 }
 

@@ -1,0 +1,44 @@
+# Getting everything back
+
+On a new computer, or after something was lost, qbs brings back the projects and notes that have a copy
+online. In `qbs app`, connect GitHub in Setup, and your own Forgejo if you have one on another computer.
+Then open **Bring one in**, and there **Get everything back**.
+
+- **Look for copies** asks those servers what they have. qbs asks nothing before you press it.
+- **Projects with saved notes** are ticked. Your other repositories are listed below them, since qbs
+  cannot tell whether they were projects.
+- **Your notes were in a repository with another name** than `qbs-notes`? Write that name and look again.
+- **Bring back** gets one after the other: the code with all its commits, branches and tags, then the notes with
+  the earlier versions that were saved and what Claude remembers. If Setup has your code in a Forgejo, a project
+  from GitHub is saved there as well.
+- **A project whose code had no copy** gets its notes back, with an empty code folder.
+- **A project that is here already** stays as it is, and so does each of your own notes that has
+  something else in it than the saved one. The page names those.
+- **Something failed?** The page says what. Look again, and it goes on with what is still missing.
+
+## The other computer
+
+Nothing goes from the new computer to GitHub by itself. Two that both save there would undo each
+other's work. Once qbs no longer runs on the old one:
+
+- turn on your notes on GitHub in Setup. They go on in the same branches.
+- switch on the copy on GitHub on each project's page.
+
+If the old one saves its notes there after that, it stops and says that something else changed them.
+
+## What no copy has
+
+The same page lists, under **Only on this computer**, each project and its notes that would be gone if this
+computer broke today. Look there before it does. No copy ever has:
+
+- work that is in no commit, and commits and branches that you did not send;
+- files that Git leaves out, such as `.env`;
+- notes that qbs [did not save](notes.md#saving-them-elsewhere): with something like a password, too large, or kept
+  here by you, and the versions of them;
+- chats, workers and their sandboxes;
+- what you wrote in Forgejo itself, such as issues;
+- your sign-ins, Setup, and what you chose about single files and projects.
+
+The Forgejo that comes with qbs is on this computer, so it counts as no copy.
+
+[docs/adr/0008-saving-notes.md](adr/0008-saving-notes.md#getting-them-back) has the reasons.

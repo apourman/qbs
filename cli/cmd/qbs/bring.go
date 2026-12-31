@@ -21,6 +21,8 @@ import (
 type bringCases struct {
 	look    workflows.LookAtOriginalUseCase
 	bringIn workflows.BringInProjectUseCase
+	// keepMemories is one of its steps.
+	keepMemories notes.KeepMemoriesUseCase
 }
 
 // codeServers are the Forgejo and the GitHub that the user connected.
@@ -43,14 +45,16 @@ func bringing(folder string, store overviewfiles.Store, sandboxes sandboxCases) 
 		return notesfiles.There{From: sharedfiles.OpenOriginal(place), WSL: place.WSL, NotesFolders: projectfiles.NotesFoldersOf}
 	}
 	claude := claudeSettings()
+	keepMemories := notes.NewKeepMemoriesUseCase(notesDisk(), claude.Moves, claude)
 	return bringCases{
-		look: workflows.NewLookAtOriginalUseCase(lookAtCode, notes.NewLookAtNotesThereUseCase(there, time.Now)),
+		keepMemories: keepMemories,
+		look:         workflows.NewLookAtOriginalUseCase(lookAtCode, notes.NewLookAtNotesThereUseCase(there, time.Now)),
 		bringIn: workflows.NewBringInProjectUseCase(
 			lookAtCode,
 			making.NewBringCodeUseCase(servers, copies),
 			making.NewBringFilesUseCase(copies),
 			notes.NewBringNotesUseCase(there, notesfiles.Brought{Moves: noteMoves()}),
-			notes.NewKeepMemoriesUseCase(notesDisk(), claude.Moves, claude),
+			keepMemories,
 			overview.NewRestoreProjectUseCase(store),
 			making.NewFinishBringingUseCase(copies),
 		),

@@ -6,8 +6,11 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"os"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	projects "github.com/apourman/qbs/core/projects/domain"
 	shared "github.com/apourman/qbs/core/shared/domain"
@@ -173,6 +176,54 @@ func (n NotesOnGitHub) Send(ctx context.Context, name string, parcel shared.Parc
 	return to.deliver(ctx, parcel)
 }
 
+// Find returns the whole name of the user's repository called name.
+func (n NotesInForgejo) Find(name string) (string, error) {
+	found, err := n.Repository(name)
+	return found.Name, err
+}
+
+// Branches returns every branch of the repository name.
+func (n NotesInForgejo) Branches(ctx context.Context, server, name string) ([]shared.SavedBranch, error) {
+	_, from, err := n.signedIn(server, name)
+	if err != nil {
+		return nil, err
+	}
+	return from.branches(ctx)
+}
+
+// Bring gets a branch into the repository at dir.
+func (n NotesInForgejo) Bring(ctx context.Context, server, name, branch, dir string) (string, error) {
+	_, from, err := n.signedIn(server, name)
+	if err != nil {
+		return "", err
+	}
+	return from.bring(ctx, branch, dir)
+}
+
+// Find returns the whole name of the user's repository called name.
+func (n NotesOnGitHub) Find(name string) (string, error) {
+	found, err := n.Repository(name)
+	return found.Name, err
+}
+
+// Branches returns every branch of the repository name.
+func (n NotesOnGitHub) Branches(ctx context.Context, _, name string) ([]shared.SavedBranch, error) {
+	from, err := n.way(name)
+	if err != nil {
+		return nil, err
+	}
+	return from.branches(ctx)
+}
+
+// Bring gets a branch into the repository at dir.
+func (n NotesOnGitHub) Bring(ctx context.Context, _, name, branch, dir string) (string, error) {
+	from, err := n.way(name)
+	if err != nil {
+		return "", err
+	}
+	return from.bring(ctx, branch, dir)
+}
+
 func gone(called, name string) error {
 	return shared.NotSent{Why: shared.RepositoryGone, Says: fmt.Sprintf("%s has no repository %s any more, or this sign-in cannot see it.", called, name)}
 }
@@ -230,6 +281,53 @@ func (w way) tip(ctx context.Context, parcel shared.Parcel) (string, error) {
 	}
 	tip, _, _ := strings.Cut(there, "\t")
 	return tip, nil
+}
+
+// branches gets the last commit of each branch, and no files where the server can leave them out,
+// since only a commit says when it was made.
+func (w way) branches(ctx context.Context) ([]shared.SavedBranch, error) {
+	dir, err := os.MkdirTemp("", "qbs-back-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	if _, err := w.git(ctx, dir, "init", "--quiet", "--bare", "--template="); err != nil {
+		return nil, err
+	}
+	if _, err := w.git(ctx, dir, "fetch", "--quiet", "--depth=1", "--filter=tree:0", "--no-tags", w.address, "+refs/heads/*:refs/heads/*"); err != nil {
+		return nil, w.unread(err)
+	}
+	said, err := w.git(ctx, dir, "for-each-ref", "--format=%(objectname) %(committerdate:unix) %(refname:lstrip=2)", "refs/heads")
+	var all []shared.SavedBranch
+	for line := range strings.Lines(said) {
+		if parts := strings.SplitN(strings.TrimSpace(line), " ", 3); len(parts) == 3 {
+			seconds, _ := strconv.ParseInt(parts[1], 10, 64)
+			all = append(all, shared.SavedBranch{Name: parts[2], Commit: parts[0], At: time.Unix(seconds, 0)})
+		}
+	}
+	return all, err
+}
+
+// back is where bring puts what it gets.
+const back = "refs/qbs/back"
+
+// bring gets all of branch into the repository at dir. Git looks through it, since somebody else
+// can have changed it.
+func (w way) bring(ctx context.Context, branch, dir string) (string, error) {
+	if _, err := w.git(ctx, dir, "-c", "fetch.fsckObjects=true", "-c", "gc.auto=0", "-c", "maintenance.auto=false",
+		"fetch", "--quiet", "--no-tags", "--no-write-fetch-head", w.address, "+refs/heads/"+branch+":"+back); err != nil {
+		return "", w.unread(err)
+	}
+	return w.git(ctx, dir, "rev-parse", "--verify", back)
+}
+
+// unread says why the notes were not brought back.
+func (w way) unread(err error) error {
+	said := err.Error()
+	if quiet := noReply(""); errors.As(err, &quiet) || strings.Contains(said, "unable to access") && !strings.Contains(said, "returned error") {
+		return errors.New(w.called + " does not answer.")
+	}
+	return errors.New(w.called + " did not give the notes. Git says: " + w.clean.Replace(strings.TrimPrefix(said, "git: ")))
 }
 
 // deliver sends a parcel to its branch. What is there stays: Git adds to a branch, and refuses

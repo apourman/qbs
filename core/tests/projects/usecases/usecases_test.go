@@ -90,9 +90,9 @@ func (h *host) Named(address string) (projects.Repository, bool) {
 	return projects.Repository{Name: "me/" + name, Private: true, Address: address}, ours
 }
 func (h *host) Has(_ projects.Repository, commit string) (bool, error) { return h.knows[commit], nil }
-func (h *host) Send(_ string, _ projects.Repository, branches []string, tags bool) error {
-	if tags {
-		branches = append(slices.Clone(branches), "+tags")
+func (h *host) Send(_ string, _ projects.Repository, branches []string, tags projects.Tags) error {
+	if tags != projects.NoTags {
+		branches = append(slices.Clone(branches), "+"+string(tags))
 	}
 	h.sent = append(h.sent, strings.Join(branches, " "))
 	return h.refuses
@@ -132,6 +132,12 @@ func (c checkout) Branches(string) ([]string, string, error) {
 		return nil, "", errors.New(c["broken"])
 	}
 	return strings.Fields(c["branches"]), c["default"], nil
+}
+
+// TakeBranches takes those of "only there".
+func (c checkout) TakeBranches(string) error {
+	c["branches"] += " " + c["only there"]
+	return nil
 }
 func (c checkout) Unsent(_, branch, mark string) (projects.Unsent, error) {
 	count, _ := strconv.Atoi(c["unsent "+branch])

@@ -15,6 +15,9 @@ type SaveProjectInput struct {
 	// Name is what its repository is called, or "" for the folder's name, and About says what
 	// it is.
 	Name, About string
+	// Moves says that the project was brought back from a copy, where its origin still leads. From
+	// now on its home is this Forgejo.
+	Moves bool
 }
 
 // SavedProject is what came of it.
@@ -53,14 +56,17 @@ func (u SaveProjectUseCase) Execute(in SaveProjectInput) (SavedProject, error) {
 		return SavedProject{Refusal: "There is nothing to save yet. Commit the project's files with Git first."}, nil
 	}
 	var saved SavedProject
-	send := branches
+	send, tags := branches, projects.AllTags
+	repository, ours := u.forgejo.Named(origin)
+	if in.Moves && !ours && origin != "" {
+		return u.move(in, origin)
+	}
 	if origin != "" {
-		repository, ours := u.forgejo.Named(origin)
 		if !ours {
 			return SavedProject{Refusal: "This project's code goes somewhere else already: its Git remote origin is not in the Forgejo that qbs works with."}, nil
 		}
 		saved.Repository = repository
-		send = nil
+		send, tags = nil, projects.ReachedTags
 		for _, branch := range projects.Watched(branches, byDefault) {
 			unsent, err := u.checkout.Unsent(in.Dir, branch, "")
 			if err != nil {
@@ -73,12 +79,27 @@ func (u SaveProjectUseCase) Execute(in SaveProjectInput) (SavedProject, error) {
 	} else if saved, err = u.repository(in, branches); err != nil || saved.Refusal != "" {
 		return saved, err
 	}
-	err = u.forgejo.Send(in.Dir, saved.Repository, send, true)
+	err = u.forgejo.Send(in.Dir, saved.Repository, send, tags)
 	u.reports.Report(in.Dir, why(err))
 	if err != nil || origin != "" {
 		return saved, err
 	}
 	return saved, u.checkout.AddRemote(in.Dir, "origin", saved.Repository.Address)
+}
+
+// move saves a project whose origin is a copy elsewhere. When that fails, origin is as before.
+func (u SaveProjectUseCase) move(in SaveProjectInput, origin string) (SavedProject, error) {
+	if err := u.checkout.TakeBranches(in.Dir); err != nil {
+		return SavedProject{}, err
+	}
+	if err := u.checkout.RemoveRemote(in.Dir, "origin"); err != nil {
+		return SavedProject{}, err
+	}
+	saved, err := u.Execute(in)
+	if err != nil || saved.Refusal != "" {
+		err = errors.Join(err, u.checkout.AddRemote(in.Dir, "origin", origin))
+	}
+	return saved, err
 }
 
 // repository returns the one for the project in in.Dir, made when missing. One that was

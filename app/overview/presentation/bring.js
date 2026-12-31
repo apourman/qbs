@@ -26,7 +26,8 @@ function askWhere() {
       <small id="bring-hint" style="margin:7px 0 0">The whole path of its folder, or the address of its repository. With qbs on Windows, a folder in WSL starts with \\\\wsl.localhost.</small>
       <span id="bring-problem" role="alert">${problem ? `<span class="bad" style="display:block">${esc(problem)}</span>` : ''}</span></div>
     <button class="btn primary" id="look-there" ${busy ? 'disabled' : ''}>${busy ? 'Looking…' : 'Look at it'}</button>
-    <p class="hint">qbs only reads there. It shows what it would copy and what would stay behind before anything starts.</p></form>`;
+    <p class="hint">qbs only reads there. It shows what it would copy and what would stay behind before anything starts.</p>
+    <p class="hint">On a new computer? <button type="button" class="more" style="padding:0" data-page="back">Get everything back</button> brings all projects and notes that have a copy online.</p></form>`;
 }
 
 // comesAlong and staysBehind are the two halves of what qbs found.
