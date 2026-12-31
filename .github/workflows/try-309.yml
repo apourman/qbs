@@ -5,6 +5,10 @@ on:
   push:
     branches: [fix/309-refused-update]
 
+concurrency:
+  group: try-309
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -31,12 +35,13 @@ jobs:
         continue-on-error: true
       - name: Defender as Windows sets it
         run: |
-          Set-MpPreference -DisableRealtimeMonitoring $false -DisableIOAVProtection $false -DisableBehaviorMonitoring $false -DisableBlockAtFirstSeen $false -DisableScriptScanning $false
+          Set-MpPreference -DisableRealtimeMonitoring $false -DisableIOAVProtection $false -DisableBehaviorMonitoring $false
+          Set-MpPreference -MAPSReporting Disabled -SubmitSamplesConsent NeverSend # nothing leaves for Microsoft
           foreach ($path in (Get-MpPreference).ExclusionPath) { Remove-MpPreference -ExclusionPath $path }
           Start-Service WinDefend -ErrorAction Continue
           Start-Sleep 5
           Get-MpComputerStatus | Format-List AMRunningMode, AntivirusEnabled, RealTimeProtectionEnabled, OnAccessProtectionEnabled, BehaviorMonitorEnabled
-          Get-MpPreference | Format-List DisableRealtimeMonitoring, ExclusionPath
+          Get-MpPreference | Format-List DisableRealtimeMonitoring, ExclusionPath, MAPSReporting, SubmitSamplesConsent
         continue-on-error: true
       - name: What Defender says
         run: go test -count=1 -v -run TestProbeWhat ./core/tests/shared/data; Get-MpThreatDetection | Format-List Resources, ThreatStatusID, ActionSuccess, InitialDetectionTime
