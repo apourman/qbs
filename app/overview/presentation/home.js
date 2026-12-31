@@ -27,7 +27,7 @@ function showHome(bySize, count) {
   const order = [...lanes.children].map(lane => lane.dataset.key).filter(name => names.includes(name));
   order.push(...names.filter(name => !order.includes(name)));
   workshop.keep(lanes, order.map(name => [name, `<section class="lane" data-project="${esc(name)}" aria-label="${esc(name)}"><header>${square(name, 'md')}<h2><a href="${esc(url({ ...HOME, project:name, page:'chat' }))}">${esc(name)}</a></h2><span class="at-work"></span></header>
-    <div class="in-lane"><qbs-now project="${esc(name)}"></qbs-now><div class="upnext"></div></div><footer><div class="hosts"></div><qbs-say project="${esc(name)}"></qbs-say></footer></section>`]));
+    <div class="in-lane"><qbs-now project="${esc(name)}"></qbs-now><div class="upnext"></div></div><footer><qbs-served project="${esc(name)}" lane></qbs-served><div class="hosts"></div><qbs-say project="${esc(name)}"></qbs-say></footer></section>`]));
   lanes.classList.toggle('stacked', asRows());
   const ready = work().ready;
   for (const p of bySize) {
@@ -62,7 +62,7 @@ function showLanes() {
   const waits = [questions && jump('question', TRIANGLE, `${n(questions, 'question waits', 'questions wait')} for you`), checks && jump('check', BOX, `${n(checks, 'check waits', 'checks wait')} for you`), stopped && jump('trouble', TRIANGLE, `${n(stopped, 'chat')} cannot go on`), interrupted && jump('cut-off', TRIANGLE, `Work was interrupted in ${n(interrupted, 'lane')}`)].filter(Boolean);
   const doing = [busy && `${n(busy, 'worker')} busy`, queued && `${n(queued, 'waits its turn', 'wait their turn')}`].filter(Boolean).join(', ') || 'Nobody working';
   const most = `<select id="at-once" aria-label="How many workers work at once">${Array.from({ length:12 }, (_, i) => `<option value="${i + 1}" ${i + 1 === workshop.atOnce ? 'selected' : ''}>${i + 1} at once</option>`).join('')}</select>`;
-  const stop = busy || queued || all.some(l => l.busy) ? '<button class="btn" id="stop-all">Stop all</button>' : '';
+  const stop = busy || queued || all.some(l => l.busy || ['starting', 'running'].includes(l.served?.state)) ? '<button class="btn" id="stop-all">Stop all</button>' : '';
   // The line changes by itself, and a button in it keeps the keyboard all the same.
   const at = document.activeElement, key = ['jump', 'lanes'].find(k => k in (at?.dataset ?? {}));
   const held = at?.closest('#home-head') && (key ? `[data-${key}="${at.dataset[key]}"]` : at.id ? `#${at.id}` : at.closest('#saved') && '#saved a');

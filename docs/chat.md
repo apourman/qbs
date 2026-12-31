@@ -54,6 +54,22 @@ go on, also when nobody is at it any more, such as after you stopped one of its 
 An item that you mark as done yourself counts as done, also when a worker's work on it is not in the project yet. The
 list says so.
 
+## Seeing it run
+
+Ask the chat to show you the project. It runs it in a sandbox of its own and gives you an address
+like `http://harbor-1a2b3c4d.localhost:43121/`, which only this computer reaches. The project's page
+and its lane show it with **Stop**, and the address stays the same the next time.
+
+- Plain web files are served from the top of the project. A server of its own is started with the
+  command that the chat works out, which also installs what it needs. A database in Docker works:
+  Docker runs inside the sandbox, and keeps what it has on a disk of its own.
+- It is the project as it is in your history, not the files in your folder. Work that is brought in
+  shows there after a moment, since the server starts again.
+- What runs there is code that a worker may have written. The sandbox gets no folder of your
+  computer, and the page at the address is a site of its own to your browser, apart from qbs's.
+- When it does not start, the page says why. **Stop all** and closing qbs end it, and clearing the
+  project's sandboxes also deletes what Docker kept.
+
 ## Model, tokens and plan
 
 Under the box for your message are the model that the chat runs on, how hard it thinks and how full

@@ -28,14 +28,15 @@ type BroughtInWork struct {
 
 // BringInWorkUseCase puts what a worker made in the project.
 type BringInWorkUseCase struct {
-	lanes lanes.Lanes
-	shift lanes.Shift
-	code  lanes.Code
+	lanes   lanes.Lanes
+	shift   lanes.Shift
+	code    lanes.Code
+	servers lanes.Servers
 }
 
 // NewBringInWorkUseCase returns the use case over code.
-func NewBringInWorkUseCase(kept lanes.Lanes, shift lanes.Shift, code lanes.Code) BringInWorkUseCase {
-	return BringInWorkUseCase{kept, shift, code}
+func NewBringInWorkUseCase(kept lanes.Lanes, shift lanes.Shift, code lanes.Code, servers lanes.Servers) BringInWorkUseCase {
+	return BringInWorkUseCase{kept, shift, code, servers}
 }
 
 // Execute makes it one step in the project's history on this computer, and sends nothing
@@ -66,6 +67,7 @@ func (u BringInWorkUseCase) Execute(ctx context.Context, in BringInWorkInput) (B
 	if err != nil || merged.Brought.Commit == "" {
 		return BroughtInWork{Merged: merged}, err
 	}
+	u.servers.Changed(in.Project) // what is served shows it
 	worker, err = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool {
 		w.Brought, w.ByChat = merged.Brought, w.ByChat || in.ByChat
 		return true
