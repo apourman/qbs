@@ -258,3 +258,44 @@ func TestNoBoardMarksAnItemThatWaitsAsDone(t *testing.T) {
 		t.Errorf("the item says %s, %v", text, err)
 	}
 }
+
+// A Console account signs in at Claude's own prompt, on a terminal. What it leaves lies where the
+// sign-in does, so a worker started afterwards finds it, unless it is a key, which does not.
+func TestAWorkerUsesTheSignInOfAConsoleAccount(t *testing.T) {
+	folder := harbor(t, map[string]string{"001-crane": "!run echo crane >>main.txt\n" + `!report {"summary": "There is a crane.", "left": []}`})
+	signIns := filepath.Join(os.Getenv("HOME"), ".qbs", "sign-ins", "claude")
+	sign := func(typed string, args ...string) (string, error) {
+		var said bytes.Buffer
+		err := runQbs("", append([]string{"workers", "sign-in"}, args...), strings.NewReader(typed+"\n"), &said, &said)
+		return said.String(), err
+	}
+	if said, err := sign("right"); err != nil {
+		t.Fatal(said, err)
+	}
+	// A key that Claude creates goes with the sandbox, and takes the earlier sign-in with it.
+	said, err := sign("key", "--console")
+	if err == nil || strings.Contains(said, "You are signed in") || !strings.Contains(err.Error(), "Sign in with your Console account") {
+		t.Errorf("with a key: %s, %v", said, err)
+	}
+	said, err = sign("console", "--console")
+	if err != nil || !strings.Contains(said, "You are signed in") || !strings.Contains(said, "Anthropic Console account") {
+		t.Fatalf("with a Console account: %s, %v", said, err)
+	}
+	if _, err := os.Stat(filepath.Join(signIns, "signed-in")); err == nil {
+		t.Error("the sign-in of the plan is still there")
+	}
+	open(t, folder, "001-crane", `
+		await until('a button', () => says('Give it to a worker'));
+		press('Give it to a worker');
+		await until('the work', () => says('What it changed'));`)
+	// Signing in the other way replaces it.
+	if said, err := sign("right"); err != nil {
+		t.Fatal(said, err)
+	}
+	if _, err := os.Stat(filepath.Join(signIns, "configs", "default.json")); err == nil {
+		t.Error("the sign-in of the Console account is still there")
+	}
+	if said, err := sign("console", "codex", "--console"); err == nil || !strings.Contains(err.Error(), "Console") {
+		t.Errorf("Codex: %s, %v", said, err)
+	}
+}

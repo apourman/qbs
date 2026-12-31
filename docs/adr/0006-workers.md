@@ -148,6 +148,13 @@ computer, for the browser to come back to a port of its own, and that needs no c
 `core/lanes/data/door.go` does that. That Claude opens a `BROWSER` with such an address is in none of its guides either, so
 `core/tests/sign_in_sandbox_test.go` holds it, with made-up servers.
 
+**A Console account signs in at Claude's prompt** (`qbs workers sign-in --console`, `/login`). `claude auth login --console`
+only creates an API key, which Claude 2.1.283 keeps in `.claude.json` with its settings, so it would go with the sandbox.
+The prompt starts without tools, since its sandbox can write the sign-in. It also offers to sign in [without a key](https://code.claude.com/docs/en/authentication#sign-in-without-an-api-key),
+as a profile in `ANTHROPIC_CONFIG_DIR`, which qbs sets to the folder of the sign-in. It cannot be driven from the page.
+When the profile has run out, a worker says that it cannot write `credentials.lock` there, which qbs takes as a sign-in
+to renew. Claude's `auth status` is asked with settings that nothing wrote, so a key that stayed behind does not count.
+
 **What a worker can still do with it** is in [the guide](../workers.md#your-sign-in): read it, and so use it as
 the user could. Claude needs it where it works, and
 [says itself](https://code.claude.com/docs/en/devcontainer) that a container does not keep it from what runs there. These would
