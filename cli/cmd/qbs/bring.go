@@ -45,7 +45,7 @@ func bringing(folder string, store overviewfiles.Store, sandboxes sandboxCases) 
 		return notesfiles.There{From: sharedfiles.OpenOriginal(place), WSL: place.WSL, NotesFolders: projectfiles.NotesFoldersOf}
 	}
 	claude := claudeSettings()
-	keepMemories := notes.NewKeepMemoriesUseCase(notesDisk(), claude.Moves, claude)
+	keepMemories := notes.NewKeepMemoriesUseCase(notesDisk(), claude.Moves, claude, true)
 	return bringCases{
 		keepMemories: keepMemories,
 		look:         workflows.NewLookAtOriginalUseCase(lookAtCode, notes.NewLookAtNotesThereUseCase(there, time.Now)),

@@ -13,6 +13,8 @@ type KeptMemories struct {
 	Compared int
 	// Settings are the lines that were put in Claude's settings.
 	Settings []notes.Setting
+	// Others are other folders of code whose memories can be among them.
+	Others []string
 	// Refusal says why nothing was changed, or "".
 	Refusal string
 }
@@ -23,12 +25,16 @@ type KeepMemoriesUseCase struct {
 	disk   notes.Disk
 	moves  notes.Moves
 	claude notes.ClaudeSettings
+	// unasked says that nobody is shown what is copied.
+	unasked bool
 }
 
 // NewKeepMemoriesUseCase returns the use case over disk, claude and moves, which are those of
-// memories.
-func NewKeepMemoriesUseCase(disk notes.Disk, moves notes.Moves, claude notes.ClaudeSettings) KeepMemoriesUseCase {
-	return KeepMemoriesUseCase{disk, moves, claude}
+// memories. unasked says that nobody is shown what it copies, as where it is one step of more: it
+// then copies nothing from a folder that can hold another project's memories, and only has Claude
+// keep them with the notes from now on.
+func NewKeepMemoriesUseCase(disk notes.Disk, moves notes.Moves, claude notes.ClaudeSettings, unasked bool) KeepMemoriesUseCase {
+	return KeepMemoriesUseCase{disk, moves, claude, unasked}
 }
 
 // Execute copies the memories of the project whose code is in the folder project, compares them,
@@ -44,10 +50,10 @@ func (u KeepMemoriesUseCase) Execute(project string) (KeptMemories, error) {
 	if plan.state == notes.NoPlace {
 		return KeptMemories{Refusal: "The project's notes are with its code. Move them to the notes folder first."}, nil
 	}
-	kept := KeptMemories{Home: plan.home, Settings: plan.settings}
+	kept := KeptMemories{Home: plan.home, Settings: plan.settings, Others: plan.others}
 	first := plan.state == notes.InOwnFolder
 	way := plan.move.Way("", false)
-	copies := len(way.From) > 0
+	copies := len(way.From) > 0 && !(u.unasked && len(plan.others) > 0)
 	if copies {
 		if first {
 			refusal, err := MoveNotesUseCase{u.disk, u.moves}.clash(way, plan.move.Files)

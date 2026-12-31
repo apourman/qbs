@@ -53,7 +53,7 @@ func (r remembering) shown() app.ShownMemories {
 
 func (r remembering) keep() app.KeptMemories {
 	r.t.Helper()
-	kept, err := app.NewKeepMemoriesUseCase(r.disk, r.moves, r.claude).Execute(r.project)
+	kept, err := app.NewKeepMemoriesUseCase(r.disk, r.moves, r.claude, false).Execute(r.project)
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -292,7 +292,7 @@ func TestMemoriesSurviveACutOff(t *testing.T) {
 	for _, after := range []bool{false, true} {
 		r := newRemembering(t)
 		stops := cutSettings{r.claude, after}
-		if _, err := app.NewKeepMemoriesUseCase(r.disk, r.moves, stops).Execute(r.project); err == nil {
+		if _, err := app.NewKeepMemoriesUseCase(r.disk, r.moves, stops, false).Execute(r.project); err == nil {
 			t.Fatal("it was not cut off")
 		}
 		if inUse := r.shown().Now; !maps.Equal(r.read(inUse), all) {
@@ -481,4 +481,76 @@ func TestMemoriesNeedNotesInTheNotesFolder(t *testing.T) {
 		t.Errorf("kept: %+v", kept)
 	}
 	r.gone(r.settings)
+}
+
+// ranIn is the head of the log of a session of Claude's that ran in the folder dir.
+func ranIn(t *testing.T, dir string) string {
+	t.Helper()
+	line, err := json.Marshal(map[string]string{"cwd": dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return `{"type":"summary"}` + "\n" + string(line) + "\n"
+}
+
+func TestAFolderThatClaudeHasForAnotherProjectTooIsNeverDeleted(t *testing.T) {
+	// Claude names its folder after the path, with a dash for all but letters and digits, so
+	// these folders have the one of home/repos/x.
+	for name, leaveTrace := range map[string]func(r remembering, other string){
+		"a folder that is there": func(r remembering, other string) {
+			if err := os.MkdirAll(other, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"a folder that a session ran in": func(r remembering, other string) {
+			r.write(filepath.Dir(r.own), map[string]string{"1.jsonl": ranIn(t, other)})
+		},
+		"a folder that Claude lists": func(r remembering, other string) {
+			list, _ := json.Marshal(map[string]any{"projects": map[string]any{filepath.ToSlash(other): map[string]any{}}})
+			r.write(r.home, map[string]string{".claude.json": string(list)})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRemembering(t)
+			other := filepath.Join(r.home, "repos-x")
+			leaveTrace(r, other)
+
+			if shown := r.shown(); !slices.Equal(shown.Others, []string{other}) {
+				t.Errorf("before: others %v, want %s", shown.Others, other)
+			}
+			if kept := r.keep(); kept.Refusal != "" || kept.Compared != 2 || !slices.Equal(kept.Others, []string{other}) {
+				t.Fatalf("keeping: %+v", kept)
+			}
+			r.says(r.settings, r.with)
+			if gone := r.deleteOld(); gone.Refusal == "" || gone.Deleted != 0 {
+				t.Errorf("deleting: %+v", gone)
+			}
+			r.is("the shared folder", r.own, map[string]string{"MEMORY.md": "- [A](a.md)\n", "a.md": "See [b](b.md)\n"})
+		})
+	}
+}
+
+func TestSessionsOfTheProjectItselfLeaveItsFolderItsOwn(t *testing.T) {
+	r := newRemembering(t)
+	r.write(filepath.Dir(r.own), map[string]string{"1.jsonl": ranIn(t, r.project), "2.jsonl": ranIn(t, filepath.Join(r.project, "sub"))})
+
+	if shown := r.shown(); len(shown.Others) != 0 {
+		t.Errorf("others %v", shown.Others)
+	}
+	r.keep()
+	if gone := r.deleteOld(); gone.Refusal != "" || gone.Deleted != 2 {
+		t.Errorf("deleting: %+v", gone)
+	}
+}
+
+func TestASharedFolderIsNotCopiedWithoutBeingShown(t *testing.T) {
+	r := newRemembering(t)
+	r.write(filepath.Dir(r.own), map[string]string{"1.jsonl": ranIn(t, filepath.Join(r.home, "repos-x"))})
+
+	kept, err := app.NewKeepMemoriesUseCase(r.disk, r.moves, r.claude, true).Execute(r.project)
+	if err != nil || kept.Refusal != "" || kept.Compared != 0 {
+		t.Fatalf("keeping: %+v, %v", kept, err)
+	}
+	r.says(r.settings, r.with)
+	r.is("with the notes", r.with, map[string]string{})
 }

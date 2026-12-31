@@ -1,6 +1,9 @@
 package usecases
 
 import (
+	"fmt"
+	"strings"
+
 	notes "github.com/apourman/qbs/core/notes/domain"
 	shared "github.com/apourman/qbs/core/shared/domain"
 )
@@ -40,6 +43,9 @@ func (u LetOldMemoriesGoUseCase) Execute(in LetOldMemoriesGoInput) (LetGo, error
 	old := plan.move.Beside[shared.Memory]
 	if plan.state != notes.WithNotes || old == "" || !plan.known || !u.disk.HasNotes(old, in.Project) {
 		return LetGo{Refusal: "There is no old folder to delete."}, nil
+	}
+	if len(plan.others) > 0 {
+		return LetGo{Refusal: fmt.Sprintf("Claude has the old folder for %s too, so what is in it can be theirs. qbs does not delete it.", strings.Join(plan.others, ", "))}, nil
 	}
 	if refusal := changed(u.moves, plan.move); refusal != "" {
 		return LetGo{Refusal: refusal}, nil
