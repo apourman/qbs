@@ -158,6 +158,7 @@ project's.
   before or after a step of `lanes/`, whose events and answers say when. Bringing in and checking then have
   the chat go on with its list ([ADR 0008](0008-chat.md#working-through-the-backlog)). `GiveTaskToWorkerUseCase` starts a worker on something that is in no backlog, and
   then has it work. `CarryOnUseCase` has all that was interrupted in a lane go on, workers with their items first.
+  `LeaveInterruptedWorkUseCase` leaves it, and opens the items of those that had made nothing.
   `AskLaneUseCase` answers `backlog/`'s own question, a port in its `domain/`, whether anything in the lane
   keeps an item from being done ([ADR 0006](0006-workers.md)).
   `BringInProjectUseCase` runs `projects/`'s steps for code and picked files, then `notes/`'s for the notes and

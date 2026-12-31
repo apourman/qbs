@@ -83,6 +83,9 @@ func (u TryWorkUseCase) Execute(ctx context.Context, in TryWorkInput) (TriedWork
 func (u TryWorkUseCase) on(ctx context.Context, in TryWorkInput, commit string) (TriedWork, error) {
 	turn := u.shift.Visit(ctx, in.Project)
 	defer turn.End()
+	if turn.Problem != nil {
+		return TriedWork{}, turn.Problem
+	}
 	if _, err := u.rooms.Open(turn.Ctx, in.Project, turn.Sandbox); err != nil {
 		return TriedWork{}, err
 	}

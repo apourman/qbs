@@ -168,11 +168,17 @@ Nothing goes on by itself, since that would spend the user's plan unasked.
 
 - **When qbs closes,** `Shift.Close` ends the workers with the cause `ErrClosing`, which tells it from the
   user's own stop, and what they made is saved as after any end.
-- **When qbs is killed,** nothing is saved. A worker's file names the sandbox that has its copy for as long as
-  something there is not saved. At the next start `TidyLanesUseCase` stops that sandbox, starts it again
-  without the agent, takes the work out and stops it. No worker or chat gets a sandbox before that is over.
-  Until then a page shows such a worker as interrupted and writes nothing, so only that one place calls a
-  worker lost.
+- **When qbs is killed,** nothing is saved. At the next start `TidyLanesUseCase` stops the sandbox that a
+  worker's file names, starts it again without the agent, takes the work out and stops it. No worker or chat
+  gets a sandbox before that is over. Until then a page shows such a worker as interrupted and writes
+  nothing. **Leave it** writes it then, so that the notice does not come back.
+- **A sandbox with work that is not saved is never cleared** unless the user says so. A worker's file names
+  its sandbox for as long as that is so, whatever failed: after a kill, a stop, a closing or an ordinary end.
+  `Shift` gives no other worker or check that sandbox, since the copy that goes in would take the work's
+  place. The worker itself saves the work before it gets a new copy, and every start of qbs tries again. Its
+  earlier work cannot be brought in meanwhile.
+  Tidying keeps it also when the project's folder is gone. Only clearing the lane, removing the project and
+  `qbs sandboxes remove` delete it.
 - **When the plan is used up,** Claude says so with a `rate_limit_event` whose status is `rejected`, or with
   the error `rate_limit` on what it says in its own name, and the turn then ends with an error. The guides of
   the two libraries differ in the other fields, so qbs reads only the status and `resetsAt`.

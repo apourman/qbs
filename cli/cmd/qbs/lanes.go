@@ -61,7 +61,7 @@ func wireLanes(sandboxes sandboxCases) laneCases {
 	}
 	return laneCases{
 		rooms: rooms, servers: &lanefiles.Servers{}, stages: lanefiles.Stages{Rooms: rooms, Disks: filepath.Join(share, "lanes-disks")},
-		kept: kept, shift: &lanefiles.Shift{Most: kept.AtOnce}, calls: &lanefiles.Calls{}, code: &lanefiles.Code{Folder: kept},
+		kept: kept, shift: &lanefiles.Shift{Most: kept.AtOnce, Workers: kept.Workers}, calls: &lanefiles.Calls{}, code: &lanefiles.Code{Folder: kept},
 		agent: claude, talker: claude,
 	}
 }
@@ -220,17 +220,18 @@ func (l laneCases) items(store overviewfiles.Store, later func(run func() error)
 		passOnToWorker := workflows.NewPassOnToWorkerUseCase(workers.NewTellWorkerUseCase(l.kept, l.shift, itsBacklog), listItems, updateItem, buildItem, later)
 		return lanespage.Items{
 			ListItems: listItems, CreateItem: backlog.NewCreateItemUseCase(kept), AddToItem: addToItem,
-			ShowList:         workers.NewShowListUseCase(l.kept, l.shift, itsBacklog),
-			PutOnList:        workers.NewPutOnListUseCase(l.kept, l.shift, itsBacklog),
-			LeaveItem:        workflows.NewLeaveItemUseCase(workers.NewGiveUpItemUseCase(l.kept, l.shift, itsBacklog), addToItem, updateItem),
-			StopWorker:       workflows.NewStopItemWorkerUseCase(workers.NewStopWorkerUseCase(l.kept, l.shift), listItems, updateItem),
-			ChangeList:       workflows.NewChangeItemsListUseCase(workers.NewChangeListUseCase(l.kept, l.shift, l.calls, itsBacklog), listItems, addToItem, updateItem),
-			GiveItemToWorker: workflows.NewGiveItemToWorkerUseCase(listItems, startWorker, updateItem, buildItem, later),
-			GiveTaskToWorker: workflows.NewGiveTaskToWorkerUseCase(startWorker, buildItem, later),
-			PassOnToWorker:   passOnToWorker,
-			BringInItem:      workflows.NewBringInItemUseCase(workers.NewBringInWorkUseCase(l.kept, l.shift, l.code, l.servers), addToItem, updateItem, remindOfList),
-			CheckItem:        workflows.NewCheckItemUseCase(workers.NewConfirmCheckUseCase(l.kept), addToItem, updateItem, remindOfList),
-			CarryOn:          workflows.NewCarryOnUseCase(workers.NewShowCutOffUseCase(l.kept, l.shift), passOnToWorker, workers.NewTryChatAgainUseCase(l.calls)),
+			ShowList:             workers.NewShowListUseCase(l.kept, l.shift, itsBacklog),
+			PutOnList:            workers.NewPutOnListUseCase(l.kept, l.shift, itsBacklog),
+			LeaveItem:            workflows.NewLeaveItemUseCase(workers.NewGiveUpItemUseCase(l.kept, l.shift, itsBacklog), addToItem, updateItem),
+			StopWorker:           workflows.NewStopItemWorkerUseCase(workers.NewStopWorkerUseCase(l.kept, l.shift), listItems, updateItem),
+			ChangeList:           workflows.NewChangeItemsListUseCase(workers.NewChangeListUseCase(l.kept, l.shift, l.calls, itsBacklog), listItems, addToItem, updateItem),
+			GiveItemToWorker:     workflows.NewGiveItemToWorkerUseCase(listItems, startWorker, updateItem, buildItem, later),
+			GiveTaskToWorker:     workflows.NewGiveTaskToWorkerUseCase(startWorker, buildItem, later),
+			PassOnToWorker:       passOnToWorker,
+			BringInItem:          workflows.NewBringInItemUseCase(workers.NewBringInWorkUseCase(l.kept, l.shift, l.code, l.servers), addToItem, updateItem, remindOfList),
+			CheckItem:            workflows.NewCheckItemUseCase(workers.NewConfirmCheckUseCase(l.kept), addToItem, updateItem, remindOfList),
+			CarryOn:              workflows.NewCarryOnUseCase(workers.NewShowCutOffUseCase(l.kept, l.shift), passOnToWorker, workers.NewTryChatAgainUseCase(l.calls)),
+			LeaveInterruptedWork: workflows.NewLeaveInterruptedWorkUseCase(workers.NewLeaveCutOffUseCase(l.kept, l.shift), listItems, updateItem),
 		}, nil
 	}
 }
@@ -272,7 +273,6 @@ func (l laneCases) page(store overviewfiles.Store) lanespage.Lanes {
 		StopLanes:       workers.NewStopLanesUseCase(l.kept, l.shift, l.calls, l.servers),
 		ShowServed:      workers.NewShowServedUseCase(l.kept, l.servers),
 		StopServing:     workers.NewStopServingUseCase(l.kept, l.servers),
-		LeaveCutOff:     workers.NewLeaveCutOffUseCase(l.kept),
 		ChooseAtOnce:    workers.NewChooseAtOnceUseCase(l.kept, l.shift),
 		ShowLane:        workers.NewShowLaneUseCase(l.kept, l.shift, l.rooms),
 		ShowLanes:       workers.NewShowLanesUseCase(l.kept, l.shift, l.calls),

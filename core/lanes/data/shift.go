@@ -15,11 +15,14 @@ type Shift struct {
 	// Most returns how many workers work at a time, of all projects together. Without it that is
 	// the usual number.
 	Most func() (int, error)
-	mu   sync.Mutex
-	on   map[place]*work
-	held map[place]*sync.Mutex
-	// visits counts those there ever were, to name them.
-	visits int
+	// Workers reads those of a project. A sandbox that one of them names holds work of it that is
+	// not saved, so no other gets it.
+	Workers func(lanes.Project) ([]lanes.Worker, error)
+	mu      sync.Mutex
+	on      map[place]*work
+	held    map[place]*sync.Mutex
+	// visits counts those there ever were, to name them, and ended those whose work is over.
+	visits, ended int
 	// changed is closed when a place may be free.
 	changed chan struct{}
 	// queue has those that wait for their turn, the first one first.
@@ -35,10 +38,11 @@ type work struct {
 	ctx  context.Context
 	stop context.CancelCauseFunc
 	// n is of its sandbox, and 0 while it waits for its turn.
-	n     int
-	visit bool
-	rung  chan struct{}
-	ended chan struct{}
+	n       int
+	problem error
+	visit   bool
+	rung    chan struct{}
+	ended   chan struct{}
 	// before is the work of the same worker that is not all over yet, or nil.
 	before *work
 }
@@ -53,26 +57,61 @@ func (s *Shift) begin(ctx context.Context, at place) *work {
 	return its
 }
 
-// room gives its the first sandbox of the project that nobody has.
+// room gives its the first sandbox of the project that nobody has, and that holds no work of
+// another. A worker whose work is still in one gets that. The caller holds mu.
 func (s *Shift) room(at place, its *work) {
+	unsaved, err := s.unsaved(at.project)
+	if its.ctx.Err() != nil {
+		return
+	}
+	if err != nil {
+		its.problem = err
+		return
+	}
 	taken := map[int]bool{}
 	for other, theirs := range s.on {
 		if other.project == at.project {
 			taken[theirs.n] = true
 		}
 	}
+	free := func(n int) bool {
+		id := unsaved[at.project.Sandbox(n)]
+		return !taken[n] && (id == "" || id == at.id)
+	}
+	for n := 1; n <= len(taken)+len(unsaved); n++ {
+		if unsaved[at.project.Sandbox(n)] == at.id && free(n) {
+			its.n = n
+			return
+		}
+	}
 	its.n = 1
-	for taken[its.n] {
+	for !free(its.n) {
 		its.n++
 	}
 }
 
+// unsaved reads which sandboxes of project hold work, with mu free: whoever writes a worker may
+// ask the shift. It reads again when some work ended meanwhile, which may have left some.
+func (s *Shift) unsaved(project lanes.Project) (map[string]string, error) {
+	for s.Workers != nil {
+		ended := s.ended
+		s.mu.Unlock()
+		workers, err := s.Workers(project)
+		s.mu.Lock()
+		if ended == s.ended {
+			return lanes.Held(workers), err
+		}
+	}
+	return nil, nil
+}
+
 func (s *Shift) turn(at place, its *work) lanes.Turn {
-	turn := lanes.Turn{Ctx: its.ctx, Rung: its.rung, End: func() {
+	turn := lanes.Turn{Ctx: its.ctx, Rung: its.rung, Problem: its.problem, End: func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		its.stop(nil)
 		maps.DeleteFunc(s.on, func(_ place, other *work) bool { return other == its })
+		s.ended++
 		close(its.ended)
 		s.look()
 	}}
@@ -176,10 +215,10 @@ func (s *Shift) Work(project lanes.Project, id string) lanes.Turn {
 		}
 		s.mu.Lock()
 	}
-	s.queue = slices.DeleteFunc(s.queue, func(other *work) bool { return other == its })
 	if its.ctx.Err() == nil {
 		s.room(at, its)
 	}
+	s.queue = slices.DeleteFunc(s.queue, func(other *work) bool { return other == its })
 	s.look() // the next one may have room too
 	return s.turn(at, its)
 }
