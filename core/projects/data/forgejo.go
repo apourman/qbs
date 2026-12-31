@@ -151,6 +151,16 @@ func (f Forgejo) login() (projects.Login, error) {
 	return projects.Login{Address: address, Token: token}, nil
 }
 
+// still fails when login is not to be used any more: its Forgejo is gone, so that another program can
+// have its place, or the user connected another one or none.
+func (f Forgejo) still(login projects.Login) error {
+	now, err := f.login()
+	if err == nil && now.Address != login.Address {
+		err = errors.New("Another Forgejo was connected meanwhile, so not all of it was sent.")
+	}
+	return err
+}
+
 // Save changes nothing but the token when login is for the same server.
 func (f Forgejo) Save(login projects.Login) error {
 	together.Lock()
@@ -604,7 +614,7 @@ func (f Forgejo) Send(dir string, to projects.Repository, branches []string, tag
 	// They go first, so that nobody finds a history there without them that is only on its way.
 	left, err := f.sendLarge(dir, login, to, refs, going)
 	if err == nil {
-		login, err = f.login() // they can have taken hours
+		err = f.still(login) // they can have taken hours
 	}
 	if err != nil {
 		return left, err

@@ -309,6 +309,21 @@ func TestAConnectionThatBreaksOffHalfWay(t *testing.T) {
 	}
 }
 
+// Large files take long, and the user can connect another Forgejo meanwhile. That one is no home of the
+// project's, so it gets nothing.
+func TestAnotherForgejoMeanwhileGetsNothing(t *testing.T) {
+	f := newFleet(t)
+	f.commit(map[string]string{"ship.png": machine.Pointer("a ship")})
+	f.write(f.stored("a ship"), "a ship")
+	var asked atomic.Int32
+	another := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { asked.Add(1) }))
+	defer another.Close()
+	f.OnLarge = func() { machine.Git(t, f.Home, "config", "--global", "forgejo.url", another.URL) }
+	if left, err := f.save(); err == nil || !strings.Contains(err.Error(), "Another Forgejo") || f.arrived() || asked.Load() != 0 {
+		t.Errorf("saving it: %+v, %v, and the other one was asked %d times", left, err, asked.Load())
+	}
+}
+
 // The first time all tags go, also one on a commit that no branch has.
 func TestTheLargeFilesOfATagCount(t *testing.T) {
 	f := newFleet(t)

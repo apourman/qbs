@@ -248,6 +248,7 @@ func (f Forgejo) Left(dir string, of projects.Repository) (projects.LargeLeft, e
 // It fails only when Forgejo is gone, or going has it end. A file that Forgejo does not take must not keep
 // the history from it.
 func (f Forgejo) sendLarge(dir string, login projects.Login, to projects.Repository, refs []string, going func(projects.Sending) bool) (projects.LargeLeft, error) {
+	looked := time.Now()
 	left, here, from, err := f.look(dir, login, to, refs, "upload")
 	defer from.close()
 	all := projects.Sending{}
@@ -257,12 +258,17 @@ func (f Forgejo) sendLarge(dir string, login projects.Login, to projects.Reposit
 			all.Size += file.Size
 		}
 	}
-	looked := time.Now()
 	// A server that answers early can leave a part of a file being read.
 	var done atomic.Int64
 	for _, file := range here {
 		if file.why != "" {
 			continue
+		}
+		if time.Since(looked) > afresh {
+			if err := f.still(login); err != nil {
+				return left, err
+			}
+			looked = time.Now()
 		}
 		before := done.Load()
 		in, wrong := shared.OpenLarge(from.root, shared.LargeAt(from.at, file.LargeFile), file.LargeFile)
@@ -271,25 +277,22 @@ func (f Forgejo) sendLarge(dir string, login projects.Login, to projects.Reposit
 			left.Away++
 			continue
 		}
-		if time.Since(looked) > afresh { // another program can have its place by now
-			_, wrong = f.login()
-			looked = time.Now()
-		}
-		if wrong == nil {
-			wrong = carry(login, to.Name, file.LargeFile, in, func(n int) bool {
-				at := all
-				at.Sent = done.Add(int64(n))
-				return going(at)
-			})
-		}
+		wrong = carry(login, to.Name, file.LargeFile, in, func(n int) bool {
+			at := all
+			at.Sent = done.Add(int64(n))
+			return going(at)
+		})
 		_ = in.Close()
 		if errors.As(wrong, new(noReply)) {
 			// Is it gone, or does something on the way there take no such file?
-			missing, err := f.lacksStill(to, file)
+			if err := f.still(login); err != nil {
+				return left, err
+			}
+			missing, err := lacks(login, to.Name, "download", []names.LargeFile{file.LargeFile})
 			if errors.As(err, new(noReply)) {
 				return left, err
 			}
-			if err == nil && !missing {
+			if err == nil && len(missing) == 0 {
 				wrong = nil
 			}
 		}
@@ -304,16 +307,6 @@ func (f Forgejo) sendLarge(dir string, login projects.Login, to projects.Reposit
 		left.Why = cmp.Or(left.Why, wrong.Error())
 	}
 	return left, err
-}
-
-// lacksStill asks for file alone, once more.
-func (f Forgejo) lacksStill(to projects.Repository, file lacking) (bool, error) {
-	login, err := f.login()
-	if err != nil {
-		return true, err
-	}
-	missing, err := lacks(login, to.Name, "download", []names.LargeFile{file.LargeFile})
-	return len(missing) > 0, err
 }
 
 // counted has count hear of each part that is read of a file, and ends when it says no.
