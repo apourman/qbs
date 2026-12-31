@@ -3,10 +3,13 @@ package qbs_test
 import (
 	"bytes"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/apourman/qbs/tools/testkit/browser"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 func signedInToCodex(t *testing.T) {
@@ -43,8 +46,17 @@ func TestTheUserPicksWhoBuildsAnItem(t *testing.T) {
 	}
 }
 
+// octo is signed in to a made-up GitHub, so that Setup asks nobody on the internet.
+func octo(t *testing.T) {
+	t.Helper()
+	bin := t.TempDir()
+	machine.Script(t, filepath.Join(bin, "gh"), "#!/bin/sh\necho octo\n")
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
 func TestSetupSaysWhoIsSignedInAndTheChatCanTakeThem(t *testing.T) {
 	folder := harbor(t, map[string]string{"001-crane": "A crane."})
+	octo(t)
 	setup := func(script string) {
 		t.Helper()
 		if wrong := browser.Play(t, `f.src = '/?page=setup'; await new Promise(r => { f.onload = r; });

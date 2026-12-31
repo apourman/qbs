@@ -3,12 +3,12 @@ qbs-worker, qbs-lane, qbs-list { display:block; }
 qbs-worker:empty, qbs-lane:empty, qbs-list:empty { display:none; }
 qbs-worker { border-bottom:1px solid var(--line); padding:16px 22px; }
 .drawer.full qbs-worker { padding-inline:max(22px, calc((100% - 760px) / 2)); }
-.wk { display:grid; gap:12px; max-width:72ch; }
+.wk { display:grid; grid-template-columns:minmax(0, 1fr); gap:12px; max-width:72ch; }
 .wk p, .wk ul { margin:0; } .wk small, .wk .quiet { color:var(--muted); font-size:13px; }
 .wk h3 { margin:0; font-size:14px; font-weight:600; display:flex; gap:8px; align-items:center; }
 .wk h3 .n { color:var(--faint); font-weight:400; }
 .wk .acts { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
-.wk .acts select { font-size:13px; max-width:100%; }
+.wk .acts select { font-size:13px; flex:0 1 300px; min-width:180px; max-width:100%; }
 .wk ul.plain { padding-left:18px; } .wk li { margin:3px 0; overflow-wrap:anywhere; }
 .wk ul.tokens { list-style:none; padding:0; color:var(--muted); font-size:13px; }
 .wk h3 { flex-wrap:wrap; }

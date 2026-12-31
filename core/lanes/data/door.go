@@ -45,7 +45,7 @@ func (r Rooms) OpenToSignIn(ctx context.Context, agent, name string) error {
 			return err
 		}
 	} else if !nobodyAt(first, 1) {
-		return lanes.Trouble{Text: fmt.Sprintf("Another program on this computer uses port %d, the only one at which %s can wait for your browser. End that program, such as a sign-in to %s that is open elsewhere, and try again.", first, agent, agent)}
+		return lanes.Trouble{Text: fmt.Sprintf("Another program on this computer uses port %d, the only one at which %s can wait for your browser. End that program, such as a sign-in to %s that is open elsewhere, and try again. In a terminal, qbs workers sign-in %s needs no port.", first, agent, agent, strings.ToLower(agent))}
 	}
 	sandbox := shared.Sandbox{Name: name, Size: booth, Folders: folders}
 	for port := first; port < first+ports; port++ {
