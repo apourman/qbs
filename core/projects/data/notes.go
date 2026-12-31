@@ -267,11 +267,20 @@ func (w way) git(ctx context.Context, dir string, args ...string) (string, error
 
 // fails says why the server did not do what Git asked for.
 func (w way) fails(err error) error {
-	said := err.Error()
-	if quiet := noReply(""); errors.As(err, &quiet) || strings.Contains(said, "unable to access") && !strings.Contains(said, "returned error") {
+	if silent(err) {
 		return shared.NotSent{Why: shared.NoAnswer, Says: w.called + " does not answer."}
 	}
-	return shared.NotSent{Why: shared.OtherReason, Says: w.called + " did not take the notes. Git says: " + w.clean.Replace(strings.TrimPrefix(said, "git: "))}
+	return shared.NotSent{Why: shared.OtherReason, Says: w.called + " did not take the notes. " + w.gitSays(err)}
+}
+
+// silent reports whether err is that of Git at a server that does not answer.
+func silent(err error) bool {
+	quiet := noReply("")
+	return errors.As(err, &quiet) || strings.Contains(err.Error(), "unable to access") && !strings.Contains(err.Error(), "returned error")
+}
+
+func (w way) gitSays(err error) string {
+	return "Git says: " + w.clean.Replace(strings.TrimPrefix(err.Error(), "git: "))
 }
 
 func (w way) tip(ctx context.Context, parcel shared.Parcel) (string, error) {
@@ -308,26 +317,22 @@ func (w way) branches(ctx context.Context) ([]shared.SavedBranch, error) {
 	return all, err
 }
 
-// back is where bring puts what it gets.
-const back = "refs/qbs/back"
-
 // bring gets all of branch into the repository at dir. Git looks through it, since somebody else
 // can have changed it.
 func (w way) bring(ctx context.Context, branch, dir string) (string, error) {
 	if _, err := w.git(ctx, dir, "-c", "fetch.fsckObjects=true", "-c", "gc.auto=0", "-c", "maintenance.auto=false",
-		"fetch", "--quiet", "--no-tags", "--no-write-fetch-head", w.address, "+refs/heads/"+branch+":"+back); err != nil {
+		"fetch", "--quiet", "--no-tags", "--no-write-fetch-head", w.address, "+refs/heads/"+branch+":"+shared.Fetched); err != nil {
 		return "", w.unread(err)
 	}
-	return w.git(ctx, dir, "rev-parse", "--verify", back)
+	return w.git(ctx, dir, "rev-parse", "--verify", shared.Fetched)
 }
 
 // unread says why the notes were not brought back.
 func (w way) unread(err error) error {
-	said := err.Error()
-	if quiet := noReply(""); errors.As(err, &quiet) || strings.Contains(said, "unable to access") && !strings.Contains(said, "returned error") {
+	if silent(err) {
 		return errors.New(w.called + " does not answer.")
 	}
-	return errors.New(w.called + " did not give the notes. Git says: " + w.clean.Replace(strings.TrimPrefix(said, "git: ")))
+	return errors.New(w.called + " did not give the notes. " + w.gitSays(err))
 }
 
 // deliver sends a parcel to its branch. What is there stays: Git adds to a branch, and refuses

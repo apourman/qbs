@@ -11,14 +11,15 @@ Then open **Bring one in**, and there **Get everything back**.
 - **Bring back** gets one after the other: the code with all its commits, branches and tags, then the notes with
   the earlier versions that were saved and what Claude remembers. If Setup has your code in a Forgejo, a project
   from GitHub is saved there as well.
-- **A project whose code had no copy** gets its notes back, with an empty code folder.
+- **A project of whose code qbs finds no copy** is not ticked. If you tick it, its notes come back with an
+  empty code folder. Look first whether its code is among your other repositories, under another name.
 - **A project that is here already** stays as it is, and so does each of your own notes that has
   something else in it than the saved one. The page names those.
-- **Something failed?** The page says what. Look again, and it goes on with what is still missing.
+- **Something failed?** The page says what. Press **Bring back** again, now or later, and it goes on from there.
 
 ## The other computer
 
-Nothing goes from the new computer to GitHub by itself. Two that both save there would undo each
+qbs turns nothing on by itself on the new computer. Two that both save on GitHub would undo each
 other's work. Once qbs no longer runs on the old one:
 
 - turn on your notes on GitHub in Setup. They go on in the same branches.

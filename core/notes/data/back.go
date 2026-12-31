@@ -18,7 +18,7 @@ import (
 )
 
 // PutBack implements notes.Restores.
-func (h *Histories) PutBack(name string, over bool, bring func(string) (string, error)) (notes.PutBack, error) {
+func (h *Histories) PutBack(name string, bring func(string) (string, error)) (notes.PutBack, error) {
 	history, err := h.Loose()
 	if name != "" {
 		history, err = h.Of(name)
@@ -26,18 +26,22 @@ func (h *Histories) PutBack(name string, over bool, bring func(string) (string, 
 	if err != nil {
 		return notes.PutBack{}, err
 	}
-	return history.putBack(over, bring)
+	return history.putBack(bring)
 }
 
-func (h *History) putBack(over bool, bring func(string) (string, error)) (done notes.PutBack, err error) {
-	h.mu.Lock() // no version is made of half of them
-	defer h.mu.Unlock()
-	if err := h.learn(); err != nil {
+func (h *History) putBack(bring func(string) (string, error)) (done notes.PutBack, err error) {
+	h.mu.Lock()
+	err = h.learn()
+	h.mu.Unlock()
+	if err != nil {
 		return done, err
 	}
+	// Notes can be changed meanwhile.
 	if done.Commit, err = bring(h.repository); err != nil {
 		return done, err
 	}
+	h.mu.Lock() // no version is made of half of them
+	defer h.mu.Unlock()
 	saved, err := h.tree(done.Commit)
 	if err != nil {
 		return done, err
@@ -46,18 +50,13 @@ func (h *History) putBack(over bool, bring func(string) (string, error)) (done n
 	if err != nil {
 		return done, err
 	}
-	// Somebody else can have changed what is saved. Only what qbs keeps versions of comes back.
-	kinds := append(slices.Clone(shared.NoteFolders), shared.Memory)
-	if h.owner.Loose {
-		kinds = []string{notes.Loose}
-	}
-	maps.DeleteFunc(saved, func(at, _ string) bool {
-		parts := strings.Split(at, "/")
-		return !fs.ValidPath(at) || len(parts) < 2 || !slices.Contains(kinds, parts[0]) || !h.mine(at) ||
-			slices.ContainsFunc(parts, func(part string) bool { return !shared.Keepable(part) })
-	})
+	maps.DeleteFunc(saved, func(at, _ string) bool { return !notes.ComesBack(at, h.owner.Loose) || !h.mine(at) })
+	whole := true
 	if runtime.GOOS == "windows" {
 		done.Unfit = shared.Unfit(slices.Sorted(maps.Keys(saved)))
+		whole = len(done.Unfit) == 0
+		// It names two that differ only in capitals together. One of those comes back.
+		done.Unfit = slices.DeleteFunc(done.Unfit, func(at string) bool { return saved[at] == "" })
 		maps.DeleteFunc(saved, func(at, _ string) bool { return slices.Contains(done.Unfit, at) })
 	}
 	records, err := h.logOf(done.Commit, "--no-renames")
@@ -82,7 +81,7 @@ func (h *History) putBack(over bool, bring func(string) (string, error)) (done n
 				return
 			}
 			var written, kept bool
-			if written, kept, wrong = place(to, paths[i], content, changed[paths[i]], over); written {
+			if written, kept, wrong = place(to, paths[i], content, changed[paths[i]]); written {
 				done.Files++
 			} else if kept {
 				done.Kept = append(done.Kept, paths[i])
@@ -93,33 +92,32 @@ func (h *History) putBack(over bool, bring func(string) (string, error)) (done n
 		return done, err
 	}
 	// Versions that this computer has stay, and those that come back are not made to follow them.
-	if done.Versions = over || !h.any(); done.Versions {
+	// Where some notes cannot be, the next version would take them for deleted, and saving it would
+	// take them out of the branch.
+	if done.Versions = whole && !h.any(); done.Versions {
 		if _, err := h.git(nil, "update-ref", main, done.Commit); err != nil {
 			return done, err
 		}
 		h.kept = nil // the next look reads them
 	}
 	// What brings them leaves them there.
-	_, err = h.git(nil, "update-ref", "-d", "refs/qbs/back")
+	_, err = h.git(nil, "update-ref", "-d", shared.Fetched)
 	return done, err
 }
 
-// place puts one note back, with the date that it was saved with.
-func place(to Files, at string, content []byte, changed time.Time, over bool) (written, kept bool, err error) {
-	version := ""
-	switch has, err := to.Read(at); {
-	case err == nil && notes.PastID(has) == notes.PastID(content):
-		return false, false, nil
-	case err == nil && over:
-		version = notes.Version(has)
-	case errors.Is(err, fs.ErrNotExist):
-	default: // it is another one, or something that qbs does not write over, such as a link
-		return false, true, nil
+// place puts one note back, with the date that it was saved with. Kept says that there is another
+// one, or something else such as a link.
+func place(to Files, at string, content []byte, changed time.Time) (written, kept bool, err error) {
+	if has, err := to.Read(at); !errors.Is(err, fs.ErrNotExist) {
+		return false, err != nil || notes.PastID(has) != notes.PastID(content), nil
 	}
-	if err := to.Write(at, content, version); err != nil {
+	if err := to.Write(at, content, ""); err != nil {
 		return false, false, err
 	}
 	folder, rest, _ := strings.Cut(at, "/")
 	name := filepath.Join(to.Folders[folder].Path, filepath.FromSlash(path.Clean(rest)))
+	if now := time.Now(); changed.After(now) { // whoever made the commit chose its date
+		changed = now
+	}
 	return true, false, os.Chtimes(name, changed, changed)
 }

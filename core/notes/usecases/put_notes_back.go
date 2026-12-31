@@ -16,8 +16,6 @@ type PutNotesBackInput struct {
 	Project            string
 	Place              notes.SavingPlace
 	Repository, Branch string
-	// Over has them take the place of notes that differ, for a project that came here just now.
-	Over bool
 }
 
 // PutNotesBackUseCase brings notes back from a server that they were saved on.
@@ -37,7 +35,7 @@ func NewPutNotesBackUseCase(restores notes.Restores, copies notes.Copies, server
 func (u PutNotesBackUseCase) Execute(ctx context.Context, in PutNotesBackInput) (notes.PutBack, error) {
 	from, ok := u.servers[in.Place]
 	if _, named := notes.SavedOf(in.Branch); !ok || !named {
-		return notes.PutBack{}, errors.New(string(notes.NoSuchBranch))
+		return notes.PutBack{Refusal: notes.NoSuchBranch}, nil
 	}
 	server, _, err := from.Where()
 	if err != nil {
@@ -45,12 +43,12 @@ func (u PutNotesBackUseCase) Execute(ctx context.Context, in PutNotesBackInput) 
 	}
 	repository, err := from.Find(path.Base(in.Repository))
 	if server == "" || errors.Is(err, fs.ErrNotExist) {
-		err = errors.New(string(notes.NoSuchRepository))
+		return notes.PutBack{Refusal: notes.NoSuchRepository}, nil
 	}
 	if err != nil {
 		return notes.PutBack{}, err
 	}
-	done, err := u.restores.PutBack(in.Project, in.Over, func(dir string) (string, error) {
+	done, err := u.restores.PutBack(in.Project, func(dir string) (string, error) {
 		return from.Bring(ctx, server, repository, in.Branch, dir)
 	})
 	if err != nil || !done.Versions {

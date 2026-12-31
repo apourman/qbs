@@ -72,22 +72,14 @@ type backView struct {
 	Refusal string   `json:"refusal"`
 	Kept    []string `json:"kept"`
 	Unfit   []string `json:"unfit"`
+	// Later says that the earlier versions of the notes stayed online.
+	Later bool `json:"later"`
 }
 
 func viewCopies(there workflows.CopiesThere) copiesThereView {
 	view := copiesThereView{Servers: []copyServerView{}, Projects: []projectThereView{}}
-	names := map[string]notes.SavingPlace{"Forgejo": notes.InForgejo, "GitHub": notes.OnGitHub}
 	for _, server := range there.Servers {
-		one := copyServerView{Name: server.Server, Connected: server.Connected, Problem: server.Problem}
-		for _, at := range there.Notes {
-			if at.Place == names[server.Server] {
-				one.Notes = at.Repository
-				if one.Problem == "" {
-					one.Problem = at.Problem
-				}
-			}
-		}
-		view.Servers = append(view.Servers, one)
+		view.Servers = append(view.Servers, copyServerView{Name: server.Server, Connected: server.Connected, Problem: server.Problem, Notes: server.Notes})
 	}
 	for _, p := range there.Projects {
 		view.Projects = append(view.Projects, projectThereView{p.Name, p.Server, p.Address, p.Here, views(p.Notes, func(n workflows.NotesOfProject) notesThereView {
@@ -127,6 +119,6 @@ func addBack(mux *http.ServeMux, page Page) {
 				say(createView{Step: step.Name, State: step.State, Text: brief(short(step.Text))})
 			},
 		})
-		say(backView{done.Done, done.Name, brief(done.Refusal), append([]string{}, done.Notes.Kept...), append([]string{}, done.Notes.Unfit...)})
+		say(backView{done.Done, done.Name, brief(done.Refusal), append([]string{}, done.Notes.Kept...), append([]string{}, done.Notes.Unfit...), done.Notes.Commit != "" && !done.Notes.Versions})
 	})
 }

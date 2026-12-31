@@ -35,7 +35,7 @@ func TestLookingForCopiesPutsCodeAndNotesTogether(t *testing.T) {
 	}
 	there, err := workflows.NewLookForCopiesUseCase(
 		shelved{{Server: "Forgejo", Repositories: []making.RepositoryThere{repository("lamp", true)}},
-			{Server: "GitHub", Repositories: []making.RepositoryThere{repository("Lamp", true), repository("boat", false), repository("my-notes", false), repository("other", false)}}},
+			{Server: "GitHub", Repositories: []making.RepositoryThere{repository("boat", false), repository("my-notes", false), repository("other", false)}}},
 		saved{{Place: notes.OnGitHub, Repository: "me/my-notes", Branches: []keeping.SavedNotesThere{branch("lamp", 3, true), branch("boat", 1, false), branch("boat", 9, false), branch("lost", 2, false), branch(notes.Loose, 4, false)}}},
 	).Execute(t.Context(), "")
 	if err != nil {
@@ -73,7 +73,10 @@ func (c bringIn) Execute(in workflows.BringInProjectInput) workflows.BroughtInPr
 	if c.refusal != "" || c.step("bring "+in.From) != nil {
 		return workflows.BroughtInProject{Refusal: c.refusal}
 	}
-	return workflows.BroughtInProject{Name: in.Name, Code: making.BroughtCode{Dir: "/" + in.Name}}
+	if !in.Then(in.Name, "/"+in.Name) {
+		return workflows.BroughtInProject{}
+	}
+	return workflows.BroughtInProject{Name: in.Name}
 }
 func (c newHome) Execute(p projects.NewProject) (making.MadeHome, error) {
 	return making.MadeHome{Refusal: c.refusal}, c.step("home")
@@ -82,11 +85,7 @@ func (c newCode) Execute(p projects.NewProject) (string, error) {
 	return "/" + p.Slug(), c.step("code")
 }
 func (c putNotes) Execute(_ context.Context, in keeping.PutNotesBackInput) (notes.PutBack, error) {
-	over := ""
-	if in.Over {
-		over = " over"
-	}
-	return notes.PutBack{Files: 2}, c.step("notes of " + in.Project + over)
+	return notes.PutBack{Files: 2}, c.step("notes of " + in.Project)
 }
 func (c saveCode) Execute(_ context.Context, in workflows.SaveInForgejoInput) (string, error) {
 	if !in.Moves {
@@ -102,15 +101,15 @@ func TestBringingBackDoesWhatIsNotHereYet(t *testing.T) {
 		did            []string
 		done           bool
 	}{
-		"code and notes":           {workflows.BringBackInput{Name: "box", Address: "at/box", Branch: "b", Home: true}, "", "", []string{"bring at/box", "notes of box over", "save /box"}, true},
-		"code that stays there":    {workflows.BringBackInput{Name: "box", Address: "at/box", Branch: "b"}, "", "", []string{"bring at/box", "notes of box over"}, true},
+		"code and notes":           {workflows.BringBackInput{Name: "box", Address: "at/box", Branch: "b", Home: true}, "", "", []string{"bring at/box", "notes of box", "save /box"}, true},
+		"code that stays there":    {workflows.BringBackInput{Name: "box", Address: "at/box", Branch: "b"}, "", "", []string{"bring at/box", "notes of box"}, true},
 		"code without notes":       {workflows.BringBackInput{Name: "box", Address: "at/box"}, "", "", []string{"bring at/box"}, true},
-		"notes without code":       {workflows.BringBackInput{Name: "Box", Branch: "b", Home: true}, "", "", []string{"home", "code", "restore", "memories", "notes of box over"}, true},
+		"notes without code":       {workflows.BringBackInput{Name: "Box", Branch: "b", Home: true}, "", "", []string{"home", "code", "restore", "memories", "notes of box"}, true},
 		"notes for what is here":   {workflows.BringBackInput{Name: "box", Address: "at/box", Here: true, Branch: "b", Home: true}, "", "", []string{"notes of box"}, true},
 		"the notes of no project":  {workflows.BringBackInput{Branch: "b"}, "", "", []string{"notes of "}, true},
 		"a name that is taken":     {workflows.BringBackInput{Name: "box", Address: "at/box", Branch: "b"}, "taken", "", nil, false},
 		"code that does not come":  {workflows.BringBackInput{Name: "box", Address: "at/box", Branch: "b"}, "", "bring at/box", []string{"bring at/box"}, false},
-		"notes that do not come":   {workflows.BringBackInput{Name: "box", Address: "at/box", Branch: "b", Home: true}, "", "notes of box over", []string{"bring at/box", "notes of box over"}, false},
+		"notes that do not come":   {workflows.BringBackInput{Name: "box", Address: "at/box", Branch: "b", Home: true}, "", "notes of box", []string{"bring at/box", "notes of box"}, false},
 		"a Forgejo that is silent": {workflows.BringBackInput{Name: "box", Address: "at/box", Home: true}, "", "save /box", []string{"bring at/box", "save /box"}, false},
 	} {
 		at := &coming{bringing{refusal: c.refusal, fails: c.fails}}

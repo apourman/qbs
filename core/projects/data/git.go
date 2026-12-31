@@ -182,6 +182,12 @@ func (Checkout) AddRemote(dir, name, address string) error {
 	return err
 }
 
+// MoveRemote gives the remote called name another address.
+func (Checkout) MoveRemote(dir, name, address string) error {
+	_, err := git(dir, nil, "remote", "set-url", name, address)
+	return err
+}
+
 // DeclineCopy sets forgejo.mirror, which ship-staged reads before it offers a
 // copy.
 func (Checkout) DeclineCopy(dir string, declined bool) error {

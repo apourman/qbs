@@ -59,6 +59,8 @@ type Checkout interface {
 	// Remote returns the address of the remote called name, or "".
 	Remote(dir, name string) (string, error)
 	AddRemote(dir, name, address string) error
+	// MoveRemote has the remote called name lead to address.
+	MoveRemote(dir, name, address string) error
 	// DeclineCopy records whether the user wants no copy on GitHub, so that
 	// ship-staged does not offer one.
 	DeclineCopy(dir string, declined bool) error

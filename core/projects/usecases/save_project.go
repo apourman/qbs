@@ -58,10 +58,16 @@ func (u SaveProjectUseCase) Execute(in SaveProjectInput) (SavedProject, error) {
 	var saved SavedProject
 	send, tags := branches, projects.AllTags
 	repository, ours := u.forgejo.Named(origin)
-	if in.Moves && !ours && origin != "" {
-		return u.move(in, origin)
+	moves := in.Moves && !ours && origin != ""
+	if moves {
+		if err := u.checkout.TakeBranches(in.Dir); err != nil {
+			return saved, err
+		}
+		if send, _, err = u.checkout.Branches(in.Dir); err != nil {
+			return saved, err
+		}
 	}
-	if origin != "" {
+	if origin != "" && !moves {
 		if !ours {
 			return SavedProject{Refusal: "This project's code goes somewhere else already: its Git remote origin is not in the Forgejo that qbs works with."}, nil
 		}
@@ -81,25 +87,13 @@ func (u SaveProjectUseCase) Execute(in SaveProjectInput) (SavedProject, error) {
 	}
 	err = u.forgejo.Send(in.Dir, saved.Repository, send, tags)
 	u.reports.Report(in.Dir, why(err))
-	if err != nil || origin != "" {
+	if err != nil || origin != "" && !moves {
 		return saved, err
 	}
+	if moves {
+		return saved, u.checkout.MoveRemote(in.Dir, "origin", saved.Repository.Address)
+	}
 	return saved, u.checkout.AddRemote(in.Dir, "origin", saved.Repository.Address)
-}
-
-// move saves a project whose origin is a copy elsewhere. When that fails, origin is as before.
-func (u SaveProjectUseCase) move(in SaveProjectInput, origin string) (SavedProject, error) {
-	if err := u.checkout.TakeBranches(in.Dir); err != nil {
-		return SavedProject{}, err
-	}
-	if err := u.checkout.RemoveRemote(in.Dir, "origin"); err != nil {
-		return SavedProject{}, err
-	}
-	saved, err := u.Execute(in)
-	if err != nil || saved.Refusal != "" {
-		err = errors.Join(err, u.checkout.AddRemote(in.Dir, "origin", origin))
-	}
-	return saved, err
 }
 
 // repository returns the one for the project in in.Dir, made when missing. One that was

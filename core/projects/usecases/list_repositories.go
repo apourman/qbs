@@ -2,14 +2,21 @@ package usecases
 
 import (
 	"errors"
+	"path"
 	"strings"
 
 	projects "github.com/apourman/qbs/core/projects/domain"
 )
 
+// The servers that a repository can be on.
+const (
+	OnForgejo = "Forgejo"
+	OnGitHub  = "GitHub"
+)
+
 // Shelved is what one server has.
 type Shelved struct {
-	// Server is what it is called: Forgejo or GitHub.
+	// Server is OnForgejo or OnGitHub.
 	Server string
 	// Connected says that the user connected it, and Problem why it was not looked at.
 	Connected    bool
@@ -20,7 +27,8 @@ type Shelved struct {
 // RepositoryThere is one that a project can be brought back from.
 type RepositoryThere struct {
 	projects.Repository
-	// Project is what the project is called here, and Here says that there is one.
+	// Project is what the project is called here, and Here says that there is one, with all that
+	// belongs to it.
 	Project string
 	Here    bool
 }
@@ -37,13 +45,15 @@ func NewListRepositoriesUseCase(forgejo, github projects.Shelf, copies projects.
 	return ListRepositoriesUseCase{forgejo, github, copies}
 }
 
-// Execute asks both servers, Forgejo first, and leaves out what is empty.
+// Execute asks both servers and leaves out what is empty. Of two with one name, that in Forgejo is
+// the project's home, and that on GitHub its copy.
 func (u ListRepositoriesUseCase) Execute() []Shelved {
 	var all []Shelved
+	listed := map[string]bool{}
 	for _, at := range []struct {
 		name  string
 		shelf projects.Shelf
-	}{{"Forgejo", u.forgejo}, {"GitHub", u.github}} {
+	}{{OnForgejo, u.forgejo}, {OnGitHub, u.github}} {
 		there := Shelved{Server: at.name, Connected: true}
 		found, err := at.shelf.Repositories()
 		if err != nil {
@@ -51,11 +61,13 @@ func (u ListRepositoriesUseCase) Execute() []Shelved {
 			there.Connected = !errors.As(err, new(projects.NotConnected)) && !errors.As(err, new(projects.NotInstalled))
 		}
 		for _, one := range found {
-			name := projects.NameFor(one.Name[strings.LastIndex(one.Name, "/")+1:])
-			if one.Empty || name == "" {
+			name := projects.NameFor(path.Base(one.Name))
+			if one.Empty || name == "" || listed[strings.ToLower(name)] {
 				continue
 			}
+			listed[strings.ToLower(name)] = true
 			_, here := u.copies.CodeHere(name)
+			here = here && u.copies.Unfinished(name) == ""
 			there.Repositories = append(there.Repositories, RepositoryThere{one, name, here})
 		}
 		all = append(all, there)

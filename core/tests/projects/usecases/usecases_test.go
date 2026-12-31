@@ -119,6 +119,7 @@ type checkout map[string]string
 func (checkout) Head(string) (string, error)             { return "abc", nil }
 func (c checkout) Remote(_, name string) (string, error) { return c[name], nil }
 func (c checkout) AddRemote(_, name, at string) error    { c[name] = at; return nil }
+func (c checkout) MoveRemote(_, name, at string) error   { c[name] = at; return nil }
 func (c checkout) DeclineCopy(_ string, no bool) error {
 	c["declined"] = map[bool]string{true: "yes"}[no]
 	return nil

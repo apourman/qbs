@@ -47,7 +47,7 @@ type BringBackInput struct {
 type BroughtBack struct {
 	// Done says that every step is.
 	Done bool
-	// Name is the project's folder name here, once there is one.
+	// Name is the project's folder name here.
 	Name string
 	// Refusal says what to change before anything can be made, or is "".
 	Refusal string
@@ -70,8 +70,8 @@ func NewBringBackUseCase(bringIn BringInProject, makeHome MakeHome, makeCode Mak
 	return BringBackUseCase{bringIn, makeHome, makeCode, keepMemories, restoreProject, putNotesBack, saveInForgejo}
 }
 
-// Execute stops at the first step that fails, which it reports. What was done stays: once the code
-// is here, only the notes are left to bring back.
+// Execute stops at the first step that fails, which it reports. Run again with the same input, it
+// goes on from there.
 func (u BringBackUseCase) Execute(ctx context.Context, in BringBackInput) BroughtBack {
 	step := func(name string, run func() (string, error)) bool {
 		in.Report(Step{Name: name, State: Doing})
@@ -83,57 +83,59 @@ func (u BringBackUseCase) Execute(ctx context.Context, in BringBackInput) Brough
 		in.Report(Step{name, Done, text})
 		return true
 	}
-	done, dir := BroughtBack{Name: in.Name}, ""
-	switch {
-	case in.Name == "" || in.Here:
-	case in.Address != "":
-		brought := u.bringIn.Execute(BringInProjectInput{LookAtOriginalInput: making.LookAtOriginalInput{From: in.Address, Name: in.Name}, Report: in.Report})
-		if done.Name, done.Refusal, dir = brought.Name, brought.Refusal, brought.Code.Dir; done.Name == "" {
-			return done
-		}
-	default:
-		p := projects.Tidy(projects.NewProject{Name: in.Name, About: "Its code had no copy online. This folder was made for its notes.", Code: projects.OnlyHere, SaveOnlineNotOffered: true})
-		home, err := u.makeHome.Execute(p)
-		if done.Name, done.Refusal = p.Slug(), home.Refusal; done.Refusal != "" {
-			return done
-		}
-		if !step("code", func() (string, error) {
-			if err == nil {
-				dir, err = u.makeCode.Execute(p)
+	done := BroughtBack{Name: in.Name}
+	// rest is what comes after the code.
+	rest := func(name, dir string) bool {
+		if in.Branch != "" && !step("saved", func() (text string, err error) {
+			done.Notes, err = u.putNotesBack.Execute(ctx, keeping.PutNotesBackInput{Project: name, Place: in.Place, Repository: in.Repository, Branch: in.Branch})
+			if err == nil && done.Notes.Refusal != "" {
+				err = errors.New(string(done.Notes.Refusal))
 			}
-			if err == nil {
-				err = u.restoreProject.Execute(done.Name)
+			if done.Notes.Files == 1 {
+				return "1 file", err
 			}
-			return dir, err
-		}) || !step("memories", func() (string, error) {
-			kept, err := u.keepMemories.Execute(dir)
-			if err == nil && kept.Refusal != "" {
-				err = errors.New(kept.Refusal)
-			}
-			return kept.Home, err
+			return fmt.Sprintf("%d files", done.Notes.Files), err
 		}) {
-			return done
+			return false
 		}
+		return !in.Home || in.Address == "" || in.Here || step("server", func() (string, error) {
+			refusal, err := u.saveInForgejo.Execute(ctx, SaveInForgejoInput{SaveProjectInput: making.SaveProjectInput{Dir: dir, Moves: true},
+				Report: func(doing string) { in.Report(Step{Name: "server", State: Doing, Text: doing}) }})
+			if err == nil && refusal != "" {
+				err = errors.New(refusal)
+			}
+			return "", err
+		})
 	}
-	if in.Branch != "" && !step("saved", func() (text string, err error) {
-		done.Notes, err = u.putNotesBack.Execute(ctx, keeping.PutNotesBackInput{Project: done.Name, Place: in.Place, Repository: in.Repository, Branch: in.Branch, Over: dir != ""})
-		if done.Notes.Files == 1 {
-			return "1 file", err
-		}
-		return fmt.Sprintf("%d files", done.Notes.Files), err
-	}) {
+	if in.Name == "" || in.Here {
+		done.Done = rest(in.Name, "")
 		return done
 	}
-	if in.Home && in.Address != "" && dir != "" && !step("server", func() (string, error) {
-		refusal, err := u.saveInForgejo.Execute(ctx, SaveInForgejoInput{SaveProjectInput: making.SaveProjectInput{Dir: dir, Moves: true},
-			Report: func(doing string) { in.Report(Step{Name: "server", State: Doing, Text: doing}) }})
-		if err == nil && refusal != "" {
-			err = errors.New(refusal)
-		}
-		return "", err
-	}) {
+	if in.Address != "" {
+		brought := u.bringIn.Execute(BringInProjectInput{LookAtOriginalInput: making.LookAtOriginalInput{From: in.Address, Name: in.Name, Back: true}, Report: in.Report, Then: rest})
+		done.Refusal, done.Done = brought.Refusal, brought.Name != ""
 		return done
 	}
-	done.Done = true
+	p := projects.Tidy(projects.NewProject{Name: in.Name, About: "Its code had no copy online. This folder was made for its notes.", Code: projects.OnlyHere, SaveOnlineNotOffered: true})
+	home, err := u.makeHome.Execute(p)
+	if done.Name, done.Refusal = p.Slug(), home.Refusal; done.Refusal != "" {
+		return done
+	}
+	dir := ""
+	done.Done = step("code", func() (string, error) {
+		if err == nil {
+			dir, err = u.makeCode.Execute(p)
+		}
+		if err == nil {
+			err = u.restoreProject.Execute(done.Name)
+		}
+		return dir, err
+	}) && step("memories", func() (string, error) {
+		kept, err := u.keepMemories.Execute(dir)
+		if err == nil && kept.Refusal != "" {
+			err = errors.New(kept.Refusal)
+		}
+		return kept.Home, err
+	}) && rest(done.Name, dir)
 	return done
 }

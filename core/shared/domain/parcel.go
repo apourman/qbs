@@ -12,6 +12,10 @@ type Parcel struct {
 	Branch, Last string
 }
 
+// Fetched is the ref that a SavedBranch comes to in a repository on this computer, until its commits
+// are used there.
+const Fetched = "refs/qbs/back"
+
 // SavedBranch is what a server has of a Parcel that was sent there, maybe by another computer.
 type SavedBranch struct {
 	Name, Commit string

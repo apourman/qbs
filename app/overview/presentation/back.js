@@ -6,10 +6,9 @@
 let backing = { repository:'', found:null, picked:new Set(), busy:'', problem:'', steps:{} };
 
 const backKey = p => p.name || LOOSE;
-// newestOf is the branch of notes to bring back: the latest one that is not this computer's own.
-const newestOf = p => p.notes.find(n => !n.here);
-// comes says what there is to bring back of p. What this computer has itself is none of it.
-const comes = p => ({ code: !p.here && !!p.address, notes: !p.notes.some(n => n.here) && newestOf(p) });
+// comes says what there is to bring back of p: its code, and the latest notes in a place where this
+// computer does not save them itself.
+const comes = p => ({ code: !p.here && !!p.address, notes: p.notes.find(n => !n.here && !p.notes.some(own => own.here && own.place === n.place)) });
 const toBring = () => backing.found.projects.filter(p => { const c = comes(p); return c.code || c.notes; });
 
 const STEPS = { code:'Getting its code', notes:'Making a place for its notes', memories:'Having Claude remember here', saved:'Getting its notes', server:'Saving its code in Forgejo' };
@@ -18,7 +17,7 @@ function howFar(p) {
   const at = backing.steps[backKey(p)];
   if (!at) return '';
   if (at.state === 'waits') return '<span class="s">Waits for its turn</span>';
-  if (at.state === 'done') return `<span class="s">${at.kept.length ? `${files(at.kept.length)} here had something else in ${at.kept.length === 1 ? 'it' : 'them'} and stayed as ${at.kept.length === 1 ? 'it is' : 'they are'}: ${esc(at.kept.slice(0, 3).join(', '))}${at.kept.length > 3 ? ' and more' : ''}` : 'It is here'}${at.unfit.length ? `. Names that this computer cannot have, so they are only online: ${esc(at.unfit.slice(0, 3).join(', '))}` : ''}</span>`;
+  if (at.state === 'done') return `<span class="s">${at.kept.length ? `${files(at.kept.length)} here had something else in ${at.kept.length === 1 ? 'it' : 'them'} and stayed as ${at.kept.length === 1 ? 'it is' : 'they are'}: ${esc(at.kept.slice(0, 3).join(', '))}${at.kept.length > 3 ? ' and more' : ''}` : 'It is here'}${at.later ? '. The earlier versions of its notes are only online' : ''}${at.unfit.length ? `. Names that this computer cannot have, so they are only online: ${esc(at.unfit.slice(0, 3).join(', '))}` : ''}</span>`;
   if (at.state === 'failed') return `<span class="s" role="alert">${esc(at.step ? `${STEPS[at.step]} did not work. ` : '')}${esc(at.text)}</span>`;
   return `<span class="s" role="status">${STEPS[at.step] ?? 'Beginning'}${at.text && at.step === 'server' ? `. ${esc(at.text)}` : ''}…</span>`;
 }
@@ -26,7 +25,7 @@ function howFar(p) {
 function backRow(p) {
   const { code, notes } = comes(p), at = backing.steps[backKey(p)]?.state;
   const text = [code && `Code on ${p.server}`, notes ? `${p.name ? 'notes' : 'Notes'} saved ${ago(notes.saved)}` : p.name && 'no notes there',
-    !code && p.here && p.name && 'its code is here already', !code && !p.here && 'its code has no copy, so it gets an empty code folder'].filter(Boolean).join(', ');
+    !code && p.here && p.name && 'its code is here already', !code && !p.here && 'qbs found no copy of its code, so it gets an empty code folder'].filter(Boolean).join(', ');
   const start = { doing:'<span class="spin"></span>', waits:'<span class="ring"></span>', done:CHECK, failed:'<span class="tri"></span>' }[at] ?? `<input type="checkbox" name="back" value="${esc(backKey(p))}" ${backing.picked.has(backKey(p)) ? 'checked' : ''} ${backing.busy ? 'disabled' : ''}>`;
   const end = at === 'done' && p.name ? `<a class="btn" href="${esc(`/?project=${encodeURIComponent(backing.steps[backKey(p)].project)}`)}">Open</a>` : '';
   return `<label class="r pick">${start}<span class="b"><span class="t">${esc(calls(backKey(p)))}</span>${howFar(p) || `<span class="s">${esc(capital(text))}</span>`}</span><span class="w"></span>${end}</label>`;
@@ -46,21 +45,23 @@ function whatIsThere() {
   const from = `<form id="back-where" class="fl" autocomplete="off"><label for="back-repository"><b>Repository with your notes</b></label><div class="with"><input id="back-repository" name="repository" maxlength="100" spellcheck="false" autocomplete="off" value="${esc(backing.repository)}" placeholder="qbs-notes" ${backing.busy ? 'disabled' : ''}><button class="btn" id="back-look" ${backing.busy ? 'disabled' : ''}>${backing.busy === 'look' ? 'Looking…' : 'Look again'}</button></div><small>${had ? `Found ${esc([...new Set(backing.found.servers.map(s => s.notes).filter(Boolean))].join(' and '))}.` : 'There is none of this name. Write the name that you gave it on the other computer.'}</small></form>`;
   const list = rows => `<div class="rows">${rows.map(backRow).join('')}</div>`;
   return `${whereItLooks()}${from}<form id="back-form" autocomplete="off">
-    ${first.length ? list(first) : `<p class="blank">${had ? 'All notes that are saved there are here already.' : 'No saved notes were found.'}</p>`}
+    ${first.length ? list(first) : `<p class="blank">${backing.found.servers.some(s => s.connected && s.problem) ? 'qbs could not read all that is there.' : had ? 'All notes that are saved there are here already.' : 'No saved notes were found.'}</p>`}
     ${others.length ? `<details class="picks" ${backing.others || !first.length ? 'open' : ''} id="back-others"><summary class="more">Your other repositories, ${others.length}</summary><p class="aside">They have no notes there, so qbs cannot tell whether they were projects.</p>${list(others)}</details>` : ''}
     ${all.length ? `<p><button class="btn primary" id="back-go" ${backing.busy || !n ? 'disabled' : ''}>${backing.busy === 'go' ? 'Bringing back…' : n ? `Bring back ${n === 1 ? 'one' : n}` : 'Bring back'}</button></p>` : ''}
-    ${began && !backing.busy ? `<div class="banner flat calm"><b>Nothing goes from here to GitHub yet.</b> Two computers that both save there would undo each other’s work. Once qbs no longer runs on the other one, turn on your notes in <button type="button" class="more" style="padding:0;font-size:inherit" data-to="setup">Setup</button> and the copy of the code on each project’s page.</div>` : ''}
+    ${began && !backing.busy ? `<div class="banner flat calm"><b>Let only one computer save on GitHub.</b> Two that both do would undo each other’s work. Once qbs no longer runs on the other one, turn on your notes in <button type="button" class="more" style="padding:0;font-size:inherit" data-to="setup">Setup</button> and the copy of the code on each project’s page.</div>` : ''}
     ${backing.problem ? `<p class="bad" role="alert">${esc(backing.problem)}</p>` : ''}</form>`;
 }
 
 // onlyOnThis lists what would be gone with this computer, as far as qbs knows without asking.
 function onlyOnThis() {
-  const online = c => !!currentSave() || savedIn().some(p => !p.here && !p.problem) && c.online === 'yes';
-  // The Forgejo that comes with qbs is on this computer too.
-  const near = ['This computer', setup?.bundled.connected ? 'Forgejo' : ''];
-  const names = [...new Set([...data.projects.map(p => p.name), ...(saving?.projects ?? []).map(c => c.project)])];
+  if (!saving || !setup || saving.problem) return section('Only on this computer', '', saving?.problem ? `<div class="banner flat" role="alert">${esc(saving.problem)}</div>` : '<p class="blank">Looking…</p>');
+  // A script of the user's own saves what is in the folder that it reports in.
+  const script = currentSave(), byScript = name => script && !failing(script) && (name === LOOSE || data.projects.find(p => p.name === name)?.notesDir.startsWith(`${script.folder}/`));
+  const online = c => c.sent.some(s => !savingAt(s.place)?.here) || c.online !== 'no' && byScript(c.project);
+  const near = ['This computer', savingAt('forgejo')?.here || setup.bundled.connected ? 'Forgejo' : ''];
+  const names = [...new Set([...data.projects.map(p => p.name), ...saving.projects.map(c => c.project)])];
   const rows = names.map(name => {
-    const p = data.projects.find(p => p.name === name), c = saving?.projects.find(c => c.project === name);
+    const p = data.projects.find(p => p.name === name), c = saving.projects.find(c => c.project === name);
     const code = p && !p.places.some(at => !near.includes(at.host)), notes = c && !online(c), n = c && !notes ? c.leftOut.length + c.large.length : 0;
     const what = [code && 'its code', notes && (name === LOOSE ? 'all of them' : 'its notes'), n && `${files(n)} of its notes`].filter(Boolean).join(' and ');
     return what && `<a class="r" href="${name === LOOSE || !code ? lookAt : `/?project=${encodeURIComponent(name)}`}">${square(name)}<span class="b"><span class="t">${esc(calls(name))}</span><span class="s">${esc(capital(what))}</span></span></a>`;
@@ -89,7 +90,7 @@ async function lookForCopies() {
   if (found.error) backing.problem = found.error;
   else {
     Object.assign(backing, { found, steps:{} });
-    backing.picked = new Set(toBring().filter(p => p.notes.length && !(p.here && p.name)).map(backKey));
+    backing.picked = new Set(toBring().filter(p => p.notes.length && (!p.here || !p.name) && (p.address || !p.name)).map(backKey));
   }
   showBack();
   say(backing.problem || `${toBring().length} to bring back`);
@@ -111,8 +112,7 @@ async function getBack() {
       for await (const line of lines(res)) { if (line.step) set({ step:line.step, text:line.text, state: line.state === 'failed' ? 'failed' : 'doing' }); else last = line; }
       if (!last) throw new Error('qbs stopped before it was done.');
       if (last.refusal) set({ state:'failed', step:'', text:last.refusal });
-      else if (last.done) { set({ state:'done', project:last.project, kept:last.kept, unfit:last.unfit }); backing.picked.delete(backKey(p)); }
-      else p.here ||= !!last.project; // its code is here, so only the rest is left
+      else if (last.done) { set({ state:'done', project:last.project, kept:last.kept, unfit:last.unfit, later:last.later }); backing.picked.delete(backKey(p)); }
     } catch (e) { set({ state:'failed', step:'', text:e instanceof TypeError ? 'qbs stopped answering. Start it again.' : e.message }); }
     await load();
   }

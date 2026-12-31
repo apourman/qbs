@@ -32,7 +32,7 @@ func TestOnlyNotesComeBackAndNoneOverAnother(t *testing.T) {
 	if out, err := run.CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
-	done, err := k.open().PutBack("shop", false, func(dir string) (string, error) {
+	done, err := k.open().PutBack("shop", func(dir string) (string, error) {
 		k.git(dir, "fetch", "-q", there, "+main:refs/qbs/back")
 		return k.git(dir, "rev-parse", "refs/qbs/back"), nil
 	})
@@ -60,7 +60,7 @@ func TestOnlyNotesComeBackAndNoneOverAnother(t *testing.T) {
 	if _, err := k.history(of).KeepAll(); err != nil {
 		t.Fatal(err)
 	}
-	again, err := of.PutBack("shop", false, func(dir string) (string, error) {
+	again, err := of.PutBack("shop", func(dir string) (string, error) {
 		k.git(dir, "fetch", "-q", there, "+main:refs/qbs/back")
 		return k.git(dir, "rev-parse", "refs/qbs/back"), nil
 	})

@@ -100,18 +100,21 @@ was cut off had arrived.
 
 [Getting everything back](../getting-back.md) is the guide. A list of the branches is all there is to go by:
 
-- **A branch begins with the project's name,** so that is how its notes find their code. Of two branches
+- **A branch begins with the project's name,** so that is how its notes find their code, whatever stands
+  between the words: `my_app` is `my-app` on a server. Of two branches
   of one project, from two computers, the latest counts. Branches with another kind of name are not qbs's.
   To list them, qbs gets the last commit of each, without files where the server can leave those out: only
   a commit says when it was made.
 - **The branch becomes the versions here,** so its history goes on. `qbs-saving.json` names it as what
   arrived there last, and once the user turns saving on, the next commit goes on top. Where this computer
-  has versions of that project already, those stay and only the files come.
-- **A note that is here with something else in it stays.** Only in a project that the same press brought in do
-  saved notes take the place of those that came with its code, which Git still has.
+  has versions of that project already, or cannot have the name of one of its files, only the files come, and
+  the page says so.
+- **A note that is here with something else in it stays,** and the page names it. A project counts as brought
+  back only once every step is done, so a second try repeats what failed and overwrites nothing.
 - **The branch is not trusted.** Whoever can write to the repository can put anything in it. Git checks what
   it gets, and only what qbs would keep versions of is written, each note inside its own folder and
-  through no link.
+  through no link. Among the loose notes no project's card or note folder comes back: a card says what
+  may go online.
 - **Nothing is turned on.** The other computer may still save, and two push mirrors with `git push --mirror`
   delete each other's branches. So the user turns each on once the other computer is out of use.
 

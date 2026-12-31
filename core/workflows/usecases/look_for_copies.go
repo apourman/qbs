@@ -1,6 +1,7 @@
 package usecases
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -22,11 +23,17 @@ type (
 
 // CopiesThere is what can be brought back.
 type CopiesThere struct {
-	Servers []making.Shelved
-	Notes   []keeping.SavedPlaceThere
+	Servers []ServerThere
 	// Projects are those with code or notes there. The one without a name is of notes that belong
 	// to no project.
 	Projects []ProjectThere
+}
+
+// ServerThere is one of the user's servers.
+type ServerThere struct {
+	making.Shelved
+	// Notes is the repository with the notes, or "".
+	Notes string
 }
 
 // ProjectThere is one of them.
@@ -61,41 +68,35 @@ func NewLookForCopiesUseCase(listRepositories ListRepositories, listSavedNotes L
 // Execute puts code and notes of one project together by its name. Repository is where the notes
 // are, or "" for the usual one.
 func (u LookForCopiesUseCase) Execute(ctx context.Context, repository string) (CopiesThere, error) {
-	there := CopiesThere{Servers: u.listRepositories.Execute()}
-	var err error
-	if there.Notes, err = u.listSavedNotes.Execute(ctx, repository); err != nil {
+	var there CopiesThere
+	saved, err := u.listSavedNotes.Execute(ctx, repository)
+	if err != nil {
 		return there, err
 	}
-	holdsNotes := func(name string) bool {
-		return slices.ContainsFunc(there.Notes, func(p keeping.SavedPlaceThere) bool { return strings.EqualFold(p.Repository, name) })
-	}
-	for _, server := range there.Servers {
+	servers := map[string]notes.SavingPlace{making.OnForgejo: notes.InForgejo, making.OnGitHub: notes.OnGitHub}
+	for _, shelved := range u.listRepositories.Execute() {
+		server := ServerThere{Shelved: shelved}
+		for _, place := range saved {
+			if place.Place == servers[server.Server] {
+				server.Notes, server.Problem = place.Repository, cmp.Or(server.Problem, place.Problem)
+			}
+		}
+		there.Servers = append(there.Servers, server)
 		for _, one := range server.Repositories {
-			// The first server that has it is its home, and the others have copies.
-			known := slices.ContainsFunc(there.Projects, func(p ProjectThere) bool { return strings.EqualFold(p.Name, one.Project) })
-			if !known && !holdsNotes(one.Name) {
+			if !strings.EqualFold(one.Name, server.Notes) {
 				there.Projects = append(there.Projects, ProjectThere{Name: one.Project, Server: server.Server, Address: one.Address, Here: one.Here})
 			}
 		}
 	}
-	for _, place := range there.Notes {
+	for _, place := range saved {
 		for _, branch := range place.Branches {
-			at := slices.IndexFunc(there.Projects, func(p ProjectThere) bool {
-				if branch.Start == notes.Loose {
-					return p.Name == ""
-				}
-				return p.Name != "" && notes.SavedAs(p.Name, branch.Start)
-			})
+			at := slices.IndexFunc(there.Projects, func(p ProjectThere) bool { return notes.SavedAs(p.Name, branch.Start) })
 			if at < 0 {
-				name := branch.Start
-				if name == notes.Loose {
-					name = ""
-				}
 				at = len(there.Projects)
-				there.Projects = append(there.Projects, ProjectThere{Name: name})
+				there.Projects = append(there.Projects, ProjectThere{Name: notes.ProjectOf(branch.Start)})
 			}
 			p := &there.Projects[at]
-			p.Here = p.Here || p.Name == "" || branch.Here
+			p.Here = p.Here || p.Name == "" || p.Address == "" && branch.Here
 			p.Notes = append(p.Notes, NotesOfProject{place.Place, place.Repository, branch})
 		}
 	}

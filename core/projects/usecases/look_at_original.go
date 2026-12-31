@@ -14,6 +14,8 @@ type LookAtOriginalInput struct {
 	From string
 	// Name is what it will be called here, or "" for the name that it has.
 	Name string
+	// Back says that it was here before, so that notes which are here under its name are its own.
+	Back bool
 }
 
 // LookedAt is a project to bring in, and what becomes of it.
@@ -74,6 +76,7 @@ func (u LookAtOriginalUseCase) Execute(in LookAtOriginalInput) (LookedAt, error)
 	if err != nil {
 		return looked, err
 	}
+	found.Notes = found.Notes && !in.Back
 	looked.Refusal = projects.BringRefusal(looked.Name, found, looked.CarriesOn)
 	if looked.Refusal == "" && len(looked.Original.Unfit) > 0 {
 		looked.Refusal = shared.UnfitRefusal(looked.Original.Unfit)
