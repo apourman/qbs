@@ -36,7 +36,7 @@ without the hooks that Git takes from its settings since 2.54.
 ### Large files
 
 For a file that Git LFS keeps, the history has a pointer of three lines, and the file is beside it in `.git/lfs/objects`, named
-for the SHA-256 of what it holds. qbs moves those files by itself (`core/lanes/data/large.go`). It never runs the user's
+for the SHA-256 of what it holds. qbs moves those files by itself (`core/lanes/data/large.go`, with what [saving](0007-forgejo.md#large-files) needs too in `core/shared/data/large.go`). It never runs the user's
 Git LFS, which would run what the project's settings name and ask a server.
 
 - **In:** the files that the start points at and that are in the project's own `.git`, each checked against its name. A worker that goes on

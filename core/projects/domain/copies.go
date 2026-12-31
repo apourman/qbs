@@ -17,11 +17,14 @@ type Folders interface {
 	Folders() ([]string, error)
 }
 
-// Reports remembers why the last try to save a project's code failed.
+// Reports remembers what the saving of a project's code does now, and why the last try failed.
 type Reports interface {
 	// Report keeps why for the project in dir, and forgets it when why is "".
 	Report(dir, why string)
 	Why(dir string) string
+	// SetDoing keeps what is done now for the project in dir, in words for the user, or "" once it is.
+	SetDoing(dir, doing string)
+	Doing(dir string) string
 }
 
 // Bundled is the Forgejo that comes with qbs.

@@ -120,6 +120,7 @@ function broughtIn(d) {
   if (d.problem) add('Git cannot reach its code server from here yet', `${esc(d.problem)} Connect it in Setup, or have an agent look at it.`);
   else if (d.server) add('Connected', `Git reaches it on ${esc(d.server)} from here.`);
   if (d.texts) add(`${some(d.texts, 'link')} in the code ${d.texts === 1 ? 'is a small text file' : 'are small text files'} here`, 'Windows lets only some users make links. Git keeps them as links, so nothing is lost. If the project needs them, turn on Developer Mode in Windows and bring it in again under another name.');
+  if (d.small) add('Large files that are not here yet', esc(d.small));
   if (d.left.length) add('Links that were not made here', few(d.left));
   if (d.stayed.length) add('Folders outside the project that were not taken as its notes', few(d.stayed));
   return section('What came of it', '', `<div class="rows">${rows.join('') || '<div class="none">All of it is here</div>'}</div>`);

@@ -76,7 +76,7 @@ func (c bringIn) Execute(in workflows.BringInProjectInput) workflows.BroughtInPr
 	if !in.Then(in.Name, "/"+in.Name) {
 		return workflows.BroughtInProject{}
 	}
-	return workflows.BroughtInProject{Name: in.Name}
+	return workflows.BroughtInProject{Name: in.Name, Code: making.BroughtCode{CodeBrought: projects.CodeBrought{Small: 2}}}
 }
 func (c newHome) Execute(p projects.NewProject) (making.MadeHome, error) {
 	return making.MadeHome{Refusal: c.refusal}, c.step("home")
@@ -87,11 +87,11 @@ func (c newCode) Execute(p projects.NewProject) (string, error) {
 func (c putNotes) Execute(_ context.Context, in keeping.PutNotesBackInput) (notes.PutBack, error) {
 	return notes.PutBack{Files: 2}, c.step("notes of " + in.Project)
 }
-func (c saveCode) Execute(_ context.Context, in workflows.SaveInForgejoInput) (string, error) {
+func (c saveCode) Execute(_ context.Context, in making.SaveProjectInput) (making.SavedProject, error) {
 	if !in.Moves {
-		return "", errors.New("its origin is elsewhere")
+		return making.SavedProject{}, errors.New("its origin is elsewhere")
 	}
-	return "", c.step("save " + in.Dir)
+	return making.SavedProject{Left: projects.LargeLeft{Away: 3}}, c.step("save " + in.Dir)
 }
 
 func TestBringingBackDoesWhatIsNotHereYet(t *testing.T) {
@@ -117,6 +117,10 @@ func TestBringingBackDoesWhatIsNotHereYet(t *testing.T) {
 		done := workflows.NewBringBackUseCase(bringIn{at}, newHome{at}, newCode{at}, memory{&at.bringing}, restore{&at.bringing}, putNotes{at}, saveCode{at}).Execute(t.Context(), c.in)
 		if !slices.Equal(at.did, c.did) || done.Done != c.done || done.Refusal != c.refusal {
 			t.Errorf("%s: did %s, %+v", name, strings.Join(at.did, ", "), done)
+		}
+		// It says which large files did not come, and which its new home lacks.
+		if name == "code and notes" && (done.Small != 2 || done.Left.Away != 3) {
+			t.Errorf("%s: of the large files it says %+v", name, done)
 		}
 	}
 }

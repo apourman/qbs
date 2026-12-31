@@ -37,7 +37,7 @@ func (c *copies) History(shared.Place, string) (string, string, error) {
 	return "https://example.com/me/box", "main", nil
 }
 func (c *copies) Take(_, branch string) error                   { c.took = append(c.took, branch); return nil }
-func (c *copies) CheckOut(string, string) (int, error)          { return 0, nil }
+func (c *copies) CheckOut(string, string) (int, int, error)     { return 1, 2, nil }
 func (c *copies) Settle(_ string, b projects.CodeBrought) error { c.brought = b; return nil }
 
 type server struct {
@@ -58,7 +58,7 @@ func TestAServerThatDoesNotAnswerMovesNoBranch(t *testing.T) {
 	}{"answers": {nil, []string{"main"}}, "is silent": {errors.New("no answer"), nil}} {
 		here := &copies{compared: behind}
 		done, err := making.NewBringCodeUseCase(server{away: c.away}, here).Execute(making.BringCodeInput{Source: folder, Name: "box"})
-		if err != nil || !slices.Equal(here.took, c.took) || done.Branch != "main" || here.brought.Branch != "main" {
+		if err != nil || !slices.Equal(here.took, c.took) || done.Branch != "main" || here.brought.Branch != "main" || here.brought.Texts != 1 || here.brought.Small != 2 {
 			t.Errorf("%s: took %v, %+v, %v", name, here.took, done, err)
 		}
 	}

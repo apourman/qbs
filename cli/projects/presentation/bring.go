@@ -163,6 +163,9 @@ func (c Commands) bring(bringInProject BringInProject, in workflows.BringInProje
 	if n := done.Code.Texts; n > 0 {
 		fmt.Fprintf(&said, "Windows made %s in the code a small text file, since it lets only some users make links. Git keeps them as links.\n", counted(n, "link"))
 	}
+	if note := projects.SmallNote(done.Code.Small); note != "" {
+		fmt.Fprintln(&said, note)
+	}
 	for _, link := range done.Left {
 		fmt.Fprintf(&said, "Not made here: %s\n", shared.Printable(link))
 	}

@@ -575,6 +575,6 @@ func (c *Code) Copy(ctx context.Context, project lanes.Project, w lanes.Worker) 
 		if err != nil {
 			return err
 		}
-		return errors.Join(copyLarge(out, in, file), out.Close())
+		return errors.Join(shared.CopyLarge(out, in, file), out.Close())
 	})
 }

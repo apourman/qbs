@@ -34,6 +34,10 @@ type host struct {
 	tags          map[string]string
 	// copiedTo is where Copy was last told to keep one.
 	copiedTo string
+	// left are the large files that it lacks, and most how many percent of them it got when it was told
+	// to end.
+	left projects.LargeLeft
+	most int64
 }
 
 func (h *host) Account() (string, error) {
@@ -90,13 +94,21 @@ func (h *host) Named(address string) (projects.Repository, bool) {
 	return projects.Repository{Name: "me/" + name, Private: true, Address: address}, ours
 }
 func (h *host) Has(_ projects.Repository, commit string) (bool, error) { return h.knows[commit], nil }
-func (h *host) Send(_ string, _ projects.Repository, branches []string, tags projects.Tags) error {
+func (h *host) Send(_ string, _ projects.Repository, branches []string, tags projects.Tags, going func(projects.Sending) bool) (projects.LargeLeft, error) {
+	for h.most = 0; h.left.All > 0 && h.most < 100; h.most++ {
+		for range 2 {
+			if !going(projects.Sending{Files: h.left.All, Sent: h.most, Size: 100}) {
+				return h.left, errors.New("cut off")
+			}
+		}
+	}
 	if tags != projects.NoTags {
 		branches = append(slices.Clone(branches), "+"+string(tags))
 	}
 	h.sent = append(h.sent, strings.Join(branches, " "))
-	return h.refuses
+	return h.left, h.refuses
 }
+func (h *host) Left(string, projects.Repository) (projects.LargeLeft, error) { return h.left, nil }
 func (h *host) Copies(projects.Repository) ([]projects.Copy, error) {
 	if h.silent {
 		return nil, errors.New("Forgejo does not answer")
@@ -119,7 +131,11 @@ type checkout map[string]string
 func (checkout) Head(string) (string, error)             { return "abc", nil }
 func (c checkout) Remote(_, name string) (string, error) { return c[name], nil }
 func (c checkout) AddRemote(_, name, at string) error    { c[name] = at; return nil }
-func (c checkout) MoveRemote(_, name, at string) error   { c[name] = at; return nil }
+func (c checkout) MoveRemote(_, name, at string) error {
+	c["from"], c[name] = c[name], at
+	return nil
+}
+func (c checkout) CameFrom(string) string { return c["from"] }
 func (c checkout) DeclineCopy(_ string, no bool) error {
 	c["declined"] = map[bool]string{true: "yes"}[no]
 	return nil

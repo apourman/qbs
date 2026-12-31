@@ -34,26 +34,36 @@ func run(dir string, env []string, name string, args ...string) (string, error) 
 
 // runUntil is run for as long as ctx lasts. Remarks gets what the program says on the way.
 func runUntil(ctx context.Context, remarks io.Writer, dir string, env []string, name string, args ...string) (string, error) {
+	var out strings.Builder
+	err := runTo(ctx, nil, &out, remarks, dir, env, name, args...)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out.String()), nil
+}
+
+// runTo is runUntil for a program that reads in, and has out get what it prints.
+func runTo(ctx context.Context, in io.Reader, out, remarks io.Writer, dir string, env []string, name string, args ...string) error {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
 	cmd.Env = append(shared.GitEnviron(), env...)
 	// A child that outlives the program could hold its output open.
 	cmd.WaitDelay = time.Second
-	var out, problem strings.Builder
-	cmd.Stdout, cmd.Stderr = &out, io.MultiWriter(&problem, remarks)
+	var problem strings.Builder
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = in, out, io.MultiWriter(&problem, remarks)
 	err := cmd.Run()
 	switch {
 	case errors.Is(err, exec.ErrNotFound):
-		return "", fmt.Errorf("the program %s is not installed on this computer", name)
+		return fmt.Errorf("the program %s is not installed on this computer", name)
 	case ctx.Err() != nil:
-		return "", context.Cause(ctx)
+		return context.Cause(ctx)
 	case err != nil:
 		if words := strings.TrimSpace(problem.String()); words != "" {
-			return "", said{name + ": " + words, err}
+			return said{name + ": " + words, err}
 		}
-		return "", fmt.Errorf("%s: %w", name, err)
+		return fmt.Errorf("%s: %w", name, err)
 	}
-	return strings.TrimSpace(out.String()), nil
+	return nil
 }
 
 // said is an error in a program's own words.
@@ -182,10 +192,25 @@ func (Checkout) AddRemote(dir, name, address string) error {
 	return err
 }
 
-// MoveRemote gives the remote called name another address.
-func (Checkout) MoveRemote(dir, name, address string) error {
-	_, err := git(dir, nil, "remote", "set-url", name, address)
+// cameFrom is the setting in a project's own Git settings that says where it was before MoveRemote.
+const cameFrom = "qbs.camefrom"
+
+// MoveRemote gives the remote called name another address, and remembers the one it had.
+func (c Checkout) MoveRemote(dir, name, address string) error {
+	was, err := c.Remote(dir, name)
+	if err == nil {
+		_, err = git(dir, nil, "config", cameFrom, projects.WithoutPassword(was))
+	}
+	if err == nil {
+		_, err = git(dir, nil, "remote", "set-url", name, address)
+	}
 	return err
+}
+
+// CameFrom returns the address that MoveRemote remembers.
+func (Checkout) CameFrom(dir string) string {
+	was, _ := git(dir, nil, "config", "--local", "--get", cameFrom)
+	return was
 }
 
 // DeclineCopy sets forgejo.mirror, which ship-staged reads before it offers a

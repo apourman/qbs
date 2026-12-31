@@ -4,7 +4,9 @@
 package machine
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -14,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -117,6 +120,76 @@ type Computer struct {
 	Asked               []string
 	// Signed counts the requests that the Forgejo got with a key or a password.
 	Signed atomic.Int32
+	// NoLarge says that the Forgejo takes no large files, as one without LFS_START_SERVER.
+	NoLarge bool
+	// Elsewhere is where the Forgejo says that large files go to and come from.
+	Elsewhere string
+	// OnLarge is called when a large file begins to come, or is nil.
+	OnLarge func()
+}
+
+// Sum is the SHA-256 of text, and so what Git LFS calls a large file with it.
+func Sum(text string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(text))) }
+
+// Pointer is what Git LFS has in the history for a large file with text.
+func Pointer(text string) string {
+	return fmt.Sprintf("version https://git-lfs.github.com/spec/v1\noid sha256:%s\nsize %d\n", Sum(text), len(text))
+}
+
+// Large is where the Forgejo keeps the large files of the user's repository called name, each
+// named for its SHA-256.
+func (c *Computer) Large(name string) string { return filepath.Join(c.Forge, "large", name) }
+
+// large answers what Git LFS asks about the files of the repository called name.
+func (c *Computer) large(w http.ResponseWriter, r *http.Request, name, what string) {
+	const kind = "application/vnd.git-lfs+json"
+	w.Header().Set("Content-Type", kind)
+	switch oid, size, _ := strings.Cut(strings.TrimPrefix(what, "objects/"), "/"); {
+	case c.NoLarge:
+		http.NotFound(w, r)
+	case r.Method == "POST" && what == "objects/batch" && r.Header.Get("Accept") == kind:
+		type object struct {
+			OID     string         `json:"oid"`
+			Size    int64          `json:"size"`
+			Actions map[string]any `json:"actions,omitempty"`
+			Error   map[string]any `json:"error,omitempty"`
+		}
+		var body struct {
+			Operation string
+			Objects   []object
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			c.T.Error(err)
+		}
+		for i, one := range body.Objects {
+			info, err := os.Stat(filepath.Join(c.Large(name), one.OID))
+			has := err == nil && info.Size() == one.Size
+			link := map[string]any{"href": c.Elsewhere + "/" + one.OID, "header": map[string]string{"Authorization": r.Header.Get("Authorization")}}
+			switch {
+			case body.Operation == "upload" && !has:
+				body.Objects[i].Actions = map[string]any{"upload": link, "verify": link}
+			case body.Operation == "download" && has:
+				body.Objects[i].Actions = map[string]any{"download": link}
+			case body.Operation == "download":
+				body.Objects[i].Error = map[string]any{"code": 404, "message": "Not Found"}
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"objects": body.Objects})
+	case r.Method == "PUT":
+		if c.OnLarge != nil {
+			c.OnLarge()
+		}
+		data, err := io.ReadAll(r.Body)
+		if err != nil || Sum(string(data)) != oid || strconv.Itoa(len(data)) != size {
+			http.Error(w, `{"message":"content hash does not match OID"}`, http.StatusUnprocessableEntity)
+			return
+		}
+		if err := errors.Join(os.MkdirAll(c.Large(name), 0o755), os.WriteFile(filepath.Join(c.Large(name), oid), data, 0o644)); err != nil {
+			c.T.Error(err)
+		}
+	default:
+		http.Error(w, `{"message":"unexpected"}`, http.StatusUnsupportedMediaType)
+	}
 }
 
 // New makes a computer and makes it the one of this test: HOME and the programs on
@@ -239,6 +312,10 @@ func (c *Computer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			// As Forgejo does: without it Git sends no password.
 			w.Header().Set("WWW-Authenticate", `Basic realm="Forgejo"`)
 			http.Error(w, "sign in", http.StatusUnauthorized)
+			return
+		}
+		if name, what, ok := strings.Cut(strings.TrimPrefix(r.URL.Path, "/me/"), ".git/info/lfs/"); ok {
+			c.large(w, r, name, what)
 			return
 		}
 		program, _ := exec.LookPath("git")

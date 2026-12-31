@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,9 +21,13 @@ import (
 
 	forgejofiles "github.com/apourman/qbs/core/forgejo/data"
 	forgejo "github.com/apourman/qbs/core/forgejo/usecases"
+	projectfiles "github.com/apourman/qbs/core/projects/data"
+	projects "github.com/apourman/qbs/core/projects/domain"
+	making "github.com/apourman/qbs/core/projects/usecases"
 	sandboxfiles "github.com/apourman/qbs/core/sandboxes/data"
 	files "github.com/apourman/qbs/core/shared/data"
 	shared "github.com/apourman/qbs/core/shared/domain"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // connection is what qbs is connected to.
@@ -231,6 +236,9 @@ func TestARealForgejo(t *testing.T) {
 			return nil
 		})
 	})
+	t.Run("takes the large files of a project and gives them back", func(t *testing.T) {
+		timed("60 MB there and back", func() error { savesLargeFiles(t, login.Address, login.Key); return nil })
+	})
 	t.Run("ends with the last qbs, and has everything after", func(t *testing.T) {
 		if err := forgejo.NewKeepForgejoUseCase(other, to).Execute(ctx); err != nil {
 			t.Fatal("the second qbs:", err)
@@ -333,6 +341,81 @@ func TestARealForgejo(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+}
+
+// savesLargeFiles has qbs save a project in the real Forgejo at address, to which key opens, and bring it
+// back as on another computer. The user's own Git LFS then gets its large file, as qbs says.
+func savesLargeFiles(t *testing.T, address, key string) {
+	t.Helper()
+	home := t.TempDir()
+	machine.Home(t, home)
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(home, ".gitconfig"))
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	for name, value := range map[string]string{"user.name": "me", "user.email": "me@example.com", "forgejo.url": address} {
+		machine.Git(t, home, "config", "--global", name, value)
+	}
+	token := filepath.Join(home, "token")
+	if err := errors.Join(os.WriteFile(token, []byte(key), 0o600), os.MkdirAll(filepath.Join(home, "back"), 0o755)); err != nil {
+		t.Fatal(err)
+	}
+	// It answers Git as qbs git-credential does.
+	program := machine.Script(t, filepath.Join(home, "qbs"), "#!/bin/sh\n[ \"$*\" != 'git-credential get' ] || printf 'username=me\\npassword="+key+"\\n'\n")
+	ours := projectfiles.Forgejo{TokenFile: token, Program: program, WithoutSSH: func(at string) bool { return at == address }}
+
+	large := make([]byte, 60<<20)
+	_, _ = rand.Read(large) // it never fails
+	sum := fmt.Sprintf("%x", sha256.Sum256(large))
+	dir := filepath.Join(home, "fleet")
+	machine.Git(t, home, "init", "-q", "-b", "main", dir)
+	stored := filepath.Join(dir, ".git", "lfs", "objects", sum[:2], sum[2:4], sum)
+	if err := errors.Join(os.MkdirAll(filepath.Dir(stored), 0o755), os.WriteFile(stored, large, 0o600),
+		os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte("*.png filter=lfs diff=lfs merge=lfs -text\n"), 0o600),
+		os.WriteFile(filepath.Join(dir, "ship.png"), []byte(fmt.Sprintf("version https://git-lfs.github.com/spec/v1\noid sha256:%s\nsize %d\n", sum, len(large))), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	machine.Git(t, dir, "add", ".")
+	machine.Git(t, dir, "commit", "-qm", "A ship")
+	saved, err := making.NewSaveProjectUseCase(projectfiles.Checkout{}, ours, &projectfiles.Reports{}).Execute(making.SaveProjectInput{Dir: dir})
+	if err != nil || saved.Refusal != "" || saved.Left != (projects.LargeLeft{All: 1}) {
+		t.Fatalf("saving it: %+v, %v", saved, err)
+	}
+	if left, err := ours.Left(dir, saved.Repository); err != nil || left != (projects.LargeLeft{All: 1}) {
+		t.Errorf("then Forgejo lacks %+v, %v", left, err)
+	}
+
+	back := func(name string) (dir string, small int) {
+		t.Helper()
+		bring := making.NewBringCodeUseCase(projectfiles.CodeServers{Forgejo: ours}, projectfiles.Copies{Folder: filepath.Join(home, "back")})
+		brought, err := bring.Execute(making.BringCodeInput{Source: projects.Source{Address: saved.Repository.Address}, Name: name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return brought.Dir, brought.Small
+	}
+	whole := func(dir string) {
+		t.Helper()
+		if got, err := os.ReadFile(filepath.Join(dir, "ship.png")); err != nil || !bytes.Equal(got, large) {
+			t.Errorf("the large file came back with %d bytes, %v", len(got), err)
+		}
+	}
+	first, small := back("without")
+	if small != 1 {
+		t.Errorf("without Git LFS it says that %d large files are small", small)
+	}
+	if exec.Command("git", "lfs", "version").Run() != nil {
+		if os.Getenv("CI") != "" {
+			t.Fatal("there is no Git LFS to get the file back with")
+		}
+		t.Skip("no Git LFS here to get the file back with")
+	}
+	machine.Git(t, home, "lfs", "install")
+	machine.Git(t, first, "lfs", "pull")
+	whole(first)
+	second, small := back("with")
+	if small != 0 {
+		t.Errorf("with Git LFS it says that %d large files are small", small)
+	}
+	whole(second)
 }
 
 // endHard ends each machine of the sandboxes in dir as a crash of the computer would.

@@ -34,6 +34,8 @@ type ShownCopy struct {
 	// Behind says that GitHub lacks some of what Forgejo has, and Public that everyone can see
 	// it there.
 	Behind, Public bool
+	// NoLarge counts the project's large files when Forgejo does not send those there.
+	NoLarge int
 	// Unchecked says why GitHub could not be asked, or is "".
 	Unchecked string
 }
@@ -43,12 +45,16 @@ type ShownCopies struct {
 	In Where
 	// Qbs says that the Forgejo is the one that comes with qbs.
 	Qbs bool
+	// Doing says how it is being saved now, or is "". Nothing else was asked meanwhile.
+	Doing string
 	// Unsent counts the changes on this computer that Forgejo lacks.
 	Unsent int
 	// Problem says why Forgejo does not have them, or could not be asked, or is "".
 	Problem string
-	// Unreachable says why Forgejo could not be asked about the copy, or is "". Copy says
-	// nothing then.
+	// Left are the large files that Forgejo lacks.
+	Left projects.LargeLeft
+	// Unreachable says why Forgejo could not be asked about the copy and the large files, or is "".
+	// Copy and Left say nothing then.
 	Unreachable string
 	Copy        ShownCopy
 }
@@ -78,8 +84,9 @@ func (u ShowCopiesUseCase) Execute(dir string) (ShownCopies, error) {
 	if err != nil {
 		return ShownCopies{}, err
 	}
+	doing := u.reports.Doing(dir)
 	if origin == "" {
-		return ShownCopies{In: NowhereElse}, nil
+		return ShownCopies{In: NowhereElse, Doing: doing}, nil
 	}
 	own := u.bundled.Address()
 	repository, ours := u.forgejo.Named(origin)
@@ -89,7 +96,10 @@ func (u ShowCopiesUseCase) Execute(dir string) (ShownCopies, error) {
 		}
 		return ShownCopies{In: Elsewhere}, nil
 	}
-	shown := ShownCopies{In: InForgejo, Qbs: own != "" && u.forgejo.Address() == own}
+	shown := ShownCopies{In: InForgejo, Qbs: own != "" && u.forgejo.Address() == own, Doing: doing}
+	if doing != "" {
+		return shown, nil
+	}
 	for _, branch := range projects.Watched(branches, byDefault) {
 		unsent, err := u.checkout.Unsent(dir, branch, "")
 		if err != nil {
@@ -101,12 +111,19 @@ func (u ShowCopiesUseCase) Execute(dir string) (ShownCopies, error) {
 		shown.Problem = u.reports.Why(dir)
 	}
 	copies, err := u.forgejo.Copies(repository)
+	if err == nil {
+		shown.Left, err = u.forgejo.Left(dir, repository)
+	}
 	if err != nil {
 		shown.Unreachable = err.Error()
 		return shown, nil
 	}
+	shown.Left.From = u.checkout.CameFrom(dir)
 	if len(copies) > 0 {
 		shown.Copy = u.copy(repository, copies)
+		if !projects.Shown(copies).TakesLarge() {
+			shown.Copy.NoLarge = shown.Left.All
+		}
 	}
 	return shown, nil
 }
