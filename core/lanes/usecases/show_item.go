@@ -1,6 +1,10 @@
 package usecases
 
-import lanes "github.com/apourman/qbs/core/lanes/domain"
+import (
+	"path/filepath"
+
+	lanes "github.com/apourman/qbs/core/lanes/domain"
+)
 
 // ShowItemInput names a backlog item.
 type ShowItemInput struct {
@@ -47,7 +51,8 @@ func (u ShowItemUseCase) Execute(in ShowItemInput) (ShownItem, error) {
 }
 
 // present returns the workers of project, without calling one at work whose qbs is gone. It only
-// says so: TidyLanesUseCase saves what such a one made and ends it.
+// says so: TidyLanesUseCase saves what such a one made and ends it. While another qbs serves the
+// folder, it may be at any of them, so they stay at work.
 func present(kept lanes.Lanes, shift lanes.Shift, project lanes.Project) ([]lanes.Worker, error) {
 	workers, err := kept.Workers(project)
 	for i := range workers {
@@ -60,7 +65,7 @@ func present(kept lanes.Lanes, shift lanes.Shift, project lanes.Project) ([]lane
 
 // asItIs returns worker as present does.
 func asItIs(kept lanes.Lanes, shift lanes.Shift, project lanes.Project, worker lanes.Worker) (lanes.Worker, error) {
-	if worker.State != lanes.Working || shift.On(project, worker.ID) {
+	if worker.State != lanes.Working || shift.On(project, worker.ID) || elsewhere(shift, project) {
 		return worker, nil
 	}
 	// It may have ended by itself since.
@@ -69,4 +74,9 @@ func asItIs(kept lanes.Lanes, shift lanes.Shift, project lanes.Project, worker l
 		worker.Lost()
 	}
 	return worker, err
+}
+
+// elsewhere reports whether another qbs serves the folder that project is in.
+func elsewhere(shift lanes.Shift, project lanes.Project) bool {
+	return shift.Elsewhere(filepath.Dir(project.Code))
 }

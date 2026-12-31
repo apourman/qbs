@@ -252,10 +252,12 @@ func (c *Chat) unanswered() bool {
 	return false
 }
 
+// Waits reports whether something is still to be answered.
+func (c *Chat) Waits() bool { return c.Answering || len(c.Handed) > 0 || c.unanswered() }
+
 // Lost says why c does not go on when its qbs ended while there was something to answer.
 func (c *Chat) Lost() {
-	waits := c.Answering || len(c.Handed) > 0 || c.unanswered()
-	if waits && c.Trouble == (Trouble{}) {
+	if c.Waits() && c.Trouble == (Trouble{}) {
 		c.Trouble = ErrClosing
 	}
 }

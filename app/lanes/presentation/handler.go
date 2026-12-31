@@ -153,6 +153,12 @@ type (
 	}
 )
 
+// LookForOthers reports whether another qbs serves a folder too.
+type LookForOthers interface{ Execute(folder string) bool }
+
+// elsewhere tells the user of another qbs at the folder.
+const elsewhere = "Another qbs is running on this folder too. Its workers show as at work here: stop or change them in that one, or stop that one."
+
 // Items are the use cases that need the backlog of one project, or change it too. Those about
 // the backlog alone fail with an error matching fs.ErrNotExist when the project has none.
 type Items struct {
@@ -183,6 +189,7 @@ type Lanes struct {
 	List func() ([]lanes.Project, error)
 	// Items returns the use cases for the backlog of project.
 	Items           func(project lanes.Project) (Items, error)
+	LookForOthers   LookForOthers
 	ShowAtOnce      ShowAtOnce
 	StopChat        StopChat
 	StopLanes       StopLanes
@@ -527,7 +534,8 @@ func (l Lanes) lane(ctx context.Context, project lanes.Project) (laneView, error
 }
 
 // Handler serves /lanes.js, /lanes.css and what they ask for below /api/lanes/, the page of a
-// project's chat at /chat/<project> with /chat.js and /chat.css, the parts that show the numbers
+// project's chat at /chat/<project> with /chat.js and /chat.css, whether another qbs has the
+// folder at /api/elsewhere, the parts that show the numbers
 // with /numbers.js and /numbers.css, and all lanes at /api/lanes for /workshop.js and
 // /workshop.css.
 func (l Lanes) Handler() http.Handler {
@@ -536,6 +544,13 @@ func (l Lanes) Handler() http.Handler {
 	for _, name := range []string{"lanes.js", "lanes.css", "chat.js", "chat.css", "numbers.js", "numbers.css", "workshop.js", "workshop.css"} {
 		mux.Handle("GET /"+name, served)
 	}
+	mux.HandleFunc("GET /api/elsewhere", func(w http.ResponseWriter, _ *http.Request) {
+		why := ""
+		if l.LookForOthers.Execute(l.Folder) {
+			why = elsewhere
+		}
+		web.Send(w, http.StatusOK, map[string]string{"why": why})
+	})
 	mux.HandleFunc("GET /api/lanes", func(w http.ResponseWriter, _ *http.Request) {
 		projects, err := l.List()
 		if err != nil {

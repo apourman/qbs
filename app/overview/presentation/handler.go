@@ -363,7 +363,7 @@ func Handler(page Page) http.Handler {
 	addSaving(mux, page.Saving)
 	addFirst(mux, page)
 	if page.Lanes != nil {
-		for _, path := range []string{"GET /lanes.js", "GET /lanes.css", "GET /chat.js", "GET /chat.css", "GET /numbers.js", "GET /numbers.css", "GET /workshop.js", "GET /workshop.css", "GET /chat/", "GET /api/lanes", "/api/lanes/"} {
+		for _, path := range []string{"GET /lanes.js", "GET /lanes.css", "GET /chat.js", "GET /chat.css", "GET /numbers.js", "GET /numbers.css", "GET /workshop.js", "GET /workshop.css", "GET /chat/", "GET /api/elsewhere", "GET /api/lanes", "/api/lanes/"} {
 			mux.Handle(path, page.Lanes)
 		}
 	}
