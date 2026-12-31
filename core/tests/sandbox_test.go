@@ -204,6 +204,7 @@ func TestARealSandbox(t *testing.T) {
 	t.Run("a chat", func(t *testing.T) { aChatInARealSandbox(ctx, t, sandboxes, small) })
 	t.Run("a sign-in by a link", func(t *testing.T) { aSignInByLink(ctx, t, sandboxes, small) })
 	t.Run("a sign-in that ran out", func(t *testing.T) { aSignInThatRunsOut(ctx, t, sandboxes, small) })
+	t.Run("a sign-in of a Console account that ran out", func(t *testing.T) { aConsoleSignInThatRunsOut(ctx, t, sandboxes, small) })
 	t.Run("a sign-in to Codex by a link", func(t *testing.T) { aSignInToCodexByLink(ctx, t, sandboxes, small) })
 	t.Run("Codex works", func(t *testing.T) { codexInARealSandbox(ctx, t, sandboxes, small) })
 	t.Run("a free model works", func(t *testing.T) { aFreeModelInARealSandbox(ctx, t, sandboxes, small) })

@@ -27,6 +27,8 @@ type (
 		signedIn bool
 		err      error
 	}
+	// takesConsole can be signed in to with a Console account too.
+	takesConsole struct{ signsIn }
 )
 
 func (a *accounts) Account(string) (lanes.Account, error) { return a.kept, nil }
@@ -86,5 +88,25 @@ func TestSigningInIsRememberedOnlyWhenItWorked(t *testing.T) {
 		if _, _ = usecases.NewSignInToAgentUseCase(kept, room, agent).Execute(t.Context(), in); kept.kept.SignedIn.IsZero() == c.signedIn {
 			t.Errorf("%s: with an earlier sign-in, kept %+v", name, kept.kept)
 		}
+	}
+}
+
+func (s takesConsole) SignInToConsole(context.Context, string, lanes.Terminal) error {
+	s.doorway.did = append(s.doorway.did, "console")
+	return s.err
+}
+
+func TestAConsoleAccountSignsInOnATerminal(t *testing.T) {
+	kept, room := &accounts{}, &doorway{}
+	agent := takesConsole{signsIn{doorway: room, signedIn: true}}
+	signedIn, err := usecases.NewSignInToAgentUseCase(kept, room, agent).Execute(t.Context(), usecases.SignInToAgentInput{Console: true})
+	if did := strings.Join(room.did, " "); !signedIn || err != nil || kept.kept.SignedIn.IsZero() || did != "remove open console remove" {
+		t.Errorf("%v, %v, kept %+v, it did %q", signedIn, err, kept.kept, did)
+	}
+	// An agent without one says so, and nothing is made for it.
+	room.did = nil
+	_, err = usecases.NewSignInToAgentUseCase(kept, room, agent.signsIn).Execute(t.Context(), usecases.SignInToAgentInput{Console: true})
+	if err == nil || len(room.did) != 0 {
+		t.Errorf("%v, it did %v", err, room.did)
 	}
 }
