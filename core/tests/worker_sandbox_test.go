@@ -51,7 +51,7 @@ func aWorkerInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.S
 	agent := lanefiles.Claude{Sandboxes: sandboxes, SignIns: signIns}
 	name := project.Sandbox(1)
 	// The sandbox that the first worker finds has the stand-in in place of the real one.
-	if _, err := rooms.Open(ctx, project, name); err != nil {
+	if _, err := rooms.Open(ctx, project, "Claude", name); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -65,12 +65,12 @@ func aWorkerInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.S
 	}
 	work := func(item string, task ...string) (string, lanes.Worker) {
 		t.Helper()
-		started, err := workers.NewStartWorkerUseCase(kept, shift, agent, nil).Execute(workers.StartWorkerInput{Project: project, Item: item, Title: "Add a crane", Task: strings.Join(task, "\n")})
+		started, err := workers.NewStartWorkerUseCase(kept, shift, lanes.Agents{agent}, nil).Execute(workers.StartWorkerInput{Project: project, Item: item, Title: "Add a crane", Task: strings.Join(task, "\n")})
 		if err != nil || started.Refusal != "" {
 			t.Fatal(started.Refusal, err)
 		}
 		began := time.Now()
-		if _, err := workers.NewRunWorkerUseCase(kept, shift, &lanefiles.Calls{}, code, rooms, deskOf(filepath.Join(dir, "no-backlog")), agent).Execute(workers.RunWorkerInput{Project: project, ID: started.Worker.ID}); err != nil {
+		if _, err := workers.NewRunWorkerUseCase(kept, shift, &lanefiles.Calls{}, code, rooms, deskOf(filepath.Join(dir, "no-backlog")), lanes.Agents{agent}).Execute(workers.RunWorkerInput{Project: project, ID: started.Worker.ID}); err != nil {
 			t.Fatal(err)
 		}
 		shown, err := workers.NewShowItemUseCase(kept, shift).Execute(workers.ShowItemInput{Project: project, Item: item})
@@ -120,7 +120,7 @@ func aWorkerInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.S
 	}
 
 	// A command that hangs is ended, and the agent that waits for it goes on.
-	started, err := workers.NewStartWorkerUseCase(kept, shift, agent, nil).Execute(workers.StartWorkerInput{Project: project, Item: "003-mast", Title: "Add a mast",
+	started, err := workers.NewStartWorkerUseCase(kept, shift, lanes.Agents{agent}, nil).Execute(workers.StartWorkerInput{Project: project, Item: "003-mast", Title: "Add a mast",
 		Task: strings.Join([]string{"!try trap '' TERM; while :; do sleep 1; done", "!run echo mast >mast.txt", "!say It stands.", "!wait"}, "\n")})
 	if err != nil || started.Refusal != "" {
 		t.Fatal(started.Refusal, err)
@@ -137,7 +137,7 @@ func aWorkerInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.S
 		w, _ := kept.Worker(project, id)
 		t.Fatalf("it never came to %q: %+v", what, w)
 	}
-	run := workers.NewRunWorkerUseCase(kept, shift, &lanefiles.Calls{}, code, rooms, deskOf(filepath.Join(dir, "no-backlog")), agent)
+	run := workers.NewRunWorkerUseCase(kept, shift, &lanefiles.Calls{}, code, rooms, deskOf(filepath.Join(dir, "no-backlog")), lanes.Agents{agent})
 	over := make(chan error, 1)
 	go func() { _, err := run.Execute(workers.RunWorkerInput{Project: project, ID: id}); over <- err }()
 	reaches("Ran trap")

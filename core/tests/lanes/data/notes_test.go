@@ -40,10 +40,10 @@ func notesOf(home string, tooBig ...string) data.Notes {
 func kit(home string) data.Kit {
 	return data.Kit{
 		Dir: filepath.Join(home, "kit"), Shipped: fstest.MapFS{"count/SKILL.md": skill("packaged"), "ship-staged/SKILL.md": skill("packaged")},
-		Claude: filepath.Join(home, ".claude"), Laying: &sync.Mutex{}, Program: data.OwnProgram{},
+		Claude: filepath.Join(home, ".claude"), Codex: filepath.Join(home, ".codex"), Laying: &sync.Mutex{}, Program: data.OwnProgram{},
 		Skills: func() ([]string, error) { return []string{filepath.Join(home, ".claude", "skills")}, nil },
 		Usual: func() (map[string][]byte, error) {
-			return map[string][]byte{".claude/rules/qbs.md": []byte("packaged"), ".claude/agents/reader.md": []byte("packaged")}, nil
+			return map[string][]byte{".claude/rules/qbs.md": []byte("packaged"), ".claude/agents/reader.md": []byte("packaged"), ".codex/AGENTS.md": []byte("packaged"), ".codex/agents/reader.toml": []byte("packaged")}, nil
 		},
 	}
 }
@@ -84,7 +84,7 @@ func (l lane) opened(notes data.Notes) (map[string]shared.SharedFolder, domain.G
 	name := l.project.Sandbox(1)
 	ctx, over := context.WithCancel(l.Context()) // as the turn of a worker ends with its sandbox
 	defer over()
-	given, err := l.rooms.Open(ctx, l.project, name)
+	given, err := l.rooms.Open(ctx, l.project, "Claude", name)
 	if err != nil {
 		l.Fatal(err)
 	}
@@ -333,6 +333,7 @@ func TestTheKitHasTheUsersOwnAndWhatIsPackaged(t *testing.T) {
 		".claude/skills/mine/SKILL.md": "mine", ".claude/skills/mine/.env": "secret", ".claude/skills/mine/run.sh": "#!/bin/sh\n", ".claude/skills/ship-staged/SKILL.md": "mine",
 		".claude/skills/empty/notes.md": "no skill", ".claude/CLAUDE.md": "be kind", ".claude/rules/own.md": "be brief", ".claude/agents/reader.md": "mine",
 		".claude/.credentials.json": "secret", ".claude/settings.json": "secret",
+		".codex/AGENTS.md": "be exact", ".codex/agents/critic.toml": "mine", ".codex/auth.json": "secret", ".codex/config.toml": "secret",
 	})
 	files := func() map[string]string {
 		t.Helper()
@@ -355,6 +356,7 @@ func TestTheKitHasTheUsersOwnAndWhatIsPackaged(t *testing.T) {
 		"CLAUDE.md": "be kind", ".claude/rules/own.md": "be brief", ".claude/rules/qbs.md": "packaged", ".claude/agents/reader.md": "mine",
 		".claude/skills/mine/SKILL.md": "mine", ".claude/skills/mine/run.sh": "#!/bin/sh\n", ".claude/skills/count/SKILL.md": "packaged",
 		".claude/rules/qbs-sandbox.md": domain.Guide(),
+		".codex/AGENTS.md":             "be exact\n\n" + domain.Guide(), ".codex/agents/critic.toml": "mine", ".codex/agents/reader.toml": "packaged",
 	} {
 		if got[name] != want {
 			t.Errorf("%s says %q", name, got[name])

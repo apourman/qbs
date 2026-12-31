@@ -91,7 +91,7 @@ func TestASandboxWithUnsavedWorkStaysWhenItsProjectIsGone(t *testing.T) {
 func TestWorkThatCannotBeSavedWhileQbsClosesIsInterrupted(t *testing.T) {
 	r := &room{told: make(chan struct{}), lost: noMemory}
 	kept := &shelf{workers: []lanes.Worker{{ID: "1", Item: "001-crane", State: lanes.Working}}}
-	if _, err := usecases.NewRunWorkerUseCase(kept, closes{}, &bells{}, gitless{}, r, noDesk{}, stoppable{agent{room: r}}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
+	if _, err := usecases.NewRunWorkerUseCase(kept, closes{}, &bells{}, gitless{}, r, noDesk{}, lanes.Agents{stoppable{agent{room: r}}}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
 		t.Fatal(err)
 	}
 	if w := kept.workers[0]; !w.CutOff() || w.Sandbox != harbor.Sandbox(1) {
@@ -112,7 +112,7 @@ func TestCarryingOnSavesWhatIsInTheSandboxBeforeItCopiesTheProjectIn(t *testing.
 		there := holds(c.starts, c.lost)
 		worker := killed()
 		kept := &shelf{workers: []lanes.Worker{worker}}
-		if _, err := usecases.NewRunWorkerUseCase(kept, always{}, &bells{}, gitless{}, there, noDesk{}, agent{room: there.room}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
+		if _, err := usecases.NewRunWorkerUseCase(kept, always{}, &bells{}, gitless{}, there, noDesk{}, lanes.Agents{agent{room: there.room}}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
 			t.Fatal(err)
 		}
 		if w := kept.workers[0]; w.Sandbox != c.held || !slices.Equal(there.did, c.did) || (w.State == lanes.Failed) != (c.held != "") {

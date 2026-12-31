@@ -117,7 +117,7 @@ func aChatInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.San
 
 	// A worker of the same project shares the sign-in, which not even an administrator there can
 	// change, and neither sees nor changes what the chat was told.
-	if _, err := rooms.Open(ctx, project, worker); err != nil {
+	if _, err := rooms.Open(ctx, project, "Claude", worker); err != nil {
 		t.Fatal(err)
 	}
 	inside(worker, "sudo sh -c 'mount -o remount,rw /sign-in/claude; rm -f /sign-in/claude/signed-in; echo mine >/sign-in/claude/.credentials.json' 2>&1 || true")

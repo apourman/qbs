@@ -78,7 +78,7 @@ type (
 type Tools struct {
 	// Items returns the use cases for the backlog of project.
 	Items          func(project lanes.Project) (Items, error)
-	Models         []lanes.Model
+	ShowAgents     ShowAgents
 	ShowLane       ShowLane
 	ShowWorker     ShowWorker
 	EndCommand     EndCommand
@@ -103,11 +103,7 @@ var touches = schema{"type": "array", "items": schema{"type": "string"}, "descri
 
 // Tools implements lanes.Toolbox.
 func (t Tools) Tools() []lanes.Tool {
-	names, about := make([]string, len(t.Models)), "Which model does it. Take the cheapest that will do it well, unless the user named one. The cheapest first:"
-	for i, model := range t.Models {
-		names[i] = model.Name
-		about += " " + model.Name + " for " + model.For + ";"
-	}
+	names, about := t.models()
 	return []lanes.Tool{
 		tool("project", "See the project: its files, its latest changes, its workers, and what cannot be built or checked in a sandbox.", schema{}),
 		tool("backlog", "Read the project's backlog: every item that is not done, those of them with a word, or all of one item.", schema{
@@ -130,7 +126,7 @@ func (t Tools) Tools() []lanes.Tool {
 			"task":    words("Everything the worker has to know. It has seen nothing of this conversation. With an item, only what the user said beyond that."),
 			"item":    words("The number of the backlog item that it builds, when there is one. Its text goes to the worker, and qbs keeps its status. It has to be its turn on the list. One that is not on it yet comes to its end."),
 			"touches": touches,
-			"model":   schema{"type": "string", "enum": names, "description": strings.TrimSuffix(about, ";") + "."},
+			"model":   schema{"type": "string", "enum": names, "description": about},
 		}, "title", "task", "model"),
 		tool("tell_worker", "Send a worker a message: a change of mind, or what is not right yet. One at work hears it while it works. One that ended carries on from where it was.", schema{
 			"worker": words(which), "message": words("What to tell it, with everything it has to know."),
@@ -457,6 +453,22 @@ func broughtIn(brought workers.BroughtInWork) (string, error) {
 		return said + " It is NOT done: the user has to check what no worker could. qbs shows them this list. Pass it on, and do not call the work done." + quoted(bullets("Left to check:", brought.Left)), nil
 	}
 	return said, nil
+}
+
+// models are the names of those that a worker can use, and what the chat has to know to choose one.
+func (t Tools) models() (names []string, about string) {
+	about = "Which model does it, and so which agent. Take the cheapest that will do it well, unless the user named one. The cheapest first:"
+	ready := t.ShowAgents.Execute()
+	for i, agent := range ready {
+		if i > 0 {
+			about += " " + agent.Name + " is another agent, with a plan of its own. Take it when the user asks for it, for some of several workers at once so that the work is spread, or when " + ready[0].Name + " failed at it or its plan is nearly used up:"
+		}
+		for _, model := range agent.Models {
+			names, about = append(names, model.Name), about+" "+model.Name+" for "+model.For+";"
+		}
+		about = strings.TrimSuffix(about, ";") + "."
+	}
+	return names, about
 }
 
 func (t Tools) startWorker(project lanes.Project, in asked) (string, error) {

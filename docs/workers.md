@@ -1,6 +1,6 @@
 # Workers
 
-A worker is Claude in a [sandbox](sandboxes.md) of its own. You give it an item of a project's
+A worker is Claude, or [Codex](#codex-as-a-worker), in a [sandbox](sandboxes.md) of its own. You give it an item of a project's
 backlog, it builds that on its own copy of the project, and you decide what happens with the
 result. The project's [chat](chat.md) starts workers too, and decides that for you. Of your files a worker
 sees only what [it works with](#what-it-has-to-work-with), and nothing of your network or another project.
@@ -20,7 +20,34 @@ Open an item and press **Give it to a worker**. It starts from the staging branc
 `next`, as your code server has it, or from the project's own branch when there is no `next`. So the
 project needs a Git repository with at least one commit. Files that Git ignores do not come along.
 
-The item shows what the worker does while it does it. You can close the page.
+Beside the button you pick who builds it: Claude with its usual model, or one of its models or Codex's. In the
+[chat](chat.md) you say it, or the chat picks one.
+
+The item shows what the worker does while it does it, with the model and the tokens that its agent says. You can close the page.
+
+## Codex as a worker
+
+Codex is OpenAI's agent. You do not need it: it only gives you more workers to choose from, with a plan of its own.
+The chats stay Claude.
+
+1. In **Setup**, under Who works for you, press **Sign in to Codex**. Codex's own command opens OpenAI's page,
+   and qbs does not see your password, code or key. You need a ChatGPT plan with Codex, such as Plus or Pro.
+2. Pick a Codex model beside **Give it to a worker**, or tell the chat to give work to Codex. The chat also does that by itself to spread
+   several workers at once, and when Claude failed at something or its plan is nearly used up.
+
+- **It does what any worker does,** with the same notes, skills and rules, and its work comes in the same way. Your
+  instructions and helper agents for it come from `~/.codex/` (`AGENTS.md`, `agents/`). Your own sign-in and settings there are not used.
+- **It remembers nothing of the project,** and gets no tools for what you connected to ChatGPT, such as your mail.
+- **Its sandboxes are its own,** so no Claude worker can read the sign-in to Codex, and no Codex worker the one to Claude.
+  That takes 1.7 GB of disk or more for each project in which Codex works.
+- **Signing in needs port 1455** of this computer, since OpenAI's page comes back to no other. qbs says when another program
+  has it, such as a sign-in to Codex that is open elsewhere. `qbs workers sign-in codex` needs no port: it shows a code to
+  type on OpenAI's page. Allow that first in ChatGPT's settings, under Security.
+- **OpenAI may learn** from what a personal ChatGPT plan sends, your project's code included, until you turn that off
+  in ChatGPT's settings.
+
+OpenAI allows this for a free and open program on your own computer, with your own plan. It does not for one that is sold or
+runs on a server for others.
 
 ## When a worker asks
 
@@ -93,19 +120,20 @@ These packaged skills do not fit a sandbox, so no worker has them:
 
 ## Your sign-in
 
-You sign in once, and Claude uses that in every sandbox. Claude has no way to keep it from what runs beside it
-there. So a worker that a web page or a file talked into something bad could:
+You sign in once, and Claude uses that in every sandbox of its own. Claude has no way to keep it from what runs beside it
+there, and neither has Codex. So a worker that a web page or a file talked into something bad could:
 
 - read the sign-in and send it to somebody, who can then use it too, until you end it,
 - renew it for them, which ends yours, so that you have to sign in again,
 - use up your plan,
 - read your name and email address, and
-- reach what you connected to your Claude account, such as your mail, and your sessions of Claude Code in the cloud.
+- reach what you connected to your Claude or ChatGPT account, such as your mail, and your sessions of Claude Code or Codex in the cloud.
 
 It cannot change or delete the sign-in, and it cannot read the conversations of your other projects.
 
 If you think that happened, end it: on claude.ai, in Settings under Account, log Claude Code out. Then run
-**Sign in again** in Setup. To give workers less, take off what you connected to your Claude account and do not need.
+**Sign in again** in Setup. For Codex that alone is enough: its command ends the earlier sign-in first, also when you
+then cancel. To give workers less, take off what you connected to your Claude account and do not need.
 
 Every few hours the sign-in has to be renewed. Claude does that by itself, and a worker or a chat then
 stands still for a few seconds. It says so, and so it does when you have to sign in again.

@@ -6,19 +6,28 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
+	"strings"
 
 	lanes "github.com/apourman/qbs/core/lanes/domain"
 	"github.com/apourman/qbs/core/lanes/usecases"
 )
 
-// SignInToAgent lets the user sign in to the agent that workers are.
+// SignInToAgent lets the user sign in to one agent.
 type SignInToAgent interface {
 	Execute(ctx context.Context, in usecases.SignInToAgentInput) (signedIn bool, err error)
 }
 
+// Agent is one that workers can be.
+type Agent struct {
+	Name          string
+	SignInToAgent SignInToAgent
+}
+
 // Commands runs qbs workers.
 type Commands struct {
-	SignInToAgent SignInToAgent
+	// Agents has the usual one first, who all chats are too.
+	Agents []Agent
 	// Terminal is the user's own. The agent's command gets it as it is, so qbs reads nothing
 	// of what is typed or answered there.
 	Terminal lanes.Terminal
@@ -26,13 +35,21 @@ type Commands struct {
 
 // Workers runs qbs workers args.
 func (c Commands) Workers(args []string, stdout io.Writer) error {
-	if len(args) != 1 || args[0] != "sign-in" {
-		return errors.New("workers takes sign-in")
+	if len(args) == 0 || len(args) > 2 || args[0] != "sign-in" {
+		return errors.New("workers takes sign-in, and the name of an agent such as codex after it")
 	}
-	if _, err := fmt.Fprintln(stdout, "Starting a sandbox to sign in to Claude in. What you type goes to Claude's own command, and qbs does not read it."); err != nil {
+	agent := c.Agents[0]
+	if len(args) == 2 {
+		i := slices.IndexFunc(c.Agents, func(a Agent) bool { return strings.EqualFold(a.Name, args[1]) })
+		if i < 0 {
+			return fmt.Errorf("qbs knows no agent called %s", args[1])
+		}
+		agent = c.Agents[i]
+	}
+	if _, err := fmt.Fprintf(stdout, "Starting a sandbox to sign in to %s in. What you type goes to %s's own command, and qbs does not read it.\n", agent.Name, agent.Name); err != nil {
 		return err
 	}
-	signedIn, err := c.SignInToAgent.Execute(context.Background(), usecases.SignInToAgentInput{Terminal: c.Terminal})
+	signedIn, err := agent.SignInToAgent.Execute(context.Background(), usecases.SignInToAgentInput{Terminal: c.Terminal})
 	if trouble, ok := errors.AsType[lanes.Trouble](err); ok && trouble.Help == lanes.SetUp {
 		return errors.New(trouble.Text + " Run: qbs sandboxes setup")
 	}
@@ -42,6 +59,10 @@ func (c Commands) Workers(args []string, stdout io.Writer) error {
 	if !signedIn {
 		return errors.New("you are not signed in; run it again")
 	}
-	_, err = fmt.Fprintln(stdout, "You are signed in, for the chats and workers of every project.")
+	who := "workers"
+	if agent.Name == c.Agents[0].Name {
+		who = "chats and workers"
+	}
+	_, err = fmt.Fprintf(stdout, "You are signed in, for the %s of every project.\n", who)
 	return err
 }

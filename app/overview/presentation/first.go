@@ -35,9 +35,10 @@ type (
 // SignInWait is how long a sign-in waits for the user. It holds a sandbox meanwhile.
 const SignInWait = 20 * time.Minute
 
-// SigningIn has the user sign in to the agent, one at a time. Every page can follow it, and it
+// SigningIn has the user sign in to one agent, once at a time. Every page can follow it, and it
 // goes on when the page that began it is closed.
 type SigningIn struct {
+	agent         string
 	signInToAgent SignInToAgent
 	showSignIn    ShowSignIn
 	wait          time.Duration
@@ -51,9 +52,9 @@ type SigningIn struct {
 	running sync.WaitGroup
 }
 
-// NewSigningIn returns the one that runs signInToAgent, which waits that long.
-func NewSigningIn(signInToAgent SignInToAgent, showSignIn ShowSignIn, wait time.Duration) *SigningIn {
-	return &SigningIn{signInToAgent: signInToAgent, showSignIn: showSignIn, wait: wait}
+// NewSigningIn returns the one that runs signInToAgent for the agent called agent, and waits that long.
+func NewSigningIn(agent string, signInToAgent SignInToAgent, showSignIn ShowSignIn, wait time.Duration) *SigningIn {
+	return &SigningIn{agent: agent, signInToAgent: signInToAgent, showSignIn: showSignIn, wait: wait}
 }
 
 // agentSignInView is how the sign-in to the agent stands.
@@ -71,7 +72,7 @@ func (s *SigningIn) view() (agentSignInView, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	shown, err := s.showSignIn.Execute()
-	view := agentSignInView{Agent: shown.Agent, Doing: s.stop != nil, Link: s.link, Failed: s.failed}
+	view := agentSignInView{Agent: s.agent, Doing: s.stop != nil, Link: s.link, Failed: s.failed}
 	if !shown.At.IsZero() {
 		view.At = &shown.At
 	}
@@ -128,25 +129,34 @@ func addFirst(mux *http.ServeMux, page Page) {
 	mux.HandleFunc("POST /api/setup/first-start", change(page.Changing, func(body struct{ State projects.FirstStart }) (string, error) {
 		return page.KeepFirstStart.Execute(body.State)
 	}))
-	if page.SigningIn == nil {
+	if len(page.SigningIn) == 0 {
 		return
 	}
 	mux.HandleFunc("GET /api/sign-in", func(w http.ResponseWriter, _ *http.Request) {
-		view, err := page.SigningIn.view()
-		if err != nil {
-			fail(w, err)
-			return
+		all := make([]agentSignInView, len(page.SigningIn))
+		for i, one := range page.SigningIn {
+			var err error
+			if all[i], err = one.view(); err != nil {
+				fail(w, err)
+				return
+			}
 		}
 		w.Header().Set("cache-control", "no-store")
-		web.Send(w, http.StatusOK, view)
+		web.Send(w, http.StatusOK, all)
 	})
-	// Both answer at once, or qbs would not end before the user signed in.
-	mux.HandleFunc("POST /api/sign-in", change(&sync.Mutex{}, func(struct{}) (string, error) {
-		page.SigningIn.begin()
-		return "", nil
-	}))
-	mux.HandleFunc("POST /api/sign-in/stop", change(&sync.Mutex{}, func(struct{}) (string, error) {
-		page.SigningIn.leave()
-		return "", nil
-	}))
+	// Both answer at once, or qbs would not end before the user signed in. Without a name it is the
+	// first agent, whom every chat needs.
+	with := func(do func(*SigningIn)) http.HandlerFunc {
+		return change(&sync.Mutex{}, func(body struct{ Agent string }) (string, error) {
+			for _, one := range page.SigningIn {
+				if body.Agent == "" || one.agent == body.Agent {
+					do(one)
+					return "", nil
+				}
+			}
+			return "qbs knows no such agent.", nil
+		})
+	}
+	mux.HandleFunc("POST /api/sign-in", with((*SigningIn).begin))
+	mux.HandleFunc("POST /api/sign-in/stop", with((*SigningIn).leave))
 }

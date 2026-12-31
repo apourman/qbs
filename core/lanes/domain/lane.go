@@ -27,8 +27,26 @@ func (p Project) sandboxes() string {
 	return "qbs-" + strings.TrimLeft(name[:min(len(name), 30)]+"-", "-") + hex.EncodeToString(hash[:4]) + "-"
 }
 
-// Sandbox names the nth sandbox of the project's workers.
+// Sandbox names the nth sandbox of the project's workers that are Claude.
 func (p Project) Sandbox(n int) string { return p.sandboxes() + fmt.Sprint(n) }
+
+// SandboxOf names the nth sandbox of those that are the agent called agent. Each agent has its own,
+// since each has a sign-in there that is nobody else's business. Claude's have no name in theirs, as
+// before there were others.
+func (p Project) SandboxOf(agent string, n int) string {
+	if agent == "" || agent == "Claude" {
+		return p.Sandbox(n)
+	}
+	return p.sandboxes() + strings.ToLower(agent) + "-" + fmt.Sprint(n)
+}
+
+// SandboxTo names the sandbox in which only the command of the agent called agent runs, to do what.
+func SandboxTo(what, agent string) string {
+	if agent == "Claude" {
+		return "qbs-" + what
+	}
+	return "qbs-" + what + "-" + strings.ToLower(agent)
+}
 
 // Sandboxes returns those of kept that are the project's, that of its chat included.
 func (p Project) Sandboxes(kept map[string]bool) []string {
