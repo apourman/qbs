@@ -5,9 +5,9 @@ stays under its authors' own licences.
 
 That work reaches a computer in one of three ways, and each section says which:
 
-- **qbs holds it,** so it comes with every copy of qbs and of its Windows window: the skills,
-  the gitleaks rules, CodeMirror, gopkg.in/yaml.v3, Go and what the window is built from.
-- **qbs fetches it** from its makers, unchanged, at a press: Git, the sandbox program, Forgejo.
+- **`qbs` or its Windows window holds it,** so every copy passes it on: the skills, the gitleaks
+  rules, CodeMirror, gopkg.in/yaml.v3, Go and what the window is built from.
+- **qbs fetches it** from its makers at a press: Git, the sandbox program, Forgejo.
 - **Your computer builds it,** from downloads from its makers: the starting image of sandboxes.
 
 qbs passes on only the first kind.
@@ -30,7 +30,8 @@ downloads it from its makers' release, into `~/.qbs/git`, where its licences lie
 
 - Git is under the [GNU GPL, version 2](core/shared/data/git-COPYING.txt), and `qbs` carries
   that text for the Linux download, which comes without it. Its source is at
-  <https://github.com/git/git/tree/v2.56.1>.
+  <https://github.com/git/git/tree/v2.56.1>, and that of the Windows build at
+  <https://github.com/git-for-windows/git/tree/v2.56.1.windows.2>.
 - Windows: MinGit of [Git for Windows](https://github.com/git-for-windows/git/releases/tag/v2.56.1.windows.2),
   which also holds other programs, such as GNU tools, curl and OpenSSL, each under its own
   licence (`LICENSE.txt`, `ucrt64/share/licenses` and `usr/share/licenses` in the folder). The
@@ -113,7 +114,7 @@ its makers, and runs it as programs of their own.
 
 qbs carries nothing of it. When you choose the Forgejo that comes with qbs, your computer
 downloads its makers' official image from
-[codeberg.org](https://codeberg.org/forgejo/-/packages/container/forgejo/15.0.15), and qbs runs it
+[codeberg.org](https://codeberg.org/forgejo/-/packages/container/forgejo/15.0.15-rootless), and qbs runs it
 unchanged in a sandbox of its own. [Forgejo](https://forgejo.org) is under the
 [GNU GPL, version 3 or later](https://codeberg.org/forgejo/forgejo/src/tag/v15.0.15/LICENSE), and
 its source is at <https://codeberg.org/forgejo/forgejo/src/tag/v15.0.15>. The other programs in

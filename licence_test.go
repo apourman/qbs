@@ -92,7 +92,7 @@ func TestNoticesHoldTheLicencesOfEveryModule(t *testing.T) {
 	words := func(text []byte) string { return strings.Join(strings.Fields(string(text)), " ") }
 	notices := words(file)
 	seen := map[string]bool{}
-	for _, build := range []struct{ module, program, system string }{
+	for _, build := range []struct{ dir, program, system string }{
 		{".", "./cli/cmd/qbs", "linux"},
 		{".", "./cli/cmd/qbs", "windows"},
 		{".", "./cli/cmd/qbs", "darwin"},
@@ -101,7 +101,7 @@ func TestNoticesHoldTheLicencesOfEveryModule(t *testing.T) {
 		for _, arch := range []string{"amd64", "arm64"} {
 			list := exec.Command("go", "list", "-tags", "production", "-deps", "-f",
 				"{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}}\t{{.Dir}}\t{{end}}{{end}}{{.Dir}}", build.program)
-			list.Dir = build.module
+			list.Dir = build.dir
 			list.Env = append(os.Environ(), "GOOS="+build.system, "GOARCH="+arch, "CGO_ENABLED=0")
 			out, err := list.Output()
 			if err != nil {
@@ -109,7 +109,7 @@ func TestNoticesHoldTheLicencesOfEveryModule(t *testing.T) {
 			}
 			for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 				fields := strings.Split(line, "\t")
-				if len(fields) != 3 { // the standard library, and the window's own packages
+				if len(fields) != 3 { // the standard library, and the program's own packages
 					continue
 				}
 				module, root, dir := fields[0], fields[1], fields[2]
