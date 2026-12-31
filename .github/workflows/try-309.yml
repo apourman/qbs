@@ -14,6 +14,11 @@ permissions:
 
 jobs:
   try:
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [before, after, raw]
+        copy: [1, 2]
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -21,27 +26,17 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Before
+      - name: As it was
+        if: matrix.what == 'before'
         shell: bash
         run: |
           git fetch -q --depth 1 origin next
           git show FETCH_HEAD:core/shared/data/program.go > core/shared/data/program.go
           echo 'func PutBack(string) bool { return false }' >> core/shared/data/program.go
-          go test -count=1 -v -run 'TestProbePutProgram' ./core/tests/shared/data
-        continue-on-error: true
-      - name: After
+      - name: Under load
         shell: bash
         run: |
-          git checkout -q core/shared/data/program.go
-          git status --short
-          go test -count=1 -v -run 'TestProbePutProgram' ./core/tests/shared/data
-        continue-on-error: true
-      - name: A browser for the pages
-        shell: bash
-        run: |
-          installed=$(npx --yes @puppeteer/browsers@3.3.1 install "chrome-headless-shell@159.0.8154.112" --path "$RUNNER_TEMP/browser" | tail -n 1)
-          echo "QBS_TEST_CHROME=${installed#* }" >> "$GITHUB_ENV"
-          echo "QBS_TEST_NEEDS_CHROME=1" >> "$GITHUB_ENV"
-      - name: Updates from the page
-        run: go test -count=1 -v -run 'Update|Press|Replaced|Restart' ./cli/tests/cmd/qbs ./app/tests/overview/...
+          [ ${{ matrix.what }} != raw ] || export QBS_RAW=1
+          go test -count=1 -timeout 25m -v -run 'TestProbeUnderLoad' ./core/tests/shared/data
+          [ ${{ matrix.what }} = raw ] || go test -count=20 -v -run 'TestARunningProgram' ./core/tests/shared/data | grep -v RUN
         continue-on-error: true
