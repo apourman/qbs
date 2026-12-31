@@ -15,10 +15,10 @@ func TestUninstallQbsLeavesAnIconThatIsNotItsOwn(t *testing.T) {
 		did      []string
 		want     app.UninstalledQbs
 	}{
-		"installed":      {computer{installed: true, icon: ours}, []string{"remove, icon too: true"}, app.UninstalledQbs{Installed: true, Icon: true}},
-		"WSL's icon":     {computer{installed: true, icon: wslIcon}, []string{"remove, icon too: false"}, app.UninstalledQbs{Installed: true, WSL: "Ubuntu"}},
-		"only the icon":  {computer{icon: ours}, []string{"remove, icon too: true"}, app.UninstalledQbs{Installed: true, Icon: true}},
-		"no icon":        {computer{installed: true}, []string{"remove, icon too: false"}, app.UninstalledQbs{Installed: true}},
+		"installed":      {computer{installed: true, icon: ours}, []string{"remove, icon too: true"}, app.UninstalledQbs{Installed: true, Icon: true, Projects: `C:\code`, Notes: notesIn}},
+		"WSL's icon":     {computer{installed: true, icon: wslIcon}, []string{"remove, icon too: false"}, app.UninstalledQbs{Installed: true, WSL: "Ubuntu", Notes: notesIn}},
+		"only the icon":  {computer{icon: ours}, []string{"remove, icon too: true"}, app.UninstalledQbs{Installed: true, Icon: true, Projects: `C:\code`, Notes: notesIn}},
+		"no icon":        {computer{installed: true}, []string{"remove, icon too: false"}, app.UninstalledQbs{Installed: true, Notes: notesIn}},
 		"nothing at all": {computer{icon: wslIcon}, nil, app.UninstalledQbs{}},
 	} {
 		done, err := app.NewUninstallQbsUseCase(&c.computer).Execute()

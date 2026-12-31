@@ -124,8 +124,9 @@ the image are under their own licences.
 
 The Windows window shows its page with Microsoft's
 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), a part of Windows 11
-and of most Windows 10 computers. qbs neither carries nor fetches it. What the window itself holds
-for it is under **The Windows window**, below.
+and of most Windows 10 computers. qbs does not carry it. Where it is missing, the installer for
+Windows downloads Microsoft's own installer of it from Microsoft, at a yes, under Microsoft's
+terms. What the window itself holds for it is under **The Windows window**, below.
 
 ## gopkg.in/yaml.v3
 

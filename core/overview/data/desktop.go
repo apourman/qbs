@@ -20,6 +20,8 @@ type Desktop struct {
 	Icon []byte
 	// Notices are the licences of what qbs's own window is built from.
 	Notices []byte
+	// Licence is qbs's own, which its installation on Windows holds.
+	Licence []byte
 }
 
 // These browsers show a page as an app, with --app=<address>. Firefox has no such thing.

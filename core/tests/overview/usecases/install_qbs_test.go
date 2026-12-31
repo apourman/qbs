@@ -11,7 +11,7 @@ import (
 	app "github.com/apourman/qbs/core/overview/usecases"
 )
 
-const installedIn = `C:\Programs\qbs`
+const installedIn, notesIn = `C:\Programs\qbs`, `C:\notes`
 
 // computer is a Windows that keeps what was done to it.
 type computer struct {
@@ -32,6 +32,18 @@ func (c *computer) PutWindow(program []byte, version string) error {
 	c.did = append(c.did, "put "+string(program)+" "+version)
 	return nil
 }
+
+func (c *computer) PutLinux(archive []byte, version string) error {
+	c.did = append(c.did, "put "+string(archive)+" "+version)
+	return nil
+}
+
+func (c *computer) Open(projects string) error {
+	c.did = append(c.did, "open "+projects)
+	return nil
+}
+
+func (c *computer) Notes() string { return notesIn }
 
 func (c *computer) AddWindowIcon(projects string) error {
 	c.did = append(c.did, "window icon for "+projects)
@@ -84,5 +96,23 @@ func TestInstallQbs(t *testing.T) {
 		if (said == nil) != (c.why == "") || said != nil && !strings.Contains(said.Error(), c.why) {
 			t.Errorf("%s: said %v, want %q", name, said, c.why)
 		}
+	}
+}
+
+func TestInstallQbsPutsTheQbsForLinuxBesideItAndOpens(t *testing.T) {
+	const window, linux = "qbs-window_1.2.3_windows_amd64.exe", "qbs_1.2.3_linux_amd64.tar.gz"
+	sums := fmt.Sprintf("%x  %s\n%x  %s\n", sha256.Sum256([]byte("window")), window, sha256.Sum256([]byte("linux")), linux)
+	var c computer
+	_, err := app.NewInstallQbsUseCase(&c, published{window: "window", linux: "linux", "SHA256SUMS": sums}, "1.2.3", "amd64").
+		Execute(app.InstallQbsInput{Projects: `C:\code`, Open: true})
+	want := `put qbs, put window 1.2.3, put linux 1.2.3, window icon for C:\code, open C:\code`
+	if did := strings.Join(c.did, ", "); err != nil || did != want {
+		t.Errorf("did %q, %v, want %q", did, err, want)
+	}
+	c = computer{}
+	_, err = app.NewInstallQbsUseCase(&c, published{window: "window", linux: "another", "SHA256SUMS": sums}, "1.2.3", "amd64").
+		Execute(app.InstallQbsInput{Projects: `C:\code`})
+	if err == nil || len(c.did) > 0 {
+		t.Errorf("a changed qbs for Linux: did %q, %v", c.did, err)
 	}
 }

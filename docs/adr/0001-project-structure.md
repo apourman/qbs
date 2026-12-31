@@ -114,8 +114,8 @@ project's.
   release scripts. With one module the compiler stops only cycles, so the layer guard checks
   who imports what. The root Go package also stays, because `go:embed` reaches only its own
   directory and below. The catalog in `.agents/skills` is therefore embedded from the root,
-  and the root package imports no other. `THIRD_PARTY_NOTICES.md` is embedded there too, since
-  qbs puts it beside the window it installs.
+  and the root package imports no other. `THIRD_PARTY_NOTICES.md` and `LICENSE` are embedded
+  there too, since qbs puts them beside what it installs.
 - **The layer guard is a Go test**, `layers_test.go`, not `go-arch-lint` or depguard. It needs
   only the standard library and runs in `go test ./...`, so `make test` needs no new tool. It
   sits at the root, beside the conventions check, `conventions_test.go`, because both span the
@@ -223,7 +223,7 @@ allow VERSION the release version, stamped into the binary
 allow release-please-config.json release-please configuration
 allow go.mod the Go module root stays at the repository root (see Deviations)
 allow go.sum module checksums, beside go.mod
-allow builtin_skills.go the root package embeds .agents/skills and the notices (see Deviations)
+allow builtin_skills.go the root package embeds .agents/skills, the licence and the notices (see Deviations)
 allow layers_test.go repo-wide test: the layer guard
 allow conventions_test.go repo-wide test: the conventions check
 allow structure_test.go repo-wide test: shared context is untracked

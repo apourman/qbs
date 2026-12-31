@@ -45,7 +45,7 @@ var usualForgejo = "http://localhost:3000"
 
 // overviewCommands wires qbs app, which serves its page at address.
 func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overviewcli.FindBacklog, findNotes overviewdomain.FindNotes, address string, synced []overviewpage.ComparePart, executable executablefiles.Executable, sandboxes sandboxCases, lanes laneCases) overviewcli.Commands {
-	desktop := overviewfiles.Desktop{Icon: web.Icon, Notices: qbs.Notices}
+	desktop := overviewfiles.Desktop{Icon: web.Icon, Notices: qbs.Notices, Licence: qbs.Licence}
 	_, usual, _ := net.SplitHostPort(address)
 	home, _ := os.UserHomeDir()
 	instances, records := overviewfiles.Instances{Key: appKey}, overviewfiles.Records{Dir: filepath.Join(home, ".config", "qbs", "apps")}
@@ -87,7 +87,16 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 		CheckConnection: overview.NewCheckConnectionUseCase(overviewfiles.Connections{}),
 	}
 	if runtime.GOOS == "windows" {
-		installation := overviewfiles.Installation{Name: installName, Desktop: desktop, Settings: filepath.Join(home, ".config", "qbs")}
+		installation := overviewfiles.Installation{Name: installName, Desktop: desktop, Settings: filepath.Join(home, ".config", "qbs"),
+			NotesFolder: func() string {
+				notes, _ := projectfiles.Settings{Home: home}.NotesFolders()
+				return notes
+			}}
+		commands.ShowInstallation = overview.NewShowInstallationUseCase(installation)
+		commands.ShowBox = overview.NewShowBoxUseCase(overviewfiles.Boxes{})
+		commands.SwitchOnSandboxes = sandboxes.SwitchOnSandboxes
+		commands.AddWebView = overview.NewAddWebViewUseCase(overviewfiles.WebView{Client: http.DefaultClient})
+		commands.DefaultProjects = filepath.Join(home, "Projects")
 		commands.InstallQbs = overview.NewInstallQbsUseCase(installation, releasefiles.GitHub{Client: http.DefaultClient}, version, runtime.GOARCH)
 		commands.UninstallQbs = overview.NewUninstallQbsUseCase(installation)
 	}
