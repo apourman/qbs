@@ -75,6 +75,9 @@ func TestAComputerWithoutGit(t *testing.T) {
 		// The test's own Git stays, for what stands in for the code server.
 		t.Setenv("QBS_TEST_PATH", c.Path("bin")+string(os.PathListSeparator)+hideGit(t))
 		t.Setenv("GIT_CONFIG_NOSYSTEM", "") // the settings that come with the brought Git apply
+		// Where Git's installer for Windows puts it, which qbs looks in too.
+		t.Setenv("ProgramFiles", c.Path("programs"))
+		t.Setenv("ProgramW6432", c.Path("programs"))
 		config := strings.Replace(c.Read(".gitconfig"), "[user]\n\tname = me\n\temail = me@example.com\n", "", 1)
 		c.write(config, ".gitconfig")
 		sandboxes.StandIn(t, c.Path(".qbs", "sandboxes"))

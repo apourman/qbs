@@ -221,10 +221,10 @@ type setupView struct {
 	GitHub          readyView         `json:"github"`
 	Nearby          serverView        `json:"nearby"`
 	Author          authorView        `json:"author"`
-	Git             gitView           `json:"git"`
 	GitProblem      string            `json:"gitProblem"`
 	SettingsProblem string            `json:"settingsProblem"`
 	Bundled         bundledView       `json:"bundled"`
+	Git             gitView           `json:"git"`
 }
 
 // gitView is the Git that qbs runs.
