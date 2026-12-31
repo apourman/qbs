@@ -81,8 +81,8 @@ type Worker struct {
 	State           State
 	// Waiting says that it is not its turn yet, or that there is no memory free for it.
 	Waiting bool
-	// Sandbox has its copy while it is at work. A qbs that starts finds there what one that was
-	// killed did not save.
+	// Sandbox has its copy while it is at work, and for as long as something there is not saved,
+	// whatever failed. No other worker gets it then, and only the user has it cleared.
 	Sandbox        string
 	Trouble        Trouble
 	Started, Ended time.Time
@@ -208,6 +208,30 @@ func (w *Worker) Finish(report Report, made string, changes []Change, diskFull b
 		// Whoever asked for the worker, its question goes to the chat.
 		w.State, w.ByChat = Asking, true
 	}
+}
+
+// Rescued takes what was saved from the sandbox of w later than it should have been. How w is
+// stays as it was.
+func (w *Worker) Rescued(report Report, made string, changes []Change) {
+	state, byChat := w.State, w.ByChat
+	w.Finish(report, made, changes, false)
+	w.State, w.ByChat, w.Sandbox = state, byChat, ""
+}
+
+// Unsaved says why nothing was saved of what w made last, for its steps.
+func Unsaved(why error) Step {
+	return Step{At: time.Now(), Text: "What it made last stays in its sandbox, not saved: " + why.Error()}
+}
+
+// Held returns the sandboxes of workers that have work in them, each with the id of the worker.
+func Held(workers []Worker) map[string]string {
+	held := map[string]string{}
+	for _, w := range workers {
+		if w.Sandbox != "" {
+			held[w.Sandbox] = w.ID
+		}
+	}
+	return held
 }
 
 // Tell gives w a message of the project's chat. on says whether it is at work. If it is not, it

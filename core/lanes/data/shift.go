@@ -15,9 +15,12 @@ type Shift struct {
 	// Most returns how many workers work at a time, of all projects together. Without it that is
 	// the usual number.
 	Most func() (int, error)
-	mu   sync.Mutex
-	on   map[place]*work
-	held map[place]*sync.Mutex
+	// Workers reads those of a project. A sandbox that one of them names holds work of it that is
+	// not saved, so no other gets it.
+	Workers func(lanes.Project) ([]lanes.Worker, error)
+	mu      sync.Mutex
+	on      map[place]*work
+	held    map[place]*sync.Mutex
 	// visits counts those there ever were, to name them.
 	visits int
 	// changed is closed when a place may be free.
@@ -53,7 +56,8 @@ func (s *Shift) begin(ctx context.Context, at place) *work {
 	return its
 }
 
-// room gives its the first sandbox of the project that nobody has.
+// room gives its the first sandbox of the project that nobody has, and that holds no work of
+// another. A worker whose work is still in one gets that.
 func (s *Shift) room(at place, its *work) {
 	taken := map[int]bool{}
 	for other, theirs := range s.on {
@@ -61,8 +65,24 @@ func (s *Shift) room(at place, its *work) {
 			taken[theirs.n] = true
 		}
 	}
+	var held map[string]string
+	if s.Workers != nil {
+		// One that cannot be read holds none here. Whoever needs a sandbox reads it first and fails.
+		workers, _ := s.Workers(at.project)
+		held = lanes.Held(workers)
+	}
+	free := func(n int) bool {
+		id := held[at.project.Sandbox(n)]
+		return !taken[n] && (id == "" || id == at.id)
+	}
+	for n := 1; n <= len(taken)+len(held); n++ {
+		if held[at.project.Sandbox(n)] == at.id && free(n) {
+			its.n = n
+			return
+		}
+	}
 	its.n = 1
-	for taken[its.n] {
+	for !free(its.n) {
 		its.n++
 	}
 }

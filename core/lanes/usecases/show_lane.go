@@ -14,6 +14,8 @@ type ShownLane struct {
 	Workers []lanes.Worker
 	// Sandboxes counts those that are kept for its workers.
 	Sandboxes int
+	// Unsaved says that one of them holds work that could not be saved, which clearing loses.
+	Unsaved bool
 }
 
 // ShowLaneUseCase says what a project's workers do, and what they cannot.
@@ -40,6 +42,9 @@ func (u ShowLaneUseCase) Execute(ctx context.Context, project lanes.Project) (Sh
 		return shown, err
 	}
 	shown.Workers = lanes.Latest(workers)
+	for _, id := range lanes.Held(workers) {
+		shown.Unsaved = shown.Unsaved || !u.shift.On(project, id)
+	}
 	// A sandbox that cannot be counted is no reason to hide the rest.
 	kept, _ := u.rooms.Kept(ctx)
 	delete(kept, project.ChatSandbox())

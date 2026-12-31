@@ -61,7 +61,7 @@ func wireLanes(sandboxes sandboxCases) laneCases {
 	}
 	return laneCases{
 		rooms: rooms, servers: &lanefiles.Servers{}, stages: lanefiles.Stages{Rooms: rooms, Disks: filepath.Join(share, "lanes-disks")},
-		kept: kept, shift: &lanefiles.Shift{Most: kept.AtOnce}, calls: &lanefiles.Calls{}, code: &lanefiles.Code{Folder: kept},
+		kept: kept, shift: &lanefiles.Shift{Most: kept.AtOnce, Workers: kept.Workers}, calls: &lanefiles.Calls{}, code: &lanefiles.Code{Folder: kept},
 		agent: claude, talker: claude,
 	}
 }
@@ -231,6 +231,7 @@ func (l laneCases) items(store overviewfiles.Store, later func(run func() error)
 			BringInItem:      workflows.NewBringInItemUseCase(workers.NewBringInWorkUseCase(l.kept, l.shift, l.code, l.servers), addToItem, updateItem, remindOfList),
 			CheckItem:        workflows.NewCheckItemUseCase(workers.NewConfirmCheckUseCase(l.kept), addToItem, updateItem, remindOfList),
 			CarryOn:          workflows.NewCarryOnUseCase(workers.NewShowCutOffUseCase(l.kept, l.shift), passOnToWorker, workers.NewTryChatAgainUseCase(l.calls)),
+			LeaveCutOff:      workflows.NewLeaveInterruptedUseCase(workers.NewLeaveCutOffUseCase(l.kept, l.shift), listItems, updateItem),
 		}, nil
 	}
 }
@@ -272,7 +273,6 @@ func (l laneCases) page(store overviewfiles.Store) lanespage.Lanes {
 		StopLanes:       workers.NewStopLanesUseCase(l.kept, l.shift, l.calls, l.servers),
 		ShowServed:      workers.NewShowServedUseCase(l.kept, l.servers),
 		StopServing:     workers.NewStopServingUseCase(l.kept, l.servers),
-		LeaveCutOff:     workers.NewLeaveCutOffUseCase(l.kept),
 		ChooseAtOnce:    workers.NewChooseAtOnceUseCase(l.kept, l.shift),
 		ShowLane:        workers.NewShowLaneUseCase(l.kept, l.shift, l.rooms),
 		ShowLanes:       workers.NewShowLanesUseCase(l.kept, l.shift, l.calls),

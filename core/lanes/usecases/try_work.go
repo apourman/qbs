@@ -81,6 +81,10 @@ func (u TryWorkUseCase) Execute(ctx context.Context, in TryWorkInput) (TriedWork
 
 // on runs the command on a copy of commit.
 func (u TryWorkUseCase) on(ctx context.Context, in TryWorkInput, commit string) (TriedWork, error) {
+	// Otherwise nobody knows which sandboxes hold work that the copy would take the place of.
+	if _, err := u.lanes.Workers(in.Project); err != nil {
+		return TriedWork{}, err
+	}
 	turn := u.shift.Visit(ctx, in.Project)
 	defer turn.End()
 	if _, err := u.rooms.Open(turn.Ctx, in.Project, turn.Sandbox); err != nil {

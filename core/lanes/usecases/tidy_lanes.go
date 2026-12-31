@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
-	"time"
 
 	lanes "github.com/apourman/qbs/core/lanes/domain"
 )
@@ -26,8 +25,8 @@ func NewTidyLanesUseCase(kept lanes.Lanes, shift lanes.Shift, calls lanes.Calls,
 }
 
 // Execute removes those of projects in folder that are gone, and stops the others that run
-// with no worker or chat in them. What workers had made in them is saved first. Another qbs may
-// look after other folders.
+// with no worker or chat in them. What workers had made in them is saved first. A sandbox whose
+// work could not be saved is never removed. Another qbs may look after other folders.
 func (u TidyLanesUseCase) Execute(ctx context.Context, folder string) error {
 	projects, err := u.lanes.Projects()
 	if err != nil || len(projects) == 0 {
@@ -48,9 +47,11 @@ func (u TidyLanesUseCase) Execute(ctx context.Context, folder string) error {
 		if u.shift.On(project, "") || u.calls.Now(project).Open {
 			continue
 		}
+		workers, problem := u.lanes.Workers(project)
+		held := lanes.Held(workers)
 		for _, name := range project.Sandboxes(kept) {
 			switch {
-			case gone:
+			case gone && problem == nil && held[name] == "": // nobody knows what is held otherwise
 				err = errors.Join(err, u.rooms.Remove(ctx, name))
 			case kept[name] && name == project.ChatSandbox():
 				err = errors.Join(err, u.booths.Close(ctx, project))
@@ -71,19 +72,24 @@ func (u TidyLanesUseCase) recover(ctx context.Context, project lanes.Project, ke
 	}
 	asks := false
 	for _, worker := range workers {
-		if worker.State != lanes.Working || worker.Sandbox == "" && u.shift.On(project, worker.ID) {
+		// One that names a sandbox has work in it, however it ended.
+		if worker.Sandbox == "" && (worker.State != lanes.Working || u.shift.On(project, worker.ID)) {
 			continue
 		}
-		save := func(*lanes.Worker) {}
+		save := func(w *lanes.Worker) { w.Sandbox = "" }
 		if _, there := kept[worker.Sandbox]; there {
 			var closing error
 			save, closing = u.save(ctx, project, worker)
 			err = errors.Join(err, closing)
 			kept[worker.Sandbox] = false
 		}
+		lost := false
 		ended, problem := u.lanes.Update(project, worker.ID, func(w *lanes.Worker) bool {
+			lost = w.State == lanes.Working
 			save(w)
-			w.Sandbox = ""
+			if !lost {
+				return true // it ended before, or the user left it since
+			}
 			if w.State == lanes.Asking {
 				return true // it was done with its turn, and its question stands
 			}
@@ -92,7 +98,7 @@ func (u TidyLanesUseCase) recover(ctx context.Context, project lanes.Project, ke
 			}
 			return true
 		})
-		if err = errors.Join(err, problem); ended.CutOff() || ended.State == lanes.Asking {
+		if err = errors.Join(err, problem); lost && (ended.CutOff() || ended.State == lanes.Asking) {
 			_, problem = u.lanes.UpdateChat(project, func(c *lanes.Chat) { c.WorkerEnded(ended) })
 			err = errors.Join(err, problem)
 			asks = asks || ended.State == lanes.Asking
@@ -108,26 +114,31 @@ func (u TidyLanesUseCase) recover(ctx context.Context, project lanes.Project, ke
 	return errors.Join(err, problem)
 }
 
-// save fetches what worker made from its sandbox, and returns what that changes about it. closing
-// is why the sandbox could not be closed after it.
+// save fetches what worker made from its sandbox, and returns what that changes about it. A
+// worker keeps its sandbox when that fails. closing is why the sandbox could not be closed after.
 func (u TidyLanesUseCase) save(ctx context.Context, project lanes.Project, worker lanes.Worker) (change func(*lanes.Worker), closing error) {
+	report, made, changes, err, closing := rescue(ctx, u.lanes, u.code, u.rooms, project, worker)
+	return func(w *lanes.Worker) {
+		switch {
+		case err != nil:
+			w.Did(lanes.Unsaved(err))
+		case w.State == lanes.Working:
+			w.Finish(report, made, changes, false)
+			w.Sandbox = ""
+		default:
+			w.Rescued(report, made, changes)
+		}
+	}, closing
+}
+
+// rescue takes what worker made out of the sandbox that holds it, and closes that. Its agent may
+// still run in there.
+func rescue(ctx context.Context, kept lanes.Lanes, code lanes.Code, rooms lanes.Rooms, project lanes.Project, worker lanes.Worker) (report lanes.Report, made string, changes []lanes.Change, err, closing error) {
 	ctx, cancel := context.WithTimeout(ctx, saving)
 	defer cancel()
-	var report lanes.Report
-	var made string
-	var changes []lanes.Change
-	// Its agent may still run in there.
-	err := u.rooms.Again(ctx, worker.Sandbox)
-	if err == nil {
-		report, made, changes, err = take(ctx, u.lanes, u.code, u.rooms, RunWorkerInput{Project: project, ID: worker.ID}, worker.Sandbox, worker.From.Commit)
+	if err = rooms.Again(ctx, worker.Sandbox); err == nil {
+		report, made, changes, err = take(ctx, kept, code, rooms, RunWorkerInput{Project: project, ID: worker.ID}, worker.Sandbox, worker.From.Commit)
 	}
 	// Also after a failure, since this is what looks through the notes.
-	closing = u.rooms.Close(context.WithoutCancel(ctx), worker.Sandbox)
-	return func(w *lanes.Worker) {
-		if err != nil {
-			w.Did(lanes.Step{At: time.Now(), Text: "What it made last could not be saved: " + err.Error()})
-			return
-		}
-		w.Finish(report, made, changes, false)
-	}, closing
+	return report, made, changes, err, rooms.Close(context.WithoutCancel(ctx), worker.Sandbox)
 }

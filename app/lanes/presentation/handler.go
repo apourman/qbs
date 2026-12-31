@@ -161,6 +161,7 @@ type Items struct {
 	BringInItem      BringInItem
 	CheckItem        CheckItem
 	CarryOn          CarryOn
+	LeaveCutOff      LeaveCutOff
 	StopWorker       StopItemWorker
 }
 
@@ -177,7 +178,6 @@ type Lanes struct {
 	ShowAtOnce      ShowAtOnce
 	StopChat        StopChat
 	StopLanes       StopLanes
-	LeaveCutOff     LeaveCutOff
 	ChooseAtOnce    ChooseAtOnce
 	ShowLane        ShowLane
 	ShowLanes       ShowLanes
@@ -207,6 +207,8 @@ type laneView struct {
 	Refusal   string       `json:"refusal"`
 	Workers   []workerView `json:"workers"`
 	Sandboxes int          `json:"sandboxes"`
+	// Unsaved says that clearing them loses work.
+	Unsaved bool `json:"unsaved"`
 }
 
 // glimpseView is a lane beside the others, as the page reads all of them again and again.
@@ -493,7 +495,7 @@ func (l Lanes) Close() {
 // lane shows the workers of project.
 func (l Lanes) lane(ctx context.Context, project lanes.Project) (laneView, error) {
 	shown, err := l.ShowLane.Execute(ctx, project)
-	return laneView{shown.Lane.Known, texts(shown.Lane.Limits), shown.Lane.Missing, shown.Lane.Refusal(), views(shown.Workers, viewListed), shown.Sandboxes}, err
+	return laneView{shown.Lane.Known, texts(shown.Lane.Limits), shown.Lane.Missing, shown.Lane.Refusal(), views(shown.Workers, viewListed), shown.Sandboxes, shown.Unsaved}, err
 }
 
 // Handler serves /lanes.js, /lanes.css and what they ask for below /api/lanes/, the page of a
@@ -688,7 +690,11 @@ func (l Lanes) Handler() http.Handler {
 		return refused(refusal), err
 	})
 	do("leave", func(_ context.Context, project lanes.Project, _ chosen) (any, error) {
-		return refused(""), l.LeaveCutOff.Execute(project)
+		items, err := l.Items(project)
+		if err != nil {
+			return nil, err
+		}
+		return refused(""), items.LeaveCutOff.Execute(project)
 	})
 	for _, change := range []workers.ListChange{workers.StopList, workers.GoOnList, workers.ClearList, workers.MoveUp, workers.TakeOut, workers.PutBack} {
 		do("list/"+string(change), func(_ context.Context, project lanes.Project, what chosen) (any, error) {
