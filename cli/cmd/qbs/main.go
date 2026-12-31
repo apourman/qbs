@@ -105,11 +105,11 @@ func main() {
 	}
 }
 
-// arguments are those qbs was started with. The download for Windows that installs qbs is qbs
-// itself under the name qbs-setup, and a double-click gives it none.
+// arguments are those qbs was started with. The download that installs qbs, on Windows and on
+// Linux, is qbs itself under the name qbs-setup, started without any.
 func arguments(system, program string, args []string) []string {
 	name := strings.ToLower(program[strings.LastIndexAny(program, `/\`)+1:])
-	if system == "windows" && len(args) == 0 && strings.HasPrefix(name, "qbs-setup") {
+	if (system == "windows" || system == "linux") && len(args) == 0 && strings.HasPrefix(name, "qbs-setup") {
 		return []string{"setup"}
 	}
 	return args
