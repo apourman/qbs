@@ -14,28 +14,33 @@ permissions:
 
 jobs:
   try:
-    strategy:
-      fail-fast: false
-      matrix:
-        what: [before, after, raw]
-        copy: [1, 2, 3, 4]
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: As it was
-        if: matrix.what == 'before'
+      - name: A browser for the pages
         shell: bash
         run: |
-          git fetch -q --depth 1 origin next
-          git show FETCH_HEAD:core/shared/data/program.go > core/shared/data/program.go
-          echo 'func PutBack(string) bool { return false }' >> core/shared/data/program.go
-      - name: Beside many small files
-        shell: bash
+          installed=$(npx --yes @puppeteer/browsers@3.3.1 install "chrome-headless-shell@159.0.8154.112" --path "$RUNNER_TEMP/browser" | tail -n 1)
+          echo "QBS_TEST_CHROME=${installed#* }" >> "$GITHUB_ENV"
+          echo "QBS_TEST_NEEDS_CHROME=1" >> "$GITHUB_ENV"
+      - name: Replacing
+        run: go test -count=5 ./core/tests/shared/data ./core/tests/selfupdate/...
+      - name: Ended at any moment
+        run: go test -count=30 -run TestAnUpdateThatIsEnded ./core/tests/shared/data
+      - name: Defender as Windows sets it
         run: |
-          [ ${{ matrix.what }} != raw ] || export QBS_RAW=1
-          go test -count=1 -timeout 25m -v -run 'TestProbeUnderLoad' ./core/tests/shared/data
-        continue-on-error: true
+          Set-MpPreference -MAPSReporting Disabled -SubmitSamplesConsent NeverSend # nothing leaves for Microsoft
+          Set-MpPreference -DisableRealtimeMonitoring $false -DisableIOAVProtection $false -DisableBehaviorMonitoring $false
+          foreach ($path in (Get-MpPreference).ExclusionPath) { Remove-MpPreference -ExclusionPath $path }
+          Start-Sleep 5
+          Get-MpComputerStatus | Format-List RealTimeProtectionEnabled, OnAccessProtectionEnabled
+      - name: What Defender refuses
+        run: go test -count=3 -v -run TestProbe ./cli/tests/cmd/qbs
+      - name: Replacing, with Defender
+        run: go test -count=5 ./core/tests/shared/data ./core/tests/selfupdate/...
+      - name: Updates, with Defender
+        run: go test -count=1 -v -run 'Update|Press|Replaced|Restart|Taken|Took' ./core/tests/overview/... ./cli/tests/selfupdate/... ./cli/tests/cmd/qbs ./app/tests/overview/...

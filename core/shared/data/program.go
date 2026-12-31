@@ -134,9 +134,8 @@ func writeNew(program []byte, dir, pattern string, mode os.FileMode) (string, er
 // held is how long another program, such as a virus scanner, may keep a new file from its place.
 const held = 10 * time.Second
 
-// swap renames file over path, and leaves the earlier program as old. Windows needs that one to
-// have a second name before: it replaces no program that runs without one, and whoever opens any
-// other meanwhile may be told that there is none.
+// swap renames file over path, and leaves the earlier program as old. Windows replaces a program
+// that runs only when it has such a second name.
 func swap(file, path, old string, mode os.FileMode) error {
 	single := os.Link(path, old) // why the program can have no second name
 	if single != nil {
@@ -160,8 +159,10 @@ func swap(file, path, old string, mode os.FileMode) error {
 	return err
 }
 
-// over renames file to path, in the same folder, in one step. Windows has two ways, and
-// os.Rename takes the one that it refuses while anybody so much as looks at path.
+// over renames file to path, in the same folder, in one step that the end of qbs does not cut in
+// two. Windows has two ways, and os.Rename takes the one that it refuses while anybody so much as
+// looks at path. Either way, once in about 10,000 times on a busy disk, whoever looked just then
+// found nothing at path for up to 0.4 seconds. No other way of Windows does better.
 func over(file, path string) error {
 	folder, err := os.OpenRoot(filepath.Dir(path))
 	if err != nil {

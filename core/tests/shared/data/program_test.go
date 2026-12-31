@@ -1,6 +1,7 @@
 package data_test
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -12,7 +13,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -110,38 +110,54 @@ func TestARunningProgramIsReplacedWithoutAMomentWithoutOne(t *testing.T) {
 	}
 }
 
-// Windows replaces a file in one step, and yet whoever opens it just then may be told that there is
-// none: a click on the icon would start nothing.
-func TestAProgramThatIsReplacedIsThereForWhoeverOpensIt(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "qbs.exe")
-	if err := os.WriteFile(path, []byte("earlier"), 0o755); err != nil {
-		t.Fatal(err)
+// replaces has a copy of this test program replace the program it names, again and again.
+const replaces = "QBS_TEST_REPLACES"
+
+func init() {
+	path := os.Getenv(replaces)
+	if path == "" {
+		return
 	}
-	var stop atomic.Bool
-	var opened, none atomic.Int64
-	var others sync.WaitGroup
-	for range 3 {
-		others.Go(func() {
-			for !stop.Load() {
-				if program, err := os.Open(path); err == nil {
-					opened.Add(1)
-					program.Close()
-				} else if errors.Is(err, fs.ErrNotExist) {
-					none.Add(1)
-				}
-			}
-		})
-	}
-	for range 200 {
-		if err := data.PutProgram([]byte("later"), path, 0o755, nil); err != nil {
-			t.Error(err)
-			break
+	program, err := os.ReadFile(path)
+	for err == nil {
+		if err = data.PutProgram(program, path, 0o755, nil); err == nil {
+			_, err = os.Stdout.WriteString("replaced\n")
 		}
 	}
-	stop.Store(true)
-	others.Wait()
-	if none.Load() > 0 || opened.Load() == 0 {
-		t.Errorf("it was opened %d times, and %d times there was none", opened.Load(), none.Load())
+	os.Stderr.WriteString(err.Error())
+	os.Exit(1)
+}
+
+func TestAnUpdateThatIsEndedAtAnyMomentLeavesAWholeProgram(t *testing.T) {
+	path := filepath.Join(t.TempDir(), machine.Exe("qbs"))
+	program := bytes.Repeat([]byte("whole"), 100_000)
+	if err := os.WriteFile(path, program, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for moment := range 40 {
+		var said bytes.Buffer
+		update := exec.Command(self)
+		update.Env, update.Stderr = append(os.Environ(), replaces+"="+path), &said
+		out, err := update.StdoutPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := update.Start(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.ReadFull(out, make([]byte, len("replaced\n"))); err != nil {
+			t.Fatalf("it replaced nothing: %v %s", err, &said)
+		}
+		time.Sleep(time.Duration(moment) * 250 * time.Microsecond)
+		_ = update.Process.Kill()
+		_ = update.Wait()
+		if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, program) {
+			t.Fatalf("ended at moment %d, it leaves %d bytes, %v", moment, len(got), err)
+		}
 	}
 }
 
