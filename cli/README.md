@@ -81,9 +81,8 @@ catalog's. In the catalog itself it counts as unchanged.
 ## What `qbs update` does
 
 1. It installs the latest release over itself, or the one you name, once that matches the
-   release's checksum and starts. If either fails, everything stays as it was. The new one is started
-   once more in its place, and when it does not start there, the earlier one is put back. When you
-   have the latest already, it is not downloaded again.
+   release's checksum and starts. If either fails, everything stays as it was. When you have the
+   latest already, it is not downloaded again.
 2. The new qbs then updates the Windows window, the skills, the agents and the shared
    instructions, with a line for each. What you never installed stays out.
    - On Windows and in WSL, an older window is replaced, also while it is open, once the download matches the
