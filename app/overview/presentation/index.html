@@ -777,7 +777,7 @@ function able() {
 // showSetup brings the page in line, and the first start, which has parts of it.
 function showSetup() {
   $('attention').hidden = !broken();
-  $('version').hidden = !versions; $('version').innerHTML = !versions ? '' : updateAsked ? 'The update waits for you' : updating?.busy ? [RESTARTING, SAVING].includes(updating.doing) ? esc(doing()) : `Version ${esc(versions.version)}` : finishing(versions) ? esc(appWaits(versions)) : versions.window?.command || skills?.command ? '<span class="bad">Update unfinished</span>' : update?.newer ? `${DOWN}Update to ${esc(update.latest)}` : `Version ${esc(versions.version)}`;
+  $('version').hidden = !versions; $('version').innerHTML = !versions ? '' : updateAsked ? 'The update waits for you' : updating?.busy ? [RESTARTING, SAVING].includes(updating.doing) ? esc(doing()) : `Version ${esc(versions.version)}` : finishing(versions) ? esc(updating?.atWork ? appWaits(versions) : finishing(versions)) : versions.window?.command || skills?.command ? '<span class="bad">Update unfinished</span>' : update?.newer ? `${DOWN}Update to ${esc(update.latest)}` : `Version ${esc(versions.version)}`;
   // The form nobody asked for goes once Git has a name from elsewhere.
   if (edit?.must && !edit.busy && named()) edit = null;
   // So does the code of someone who signed in another way, or no longer needs GitHub for code.
