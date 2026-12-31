@@ -45,8 +45,13 @@ func TestTheInstaller(t *testing.T) {
 
 	// GitHub is a stand-in that holds these files, trusted through Windows's own certificates.
 	github := machine.Releases(t, version, map[string]string{window: read(window), linux: read(linux), "SHA256SUMS": read("SHA256SUMS")})
-	if said, err := exec.Command("certutil", "-addstore", "-f", "Root", os.Getenv("SSL_CERT_FILE")).CombinedOutput(); err != nil {
-		t.Fatalf("certutil: %v\n%s", err, said)
+	const trust = `$ErrorActionPreference = "Stop"
+$store = New-Object Security.Cryptography.X509Certificates.X509Store "Root", "LocalMachine"
+$store.Open("ReadWrite")
+$store.Add((New-Object Security.Cryptography.X509Certificates.X509Certificate2 $env:SSL_CERT_FILE))
+$store.Close()`
+	if said, err := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", trust).CombinedOutput(); err != nil {
+		t.Fatalf("trusting the stand-in: %v\n%s", err, said)
 	}
 
 	home := os.Getenv("USERPROFILE")
