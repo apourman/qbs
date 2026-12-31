@@ -115,10 +115,14 @@ func aChatInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.San
 	say("!use look {\"far\":true}\n!answer", `Over Harbor with look: {"far":true}`)
 	say("!recall", "I was told 2 things.")
 
-	// A worker of the same project shares the sign-in, and neither sees nor changes what the
-	// chat was told.
+	// A worker of the same project shares the sign-in, which not even an administrator there can
+	// change, and neither sees nor changes what the chat was told.
 	if _, err := rooms.Open(ctx, project, worker); err != nil {
 		t.Fatal(err)
+	}
+	inside(worker, "sudo sh -c 'mount -o remount,rw /sign-in/claude; rm -f /sign-in/claude/signed-in; echo mine >/sign-in/claude/.credentials.json' 2>&1 || true")
+	if entries, err := os.ReadDir(signIn); err != nil || len(entries) != 1 || entries[0].Name() != "signed-in" {
+		t.Errorf("where the sign-in is kept there are %v now, %v", entries, err)
 	}
 	const list = "find /sign-in/claude $HOME/.own-claude -type f -name '*.jsonl'"
 	own := inside(chat, list)
