@@ -127,6 +127,56 @@ func TestAWorkerThatGoesOnHasItsLargeFiles(t *testing.T) {
 	holds(t, stored(filepath.Join(l.project.Code, ".git"), "a crane with a rope"), "a crane with a rope")
 }
 
+// The user's own Git LFS has the files themselves in the folder, not their pointers. A worker's change of
+// one comes in all the same, and only what the user did not change goes.
+func TestAChangedLargeFileComesInWhereTheUserHasIt(t *testing.T) {
+	for name, c := range map[string]struct {
+		folder  map[string]string // what is there when the work comes in
+		gone    bool              // the folder has the only copy
+		unsaved string
+	}{
+		"as it was":                    {folder: map[string]string{"ship.png": "a ship"}},
+		"changed by the user":          {folder: map[string]string{"ship.png": "my own"}, unsaved: "ship.png"},
+		"with another file in the way": {folder: map[string]string{"ship.png": "a ship", "main.txt": "mine\n"}, unsaved: "main.txt"},
+		"as the only copy of it":       {folder: map[string]string{"ship.png": "a ship"}, gone: true, unsaved: "ship.png"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := newLane(t)
+			own := filepath.Join(l.project.Code, ".git")
+			l.keeps("a ship")
+			l.commit(map[string]string{".gitattributes": tracked, "ship.png": points("a ship")})
+			id := l.start("012-crane", "!run printf ' with sails' >>ship.png; echo four >>main.txt", allChecked)
+			l.run(id)
+			for path, text := range c.folder {
+				l.write(path, text)
+			}
+			if c.gone {
+				if err := os.Remove(stored(own, "a ship")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			brought := l.bringIn(id)
+			if c.unsaved != "" {
+				if len(brought.Merged.Unsaved) != 1 || brought.Merged.Unsaved[0] != c.unsaved {
+					t.Errorf("bringing it in: %+v", brought.Merged)
+				}
+				for path, text := range c.folder {
+					l.says(path, text)
+				}
+				return
+			}
+			if brought.Done == nil {
+				t.Fatalf("bringing it in: %+v", brought.Merged)
+			}
+			l.says("ship.png", points("a ship with sails"))
+			holds(t, stored(own, "a ship with sails"), "a ship with sails")
+			if said := l.git(l.project.Code, "status", "--porcelain"); said != "" {
+				t.Errorf("the folder is not what its history says: %s", said)
+			}
+		})
+	}
+}
+
 // What would leave the project without a large file, or have the user's Git LFS talk to another
 // server, does not come in, and the project stays as it is.
 func TestWorkThatWouldLoseLargeFilesStaysOut(t *testing.T) {

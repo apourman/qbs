@@ -416,7 +416,8 @@ func (c *Code) BringIn(ctx context.Context, project lanes.Project, w lanes.Worke
 	}
 	merged, err := c.move(ctx, project, now.Branch, commit)
 	if merged.Brought.Commit != "" {
-		merged.Brought.Large = large
+		merged.Brought.Large = len(large)
+		c.drop(project, large)
 	}
 	return merged, err
 }
@@ -503,9 +504,20 @@ func (c *Code) move(ctx context.Context, project lanes.Project, branch, commit s
 		if err != nil {
 			return lanes.Merged{}, err
 		}
+		was, err := c.at(ctx, dir, "rev-parse", "--verify", ref)
+		if err != nil {
+			return lanes.Merged{}, err
+		}
+		unfold, err := c.fold(ctx, project, dir, was, commit)
+		if err != nil {
+			return lanes.Merged{}, err
+		}
 		_, err = c.at(ctx, dir, append(settings, "-c", "merge.autoStash=false", "merge", "--quiet", "--ff-only", "--no-verify-signatures", "--no-overwrite-ignore", commit)...)
 		if err == nil {
 			return brought, nil
+		}
+		if problem := unfold(); problem != nil {
+			return lanes.Merged{}, errors.Join(err, problem)
 		}
 		// Git names each file that is in the way on a line that starts with a tab.
 		var unsaved []string

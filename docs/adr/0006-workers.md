@@ -46,6 +46,9 @@ Git LFS, which would run what the project's settings name and ask a server.
   one commit and asks the sandbox for the files that this computer lacks. Of the archive that comes, it uses only
   the contents of a file that it asked for, and only when size and SHA-256 are right, up to 4 GB in all. Until the work is
   brought in they stay in `made.git`. Then they go to the project's `.git/lfs/objects`, never in the place of another file.
+- **Into the project's folder:** the user's own Git LFS has the files themselves there, and with every filter off Git takes each
+  for a change of the user's. So qbs first puts the pointer in the place of a file that the work changes, when it is what its pointer says and
+  `.git/lfs` has it too. When the work then does not come in, qbs puts the file back.
 - **What is refused:** work with a pointer to a file that is nowhere here and that the project's history never had, since nobody could get it later.
   And work that adds, changes or deletes `.lfsconfig`, which would have the user's Git LFS send files to another server.
 - **What was left out:** in the project's folder a new file shows as its pointer until the user runs `git lfs pull`. qbs could write the

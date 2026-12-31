@@ -42,10 +42,11 @@ const (
 	noFiles = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 )
 
-// pointed is a large file and the object in the history that points at it.
+// pointed is a large file with its pointer, and the object in the history that holds that.
 type pointed struct {
 	lanes.LargeFile
-	object string
+	pointer []byte
+	object  string
 }
 
 // pointers returns the large files that to points at where it differs from from, or all of its when
@@ -109,7 +110,7 @@ func (c *Code) pointers(ctx context.Context, project lanes.Project, from, to str
 		if says := pointer.FindSubmatch(text[:size]); says != nil {
 			large, _ := strconv.ParseInt(string(says[2]), 10, 64)
 			for _, path := range paths[object] {
-				found = append(found, pointed{lanes.LargeFile{Path: path, SHA256: string(says[1]), Size: large}, object})
+				found = append(found, pointed{lanes.LargeFile{Path: path, SHA256: string(says[1]), Size: large}, text[:size], object})
 			}
 		}
 	}
@@ -176,29 +177,32 @@ func (s store) at(file lanes.LargeFile) string {
 	return filepath.Join(s.folder, "objects", filepath.FromSlash(file.At()))
 }
 
-func (s store) open(file lanes.LargeFile) (*os.File, error) {
-	if s.root == nil {
-		return nil, fs.ErrNotExist
-	}
-	return s.root.Open(s.at(file))
-}
-
 func key(file lanes.LargeFile) string { return fmt.Sprint(file.SHA256, " ", file.Size) }
 
 // has reports whether file is in s, and is what its pointer says.
 func (s store) has(file lanes.LargeFile) bool {
+	if s.root == nil {
+		return false
+	}
 	has, known := s.had[key(file)]
-	if known {
-		return has
+	if !known {
+		has = is(s.root, s.at(file), file)
+		s.had[key(file)] = has
 	}
-	if in, err := s.open(file); err == nil {
-		if info, err := in.Stat(); err == nil && info.Mode().IsRegular() && info.Size() == file.Size {
-			has = copyLarge(io.Discard, in, file) == nil
-		}
-		_ = in.Close()
-	}
-	s.had[key(file)] = has
 	return has
+}
+
+// is reports whether what is at path in root is file.
+func is(root *os.Root, path string, file lanes.LargeFile) bool {
+	if info, err := root.Lstat(path); err != nil || !info.Mode().IsRegular() || info.Size() != file.Size {
+		return false
+	}
+	in, err := root.Open(path)
+	if err != nil {
+		return false
+	}
+	defer in.Close()
+	return copyLarge(io.Discard, in, file) == nil
 }
 
 // errOther says that something is not the file that a pointer names.
@@ -272,7 +276,7 @@ func (c *Code) read(ctx context.Context, project lanes.Project, files []lanes.La
 	defer both.close()
 	for _, file := range files {
 		from, _ := both.with(file)
-		in, err := from.open(file)
+		in, err := from.root.Open(from.at(file))
 		if err == nil {
 			err = errors.Join(ctx.Err(), take(file, in), in.Close())
 		}
@@ -341,15 +345,16 @@ func (c *Code) KeepLarge(ctx context.Context, project lanes.Project, files []lan
 }
 
 // lay puts the large files that tree has and from has not into the project's own store, and returns
-// how many there are. refusal says why it did not: nobody could ever get one that is missing now.
-func (c *Code) lay(ctx context.Context, project lanes.Project, from, tree string) (n int, refusal string, err error) {
-	files, err := c.pointers(ctx, project, from, tree)
+// them. refusal says why it did not: nobody could ever get one that is missing now. made.git keeps them
+// too, since the user's Git LFS may delete what no commit of theirs points at.
+func (c *Code) lay(ctx context.Context, project lanes.Project, from, tree string) (files []pointed, refusal string, err error) {
+	files, err = c.pointers(ctx, project, from, tree)
 	if err != nil || files == nil {
-		return 0, "", err
+		return nil, "", err
 	}
 	both, err := c.stores(ctx, project)
 	if err != nil {
-		return 0, "", err
+		return nil, "", err
 	}
 	defer both.close()
 	var bring []lanes.LargeFile
@@ -370,28 +375,95 @@ func (c *Code) lay(ctx context.Context, project lanes.Project, from, tree string
 			object, _, _ := strings.Cut(string(line), " ")
 			delete(missing, object)
 		}}, "--git-dir", c.made(project), "rev-list", "--objects", from); err != nil {
-			return 0, "", err
+			return nil, "", err
 		}
 	}
 	if len(missing) > 0 {
-		return 0, lanes.MissingRefusal(slices.Sorted(slices.Values(slices.Concat(slices.Collect(maps.Values(missing))...)))), nil
+		return nil, lanes.MissingRefusal(slices.Sorted(slices.Values(slices.Concat(slices.Collect(maps.Values(missing))...)))), nil
 	}
 	if bring != nil && both.own.root == nil {
-		return 0, "qbs did not bring this in. The Git setting lfs.storage has this project's large files outside its .git folder, where qbs writes nothing. " +
+		return nil, "qbs did not bring this in. The Git setting lfs.storage has this project's large files outside its .git folder, where qbs writes nothing. " +
 			"Put a copy in a folder and take the files from there.", nil
 	}
 	for _, file := range bring {
 		if both.own.has(file) {
 			continue // it came with another path
 		}
-		in, err := both.made.open(file)
+		in, err := both.made.root.Open(both.made.at(file))
 		if err == nil {
 			err = errors.Join(both.own.save(file, in), in.Close())
 		}
 		if err != nil {
-			return 0, "", fmt.Errorf("the large file %s: %w", file.Path, err)
+			return nil, "", fmt.Errorf("the large file %s: %w", file.Path, err)
 		}
-		_ = both.made.root.Remove(both.made.at(file)) // the project has it now
 	}
-	return len(files), "", nil
+	return files, "", nil
+}
+
+// drop deletes files from made.git, which the project has now.
+func (c *Code) drop(project lanes.Project, files []pointed) {
+	for _, file := range files {
+		_ = os.Remove(filepath.Join(c.made(project), "lfs", "objects", filepath.FromSlash(file.At())))
+	}
+}
+
+// fold puts the pointer in the place of each large file in the worktree dir, at the commit was, that
+// moving on to commit changes. With every filter off Git would take the file itself for a change of the
+// user's. It leaves a file that they did change, and one that only the worktree has. unfold takes all
+// of it back.
+func (c *Code) fold(ctx context.Context, project lanes.Project, dir, was, commit string) (unfold func() error, err error) {
+	var folded []lanes.LargeFile
+	files, err := c.pointers(ctx, project, commit, was)
+	if err != nil || files == nil {
+		return func() error { return nil }, err
+	}
+	both, err := c.stores(ctx, project)
+	if err != nil {
+		return nil, err
+	}
+	defer both.close()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	unfold = func() error {
+		return c.read(context.WithoutCancel(ctx), project, folded, func(file lanes.LargeFile, in io.Reader) error {
+			root, err := os.OpenRoot(dir)
+			if err != nil {
+				return err
+			}
+			defer root.Close()
+			return replace(root, file.Path, func(out io.Writer) error { return copyLarge(out, in, file) })
+		})
+	}
+	for _, file := range files {
+		if !both.own.has(file.LargeFile) || !is(root, filepath.FromSlash(file.Path), file.LargeFile) {
+			continue
+		}
+		folded = append(folded, file.LargeFile)
+		if err := replace(root, file.Path, func(out io.Writer) error { _, err := out.Write(file.pointer); return err }); err != nil {
+			return nil, errors.Join(fmt.Errorf("the file %s: %w", file.Path, err), unfold())
+		}
+	}
+	return unfold, nil
+}
+
+// replace puts what write writes in the place of the file at path, once all of it is there.
+func replace(root *os.Root, path string, write func(io.Writer) error) error {
+	path = filepath.FromSlash(path)
+	info, err := root.Lstat(path)
+	if err != nil {
+		return err
+	}
+	part := path + ".qbs-" + rand.Text()
+	out, err := root.OpenFile(part, os.O_WRONLY|os.O_CREATE|os.O_EXCL, info.Mode().Perm())
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Remove(part) }()
+	if err := errors.Join(write(out), out.Close()); err != nil {
+		return err
+	}
+	return root.Rename(part, path)
 }
