@@ -161,8 +161,8 @@ func swap(file, path, old string, mode os.FileMode) error {
 
 // over renames file to path, in the same folder, in one step that the end of qbs does not cut in
 // two. Windows has two ways, and os.Rename takes the one that it refuses while anybody so much as
-// looks at path. Either way, once in about 10,000 times on a busy disk, whoever looked just then
-// found nothing at path for up to 0.4 seconds. No other way of Windows does better.
+// looks at path. Both let nothing be seen at path for a moment now and then: 32 times in 600,000
+// on GitHub's machine with a busy disk, for up to 0.2 seconds. qbs cannot keep Windows from it.
 func over(file, path string) error {
 	folder, err := os.OpenRoot(filepath.Dir(path))
 	if err != nil {
