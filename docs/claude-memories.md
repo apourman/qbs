@@ -5,6 +5,10 @@ below `~/.claude/projects/`. `qbs notes move memory` has it keep that with the p
 `memory/`, once those are [in the notes folder](moving-notes.md). **Keep them with the notes…**
 under "What Claude remembers" on the project's page does the same.
 
+A project made with New project keeps them with its notes from the start. It has nothing yet, so
+nothing is copied, also where Claude's folder for that path still holds something, such as from a
+deleted project.
+
 ```sh
 qbs notes move memory               # look
 qbs notes move memory --apply       # copy, compare every file, change Claude's settings

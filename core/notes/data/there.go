@@ -53,15 +53,10 @@ func (t There) Name(path string) string { return t.From.Base(t.at(path)) }
 // HasNotes implements notes.Disk.
 func (t There) HasNotes(path, project string) bool {
 	found, err := t.From.Real(t.at(path), t.at(project))
-	return err == nil && found[0].Dir && found[1].Dir && !within(found[1].Path, found[0].Path)
+	return err == nil && found[0].Dir && found[1].Dir && !notes.Within(found[1].Path, found[0].Path)
 }
 
 // within reports whether path is the folder dir or in it, both without links.
-func within(path, dir string) bool {
-	slashed := func(p string) string { return strings.TrimSuffix(strings.ReplaceAll(p, `\`, "/"), "/") + "/" }
-	return strings.HasPrefix(slashed(path), slashed(dir))
-}
-
 // IsRepository implements notes.Disk.
 func (t There) IsRepository(project string) bool {
 	return t.Real(t.From.Join(t.at(project), ".git")) != ""
@@ -135,7 +130,7 @@ func (t There) Memories(project string) notes.Kept {
 	}
 	project = t.at(project)
 	if local := named(project, ".claude", "settings.local.json"); local != "" {
-		return notes.Kept{Dir: local}
+		return notes.Kept{Dir: local, Named: true}
 	}
 	unseen := named(project, ".claude", "settings.json") != ""
 	if all := named(user, ".claude", "settings.json"); all != "" {
@@ -238,7 +233,7 @@ func (t There) Worked(project string) time.Time {
 		if log.Dir || !notes.Working(log.Changed, time.Now()) || !log.Changed.After(last) {
 			continue
 		}
-		if head, err := t.From.Read(t.From.Join(codex, log.Path), 1<<20); err == nil && within(cwdIn(head), found[3].Path) {
+		if head, err := t.From.Read(t.From.Join(codex, log.Path), 1<<20); err == nil && notes.Within(cwdIn(head), found[3].Path) {
 			note(log.Changed)
 		}
 	}
@@ -334,10 +329,17 @@ func (Brought) Unpoint(project string) error {
 	if err != nil {
 		return err
 	}
-	members, err := membersOf(text)
-	i := setting(members)
-	if err != nil || i < 0 {
-		return nil // Claude makes nothing of the one, and the other names no folder
+	kept := text
+	for { // settings can name it more than once
+		members, err := membersOf(kept)
+		i := setting(members)
+		if err != nil || i < 0 {
+			break // Claude makes nothing of the one, and the other names no folder
+		}
+		kept = cut(kept, members, i)
 	}
-	return replace(file, cut(text, members, i), 0o644)
+	if len(kept) == len(text) {
+		return nil
+	}
+	return replace(file, kept, 0o644)
 }

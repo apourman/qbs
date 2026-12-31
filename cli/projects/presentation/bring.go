@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	shared "github.com/apourman/qbs/cli/shared/presentation"
+	notes "github.com/apourman/qbs/core/notes/usecases"
 	projects "github.com/apourman/qbs/core/projects/domain"
 	making "github.com/apourman/qbs/core/projects/usecases"
 	workflows "github.com/apourman/qbs/core/workflows/usecases"
@@ -28,12 +29,12 @@ type (
 )
 
 // usage is how it is called.
-const usage = "bring takes the project's folder, or the address of its repository, then a name for it if it is to have another, --with <path> for each file or folder to take that Git leaves out, and --apply to start"
+const usage = "bring takes the project's folder, or the address of its repository, then a name for it if it is to have another, --with <path> for each file or folder to take that Git leaves out, --notes-from <folder> for each folder outside it to take as its notes, and --apply to start"
 
 // Bring runs qbs bring args. The project goes beside the one that the directory cwd returns is in,
 // or into that directory when it is in none.
 func (c Commands) Bring(args []string, cwd func() (string, error), stdout io.Writer) error {
-	var words, with []string
+	var words, with, folders []string
 	apply := false
 	for i := 0; i < len(args); i++ {
 		switch arg := args[i]; {
@@ -42,6 +43,9 @@ func (c Commands) Bring(args []string, cwd func() (string, error), stdout io.Wri
 		case arg == "--with" && i+1 < len(args):
 			i++
 			with = append(with, args[i])
+		case arg == "--notes-from" && i+1 < len(args):
+			i++
+			folders = append(folders, args[i])
 		case strings.HasPrefix(arg, "-"):
 			return errors.New(usage)
 		default:
@@ -78,7 +82,10 @@ func (c Commands) Bring(args []string, cwd func() (string, error), stdout io.Wri
 	if err != nil {
 		return err
 	}
-	if _, err := io.WriteString(stdout, shown(found, paths)); err != nil {
+	if folders, err = said(found.Notes.Pointed, folders); err != nil {
+		return err
+	}
+	if _, err := io.WriteString(stdout, shown(found, paths, folders)); err != nil {
 		return err
 	}
 	if found.Refusal != "" {
@@ -88,7 +95,7 @@ func (c Commands) Bring(args []string, cwd func() (string, error), stdout io.Wri
 		_, err := fmt.Fprintf(stdout, "\nNothing was copied. Run the same with --apply to bring it in to %s.\n", shared.Printable(found.Folder))
 		return err
 	}
-	return c.bring(bringInProject, workflows.BringInProjectInput{LookAtOriginalInput: in, Paths: paths}, stdout)
+	return c.bring(bringInProject, workflows.BringInProjectInput{LookAtOriginalInput: in, Paths: paths, Folders: folders}, stdout)
 }
 
 // picked returns those of ignored that with names.
@@ -112,6 +119,19 @@ func picked(ignored []projects.Ignored, with []string) ([]string, error) {
 		}
 	}
 	return paths, nil
+}
+
+// said returns those of pointed that folders says yes to.
+func said(pointed []notes.PointedFolder, folders []string) ([]string, error) {
+	var yes []string
+	for _, wanted := range folders {
+		i := slices.IndexFunc(pointed, func(one notes.PointedFolder) bool { return filepath.Clean(one.Folder) == filepath.Clean(wanted) })
+		if i < 0 {
+			return nil, fmt.Errorf("the project's files lead to no folder called %s. Name one of those that qbs bring lists", shared.Printable(wanted))
+		}
+		yes = append(yes, pointed[i].Folder)
+	}
+	return yes, nil
 }
 
 func (c Commands) bring(bringInProject BringInProject, in workflows.BringInProjectInput, stdout io.Writer) error {
@@ -146,6 +166,9 @@ func (c Commands) bring(bringInProject BringInProject, in workflows.BringInProje
 	for _, link := range done.Left {
 		fmt.Fprintf(&said, "Not made here: %s\n", shared.Printable(link))
 	}
+	for _, folder := range done.Stayed {
+		fmt.Fprintf(&said, "Not taken as its notes, since it is outside the project: %s\n", shared.Printable(folder))
+	}
 	switch code := done.Code; {
 	case code.Problem != "":
 		fmt.Fprintf(&said, "Git cannot reach its code server from here yet. %s\n", shared.Printable(code.Problem))
@@ -157,7 +180,7 @@ func (c Commands) bring(bringInProject BringInProject, in workflows.BringInProje
 }
 
 // shown says what would be copied and what stays.
-func shown(found workflows.LookedAtOriginal, paths []string) string {
+func shown(found workflows.LookedAtOriginal, paths, folders []string) string {
 	var said strings.Builder
 	say := func(format string, args ...any) { fmt.Fprintf(&said, format+"\n", args...) }
 	list := func(names []string, few int) {
@@ -185,6 +208,22 @@ func shown(found workflows.LookedAtOriginal, paths []string) string {
 	}
 	for _, path := range paths {
 		say("  %s, which Git leaves out", shared.Printable(path))
+	}
+	for _, folder := range folders {
+		say("  All that is in %s, as its notes", shared.Printable(folder))
+	}
+	var outside []string
+	for _, one := range kept.Pointed {
+		if !slices.Contains(folders, one.Folder) {
+			outside = append(outside, one.Folder)
+		}
+	}
+	if len(outside) > 0 {
+		say("\nThe project's own files lead to folders outside it, which are not taken as its notes:")
+		for _, folder := range outside {
+			say("    %s", shared.Printable(folder))
+		}
+		say("  To take one that holds this project's notes: --notes-from <folder>")
 	}
 	switch {
 	case code.Server.Problem != "":

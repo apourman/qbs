@@ -131,7 +131,7 @@ project's.
   note, what a worker means for its backlog item, removing a project, bringing one in, bringing back code and notes from their copies, and choosing the Forgejo qbs
   works with, which [ADR 0007](0007-forgejo.md) describes. `MakeItemOfNoteUseCase` reads the note, adds the item with `backlog/`'s create and then
   deletes the note, so that a failure loses nothing. `CreateProjectUseCase` runs `projects/`'s steps, `workspace/`'s init,
-  `overview/`'s restore (the name may be of a removed project) and `backlog/`'s
+  `notes/`'s keeping of Claude's memories, `overview/`'s restore (the name may be of a removed project) and `backlog/`'s
   create in the order each needs the one before, and holds no rules. `SaveInForgejoUseCase`
   asks `forgejo/` whose Forgejo there is, starts the one that comes with qbs unless the user has
   their own, and has `projects/` save the project. What is sent by itself after work is brought
@@ -202,7 +202,7 @@ reserved directories need none.
 
 ```structure
 package core/
-integration core/workflows/ making a project runs forgejo, projects, workspace, overview and backlog in order; saving a project runs forgejo and projects; updating from the page runs selfupdate; finishing an update runs overview, skills, agents and workspace; a loose note becomes an item with notes and backlog, read as overview reads one; a worker's item runs backlog and lanes; removing a project runs overview and lanes; bringing one in runs projects, notes and overview; bringing it back from its copies runs those and forgejo; choosing a Forgejo runs sandboxes, forgejo and projects
+integration core/workflows/ making a project runs forgejo, projects, workspace, notes, overview and backlog in order; saving a project runs forgejo and projects; updating from the page runs selfupdate; finishing an update runs overview, skills, agents and workspace; a loose note becomes an item with notes and backlog, read as overview reads one; a worker's item runs backlog and lanes; removing a project runs overview and lanes; bringing one in runs projects, notes and overview; bringing it back from its copies runs those and forgejo; choosing a Forgejo runs sandboxes, forgejo and projects
 allow core/README.md the package README
 allow core/tests/** the tests
 package cli/

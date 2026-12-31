@@ -133,6 +133,12 @@ func projectStore(folder string, findNotes overviewdomain.FindNotes) overviewfil
 	return overviewfiles.Store{Folder: folder, FindNotes: findNotes, FindLooseNotes: notes.NewFindLooseNotesUseCase(notesDisk()), Removed: filepath.Join(home, ".config", "qbs", "removed")}
 }
 
+// keepingNewMemories has Claude keep what it remembers about a new project with its notes.
+func keepingNewMemories() notes.KeepMemoriesUseCase {
+	claude := claudeSettings()
+	return notes.NewKeepMemoriesUseCase(notesDisk(), claude.Moves, claude, true, true)
+}
+
 // overviewPage wires the Overview page to the projects in folder.
 func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.FindBacklog, findNotes overviewdomain.FindNotes, folder string, sandboxes sandboxCases, lanes laneCases) overviewpage.Page {
 	home, _ := os.UserHomeDir()
@@ -213,6 +219,7 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 			making.NewHostCodeOnGitHubUseCase(checkout, github),
 			copyCode,
 			initWorkspace,
+			keepingNewMemories(),
 			overview.NewRestoreProjectUseCase(store),
 			findBacklog,
 			func(items string) workflows.ListItems { return listItemsIn(items) },
@@ -251,7 +258,7 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 			disk, claude := notesDisk(), claudeSettings()
 			return project.Dir, overviewpage.MemoryKeeper{
 				ShowMemories:     notes.NewShowMemoriesUseCase(disk, claude.Moves, claude, time.Now),
-				KeepMemories:     notes.NewKeepMemoriesUseCase(disk, claude.Moves, claude, false),
+				KeepMemories:     notes.NewKeepMemoriesUseCase(disk, claude.Moves, claude, false, false),
 				UseOldMemories:   notes.NewUseOldMemoriesUseCase(disk, claude.Moves, claude),
 				LetOldMemoriesGo: notes.NewLetOldMemoriesGoUseCase(disk, claude.Moves, claude),
 			}, err
