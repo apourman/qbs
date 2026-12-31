@@ -24,7 +24,7 @@ func NewClearLaneUseCase(kept lanes.Lanes, shift lanes.Shift, calls lanes.Calls,
 
 // Execute ends the workers of project, closes its chat and stops serving it, and removes their
 // sandboxes, the copies made for the user and what Docker kept. What the workers made can still be brought in, but
-// they do not carry on. The chat goes on with the next message.
+// they do not carry on. What could not be saved from a sandbox goes with it, as the user says. The chat goes on with the next message.
 func (u ClearLaneUseCase) Execute(ctx context.Context, project lanes.Project) error {
 	u.calls.End(project) // first, so that it starts no other worker
 	u.shift.End(project, "")
@@ -49,10 +49,24 @@ func (u ClearLaneUseCase) Execute(ctx context.Context, project lanes.Project) er
 		}
 	}
 	u.calls.End(project) // which a worker that ended may have woken
-	kept, problem := u.rooms.Kept(ctx)
-	err = errors.Join(err, problem, u.lanes.Forget(project))
+	kept, unlisted := u.rooms.Kept(ctx)
+	err = errors.Join(err, unlisted, u.lanes.Forget(project))
 	for _, name := range project.Sandboxes(kept) {
-		err = errors.Join(err, u.rooms.Remove(ctx, name))
+		problem := u.rooms.Remove(ctx, name)
+		err = errors.Join(err, problem)
+		if problem == nil {
+			delete(kept, name)
+		}
+	}
+	// No worker's sandbox is held for it any more. It is read again, since workers ended meanwhile.
+	after, unread := u.lanes.Workers(project)
+	err = errors.Join(err, unread)
+	for _, worker := range after {
+		// Without the list of them nothing is known to be gone.
+		if _, there := kept[worker.Sandbox]; unlisted == nil && worker.Sandbox != "" && !there {
+			_, problem := u.lanes.Update(project, worker.ID, func(w *lanes.Worker) bool { w.Sandbox = ""; return true })
+			err = errors.Join(err, problem)
+		}
 	}
 	return errors.Join(err, u.rooms.Forget(project), u.stages.Discard(project))
 }

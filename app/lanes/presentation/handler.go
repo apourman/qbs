@@ -79,8 +79,8 @@ type (
 	StopLanes interface {
 		Execute(projects []lanes.Project) error
 	}
-	// LeaveCutOff leaves what was interrupted as it is.
-	LeaveCutOff interface {
+	// LeaveInterruptedWork leaves what was interrupted as it is.
+	LeaveInterruptedWork interface {
 		Execute(project lanes.Project) error
 	}
 	// ShowAtOnce says how many workers work at a time.
@@ -156,20 +156,21 @@ type (
 // Items are the use cases that need the backlog of one project, or change it too. Those about
 // the backlog alone fail with an error matching fs.ErrNotExist when the project has none.
 type Items struct {
-	ListItems        ListItems
-	CreateItem       CreateItem
-	AddToItem        AddToItem
-	ShowList         ShowList
-	PutOnList        PutOnList
-	LeaveItem        LeaveItem
-	ChangeList       ChangeList
-	GiveItemToWorker GiveItemToWorker
-	GiveTaskToWorker GiveTaskToWorker
-	PassOnToWorker   PassOnToWorker
-	BringInItem      BringInItem
-	CheckItem        CheckItem
-	CarryOn          CarryOn
-	StopWorker       StopItemWorker
+	ListItems            ListItems
+	CreateItem           CreateItem
+	AddToItem            AddToItem
+	ShowList             ShowList
+	PutOnList            PutOnList
+	LeaveItem            LeaveItem
+	ChangeList           ChangeList
+	GiveItemToWorker     GiveItemToWorker
+	GiveTaskToWorker     GiveTaskToWorker
+	PassOnToWorker       PassOnToWorker
+	BringInItem          BringInItem
+	CheckItem            CheckItem
+	CarryOn              CarryOn
+	LeaveInterruptedWork LeaveInterruptedWork
+	StopWorker           StopItemWorker
 }
 
 // Lanes serves the workers of the projects in a folder.
@@ -185,7 +186,6 @@ type Lanes struct {
 	ShowAtOnce      ShowAtOnce
 	StopChat        StopChat
 	StopLanes       StopLanes
-	LeaveCutOff     LeaveCutOff
 	ChooseAtOnce    ChooseAtOnce
 	ShowLane        ShowLane
 	ShowLanes       ShowLanes
@@ -219,6 +219,8 @@ type laneView struct {
 	Sandboxes int          `json:"sandboxes"`
 	// FreeModels says that the user allowed them here.
 	FreeModels bool `json:"freeModels"`
+	// Unsaved says that clearing them loses work.
+	Unsaved bool `json:"unsaved"`
 }
 
 // glimpseView is a lane beside the others, as the page reads all of them again and again.
@@ -522,7 +524,7 @@ func (l Lanes) Close() {
 // lane shows the workers of project.
 func (l Lanes) lane(ctx context.Context, project lanes.Project) (laneView, error) {
 	shown, err := l.ShowLane.Execute(ctx, project)
-	return laneView{shown.Lane.Known, texts(shown.Lane.Limits), shown.Lane.Missing, shown.Lane.Refusal(), views(shown.Workers, viewListed), shown.Sandboxes, shown.FreeModels}, err
+	return laneView{shown.Lane.Known, texts(shown.Lane.Limits), shown.Lane.Missing, shown.Lane.Refusal(), views(shown.Workers, viewListed), shown.Sandboxes, shown.FreeModels, shown.Unsaved}, err
 }
 
 // Handler serves /lanes.js, /lanes.css and what they ask for below /api/lanes/, the page of a
@@ -724,7 +726,11 @@ func (l Lanes) Handler() http.Handler {
 		return refused(refusal), err
 	})
 	do("leave", func(_ context.Context, project lanes.Project, _ chosen) (any, error) {
-		return refused(""), l.LeaveCutOff.Execute(project)
+		items, err := l.Items(project)
+		if err != nil {
+			return nil, err
+		}
+		return refused(""), items.LeaveInterruptedWork.Execute(project)
 	})
 	for _, change := range []workers.ListChange{workers.StopList, workers.GoOnList, workers.ClearList, workers.MoveUp, workers.TakeOut, workers.PutBack} {
 		do("list/"+string(change), func(_ context.Context, project lanes.Project, what chosen) (any, error) {

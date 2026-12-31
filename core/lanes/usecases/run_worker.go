@@ -67,12 +67,15 @@ func (u RunWorkerUseCase) Execute(in RunWorkerInput) (*lanes.WorkerEnded, error)
 	defer enough()
 	var started lanes.Start
 	var given lanes.Given
-	var trouble error
+	trouble := turn.Problem
+	if ctx.Err() == nil && trouble == nil && worker.Sandbox != "" {
+		worker, trouble = u.recover(ctx, in, worker)
+	}
 	agent, known := u.agents.Named(worker.Agent)
-	switch {
-	case !known:
+	if trouble == nil && !known {
 		trouble = lanes.Trouble{Text: "This qbs cannot run " + worker.Agent + ". Give the work to a new worker."}
-	case ctx.Err() == nil:
+	}
+	if ctx.Err() == nil && trouble == nil {
 		started, given, trouble = u.prepare(ctx, watching, in, agent, worker, turn.Sandbox, &full)
 	}
 	if started.Commit != "" { // from now on there is something in it to save
@@ -89,7 +92,9 @@ func (u RunWorkerUseCase) Execute(in RunWorkerInput) (*lanes.WorkerEnded, error)
 	}
 	enough()
 	// Its memory is free for others then. The tools that it installed stay for the next.
-	_ = u.rooms.Close(context.WithoutCancel(ctx), turn.Sandbox)
+	if turn.Sandbox != "" {
+		_ = u.rooms.Close(context.WithoutCancel(ctx), turn.Sandbox)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -108,6 +113,55 @@ func (u RunWorkerUseCase) Execute(in RunWorkerInput) (*lanes.WorkerEnded, error)
 		return nil, err
 	}
 	return &lanes.WorkerEnded{Item: worker.Item}, nil
+}
+
+// recover saves what the worker could not before, since the copy that it gets now takes the
+// place of the one in its sandbox. It returns the worker as it is then.
+func (u RunWorkerUseCase) recover(ctx context.Context, in RunWorkerInput, worker lanes.Worker) (lanes.Worker, error) {
+	kept, err := u.rooms.Kept(ctx)
+	if err != nil {
+		return worker, err
+	}
+	var report lanes.Report
+	var made string
+	var changes []lanes.Change
+	_, there := kept[worker.Sandbox]
+	if there {
+		u.waits(in, "Saving what it made before") // its own work has not begun
+		err = u.whenRoom(ctx, in, func() (problem error) {
+			report, made, changes, problem, _ = rescue(ctx, u.lanes, u.code, u.rooms, in.Project, worker)
+			return problem
+		})
+		if err != nil {
+			return worker, lanes.Trouble{Text: "What it made last still stays in its sandbox, not saved: " + err.Error()}
+		}
+	}
+	return u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool {
+		if there {
+			w.Rescued(report, made, changes)
+		}
+		w.Sandbox = ""
+		return true
+	})
+}
+
+// whenRoom does what starts a sandbox, as soon as this computer has the memory for it.
+func (u RunWorkerUseCase) whenRoom(ctx context.Context, in RunWorkerInput, start func() error) error {
+	for waited := false; ; waited = true {
+		err := start()
+		full, no := errors.AsType[shared.NoRoom](err)
+		if !no {
+			return err
+		}
+		if !waited {
+			u.waits(in, "Waiting for free memory. "+full.Error())
+		}
+		select {
+		case <-time.After(memoryAgain):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 }
 
 // prepare gets everything ready. started says from where, once there is a copy to save. A worker
@@ -134,23 +188,11 @@ func (u RunWorkerUseCase) prepare(ctx, watching context.Context, in RunWorkerInp
 		}
 	}
 	u.did(in, "Starting its sandbox")
-	for waited := false; ; waited = true {
-		given, err = u.rooms.Open(ctx, in.Project, agent.Name(), sandbox)
-		full, no := errors.AsType[shared.NoRoom](err)
-		if err != nil && !no {
-			return started, given, err
-		}
-		if !no {
-			break
-		}
-		if !waited {
-			u.waits(in, "Waiting for free memory. "+full.Error())
-		}
-		select {
-		case <-time.After(memoryAgain):
-		case <-ctx.Done():
-			return started, given, ctx.Err()
-		}
+	if err = u.whenRoom(ctx, in, func() (problem error) {
+		given, problem = u.rooms.Open(ctx, in.Project, agent.Name(), sandbox)
+		return problem
+	}); err != nil {
+		return started, given, err
 	}
 	for _, lacks := range given.Lacks {
 		u.did(in, lacks)
@@ -308,14 +350,21 @@ func (u RunWorkerUseCase) end(ctx context.Context, in RunWorkerInput, sandbox st
 		if !stopped && trouble == nil {
 			w.Handed = nil
 		}
-		w.Ended, w.Waiting, w.Sandbox = time.Now(), false, ""
+		w.Ended, w.Waiting = time.Now(), false
+		switch {
+		case saved:
+			w.Sandbox = ""
+		case started.Commit != "": // what is in there is not saved, and stays
+			w.Sandbox = sandbox
+			w.Did(lanes.NotSaved(trouble))
+		}
 		if stopped {
 			w.State = lanes.Stopped
 		}
 		if closing {
 			w.State, w.Trouble = lanes.Failed, lanes.ErrClosing
 		}
-		if trouble != nil {
+		if trouble != nil && !closing { // one that qbs closed under is interrupted, whatever else
 			w.State = lanes.Failed
 			if known, ok := errors.AsType[lanes.Trouble](trouble); ok {
 				w.Trouble = known

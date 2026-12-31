@@ -87,6 +87,9 @@ func (u TryWorkUseCase) on(ctx context.Context, in TryWorkInput, agent, commit s
 	agent = cmp.Or(agent, u.agent)
 	turn := u.shift.Visit(ctx, in.Project, agent)
 	defer turn.End()
+	if turn.Problem != nil {
+		return TriedWork{}, turn.Problem
+	}
 	if _, err := u.rooms.Open(turn.Ctx, in.Project, agent, turn.Sandbox); err != nil {
 		return TriedWork{}, err
 	}
