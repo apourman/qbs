@@ -54,14 +54,14 @@ type copiesView struct {
 	Qbs     bool         `json:"qbs"`
 	Unsent  int          `json:"unsent"`
 	Problem string       `json:"problem"`
+	// Unreachable says why Forgejo could not be asked, or is "".
+	Unreachable string `json:"unreachable"`
 	// Doing says how it is being saved now, or is "". The page asks again then.
 	Doing string `json:"doing"`
 	// Left says which large files Forgejo lacks, or is "", and Send that Save now may send some.
-	Left string `json:"left"`
-	Send bool   `json:"send"`
-	// Unreachable says why Forgejo could not be asked, or is "".
-	Unreachable string         `json:"unreachable"`
-	Copy        gitHubCopyView `json:"copy"`
+	Left string         `json:"left"`
+	Send bool           `json:"send"`
+	Copy gitHubCopyView `json:"copy"`
 }
 
 type gitHubCopyView struct {
