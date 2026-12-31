@@ -43,7 +43,7 @@ function signInWith(look = 'primary') {
   if (doing && !link) return `<div class="wait"><span class="spin"></span>${ending ? 'Ending it…' : 'Starting Claude’s own sign-in. This takes some seconds.'}</div>`;
   if (doing) return `<div class="codeline"><a class="btn primary" id="open-sign-in" href="${esc(link)}" target="_blank" rel="noopener">Open Claude’s page</a><button type="button" class="btn ghost" id="stop-sign-in">Cancel</button></div>
     <div class="wait"><span class="spin"></span>Waiting for you to sign in there. This page then goes on by itself.</div>
-    <details><summary class="more">It does not go on?</summary><small>Then your browser cannot reach the sandbox. This does the same in a terminal:</small><div class="codeline"><code class="command">qbs workers sign-in</code><button type="button" class="btn" data-copy="qbs workers sign-in">Copy</button></div></details>`;
+    <details><summary class="more">It does not go on?</summary><small>Then your browser cannot reach the sandbox. Copy this command, press Cancel above, and run it in a terminal. It does the same:</small><div class="codeline"><code class="command">qbs workers sign-in</code><button type="button" class="btn" data-copy="qbs workers sign-in">Copy</button></div></details>`;
   const wait = sandboxes?.lacks ? 'Claude works in sandboxes, and this computer cannot run one yet.' : !sandboxes?.ready ? 'You can sign in once the sandboxes are ready.' : '';
   return `${failed ? `<div role="alert"><span class="bad">${esc(failed)}</span></div>` : ''}<div class="codeline"><button type="button" class="btn ${look}" id="sign-in" ${wait ? 'disabled' : ''}>${failed ? 'Try again' : at ? 'Sign in again' : 'Sign in to Claude'}</button>${wait ? `<small>${wait}</small>` : ''}</div>`;
 }
@@ -105,7 +105,7 @@ const without = online => { const git = online || !setup.gitProblem; return `<dl
 // gets is the part about what qbs gets: before the press, while it does, and what went wrong.
 function gets() {
   if (!sandboxes || !bundled) return '<p class="none">Checking this computer…</p>';
-  const list = lacks(), failed = refusedFirst || noGit || sandboxes.failed || bundled.failed, doing = nowDoing();
+  const list = lacks(), failed = refusedFirst || noGit || sandboxes.failed || (usual() === 'qbs' && bundled.failed), doing = nowDoing();
   if (getting || gettingGit || doing) return `<div class="moved"><b>Getting ready</b><progress max="100" value="${doing ? Math.max(1, Math.round(doneSoFar())) : 0}" aria-label="How far it is"></progress>
     <p><b>${doing ? timeLeft() : gettingGit ? 'Getting Git, which takes a moment' : 'Beginning'}</b></p><p class="hint">${doing ? `${esc(doing)}. You can close this page: it goes on while qbs runs.` : gettingGit ? 'It comes from GitHub, for qbs alone.' : ''}</p></div>`;
   const cannot = sandboxes.lacks ? `<div class="moved"><b class="bad">This computer cannot run sandboxes yet</b><p>${esc(sandboxes.lacks.what)}</p>
@@ -113,7 +113,7 @@ function gets() {
     ${sandboxes.lacks.steps.length ? `<ol>${sandboxes.lacks.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}<div><button type="button" class="btn primary" id="check">Check again</button></div>${without(true)}</div>` : '';
   if (failed) return `${cannot}<div class="moved" role="alert"><b class="bad">qbs is not ready yet</b><p>${esc(sentenceOf(capital(failed)))}</p>${list.length || refusedFirst ? '<div><button type="button" class="btn primary" id="get-ready">Try again</button></div>' : ''}${cannot ? '' : `<p class="hint">What is here already stays. Until it works:</p>${without()}`}</div>`;
   if (begun()) return cannot + (list.length ? `<div class="moved"><b>Not everything is here yet</b><p>Still to come: ${list.map(([part]) => part).join(' and ')}, ${amountOf(list)} to download. What is here already stays.</p><div><button type="button" class="btn primary" id="get-ready">Carry on</button></div></div>` : '');
-  const offline = navigator.onLine === false && list.length ? `<div class="moved"><b class="bad">This computer is not connected to the internet</b><p>qbs needs it to get ready. Connect it first, or go on without for now.</p>${without()}</div>` : '';
+  const offline = navigator.onLine === false && list.length ? `<div class="moved"><b class="bad">This computer is not connected to the internet</b><p>qbs needs it to get ready. Connect it first, or skip for now.</p>${without()}</div>` : '';
   const what = list.length ? `<p class="aside">When you press the button, qbs downloads ${amountOf(list)}${list.some(([part]) => part === 'Sandboxes') ? ' and takes about 2 GB of your disk. That takes 3 to 10 minutes, mostly by your connection' : ''}. Nothing is downloaded before.</p>` : '';
   return `${cannot}${offline}${what}<div class="codeline"><button type="button" class="btn ${cannot ? '' : 'primary'} big" id="get-ready">${cannot ? 'Go on without them' : list.length ? 'Get qbs ready' : 'Go on'}</button><button type="button" class="btn ghost" id="skip-first">Skip, I know my way</button></div>
     <p class="aside">Had qbs before, here or on another computer? <button type="button" class="more" style="padding:0" data-page="back">Get everything back</button></p>`;

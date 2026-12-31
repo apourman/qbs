@@ -94,7 +94,12 @@ func aSignInByLink(ctx context.Context, t *testing.T, sandboxes shared.Sandboxes
 		t.Logf("the link came after %.1f s", time.Since(began).Seconds())
 		go func() { answer <- approve(ctx, link) }()
 	}})
-	if said := <-answer; !signedIn || err != nil || !strings.HasPrefix(said, "302 https://platform.claude.com/") {
+	said := ""
+	select {
+	case said = <-answer:
+	case <-time.After(machine.Patience): // no link came
+	}
+	if !signedIn || err != nil || !strings.HasPrefix(said, "302 https://platform.claude.com/") {
 		t.Fatalf("signed in: %v, %v, and the browser got %q", signedIn, err, said)
 	}
 	t.Logf("signing in took %.1f s", time.Since(began).Seconds())
@@ -121,17 +126,12 @@ func approve(ctx context.Context, link string) string {
 		return err.Error()
 	}
 	stays := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	for tries := 0; ; tries++ {
-		resp, err := stays.Do(req)
-		if err == nil {
-			resp.Body.Close()
-			return fmt.Sprint(resp.StatusCode, " ", resp.Header.Get("Location"))
-		}
-		if tries == 50 {
-			return err.Error()
-		}
-		time.Sleep(100 * time.Millisecond) // a person takes longer to get there
+	var resp *http.Response
+	if !machine.Until(func() bool { resp, err = stays.Do(req); return err == nil }) {
+		return err.Error()
 	}
+	resp.Body.Close()
+	return fmt.Sprint(resp.StatusCode, " ", resp.Header.Get("Location"))
 }
 
 // aSignInThatRunsOut has Claude's own command meet a sign-in that ran out, a made-up one. That it

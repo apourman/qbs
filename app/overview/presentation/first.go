@@ -67,9 +67,10 @@ type agentSignInView struct {
 }
 
 func (s *SigningIn) view() (agentSignInView, error) {
-	shown, err := s.showSignIn.Execute()
+	// Locked first: one that ends between the two would look like it never did.
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	shown, err := s.showSignIn.Execute()
 	view := agentSignInView{Agent: shown.Agent, Doing: s.stop != nil, Link: s.link, Failed: s.failed}
 	if !shown.At.IsZero() {
 		view.At = &shown.At

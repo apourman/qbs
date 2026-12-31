@@ -126,12 +126,12 @@ func (s *sandboxing) view(ctx context.Context) sandboxesView {
 	view := sandboxesView{}
 	s.mu.Lock()
 	view.Doing, view.Failed, view.Left = s.doing, s.failed, s.left
-	view.Seconds = int(time.Since(s.began).Seconds())
+	began := s.began
 	s.mu.Unlock()
 	if view.Doing != "" {
+		view.Seconds = int(time.Since(began).Seconds())
 		return view // what there is changes under it
 	}
-	view.Seconds = 0
 	shown, err := s.ShowSandboxes.Execute(ctx)
 	if err != nil {
 		view.Problem = err.Error()
