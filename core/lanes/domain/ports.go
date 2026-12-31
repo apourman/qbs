@@ -8,25 +8,30 @@ import (
 	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
-// Agent is an AI that can be a worker. Its sign-in is between the user, its own command and
-// its maker: nothing here reads or passes on any of it.
+// Agent is an AI that can be a worker.
 type Agent interface {
 	// Name is what people call it.
 	Name() string
-	// SignedIn asks its command in sandbox, which runs.
+	// SignedIn asks its command in sandbox, which runs, whether it can work.
 	SignedIn(ctx context.Context, sandbox string) (bool, error)
-	// SignIn runs its command for that in sandbox, on the terminal.
-	SignIn(ctx context.Context, sandbox string, terminal Terminal) error
-	// SignInByLink runs it in a sandbox of Rooms.OpenToSignIn, for somebody with a browser on this
-	// computer. show gets the address of its maker's page, which says nothing secret. The browser
-	// brings the answer from there to the command itself, so nothing of it comes this way.
-	SignInByLink(ctx context.Context, sandbox string, show func(link string)) error
 	// Models are those it can use, the cheapest first.
 	Models() []Model
 	// Work has it do what it is told in sandbox, on the copy of the project there. It returns
 	// when Listen says that there is no more and the agent has ended, and a Trouble when that
 	// was before the end of its work.
 	Work(ctx context.Context, sandbox string, talk Talk) error
+}
+
+// SignInAgent is one that somebody has to sign in to. Its sign-in is between the user, its own command
+// and its maker: nothing here reads or passes on any of it.
+type SignInAgent interface {
+	Agent
+	// SignIn runs its command for that in sandbox, on the terminal.
+	SignIn(ctx context.Context, sandbox string, terminal Terminal) error
+	// SignInByLink runs it in a sandbox of Rooms.OpenToSignIn, for somebody with a browser on this
+	// computer. show gets the address of its maker's page, which says nothing secret. The browser
+	// brings the answer from there to the command itself, so nothing of it comes this way.
+	SignInByLink(ctx context.Context, sandbox string, show func(link string)) error
 }
 
 // Agents are all that can be a worker. The first one is the usual one.
@@ -53,10 +58,19 @@ func (a Agents) With(name string) (Agent, bool) {
 	return a[i], true
 }
 
+// Free reports whether agent works with free models, which each project has to allow. Those of one
+// agent all are, or none.
+func Free(agent Agent) bool {
+	models := agent.Models()
+	return len(models) > 0 && models[0].Free
+}
+
 // Model is one that an agent can use.
 type Model struct {
 	// Name is what the agent's command takes, and For what it is good enough for.
 	Name, For string
+	// Free says that it costs nothing and needs no sign-in. Whoever offers it may use what it is sent.
+	Free bool
 }
 
 // Talk is how qbs and an agent talk while it is at work.
@@ -231,6 +245,10 @@ type Lanes interface {
 	// changes that.
 	AtOnce() (int, error)
 	SaveAtOnce(n int) error
+	// FreeModels returns whether the user allowed them to work on project, and SaveFreeModels
+	// changes that.
+	FreeModels(project Project) (bool, error)
+	SaveFreeModels(project Project, allowed bool) error
 	// Counted returns what the chat and workers of project used on the last day that they used
 	// something.
 	Counted(project Project) (Counts, error)

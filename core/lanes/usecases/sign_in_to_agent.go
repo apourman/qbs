@@ -12,11 +12,11 @@ import (
 type SignInToAgentUseCase struct {
 	lanes lanes.Lanes
 	rooms lanes.Rooms
-	agent lanes.Agent
+	agent lanes.SignInAgent
 }
 
 // NewSignInToAgentUseCase returns the use case for agent.
-func NewSignInToAgentUseCase(kept lanes.Lanes, rooms lanes.Rooms, agent lanes.Agent) SignInToAgentUseCase {
+func NewSignInToAgentUseCase(kept lanes.Lanes, rooms lanes.Rooms, agent lanes.SignInAgent) SignInToAgentUseCase {
 	return SignInToAgentUseCase{kept, rooms, agent}
 }
 

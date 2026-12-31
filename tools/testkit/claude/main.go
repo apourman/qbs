@@ -343,13 +343,13 @@ func (c *conversation) read() {
 	close(c.heard)
 }
 
-// usage is what get_usage answers. The caller holds turn.
+// usage is what get_usage answers. The caller holds turn, and may let go of it before it says that.
 func (c *conversation) usage() object {
 	var total float64
 	for _, t := range c.state.Used {
 		total += t.CostUSD
 	}
-	answer := object{"session": object{"total_cost_usd": total, "model_usage": c.state.Used}, "subscription_type": "max", "rate_limits_available": true}
+	answer := object{"session": object{"total_cost_usd": total, "model_usage": maps.Clone(c.state.Used)}, "subscription_type": "max", "rate_limits_available": true}
 	window := func(kind string, percent int, resets time.Duration) object {
 		return object{"kind": kind, "percent": percent, "resets_at": time.Now().Add(resets).Format(time.RFC3339)}
 	}
