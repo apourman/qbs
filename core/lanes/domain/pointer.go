@@ -31,11 +31,11 @@ func PointerRefusal(path string, link bool, led []string) string {
 	}
 	switch name := strings.Join(parts, "/"); {
 	case name == claudeHere:
-		return "qbs did not bring this in. It changes " + path + ", which can name any folder as the one with this project's notes. Have the worker take that out."
+		return "qbs did not bring this in. It changes " + named(path) + ", which can name any folder as the one with this project's notes. Have the worker take that out."
 	case link && (slices.Contains(Pointers(), name) || slices.ContainsFunc(led, func(to string) bool {
 		return strings.HasPrefix(strings.ToLower(to)+"/", name+"/")
 	})):
-		return "qbs did not bring this in. It makes " + path + " a link, which can lead to any folder, and qbs would take that as this project's notes. Have the worker take the link out."
+		return "qbs did not bring this in. It makes " + named(path) + " a link, which can lead to any folder, and qbs would take that as this project's notes. Have the worker take the link out."
 	}
 	return ""
 }

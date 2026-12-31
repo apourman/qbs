@@ -70,7 +70,11 @@ func (u TryWorkUseCase) Execute(ctx context.Context, in TryWorkInput) (TriedWork
 	if commit == "" {
 		return TriedWork{Refusal: "This worker never got a copy of the project."}, nil
 	}
-	tried, err := u.on(ctx, in, worker.Agent, cmp.Or(worker.Brought.Commit, worker.From.Commit), commit)
+	start := worker.From.Commit
+	if worker.Brought.Commit != "" {
+		start = commit // what it made is the project's own by now
+	}
+	tried, err := u.on(ctx, in, worker.Agent, start, commit)
 	if err == nil && tried.Refusal == "" && tried.Code == 0 {
 		_, err = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool {
 			same := w.State != lanes.Working && w.Made == worker.Made

@@ -3,6 +3,7 @@ package data
 import (
 	"archive/tar"
 	"bufio"
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/rand"
@@ -32,9 +33,10 @@ import (
 // A worker writes the pointers, so what one says is only what qbs looks for. A file counts when it
 // has the size and the contents that the pointer names, wherever it comes from.
 
-// pointer is the text that Git LFS keeps in the history, with what it has to say of the file. Git LFS
-// writes one form of it and reads others too, such as with empty lines.
-var pointer = regexp.MustCompile(`^\s*version [^\r\n]+[\r\n]+(?:ext-[^\r\n]+[\r\n]+)*oid sha256:([0-9A-Za-z]{64})[\r\n]+size \+?0*([1-9][0-9]{0,17})\s*$`)
+// pointer is the text that Git LFS keeps in the history, with what it has to say of the file and without
+// the space around it. Git LFS writes one form of it and reads others too: with empty lines, zeros
+// before the size, and the lines of extensions anywhere.
+var pointer = regexp.MustCompile(strings.ReplaceAll(`^(ext)*version [^\r\n]+[\r\n]+(ext)*oid sha256:([0-9a-f]{64})[\r\n]+(ext)*size \+?0*([1-9][0-9]{0,17})$`, "(ext)", `(?:ext-[^\r\n]+[\r\n]+)`))
 
 const (
 	// longestPointer is as much as Git LFS reads of one.
@@ -108,7 +110,7 @@ func (c *Code) pointers(ctx context.Context, project lanes.Project, from, to str
 		if err != nil {
 			return nil, err
 		}
-		if says := pointer.FindSubmatch(text[:size]); says != nil {
+		if says := pointer.FindSubmatch(bytes.TrimSpace(text[:size])); says != nil {
 			large, _ := strconv.ParseInt(string(says[2]), 10, 64)
 			for _, path := range paths[object] {
 				found = append(found, pointed{lanes.LargeFile{Path: path, SHA256: string(says[1]), Size: large}, text[:size], object})
