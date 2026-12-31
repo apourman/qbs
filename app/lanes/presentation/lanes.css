@@ -54,6 +54,6 @@ qbs-worker { border-bottom:1px solid var(--line); padding:16px 22px; }
 .wk .listed { list-style:none; margin:0; padding:0; border:1px solid var(--line); border-radius:8px; }
 .wk .listed li { margin:0; padding:8px 11px; display:grid; gap:2px; font-size:14px; } .wk .listed li + li { border-top:1px solid var(--line); }
 .wk .listed a { color:inherit; font-weight:600; text-decoration:none; } .wk .listed a:hover { text-decoration:underline; text-underline-offset:3px; }
-.wk .listed .acts { gap:12px; } .wk .listed .out a, .wk .listed .dropped a, .wk .listed .gone a { color:var(--muted); text-decoration:line-through; }
-.wk .listed .how { align-items:baseline; } .wk .listed .check .how::before { border-radius:2px; border-color:var(--bug); }
+.wk .listed .acts { gap:12px; } .wk .listed :is([data-state=out], [data-state=dropped], [data-state=gone]) a { color:var(--muted); text-decoration:line-through; }
+.wk .listed .how { align-items:baseline; } .wk .listed [data-state=check] .how::before { border-radius:2px; border-color:var(--bug); }
 .wk .listed .link { justify-self:start; }

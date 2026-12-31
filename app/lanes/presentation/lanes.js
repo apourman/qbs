@@ -206,16 +206,16 @@ function showWorker(project, id) {
       if (at?.list) this.querySelector(`[data-list="${at.list}"]${at.item ? `[data-item="${at.item}"]` : ''}`)?.focus({ preventScroll:true });
     }
     html(list, idle) {
-      if (list.problem) return `<section class="wk"><h2 class="sec">Working through the backlog</h2><p class="bad">${esc(list.problem)}</p></section>`;
+      if (list.problem) return `<section><h2 class="sec">Working through the backlog</h2><div class="wk"><p class="bad">${esc(list.problem)}</p></div></section>`;
       const waits = p => ['next', 'blocked', 'crowded'].includes(p.state), project = encodeURIComponent(this.getAttribute('project'));
       const button = (what, text, p, more = '') => `<button class="link" data-list="${what}" data-item="${esc(p.item)}" ${more}>${text}</button>`;
-      const row = (p, i) => `<li class="${p.state}"><a href="/p/${project}/items/${encodeURIComponent(p.item)}">${esc(p.title)}</a><span class="how ${p.state === 'working' ? 'on' : p.state === 'done' ? 'ok' : ''}"><span>${esc(listState(p))}</span></span>${
-        p.state === 'out' ? button('back', 'Put back', p) : p.over ? '' : `<span class="acts">${waits(p) && i && waits(list.places[i - 1]) ? button('up', 'Move up', p, `aria-label="Move up: ${esc(p.title)}"`) : ''}${button('out', 'Take out', p, `aria-label="Take out: ${esc(p.title)}"`)}</span>`}</li>`;
-      return `<section class="wk"><h2 class="sec">Working through the backlog</h2><p class="quiet">${esc(listCount(list))}</p><ol class="listed">${list.places.map(row).join('')}</ol>${idle ? '<p>Nobody is at it.</p>' : ''}<div class="acts">${listButtons(list, idle)}</div><p class="bad" role="alert" hidden></p></section>`;
+      const row = (p, i) => `<li data-state="${p.state}"><a href="/p/${project}/items/${encodeURIComponent(p.item)}">${esc(p.title)}</a><span class="how ${p.state === 'working' ? 'on' : p.state === 'done' ? 'ok' : ''}"><span>${esc(listState(p))}</span></span>${
+        p.state === 'out' ? button('back', 'Put back', p) : p.over ? '' : `<span class="acts">${waits(p) && list.places.slice(0, i).some(waits) ? button('up', 'Move up', p, `aria-label="Move up: ${esc(p.title)}"`) : ''}${button('out', 'Take out', p, `aria-label="Take out: ${esc(p.title)}"`)}</span>`}</li>`;
+      return `<section><h2 class="sec">Working through the backlog</h2><div class="wk"><p class="quiet">${esc(listCount(list))}</p><ol class="listed">${list.places.map(row).join('')}</ol>${idle ? '<p>Nobody is at it.</p>' : ''}<div class="acts">${listButtons(list, idle)}</div><p class="bad" role="alert" hidden></p></div></section>`;
     }
     async act(b) {
       const what = b.dataset.list, item = b.dataset.item;
-      if (what === 'out' && b.closest('li').matches('.working') && !confirm('A worker is at this. It is stopped, and what it made is kept. Take it out?')) return;
+      if (what === 'out' && b.closest('li').dataset.state === 'working' && !confirm('A worker is at this. It is stopped, and what it made is kept. Take it out?')) return;
       b.disabled = true;
       let why;
       try { why = (await (await fetch(`/api/lanes/${encodeURIComponent(this.getAttribute('project'))}/list/${what}`, { method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify({ item }) })).json()).error; }

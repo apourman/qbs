@@ -21,6 +21,28 @@ terminal. The chat says so when one is missing, and keeps what you wrote.
 - **The model** of each worker is the chat's choice: the cheapest that will do. Name one, and it takes
   that.
 
+## Working through the backlog
+
+Tell it what to take: one item, some of them, the next five, or all that match a word, such as "do everything
+about the harbour". It reads them, puts them in order on a list beside the chat, and works through that:
+
+- An item that waits for another (`blocked-by`) starts once that one is done.
+- Items that would change the same files are not built at the same time.
+- No more of them start than [work at once](workers.md#what-it-takes), so the rest of the list stays yours to change.
+- An item that waits for your check holds up only what waits for it. Press **I checked it**, and the chat goes on
+  with those by itself.
+- One that fails twice, or needs something only you have, is left, with the reason.
+
+At the end of each item stands what was done, what is left for you to check, and what only you can judge, such as how
+something looks. A worker names a picture there when its sandbox could draw one.
+
+**The list is yours.** **Move up** changes the order. **Take out** ends an item, and stops a worker that is at it; what
+it made is kept. Only you can put it back. **Stop the list** has nothing more of it start, and what is at work is still
+checked and brought in. **Stop** beside **Send** and **Stop all** stop the list too. **Go on** has it go on.
+
+An item that you mark as done yourself counts as done, also when a worker's work on it is not in the project yet. The
+list says so.
+
 ## Model, tokens and plan
 
 Under the box for your message are the model that the chat runs on, how hard it thinks and how full
@@ -52,5 +74,5 @@ wrote on your own computer, so look at what changed first.
 Only its own project, the web through a search, and nothing else of your computer. It can add to the
 backlog but not delete from it or mark anything as done.
 
-A project that cannot be built in a sandbox has a chat too. It talks and keeps the backlog, starts no
-workers and says why.
+A project that cannot be built in a sandbox has a chat too. It talks and keeps the backlog, takes no items of
+it, starts no workers and says why.

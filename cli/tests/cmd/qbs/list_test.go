@@ -115,6 +115,7 @@ func TestTheUserStopsTheListChangesItsOrderAndTakesAnItemOut(t *testing.T) {
 		check('what is at work can be moved', ![...row('Make paint').querySelectorAll('button')].some(b => b.textContent === 'Move up'));
 		on('Make boat', 'Take out');
 		await until('it to be out', () => row('Make boat').textContent.includes('You took it out'));
+		check('one cannot be moved past what is over', [...row('Make rope').querySelectorAll('button')].some(b => b.textContent === 'Move up'));
 		f.contentWindow.confirm = () => true;
 		on('Add a crane', 'Take out');
 		await until('that its worker is stopped, and the order holds', () => says('Stopped: Add a crane') && says('Refused: Item 003 comes first on the list.'));

@@ -84,6 +84,7 @@ These packaged skills do not fit a sandbox, so no worker has them:
   [its own](forgejo.md) or yours, qbs then sends the branch there by itself, within a minute, while
   it runs. When newer work, changes that you did not commit yet or files that Git ignores are in the
   way, nothing happens and qbs names the files.
+- **The item** then says at its end what was done, what is left for you to check and what only you can judge.
 - **Put a copy in a folder** gives you the files to look at or try first.
 - **Give it to a worker again** starts anew, and leaves the earlier work behind.
 
