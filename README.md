@@ -40,8 +40,8 @@ With Go installed:
 go install github.com/apourman/qbs/cli/cmd/qbs@latest
 ```
 
-Or from [GitHub Releases](https://github.com/apourman/qbs/releases): download `qbs-setup` for
-[Windows](INSTALL.md#install-on-windows) or [Linux](INSTALL.md#install-on-linux) and start it,
+Or from [GitHub Releases](https://github.com/apourman/qbs/releases): start `qbs-setup` on
+[Windows](INSTALL.md#install-on-windows) or [Linux](INSTALL.md#install-on-linux),
 elsewhere unpack an archive.
 
 Check the installation:
@@ -113,7 +113,7 @@ skill. The original source directory is not changed.
 | `qbs init` | Prepare this Git repository for local AI work. |
 | `qbs app [folder]` | Open the [workshop](docs/workshop.md) with the folder's projects. Without one, the projects beside this one. |
 | `qbs app --window [folder]` | The same in its own window, or a browser's. |
-| `qbs app --icon [folder]` | Add its icon to a Linux desktop or the Windows Start menu, with [its own window](INSTALL.md#the-icon-on-windows). `qbs uninstall` removes qbs from Windows. |
+| `qbs app --icon [folder]` | Add its icon to a Linux desktop or the Windows Start menu, with [its own window](INSTALL.md#the-icon-on-windows). `qbs uninstall` removes an installed qbs. |
 | `qbs backlog` | Browse and edit the backlog. |
 | `qbs backlog new <title>` | Create a backlog item and print its path. |
 | `qbs bring <folder or address>` | [Bring in a project](docs/bringing-in.md), or [all of them](docs/getting-back.md). |
