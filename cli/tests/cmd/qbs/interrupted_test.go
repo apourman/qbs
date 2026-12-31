@@ -21,7 +21,10 @@ func boxesRun(t *testing.T) (running []string) {
 			Name    string
 			Running bool
 		}
-		data, err := os.ReadFile(path)
+		var data []byte
+		var err error
+		// Windows lets nobody read it while the stand-in puts a newer one in its place.
+		machine.Until(func() bool { data, err = os.ReadFile(path); return err == nil })
 		if err == nil {
 			err = json.Unmarshal(data, &box)
 		}
