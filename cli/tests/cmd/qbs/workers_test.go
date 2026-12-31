@@ -64,7 +64,7 @@ func TestAWorkerBuildsAnItemFromItsPage(t *testing.T) {
 	open(t, folder, "001-crane", `
 		await until('a button', () => says('Give it to a worker'));
 		press('Give it to a worker');
-		await until('that nobody is signed in', () => says('Claude is not signed in yet.') && says('qbs workers sign-in'));
+		await until('that nobody is signed in', () => says('Claude is not signed in yet.') && $('qbs-worker a[href="/?page=setup"]'));
 		await until('the item to be open again', () => status() === 'open');`)
 	var said bytes.Buffer
 	if err := runQbs("", []string{"workers", "sign-in"}, strings.NewReader("wrong\n"), &said, &said); err == nil || strings.Contains(said.String(), "You are signed in") {

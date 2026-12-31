@@ -3,6 +3,21 @@
 The first page of qbs. Every project has a lane there, side by side or **One under another**, as
 you left it in this browser.
 
+## The first start
+
+Somebody who has no project yet is led to the first lane. qbs asks what only you can decide, and does the rest:
+
+1. **Where your code should live.** You can change it later, and for one project.
+2. **Get qbs ready** downloads what is missing: [Git](adr/0011-git.md) for qbs alone, [sandboxes](sandboxes.md)
+   and the [Forgejo](forgejo.md) that comes with qbs. The page says before how much that is, and downloads
+   nothing until you press. It goes on when you close the page. When qbs itself was closed, **Carry on** gets the rest.
+3. **[Sign in to Claude](workers.md#your-sign-in),** once the sandboxes are ready.
+4. **Your first project.** You name it, and its lane opens.
+
+Without the internet, or on a computer that cannot run sandboxes, the page says why, what to do, and what works
+until then: projects with their backlog and notes, and code that stays on this computer. **Skip** leaves
+it for good. All of it is in **Setup** and **New project** too.
+
 ## A lane
 
 - **A question** of the project's [chat](chat.md) has its answers to press. It is the same question

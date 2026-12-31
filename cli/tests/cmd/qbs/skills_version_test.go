@@ -18,7 +18,7 @@ import (
 )
 
 // skillsRow finds the row of the skills, which is not there until qbs has said.
-const skillsRow = comeBack + `const skills = () => [...($('#versions')?.closest('section').querySelectorAll('.con') ?? [])].find(c => c.querySelector('b').textContent === 'Skills');
+const skillsRow = onSetup + comeBack + `const skills = () => [...($('#versions')?.closest('section').querySelectorAll('.con') ?? [])].find(c => c.querySelector('b').textContent === 'Skills');
 	const says = () => skills() && [...skills().querySelectorAll('small')].map(s => s.textContent).join(' '), marked = label => skills().querySelector('[aria-label="' + label + '"]');
 	const fine = 'Version ` + version + `';
 `

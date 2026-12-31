@@ -36,7 +36,7 @@ function showHome(bySize, count) {
     fill(lane.querySelector('.upnext'), !p.board ? '' : `<h3>Next in the backlog <span>${left}</span></h3>${next.map(i => `<a class="t" ${link(i)}>${esc(i.title)}</a>`).join('') || `<p class="none">${left ? 'Nothing is ready to start' : 'Nothing to do'}</p>`}`);
     fill(lane.querySelector('.hosts'), hosts(p));
   }
-  if (!names.length) workshop.keep(lanes, [['none', '<div class="empty"><p>Every project gets a lane here, with a chat and its own workers.</p><button class="btn primary" id="first-project">New project</button></div>']]);
+  if (!names.length) workshop.keep(lanes, [['none', `<div class="empty"><p>Every project gets a lane here, with a chat and its own workers.</p>${isNew() ? '<button class="btn primary" id="open-first">Get qbs ready</button>' : '<button class="btn primary" id="new-first">New project</button>'}</div>`]]);
   const w = work();
   fill($('home-rest'), `${waiting()}
     ${section('In progress', w.doing.length, w.doing.length ? `<div class="strip">${w.doing.map(card).join('')}</div>` : '<div class="rows"><div class="none">Nothing in progress</div></div>')}
@@ -99,7 +99,7 @@ function homeClick(b) {
   if (b?.dataset.jump) jumpTo(b.dataset.jump);
   else if (b?.dataset.lanes !== undefined) { localStorage.setItem('qbs.lanes', b.dataset.lanes); $('lanes').classList.toggle('stacked', asRows()); showLanes(); $('home-head').querySelector(`[data-lanes="${b.dataset.lanes}"]`).focus(); }
   else if (b?.id === 'stop-all') { b.disabled = true; b.textContent = 'Stopping…'; workshop.post('', 'stop').then(why => { if (why) say(why); return workshop.load(); }); }
-  else if (b?.id === 'first-project') $('new').click();
+  else if (b?.id === 'new-first') $('new').click();
   else return false;
   return true;
 }

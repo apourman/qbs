@@ -81,7 +81,7 @@
   .made { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px,1fr)); gap:10px 16px; border:solid var(--line); border-width:1px 0; padding:13px 0; line-height:1.45; } .made b { font-weight:600; display:flex; gap:6px; align-items:center; } .made .i { color:var(--ink); } .made div > :last-child { display:block; margin-left:22px; padding:0; font-size:13px; overflow-wrap:anywhere; } .made span { color:var(--muted); }
   .next { display:flex; align-items:center; gap:12px 16px; flex-wrap:wrap; background:var(--sunk); border-radius:10px; padding:16px 20px; } .next > div { flex:1 1 300px; } .next small { display:block; color:var(--muted); font-size:13.5px; } .next .btn { padding:9px 16px; font-size:14px; }
 
-  #setup, #bring-page, #back-page { display:contents; } #nav { flex:1 0 auto; display:flex; flex-direction:column; gap:1px; } #nav .foot { margin-top:auto; } #version { color:var(--muted); font-size:12px; line-height:1.4; overflow-wrap:anywhere; }
+  #setup, #bring-page, #back-page, #first-page { display:contents; } #nav { flex:1 0 auto; display:flex; flex-direction:column; gap:1px; } #nav .foot { margin-top:auto; } #version { color:var(--muted); font-size:12px; line-height:1.4; overflow-wrap:anywhere; }
   .left { display:grid; gap:34px; } .choices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
   .ways { display:flex; flex-wrap:wrap; gap:10px; margin:0 0 14px 28px; }
   .choice { display:grid; grid-template-columns:18px minmax(0,1fr); gap:4px 10px; border:1px solid var(--line-strong); border-radius:10px; background:var(--panel); padding:14px 14px 15px; cursor:pointer; align-content:start; } .choice b { font-weight:650; line-height:1.35; } .choice span { grid-column:2; color:var(--muted); font-size:13px; line-height:1.45; }
@@ -136,6 +136,12 @@
   .in.talking { height:100%; padding-bottom:18px; max-width:none; gap:0; grid-template-rows:auto auto minmax(0,1fr); } .talking .top { margin-bottom:0; } .talking #project-head { gap:26px; } .title.low { align-items:center; } .low .sq.xl { width:26px; height:26px; border-radius:7px; font-size:14px; } .low h1 { font-size:26px; }
   .talking .ct { padding:0; } .views .c { color:var(--faint); font-weight:400; } .talking .views { margin-bottom:0; }
 
+  /* Somebody new sees nothing yet but what is theirs to do. */
+  .page:has(#first-page) { grid-template-columns:minmax(0,1fr); } .page:has(#first-page) .side { display:none; } .in:has(#first-page) { margin:0 auto; padding-top:26px; } #first-page .logo { font-weight:700; font-size:15px; margin-bottom:-18px; }
+  #first-page .choices { grid-template-columns:repeat(2,minmax(0,1fr)); } #first-page .left > div:empty { display:none; } #first-page .left > div > .cons + .cons { border-top:0; } #first-page section + .cons { margin-top:14px; } .begun #first-gets { order:-1; } #first-author { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px,1fr)); gap:0 16px; } #first-page .aside { margin:0 0 14px; } #first-page .aside:last-child { margin:14px 0 0; }
+  #first-page .moved { margin:0 0 16px; padding:18px 20px 20px; font-size:14px; gap:12px; } #first-page .moved:last-child { margin:0; } #first-page .moved .kv { grid-template-columns:auto minmax(0,1fr); } .moved ol { margin:0; padding-left:20px; line-height:1.7; } .moved .codeline { display:flex; }
+  .big { padding:9px 16px; font-size:14px; } .btn:disabled { opacity:.6; cursor:not-allowed; } progress { width:100%; height:10px; accent-color:var(--doing); } .signing, .signing details { display:grid; gap:12px; } .signing small { display:block; color:var(--muted); font-size:13px; }
+
   @media (max-width: 1100px) { .two, #results .two, .proj, .form { grid-template-columns:minmax(0,1fr); gap:28px; } .do { border-left:0; padding-left:0; }
     .stacked .lane { grid-template-columns:minmax(0,1fr); } .stacked .in-lane { padding:0 12px; } .stacked .at-work { margin-left:auto; flex-basis:auto; }
     /* Below the chat, the workers leave it its room, and the page scrolls. */
@@ -174,6 +180,7 @@
 <script src="memories.js"></script>
 <script src="sandboxes.js"></script>
 <script src="forgejo.js"></script>
+<script src="first.js"></script>
 <script src="copies.js"></script>
 <script src="versions.js"></script>
 <script src="saving.js"></script>
@@ -191,10 +198,10 @@ const calls = project => project === LOOSE ? 'Your notes' : project;
 const PAGE = 6; // rows shown before "Show more"
 // The URL's query holds the view, so links, reload and Back restore it:
 // project (or LOOSE), page (chat, notes or releases of a project, none for its backlog; new for a
-// new project, bring to bring one in, back to get everything back, setup, saving for what is saved of
-// the notes, or none for the workshop), tab
+// new project, bring to bring one in, back to get everything back, setup, first for the first start,
+// saving for what is saved of the notes, or none for the workshop), tab
 // (ready, waiting or finished), notes (a kind), made (1 when the project is just
-// made), first (1 when Setup opened by itself), open (project/path, where the project may
+// made), open (project/path, where the project may
 // be LOOSE), edit (1 while the open note is being changed) and versions (1 while what it was
 // shows).
 let view = {}, data = { projects:[], removed:[], items:[], notes:[], loose:[], saved:[] }, loaded = '', opened = null;
@@ -389,6 +396,7 @@ function showCode(want, busy) {
 // showPlan brings the form's answers and steps in line with the draft, the setup and
 // the run, without touching what the user is typing.
 function showPlan() {
+  showFirst();
   const form = $('form');
   if (!form) return;
   const want = wanted(), name = slug(draft.name) || '…', now = current(), busy = now?.busy, n = want.first.length;
@@ -418,7 +426,7 @@ function showPlan() {
 // that show it an answer is good for a while.
 let asks = 0, checked = 0, greeted = false, choosing = 0, kept = Promise.resolve(), setupLooks = 0, newestLook;
 function loadSetup() {
-  if (run?.busy || setup && !['new', 'setup'].includes(view.page) && Date.now() - checked < 600000) return;
+  if (run?.busy || setup && !['new', 'setup', 'first'].includes(view.page) && Date.now() - checked < 600000) return;
   return newestLook = askSetup(++setupLooks);
 }
 async function askSetup(look) {
@@ -429,9 +437,10 @@ async function askSetup(look) {
   if (choosing) { await kept; return loadSetup(); } // an answer is being kept, so look again once it is
   if (ask !== asks) return; // it was changed meanwhile
   const first = !setup; setup = got; checked = Date.now();
-  // Setup opens by itself, once, for someone who has not used qbs yet.
-  if (setup && !setup.chosen && !greeted && loaded && !data.projects.length && !data.removed.length && !location.search) {
-    history.replaceState(null, '', url({ page:'setup', first:'1' })); fromUrl(); render();
+  if (setup && picked && view.page === 'first') setup.code = picked;
+  // The first start opens by itself for someone new, until it is over.
+  if (!greeted && isNew() && !location.search) {
+    history.replaceState(null, '', url({ page:'first' })); fromUrl(); render(); loadParts();
   }
   greeted = true;
   showPlan(); showBring(); showBack(); showSetup();
@@ -603,6 +612,7 @@ const openVersions = () => { $('versions')?.focus({ preventScroll:true }); $('ve
 let edit = null, refused = '', checking = false;
 // stopEdit closes it. No sign-in to GitHub waits for nobody.
 const stopEdit = () => { edit?.stop?.abort(); edit = null; };
+const inSetup = () => ['setup', 'first'].includes(view.page);
 const CODE = { qbs:['In the Forgejo that comes with qbs', 'A code server on this computer, for you alone. One press sets it up. It can keep a private copy on GitHub up to date.'],
   github:['On GitHub', 'Private repositories in your GitHub account. No server to look after.'],
   server:['On my own server', 'Your Forgejo holds the code. It can keep a private copy on GitHub up to date.'],
@@ -641,14 +651,9 @@ const tokenPage = address => /^https?:\/\/[^/]/i.test(address.trim()) ? `${addre
 const isNear = address => !!address && address === setup.nearby.address;
 const mark = state => `<span class="mark" role="img" aria-label="${{ ok:'Ready', no:'Not set up', bad:'Needs attention', source:'Not from a release', none:'Not installed' }[state]}">${{ ok:CHECK, no:'<span class="ring"></span>', source:'<span class="ring"></span>', none:'<span class="ring"></span>', bad:'<span class="tri"></span>' }[state]}</span>`;
 
-function setupPage() {
-  const first = !!view.first, title = first ? ['Set up qbs', 'Choose where your code lives. You can change all of this later.'] : ['Setup', 'What qbs is connected to, and where things go.'];
-  const top = `<div class="title"><div><h1>${title[0]}</h1><p>${title[1]}</p></div></div>`;
+// builders are what Setup and the first start make their rows from.
+function builders() {
   const con = (state, name, text, end = '', open = '') => `<div class="con"><div>${mark(state)}<span><b>${name}</b>${[text].flat().map(t => `<small>${esc(t)}</small>`).join('')}</span>${end}</div>${open}</div>`, cons = (title, list) => section(title, '', `<div class="cons">${list.join('')}</div>`);
-  const parts = versions ? cons('<span id="versions" tabindex="-1">Version and updates</span>', [
-    appWaits(versions) ? con('bad', 'App', appWaits(versions)) : versions.released ? con('ok', 'App', `${versions.version} · Current`) : con('source', 'App', 'Built from source'),
-    windowRow(con, versions), skillsRow(con), updates()]) : '';
-  if (!setup) return `${top}<p class="none">${checked ? 'qbs could not check this computer. Start it again.' : 'Checking this computer…'}</p>${parts}`;
   const button = (what, text, look = '') => edit?.what === what ? '' : `<button class="btn ${look}" id="change-${what}" data-edit="${what}">${text}</button>`;
   const field = (name, label, note) => `<label class="fl"><b>${label}</b><input id="edit-${name}" name="${name}" required maxlength="400" autocomplete="off" spellcheck="false" value="${esc(edit.values[name])}">${note ? `<small>${note}</small>` : ''}</label>`;
   const form = (what, fields, does = 'Save', doing = 'Saving…', end = '') => edit?.what !== what ? '' : `<form class="edit" id="edit" autocomplete="off">${fields()}<div role="alert" ${edit.refusal ? '' : 'hidden'}><span class="bad">${esc(edit.refusal)}</span></div><div class="end"><button class="btn primary" ${edit.busy ? 'disabled' : ''}>${edit.busy ? doing : does}</button>${edit.must ? '' : `<button type="button" class="btn ghost" id="cancel" ${edit.busy ? 'disabled' : ''}>Cancel</button>`}${end}</div></form>`;
@@ -676,6 +681,19 @@ function setupPage() {
     return con(state, HOSTS[name], text, (account ? '' : button('forgejo', newToken ? 'Make a new one' : broken ? 'Change' : 'Connect', newToken || !broken && near ? 'primary' : '')) + (account || broken ? button('disconnect-forgejo', 'Disconnect') : ''),
       connectForm() + form('disconnect-forgejo', disconnect, 'Disconnect', 'Disconnecting…'));
   };
+  return { con, cons, button, field, form, install, codeBox, host };
+}
+
+// codeChoices asks where the code of new projects goes.
+const codeChoices = (offered = Object.entries(CODE)) => section('Where should your code live? <span class="c" style="margin:0">You can choose differently for one project</span>', '', `<div class="choices" role="radiogroup" aria-label="Where should your code live?">${offered.map(([k, [t, x]]) => `<label class="choice"><input type="radio" name="code" id="code-${k}" value="${k}" ${k === setup.code ? 'checked' : ''}><b>${t}</b><span>${x}</span></label>`).join('')}</div><div role="alert" ${refused ? '' : 'hidden'} style="margin-top:10px"><span class="bad">${esc(refused)}</span></div>`);
+
+function setupPage() {
+  const { con, cons, button, field, form, install, codeBox, host } = builders();
+  const top = '<div class="title"><div><h1>Setup</h1><p>What qbs is connected to, and where things go.</p></div></div>';
+  const parts = versions ? cons('<span id="versions" tabindex="-1">Version and updates</span>', [
+    appWaits(versions) ? con('bad', 'App', appWaits(versions)) : versions.released ? con('ok', 'App', `${versions.version} · Current`) : con('source', 'App', 'Built from source'),
+    windowRow(con, versions), skillsRow(con), updates()]) : '';
+  if (!setup) return `${top}<p class="none">${checked ? 'qbs could not check this computer. Start it again.' : 'Checking this computer…'}</p>${parts}`;
   // toSave is the row of saving the notes for who has no GitHub connected.
   const toSave = (name, text) => {
     const { missing, newToken, install: command } = setup.github;
@@ -684,19 +702,20 @@ function setupPage() {
   };
   const { name, email } = setup.author;
   const left = [
-    section('Where should your code live? <span class="c" style="margin:0">You can choose differently for one project</span>', '', `<div class="choices" role="radiogroup" aria-label="Where should your code live?">${Object.entries(CODE).map(([k, [t, x]]) => `<label class="choice"><input type="radio" name="code" id="code-${k}" value="${k}" ${k === setup.code ? 'checked' : ''}><b>${t}</b><span>${x}</span></label>`).join('')}</div><div role="alert" ${refused ? '' : 'hidden'} style="margin-top:10px"><span class="bad">${esc(refused)}</span></div>`),
+    codeChoices(),
     needed().length ? cons('What to connect', needed().map(name => name === 'forgejo' && setup.code === 'qbs' ? forgejoRow(con, button, form) : host(name))) : '',
     cons('This computer', setup.gitProblem ? [gitRow(con, button)] : [gitRow(con, button),
       con(named() ? 'ok' : 'bad', 'Your name on your work', named() ? `${name}, ${email}` : 'Git writes it on every change. Projects cannot be made without it.', button('author', named() ? 'Change' : 'Add'),
         form('author', () => field('name', 'Name') + field('email', 'Email', 'Seen by anyone who can see the code.')))]),
     sandboxes ? cons('Sandboxes', sandboxRows(con, button, form)) : '',
+    claude ? cons('Who works for you', [signInRow(con)]) : '',
     cons('Your notes', [setup.settingsProblem ? con('bad', 'Notes folder', setup.settingsProblem)
       : con('ok', 'Notes folder', setup.notes + (setup.notesNew ? ', a new folder' : ''), button('notes', 'Change'), form('notes', () => field('folder', 'Folder', 'For your own notes and those of new projects. Projects you have keep theirs where they are, and your own notes are read from the new folder.'))),
       ...data.saved.map(s => con(failing(s) ? 'bad' : 'ok', 'Online backup', backup(s))),
       ...savingRows(con, button, form, toSave)]),
     parts,
   ].join('');
-  return `${top}<div class="form"><div class="left">${left}</div>${able(first)}</div>`;
+  return `${top}<div class="form"><div class="left">${left}</div>${able()}</div>`;
 }
 
 // backup says in words how the save of one folder's notes does.
@@ -707,7 +726,7 @@ function backup(s) {
 }
 
 // able lists what qbs can do on this computer, and what is missing for the rest.
-function able(first) {
+function able() {
   const { forgejo, github, code } = setup, lack = lacking();
   const on = (hosts, what, account) => {
     const missing = hosts.filter(h => !setup[h].account), bad = missing.filter(h => setup[h].broken), names = list => list.map(h => HOSTS[h]).join(' and ');
@@ -723,10 +742,10 @@ function able(first) {
   const none = code === 'server' && !forgejo.address && !forgejo.broken && !setup.nearby.address, connected = needed().filter(h => setup[h].account && !(h === 'forgejo' && code === 'qbs'));
   const calm = broken() ? ' Your projects and their code are not affected.' : connected.length ? ` Disconnecting changes nothing on ${connected.map(h => HOSTS[h]).join(' or ')}.` : '';
   return `<div class="do"><h2 class="sec">What qbs can do now</h2><ol>${list.map(([state, what, text]) => `<li class="${state === 'no' ? 'no' : ''}">${mark(state)}<span>${what}<small>${esc(text)}</small></span></li>`).join('')}</ol>
-    ${first ? '<button class="btn" id="done">Done</button><p>qbs works without any account. Connect one when you want it.</p>' : `<button class="btn" id="check" ${checking ? 'disabled' : ''}>${checking ? 'Checking…' : 'Check again'}</button><p>Checked ${ago(checked)}.${calm}</p>`}${none ? '<p>No Forgejo yet? Choose the one that comes with qbs.</p>' : ''}</div>`;
+    <button class="btn" id="check" ${checking ? 'disabled' : ''}>${checking ? 'Checking…' : 'Check again'}</button><p>Checked ${ago(checked)}.${calm}</p>${none ? '<p>No Forgejo yet? Choose the one that comes with qbs.</p>' : ''}</div>`;
 }
 
-// showSetup brings the page in line, and keeps the user's place in it.
+// showSetup brings the page in line, and the first start, which has parts of it.
 function showSetup() {
   $('attention').hidden = !broken();
   $('version').hidden = !versions; $('version').innerHTML = !versions ? '' : updating?.busy ? updating.doing === RESTARTING ? esc(doing()) : `Version ${esc(versions.version)}` : finishing(versions) ? esc(finishing(versions)) : versions.window?.command || skills?.command ? '<span class="bad">Update unfinished</span>' : update?.newer ? `${DOWN}Update to ${esc(update.latest)}` : `Version ${esc(versions.version)}`;
@@ -734,10 +753,14 @@ function showSetup() {
   if (edit?.must && !edit.busy && named()) edit = null;
   // So does the code of someone who signed in another way, or no longer needs GitHub for code.
   if (edit?.what === 'github' && setup && (setup.github.account || edit.forCode && !needed().includes('github'))) stopEdit();
-  const box = $('setup');
-  if (!box) return;
+  showFirst();
+  if (!$('setup')) return;
   if (setup && !edit && !setup.gitProblem && !named()) edit = { what:'author', values:{ ...setup.author }, must:true };
-  const html = setupPage(), at = document.activeElement, id = box.contains(at) && at.id, caret = at?.selectionStart;
+  redraw($('setup'), setupPage());
+}
+// redraw puts html in box, and keeps the user's place in it.
+function redraw(box, html) {
+  const at = document.activeElement, id = box.contains(at) && at.id, caret = at?.selectionStart;
   if (box.shown === html) return;
   const was = id && at.getBoundingClientRect(), port = $('scroll').getBoundingClientRect();
   box.innerHTML = box.shown = html;
@@ -800,7 +823,7 @@ function startEdit(what) {
   if (what === 'forgejo-password') showPassword(edit);
 }
 // loadParts loads those parts of Setup that no other page needs.
-const loadParts = () => Promise.all([loadSandboxes(), loadForgejo()]);
+const loadParts = () => Promise.all([loadSandboxes(), loadForgejo(), loadSignIn()]);
 // opener is the button that opens what, or the one that took its place in the row.
 const opener = what => $(`change-${what}`) ?? document.querySelector(`[data-edit$=${what.split('-').pop()}]`);
 async function saveEdit() {
@@ -826,7 +849,7 @@ async function relist(button) {
   await load();
   document.querySelector(`[data-list][data-name="${CSS.escape(name)}"]`)?.focus();
 }
-const HOME = { project:'', page:'', open:'', tab:'', notes:'', made:'', first:'' };
+const HOME = { project:'', page:'', open:'', tab:'', notes:'', made:'' };
 
 async function create() {
   if (run?.busy) return;
@@ -847,12 +870,13 @@ async function create() {
   if (!made) {
     if (!run.failed && !run.refusal) stop('qbs stopped before it was done.');
     showPlan();
-    if (run.refusal) $('form')?.elements.name.focus();
+    if (run.refusal) ($('form') ?? $('first-project'))?.elements.name.focus();
     return;
   }
   run = null; draft = structuredClone(EMPTY);
   await load();
   if (view.page === 'new') { $('form')?.remove(); await go({ page:'', project:made, made:'1' }); $('scroll').scrollTop = 0; }
+  else if (view.page === 'first') { await leaveFirst(); await go({ ...HOME, page:'chat', project:made }); $('scroll').scrollTop = 0; }
 }
 // stop puts text on the step a run broke off at.
 function stop(text) {
@@ -872,13 +896,13 @@ function render() {
   // A form being filled in stays as it is, and so do the lanes and a chat.
   const isHome = !view.page && !view.project, chatting = view.page === 'chat' && !!p;
   $('lists').className = `in ${isHome ? 'workshop' : chatting ? 'talking' : ''}`;
-  if (!$(isHome ? 'lanes' : chatting ? `chat-of-${p.name}` : { new:'form', bring:'bring-page', back:'back-page', setup:'setup' }[view.page])) $('lists').innerHTML = `
-    ${isHome ? '' : `<div class="top">${view.page === 'new' ? '<span>Projects</span><span>/</span><b>New</b>' : view.page === 'bring' ? '<span>Projects</span><span>/</span><b>Bring one in</b>' : view.page === 'back' ? '<b>Get everything back</b>' : view.page === 'setup' ? '<b>Setup</b>' : view.page === 'saving' ? '<b>Saved notes</b>' : view.project === LOOSE ? '<b>Your notes</b>' : view.project ? `<span>Projects</span><span>/</span><b>${esc(view.project)}</b>` : ''}<span class="spacer"></span><span id="saved">${savedLine()}</span></div>`}
-    ${view.page === 'new' ? newProject() : view.page === 'bring' ? '<div id="bring-page"></div>' : view.page === 'back' ? '<div id="back-page"></div>' : view.page === 'setup' ? '<div id="setup"></div>' : view.page === 'saving' ? savingPage() : !view.project ? home() : view.project === LOOSE ? looseNotes() : p ? `<div id="project-head"></div>${project(p)}` : data.removed.includes(view.project) ? `<div class="title"><div><h1>You removed ${esc(view.project)}</h1><p>It is not in qbs any more. Its code, notes and online repositories are as they were.</p></div>${relisting('restore', view.project, 'Bring back')}</div>` : data.lost?.includes(view.project) ? lostProject(view.project) : loaded ? '<div class="title"><div><h1>No such project</h1><p>It may have been renamed or have no notes yet.</p></div></div>' : ''}`;
+  if (!$(isHome ? 'lanes' : chatting ? `chat-of-${p.name}` : { new:'form', bring:'bring-page', back:'back-page', setup:'setup', first:'first-page' }[view.page])) $('lists').innerHTML = `
+    ${isHome || view.page === 'first' ? '' : `<div class="top">${view.page === 'new' ? '<span>Projects</span><span>/</span><b>New</b>' : view.page === 'bring' ? '<span>Projects</span><span>/</span><b>Bring one in</b>' : view.page === 'back' ? '<b>Get everything back</b>' : view.page === 'setup' ? '<b>Setup</b>' : view.page === 'saving' ? '<b>Saved notes</b>' : view.project === LOOSE ? '<b>Your notes</b>' : view.project ? `<span>Projects</span><span>/</span><b>${esc(view.project)}</b>` : ''}<span class="spacer"></span><span id="saved">${savedLine()}</span></div>`}
+    ${view.page === 'first' ? firstPage() : view.page === 'new' ? newProject() : view.page === 'bring' ? '<div id="bring-page"></div>' : view.page === 'back' ? '<div id="back-page"></div>' : view.page === 'setup' ? '<div id="setup"></div>' : view.page === 'saving' ? savingPage() : !view.project ? home() : view.project === LOOSE ? looseNotes() : p ? `<div id="project-head"></div>${project(p)}` : data.removed.includes(view.project) ? `<div class="title"><div><h1>You removed ${esc(view.project)}</h1><p>It is not in qbs any more. Its code, notes and online repositories are as they were.</p></div>${relisting('restore', view.project, 'Bring back')}</div>` : data.lost?.includes(view.project) ? lostProject(view.project) : loaded ? '<div class="title"><div><h1>No such project</h1><p>It may have been renamed or have no notes yet.</p></div></div>' : ''}`;
   if (isHome) showHome(bySize, count); else showSaved();
   if (p) { fill($('project-head'), projectHead(p)); if (chatting) fill($('chat-hosts'), hosts(p) || NO_HOST); if (view.page === 'releases') fill($('releases'), releasesOf(p)); }
   showLanes(); showPlan(); showBring(); showBack(); showSetup();
-  document.title = view.page === 'new' ? 'New project · qbs' : view.page === 'bring' ? 'Bring in a project · qbs' : view.page === 'back' ? 'Get everything back · qbs' : view.page === 'setup' ? 'Setup · qbs' : view.page === 'saving' ? 'Saved notes · qbs' : view.project ? `${calls(view.project)} · qbs` : 'qbs';
+  document.title = view.page === 'first' ? 'Welcome · qbs' : view.page === 'new' ? 'New project · qbs' : view.page === 'bring' ? 'Bring in a project · qbs' : view.page === 'back' ? 'Get everything back · qbs' : view.page === 'setup' ? 'Setup · qbs' : view.page === 'saving' ? 'Saved notes · qbs' : view.project ? `${calls(view.project)} · qbs` : 'qbs';
   $('problem').hidden = !data.problem;
   $('problem').textContent = data.problem ? `Some files could not be read:\n${data.problem}` : '';
   renderReader();
@@ -956,7 +980,7 @@ async function load() {
   } catch (e) { data.problem = navigator.onLine === false || e instanceof TypeError ? 'qbs app is not running. Start it again to refresh this page.' : e.message; loaded = ''; }
   const was = JSON.stringify(opened);
   await read();
-  loadSetup(); loadSaving(); loadVersions(); loadSkills(); loadUpdate(); loadUpdating(); loadPlace(); loadMemories(); loadReleases(); if (view.page === 'setup') loadParts();
+  loadSetup(); loadSaving(); loadVersions(); loadSkills(); loadUpdate(); loadUpdating(); loadPlace(); loadMemories(); loadReleases(); if (inSetup()) loadParts();
   if (loaded !== load.shown || was !== JSON.stringify(opened)) { load.shown = loaded; render(); }
 }
 
@@ -973,7 +997,7 @@ async function go(change) {
   history.pushState(null, '', url(change)); fromUrl();
   if (view.open !== from) { more.delete('about'); await read(); }
   render();
-  loadSetup(); loadSaving(); loadPlace(); loadMemories(); loadReleases(); if (view.page === 'setup') loadParts();
+  loadSetup(); loadSaving(); loadPlace(); loadMemories(); loadReleases(); if (inSetup()) loadParts();
   if (from === view.open) loadCopies();
   if (view.open && view.open !== from) $('drawer').focus();
   else if (edited && !view.edit && view.open) ($('edit-note') ?? $('drawer')).focus();
@@ -1006,7 +1030,7 @@ document.addEventListener('click', e => {
     if (to.origin === location.origin && to.pathname === '/' && to.searchParams.has('open')) { e.preventDefault(); endSearch(); go({ open: to.searchParams.get('open'), edit: to.searchParams.get('edit'), versions: to.searchParams.get('versions') }); return; }
     if (to.origin === location.origin && to.pathname === '/' && a.closest('.lane')) { e.preventDefault(); go({ ...HOME, ...Object.fromEntries(to.searchParams) }); $('scroll').scrollTop = 0; return; }
   }
-  if (homeClick(b) || backClick(b) || bringClick(b) || noteClick(b) || moveClick(b) || memoryClick(b) || pastClick(b) || copyClick(b) || savingClick(b)) return;
+  if (homeClick(b) || firstClick(b) || backClick(b) || bringClick(b) || noteClick(b) || moveClick(b) || memoryClick(b) || pastClick(b) || copyClick(b) || savingClick(b)) return;
   if (b?.id === 'close') go({ open: '' });
   else if (b?.id === 'new') { go({ ...HOME, page: 'new' }).then(() => $('form').elements.name.focus()); $('scroll').scrollTop = 0; }
   else if (b?.dataset.to) { stopEdit(); refused = ''; go({ ...HOME, page:'setup' }).then(() => { if (b.dataset.to === 'versions') openVersions(); }); $('scroll').scrollTop = 0; }
@@ -1031,7 +1055,6 @@ document.addEventListener('click', e => {
   else if (b?.id === 'check-updates') checkForUpdates();
   else if (b?.id === 'update') startUpdate();
   else if (b?.id === 'go-on') { comeBack(updating); $('update')?.focus(); }
-  else if (b?.id === 'done') choose(setup.code).then(() => { if (!refused) go(HOME); });
   else if (b?.dataset.more) { more.has(b.dataset.more) ? more.delete(b.dataset.more) : more.add(b.dataset.more); render(); }
   else if (b?.dataset.set) { go({ ...{ project: { ...HOME, page: b.dataset.value && 'chat' }, page: { made: '', notes: b.dataset.kind ?? '' } }[b.dataset.set], [b.dataset.set]: b.dataset.value }); if (b.dataset.set !== 'tab' && b.dataset.set !== 'notes') $('scroll').scrollTop = 0; }
   else if (b?.dataset.copy) {
@@ -1041,11 +1064,11 @@ document.addEventListener('click', e => {
   else if (!e.target.closest('#results, .search')) $('results').hidden = true;
 });
 $('lists').oninput = e => {
-  if (bringInput(e) || backInput(e)) return;
+  if (bringInput(e) || backInput(e) || firstInput(e)) return;
   const { name, value, checked, type } = e.target, tasks = [...document.querySelectorAll('[name=first]')];
   if (e.target.id === 'github-copy') { copySwitch(e.target); return; }
   if (view.page === 'saving') { if (name === 'online') savingSwitch(e.target); return; }
-  if (view.page === 'setup') { if (name === 'code') choose(value); else edit.values[name] = type === 'checkbox' ? checked : value; if (name === 'address') $('found').hidden = !isNear(value); return; }
+  if (inSetup()) { if (name === 'code') choose(value); else edit.values[name] = type === 'checkbox' ? checked : value; if (name === 'address') $('found').hidden = !isNear(value); return; }
   if (!e.target.closest('#form')) return; // a chat's box, in a lane or on its page
   if (name === 'first') {
     draft.first = tasks.map(t => t.value);
@@ -1057,7 +1080,7 @@ $('lists').oninput = e => {
   if (name === 'code') for (const [step, { state }] of Object.entries(current()?.steps ?? {})) if (state === 'failed') delete run.steps[step];
   showPlan();
 };
-$('lists').onsubmit = e => { e.preventDefault(); if (bringSubmit(e.target) || backSubmit(e.target)) return; if (e.target.id === 'edit') saveEdit(); else if (e.target.id === 'form') create(); };
+$('lists').onsubmit = e => { e.preventDefault(); if (bringSubmit(e.target) || backSubmit(e.target)) return; if (e.target.id === 'edit') saveEdit(); else if (e.target.id === 'form') create(); else if (e.target.id === 'first-project') makeFirst(); };
 $('q').oninput = search;
 $('q').onfocus = search;
 document.onkeydown = e => {
@@ -1065,7 +1088,7 @@ document.onkeydown = e => {
   const typing = e.target === $('q'), field = e.target.matches('input, textarea, select') || e.target.isContentEditable;
   // Only the button creates a project or brings one in: Enter goes to the next field.
   if (e.key === 'Enter' && e.target.matches('#bring-form input')) { e.preventDefault(); $('bring-in').focus(); }
-  else if (e.key === 'Enter' && e.target.matches('#form input')) { e.preventDefault(); const all = [...$('form').elements].filter(x => !x.disabled && x.matches('input, textarea, select, button')); all[all.indexOf(e.target) + 1]?.focus(); }
+  else if (e.key === 'Enter' && e.target.matches('#form input, #first-project input')) { e.preventDefault(); const all = [...e.target.form.elements].filter(x => !x.disabled && x.matches('input, textarea, select, button')); all[all.indexOf(e.target) + 1]?.focus(); }
   else if (e.key === '/' && !field && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); $('q').focus(); }
   else if (e.key === 'Escape' && (typing || !$('results').hidden)) { endSearch(); $('q').blur(); }
   else if (e.key === 'Escape' && view.open) go({ open: '' });

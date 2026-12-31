@@ -58,9 +58,11 @@ func StandIn(t *testing.T, dir string) {
 		t.Fatal(err)
 	}
 	for path, content := range map[string][]byte{
-		filepath.Join(bin, "msb"+exe):     Build(t, "msb", runtime.GOOS),
-		filepath.Join(bin, "claude"+exe):  Build(t, "claude", runtime.GOOS),
-		filepath.Join(bin, "sudo"):        []byte("#!/bin/sh\nexec \"$@\"\n"),
+		filepath.Join(bin, "msb"+exe):    Build(t, "msb", runtime.GOOS),
+		filepath.Join(bin, "claude"+exe): Build(t, "claude", runtime.GOOS),
+		filepath.Join(bin, "sudo"):       []byte("#!/bin/sh\nexec \"$@\"\n"),
+		// What lets the user's browser into a real one. Here it reaches the program as it is.
+		filepath.Join(bin, "python3"):     []byte("#!/bin/sh\n"),
 		filepath.Join(dir, "in-use.json"): []byte(`{"program":"program","image":"stand-in"}`),
 	} {
 		if err := os.WriteFile(path, content, 0o755); err != nil {

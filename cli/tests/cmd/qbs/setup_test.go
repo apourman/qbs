@@ -107,7 +107,7 @@ func TestSetupShowsWhatThisComputerHas(t *testing.T) {
 	if got, want := c.setup(), `{"folder":"~/repos","notes":"~/vault","notesNew":false,"code":"server","chosen":false,`+
 		`"forgejo":{"account":"me","problem":"","broken":false,"newToken":false,"address":"`+c.URL+`","missing":false,"install":""},"github":{"account":"octo","problem":"","broken":false,"newToken":false,"address":"","missing":false,"install":""},`+
 		`"nearby":{"address":"","version":""},`+
-		`"author":{"name":"me","email":"me@example.com"},"gitProblem":"","settingsProblem":"","bundled":{"possible":false,"connected":false},`+
+		`"author":{"name":"me","email":"me@example.com"},"gitProblem":"","settingsProblem":"","bundled":{"possible":false,"connected":false},"firstStart":"",`+
 		`"git":{"missing":false,"brought":"","newer":false,"download":`+strconv.FormatInt(files.NewOwnGit("").Release.Size, 10)+`}}`; got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
@@ -525,10 +525,13 @@ func TestNewProjectWritesOnlyInItsNotes(t *testing.T) {
 	}
 }
 
+// onSetup opens it, which the first start is in the way of for someone new.
+const onSetup = `f.src = '/?page=setup'; await new Promise(r => { f.onload = r; }); `
+
 func TestSetupScreenForSomeoneNew(t *testing.T) {
 	var c *computer
 	wrong := browser.Play(t, `
-		await until('Setup by itself', () => $('h1').textContent === 'Set up qbs');
+		`+onSetup+`await until('Setup', () => $('#attention') && $('#code-github'));
 		check('GitHub is suggested', $('#code-github').checked);
 		check('it asks for a name', $('#edit [name=name]') && !$('#cancel'));
 		const missing = $('.do [aria-label="Needs attention"]').parentElement;
@@ -562,13 +565,13 @@ func TestSetupScreenForSomeoneNew(t *testing.T) {
 		save();
 		await until('the folder', () => !$('#edit') && $('#setup').textContent.includes('~/notes'));
 
-		$('#done').click();
+		$('[data-set=project][data-value=""]').click();
 		await until('Home', () => $('.projects'));
 		f.contentWindow.location.reload();
 		await wait(50);
 		await until('Home again', () => $('.projects') && $('#attention'));
 		await wait(500);
-		check('it opens by itself only once', !$('#setup'));`, func() http.Handler {
+		check('nobody who was in Setup is led through a first start', !$('#setup') && !$('#first-page'));`, func() http.Handler {
 		c = newComputer(t)
 		c.isNew()
 		return c.Page
@@ -608,7 +611,7 @@ func TestSetupScreenForSomeoneNamedElsewhere(t *testing.T) {
 func TestSetupScreenConnectsForgejo(t *testing.T) {
 	var c *computer
 	wrong := browser.Play(t, `
-		await until('Setup by itself', () => $('#code-server'));
+		`+onSetup+`await until('Setup', () => $('#code-server'));
 		$('#code-server').click();
 		const says = text => () => $('#setup').textContent.includes(text), kept = () => f.contentDocument.documentElement.outerHTML.includes('s3cret');
 		await until('the one here', says('Found one on this computer'));
@@ -689,7 +692,7 @@ func (c *computer) answers() http.Handler {
 func TestSetupScreenConnectsGitHub(t *testing.T) {
 	var c *computer
 	wrong := browser.Play(t, `
-		await until('Setup by itself', () => $('#change-github'));
+		`+onSetup+`await until('Setup', () => $('#change-github'));
 		const says = text => () => $('#setup').textContent.includes(text), answer = text => fetch('/answer?at=answer&text=' + encodeURIComponent(text));
 		const has = id => () => f.contentDocument.activeElement === $(id), code = () => until('the code', () => $('.code')?.textContent === '4F7C-21AB');
 		$('#change-github').click();
@@ -779,7 +782,7 @@ func TestSetupScreenWaitsForTheNewestLook(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			wrong := browser.Play(t, `
-				await until('Setup by itself', () => $('#change-github'));
+				`+onSetup+`await until('Setup', () => $('#change-github'));
 				// hold keeps a request back, or its answer, so that the test says what arrives when.
 				// pending counts those on their way, leaving out the sign-in, which lasts.
 				let hold = async () => {}, pending = 0;
@@ -818,7 +821,7 @@ func TestSetupScreenWaitsForTheNewestLook(t *testing.T) {
 
 func TestSetupScreenKeepsTheLastAnswer(t *testing.T) {
 	wrong := browser.Play(t, `
-		await until('Setup by itself', () => $('#code-github'));
+		`+onSetup+`await until('Setup', () => $('#code-github'));
 		// The second answer is still on its way when the first one has been kept.
 		const real = f.contentWindow.fetch;
 		let send, seen = 0, kept = 0;
@@ -917,7 +920,7 @@ func TestSetupScreenWithoutGitHubsProgram(t *testing.T) {
 // one on this computer then, since the form would send its token to the other.
 func TestSetupScreenWithAForgejoElsewhere(t *testing.T) {
 	wrong := browser.Play(t, `
-		await until('Setup by itself', () => $('#change-forgejo'));
+		`+onSetup+`await until('Setup', () => $('#change-forgejo'));
 		check('the one here is not offered', !$('#setup').textContent.includes('Found one') && $('#setup').textContent.includes('Forgejo is not connected.') && !$('#change-forgejo').matches('.primary'));
 		$('#change-forgejo').click();
 		check('the form has the other address', $('#edit-address').value === 'https://git.example.com' && $('#found').hidden);`, func() http.Handler {

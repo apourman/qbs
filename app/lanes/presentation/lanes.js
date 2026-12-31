@@ -120,7 +120,7 @@ function showWorker(project, id) {
       // Work that was interrupted, stopped or failed goes on from where it was.
       const goesOn = w.canCarryOn && !got.refusal && (alone || !over) ? `<button class="btn primary" data-do="carry-on">Carry on</button>` : '';
       const trouble = w.cutOff ? `<div class="halt">${cutOff(w.cutOff, false)}</div>` : w.trouble ? `<p class="bad">${esc(w.trouble)}</p>` : '';
-      const help = { 'sign-in': `<p class="quiet">Run this in a terminal. Claude's own command then lets you sign in, once for every project, and qbs sees nothing of it.</p><div class="acts"><code class="command">qbs workers sign-in</code><button class="btn" data-do="copy-command">Copy</button></div>`, setup: '<div class="acts"><a class="btn" href="/?page=setup">Open Setup</a></div>' }[w.help] ?? '';
+      const help = { 'sign-in': '<div class="acts"><a class="btn" href="/?page=setup">Sign in to Claude in Setup</a></div>', setup: '<div class="acts"><a class="btn" href="/?page=setup">Open Setup</a></div>' }[w.help] ?? '';
       const head = `${what}<h3>${esc(w.waits && !w.cutOff ? STATES[w.state] : state(w))} <span class="n">${facts(w)}</span></h3>${used}`;
       const did = `<details data-open="steps" ${this.open('steps')}><summary class="quiet">What it did</summary>${steps}</details>`;
       if (!w.made) return `<div class="wk">${head}${trouble}${help}${w.state === 'finished' ? `<p>It changed nothing.${r.summary ? ` ${esc(r.summary)}` : ''}</p>${r.left.length ? `<p>What is missing:</p>${list(r.left)}` : ''}` : ''}${did}${refused}<div class="acts">${goesOn}${give('Give it to a worker again', goesOn ? '' : 'primary')}</div>${problem}</div>`;
@@ -166,9 +166,8 @@ function showWorker(project, id) {
         if (said.clash?.length) this.clash = `<div class="check"><h3>Nothing changed in the project</h3><p>Newer work changed the same places in these files:</p>${list(said.clash)}<p>Give it to a worker again, which then starts from the newest version.</p></div>`;
         if (said.unsaved?.length) this.clash = `<div class="check"><h3>Nothing changed in the project</h3><p>These files on your computer are in the way. You changed them and did not commit that yet, or Git ignores them:</p>${list(said.unsaved)}<p>Commit, undo or move them, then bring it in again.</p></div>`;
       }
-      else if (what === 'copy-command' || what === 'copy-path') {
-        const text = what === 'copy-path' ? w.copy : 'qbs workers sign-in';
-        navigator.clipboard.writeText(text).then(() => { button.textContent = 'Copied'; }, () => prompt('Your browser did not let qbs copy this. Copy it here:', text));
+      else if (what === 'copy-path') {
+        navigator.clipboard.writeText(w.copy).then(() => { button.textContent = 'Copied'; }, () => prompt('Your browser did not let qbs copy this. Copy it here:', w.copy));
         return;
       }
       await this.load(); this.draw(); this.tell();

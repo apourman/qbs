@@ -61,6 +61,23 @@ func UsualNotes(own, vault string, hasOwn, hasVault bool) string {
 	return own
 }
 
+// FirstStart is how far somebody new is with setting qbs up, or "" before they pressed anything.
+type FirstStart string
+
+const (
+	// Begun says that qbs may get what it needs, and Over that nobody has to be led any more.
+	Begun FirstStart = "begun"
+	Over  FirstStart = "over"
+)
+
+// Refusal says why f cannot be kept, or "".
+func (f FirstStart) Refusal() string {
+	if f == Begun || f == Over {
+		return ""
+	}
+	return "The first start has either begun or is over."
+}
+
 // Settings is what the user chose on the Setup page.
 type Settings struct {
 	// Code is "" until the user has chosen.
@@ -71,7 +88,16 @@ type Settings struct {
 	// there, so how their backup does still matters.
 	EarlierNotes []string
 	// NoGitHub says that qbs may not use GitHub, though other programs may be signed in.
-	NoGitHub bool
+	NoGitHub   bool
+	FirstStart FirstStart
+}
+
+// Started returns how far the first start is. Who chose something before there was one needs none.
+func (s Settings) Started() FirstStart {
+	if s.FirstStart == "" && s.Code != "" {
+		return Over
+	}
+	return s.FirstStart
 }
 
 // WithNotes returns s with path as the notes folder, and the one it leaves among the

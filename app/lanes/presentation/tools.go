@@ -427,7 +427,7 @@ func worker(w lanes.Worker) string {
 		said += " Something went wrong."
 	}
 	if w.Trouble.Help == lanes.SignIn {
-		said += " The user has to sign in: they run `qbs workers sign-in` in a terminal."
+		said += " The user has to sign in to Claude, in Setup of qbs."
 	}
 	if w.WaitsForCheck() {
 		said += " It lists something that it could not check. Pass that on to the user, and do not call the work done, also once it is in the project."
