@@ -299,6 +299,20 @@ function showWorker(project, id) {
     }
   }
 
+  // While another qbs looks after the folder, this one leaves that one's workers alone. It says so
+  // on every page until the other one is gone.
+  const note = Object.assign(document.createElement('div'), { className:'elsewhere', hidden:true });
+  note.setAttribute('role', 'status');
+  document.body.prepend(note);
+  (async function look() {
+    if (!document.hidden) try {
+      const res = await fetch('/api/elsewhere'), { why } = await res.json();
+      note.hidden = !why;
+      if (why && note.textContent !== why) note.textContent = why;
+    } catch {}
+    setTimeout(look, 3000);
+  })();
+
   customElements.define('qbs-served', Served);
   customElements.define('qbs-list', List);
   customElements.define('qbs-worker', Worker);

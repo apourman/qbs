@@ -13,6 +13,11 @@ type noLanes struct{}
 
 func (noLanes) Execute([]lanes.Project) []workers.GlimpsedLane { return nil }
 
+// alone is a qbs that has its folder to itself.
+type alone struct{}
+
+func (alone) Execute(string) bool { return false }
+
 func (n noLanes) Handler() http.Handler {
-	return lanespage.Lanes{List: func() ([]lanes.Project, error) { return nil, nil }, ShowLanes: n}.Handler()
+	return lanespage.Lanes{List: func() ([]lanes.Project, error) { return nil, nil }, ShowLanes: n, LookForOthers: alone{}}.Handler()
 }
