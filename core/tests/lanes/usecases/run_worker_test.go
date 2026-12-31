@@ -25,6 +25,7 @@ type memory struct {
 
 func (m *memory) Lane(lanes.Project) (lanes.Lane, error)             { return m.lane, nil }
 func (m *memory) SaveLane(_ lanes.Project, lane lanes.Lane) error    { m.lane = lane; return nil }
+func (m *memory) Chat(lanes.Project) (lanes.Chat, error)             { return lanes.Chat{}, nil }
 func (m *memory) Worker(lanes.Project, string) (lanes.Worker, error) { return m.worker, nil }
 func (m *memory) Update(_ lanes.Project, _ string, change func(*lanes.Worker) bool) (lanes.Worker, error) {
 	change(&m.worker)

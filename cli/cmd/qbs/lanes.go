@@ -203,21 +203,42 @@ func (l laneCases) items(store overviewfiles.Store, later func(run func() error)
 		if found.Folders["backlog"] != "" {
 			kept = backlogfiles.Store{Dir: itemsDir(found)}
 		}
-		listItems, updateItem := backlog.NewListItemsUseCase(kept), backlog.NewUpdateItemUseCase(kept, l.askLane(found))
+		listItems, updateItem, addToItem := backlog.NewListItemsUseCase(kept), backlog.NewUpdateItemUseCase(kept, l.askLane(found)), backlog.NewAddToItemUseCase(kept)
+		itsBacklog := standings{listItems}
+		remindOfList := workers.NewRemindOfListUseCase(l.kept, l.shift, l.calls, itsBacklog)
 		desk := lanespage.Desk{ListItems: listItems, SaveWorkersItem: backlog.NewSaveWorkersItemUseCase(kept)}
-		startWorker := workers.NewStartWorkerUseCase(l.kept, l.shift, l.agent)
+		startWorker := workers.NewStartWorkerUseCase(l.kept, l.shift, l.agent, itsBacklog)
 		buildItem := workflows.NewBuildItemUseCase(workers.NewRunWorkerUseCase(l.kept, l.shift, l.calls, l.code, l.rooms, desk, l.agent), listItems, updateItem)
-		passOnToWorker := workflows.NewPassOnToWorkerUseCase(workers.NewTellWorkerUseCase(l.kept, l.shift), listItems, updateItem, buildItem, later)
+		passOnToWorker := workflows.NewPassOnToWorkerUseCase(workers.NewTellWorkerUseCase(l.kept, l.shift, itsBacklog), listItems, updateItem, buildItem, later)
 		return lanespage.Items{
-			ListItems: listItems, CreateItem: backlog.NewCreateItemUseCase(kept), AddToItem: backlog.NewAddToItemUseCase(kept),
+			ListItems: listItems, CreateItem: backlog.NewCreateItemUseCase(kept), AddToItem: addToItem,
+			ShowList:         workers.NewShowListUseCase(l.kept, l.shift, itsBacklog),
+			PutOnList:        workers.NewPutOnListUseCase(l.kept, l.shift, itsBacklog),
+			LeaveItem:        workflows.NewLeaveItemUseCase(workers.NewGiveUpItemUseCase(l.kept, l.shift, itsBacklog), addToItem, updateItem),
+			ChangeList:       workflows.NewChangeItemsListUseCase(workers.NewChangeListUseCase(l.kept, l.shift, l.calls, itsBacklog), addToItem, updateItem),
 			GiveItemToWorker: workflows.NewGiveItemToWorkerUseCase(listItems, startWorker, updateItem, buildItem, later),
 			GiveTaskToWorker: workflows.NewGiveTaskToWorkerUseCase(startWorker, buildItem, later),
 			PassOnToWorker:   passOnToWorker,
-			BringInItem:      workflows.NewBringInItemUseCase(workers.NewBringInWorkUseCase(l.kept, l.shift, l.code), updateItem),
-			CheckItem:        workflows.NewCheckItemUseCase(workers.NewConfirmCheckUseCase(l.kept), updateItem),
+			BringInItem:      workflows.NewBringInItemUseCase(workers.NewBringInWorkUseCase(l.kept, l.shift, l.code), addToItem, updateItem, remindOfList),
+			CheckItem:        workflows.NewCheckItemUseCase(workers.NewConfirmCheckUseCase(l.kept), addToItem, updateItem, remindOfList),
 			CarryOn:          workflows.NewCarryOnUseCase(workers.NewShowCutOffUseCase(l.kept, l.shift), passOnToWorker, workers.NewTryChatAgainUseCase(l.calls)),
 		}, nil
 	}
+}
+
+// standings implements lanes.Backlog with a project's items.
+type standings struct{ listItems lanespage.ListItems }
+
+func (s standings) Standings() (map[string]lanes.Standing, error) {
+	list, err := s.listItems.Execute()
+	if list == nil && err != nil {
+		return nil, err // one that cannot be read hides no other
+	}
+	all := make(map[string]lanes.Standing, len(list))
+	for _, item := range list {
+		all[item["id"]] = lanes.Standing{Title: item.Title(), Status: item["status"], WaitsOn: item["waits-on"], Untriaged: item.Untriaged()}
+	}
+	return all, nil
 }
 
 // noItems is the backlog of a project that has none.

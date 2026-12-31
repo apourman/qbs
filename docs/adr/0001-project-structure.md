@@ -151,9 +151,10 @@ project's.
   for whatever else qbs was asked. So `app/overview/presentation/serve.go` lets go of the Forgejo
   beside qbs just before it, and takes that back when the restart fails: both are about the port
   and the background work of the server that runs there, which no use case has.
-  `GiveItemToWorkerUseCase`, `PassOnToWorkerUseCase`, `BuildItemUseCase`, `BringInItemUseCase` and
-  `CheckItemUseCase` read or change an item with `backlog/` before or after one step of `lanes/`, whose
-  events say when. `GiveTaskToWorkerUseCase` starts a worker on something that is in no backlog, and
+  `GiveItemToWorkerUseCase`, `PassOnToWorkerUseCase`, `BuildItemUseCase`, `BringInItemUseCase`,
+  `CheckItemUseCase`, `LeaveItemUseCase` and `ChangeItemsListUseCase` read or change an item with `backlog/`
+  before or after a step of `lanes/`, whose events and answers say when. Bringing in and checking then have
+  the chat go on with its list ([ADR 0008](0008-chat.md#working-through-the-backlog)). `GiveTaskToWorkerUseCase` starts a worker on something that is in no backlog, and
   then has it work. `CarryOnUseCase` has all that was interrupted in a lane go on, workers with their items first.
   `AskLaneUseCase` answers `backlog/`'s own question, a port in its `domain/`, whether anything in the lane
   keeps an item from being done ([ADR 0006](0006-workers.md)).

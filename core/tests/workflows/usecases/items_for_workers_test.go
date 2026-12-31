@@ -97,8 +97,21 @@ func TestAnItemIsOpenAgainWhenNothingCameOfIt(t *testing.T) {
 type brings struct{ done *lanes.WorkDone }
 
 func (b brings) Execute(context.Context, workers.BringInWorkInput) (workers.BroughtInWork, error) {
-	return workers.BroughtInWork{Merged: lanes.Merged{Brought: lanes.Brought{Branch: "next"}}, Done: b.done}, nil
+	in := lanes.Brought{Branch: "next", Commit: "def"}
+	return workers.BroughtInWork{Merged: lanes.Merged{Brought: in}, Worker: lanes.Worker{Item: "001-crane", Brought: in, Report: lanes.Report{Summary: "It lifts now."}}, Done: b.done}, nil
 }
+
+type addsCrane struct{ *crane }
+
+func (c addsCrane) Execute(in items.AddToItemInput) (backlog.Refusal, error) {
+	c.item["body"] += "\n\n" + in.Text
+	return "", nil
+}
+
+// reminds counts how often the chat was told that its list may go on.
+type reminds struct{ times *int }
+
+func (r reminds) Execute(lanes.Project) error { *r.times++; return nil }
 
 type confirms struct{ done *lanes.WorkDone }
 
@@ -109,13 +122,44 @@ func TestAnItemIsDoneOnlyWhenNothingIsLeft(t *testing.T) {
 		done *lanes.WorkDone
 		then string
 	}{{nil, "doing"}, {&lanes.WorkDone{Item: "001-crane"}, "done"}} {
-		list := backlogOf("doing")
-		if brought, err := workflows.NewBringInItemUseCase(brings{c.done}, updatesCrane{list}).Execute(t.Context(), workers.BringInWorkInput{}); err != nil || brought.Merged.Brought.Branch != "next" || list.item["status"] != c.then {
+		list, reminded := backlogOf("doing"), 0
+		if brought, err := workflows.NewBringInItemUseCase(brings{c.done}, addsCrane{list}, updatesCrane{list}, reminds{&reminded}).Execute(t.Context(), workers.BringInWorkInput{}); err != nil || brought.Merged.Brought.Branch != "next" || list.item["status"] != c.then {
 			t.Errorf("brought in with %v: it is %s, %+v, %v", c.done, list.item["status"], brought, err)
 		}
+		if !strings.Contains(list.item["body"], "It lifts now.") || reminded != 1 {
+			t.Errorf("it says %s, and the chat was reminded %d times", list.item["body"], reminded)
+		}
 		list = backlogOf("doing")
-		if err := workflows.NewCheckItemUseCase(confirms{c.done}, updatesCrane{list}).Execute(workers.ConfirmCheckInput{}); err != nil || list.item["status"] != c.then {
+		if err := workflows.NewCheckItemUseCase(confirms{c.done}, addsCrane{list}, updatesCrane{list}, reminds{&reminded}).Execute(workers.ConfirmCheckInput{}); err != nil || list.item["status"] != c.then {
 			t.Errorf("checked with %v: it is %s, %v", c.done, list.item["status"], err)
+		}
+	}
+}
+
+type givesUp struct{ refusal string }
+
+func (g givesUp) Execute(workers.GiveUpItemInput) (string, error) { return g.refusal, nil }
+
+func TestAnItemThatTheChatLeavesIsOpenAgainAndSaysWhy(t *testing.T) {
+	for refusal, then := range map[string]string{"": "open", "A worker is at it.": "doing"} {
+		list := backlogOf("doing")
+		got, err := workflows.NewLeaveItemUseCase(givesUp{refusal}, addsCrane{list}, updatesCrane{list}).Execute(workers.GiveUpItemInput{Item: "001-crane", Why: "It needs a key."})
+		if err != nil || got != refusal || list.item["status"] != then || strings.Contains(list.item["body"], "It needs a key.") != (refusal == "") {
+			t.Errorf("%q: %q, %v, and it is %+v", refusal, got, err, list.item)
+		}
+	}
+}
+
+type changesList struct{ left string }
+
+func (c changesList) Execute(workers.ChangeListInput) (string, error) { return c.left, nil }
+
+func TestAnItemThatIsTakenOutHalfDoneIsOpenAgainAndSaysSo(t *testing.T) {
+	for left, then := range map[string]string{"7": "open", "": "doing"} {
+		list := backlogOf("doing")
+		err := workflows.NewChangeItemsListUseCase(changesList{left}, addsCrane{list}, updatesCrane{list}).Execute(workers.ChangeListInput{Change: workers.TakeOut, Item: "001-crane"})
+		if err != nil || list.item["status"] != then || strings.Contains(list.item["body"], "What worker 7 made for it is kept") != (left != "") {
+			t.Errorf("left by worker %q: %v, and it is %+v", left, err, list.item)
 		}
 	}
 }
