@@ -68,6 +68,10 @@ jobs:
   window:
     if: github.event_name == 'pull_request' && github.base_ref == 'master'
     uses: ./.github/workflows/window.yml
+  # And a computer without Git.
+  git:
+    if: github.event_name == 'pull_request' && github.base_ref == 'master'
+    uses: ./.github/workflows/git.yml
   # And real sandboxes.
   sandbox:
     if: github.event_name == 'pull_request' && github.base_ref == 'master'

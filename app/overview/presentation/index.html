@@ -611,6 +611,29 @@ const broken = () => needed().some(host => setup[host].broken);
 const named = () => !!setup.author.name && !!setup.author.email;
 // lacking names what no project can be made without, or is ''.
 const lacking = () => !setup ? '' : setup.gitProblem ? 'Git' : !named() ? 'your name' : setup.settingsProblem ? 'a notes folder' : '';
+// gettingGit says that qbs fetches its Git now, and noGit why the last try did not work.
+let gettingGit = false, noGit = '';
+async function getGit() {
+  if (gettingGit) return;
+  asks++; // an answer from before the press is no longer true
+  gettingGit = true; noGit = ''; showSetup(); say('Getting Git…');
+  const why = await post('/api/setup/git', {});
+  await loadSetup();
+  gettingGit = false; noGit = why ?? ''; showSetup();
+  say(noGit || 'Git is ready.');
+  if (document.activeElement === document.body) $('get-git')?.focus();
+}
+// gitRow is Setup's row about the Git that qbs runs. It gets what the page builds rows from.
+function gitRow(con, button) {
+  const { missing, brought, newer, download } = setup.git, problem = setup.gitProblem;
+  if (gettingGit) return '<div class="con"><div><span class="mark"><span class="spin"></span></span><span><b>Git</b><small>Getting it from GitHub…</small><small>You can close this page or go on with something else.</small></span></div></div>';
+  const offered = missing ? !!download : newer;
+  const get = offered ? `<button class="btn ${missing ? 'primary' : ''}" id="get-git">${noGit ? 'Try again' : missing ? 'Get Git' : 'Get the newer one'}</button>` : '';
+  const failed = offered && noGit ? `<div class="edit" role="alert"><span class="bad">${esc(noGit)}</span></div>` : '';
+  const own = brought && `Version ${brought}, which qbs got for its own use. Git is free software under the GPL 2 licence. Once you install Git, qbs uses yours.`;
+  if (!problem) return con('ok', 'Git', [own || 'Installed', ...newer ? ['This qbs brings a newer one.'] : []], get, failed);
+  return con('bad', 'Git', [`${capital(problem)}. Projects cannot be made without it.`, ...missing && download ? [`qbs can get one for its own use: a ${Math.round(download / 1e6)} MB download from GitHub. Git is free software under the GPL 2 licence. If you install Git yourself, qbs uses yours.`] : []], get, failed);
+}
 // tokenPage is where Forgejo makes a token, filled in with what qbs needs, or ''.
 const tokenPage = address => /^https?:\/\/[^/]/i.test(address.trim()) ? `${address.trim().replace(/\/+$/, '')}/user/settings/applications/tokens/new?name=qbs&resource=all&scope=write:repository&scope=write:user` : '';
 const isNear = address => !!address && address === setup.nearby.address;
@@ -661,7 +684,7 @@ function setupPage() {
   const left = [
     section('Where should your code live? <span class="c" style="margin:0">You can choose differently for one project</span>', '', `<div class="choices" role="radiogroup" aria-label="Where should your code live?">${Object.entries(CODE).map(([k, [t, x]]) => `<label class="choice"><input type="radio" name="code" id="code-${k}" value="${k}" ${k === setup.code ? 'checked' : ''}><b>${t}</b><span>${x}</span></label>`).join('')}</div><div role="alert" ${refused ? '' : 'hidden'} style="margin-top:10px"><span class="bad">${esc(refused)}</span></div>`),
     needed().length ? cons('What to connect', needed().map(name => name === 'forgejo' && setup.code === 'qbs' ? forgejoRow(con, button, form) : host(name))) : '',
-    cons('This computer', setup.gitProblem ? [con('bad', 'Git', `${capital(setup.gitProblem)}. Projects cannot be made without it.`)] : [con('ok', 'Git', 'Installed'),
+    cons('This computer', setup.gitProblem ? [gitRow(con, button)] : [gitRow(con, button),
       con(named() ? 'ok' : 'bad', 'Your name on your work', named() ? `${name}, ${email}` : 'Git writes it on every change. Projects cannot be made without it.', button('author', named() ? 'Change' : 'Add'),
         form('author', () => field('name', 'Name') + field('email', 'Email', 'Seen by anyone who can see the code.')))]),
     sandboxes ? cons('Sandboxes', sandboxRows(con, button, form)) : '',
@@ -1000,6 +1023,7 @@ document.addEventListener('click', e => {
     $(page ? 'edit-token' : 'edit-address').focus();
   }
   else if (b?.id === 'check') { checking = true; showSetup(); Promise.all([loadSetup(), loadParts()]).then(() => { checking = false; showSetup(); $('check')?.focus(); }); }
+  else if (b?.id === 'get-git') getGit();
   else if (b?.id === 'set-up-sandboxes') setUpSandboxes();
   else if (b?.id === 'start-forgejo') startForgejo();
   else if (b?.id === 'check-updates') checkForUpdates();

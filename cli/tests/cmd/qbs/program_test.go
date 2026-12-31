@@ -208,6 +208,10 @@ func environment() []string {
 	if os.Getenv("HOME") == userHome {
 		env = append(env, machine.HomeEnv(ownHome)...)
 	}
+	// A test of a computer that lacks a program gives qbs a PATH apart from its own.
+	if path := os.Getenv("QBS_TEST_PATH"); path != "" {
+		env = append(env, "PATH="+path)
+	}
 	return env
 }
 

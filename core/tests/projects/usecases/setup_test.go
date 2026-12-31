@@ -10,6 +10,7 @@ import (
 
 	projects "github.com/apourman/qbs/core/projects/domain"
 	making "github.com/apourman/qbs/core/projects/usecases"
+	shared "github.com/apourman/qbs/core/shared/domain"
 	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
@@ -75,7 +76,7 @@ func TestShowSetupGuessesWhereTheCodeLives(t *testing.T) {
 		"the one with qbs, which does not start": {"", host{away: broken, address: own}, bundled{own, true}, projects.WithQbs, true},
 		"what the user chose":                    {projects.OnlyHere, host{address: "https://forge"}, bundled{possible: true}, projects.OnlyHere, false},
 	} {
-		got := making.NewShowSetupUseCase(&disk{}, &settings{now: projects.Settings{Code: c.chosen}}, &git{}, &c.forge, &host{}, c.qbs).Execute()
+		got := making.NewShowSetupUseCase(&disk{}, &settings{now: projects.Settings{Code: c.chosen}}, &git{}, &c.forge, &host{}, c.qbs, noOwnGit{}).Execute()
 		connected := c.qbs.address != "" && c.forge.away == nil
 		if got.Code != c.want || got.Chosen != (c.chosen != "") || got.Forgejo.Broken != c.broken || got.Bundled != (making.Bundled{Possible: c.qbs.possible, Connected: connected}) {
 			t.Errorf("%s: %+v", name, got)
@@ -116,7 +117,7 @@ func TestSetupKeepsWhatWasThereWhenItRefuses(t *testing.T) {
 
 func TestSetupLeavesWhatTheCodeFolderHasOfItsOwn(t *testing.T) {
 	own := &git{folder: projects.Author{Name: "Sam At Work"}}
-	setup := making.NewShowSetupUseCase(&disk{}, &settings{}, own, &host{}, &host{}, bundled{}).Execute()
+	setup := making.NewShowSetupUseCase(&disk{}, &settings{}, own, &host{}, &host{}, bundled{}, noOwnGit{}).Execute()
 	if setup.Author.Name != "Sam At Work" {
 		t.Errorf("the name of a new project: %+v", setup.Author)
 	}
@@ -143,7 +144,7 @@ func TestShowSetupSaysWhatWouldMendForgejo(t *testing.T) {
 		"a token that died": {projects.NeedsToken("refused"), "here", true},
 		"no answer":         {errors.New("no answer"), "here", false},
 	} {
-		got := making.NewShowSetupUseCase(&disk{}, &settings{}, &git{}, &host{away: c.away}, &host{}, bundled{}).Execute()
+		got := making.NewShowSetupUseCase(&disk{}, &settings{}, &git{}, &host{away: c.away}, &host{}, bundled{}, noOwnGit{}).Execute()
 		if got.Nearby.Address != c.nearby || got.Forgejo.NewToken != c.newToken {
 			t.Errorf("%s: %+v", name, got)
 		}
@@ -242,3 +243,9 @@ func TestDisconnectGitHubKeepsTheOtherChoices(t *testing.T) {
 		t.Errorf("%v, %+v", err, kept.now)
 	}
 }
+
+// noOwnGit is a computer on which the user has Git.
+type noOwnGit struct{}
+
+func (noOwnGit) State() shared.GitState      { return shared.GitState{} }
+func (noOwnGit) Bring(context.Context) error { return nil }
