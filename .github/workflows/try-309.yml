@@ -18,10 +18,11 @@ jobs:
         with:
           go-version-file: go.mod
       - name: How Defender is set here
+        continue-on-error: true
         run: |
           Get-MpComputerStatus | Format-List AMRunningMode, AntivirusEnabled, RealTimeProtectionEnabled, OnAccessProtectionEnabled, BehaviorMonitorEnabled, IsTamperProtected
           Get-MpPreference | Format-List Disable*, ExclusionPath, ExclusionProcess, ExclusionExtension
-          ver; Get-ComputerInfo -Property WindowsProductName, OsBuildNumber
+          Get-ComputerInfo -Property WindowsProductName, OsBuildNumber
       - name: The replacing test, as it was
         run: go test -count=30 -run TestARunningProgramIsReplaced ./core/tests/shared/data
         continue-on-error: true
