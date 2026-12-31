@@ -18,6 +18,10 @@ type alone struct{}
 
 func (alone) Execute(string) bool { return false }
 
+type usualAtOnce struct{}
+
+func (usualAtOnce) Execute() (int, error) { return lanes.UsualAtOnce, nil }
+
 func (n noLanes) Handler() http.Handler {
-	return lanespage.Lanes{List: func() ([]lanes.Project, error) { return nil, nil }, ShowLanes: n, LookForOthers: alone{}}.Handler()
+	return lanespage.Lanes{List: func() ([]lanes.Project, error) { return nil, nil }, ShowLanes: n, ShowAtOnce: usualAtOnce{}, LookForOthers: alone{}}.Handler()
 }
