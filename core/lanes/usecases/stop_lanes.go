@@ -9,14 +9,15 @@ import (
 
 // StopLanesUseCase ends all that goes on in lanes, chats and workers alike.
 type StopLanesUseCase struct {
-	lanes lanes.Lanes
-	shift lanes.Shift
-	calls lanes.Calls
+	lanes   lanes.Lanes
+	shift   lanes.Shift
+	calls   lanes.Calls
+	servers lanes.Servers
 }
 
 // NewStopLanesUseCase returns the use case over shift and calls.
-func NewStopLanesUseCase(kept lanes.Lanes, shift lanes.Shift, calls lanes.Calls) StopLanesUseCase {
-	return StopLanesUseCase{kept, shift, calls}
+func NewStopLanesUseCase(kept lanes.Lanes, shift lanes.Shift, calls lanes.Calls, servers lanes.Servers) StopLanesUseCase {
+	return StopLanesUseCase{kept, shift, calls, servers}
 }
 
 // Execute returns when nothing of projects runs any more. What the workers made is saved. What was
@@ -34,6 +35,7 @@ func (u StopLanesUseCase) Execute(projects []lanes.Project) error {
 func (u StopLanesUseCase) one(project lanes.Project) error {
 	err := errors.Join(stopChat(u.lanes, u.calls, project), stopList(u.lanes, project)) // first, so that it starts no other worker
 	u.shift.End(project, "")
+	u.servers.End(project)
 	return errors.Join(err, stopChat(u.lanes, u.calls, project)) // which a worker that just ended may have woken
 }
 

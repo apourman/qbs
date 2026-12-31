@@ -150,7 +150,7 @@ func (l lane) worker(id string) domain.Worker {
 
 func (l lane) bringIn(id string) usecases.BroughtInWork {
 	l.Helper()
-	brought, err := usecases.NewBringInWorkUseCase(l.kept, l.shift, l.code).Execute(l.Context(), usecases.BringInWorkInput{Project: l.project, ID: id})
+	brought, err := usecases.NewBringInWorkUseCase(l.kept, l.shift, l.code, &data.Servers{}).Execute(l.Context(), usecases.BringInWorkInput{Project: l.project, ID: id})
 	if err != nil {
 		l.Fatal(err)
 	}
@@ -423,7 +423,7 @@ func TestClearingALaneKeepsWhatWasMade(t *testing.T) {
 		t.Fatal(err)
 	}
 	folder := l.worker(id).Copy
-	if err := usecases.NewClearLaneUseCase(l.kept, l.shift, l.calls, l.rooms).Execute(t.Context(), l.project); err != nil {
+	if err := usecases.NewClearLaneUseCase(l.kept, l.shift, l.calls, l.rooms, &data.Servers{}, data.Stages{}).Execute(t.Context(), l.project); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(folder); err == nil || l.worker(id).Copy != "" {

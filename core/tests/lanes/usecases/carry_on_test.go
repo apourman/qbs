@@ -146,7 +146,7 @@ func TestOnlyTheNewestWorkerOfAnItemGoesOn(t *testing.T) {
 	older.Tried, newer.Tried, other.Item = true, true, "002-rope"
 	kept := &shelf{workers: []lanes.Worker{older, newer, other}}
 	for id, refused := range map[string]bool{"1": true, "2": false, "3": false} {
-		brought, err := usecases.NewBringInWorkUseCase(kept, &crew{}, merges{}).Execute(t.Context(), usecases.BringInWorkInput{Project: harbor, ID: id})
+		brought, err := usecases.NewBringInWorkUseCase(kept, &crew{}, merges{}, &servers{}).Execute(t.Context(), usecases.BringInWorkInput{Project: harbor, ID: id})
 		if err != nil || (brought.Merged.Refusal != "") != refused {
 			t.Errorf("bringing in worker %s: %+v, %v", id, brought, err)
 		}

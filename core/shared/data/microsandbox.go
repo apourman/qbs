@@ -2,6 +2,7 @@ package data
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -171,7 +172,7 @@ func (m Microsandbox) StartWith(ctx context.Context, use InUse, sandbox shared.S
 		args = append(args, "--mount-disk", disk.Here+":"+disk.Inside+":format=raw,fstype=ext4")
 	}
 	for _, port := range sandbox.Ports {
-		args = append(args, "--port", fmt.Sprintf("127.0.0.1:%d:%d", port.Here, port.Inside))
+		args = append(args, "--port", fmt.Sprintf("%s:%d:%d", cmp.Or(port.At, "127.0.0.1"), port.Here, port.Inside))
 	}
 	if sandbox.Image == "" {
 		args = append(args, "--from-snapshot", use.Image, "--user", Worker, "--workdir", "/home/"+Worker)

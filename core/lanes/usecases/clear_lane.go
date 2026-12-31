@@ -9,23 +9,26 @@ import (
 
 // ClearLaneUseCase gives back the disk that a project's workers and its chat take.
 type ClearLaneUseCase struct {
-	lanes lanes.Lanes
-	shift lanes.Shift
-	calls lanes.Calls
-	rooms lanes.Rooms
+	lanes   lanes.Lanes
+	shift   lanes.Shift
+	calls   lanes.Calls
+	rooms   lanes.Rooms
+	servers lanes.Servers
+	stages  lanes.Stages
 }
 
 // NewClearLaneUseCase returns the use case over rooms.
-func NewClearLaneUseCase(kept lanes.Lanes, shift lanes.Shift, calls lanes.Calls, rooms lanes.Rooms) ClearLaneUseCase {
-	return ClearLaneUseCase{kept, shift, calls, rooms}
+func NewClearLaneUseCase(kept lanes.Lanes, shift lanes.Shift, calls lanes.Calls, rooms lanes.Rooms, servers lanes.Servers, stages lanes.Stages) ClearLaneUseCase {
+	return ClearLaneUseCase{kept, shift, calls, rooms, servers, stages}
 }
 
-// Execute ends the workers of project and closes its chat, and removes their sandboxes and the
-// copies made for the user. What the workers made can still be brought in, but
+// Execute ends the workers of project, closes its chat and stops serving it, and removes their
+// sandboxes, the copies made for the user and what Docker kept. What the workers made can still be brought in, but
 // they do not carry on. The chat goes on with the next message.
 func (u ClearLaneUseCase) Execute(ctx context.Context, project lanes.Project) error {
 	u.calls.End(project) // first, so that it starts no other worker
 	u.shift.End(project, "")
+	u.servers.End(project)
 	workers, err := u.lanes.Workers(project)
 	if err != nil {
 		return err
@@ -51,5 +54,5 @@ func (u ClearLaneUseCase) Execute(ctx context.Context, project lanes.Project) er
 	for _, name := range project.Sandboxes(kept) {
 		err = errors.Join(err, u.rooms.Remove(ctx, name))
 	}
-	return errors.Join(err, u.rooms.Forget(project))
+	return errors.Join(err, u.rooms.Forget(project), u.stages.Discard(project))
 }

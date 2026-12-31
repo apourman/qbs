@@ -1,7 +1,8 @@
 // What the pages show of a project's workers, as elements that any page of qbs can hold:
 // <qbs-worker project item status> on a backlog item, or <qbs-worker project worker> for one worker
-// whatever it is for, <qbs-lane project> on a project, and <qbs-list project>, the items that its chat
-// works through.
+// whatever it is for, <qbs-lane project> on a project, <qbs-list project>, the items that its chat
+// works through, and <qbs-served project>, what runs at the project's address. With the attribute
+// "lane" the last one stands in a lane of the workshop, and takes what workshop.js reads.
 // They use esc of markdown.js. When something changed that the backlog shows too, they send
 // the page a "lanes" event.
 
@@ -231,6 +232,48 @@ function showWorker(project, id) {
   window.listCount = list => `${list.places.filter(p => p.state === 'done').length} of ${list.places.length} done${!list.over && list.stopped ? ', stopped' : ''}`;
   window.listButtons = list => { const go = '<button class="btn primary" data-list="go-on">Go on</button>', clear = '<button class="btn" data-list="clear">Clear the list</button>'; return list.over || list.refusal ? clear : list.stopped ? go + clear : `${list.idle ? go : ''}<button class="btn" data-list="stop">Stop the list</button>`; };
 
+  // What runs at a project's address, and a button that stops it, or why it did not start.
+  class Served extends HTMLElement {
+    get project() { return this.getAttribute('project'); }
+    get inLane() { return this.hasAttribute('lane'); }
+    connectedCallback() {
+      this.onclick = e => { if (e.target.closest('[data-stop-serving]')) this.stop(e.target.closest('button')); };
+      this.told = () => this.inLane ? this.draw(workshop.lanes.get(this.project)?.served) : this.load();
+      for (const event of this.inLane ? ['workshop'] : ['lanes', 'visibilitychange']) document.addEventListener(event, this.told);
+      this.told();
+    }
+    disconnectedCallback() { clearTimeout(this.next); this.turn = 0; for (const event of ['workshop', 'lanes', 'visibilitychange']) document.removeEventListener(event, this.told); }
+    async load() {
+      clearTimeout(this.next);
+      const turn = this.turn = (this.turn ?? 0) + 1;
+      if (document.hidden) return;
+      let got;
+      try { const res = await fetch(`/api/lanes/${encodeURIComponent(this.project)}/served`); if (res.ok) got = await res.json(); } catch {}
+      if (turn !== this.turn || !this.isConnected) return;
+      if (got) this.draw(got.served);
+      // The chat starts it while this page is open.
+      this.next = setTimeout(() => this.load(), got?.served?.state === 'starting' ? 1000 : 3000);
+    }
+    draw(served) {
+      const html = served ? this.html(served) : '';
+      if (html === this.shown) return;
+      this.innerHTML = this.shown = html;
+    }
+    html({ state, address, note, why }) {
+      const stop = text => `<button class="link" data-stop-serving="1">${text}</button>`;
+      if (state === 'running') return `<p><b class="up">● Running</b> <a href="${esc(address)}" target="_blank" rel="noopener noreferrer">${esc(address.replace(/^http:\/\/|\/$/g, ''))}</a> ${stop('Stop')}</p>`;
+      if (state === 'starting') return `<p><span class="turning"></span><b>Starting to run</b> ${esc(note)} ${stop('Stop')}</p>`;
+      return `<p><b class="down">▲ It did not start</b> ${this.inLane ? `<a href="/?project=${encodeURIComponent(this.project)}&page=chat">See why</a> ` : ''}${stop('Dismiss')}</p>${this.inLane ? '' : `<pre>${esc(why)}</pre>`}`;
+    }
+    async stop(button) {
+      button.disabled = true; button.textContent = 'Stopping…';
+      try { await fetch(`/api/lanes/${encodeURIComponent(this.project)}/served/stop`, { method:'POST', headers:{ 'content-type':'application/json' }, body:'{}' }); } catch {}
+      this.shown = null;
+      if (this.inLane) await workshop.load(); else await this.load();
+    }
+  }
+
+  customElements.define('qbs-served', Served);
   customElements.define('qbs-list', List);
   customElements.define('qbs-worker', Worker);
   customElements.define('qbs-lane', Project);
