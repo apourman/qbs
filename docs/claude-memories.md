@@ -42,6 +42,10 @@ alone:
   folder came with the code. Nor does it follow a project's settings to another computer, or change
   them there, unless the folder is in your notes folder.
 - When your own settings name one folder for all projects, qbs copies all of it and never deletes it.
+- Claude writes every character of the code's path but letters and digits as a dash in the name of
+  its folder, so `repos/a-b` and `repos/a/b` share one. When another such folder of code is there, or
+  Claude ran in one, qbs names it, copies the folder and never deletes it. Bringing a project in or
+  back then copies nothing from a shared folder of this computer.
 - The line has the folder's real path. Through a link Claude reads its memories and refuses to
   write them, so a link from its folder to the notes is not enough.
 

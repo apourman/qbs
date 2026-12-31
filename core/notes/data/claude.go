@@ -122,7 +122,7 @@ func (d Disk) keeps(project, local string) notes.Kept {
 
 // Keeps implements notes.ClaudeSettings.
 func (c ClaudeSettings) Keeps(project string) notes.Kept {
-	return c.Moves.keeps(project, c.Moves.named(localSettings(project)))
+	return c.Moves.withOthers(project, c.Moves.keeps(project, c.Moves.named(localSettings(project))))
 }
 
 // Own implements notes.ClaudeSettings.
@@ -133,7 +133,7 @@ func (c ClaudeSettings) Own(project string) notes.Kept {
 	if i := slices.IndexFunc(changes, func(done change) bool { return done.File == at && done.Set == local }); i >= 0 {
 		local = c.Moves.folderIn([]byte(changes[i].Was))
 	}
-	return c.Moves.keeps(project, local)
+	return c.Moves.withOthers(project, c.Moves.keeps(project, local))
 }
 
 // Real implements notes.ClaudeSettings.

@@ -179,6 +179,9 @@ func shown(found workflows.LookedAtOriginal, paths []string) string {
 	say("  %s of notes, %s", counted(kept.Files-kept.Kinds["memory"], "file"), shared.Size(kept.Bytes))
 	if n := kept.Kinds["memory"]; n > 0 {
 		say("  %s that Claude remembers", counted(n, "file"))
+		if len(kept.Others) > 0 {
+			say("    Claude has that folder for %s too, so some of it can be theirs.", shared.Printable(strings.Join(kept.Others, ", ")))
+		}
 	}
 	for _, path := range paths {
 		say("  %s, which Git leaves out", shared.Printable(path))

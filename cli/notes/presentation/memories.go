@@ -58,6 +58,9 @@ func (m Memories) show(project string) (string, error) {
 	held := files(found.Files, "", "") + ", " + shared.Size(found.Bytes)
 	if found.State == notes.WithNotes {
 		say("Claude keeps what it remembers about this project with its notes: %s", shared.Printable(found.Home))
+		if len(found.Others) > 0 {
+			say("Claude has the old folder for %s too, so what is in it can be theirs. qbs never deletes it.", folders(found.Others))
+		}
 		if found.Old != "" {
 			say("The old ones are still there too, %s: %s", held, shared.Printable(found.Old))
 		}
@@ -79,6 +82,9 @@ func (m Memories) show(project string) (string, error) {
 		say("Claude keeps what it remembers about this project in %s, %s.", shared.Printable(found.Now), held)
 		if found.ForAll {
 			say("That is one folder for all your projects. qbs would copy all of it, and never delete it.")
+		}
+		if len(found.Others) > 0 {
+			say("Claude has that folder for %s too, so what is in it can be theirs. qbs would copy all of it, and never delete it.", folders(found.Others))
 		}
 	}
 	switch {
@@ -109,11 +115,14 @@ func (m Memories) show(project string) (string, error) {
 	if found.Back {
 		say("\nTo put Claude's settings back and use the old folder again: %s --back", moveMemory)
 	}
-	if found.Old != "" {
+	if found.CanDelete {
 		say("To delete the old ones: %s --delete-old", moveMemory)
 	}
 	return said.String(), nil
 }
+
+// folders names the folders of code dirs.
+func folders(dirs []string) string { return shared.Printable(strings.Join(dirs, ", ")) }
 
 // lines lists what goes in which file.
 func lines(settings []notes.Setting) string {
@@ -142,6 +151,9 @@ func (m Memories) keep(project string) (string, error) {
 	said := fmt.Sprintf("Claude keeps what it remembers about this project with its notes now: %s\n", shared.Printable(kept.Home))
 	if kept.Compared > 0 {
 		said += fmt.Sprintf("Copied and compared: %s.\n", files(kept.Compared, "", ""))
+	}
+	if len(kept.Others) > 0 {
+		said += "Claude has the old folder for " + folders(kept.Others) + " too, so some of these can be theirs. qbs never deletes it.\n"
 	}
 	if len(kept.Settings) > 0 {
 		said += "Changed:\n" + lines(kept.Settings)

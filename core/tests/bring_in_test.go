@@ -65,7 +65,7 @@ func newHouse(t *testing.T, windows bool) *house {
 	h.look = workflows.NewLookAtOriginalUseCase(code, notes.NewLookAtNotesThereUseCase(there, time.Now))
 	h.bringIn = workflows.NewBringInProjectUseCase(code, making.NewBringCodeUseCase(servers, h.copies), making.NewBringFilesUseCase(h.copies),
 		notes.NewBringNotesUseCase(there, notesfiles.Brought{Moves: moves("moves")}),
-		notes.NewKeepMemoriesUseCase(notesDisk, claude.Moves, claude), anyone{}, making.NewFinishBringingUseCase(h.copies))
+		notes.NewKeepMemoriesUseCase(notesDisk, claude.Moves, claude, true), anyone{}, making.NewFinishBringingUseCase(h.copies))
 	return h
 }
 

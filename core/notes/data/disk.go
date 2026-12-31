@@ -102,7 +102,7 @@ var special = regexp.MustCompile(`[^a-zA-Z0-9]`)
 
 // sessions is Claude's own folder about project, with a log of each session there.
 func (d Disk) sessions(project string) string {
-	return filepath.Join(d.Home, ".claude", "projects", special.ReplaceAllString(project, "-"))
+	return filepath.Join(d.Home, ".claude", "projects", claudeName(project))
 }
 
 // ClaudeMemory implements notes.Disk.
