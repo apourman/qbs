@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -37,6 +38,8 @@ type Release struct {
 	Asked []string
 	// Sending hears the name of each file before it is sent, and may hold it back.
 	Sending func(name string)
+	// Halfway is called once half of a file is sent, and may hold back the rest.
+	Halfway func(name string)
 	// Ways counts the connections that a program tried to make to anywhere else than this
 	// computer.
 	Ways int
@@ -96,6 +99,13 @@ func Releases(t *testing.T, version string, files map[string]string) *Release {
 		if !ok {
 			http.NotFound(w, req)
 			return
+		}
+		w.Header().Set("Content-Length", strconv.Itoa(len(file)))
+		if r.Halfway != nil {
+			_, _ = io.WriteString(w, file[:len(file)/2])
+			_ = http.NewResponseController(w).Flush()
+			r.Halfway(name)
+			file = file[len(file)/2:]
 		}
 		_, _ = io.WriteString(w, file)
 	}))

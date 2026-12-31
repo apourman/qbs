@@ -17,6 +17,10 @@ on:
       - core/sandboxes/data/switch_windows.go
       - core/overview/usecases/show_installation.go
       - cli/cmd/qbs/dlls_windows.go
+      - cli/cmd/qbs/terminal_windows.go
+      - core/overview/data/progress.go
+      - core/overview/data/progress_windows.go
+      - tools/testkit/machine/release.go
       - cli/tests/cmd/qbs/installer_windows_test.go
       - core/overview/data/installation.go
       - core/overview/data/boxes_windows.go

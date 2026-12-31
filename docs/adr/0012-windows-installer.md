@@ -23,11 +23,31 @@ work without the internet. qbs needs it anyway, for its sandboxes and its agents
 has the file has just downloaded it. Without the window's download the icon opens a browser
 window, and without the other the first worker fetches it.
 
+## No terminal
+
+`qbs.exe` is a program for the terminal, so Windows opens one for whatever starts it: the
+installer, and the uninstall from the list of installed apps. When that terminal holds no other
+program, qbs lets go of it at once and does the work in a second qbs that is started with a
+terminal that is never shown. The programs it starts, such as PowerShell, share that one, and
+open none of their own. A qbs typed in a terminal shares it and prints there as before.
+
+| Instead | Why not |
+| --- | --- |
+| The installer built again for the window subsystem (`-H windowsgui`) | It would install itself as `qbs.exe`, which a terminal then does not wait for or show. The installer would have to fetch another `qbs.exe`, and not work without the internet. |
+| The same, with that mark changed in the installed copy | qbs would rewrite its own program file, which then differs from the release's. |
+| A small starter that holds qbs | A second program to build, about twice the download. |
+| `consoleAllocationPolicy` in a manifest | Windows 11 24H2 and newer only, and it needs a tool to make the manifest part of the program. |
+
+The price: a terminal may be seen for a split second before it closes. A program that starts
+itself with a hidden window is also something security tools watch for
+([MITRE T1564.003](https://attack.mitre.org/techniques/T1564/003/)). Whether it makes Windows
+Defender more likely to take the unsigned installer for a threat is not known.
+
 ## What follows
 
 - The name decides: any `qbs-setup*.exe` without arguments installs. `qbs setup` does the same.
-- The boxes are Windows's own, since someone who opens a file has no terminal. A terminal is
-  there while qbs downloads, and closes by itself.
+- The boxes are Windows's own, since someone who opens a file has no terminal, and so is the
+  progress box, the one Windows shows while it copies files. It shows how far each download is.
 - The installer holds nothing of anyone else's but what `qbs` itself does: no Git, sandbox
   maker, Forgejo, image or agent. WebView2 is downloaded from Microsoft at a yes, checked for
   Microsoft's signature, and not packed, since no terms to pass it on were found.

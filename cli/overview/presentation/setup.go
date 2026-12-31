@@ -89,14 +89,14 @@ func (c Commands) setUp(stdout io.Writer) error {
 	if err != nil || !yes {
 		return err
 	}
-	if _, err := fmt.Fprintln(stdout, "Installing qbs. This window closes by itself."); err != nil {
+	if _, err := fmt.Fprintln(stdout, "Installing qbs."); err != nil {
 		return err
 	}
 	if err := c.addWebView(); err != nil {
 		return err
 	}
 	in := app.InstallQbsInput{Projects: shown.Projects, Open: true}
-	done, err := c.InstallQbs.Execute(in)
+	done, err := c.installShowing(in)
 	if err == nil && done.Asks {
 		var take bool
 		take, err = c.ShowBox.Execute(overview.Box{Kind: overview.CarefulQuestion, Says: fmt.Sprintf(
@@ -108,7 +108,7 @@ func (c Commands) setUp(stdout io.Writer) error {
 		if take {
 			in.Icon = app.IconOpensThisQbs
 		}
-		done, err = c.InstallQbs.Execute(in)
+		done, err = c.installShowing(in)
 	}
 	if err != nil {
 		return err
@@ -120,6 +120,13 @@ func (c Commands) setUp(stdout io.Writer) error {
 		}
 	}
 	return c.switchOn()
+}
+
+// installShowing runs InstallQbs under a box that says how far its downloads are.
+func (c Commands) installShowing(in app.InstallQbsInput) (app.InstalledQbs, error) {
+	closeProgress := c.ShowProgress.Execute(overview.Progress{Title: "Installing qbs", Says: "qbs is being installed. This takes a moment."})
+	defer closeProgress()
+	return c.InstallQbs.Execute(in)
 }
 
 // addWebView asks once for the part of Microsoft's that qbs's window needs, where it is missing.
