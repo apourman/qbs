@@ -144,3 +144,38 @@ func TestRunSaysHowFarTheUpdateCame(t *testing.T) {
 		}
 	}
 }
+
+type atWork []string
+
+func (a atWork) Execute() []string { return a }
+
+func TestRunAsksBeforeItInterruptsWhoIsAtWork(t *testing.T) {
+	const words = "1 worker is at work."
+	for name, c := range map[string]struct {
+		work    atWork
+		answer  string
+		updates bool
+	}{
+		"nobody":    {nil, "", true},
+		"yes":       {atWork{words}, "y\n", true},
+		"no":        {atWork{words}, "n\n", false},
+		"enter":     {atWork{words}, "\n", false},
+		"no answer": {atWork{words}, "", false},
+	} {
+		updated := false
+		var out bytes.Buffer
+		update := presentation.Commands{FindWork: c.work, Input: strings.NewReader(c.answer), HandOverUpdate: handOver{}, UpdateQbs: updateQbs(func(version string) (app.UpdatedQbs, error) {
+			updated = true
+			return replaced(version)
+		})}
+		if err := update.Run(nil, &out); err != nil {
+			t.Fatal(name, err)
+		}
+		if updated != c.updates {
+			t.Errorf("%s: updated is %v", name, updated)
+		}
+		if asked := strings.Contains(out.String(), words) && strings.Contains(out.String(), "Update now?"); asked != (c.work != nil) {
+			t.Errorf("%s: it says %q", name, out.String())
+		}
+	}
+}

@@ -296,6 +296,12 @@ type Shift interface {
 	Serve(folder string)
 	// Elsewhere reports whether another qbs does.
 	Elsewhere(folder string) bool
+	// Closing says that this qbs is about to end its workers and take back what Serve said.
+	Closing()
+	// AwaitClosed returns once no other qbs is at that for folder, or ctx ends.
+	AwaitClosed(ctx context.Context, folder string)
+	// AtWork counts the workers that this qbs runs, those that wait for their turn too.
+	AtWork() int
 	// Begin says that the worker called id is at work from now on. When its work before is not
 	// all over yet, that comes first.
 	Begin(project Project, id string)

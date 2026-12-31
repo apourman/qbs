@@ -20,6 +20,8 @@ type Running struct {
 	InTerminal bool
 	// Updating says that it is updating qbs, or about to start the new one in its place.
 	Updating bool
+	// AtWork says who is at work in it, whom its end interrupts, or is "".
+	AtWork string
 }
 
 // Outdated reports whether qbs was built after r started, as after an update.
@@ -64,6 +66,9 @@ type Records interface {
 	// Hold keeps every other start for folder waiting until release is called.
 	Hold(folder string) (release func())
 }
+
+// Listing names every port that is recorded, of all folders.
+type Listing interface{ Ports() []string }
 
 // Ports returns where an app for folder may listen: the recorded port, then usual.
 func Ports(records Records, folder, usual string) []string {

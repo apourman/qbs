@@ -9,6 +9,7 @@ import (
 	"github.com/apourman/qbs/core/lanes/data"
 	"github.com/apourman/qbs/core/lanes/domain"
 	"github.com/apourman/qbs/core/lanes/usecases"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 func TestAWorkerThatCarriesOnWaitsUntilItsWorkBeforeIsOver(t *testing.T) {
@@ -182,4 +183,58 @@ func TestReadingTheWorkersHoldsUpNobodyWhoAsksTheShift(t *testing.T) {
 	if turn := shift.Work(project, "1", "Claude"); turn.Sandbox != "" || turn.Problem == nil {
 		t.Errorf("it got %q, %v", turn.Sandbox, turn.Problem)
 	}
+}
+
+// A qbs that stops gives up its address before its workers are saved, so the one that starts
+// there must wait for that, or nobody would save what is left until it starts again.
+func TestTheNextQbsWaitsForOneThatCloses(t *testing.T) {
+	locks, folder := t.TempDir(), "/work"
+	old, next := &data.Shift{Locks: locks}, &data.Shift{Locks: locks}
+	t.Cleanup(next.Close)
+	project := domain.Project{Name: "harbor", Code: "/work/harbor"}
+	old.Serve(folder)
+	old.Begin(project, "1")
+	turn := old.Work(project, "1", "Claude")
+	old.Closing()
+	next.Serve(folder)
+	waited := make(chan struct{})
+	go func() { defer close(waited); next.AwaitClosed(t.Context(), folder) }()
+	closed := make(chan struct{})
+	go func() { defer close(closed); old.Close() }()
+	<-turn.Ctx.Done() // it is being saved
+	select {
+	case <-waited:
+		t.Fatal("the next one goes on while the work is being saved")
+	case <-time.After(200 * time.Millisecond):
+	}
+	turn.End()
+	<-closed
+	select {
+	case <-waited:
+	case <-time.After(machine.Patience):
+		t.Fatal("the next one waits for one that has closed")
+	}
+	if next.Elsewhere(folder) {
+		t.Error("the one that closed is still seen")
+	}
+	// One that serves and does not close holds nobody up.
+	other := &data.Shift{Locks: locks}
+	t.Cleanup(other.Close)
+	other.Serve(folder)
+	next.AwaitClosed(t.Context(), folder)
+}
+
+func TestAtWorkCountsEveryWorkerOnce(t *testing.T) {
+	var shift data.Shift
+	project := domain.Project{Name: "harbor", Code: "/work/harbor"}
+	shift.Begin(project, "1")
+	before := shift.Work(project, "1", "Claude")
+	shift.Begin(project, "1") // it carries on, while its work before ends
+	visit := shift.Visit(t.Context(), project, "Claude")
+	shift.Begin(project, "2") // it waits for its turn
+	if n := shift.AtWork(); n != 2 {
+		t.Errorf("%d workers are at work, want 2", n)
+	}
+	before.End()
+	visit.End()
 }
