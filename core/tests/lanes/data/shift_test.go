@@ -88,3 +88,56 @@ func TestWorkComesInOnceWhoeverAsks(t *testing.T) {
 		t.Errorf("the answers are %q and %q", first, second)
 	}
 }
+
+func TestTheNumberAtOnceIsTheUsersAndTheFirstToWaitIsTheNext(t *testing.T) {
+	kept := data.Folder{Dir: t.TempDir()}
+	shift := data.Shift{Most: kept.AtOnce}
+	choose := func(n int) {
+		t.Helper()
+		if refusal, err := usecases.NewChooseAtOnceUseCase(&kept, &shift).Execute(n); refusal != "" || err != nil {
+			t.Fatal(refusal, err)
+		}
+	}
+	if n, err := kept.AtOnce(); err != nil || n != domain.UsualAtOnce {
+		t.Errorf("at first %d work at once, %v", n, err)
+	}
+	if refusal, _ := usecases.NewChooseAtOnceUseCase(&kept, &shift).Execute(0); refusal == "" {
+		t.Error("nobody may work")
+	}
+	choose(1)
+	project := domain.Project{Name: "harbor", Code: "/work/harbor"}
+	turns := make(chan string, 4)
+	shift.Begin(project, "1")
+	one := shift.Work(project, "1")
+	ends := map[string]func(){}
+	for _, id := range []string{"2", "3", "4"} {
+		shift.Begin(project, id)
+		before := shift.Full()
+		go func() {
+			turn := shift.Work(project, id)
+			ends[id] = turn.End
+			turns <- id
+		}()
+		if !before {
+			t.Error("there is room beside the only one that may work")
+		}
+		time.Sleep(30 * time.Millisecond) // so that it is the next in the row
+	}
+	one.End()
+	if id := <-turns; id != "2" {
+		t.Errorf("%s comes before 2", id)
+	}
+	choose(2)
+	if id := <-turns; id != "3" {
+		t.Errorf("%s comes before 3", id)
+	}
+	select {
+	case id := <-turns:
+		t.Errorf("%s works as a third one", id)
+	case <-time.After(50 * time.Millisecond):
+	}
+	ends["2"]()
+	if id := <-turns; id != "4" {
+		t.Errorf("%s comes before 4", id)
+	}
+}

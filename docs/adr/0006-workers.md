@@ -72,10 +72,10 @@ What is inside is in `core/lanes/domain/inside.go`.
 | Part | What it does |
 | --- | --- |
 | `Agent` in `core/lanes/domain/` | An AI that can be a worker. `data/claude.go` is Claude. Another one implements the same five methods. |
-| `Rooms` | The sandboxes of workers: open, put the project in, take the work out, watch, grow, close. |
+| `Rooms` | The sandboxes of workers: open, put the project in, take the work out, watch, grow, end a command, close. |
 | `BacklogDesk` | Answers what a worker asks about the backlog. `app/lanes/presentation/desk.go` is the way in. |
 | `Code` | Everything about Git on the computer. |
-| `Lanes`, `Shift` | What is kept of each worker, and which ones this process runs, three at a time. |
+| `Lanes`, `Shift` | What is kept of each worker, and which ones this process runs, as many at a time as the user chose, first come first served. |
 | `core/workflows/` | What a worker means for its backlog item. Lanes return events and know no backlog. |
 | `app/lanes/` | `<qbs-worker>` and `<qbs-lane>`, two elements that any page of qbs can hold. |
 
@@ -120,6 +120,30 @@ it could not build, test or run, and what of the project no worker can.
   Links in it are plain files that say where they led.
 - **Changed tests and build scripts are marked,** by their names, beside words that any other file can
   run too, so that the mark is not taken for a promise.
+
+## Work that is interrupted
+
+A worker or a chat that the end of qbs or a used-up plan ends is not over: it has a `Trouble` with the
+help `carry-on`, and its item stays `doing`. `CarryOnUseCase` in `core/workflows/` has all of a lane go on.
+Nothing goes on by itself, since that would spend the user's plan unasked.
+
+- **When qbs closes,** `Shift.Close` ends the workers with the cause `ErrClosing`, which tells it from the
+  user's own stop, and what they made is saved as after any end.
+- **When qbs is killed,** nothing is saved. A worker's file names the sandbox that has its copy for as long as
+  something there is not saved. At the next start `TidyLanesUseCase` stops that sandbox, starts it again
+  without the agent, takes the work out and stops it. No worker or chat gets a sandbox before that is over.
+  Until then a page shows such a worker as interrupted and writes nothing, so only that one place calls a
+  worker lost.
+- **When the plan is used up,** Claude says so with a `rate_limit_event` whose status is `rejected`, or with
+  the error `rate_limit` on what it says in its own name, and the turn then ends with an error. The guides of
+  the two libraries differ in the other fields, so qbs reads only the status and `resetsAt`.
+- **A silent worker** is one of which `Heard` heard nothing for three minutes. The chat is told once, and
+  again after twice as long each time, since a long build is silent too. It is told of workers that the user
+  started as well.
+- **A command that hangs** is found by a mark in the environment of the agent, which all that it starts has
+  too. What was started by something with the mark is ended, and the agent goes on with a command that failed.
+
+A second qbs beside the first still takes the first one's workers for lost when it starts.
 
 ## The sandbox is kept
 

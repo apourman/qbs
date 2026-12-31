@@ -116,6 +116,12 @@ type Rooms interface {
 	// Grow gives it the memory or the disk that is in size and not 0. It fails when this
 	// computer has no more.
 	Grow(ctx context.Context, name string, size shared.SandboxSize) error
+	// EndCommands ends what the agent in it runs at the moment, and not the agent, which then goes
+	// on. It returns how many programs those were.
+	EndCommands(ctx context.Context, name string) (int, error)
+	// Again ends what runs in it, if anything, and starts it just as it is, to take work out. What it
+	// could write is looked through only by the Close after that.
+	Again(ctx context.Context, name string) error
 	// Close stops it and keeps what is in it. It starts again with the memory it began with.
 	Close(ctx context.Context, name string) error
 	// Remove ends it with all that is in it. That there is none is no error.
@@ -185,6 +191,10 @@ type Lanes interface {
 	Account(name string) (Account, error)
 	// UpdateAccount changes it, one change at a time.
 	UpdateAccount(name string, change func(*Account)) error
+	// AtOnce returns how many workers work at a time, of all projects together, and SaveAtOnce
+	// changes that.
+	AtOnce() (int, error)
+	SaveAtOnce(n int) error
 	// Counted returns what the chat and workers of project used on the last day that they used
 	// something.
 	Counted(project Project) (Counts, error)
@@ -212,7 +222,9 @@ type Shift interface {
 	Hold(project Project, id string) (release func())
 	// Full reports whether another worker would have to wait for its turn.
 	Full() bool
-	// Work waits for the worker's turn, and returns what it works with. The caller calls its
+	// Look has those that wait for their turn look again, since more may work at once now.
+	Look()
+	// Work waits for the worker's turn, first come first served, and returns what it works with. The caller calls its
 	// End when nothing of it runs any more.
 	Work(project Project, id string) Turn
 	// Ring says that there is a message for that worker.
@@ -227,11 +239,13 @@ type Shift interface {
 	// End ends the work of one worker, or of all of project when id is "", or of all there are
 	// when project is empty too, and waits until nothing of it runs any more.
 	End(project Project, id string)
+	// Close ends all there are, as End does, with ErrClosing as the cause.
+	Close()
 }
 
 // Turn is the work of one worker.
 type Turn struct {
-	// Ctx is how long it may go on.
+	// Ctx is how long it may go on. Its cause is ErrClosing when qbs closes.
 	Ctx context.Context
 	// Sandbox is one that nobody else has, or "" when the work ended before its turn came.
 	Sandbox string

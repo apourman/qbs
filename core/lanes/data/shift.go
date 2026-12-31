@@ -3,6 +3,7 @@ package data
 import (
 	"context"
 	"maps"
+	"slices"
 	"strconv"
 	"sync"
 
@@ -11,6 +12,9 @@ import (
 
 // Shift implements lanes.Shift for the workers that this process runs.
 type Shift struct {
+	// Most returns how many workers work at a time, of all projects together. Without it that is
+	// the usual number.
+	Most func() (int, error)
 	mu   sync.Mutex
 	on   map[place]*work
 	held map[place]*sync.Mutex
@@ -18,10 +22,9 @@ type Shift struct {
 	visits int
 	// changed is closed when a place may be free.
 	changed chan struct{}
+	// queue has those that wait for their turn, the first one first.
+	queue []*work
 }
-
-// atOnce is how many workers work at a time, of all projects together.
-const atOnce = 3
 
 type place struct {
 	project lanes.Project
@@ -30,7 +33,7 @@ type place struct {
 
 type work struct {
 	ctx  context.Context
-	stop context.CancelFunc
+	stop context.CancelCauseFunc
 	// n is of its sandbox, and 0 while it waits for its turn.
 	n     int
 	visit bool
@@ -44,7 +47,7 @@ func (s *Shift) begin(ctx context.Context, at place) *work {
 	if s.on == nil {
 		s.on = map[place]*work{}
 	}
-	ctx, stop := context.WithCancel(ctx)
+	ctx, stop := context.WithCancelCause(ctx)
 	its := &work{ctx: ctx, stop: stop, rung: make(chan struct{}, 1), ended: make(chan struct{})}
 	s.on[at] = its
 	return its
@@ -68,13 +71,10 @@ func (s *Shift) turn(at place, its *work) lanes.Turn {
 	turn := lanes.Turn{Ctx: its.ctx, Rung: its.rung, End: func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		its.stop()
+		its.stop(nil)
 		maps.DeleteFunc(s.on, func(_ place, other *work) bool { return other == its })
 		close(its.ended)
-		if s.changed != nil {
-			close(s.changed)
-			s.changed = nil
-		}
+		s.look()
 	}}
 	if its.n > 0 {
 		turn.Sandbox = at.project.Sandbox(its.n)
@@ -120,11 +120,36 @@ func (s *Shift) busy() (busy int) {
 	return busy
 }
 
+// most is what Most says. One that cannot be read leaves the usual number.
+func (s *Shift) most() int {
+	if s.Most != nil {
+		if most, err := s.Most(); err == nil {
+			return most
+		}
+	}
+	return lanes.UsualAtOnce
+}
+
 // Full implements lanes.Shift.
 func (s *Shift) Full() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.busy() >= atOnce
+	return len(s.queue) > 0 || s.busy() >= s.most()
+}
+
+// look has those that wait look again. The caller holds mu.
+func (s *Shift) look() {
+	if s.changed != nil {
+		close(s.changed)
+		s.changed = nil
+	}
+}
+
+// Look implements lanes.Shift.
+func (s *Shift) Look() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.look()
 }
 
 // Work implements lanes.Shift.
@@ -138,7 +163,8 @@ func (s *Shift) Work(project lanes.Project, id string) lanes.Turn {
 		<-before.ended
 		s.mu.Lock()
 	}
-	for s.busy() >= atOnce && its.ctx.Err() == nil {
+	s.queue = append(s.queue, its)
+	for (s.queue[0] != its || s.busy() >= s.most()) && its.ctx.Err() == nil {
 		if s.changed == nil {
 			s.changed = make(chan struct{})
 		}
@@ -150,9 +176,11 @@ func (s *Shift) Work(project lanes.Project, id string) lanes.Turn {
 		}
 		s.mu.Lock()
 	}
+	s.queue = slices.DeleteFunc(s.queue, func(other *work) bool { return other == its })
 	if its.ctx.Err() == nil {
 		s.room(at, its)
 	}
+	s.look() // the next one may have room too
 	return s.turn(at, its)
 }
 
@@ -189,10 +217,14 @@ func (s *Shift) Sandbox(project lanes.Project, id string) string {
 func (s *Shift) On(project lanes.Project, id string) bool { return len(s.these(project, id)) > 0 }
 
 // End implements lanes.Shift.
-func (s *Shift) End(project lanes.Project, id string) {
-	these := s.these(project, id)
+func (s *Shift) End(project lanes.Project, id string) { s.end(s.these(project, id), nil) }
+
+// Close implements lanes.Shift.
+func (s *Shift) Close() { s.end(s.these(lanes.Project{}, ""), lanes.ErrClosing) }
+
+func (s *Shift) end(these []*work, why error) {
 	for _, its := range these {
-		its.stop()
+		its.stop(why)
 	}
 	for _, its := range these {
 		<-its.ended

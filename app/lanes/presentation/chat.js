@@ -1,5 +1,5 @@
 // The chat of a project, as an element that any page of qbs can hold: <qbs-chat project>. It
-// uses md and esc of markdown.js, <qbs-lane> and showWorker of lanes.js, and the elements of
+// uses md and esc of markdown.js, <qbs-lane> and showWorker and cutOff of lanes.js, and the elements of
 // numbers.js. What a page puts inside it stands beside the chat, below the workers.
 {
   // An AI writes this, which may have read what somebody else wrote. A picture would be fetched
@@ -15,7 +15,7 @@
       this.last = 0; this.question = 0;
       const beside = [...this.children].filter(child => !child.matches('.ct'));
       this.innerHTML = `<div class="ct"><section class="talk" aria-label="Chat"><div class="log" tabindex="0" role="log" aria-label="Conversation"></div><div class="now"></div>
-        <form><textarea aria-label="Message for ${esc(this.name)}" placeholder="Tell ${esc(this.name)} what to do"></textarea><div><qbs-model project="${esc(this.name)}"></qbs-model><span class="said" role="status">Enter sends, Shift and Enter starts a line</span><button class="btn primary">Send</button></div></form></section>
+        <form><textarea aria-label="Message for ${esc(this.name)}" placeholder="Tell ${esc(this.name)} what to do"></textarea><div><qbs-model project="${esc(this.name)}"></qbs-model><span class="said" role="status">Enter sends, Shift and Enter starts a line</span><button type="button" class="btn" data-stop="1" hidden>Stop</button><button class="btn primary">Send</button></div></form></section>
         <aside><qbs-lane project="${esc(this.name)}"></qbs-lane><qbs-plan project="${esc(this.name)}"></qbs-plan><qbs-tokens project="${esc(this.name)}"></qbs-tokens></aside></div>`;
       this.querySelector('qbs-lane').after(...beside);
       this.log = this.querySelector('.log'); this.box = this.querySelector('textarea');
@@ -28,6 +28,8 @@
         const b = e.target.closest('button'); if (!b) return;
         if (b.dataset.answer) this.say(b.dataset.answer, +b.closest('[data-n]').dataset.n);
         else if (b.dataset.look) showWorker(this.name, b.dataset.look);
+        else if (['carry-on', 'leave'].includes(b.dataset.do)) this.post(`/../${b.dataset.do}`, {}).then(() => document.dispatchEvent(new CustomEvent('lanes')));
+        else if (b.dataset.stop) { b.disabled = true; b.textContent = 'Stopping…'; this.post('/stop', {}); }
         else if (b.dataset.again) this.post('/try-again', {});
         else if (b.dataset.copy) navigator.clipboard.writeText(b.dataset.copy).then(() => { b.textContent = 'Copied'; }, () => prompt('Your browser did not let qbs copy this. Copy it here:', b.dataset.copy));
       };
@@ -60,7 +62,9 @@
       for (const ask of log.querySelectorAll('.ask')) { const open = +ask.dataset.n === got.question; ask.classList.toggle('waits', open); ask.classList.toggle('over', !open); ask.querySelector('.acts').hidden = !open; }
       for (const left of log.querySelectorAll('.left')) { const waits = got.waits.includes(left.dataset.worker); left.classList.toggle('waits', waits); left.querySelector('b').textContent = waits ? 'Waiting for your check' : 'This does not wait for your check any more'; }
       const help = { 'sign-in':'<p>Run this in a terminal. Claude’s own command then lets you sign in, once for every project, and qbs sees nothing of it.</p><div class="acts"><code class="command">qbs workers sign-in</code><button class="btn" data-copy="qbs workers sign-in">Copy</button></div>', setup:'<div class="acts"><a class="btn" href="/?page=setup">Open Setup</a></div>' }[got.help] ?? '';
-      const html = got.trouble && !got.busy ? `<div class="trouble"><p class="wrong">${esc(got.trouble)}</p>${help}<div class="acts"><button class="btn primary" data-again="1">Try again</button><span class="note">Nothing you said is lost.</span></div></div>`
+      const stop = this.querySelector('[data-stop]');
+      if (stop.hidden === got.busy) { stop.hidden = !got.busy; stop.disabled = false; stop.textContent = 'Stop'; }
+      const html = got.cutOff && !got.busy ? `<div class="halt">${cutOff(got.cutOff)}</div>` : got.trouble && !got.busy ? `<div class="trouble"><p class="wrong">${esc(got.trouble)}</p>${help}<div class="acts"><button class="btn primary" data-again="1">Try again</button><span class="note">Nothing you said is lost.</span></div></div>`
         : got.typing ? `<div class="md">${words(got.typing)}</div>` : got.busy ? '<p class="note at">Thinking</p>' : '';
       // While it types, that stands in the conversation, where all of it follows.
       const typed = log.querySelector('.typed') ?? Object.assign(document.createElement('div'), { className:'typed', ariaHidden:'true' });

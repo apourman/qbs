@@ -10,6 +10,9 @@
 //	!report <json>      leaves that as its report
 //	!hear               waits for the next message, and does what that says
 //	!wait               waits until somebody ends it
+//	!try <command>      as !run, and goes on when the command fails
+//	!limit <seconds>    says that the plan's limit is reached, for so long, and ends the turn
+//	!later <line>       does that line with the next message, also after somebody ended it
 //	!fail <text>        ends as Claude does when it cannot go on
 //	!use <tool> <json>  uses a tool of qbs's, as a chat can
 //	!answer             says what the last tool answered
@@ -35,6 +38,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -155,6 +159,7 @@ type tokens struct {
 type state struct {
 	Model string
 	Used  map[string]tokens
+	Later []string
 }
 
 type conversation struct {
@@ -384,6 +389,11 @@ func (c *conversation) do(told string) {
 	if instead != nil {
 		lines = instead
 	}
+	c.turn.Lock()
+	lines = append(lines, c.state.Later...)
+	c.state.Later = nil
+	c.save()
+	c.turn.Unlock()
 	for _, line := range lines {
 		if !c.line(strings.TrimSpace(line)) {
 			return
@@ -417,6 +427,23 @@ func (c *conversation) line(line string) bool {
 			end(fmt.Sprintf("%s: %v: %s", rest, err, said))
 		}
 		c.called()
+	case "!try":
+		did(object{"type": "tool_use", "name": "Bash", "input": object{"command": rest}})
+		if err := exec.Command("sh", "-c", rest).Run(); err != nil {
+			c.says("That ended: " + err.Error())
+		}
+		c.called()
+	case "!limit":
+		seconds, _ := strconv.Atoi(rest)
+		say(object{"type": "rate_limit_event", "rate_limit_info": object{"status": "rejected", "resetsAt": time.Now().Unix() + int64(seconds)}})
+		say(object{"type": "assistant", "error": "rate_limit", "message": object{"content": []object{{"type": "text", "text": "You've hit your session limit"}}}, "parent_tool_use_id": nil})
+		result("You've hit your session limit", true, c.state.Used)
+		return false
+	case "!later":
+		c.turn.Lock()
+		c.state.Later = append(c.state.Later, rest)
+		c.save()
+		c.turn.Unlock()
 	case "!say":
 		c.says(rest)
 	case "!report":

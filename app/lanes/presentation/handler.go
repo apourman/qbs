@@ -63,6 +63,28 @@ type (
 	}
 	// TryChatAgain has a chat that could not go on try once more.
 	TryChatAgain interface{ Execute(project lanes.Project) }
+	// StopChat ends what a chat is at.
+	StopChat interface {
+		Execute(project lanes.Project) error
+	}
+	// StopLanes ends all that goes on in lanes.
+	StopLanes interface {
+		Execute(projects []lanes.Project) error
+	}
+	// LeaveCutOff leaves what was interrupted as it is.
+	LeaveCutOff interface {
+		Execute(project lanes.Project) error
+	}
+	// ShowAtOnce says how many workers work at a time.
+	ShowAtOnce interface{ Execute() (int, error) }
+	// ChooseAtOnce sets how many workers work at a time.
+	ChooseAtOnce interface {
+		Execute(n int) (refusal string, err error)
+	}
+	// CarryOn has interrupted work go on.
+	CarryOn interface {
+		Execute(in workflows.CarryOnInput) (refusal string, err error)
+	}
 	// CloseChats closes every chat.
 	CloseChats interface{ Execute() }
 	// ShowChange shows what a worker changed in a file.
@@ -114,6 +136,7 @@ type Items struct {
 	PassOnToWorker   PassOnToWorker
 	BringInItem      BringInItem
 	CheckItem        CheckItem
+	CarryOn          CarryOn
 }
 
 // Lanes serves the workers of the projects in a folder.
@@ -126,6 +149,11 @@ type Lanes struct {
 	List func() ([]lanes.Project, error)
 	// Items returns the use cases for the backlog of project.
 	Items           func(project lanes.Project) (Items, error)
+	ShowAtOnce      ShowAtOnce
+	StopChat        StopChat
+	StopLanes       StopLanes
+	LeaveCutOff     LeaveCutOff
+	ChooseAtOnce    ChooseAtOnce
 	ShowLane        ShowLane
 	ShowLanes       ShowLanes
 	ShowItem        ShowItem
@@ -161,11 +189,30 @@ type glimpseView struct {
 	// Busy says that the chat is at work.
 	Busy    bool   `json:"busy"`
 	Trouble string `json:"trouble"`
+	// CutOff is there when work in the lane was interrupted and can go on.
+	CutOff *cutOffView `json:"cutOff"`
 	// Question waits for the user, or is null, and Last is what they or the chat said last, or null.
 	Question *entryView   `json:"question"`
 	Last     *entryView   `json:"last"`
 	Workers  []workerView `json:"workers"`
 	Problem  string       `json:"problem"`
+}
+
+// cutOffView says why work was interrupted. Until is when the plan has room again, or null.
+type cutOffView struct {
+	Text  string     `json:"text"`
+	Until *time.Time `json:"until"`
+}
+
+func viewCutOff(trouble lanes.Trouble) *cutOffView {
+	if trouble.Help != lanes.CarryOn {
+		return nil
+	}
+	view := cutOffView{Text: trouble.Text}
+	if !trouble.Until.IsZero() {
+		view.Until = &trouble.Until
+	}
+	return &view
 }
 
 // itemView is what an item shows. Worker is null when there was none.
@@ -177,15 +224,20 @@ type itemView struct {
 }
 
 type workerView struct {
-	ID      string      `json:"id"`
-	Item    string      `json:"item"`
-	Title   string      `json:"title"`
-	Agent   string      `json:"agent"`
-	Model   string      `json:"model"`
-	State   lanes.State `json:"state"`
+	ID    string      `json:"id"`
+	Item  string      `json:"item"`
+	Title string      `json:"title"`
+	Agent string      `json:"agent"`
+	Model string      `json:"model"`
+	State lanes.State `json:"state"`
+	// Waiting says that it is not its turn yet.
+	Waiting bool        `json:"waiting"`
 	Trouble string      `json:"trouble"`
 	Help    lanes.Help  `json:"help"`
-	Started time.Time   `json:"started"`
+	CutOff  *cutOffView `json:"cutOff"`
+	// CanCarryOn says that the user can have it go on.
+	CanCarryOn bool      `json:"canCarryOn"`
+	Started    time.Time `json:"started"`
 	// Seconds is how long it worked, so far or in all.
 	Seconds int          `json:"seconds"`
 	Steps   []stepView   `json:"steps"`
@@ -240,9 +292,10 @@ func viewWorker(w lanes.Worker) workerView {
 	if w.State == lanes.Working {
 		until = time.Now()
 	}
-	return workerView{
-		ID: w.ID, Item: w.Item, Title: w.Title, Agent: w.Agent, Model: w.Model, State: w.State, Trouble: w.Trouble.Text, Help: w.Trouble.Help,
-		Started: w.Started, Seconds: int(max(until.Sub(w.Started), 0).Seconds()),
+	view := workerView{
+		ID: w.ID, Item: w.Item, Title: w.Title, Agent: w.Agent, Model: w.Model, State: w.State, Waiting: w.Waiting, Trouble: w.Trouble.Text, Help: w.Trouble.Help,
+		CanCarryOn: w.CanCarryOn(),
+		Started:    w.Started, Seconds: int(max(until.Sub(w.Started), 0).Seconds()),
 		Steps:  views(w.Steps, func(s lanes.Step) stepView { return stepView{s.Said, s.Text} }),
 		Branch: w.From.Branch, Behind: w.From.Behind, Made: w.Made != "",
 		Changes: views(w.Changes, func(c lanes.Change) changeView {
@@ -252,6 +305,10 @@ func viewWorker(w lanes.Worker) workerView {
 		Waits:  w.WaitsForCheck(), Checked: w.Checked, Brought: w.Brought.Branch, Copy: w.Copy,
 		Uses: w.Running.Model, Tokens: viewSpent(w.Tokens),
 	}
+	if w.CutOff() {
+		view.CutOff = viewCutOff(w.Trouble)
+	}
+	return view
 }
 
 // viewListed is a worker in a list, which shows neither all steps nor the changes.
@@ -276,6 +333,13 @@ func viewGlimpse(lane workers.GlimpsedLane) glimpseView {
 	if lane.Problem != nil {
 		view.Problem = lane.Problem.Error()
 	}
+	// The chat's own reason comes first, and with several the latest time.
+	view.CutOff = viewCutOff(lane.Chat.Trouble)
+	for _, w := range view.Workers {
+		if w.CutOff != nil && (view.CutOff == nil || w.CutOff.Until != nil && (view.CutOff.Until == nil || w.CutOff.Until.After(*view.CutOff.Until))) {
+			view.CutOff = w.CutOff
+		}
+	}
 	entry := func(e lanes.Entry) *entryView {
 		if e.N == 0 {
 			return nil
@@ -293,10 +357,11 @@ type chosen struct{ Worker, Item string }
 
 // chatView is a chat as its page reads it, again and again.
 type chatView struct {
-	Busy    bool       `json:"busy"`
-	Typing  string     `json:"typing"`
-	Trouble string     `json:"trouble"`
-	Help    lanes.Help `json:"help"`
+	Busy    bool        `json:"busy"`
+	Typing  string      `json:"typing"`
+	Trouble string      `json:"trouble"`
+	Help    lanes.Help  `json:"help"`
+	CutOff  *cutOffView `json:"cutOff"`
 	// Question is the number of the entry that waits for an answer, or 0.
 	Question int         `json:"question"`
 	Entries  []entryView `json:"entries"`
@@ -321,10 +386,11 @@ func (l Lanes) Open() {
 	}()
 }
 
-// Close closes every chat and ends every worker, and saves what they made.
+// Close closes every chat and ends every worker, and saves what they made. All of it can go on when
+// qbs is there again.
 func (l Lanes) Close() {
 	l.CloseChats.Execute() // first, so that none starts another worker
-	l.StopWorker.Execute(workers.StopWorkerInput{})
+	l.StopWorker.Execute(workers.StopWorkerInput{Closing: true})
 	l.CloseChats.Execute() // which a worker that just ended may have woken
 }
 
@@ -350,7 +416,36 @@ func (l Lanes) Handler() http.Handler {
 			fail(w, err)
 			return
 		}
-		web.Send(w, http.StatusOK, map[string]any{"lanes": views(l.ShowLanes.Execute(projects), viewGlimpse)})
+		atOnce, err := l.ShowAtOnce.Execute()
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		web.Send(w, http.StatusOK, map[string]any{"atOnce": atOnce, "lanes": views(l.ShowLanes.Execute(projects), viewGlimpse)})
+	})
+	mux.HandleFunc("POST /api/lanes/at-once", func(w http.ResponseWriter, r *http.Request) {
+		var chosen struct{ Workers int }
+		if err := json.NewDecoder(r.Body).Decode(&chosen); err != nil {
+			web.Fail(w, http.StatusBadRequest, "this is not a number of workers")
+			return
+		}
+		refusal, err := l.ChooseAtOnce.Execute(chosen.Workers)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		web.Send(w, http.StatusOK, map[string]string{"refusal": refusal})
+	})
+	mux.HandleFunc("POST /api/lanes/stop", func(w http.ResponseWriter, _ *http.Request) {
+		projects, err := l.List()
+		if err == nil {
+			err = l.StopLanes.Execute(projects)
+		}
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		web.Send(w, http.StatusOK, map[string]string{"refusal": ""})
 	})
 	mux.HandleFunc("GET /chat/{project}", func(w http.ResponseWriter, r *http.Request) {
 		if _, err := l.Find(r.PathValue("project")); err != nil {
@@ -401,7 +496,7 @@ func (l Lanes) Handler() http.Handler {
 			entries = entries[min(max(after-entries[0].N+1, 0), n):]
 		}
 		return chatView{
-			Busy: shown.Now.Busy, Typing: shown.Now.Typing, Trouble: shown.Chat.Trouble.Text, Help: shown.Chat.Trouble.Help, Question: shown.Chat.Question,
+			Busy: shown.Now.Busy, Typing: shown.Now.Typing, Trouble: shown.Chat.Trouble.Text, Help: shown.Chat.Trouble.Help, CutOff: viewCutOff(shown.Chat.Trouble), Question: shown.Chat.Question,
 			Entries: views(entries, viewEntry), Waits: texts(shown.Waits),
 		}, nil
 	})
@@ -476,6 +571,17 @@ func (l Lanes) Handler() http.Handler {
 	do("clear", func(ctx context.Context, project lanes.Project, _ chosen) (any, error) {
 		return refused(""), l.ClearLane.Execute(ctx, project)
 	})
+	do("carry-on", func(_ context.Context, project lanes.Project, what chosen) (any, error) {
+		items, err := l.Items(project)
+		if err != nil {
+			return nil, err
+		}
+		refusal, err := items.CarryOn.Execute(workflows.CarryOnInput{Project: project, Worker: what.Worker})
+		return refused(refusal), err
+	})
+	do("leave", func(_ context.Context, project lanes.Project, _ chosen) (any, error) {
+		return refused(""), l.LeaveCutOff.Execute(project)
+	})
 	do("chat/try-again", func(_ context.Context, project lanes.Project, _ chosen) (any, error) {
 		l.TryChatAgain.Execute(project)
 		return refused(""), nil
@@ -519,6 +625,17 @@ func (l Lanes) Handler() http.Handler {
 			return
 		}
 		web.Send(w, http.StatusOK, refused(refusal))
+	})
+	mux.HandleFunc("POST /api/lanes/{project}/chat/stop", func(w http.ResponseWriter, r *http.Request) {
+		project, err := l.Find(r.PathValue("project"))
+		if err == nil {
+			err = l.StopChat.Execute(project)
+		}
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		web.Send(w, http.StatusOK, refused(""))
 	})
 	mux.HandleFunc("POST /api/lanes/{project}/stop", func(w http.ResponseWriter, r *http.Request) {
 		var what chosen

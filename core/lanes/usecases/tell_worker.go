@@ -10,6 +10,8 @@ import (
 type TellWorkerInput struct {
 	Project     lanes.Project
 	ID, Message string
+	// CarryOn is in place of a message: the user has the worker go on with what it was at.
+	CarryOn bool
 }
 
 // ToldWorker is what came of it.
@@ -47,7 +49,11 @@ func (u TellWorkerUseCase) Execute(in TellWorkerInput) (ToldWorker, error) {
 	told.Worker, err = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool {
 		on := w.State == lanes.Working && u.shift.On(in.Project, w.ID)
 		if told.Refusal = cmp.Or(lane.Refusal(), w.TakenOver(workers)); on || told.Refusal == "" {
-			told.Again, told.Refusal = w.Tell(in.Message, on)
+			if in.CarryOn {
+				told.Again, told.Refusal = true, w.CarryOn(on)
+			} else {
+				told.Again, told.Refusal = w.Tell(in.Message, on)
+			}
 		}
 		return told.Refusal == ""
 	})
@@ -62,6 +68,12 @@ func (u TellWorkerUseCase) Execute(in TellWorkerInput) (ToldWorker, error) {
 	} else {
 		u.shift.Ring(in.Project, in.ID)
 	}
-	_, err = u.lanes.UpdateChat(in.Project, func(c *lanes.Chat) { c.Note("Told the worker on “" + told.Worker.Title + "”: " + in.Message) })
+	_, err = u.lanes.UpdateChat(in.Project, func(c *lanes.Chat) {
+		if in.CarryOn {
+			c.WorkerCarriesOn(told.Worker)
+			return
+		}
+		c.Note("Told the worker on “" + told.Worker.Title + "”: " + in.Message)
+	})
 	return told, err
 }

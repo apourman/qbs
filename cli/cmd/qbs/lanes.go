@@ -52,7 +52,7 @@ func wireLanes(sandboxes sandboxCases) laneCases {
 	shelf := notesDisk()
 	findNotes := notes.NewFindNotesUseCase(shelf)
 	return laneCases{
-		kept: kept, shift: &lanefiles.Shift{}, calls: &lanefiles.Calls{}, code: &lanefiles.Code{Folder: kept},
+		kept: kept, shift: &lanefiles.Shift{Most: kept.AtOnce}, calls: &lanefiles.Calls{}, code: &lanefiles.Code{Folder: kept},
 		rooms: lanefiles.Rooms{
 			Sandboxes: sandboxes.counted, SignIns: signIns, Size: sandboxes.counted.Size,
 			Notes: lanefiles.Notes{FindNotes: findNotes, KeepNotes: keepNotes{findNotes, shelf}, Home: home, Spare: filepath.Join(share, "lanes-spare")},
@@ -207,13 +207,15 @@ func (l laneCases) items(store overviewfiles.Store, later func(run func() error)
 		desk := lanespage.Desk{ListItems: listItems, SaveWorkersItem: backlog.NewSaveWorkersItemUseCase(kept)}
 		startWorker := workers.NewStartWorkerUseCase(l.kept, l.shift, l.agent)
 		buildItem := workflows.NewBuildItemUseCase(workers.NewRunWorkerUseCase(l.kept, l.shift, l.calls, l.code, l.rooms, desk, l.agent), listItems, updateItem)
+		passOnToWorker := workflows.NewPassOnToWorkerUseCase(workers.NewTellWorkerUseCase(l.kept, l.shift), listItems, updateItem, buildItem, later)
 		return lanespage.Items{
 			ListItems: listItems, CreateItem: backlog.NewCreateItemUseCase(kept), AddToItem: backlog.NewAddToItemUseCase(kept),
 			GiveItemToWorker: workflows.NewGiveItemToWorkerUseCase(listItems, startWorker, updateItem, buildItem, later),
 			GiveTaskToWorker: workflows.NewGiveTaskToWorkerUseCase(startWorker, buildItem, later),
-			PassOnToWorker:   workflows.NewPassOnToWorkerUseCase(workers.NewTellWorkerUseCase(l.kept, l.shift), listItems, updateItem, buildItem, later),
+			PassOnToWorker:   passOnToWorker,
 			BringInItem:      workflows.NewBringInItemUseCase(workers.NewBringInWorkUseCase(l.kept, l.shift, l.code), updateItem),
 			CheckItem:        workflows.NewCheckItemUseCase(workers.NewConfirmCheckUseCase(l.kept), updateItem),
+			CarryOn:          workflows.NewCarryOnUseCase(workers.NewShowCutOffUseCase(l.kept, l.shift), passOnToWorker, workers.NewTryChatAgainUseCase(l.calls)),
 		}, nil
 	}
 }
@@ -231,10 +233,15 @@ func (noItems) Put(backlogdomain.Item) (backlogdomain.Item, error) { return nil,
 // those chats can do. A program serves one page at a time.
 func (l laneCases) page(store overviewfiles.Store) lanespage.Lanes {
 	booths := lanefiles.Booths{Rooms: l.rooms}
-	tidy := tidied{workers.NewTidyLanesUseCase(l.kept, l.shift, l.calls, l.rooms, booths), make(chan struct{}), &sync.Once{}}
+	tidy := tidied{workers.NewTidyLanesUseCase(l.kept, l.shift, l.calls, l.code, l.rooms, booths), make(chan struct{}), &sync.Once{}}
 	later := func(run func() error) { inBackground(func() error { <-tidy.over; return run() }) }
 	page := lanespage.Lanes{
 		Folder: realFolder(store.Folder), Find: projectIn(store), List: projectsOf(overview.NewListProjectsUseCase(store)), Items: l.items(store, later),
+		ShowAtOnce:      workers.NewShowAtOnceUseCase(l.kept),
+		StopChat:        workers.NewStopChatUseCase(l.kept, l.calls),
+		StopLanes:       workers.NewStopLanesUseCase(l.kept, l.shift, l.calls),
+		LeaveCutOff:     workers.NewLeaveCutOffUseCase(l.kept),
+		ChooseAtOnce:    workers.NewChooseAtOnceUseCase(l.kept, l.shift),
 		ShowLane:        workers.NewShowLaneUseCase(l.kept, l.shift, l.rooms),
 		ShowLanes:       workers.NewShowLanesUseCase(l.kept, l.shift, l.calls),
 		ShowItem:        workers.NewShowItemUseCase(l.kept, l.shift),
@@ -253,7 +260,7 @@ func (l laneCases) page(store overviewfiles.Store) lanespage.Lanes {
 		TidyLanes:       tidy,
 	}
 	runChat := workers.NewRunChatUseCase(l.kept, l.calls, booths, l.talker, lanespage.Tools{
-		Items: page.Items, Models: l.agent.Models(), ShowLane: page.ShowLane, ShowWorker: page.ShowWorker, StopWorker: page.StopWorker,
+		Items: page.Items, Models: l.agent.Models(), ShowLane: page.ShowLane, ShowWorker: page.ShowWorker, StopWorker: page.StopWorker, EndCommand: workers.NewEndCommandUseCase(l.kept, l.shift, l.rooms),
 		OutlineProject: workers.NewOutlineProjectUseCase(l.code), TryWork: workers.NewTryWorkUseCase(l.kept, l.shift, l.code, l.rooms), AskUser: workers.NewAskUserUseCase(l.kept),
 	})
 	l.calls.Run = func(ctx context.Context, project lanes.Project, rung <-chan struct{}) error {

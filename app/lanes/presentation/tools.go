@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	backlog "github.com/apourman/qbs/core/backlog/domain"
 	items "github.com/apourman/qbs/core/backlog/usecases"
@@ -36,6 +37,10 @@ type (
 	// GiveTaskToWorker gives a worker something that is in no backlog.
 	GiveTaskToWorker interface {
 		Execute(in workers.StartWorkerInput) (workflows.GivenItem, error)
+	}
+	// EndCommand ends the command that a worker waits for.
+	EndCommand interface {
+		Execute(ctx context.Context, in workers.EndCommandInput) (refusal string, err error)
 	}
 	// PassOnToWorker passes a message on to a worker.
 	PassOnToWorker interface {
@@ -65,6 +70,7 @@ type Tools struct {
 	ShowLane       ShowLane
 	ShowWorker     ShowWorker
 	StopWorker     StopWorker
+	EndCommand     EndCommand
 	OutlineProject OutlineProject
 	TryWork        TryWork
 	AskUser        AskUser
@@ -103,6 +109,7 @@ func (t Tools) Tools() []lanes.Tool {
 			"worker": words(which), "message": words("What to tell it, with everything it has to know."),
 		}, "worker", "message"),
 		tool("stop_worker", "Stop a worker. What it made so far is kept.", schema{"worker": words(which)}, "worker"),
+		tool("end_command", "End the command that a worker at work waits for, such as one that hangs. The worker goes on, and sees that it failed. Tell it with tell_worker what to do in its place.", schema{"worker": words(which)}, "worker"),
 		tool("look_at_worker", "Read what a worker did: its report, the files it changed and what is left for the user to check.", schema{"worker": words(which)}, "worker"),
 		tool("run", "Check something with a shell command, on a copy in a sandbox, in the project's folder. Nothing that it changes there is kept, but the project's notes are its real ones, so change none. With a worker that ended, the copy is its work, and `git show` shows the change. "+
 			"With one at work, it runs beside that worker. Without a worker, it is the project as it is now. It may take three minutes, and you get the end of what it says.", schema{
@@ -167,6 +174,12 @@ func (t Tools) use(ctx context.Context, project lanes.Project, name string, in a
 		}
 		t.StopWorker.Execute(workers.StopWorkerInput{Project: project, ID: in.Worker})
 		return "It is stopped. What it made is kept.", nil
+	case "end_command":
+		refusal, err := t.EndCommand.Execute(ctx, workers.EndCommandInput{Project: project, ID: in.Worker})
+		if refusal != "" {
+			err = errors.New(refusal)
+		}
+		return "The command is ended, and the worker goes on.", err
 	case "look_at_worker":
 		shown, err := t.ShowWorker.Execute(workers.ShowWorkerInput{Project: project, ID: in.Worker})
 		if err != nil {
@@ -268,8 +281,12 @@ func (t Tools) project(ctx context.Context, project lanes.Project) (string, erro
 // state says how w is in words that the chat can pass on.
 func state(w lanes.Worker) string {
 	switch {
+	case w.State == lanes.Working && w.Waiting:
+		return "waiting for its turn"
 	case w.State == lanes.Working:
 		return "at work"
+	case w.CutOff():
+		return "interrupted, and nobody is at it"
 	case w.Brought.Commit != "" && w.WaitsForCheck():
 		return "in the project, NOT done: the user has something left to check"
 	case w.Brought.Commit != "":
@@ -287,9 +304,19 @@ func worker(w lanes.Worker) string {
 		for _, step := range w.Steps[max(0, len(w.Steps)-15):] {
 			steps = append(steps, step.Text)
 		}
+		if n := len(w.Steps); n > 0 {
+			said += fmt.Sprintf(" The latest of its steps began %s ago.", time.Since(w.Steps[n-1].At).Round(time.Second))
+		}
 		return said + quoted(bullets("Its latest steps:", steps))
 	}
-	if w.Trouble.Text != "" {
+	switch {
+	case w.CutOff():
+		said += " " + w.Trouble.Text
+		if !w.Trouble.Until.IsZero() {
+			said += " It has room again at " + w.Trouble.Until.Local().Format("15:04 on Monday 2 January") + "."
+		}
+		said += " What it made until then is kept. It goes on when you tell_worker so."
+	case w.Trouble.Text != "":
 		said += " Something went wrong."
 	}
 	if w.Trouble.Help == lanes.SignIn {

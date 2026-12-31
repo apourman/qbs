@@ -48,21 +48,25 @@ function showHome(bySize, count) {
 let heard = null;
 function showLanes() {
   const all = data.projects.map(p => ({ name:p.name, ...laneOf(p.name) })), n = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
-  const questions = all.filter(l => l.question).length, checks = all.reduce((sum, l) => sum + workshop.checks(l), 0), stopped = all.filter(workshop.stopped).length, busy = all.reduce((sum, l) => sum + workshop.working(l), 0);
+  const questions = all.filter(l => l.question).length, checks = all.reduce((sum, l) => sum + workshop.checks(l), 0), stopped = all.filter(workshop.stopped).length, interrupted = all.filter(l => l.cutOff).length, busy = all.reduce((sum, l) => sum + workshop.working(l), 0), queued = all.reduce((sum, l) => sum + workshop.queued(l), 0);
   for (const mark of document.querySelectorAll('[data-marks]')) {
     const lane = laneOf(mark.dataset.marks), checks = workshop.checks(lane);
     fill(mark, [lane.question && `<span title="A question waits">${TRIANGLE}<span class="unseen">A question waits.</span></span>`, workshop.stopped(lane) && !lane.question && `<span title="The chat cannot go on">${TRIANGLE}<span class="unseen">The chat cannot go on.</span></span>`,
+      lane.cutOff && !lane.question && `<span title="Work was interrupted">${TRIANGLE}<span class="unseen">Work was interrupted.</span></span>`,
       checks && `<span title="${n(checks, 'check waits', 'checks wait')}">${BOX}<span class="unseen">${n(checks, 'check waits', 'checks wait')} for you.</span></span>`].filter(Boolean).join(''));
   }
   for (const lane of $('lanes')?.children ?? []) if (lane.dataset.project) fill(lane.querySelector('.at-work'), workshop.doing(laneOf(lane.dataset.project)));
   fill($('lane-doing'), workshop.doing(laneOf(view.project)));
   const jump = (kind, mark, text) => `<button class="jump" data-jump="${kind}">${mark}${text}</button>`;
   const other = $('home-rest')?.querySelectorAll('.waiting .r').length;
-  const waits = [questions && jump('question', TRIANGLE, `${n(questions, 'question waits', 'questions wait')} for you`), checks && jump('check', BOX, `${n(checks, 'check waits', 'checks wait')} for you`), stopped && jump('trouble', TRIANGLE, `${n(stopped, 'chat')} cannot go on`)].filter(Boolean);
+  const waits = [questions && jump('question', TRIANGLE, `${n(questions, 'question waits', 'questions wait')} for you`), checks && jump('check', BOX, `${n(checks, 'check waits', 'checks wait')} for you`), stopped && jump('trouble', TRIANGLE, `${n(stopped, 'chat')} cannot go on`), interrupted && jump('cut-off', TRIANGLE, `Work was interrupted in ${n(interrupted, 'lane')}`)].filter(Boolean);
+  const doing = [busy && `${n(busy, 'worker')} busy`, queued && `${n(queued, 'waits its turn', 'wait their turn')}`].filter(Boolean).join(', ') || 'Nobody working';
+  const most = `<select id="at-once" aria-label="How many workers work at once">${Array.from({ length:12 }, (_, i) => `<option value="${i + 1}" ${i + 1 === workshop.atOnce ? 'selected' : ''}>${i + 1} at once</option>`).join('')}</select>`;
+  const stop = busy || queued || all.some(l => l.busy) ? '<button class="btn" id="stop-all">Stop all</button>' : '';
   // The line changes by itself, and a button in it keeps the keyboard all the same.
   const at = document.activeElement, key = ['jump', 'lanes'].find(k => k in (at?.dataset ?? {}));
-  const held = at?.closest('#home-head') && (key ? `[data-${key}="${at.dataset[key]}"]` : at.closest('#saved') && '#saved a');
-  fill($('home-head'), `<h1>Workshop</h1><p>${waits.join('') || '<span>No question waits for you</span>'}<span>${busy ? n(busy, 'worker') + ' busy' : 'Nobody working'}</span>${other ? `<button class="jump other" data-jump="other">${n(other, 'other thing waits', 'other things wait')}</button>` : ''}</p>
+  const held = at?.closest('#home-head') && (key ? `[data-${key}="${at.dataset[key]}"]` : at.id ? `#${at.id}` : at.closest('#saved') && '#saved a');
+  fill($('home-head'), `<h1>Workshop</h1><p>${waits.join('') || '<span>No question waits for you</span>'}<span>${doing}</span>${workshop.atOnce ? most : ''}${stop}${other ? `<button class="jump other" data-jump="other">${n(other, 'other thing waits', 'other things wait')}</button>` : ''}</p>
     <span class="spacer"></span><span id="saved">${savedLine()}</span>${!all.length ? '' : `<span class="seg" role="group" aria-label="How lanes stand">${[['', 'Side by side'], ['rows', 'One under another']].map(([how, label]) => `<button data-lanes="${how}" aria-pressed="${asRows() === !!how}">${label}</button>`).join('')}</span>`}`);
   if (held && !at.isConnected) $('home-head').querySelector(held)?.focus({ preventScroll:true });
   // A screen reader hears of what is new, not of what waited when the page was opened.
@@ -73,9 +77,9 @@ function showLanes() {
 
 // jumpTo goes to the next lane where something of kind waits, after the one that has the focus.
 function jumpTo(kind) {
-  const what = { question:'.ask .btn', check:'.card-w.waits', trouble:'.halt .btn', other:'.waiting .r' }[kind], all = [...$('lists').querySelectorAll(what)];
+  const what = { question:'.ask .btn', check:'.card-w.waits', trouble:'.halt a', 'cut-off':'.halt button', other:'.waiting .r' }[kind], all = [...$('lists').querySelectorAll(what)];
   // One stop for each question, whatever the number of its answers.
-  const stops = kind === 'question' ? all.filter(b => !b.previousElementSibling) : all, last = stops.indexOf(jumpTo.last);
+  const stops = ['question', 'cut-off'].includes(kind) ? all.filter(b => !b.previousElementSibling) : all, last = stops.indexOf(jumpTo.last);
   const to = jumpTo.last = stops[(last + 1) % stops.length];
   // Not all that waits can be pressed, and the keyboard goes there all the same.
   if (to && !to.matches('a, button')) to.tabIndex = -1;
@@ -83,10 +87,18 @@ function jumpTo(kind) {
   to?.focus();
 }
 
+document.addEventListener('change', async e => {
+  if (e.target.id !== 'at-once') return;
+  const why = await workshop.post('', 'at-once', { workers:+e.target.value });
+  if (why) say(why);
+  workshop.load();
+});
+
 // homeClick takes a click on something of this file, and says whether it did.
 function homeClick(b) {
   if (b?.dataset.jump) jumpTo(b.dataset.jump);
   else if (b?.dataset.lanes !== undefined) { localStorage.setItem('qbs.lanes', b.dataset.lanes); $('lanes').classList.toggle('stacked', asRows()); showLanes(); $('home-head').querySelector(`[data-lanes="${b.dataset.lanes}"]`).focus(); }
+  else if (b?.id === 'stop-all') { b.disabled = true; b.textContent = 'Stopping…'; workshop.post('', 'stop').then(why => { if (why) say(why); return workshop.load(); }); }
   else if (b?.id === 'first-project') $('new').click();
   else return false;
   return true;

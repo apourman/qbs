@@ -17,8 +17,20 @@ Open an item and press **Give it to a worker**. It starts from the staging branc
 `next`, as your code server has it, or from the project's own branch when there is no `next`. So the
 project needs a Git repository with at least one commit. Files that Git ignores do not come along.
 
-The item shows what the worker does while it does it. You can close the page. Closing qbs, and an
-update that starts it again, ends the worker and keeps what it had made.
+The item shows what the worker does while it does it. You can close the page.
+
+## Stopping and carrying on
+
+**Stop** ends a worker within seconds, and **Stop all** in the workshop ends everything that runs. What it had made
+is kept, and **Carry on** has it go on from there, also after it failed.
+
+When qbs was closed, updated or ended by a crash while a worker was at it, or the limit of your plan was
+reached, the worker is **Interrupted**. Its lane says so, and until when the plan is used up. **Carry on**
+there has everything in the lane go on at once, and **Leave it** has nothing wait for that any more. An
+item stays in progress meanwhile. After a crash, qbs saves what the worker had made when you start it again.
+
+When nothing is heard of a worker for three minutes, the project's chat is told. It ends the command that
+hangs, stops the worker, or leaves it when it is only slow.
 
 ## What it has to work with
 
@@ -97,4 +109,6 @@ It is kept for the project's next worker, with the tools it fetched, and takes 1
 memory while it is open and 1.7 GB of disk. So does removing the project from qbs.
 What Claude kept for the project's workers goes too, so the chat cannot send earlier work back to them.
 
-Three workers work at once, of all projects together. The next ones wait their turn.
+Three workers work at once, of all projects together, unless you choose another number at the top of the
+workshop. The next ones wait their turn, and so does a worker that this computer has no free memory for. A
+worker that waits or has ended takes no memory.

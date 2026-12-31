@@ -46,8 +46,10 @@ type Chat struct {
 	Entries []Entry
 	// Question is the number of the one that waits for the user, or 0.
 	Question int
-	// Unheard is what the agent was not told yet.
-	Unheard []string
+	// Unheard is what the agent was not told yet, and Handed what it was told and did not take yet.
+	Unheard, Handed []string
+	// Answering says that it took a message and is not done with it.
+	Answering bool
 	// Trouble is why the chat does not go on.
 	Trouble Trouble
 	// Chosen is the model and effort that the user chose, and Running what it really ran on
@@ -173,15 +175,88 @@ func (c *Chat) Tell(what string) {
 
 // WorkerEnded tells the agent and the user that w did.
 func (c *Chat) WorkerEnded(w Worker) {
+	if w.CutOff() {
+		c.Note("Interrupted: " + w.Title)
+		c.Tell(fmt.Sprintf("Worker %s was interrupted. %s What it made until then is kept, and nobody is at it now. It goes on when the user presses Carry on, or when you tell_worker so.", w.ID, w.Trouble.Text))
+		return
+	}
 	c.Note(map[State]string{Finished: "Finished: ", Stopped: "Stopped: ", Failed: "Did not finish: "}[w.State] + w.Title)
 	c.Tell(fmt.Sprintf("Worker %s ended. It is: %s. Read what it did with look_at_worker.", w.ID, w.State))
+}
+
+// WorkerCarriesOn tells them that the user had w go on.
+func (c *Chat) WorkerCarriesOn(w Worker) {
+	c.Note("Carries on: " + w.Title)
+	c.Tell("The user had worker " + w.ID + " carry on. qbs tells you when it ends.")
+}
+
+// WorkerSilent tells them that nothing was heard of w for some time.
+func (c *Chat) WorkerSilent(w Worker, since time.Duration) {
+	minutes := int(since.Minutes())
+	c.Note(fmt.Sprintf("Silent for %d minutes: %s", minutes, w.Title))
+	c.Tell(fmt.Sprintf("Worker %s has been silent for %d minutes. A command that it runs may hang, such as one that waits for a password. Find out with look_at_worker and run. When a command hangs, use end_command and tell_worker how to do without it. When the worker itself hangs, use stop_worker. When it is only slow, leave it.", w.ID, minutes))
 }
 
 // Hear takes what the agent was not told yet, or "".
 func (c *Chat) Hear() string {
 	text := strings.Join(c.Unheard, "\n\n")
 	c.Unheard = nil
+	if text != "" {
+		c.Handed = append(c.Handed, text)
+	}
 	return text
+}
+
+// Took says that the agent began with the first message that it was handed.
+func (c *Chat) Took() {
+	c.Answering = true
+	if len(c.Handed) > 0 {
+		c.Handed = c.Handed[1:]
+	}
+}
+
+// TellAgain has the agent told once more what it was handed and never took.
+func (c *Chat) TellAgain() { c.Unheard, c.Handed = append(c.Handed, c.Unheard...), nil }
+
+// Open gets c ready to go on. An agent that was cut off in an answer is told so.
+func (c *Chat) Open() {
+	c.Trouble = Trouble{}
+	c.TellAgain()
+	if c.Answering {
+		c.Answering = false
+		c.Tell("You were interrupted before you were done with your last answer, so some of it may be half done. See how things are, then carry on.")
+	}
+}
+
+// stoppedNote is what a chat says when the user ends what it was at.
+const stoppedNote = "You stopped the chat"
+
+// unanswered reports whether the user said something that nothing followed but what qbs noted,
+// such as that a worker ended.
+func (c *Chat) unanswered() bool {
+	for _, entry := range slices.Backward(c.Entries) {
+		if entry.Kind != Noted || entry.Text == stoppedNote {
+			return entry.Kind == FromUser
+		}
+	}
+	return false
+}
+
+// Lost says why c does not go on when its qbs ended while there was something to answer.
+func (c *Chat) Lost() {
+	waits := c.Answering || len(c.Handed) > 0 || c.unanswered()
+	if waits && c.Trouble == (Trouble{}) {
+		c.Trouble = ErrClosing
+	}
+}
+
+// Halt says that the user stopped the agent in an answer, or left it at what cut it off.
+func (c *Chat) Halt() {
+	c.Trouble = Trouble{}
+	c.TellAgain()
+	c.Answering = false
+	c.Note(stoppedNote)
+	c.Tell("The user stopped you before you were done. Do not go on with that unless they say so.")
 }
 
 // ChatSandbox names the sandbox of the project's chat, which holds nothing of the project.
