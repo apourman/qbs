@@ -629,7 +629,7 @@ function gitRow(con, button) {
   if (gettingGit) return '<div class="con"><div><span class="mark"><span class="spin"></span></span><span><b>Git</b><small>Getting it from GitHub…</small><small>You can close this page or go on with something else.</small></span></div></div>';
   const offered = missing ? !!download : newer;
   const get = offered ? `<button class="btn ${missing ? 'primary' : ''}" id="get-git">${noGit ? 'Try again' : missing ? 'Get Git' : 'Get the newer one'}</button>` : '';
-  const failed = offered && noGit ? `<div class="edit" role="alert"><span class="bad">${esc(capital(noGit))}</span></div>` : '';
+  const failed = offered && noGit ? `<div class="edit" role="alert"><span class="bad">${esc(noGit)}</span></div>` : '';
   const own = brought && `Version ${brought}, which qbs got for its own use. Git is free software under the GPL 2 licence. Once you install Git, qbs uses yours.`;
   if (!problem) return con('ok', 'Git', [own || 'Installed', ...newer ? ['This qbs brings a newer one.'] : []], get, failed);
   return con('bad', 'Git', [`${capital(problem)}. Projects cannot be made without it.`, ...missing && download ? [`qbs can get one for its own use: a ${Math.round(download / 1e6)} MB download from GitHub. Git is free software under the GPL 2 licence. If you install Git yourself, qbs uses yours.`] : []], get, failed);

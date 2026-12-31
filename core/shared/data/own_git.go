@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -166,6 +167,9 @@ func (g OwnGit) fetch(ctx context.Context, to string) error {
 	defer cancel()
 	packed, unpacked := filepath.Join(work, "packed"), filepath.Join(work, "git")
 	if err := Download(ctx, g.Client, g.Release.URL, g.Release.SHA256, packed, nil); err != nil {
+		if _, unanswered := errors.AsType[*url.Error](err); unanswered {
+			return errors.New("GitHub did not answer, so check the connection and try again")
+		}
 		return err
 	}
 	if err := os.Mkdir(unpacked, 0o755); err != nil {

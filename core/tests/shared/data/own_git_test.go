@@ -105,6 +105,12 @@ func TestQbsBringsAGitWhereThereIsNone(t *testing.T) {
 		}
 	}
 
+	offline := git
+	offline.Release.URL = "http://127.0.0.1:1/git.tar.gz"
+	if err := offline.Bring(context.Background()); err == nil || !strings.Contains(err.Error(), "check the connection") {
+		t.Errorf("offline: %v", err)
+	}
+
 	if err := git.Bring(context.Background()); err != nil {
 		t.Fatal(err)
 	}
