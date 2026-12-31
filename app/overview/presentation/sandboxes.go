@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"sync"
+	"time"
 
 	web "github.com/apourman/qbs/app/shared/presentation"
 	sandboxes "github.com/apourman/qbs/core/sandboxes/domain"
@@ -57,8 +58,9 @@ type sandboxesView struct {
 	Size     sizeView `json:"size"`
 	// Problem says why nothing is known, or is "".
 	Problem string `json:"problem"`
-	// Doing is what a setup or a removal does now, or "".
-	Doing string `json:"doing"`
+	// Doing is what a setup or a removal does now, or "", and Seconds since when.
+	Doing   string `json:"doing"`
+	Seconds int    `json:"seconds"`
 	// Failed is why the last setup did not work, or "".
 	Failed string `json:"failed"`
 	// Left says what the last removal could not end, or is "".
@@ -83,6 +85,7 @@ type sandboxing struct {
 	SandboxSetup
 	mu            sync.Mutex
 	doing, failed string
+	began         time.Time
 	// left is of the last removal.
 	left string
 	// looking is held by each look after the Forgejo that comes with qbs, which would start it
@@ -97,7 +100,7 @@ func (s *sandboxing) begin(doing string) bool {
 	if s.doing != "" {
 		return false
 	}
-	s.doing, s.failed, s.left = doing, "", ""
+	s.doing, s.failed, s.left, s.began = doing, "", "", time.Now()
 	return true
 }
 
@@ -121,12 +124,14 @@ func (s *sandboxing) now() (doing, failed string) {
 
 func (s *sandboxing) view(ctx context.Context) sandboxesView {
 	view := sandboxesView{}
-	if view.Doing, view.Failed = s.now(); view.Doing != "" {
+	s.mu.Lock()
+	view.Doing, view.Failed, view.Left = s.doing, s.failed, s.left
+	began := s.began
+	s.mu.Unlock()
+	if view.Doing != "" {
+		view.Seconds = int(time.Since(began).Seconds())
 		return view // what there is changes under it
 	}
-	s.mu.Lock()
-	view.Left = s.left
-	s.mu.Unlock()
 	shown, err := s.ShowSandboxes.Execute(ctx)
 	if err != nil {
 		view.Problem = err.Error()

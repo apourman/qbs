@@ -3,37 +3,55 @@ package usecases
 import (
 	"context"
 	"errors"
+	"time"
 
 	lanes "github.com/apourman/qbs/core/lanes/domain"
 )
 
 // SignInToAgentUseCase lets the user sign in to the agent, with the agent's own command.
 type SignInToAgentUseCase struct {
+	lanes lanes.Lanes
 	rooms lanes.Rooms
 	agent lanes.Agent
 }
 
 // NewSignInToAgentUseCase returns the use case for agent.
-func NewSignInToAgentUseCase(rooms lanes.Rooms, agent lanes.Agent) SignInToAgentUseCase {
-	return SignInToAgentUseCase{rooms, agent}
+func NewSignInToAgentUseCase(kept lanes.Lanes, rooms lanes.Rooms, agent lanes.Agent) SignInToAgentUseCase {
+	return SignInToAgentUseCase{kept, rooms, agent}
+}
+
+// SignInToAgentInput is how the user meets the command: by one of the two.
+type SignInToAgentInput struct {
+	// Terminal is the one that they type on.
+	Terminal lanes.Terminal
+	// ShowLink gets the address of the page on which they sign in, in a browser on this computer.
+	ShowLink func(link string)
 }
 
 // signingIn names the sandbox that is there only for that.
 const signingIn = "qbs-sign-in"
 
-// Execute runs the command on terminal, in a sandbox of its own, and says whether the user is
+// Execute runs the command in a sandbox of its own, and says whether the user is
 // signed in after it. qbs sees nothing of what is typed or answered.
-func (u SignInToAgentUseCase) Execute(ctx context.Context, terminal lanes.Terminal) (signedIn bool, err error) {
+func (u SignInToAgentUseCase) Execute(ctx context.Context, in SignInToAgentInput) (signedIn bool, err error) {
 	// One that broke off may have left it.
 	if err := u.rooms.Remove(ctx, signingIn); err != nil {
 		return false, err
 	}
-	if _, err := u.rooms.Open(ctx, lanes.Project{}, signingIn); err != nil {
+	if err := u.rooms.OpenToSignIn(ctx, signingIn); err != nil {
 		return false, err
 	}
 	defer func() { err = errors.Join(err, u.rooms.Remove(context.WithoutCancel(ctx), signingIn)) }()
-	if err := u.agent.SignIn(ctx, signingIn, terminal); err != nil {
+	if in.ShowLink != nil {
+		err = u.agent.SignInByLink(ctx, signingIn, in.ShowLink)
+	} else {
+		err = u.agent.SignIn(ctx, signingIn, in.Terminal)
+	}
+	if err != nil {
 		return false, err
 	}
-	return u.agent.SignedIn(ctx, signingIn)
+	if signedIn, err = u.agent.SignedIn(ctx, signingIn); !signedIn || err != nil {
+		return false, err
+	}
+	return true, u.lanes.UpdateAccount(u.agent.Name(), func(a *lanes.Account) { a.SignedIn = time.Now() })
 }

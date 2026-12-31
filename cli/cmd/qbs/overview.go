@@ -207,6 +207,8 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 				return backlog.NewCreateItemUseCase(backlogfiles.Store{Dir: items})
 			},
 		),
+		KeepFirstStart: making.NewKeepFirstStartUseCase(settings),
+		SigningIn:      overviewpage.NewSigningIn(lanes.signIn(), lanes.showSignIn(), overviewpage.SignInWait),
 		LookAtOriginal: bring.look,
 		BringInProject: bring.bringIn,
 		LookForCopies: workflows.NewLookForCopiesUseCase(making.NewListRepositoriesUseCase(forgejo, github, projectfiles.Copies{Folder: folder}),

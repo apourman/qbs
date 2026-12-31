@@ -184,6 +184,8 @@ func run(args []string) {
 		for inside, folder := range b.Folders {
 			text = strings.ReplaceAll(text, inside, filepath.ToSlash(folder))
 		}
+		// The network that is set in a sandbox is not this computer's.
+		text = strings.ReplaceAll(text, "/proc/sys/net/ipv4", filepath.ToSlash(home))
 		return strings.ReplaceAll(text, "/home/worker", filepath.ToSlash(home))
 	}
 	command := args[split+1:]

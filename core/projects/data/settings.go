@@ -23,7 +23,8 @@ type settingsFile struct {
 	// EarlierNotes is left out of the file until the user moves their notes.
 	EarlierNotes []string `json:"earlierNotes,omitempty"`
 	// NoGitHub is left out of the file until the user disconnects GitHub.
-	NoGitHub bool `json:"noGitHub,omitempty"`
+	NoGitHub   bool                `json:"noGitHub,omitempty"`
+	FirstStart projects.FirstStart `json:"firstStart,omitempty"`
 }
 
 func (s Settings) path() string { return filepath.Join(s.Home, ".config", "qbs", "settings.json") }

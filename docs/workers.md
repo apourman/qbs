@@ -8,8 +8,11 @@ sees only what [it works with](#what-it-has-to-work-with), and nothing of your n
 ## Before the first one
 
 1. **Setup** in qbs makes sandboxes ready.
-2. In a terminal, `qbs workers sign-in` lets you sign in to Claude, once for every project. That is
-   Claude's own command. qbs does not see your code or your key. [A worker can use it](#your-sign-in).
+2. **Sign in to Claude** there opens Claude's own page in your browser, once for every project. In a
+   terminal, `qbs workers sign-in` does the same. Both run Claude's own command, and qbs does not see
+   your password, code or key. [A worker can use the sign-in](#your-sign-in).
+
+[The first start](workshop.md#the-first-start) has both.
 
 ## Giving it an item
 
@@ -97,7 +100,7 @@ there. So a worker that a web page or a file talked into something bad could:
 It cannot change or delete the sign-in, and it cannot read the conversations of your other projects.
 
 If you think that happened, end it: on claude.ai, in Settings under Account, log Claude Code out. Then run
-`qbs workers sign-in` again. To give workers less, take off what you connected to your Claude account and do not need.
+**Sign in again** in Setup. To give workers less, take off what you connected to your Claude account and do not need.
 
 Every few hours the sign-in has to be renewed. Claude does that by itself, and a worker or a chat then
 stands still for a few seconds. It says so, and so it does when you have to sign in again.
