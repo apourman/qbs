@@ -37,6 +37,12 @@ func (u GiveUpItemUseCase) Execute(in GiveUpItemInput) (refusal string, err erro
 	if refusal = list.LeaveRefusal(places, in.Item); refusal != "" {
 		return refusal, nil
 	}
+	// Nobody is to answer a question about an item that is left.
+	if w := places[list.Has(in.Item)].Worker; w.State == lanes.Asking {
+		if _, err = u.lanes.Update(in.Project, w.ID, func(w *lanes.Worker) bool { w.Leave(); return true }); err != nil {
+			return "", err
+		}
+	}
 	_, err = u.lanes.UpdateChat(in.Project, func(c *lanes.Chat) {
 		if at := c.List.Has(in.Item); at >= 0 {
 			c.List.Items[at].Left = lanes.Cut(in.Why, 1000)

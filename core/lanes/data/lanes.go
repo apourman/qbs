@@ -105,6 +105,8 @@ type reportFile struct {
 	Look    []string `json:"look"`
 	Limits  []string `json:"limits"`
 	Missing string   `json:"missing"`
+	// Question waits for its answer, also after a restart.
+	Question string `json:"question"`
 }
 
 type broughtFile struct {

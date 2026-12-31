@@ -134,7 +134,7 @@ const num = i => i.id.split('-')[0];
 // blockers lists the item numbers the server says an item still waits on.
 const blockers = i => (i['waits-on'] ?? '').match(/\d+/g) ?? [];
 const blockedPill = i => { const b = blockers(i); return b.length ? `<span class="pill blocked">blocked by ${esc(b.join(', '))}</span>` : ''; };
-const workerPill = i => { const w = atWork[i.id]; return !w || i.status !== 'doing' ? '' : w.state === 'working' ? pill('', 'a worker is at it') : w.waits ? pill('blocked', 'waiting for your check') : w.made && !w.brought ? pill('', 'ready to bring in') : ''; };
+const workerPill = i => { const w = atWork[i.id]; return !w || i.status !== 'doing' ? '' : w.state === 'working' ? pill('', 'a worker is at it') : w.state === 'asking' ? pill('blocked', 'worker waits for an answer') : w.waits ? pill('blocked', 'waiting for your check') : w.made && !w.brought ? pill('', 'ready to bring in') : ''; };
 const pill = (cls, text) => text ? `<span class="pill ${esc(cls)}">${esc(text)}</span>` : '';
 const pills = i => pill(i.kind, i.kind) + pill('', i.area) + tags(i).map(t => pill('', t)).join('');
 

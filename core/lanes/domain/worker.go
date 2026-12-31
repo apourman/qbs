@@ -22,6 +22,9 @@ const (
 	Failed State = "failed"
 	// Stopped says that the user ended it.
 	Stopped State = "stopped"
+	// Asking says that it ended its turn with a question and carries on with the answer, as
+	// Report.Question tells. Nothing of it runs meanwhile, so it takes no place from others.
+	Asking State = "asking"
 )
 
 // Help names what the user can do about a Trouble.
@@ -177,6 +180,8 @@ type Report struct {
 	Limits []string
 	// Missing is why the project cannot be built in a sandbox at all, or "".
 	Missing string
+	// Question is what the worker needs answered before it can go on, or "".
+	Question string
 }
 
 // NoReport stands in for one that a worker did not leave. Nothing is then known to be checked.
@@ -199,6 +204,10 @@ func (w *Worker) Finish(report Report, made string, changes []Change, diskFull b
 		report.Left = append(report.Left, "What it says that it checked: its sandbox's disk was full for a while, and some programs do not say so.")
 	}
 	w.State, w.Report, w.Made, w.Changes = Finished, report, made, changes
+	if report.Question != "" {
+		// Whoever asked for the worker, its question goes to the chat.
+		w.State, w.ByChat = Asking, true
+	}
 }
 
 // Tell gives w a message of the project's chat. on says whether it is at work. If it is not, it
@@ -212,6 +221,9 @@ func (w *Worker) Tell(message string, on bool) (again bool, refusal string) {
 		return false, "Its work is in the project already. Start a new worker for what is to change."
 	case !on && w.From.Commit == "" && !w.CutOff(): // one that was cut off before it began gets its task
 		return false, "It never got to work. Start a new one."
+	}
+	if w.State == Asking {
+		message = "The answer to your question: " + message
 	}
 	w.Unheard, w.ByChat = append(w.Unheard, message), true
 	w.Did(Step{At: time.Now(), Text: "Was told: " + message})
@@ -232,6 +244,8 @@ func (w *Worker) CarryOn(on bool) (refusal string) {
 	switch {
 	case on:
 		return "The worker is at work."
+	case w.State == Asking:
+		return "The worker waits for an answer to its question."
 	case w.Brought.Commit != "":
 		return "Its work is in the project already."
 	case w.State == Finished:
@@ -275,7 +289,7 @@ func (w *Worker) Lost() {
 
 // CanCarryOn reports whether the user can have w, which is not at work, go on.
 func (w *Worker) CanCarryOn() bool {
-	return w.State != Working && w.State != Finished && w.Brought.Commit == ""
+	return w.State != Working && w.State != Finished && w.State != Asking && w.Brought.Commit == ""
 }
 
 // CutOff reports whether w was interrupted and is to go on when the user says so.
@@ -288,7 +302,7 @@ func (w *Worker) Leave() { w.State, w.Trouble = Stopped, Trouble{} }
 
 // WaitsForCheck reports whether something is left that only the user can check.
 func (w *Worker) WaitsForCheck() bool {
-	return w.State != Working && w.Made != "" && len(w.Report.Left) > 0 && !w.Checked
+	return w.State != Working && w.State != Asking && w.Made != "" && len(w.Report.Left) > 0 && !w.Checked
 }
 
 // Done reports whether nothing is left to do for what w was asked: its work is in the project
@@ -319,14 +333,16 @@ const (
 	mostNews = 3
 )
 
-// Current returns those of workers that matter at now: all that are at work, then all that were
-// cut off, then all that wait for the user's check, then the few that ended last.
+// Current returns those of workers that matter at now: all that are at work, then all that wait
+// for an answer, all that were cut off, then all that wait for the user's check, then the few that ended last.
 func Current(workers []Worker, now time.Time) []Worker {
-	var working, cutOff, waiting, ended []Worker
+	var working, asking, cutOff, waiting, ended []Worker
 	for _, w := range Latest(workers) {
 		switch {
 		case w.State == Working:
 			working = append(working, w)
+		case w.State == Asking:
+			asking = append(asking, w)
 		case w.CutOff():
 			cutOff = append(cutOff, w)
 		case w.WaitsForCheck():
@@ -336,7 +352,7 @@ func Current(workers []Worker, now time.Time) []Worker {
 		}
 	}
 	slices.SortStableFunc(ended, func(a, b Worker) int { return b.lastAt().Compare(a.lastAt()) })
-	return slices.Concat(working, cutOff, waiting, ended[:min(len(ended), mostNews)])
+	return slices.Concat(working, asking, cutOff, waiting, ended[:min(len(ended), mostNews)])
 }
 
 // lastAt is when w was last at work, as far as qbs knows.
@@ -364,6 +380,8 @@ func (w *Worker) Refusal() string {
 	switch {
 	case w.State == Working:
 		return "The worker is not finished yet."
+	case w.State == Asking:
+		return "The worker waits for an answer to its question. Answer it, or stop the worker first."
 	case w.Brought.Commit != "":
 		return "This is in the project already."
 	case w.Made == "":

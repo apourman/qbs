@@ -3,6 +3,7 @@ package data_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/hex"
 	"fmt"
 	"io"
@@ -400,7 +401,7 @@ func TestStoppingAWorkerKeepsWhatItMade(t *testing.T) {
 	if other := l.start("013-rope"); l.project.Sandbox(2) != second(l, other) {
 		t.Error("a second worker shares the sandbox of the first")
 	}
-	usecases.NewStopWorkerUseCase(l.shift).Execute(usecases.StopWorkerInput{Project: l.project, ID: id})
+	_, _ = usecases.NewStopWorkerUseCase(l.kept, l.shift).Execute(usecases.StopWorkerInput{Project: l.project, ID: id})
 	if worker := <-over; worker.State != domain.Stopped || worker.Made == "" || !worker.WaitsForCheck() {
 		t.Errorf("it is %+v", worker)
 	}
@@ -629,4 +630,26 @@ func gitVersion(t *testing.T) (major, minor int) {
 		t.Fatal(string(out), err, scanned)
 	}
 	return major, minor
+}
+
+// One that only asks, and writes nothing else in its report, waits too. Its sandbox is closed
+// meanwhile, and it carries on with what it had made.
+func TestAWorkerThatAsksGivesItsPlaceBackAndCarriesOn(t *testing.T) {
+	l := newLane(t)
+	l.calls.Run = func(context.Context, domain.Project, <-chan struct{}) error { return nil } // the chat that hears of it
+	id := l.start("012-crane", "!run echo half >half.txt", `!report {"question": "Which colour?"}`)
+	worker, ended := l.run(id)
+	if worker.State != domain.Asking || worker.Report.Question != "Which colour?" || len(worker.Report.Left) == 0 || worker.Made == "" || ended != nil {
+		t.Fatalf("it is %+v, %v", worker, ended)
+	}
+	if kept, err := l.rooms.Kept(t.Context()); err != nil || kept[l.project.Sandbox(1)] || l.shift.On(l.project, id) {
+		t.Errorf("it still has its place: %v, %v", kept, err)
+	}
+	told, err := usecases.NewTellWorkerUseCase(l.kept, l.shift, nil).Execute(usecases.TellWorkerInput{Project: l.project, ID: id, Message: "Blue.\n!run test -f half.txt && echo blue >colour.txt\n" + allChecked})
+	if err != nil || !told.Again {
+		t.Fatalf("%+v, %v", told, err)
+	}
+	if worker, _ = l.run(id); worker.State != domain.Finished || worker.Report.Question != "" || len(worker.Changes) != 2 {
+		t.Errorf("after the answer it is %+v", worker)
+	}
 }
