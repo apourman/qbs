@@ -34,7 +34,7 @@ function askWhere() {
 function comesAlong(f) {
   const n = Object.entries(f.notes ?? {}).reduce((all, [kind, count]) => all + (kind === 'memory' ? 0 : count), 0);
   const rows = [['Code', f.onServer ? 'All of it, with its whole history' : `${some(f.branches, 'branch')} with the whole history${f.branch ? `, on ${esc(f.branch)}` : ''}`]];
-  if (!f.onServer) rows.push(['Notes', n ? `${files(n)}, ${size(f.notesBytes)}` : 'It has none'], ['Claude', f.notes?.memory ? `${files(f.notes.memory)} that it remembers` : 'It remembers nothing here']);
+  if (!f.onServer) rows.push(['Notes', n ? `${files(n)}, ${size(f.notesBytes)}` : f.pointed.some(p => p.kinds.some(k => k !== 'memory')) ? 'None in the project itself. See the folders below' : 'It has none'], ['Claude', f.notes?.memory ? `${files(f.notes.memory)} that it remembers` : f.pointed.some(p => p.kinds.includes('memory')) ? 'What it remembers is in a folder below' : 'It remembers nothing here']);
   if (f.server) rows.push(['Code server', esc(f.server)]);
   const theirs = f.notes?.memory && f.sharedWith?.length ? `<p class="bad">Claude has its folder for ${esc(f.sharedWith.join(', '))} too, so some of what it remembers can be theirs.</p>` : '';
   return section('Comes along', '', `<dl class="kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd><span></span>`).join('')}</dl>${theirs}`);
@@ -72,7 +72,7 @@ function leftOut(f, busy) {
 
 // pointed has the user say yes to each folder outside the project that its own files lead to.
 function pointed(f, busy) {
-  if (!f.pointed?.length) return '';
+  if (!f.pointed.length) return '';
   const what = kinds => kinds.map(k => k === 'memory' ? 'what Claude remembers' : k || 'other notes').join(', ');
   const row = p => `<label class="r pick"><input type="checkbox" name="folder" value="${esc(p.folder)}" ${bringing.taken.has(p.folder) ? 'checked' : ''} ${busy ? 'disabled' : ''}><span class="b"><span class="t">${esc(p.shown)}</span><span class="s">Would be taken as ${esc(what(p.kinds))}</span></span></label>`;
   return section('Folders outside the project', f.pointed.length, `<div class="picks"><small>The project’s own files lead to these. Tick one only if it holds this project’s notes. All that is in it is then copied to your notes.</small><div class="rows">${f.pointed.map(row).join('')}</div></div>`);
