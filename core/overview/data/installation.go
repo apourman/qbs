@@ -231,10 +231,11 @@ const removeIcon = `$ErrorActionPreference = "Stop"
 $path = Join-Path ([Environment]::GetFolderPath("Programs")) "$env:QBS_NAME.lnk"
 if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }`
 
-// stopPrograms ends every program that runs from the folder, but not the one that asks.
+// stopPrograms ends every program that runs from the folder, but not the one that asks, or
+// the one that started it and waits for it.
 const stopPrograms = `$ErrorActionPreference = "Stop"
 $folder = $env:QBS_FOLDER + "\"
-Get-Process | Where-Object { $_.Id -ne $env:QBS_SELF -and $_.Path -and $_.Path.StartsWith($folder, "OrdinalIgnoreCase") } |
+Get-Process | Where-Object { $_.Id -ne $env:QBS_SELF -and $_.Id -ne $env:QBS_PARENT -and $_.Path -and $_.Path.StartsWith($folder, "OrdinalIgnoreCase") } |
   ForEach-Object { Stop-Process -InputObject $_ -Force; $null = $_.WaitForExit(10000) }`
 
 // removeLater starts a PowerShell of its own, which deletes the program that asks once it
@@ -261,7 +262,7 @@ func (i Installation) Remove(icon bool) error {
 		return err
 	}
 	pid := "QBS_SELF=" + strconv.Itoa(os.Getpid())
-	if _, err := powershell(stopPrograms, "QBS_FOLDER="+folder, pid); err != nil {
+	if _, err := powershell(stopPrograms, "QBS_FOLDER="+folder, pid, "QBS_PARENT="+strconv.Itoa(os.Getppid())); err != nil {
 		return err
 	}
 	if icon {

@@ -18,7 +18,7 @@ func (HypervisorPart) Lacks() domain.Lack { return lacks() }
 // switchOn runs Windows's own tool as an administrator, which Windows asks the user for. 3010
 // says that it worked and that a restart is left.
 const switchOn = `$ErrorActionPreference = "Stop"
-$done = Start-Process -FilePath "$env:SystemRoot\System32\dism.exe" -ArgumentList "/online /enable-feature /featurename:HypervisorPlatform /all /norestart" -Verb RunAs -Wait -PassThru
+$done = Start-Process -FilePath "$env:SystemRoot\System32\dism.exe" -ArgumentList "/online /enable-feature /featurename:HypervisorPlatform /all /norestart" -Verb RunAs -WindowStyle Hidden -Wait -PassThru
 if ($done.ExitCode -ne 0 -and $done.ExitCode -ne 3010) { exit $done.ExitCode }`
 
 // SwitchOn implements domain.WindowsPart.

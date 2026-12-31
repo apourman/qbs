@@ -70,6 +70,10 @@ $store.Close()`
 
 	// The runner's own terminal would be in every picture.
 	minimise("CASCADIA_HOSTING_WINDOW_CLASS")
+	// The runner may have a box of its own up, about its paging file.
+	if found, _, _ := findWindow.Call(utf16("#32770"), utf16("System Properties")); found != 0 {
+		sendMessage.Call(found, 0x0010, 0, 0) // WM_CLOSE
+	}
 
 	// Opened as from Explorer: no argument, in a terminal of its own.
 	download := filepath.Join(t.TempDir(), setup)
@@ -81,8 +85,16 @@ $store.Close()`
 	if !strings.Contains(question.says, "Install qbs for your Windows account?") || !strings.Contains(question.says, filepath.Join(home, "Projects")) {
 		t.Errorf("it asks %q", question.says)
 	}
+	noTerminal(t, "at the question")
+	github.Halfway = func(name string) {
+		if name == window {
+			time.Sleep(8 * time.Second) // for a picture of the progress box
+		}
+	}
 	question.press()
+	progress(t, "Installing qbs", "2-installing")
 	ends(t, opened, "setup")
+	github.Halfway = nil
 
 	for _, name := range []string{"qbs.exe", "qbs-window.exe", "qbs-linux-" + version, "qbs.ico", "THIRD_PARTY_NOTICES.md", "LICENSE"} {
 		if _, err := os.Stat(filepath.Join(folder, name)); err != nil {
@@ -116,14 +128,15 @@ $store.Close()`
 	}
 	running()
 	time.Sleep(8 * time.Second) // the page in the window
-	shot(t, "2-opened")
+	noTerminal(t, "once installed")
+	shot(t, "3-opened")
 	keys(vkWin)
 	time.Sleep(3 * time.Second)
 	for _, letter := range "QBS" {
 		keys(uintptr(letter))
 	}
 	time.Sleep(3 * time.Second)
-	shot(t, "3-start-menu")
+	shot(t, "4-start-menu")
 	keys(vkEscape)
 	keys(vkEscape)
 
@@ -173,7 +186,7 @@ $store.Close()`
 	time.Sleep(8 * time.Second)
 	keys(vkEnd) // qbs is near the end of the list
 	time.Sleep(time.Second)
-	shot(t, "4-installed-apps")
+	shot(t, "5-installed-apps")
 	keys(vkAlt, vkF4)
 	kept := filepath.Join(home, "Projects", "mine.txt")
 	if err := os.WriteFile(kept, []byte("mine"), 0o644); err != nil {
@@ -181,12 +194,15 @@ $store.Close()`
 	}
 	removing := start(t, `$p = Start-Process -FilePath $env:QBS_OPEN -ArgumentList 'uninstall --ask' -PassThru`+waited,
 		"QBS_OPEN="+filepath.Join(folder, "qbs.exe"))
-	question = box(t, removing, "5-remove-question")
+	question = box(t, removing, "6-remove-question")
+	noTerminal(t, "at the question to remove")
 	if !strings.Contains(question.says, "Remove qbs from this computer?") {
 		t.Errorf("it asks %q", question.says)
 	}
 	question.press()
-	done := box(t, removing, "6-removed")
+	progress(t, "Removing qbs", "7-removing")
+	done := box(t, removing, "8-removed")
+	noTerminal(t, "once removed")
 	for _, want := range []string{"Took qbs away", "Projects: " + filepath.Join(home, "Projects"), "Notes: " + home} {
 		if !strings.Contains(done.says, want) {
 			t.Errorf("it says %q, want %q", done.says, want)
@@ -259,6 +275,8 @@ var (
 	sendMessage  = user32.NewProc("SendMessageW")
 	keyboard     = user32.NewProc("keybd_event")
 	showWindow   = user32.NewProc("ShowWindow")
+	isVisible    = user32.NewProc("IsWindowVisible")
+	isMinimised  = user32.NewProc("IsIconic")
 )
 
 const vkWin, vkEscape, vkEnd, vkAlt, vkF4 = 0x5B, 0x1B, 0x23, 0x12, 0x73
@@ -287,6 +305,40 @@ func minimise(class string) {
 func utf16(text string) uintptr {
 	at, _ := syscall.UTF16PtrFromString(text)
 	return uintptr(unsafe.Pointer(at))
+}
+
+// progress waits for the progress box of title, and takes a picture of it.
+func progress(t *testing.T, title, picture string) {
+	t.Helper()
+	for since := time.Now(); time.Since(since) < machine.Patience; time.Sleep(100 * time.Millisecond) {
+		if found, _, _ := findWindow.Call(utf16("#32770"), utf16(title)); found != 0 {
+			time.Sleep(2 * time.Second) // it is drawn, and filled
+			noTerminal(t, "at "+title)
+			shot(t, picture)
+			return
+		}
+	}
+	shot(t, picture+"-missing")
+	t.Errorf("no progress box %q", title)
+}
+
+// noTerminal fails when a window of a terminal is on the screen: Windows Terminal's or the
+// older console's.
+func noTerminal(t *testing.T, when string) {
+	t.Helper()
+	for _, class := range []string{"CASCADIA_HOSTING_WINDOW_CLASS", "ConsoleWindowClass"} {
+		for window := uintptr(0); ; {
+			if window, _, _ = findWindowEx.Call(0, window, utf16(class), 0); window == 0 {
+				break
+			}
+			visible, _, _ := isVisible.Call(window)
+			minimised, _, _ := isMinimised.Call(window)
+			if visible != 0 && minimised == 0 {
+				shot(t, "terminal")
+				t.Errorf("a terminal shows %s", when)
+			}
+		}
+	}
 }
 
 // findBox returns the message box of qbs that is on the screen, or 0.
