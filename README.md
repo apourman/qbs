@@ -175,8 +175,7 @@ Forgejo and GitHub. [What each one needs](app/README.md#what-a-new-project-uses)
 
 ## Build from source
 
-QBS is a small Go program that needs only Git at run time, and fetches one for itself from Setup
-where there is none.
+QBS is a small Go program that needs only Git at run time.
 
 ```sh
 git clone https://github.com/apourman/qbs.git

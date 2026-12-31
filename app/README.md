@@ -87,10 +87,6 @@ Windows, and how to remove it.
 
 ## What a new project uses
 
-It needs Git. Where the computer has none, Setup says so and **Get Git** fetches one into
-`~/.qbs/git` for qbs alone ([ADR 0011](../docs/adr/0011-git.md)). A Git that you install is
-used instead.
-
 Setup shows which of these are there, and changes them.
 
 | Setting | What it is for |
