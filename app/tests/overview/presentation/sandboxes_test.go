@@ -97,7 +97,7 @@ func (c *computer) page() http.Handler {
 		Lanes: noLanes{}.Handler(), Changing: &sync.Mutex{}, ShowOverview: noProjects{}, ListLostNotes: noneLost{}, ShowSetup: simpleSetup{},
 		Saving:    presentation.NoteSaving{ShowSaving: nothingSaved{}},
 		Sandboxes: presentation.SandboxSetup{ShowSandboxes: show{c}, SetUpSandboxes: setUp{c}, RemoveSandboxes: remove{c}, ChangeSandboxSize: resizes{c}},
-		Forgejo:   presentation.ForgejoSetup{ShowForgejo: showForgejo{&host{}}},
+		Forgejo:   presentation.ForgejoSetup{ShowForgejo: showForgejo{&host{}}, StartForgejo: presentation.NewStarter(startForgejo{&host{}})},
 	})
 	mux := http.NewServeMux()
 	mux.Handle("/", page)

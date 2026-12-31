@@ -32,7 +32,7 @@ func (a *atWork) page() http.Handler {
 		Lanes: noLanes{}.Handler(), Changing: &sync.Mutex{}, ShowOverview: noProjects{}, ListLostNotes: noneLost{}, ShowSetup: setupOf{h},
 		Saving:    presentation.NoteSaving{ShowSaving: nothingSaved{}},
 		Sandboxes: presentation.SandboxSetup{ShowSandboxes: show{&computer{}}},
-		Forgejo:   presentation.ForgejoSetup{ShowForgejo: showForgejo{h}},
+		Forgejo:   presentation.ForgejoSetup{ShowForgejo: showForgejo{h}, StartForgejo: presentation.NewStarter(startForgejo{h})},
 	}))
 	say := func(w http.ResponseWriter, body string) {
 		w.Header().Set("content-type", "application/json")
