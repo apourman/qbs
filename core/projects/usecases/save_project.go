@@ -15,6 +15,9 @@ type SaveProjectInput struct {
 	// Name is what its repository is called, or "" for the folder's name, and About says what
 	// it is.
 	Name, About string
+	// Moves says that the project was brought back from a copy, where its origin still leads. From
+	// now on its home is this Forgejo.
+	Moves bool
 }
 
 // SavedProject is what came of it.
@@ -53,14 +56,23 @@ func (u SaveProjectUseCase) Execute(in SaveProjectInput) (SavedProject, error) {
 		return SavedProject{Refusal: "There is nothing to save yet. Commit the project's files with Git first."}, nil
 	}
 	var saved SavedProject
-	send := branches
-	if origin != "" {
-		repository, ours := u.forgejo.Named(origin)
+	send, tags := branches, projects.AllTags
+	repository, ours := u.forgejo.Named(origin)
+	moves := in.Moves && !ours && origin != ""
+	if moves {
+		if err := u.checkout.TakeBranches(in.Dir); err != nil {
+			return saved, err
+		}
+		if send, _, err = u.checkout.Branches(in.Dir); err != nil {
+			return saved, err
+		}
+	}
+	if origin != "" && !moves {
 		if !ours {
 			return SavedProject{Refusal: "This project's code goes somewhere else already: its Git remote origin is not in the Forgejo that qbs works with."}, nil
 		}
 		saved.Repository = repository
-		send = nil
+		send, tags = nil, projects.ReachedTags
 		for _, branch := range projects.Watched(branches, byDefault) {
 			unsent, err := u.checkout.Unsent(in.Dir, branch, "")
 			if err != nil {
@@ -73,10 +85,13 @@ func (u SaveProjectUseCase) Execute(in SaveProjectInput) (SavedProject, error) {
 	} else if saved, err = u.repository(in, branches); err != nil || saved.Refusal != "" {
 		return saved, err
 	}
-	err = u.forgejo.Send(in.Dir, saved.Repository, send, true)
+	err = u.forgejo.Send(in.Dir, saved.Repository, send, tags)
 	u.reports.Report(in.Dir, why(err))
-	if err != nil || origin != "" {
+	if err != nil || origin != "" && !moves {
 		return saved, err
+	}
+	if moves {
+		return saved, u.checkout.MoveRemote(in.Dir, "origin", saved.Repository.Address)
 	}
 	return saved, u.checkout.AddRemote(in.Dir, "origin", saved.Repository.Address)
 }

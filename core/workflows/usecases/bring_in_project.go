@@ -38,6 +38,9 @@ type BringInProjectInput struct {
 	Paths []string
 	// Report hears of each step, code, files, notes and memories, as it starts, goes on and ends.
 	Report func(Step)
+	// Then is what else belongs to it, or nil. Until that returns true the project is not
+	// finished, so running this again goes on there.
+	Then func(name, dir string) bool
 }
 
 // BroughtInProject is what came of it.
@@ -136,13 +139,20 @@ func (u BringInProjectUseCase) Execute(in BringInProjectInput) BroughtInProject 
 			if err != nil {
 				return "", err
 			}
-			return kept.Home, u.finishBringing.Execute(name)
+			return kept.Home, nil
 		}},
 	}
 	for _, s := range steps {
 		if s.on && !step(s.name, s.run) {
 			return done
 		}
+	}
+	if in.Then != nil && !in.Then(name, done.Code.Dir) {
+		return done
+	}
+	if err := u.finishBringing.Execute(name); err != nil {
+		in.Report(Step{"memories", Failed, err.Error()})
+		return done
 	}
 	done.Name = name
 	return done

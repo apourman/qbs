@@ -81,7 +81,7 @@
   .made { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px,1fr)); gap:10px 16px; border:solid var(--line); border-width:1px 0; padding:13px 0; line-height:1.45; } .made b { font-weight:600; display:flex; gap:6px; align-items:center; } .made .i { color:var(--ink); } .made div > :last-child { display:block; margin-left:22px; padding:0; font-size:13px; overflow-wrap:anywhere; } .made span { color:var(--muted); }
   .next { display:flex; align-items:center; gap:12px 16px; flex-wrap:wrap; background:var(--sunk); border-radius:10px; padding:16px 20px; } .next > div { flex:1 1 300px; } .next small { display:block; color:var(--muted); font-size:13.5px; } .next .btn { padding:9px 16px; font-size:14px; }
 
-  #setup, #bring-page { display:contents; } #nav { flex:1 0 auto; display:flex; flex-direction:column; gap:1px; } #nav .foot { margin-top:auto; } #version { color:var(--muted); font-size:12px; line-height:1.4; overflow-wrap:anywhere; }
+  #setup, #bring-page, #back-page { display:contents; } #nav { flex:1 0 auto; display:flex; flex-direction:column; gap:1px; } #nav .foot { margin-top:auto; } #version { color:var(--muted); font-size:12px; line-height:1.4; overflow-wrap:anywhere; }
   .left { display:grid; gap:34px; } .choices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
   .ways { display:flex; flex-wrap:wrap; gap:10px; margin:0 0 14px 28px; }
   .choice { display:grid; grid-template-columns:18px minmax(0,1fr); gap:4px 10px; border:1px solid var(--line-strong); border-radius:10px; background:var(--panel); padding:14px 14px 15px; cursor:pointer; align-content:start; } .choice b { font-weight:650; line-height:1.35; } .choice span { grid-column:2; color:var(--muted); font-size:13px; line-height:1.45; }
@@ -108,6 +108,7 @@
   .then { display:flex; flex-direction:column; min-height:0; min-width:0; } .then .bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding:10px 22px; border-bottom:1px solid var(--line); } .then .as { color:var(--muted); font-size:13px; } #part { flex:1; padding:18px 22px 40px; }
   .diff { white-space:pre-wrap; overflow-wrap:anywhere; font:14px/1.7 ui-monospace, "Cascadia Mono", SFMono-Regular, Menlo, monospace; max-width:92ch; } #part ins { background:var(--doing-soft); text-decoration:underline 2px var(--doing); text-underline-offset:3px; } #part del { background:var(--bug-soft); color:var(--bug); text-decoration:line-through 2px; } .legend { margin:0 0 14px; font-size:13px; } .skipped { display:block; border-block:1px dashed var(--line-strong); color:var(--muted); font:13px var(--sans); padding:4px 0; margin:12px 0; }
   .pair { display:flex; align-items:baseline; gap:16px; border-bottom:1px solid var(--line); } .pair .r { flex:1; min-width:0; border:0; } .pair .more { padding:0; } div.r a.b { color:inherit; text-decoration:none; } div.r a.b:hover .t { text-decoration:underline; text-underline-offset:3px; } .r.one { padding-left:18px; } .aside { color:var(--muted); font-size:13px; margin:12px 0 22px; max-width:72ch; } .aside + .rows { margin-top:-10px; }
+  #back-where { max-width:640px; } #back-where small { margin:8px 0 0; } .with { display:flex; gap:10px; align-items:center; } .with input { flex:1; min-width:0; } .with .btn { white-space:nowrap; }
   .hint { color:var(--muted); font-size:13px; } #bring-where { max-width:640px; } .found-it { display:grid; gap:26px; min-width:0; } .found-it > .fl { margin:0; } .found-it .banner { margin:0 0 -14px; display:block; } .picks { margin:0 0 18px; } .picks b { font-weight:600; } .picks small { display:block; color:var(--muted); font-size:13px; margin:0 0 6px; }
   .pick { cursor:pointer; } .pick input { width:16px; height:16px; margin:0; flex:none; accent-color:var(--accent); } .pick .t { overflow-wrap:anywhere; } .pick .w { white-space:nowrap; } .pick.no { cursor:default; color:var(--muted); } .found-it .s { display:block; margin-left:0; overflow-wrap:anywhere; white-space:normal; } .pick { align-items:center; } .pick input { align-self:center; }
   .ticks { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:8px 18px; margin-top:10px; } .ticks label { display:flex; gap:8px; align-items:baseline; font-weight:400; margin:0; cursor:pointer; overflow-wrap:anywhere; } .ticks input { width:auto; margin:0; accent-color:var(--accent); } .ticks small { display:block; margin:0; }
@@ -169,6 +170,7 @@
 <script src="notes.js"></script>
 <script src="move.js"></script>
 <script src="bring.js"></script>
+<script src="back.js"></script>
 <script src="memories.js"></script>
 <script src="sandboxes.js"></script>
 <script src="forgejo.js"></script>
@@ -189,8 +191,8 @@ const calls = project => project === LOOSE ? 'Your notes' : project;
 const PAGE = 6; // rows shown before "Show more"
 // The URL's query holds the view, so links, reload and Back restore it:
 // project (or LOOSE), page (chat, notes or releases of a project, none for its backlog; new for a
-// new project, bring to bring one in, setup, saving for what is saved of the notes, or none for the
-// workshop), tab
+// new project, bring to bring one in, back to get everything back, setup, saving for what is saved of
+// the notes, or none for the workshop), tab
 // (ready, waiting or finished), notes (a kind), made (1 when the project is just
 // made), first (1 when Setup opened by itself), open (project/path, where the project may
 // be LOOSE), edit (1 while the open note is being changed) and versions (1 while what it was
@@ -432,7 +434,7 @@ async function askSetup(look) {
     history.replaceState(null, '', url({ page:'setup', first:'1' })); fromUrl(); render();
   }
   greeted = true;
-  showPlan(); showBring(); showSetup();
+  showPlan(); showBring(); showBack(); showSetup();
   if (first && document.activeElement === $('versions')) openVersions();
 }
 
@@ -611,6 +613,29 @@ const broken = () => needed().some(host => setup[host].broken);
 const named = () => !!setup.author.name && !!setup.author.email;
 // lacking names what no project can be made without, or is ''.
 const lacking = () => !setup ? '' : setup.gitProblem ? 'Git' : !named() ? 'your name' : setup.settingsProblem ? 'a notes folder' : '';
+// gettingGit says that qbs fetches its Git now, and noGit why the last try did not work.
+let gettingGit = false, noGit = '';
+async function getGit() {
+  if (gettingGit) return;
+  asks++; // an answer from before the press is no longer true
+  gettingGit = true; noGit = ''; showSetup(); say('Getting Git…');
+  const why = await post('/api/setup/git', {});
+  await loadSetup();
+  gettingGit = false; noGit = why ?? ''; showSetup();
+  say(noGit || 'Git is ready.');
+  if (document.activeElement === document.body) $('get-git')?.focus();
+}
+// gitRow is Setup's row about the Git that qbs runs. It gets what the page builds rows from.
+function gitRow(con, button) {
+  const { missing, brought, newer, download } = setup.git, problem = setup.gitProblem;
+  if (gettingGit) return '<div class="con"><div><span class="mark"><span class="spin"></span></span><span><b>Git</b><small>Getting it from GitHub…</small><small>You can close this page or go on with something else.</small></span></div></div>';
+  const offered = missing ? !!download : newer;
+  const get = offered ? `<button class="btn ${missing ? 'primary' : ''}" id="get-git">${noGit ? 'Try again' : missing ? 'Get Git' : 'Get the newer one'}</button>` : '';
+  const failed = offered && noGit ? `<div class="edit" role="alert"><span class="bad">${esc(noGit)}</span></div>` : '';
+  const own = brought && `Version ${brought}, which qbs got for its own use. Git is free software under the GPL 2 licence. Once you install Git, qbs uses yours.`;
+  if (!problem) return con('ok', 'Git', [own || 'Installed', ...newer ? ['This qbs brings a newer one.'] : []], get, failed);
+  return con('bad', 'Git', [`${capital(problem)}. Projects cannot be made without it.`, ...missing && download ? [`qbs can get one for its own use: a ${Math.round(download / 1e6)} MB download from GitHub. Git is free software under the GPL 2 licence. If you install Git yourself, qbs uses yours.`] : []], get, failed);
+}
 // tokenPage is where Forgejo makes a token, filled in with what qbs needs, or ''.
 const tokenPage = address => /^https?:\/\/[^/]/i.test(address.trim()) ? `${address.trim().replace(/\/+$/, '')}/user/settings/applications/tokens/new?name=qbs&resource=all&scope=write:repository&scope=write:user` : '';
 const isNear = address => !!address && address === setup.nearby.address;
@@ -661,7 +686,7 @@ function setupPage() {
   const left = [
     section('Where should your code live? <span class="c" style="margin:0">You can choose differently for one project</span>', '', `<div class="choices" role="radiogroup" aria-label="Where should your code live?">${Object.entries(CODE).map(([k, [t, x]]) => `<label class="choice"><input type="radio" name="code" id="code-${k}" value="${k}" ${k === setup.code ? 'checked' : ''}><b>${t}</b><span>${x}</span></label>`).join('')}</div><div role="alert" ${refused ? '' : 'hidden'} style="margin-top:10px"><span class="bad">${esc(refused)}</span></div>`),
     needed().length ? cons('What to connect', needed().map(name => name === 'forgejo' && setup.code === 'qbs' ? forgejoRow(con, button, form) : host(name))) : '',
-    cons('This computer', setup.gitProblem ? [con('bad', 'Git', `${capital(setup.gitProblem)}. Projects cannot be made without it.`)] : [con('ok', 'Git', 'Installed'),
+    cons('This computer', setup.gitProblem ? [gitRow(con, button)] : [gitRow(con, button),
       con(named() ? 'ok' : 'bad', 'Your name on your work', named() ? `${name}, ${email}` : 'Git writes it on every change. Projects cannot be made without it.', button('author', named() ? 'Change' : 'Add'),
         form('author', () => field('name', 'Name') + field('email', 'Email', 'Seen by anyone who can see the code.')))]),
     sandboxes ? cons('Sandboxes', sandboxRows(con, button, form)) : '',
@@ -841,19 +866,19 @@ function render() {
   const count = (name, status) => data.items.filter(i => i.project === name && (status ? i.status === status : !finished(i) && i.status !== 'doing')).length;
   const bySize = [...data.projects].sort((a, b) => count(b.name) - count(a.name)), p = data.projects.find(p => p.name === view.project);
 
-  const nav = (name, icon, label) => { const on = (view.project ?? '') === name && !['new', 'bring', 'setup', 'saving'].includes(view.page); return `<button data-set="project" data-value="${esc(name)}" class="${on ? 'on' : ''}" ${on ? 'aria-current="true"' : ''}>${icon}${esc(label)}${name ? `<span class="marks" data-marks="${esc(name)}"></span><span class="c" title="to do">${count(name) || ''}</span>` : ''}</button>`; };
+  const nav = (name, icon, label) => { const on = (view.project ?? '') === name && !['new', 'bring', 'back', 'setup', 'saving'].includes(view.page); return `<button data-set="project" data-value="${esc(name)}" class="${on ? 'on' : ''}" ${on ? 'aria-current="true"' : ''}>${icon}${esc(label)}${name ? `<span class="marks" data-marks="${esc(name)}"></span><span class="c" title="to do">${count(name) || ''}</span>` : ''}</button>`; };
   $('nav').innerHTML = nav('', '<svg class="i" viewBox="0 0 16 16"><path d="M2.5 7 8 2.5 13.5 7v6.5h-11z"/></svg>', 'Workshop') + '<div class="h">Projects</div>' + bySize.map(p => nav(p.name, square(p.name), p.name)).join('') +
     `<button id="new" class="${view.page === 'new' ? 'on' : ''}" ${view.page === 'new' ? 'aria-current="true"' : ''}><svg class="i" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>New project</button><button id="bring" class="${view.page === 'bring' ? 'on' : ''}" ${view.page === 'bring' ? 'aria-current="true"' : ''}><svg class="i" viewBox="0 0 16 16"><path d="M8 2.5v7M4.8 6.5 8 9.7l3.2-3.2M2.5 10v3.5h11V10"/></svg>Bring one in</button><div class="foot"><button id="version" data-to="versions" hidden></button><button data-to="setup" class="${view.page === 'setup' ? 'on' : ''}" ${view.page === 'setup' ? 'aria-current="true"' : ''}><svg class="i" viewBox="0 0 16 16"><path d="M2 4.5h7M13 4.5h1M2 11.5h1M7 11.5h7"/><circle cx="11" cy="4.5" r="1.7"/><circle cx="5" cy="11.5" r="1.7"/></svg>Setup<span class="tri" id="attention" role="img" aria-label="needs attention" ${broken() ? '' : 'hidden'}></span></button></div>`;
   // A form being filled in stays as it is, and so do the lanes and a chat.
   const isHome = !view.page && !view.project, chatting = view.page === 'chat' && !!p;
   $('lists').className = `in ${isHome ? 'workshop' : chatting ? 'talking' : ''}`;
-  if (!$(isHome ? 'lanes' : chatting ? `chat-of-${p.name}` : { new:'form', bring:'bring-page', setup:'setup' }[view.page])) $('lists').innerHTML = `
-    ${isHome ? '' : `<div class="top">${view.page === 'new' ? '<span>Projects</span><span>/</span><b>New</b>' : view.page === 'bring' ? '<span>Projects</span><span>/</span><b>Bring one in</b>' : view.page === 'setup' ? '<b>Setup</b>' : view.page === 'saving' ? '<b>Saved notes</b>' : view.project === LOOSE ? '<b>Your notes</b>' : view.project ? `<span>Projects</span><span>/</span><b>${esc(view.project)}</b>` : ''}<span class="spacer"></span><span id="saved">${savedLine()}</span></div>`}
-    ${view.page === 'new' ? newProject() : view.page === 'bring' ? '<div id="bring-page"></div>' : view.page === 'setup' ? '<div id="setup"></div>' : view.page === 'saving' ? savingPage() : !view.project ? home() : view.project === LOOSE ? looseNotes() : p ? `<div id="project-head"></div>${project(p)}` : data.removed.includes(view.project) ? `<div class="title"><div><h1>You removed ${esc(view.project)}</h1><p>It is not in qbs any more. Its code, notes and online repositories are as they were.</p></div>${relisting('restore', view.project, 'Bring back')}</div>` : data.lost?.includes(view.project) ? lostProject(view.project) : loaded ? '<div class="title"><div><h1>No such project</h1><p>It may have been renamed or have no notes yet.</p></div></div>' : ''}`;
+  if (!$(isHome ? 'lanes' : chatting ? `chat-of-${p.name}` : { new:'form', bring:'bring-page', back:'back-page', setup:'setup' }[view.page])) $('lists').innerHTML = `
+    ${isHome ? '' : `<div class="top">${view.page === 'new' ? '<span>Projects</span><span>/</span><b>New</b>' : view.page === 'bring' ? '<span>Projects</span><span>/</span><b>Bring one in</b>' : view.page === 'back' ? '<b>Get everything back</b>' : view.page === 'setup' ? '<b>Setup</b>' : view.page === 'saving' ? '<b>Saved notes</b>' : view.project === LOOSE ? '<b>Your notes</b>' : view.project ? `<span>Projects</span><span>/</span><b>${esc(view.project)}</b>` : ''}<span class="spacer"></span><span id="saved">${savedLine()}</span></div>`}
+    ${view.page === 'new' ? newProject() : view.page === 'bring' ? '<div id="bring-page"></div>' : view.page === 'back' ? '<div id="back-page"></div>' : view.page === 'setup' ? '<div id="setup"></div>' : view.page === 'saving' ? savingPage() : !view.project ? home() : view.project === LOOSE ? looseNotes() : p ? `<div id="project-head"></div>${project(p)}` : data.removed.includes(view.project) ? `<div class="title"><div><h1>You removed ${esc(view.project)}</h1><p>It is not in qbs any more. Its code, notes and online repositories are as they were.</p></div>${relisting('restore', view.project, 'Bring back')}</div>` : data.lost?.includes(view.project) ? lostProject(view.project) : loaded ? '<div class="title"><div><h1>No such project</h1><p>It may have been renamed or have no notes yet.</p></div></div>' : ''}`;
   if (isHome) showHome(bySize, count); else showSaved();
   if (p) { fill($('project-head'), projectHead(p)); if (chatting) fill($('chat-hosts'), hosts(p) || NO_HOST); if (view.page === 'releases') fill($('releases'), releasesOf(p)); }
-  showLanes(); showPlan(); showBring(); showSetup();
-  document.title = view.page === 'new' ? 'New project · qbs' : view.page === 'bring' ? 'Bring in a project · qbs' : view.page === 'setup' ? 'Setup · qbs' : view.page === 'saving' ? 'Saved notes · qbs' : view.project ? `${calls(view.project)} · qbs` : 'qbs';
+  showLanes(); showPlan(); showBring(); showBack(); showSetup();
+  document.title = view.page === 'new' ? 'New project · qbs' : view.page === 'bring' ? 'Bring in a project · qbs' : view.page === 'back' ? 'Get everything back · qbs' : view.page === 'setup' ? 'Setup · qbs' : view.page === 'saving' ? 'Saved notes · qbs' : view.project ? `${calls(view.project)} · qbs` : 'qbs';
   $('problem').hidden = !data.problem;
   $('problem').textContent = data.problem ? `Some files could not be read:\n${data.problem}` : '';
   renderReader();
@@ -981,7 +1006,7 @@ document.addEventListener('click', e => {
     if (to.origin === location.origin && to.pathname === '/' && to.searchParams.has('open')) { e.preventDefault(); endSearch(); go({ open: to.searchParams.get('open'), edit: to.searchParams.get('edit'), versions: to.searchParams.get('versions') }); return; }
     if (to.origin === location.origin && to.pathname === '/' && a.closest('.lane')) { e.preventDefault(); go({ ...HOME, ...Object.fromEntries(to.searchParams) }); $('scroll').scrollTop = 0; return; }
   }
-  if (homeClick(b) || bringClick(b) || noteClick(b) || moveClick(b) || memoryClick(b) || pastClick(b) || copyClick(b) || savingClick(b)) return;
+  if (homeClick(b) || backClick(b) || bringClick(b) || noteClick(b) || moveClick(b) || memoryClick(b) || pastClick(b) || copyClick(b) || savingClick(b)) return;
   if (b?.id === 'close') go({ open: '' });
   else if (b?.id === 'new') { go({ ...HOME, page: 'new' }).then(() => $('form').elements.name.focus()); $('scroll').scrollTop = 0; }
   else if (b?.dataset.to) { stopEdit(); refused = ''; go({ ...HOME, page:'setup' }).then(() => { if (b.dataset.to === 'versions') openVersions(); }); $('scroll').scrollTop = 0; }
@@ -1000,6 +1025,7 @@ document.addEventListener('click', e => {
     $(page ? 'edit-token' : 'edit-address').focus();
   }
   else if (b?.id === 'check') { checking = true; showSetup(); Promise.all([loadSetup(), loadParts()]).then(() => { checking = false; showSetup(); $('check')?.focus(); }); }
+  else if (b?.id === 'get-git') getGit();
   else if (b?.id === 'set-up-sandboxes') setUpSandboxes();
   else if (b?.id === 'start-forgejo') startForgejo();
   else if (b?.id === 'check-updates') checkForUpdates();
@@ -1015,7 +1041,7 @@ document.addEventListener('click', e => {
   else if (!e.target.closest('#results, .search')) $('results').hidden = true;
 });
 $('lists').oninput = e => {
-  if (bringInput(e)) return;
+  if (bringInput(e) || backInput(e)) return;
   const { name, value, checked, type } = e.target, tasks = [...document.querySelectorAll('[name=first]')];
   if (e.target.id === 'github-copy') { copySwitch(e.target); return; }
   if (view.page === 'saving') { if (name === 'online') savingSwitch(e.target); return; }
@@ -1031,7 +1057,7 @@ $('lists').oninput = e => {
   if (name === 'code') for (const [step, { state }] of Object.entries(current()?.steps ?? {})) if (state === 'failed') delete run.steps[step];
   showPlan();
 };
-$('lists').onsubmit = e => { e.preventDefault(); if (bringSubmit(e.target)) return; if (e.target.id === 'edit') saveEdit(); else if (e.target.id === 'form') create(); };
+$('lists').onsubmit = e => { e.preventDefault(); if (bringSubmit(e.target) || backSubmit(e.target)) return; if (e.target.id === 'edit') saveEdit(); else if (e.target.id === 'form') create(); };
 $('q').oninput = search;
 $('q').onfocus = search;
 document.onkeydown = e => {

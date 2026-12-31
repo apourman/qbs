@@ -3,6 +3,8 @@ package domain
 import (
 	"context"
 	"fmt"
+
+	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
 // Card is what a project's home says about it.
@@ -52,6 +54,15 @@ type Git interface {
 	SetAuthor(Author) error
 }
 
+// OwnGit is the Git that qbs can bring for a computer that has none.
+type OwnGit interface {
+	// State says which Git is in use.
+	State() shared.GitState
+	// Bring has qbs use its own, fetching it unless it is there. With a Git of the user's it
+	// does nothing.
+	Bring(ctx context.Context) error
+}
+
 // Checkout is the Git repository in a code folder.
 type Checkout interface {
 	// Head returns its latest commit.
@@ -59,6 +70,8 @@ type Checkout interface {
 	// Remote returns the address of the remote called name, or "".
 	Remote(dir, name string) (string, error)
 	AddRemote(dir, name, address string) error
+	// MoveRemote has the remote called name lead to address.
+	MoveRemote(dir, name, address string) error
 	// DeclineCopy records whether the user wants no copy on GitHub, so that
 	// ship-staged does not offer one.
 	DeclineCopy(dir string, declined bool) error
@@ -67,6 +80,8 @@ type Checkout interface {
 	// Branches returns the names of the branches in dir, and the one that is its main one:
 	// origin's, or else main, master or the one checked out.
 	Branches(dir string) (names []string, byDefault string, err error)
+	// TakeBranches makes a branch of each that only origin has.
+	TakeBranches(dir string) error
 	// Unsent returns what branch has that no branch of origin has. mark is looked for in the
 	// messages of those commits, unless it is "".
 	Unsent(dir, branch, mark string) (Unsent, error)
@@ -145,6 +160,23 @@ type Host interface {
 	Push(dir string, repository Repository) error
 }
 
+// Shelf is a Host as another computer finds it.
+type Shelf interface {
+	Account() (string, error)
+	// Repositories returns those that the user owns there, but for copies of other people's.
+	Repositories() ([]Repository, error)
+}
+
+// Tags says which tags go along with branches.
+type Tags string
+
+const (
+	NoTags Tags = ""
+	// ReachedTags are those with a message, on commits that go.
+	ReachedTags Tags = "reached"
+	AllTags     Tags = "all"
+)
+
 // Server is a Forgejo that answers at Address.
 type Server struct{ Address, Version string }
 
@@ -180,10 +212,9 @@ type Forgejo interface {
 	Branches(repository Repository) (map[string]string, error)
 	// Has reports whether repository has commit.
 	Has(repository Repository, commit string) (bool, error)
-	// Send pushes branches of dir to repository as they are, with the tags on them when tags
-	// says so, overwriting nothing there, for dir to know it as origin. Git in dir may sign in
-	// by itself from then on.
-	Send(dir string, repository Repository, branches []string, tags bool) error
+	// Send pushes branches of dir to repository as they are, with tags, overwriting nothing
+	// there, for dir to know it as origin. Git in dir may sign in by itself from then on.
+	Send(dir string, repository Repository, branches []string, tags Tags) error
 	// Tags returns each tag of repository with its commit.
 	Tags(repository Repository) (map[string]string, error)
 	// Copies returns every copy of repository on GitHub, and StopCopy ends one.

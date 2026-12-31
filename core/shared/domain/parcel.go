@@ -1,5 +1,7 @@
 package domain
 
+import "time"
+
 // Parcel is a commit of a Git repository on this computer, to be sent to a server.
 type Parcel struct {
 	// Dir is the folder of the repository, which has no files checked out.
@@ -8,6 +10,16 @@ type Parcel struct {
 	Server string
 	// Branch is where it goes, and Last the commit that qbs sent there before it, or "".
 	Branch, Last string
+}
+
+// Fetched is the ref that a SavedBranch comes to in a repository on this computer, until its commits
+// are used there.
+const Fetched = "refs/qbs/back"
+
+// SavedBranch is what a server has of a Parcel that was sent there, maybe by another computer.
+type SavedBranch struct {
+	Name, Commit string
+	At           time.Time
 }
 
 // WhyNotSent is what stands in the way of a Parcel.

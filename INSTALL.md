@@ -1,8 +1,9 @@
 # Install QBS
 
 QBS prepares local AI workspaces and manages a user-wide catalog of curated
-skills. Go is only needed to build QBS from source. Git is required for
-project commands.
+skills. Go is only needed to build QBS from source. Project commands
+need Git. On a computer without it, Setup in `qbs app` offers to fetch one for qbs alone
+([how](docs/adr/0011-git.md)).
 
 ## Download a release artifact
 

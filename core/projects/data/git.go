@@ -182,6 +182,12 @@ func (Checkout) AddRemote(dir, name, address string) error {
 	return err
 }
 
+// MoveRemote gives the remote called name another address.
+func (Checkout) MoveRemote(dir, name, address string) error {
+	_, err := git(dir, nil, "remote", "set-url", name, address)
+	return err
+}
+
 // DeclineCopy sets forgejo.mirror, which ship-staged reads before it offers a
 // copy.
 func (Checkout) DeclineCopy(dir string, declined bool) error {
@@ -219,6 +225,27 @@ func (Checkout) Branches(dir string) (names []string, byDefault string, err erro
 	// A detached HEAD has none.
 	head, _ := git(dir, nil, "symbolic-ref", "--quiet", "--short", "HEAD")
 	return names, head, nil
+}
+
+// TakeBranches makes a branch of each that only origin has.
+func (Checkout) TakeBranches(dir string) error {
+	there, err := git(dir, nil, "for-each-ref", "--format=%(refname:lstrip=3)", "refs/remotes/origin")
+	if err != nil {
+		return err
+	}
+	here, err := git(dir, nil, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads")
+	if err != nil {
+		return err
+	}
+	for _, branch := range strings.Fields(there) {
+		if branch == "HEAD" || slices.Contains(strings.Fields(here), branch) {
+			continue
+		}
+		if err := (Copies{}).Take(dir, branch); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Unsent returns what branch has that no branch of origin has.

@@ -54,7 +54,7 @@ func (u BringCodeUseCase) Execute(in BringCodeInput) (BroughtCode, error) {
 		return done, err
 	} else {
 		if address != "" {
-			if err := u.servers.Fetch(dir, address); err != nil {
+			if err := u.servers.Fetch(dir, address, false); err != nil {
 				done.Problem = err.Error()
 			}
 		}
@@ -85,7 +85,7 @@ func (u BringCodeUseCase) fromServer(dir, address string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := u.servers.Fetch(dir, address); err != nil {
+	if err := u.servers.Fetch(dir, address, true); err != nil {
 		return "", err
 	}
 	var branches []projects.Branch

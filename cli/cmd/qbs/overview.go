@@ -112,6 +112,7 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 	// The automatic save keeps its note in the folder it saves.
 	saving := overviewfiles.SavingNotes(settings.NotesFolders)
 	disk, checkout := projectfiles.Disk{Folder: folder, Settings: settings}, projectfiles.Checkout{}
+	ownGit := releasefiles.NewOwnGit(home)
 	ours, forgejo := sandboxes.Forgejo, forgejoHost(sandboxes)
 	github := projectfiles.GitHub{Settings: settings}
 	connectForgejo, restForgejo := making.NewConnectForgejoUseCase(forgejo), forgejocases.NewRestForgejoUseCase(ours, forgejo)
@@ -138,17 +139,20 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 	}
 	bring := bringing(folder, store, sandboxes)
 	servers := map[notesdomain.SavingPlace]notesdomain.Server{notesdomain.InForgejo: projectfiles.NotesInForgejo{Forgejo: forgejo}, notesdomain.OnGitHub: projectfiles.NotesOnGitHub{GitHub: github}}
+	there := map[notesdomain.SavingPlace]notesdomain.SavedThere{notesdomain.InForgejo: projectfiles.NotesInForgejo{Forgejo: forgejo}, notesdomain.OnGitHub: projectfiles.NotesOnGitHub{GitHub: github}}
 	targets, saves := &notefiles.Targets{Path: filepath.Join(home, ".config", "qbs", "saving.json")}, &sync.Mutex{}
 	workers := lanes.page(store)
 	// Both save, and a page says why either failed.
 	reports := &projectfiles.Reports{}
 	showForgejo := forgejocases.NewShowForgejoUseCase(ours, forgejo)
 	startForgejo := overviewpage.NewStarter(workflows.NewStartForgejoUseCase(sandboxes.ShowSandboxes, sandboxes.SetUpSandboxes, forgejocases.NewSetUpForgejoUseCase(ours, forgejo), connectForgejo))
+	saveInForgejo := workflows.NewSaveInForgejoUseCase(showForgejo, startForgejo, making.NewSaveProjectUseCase(checkout, forgejo, reports))
 	copyCode := making.NewCopyCodeUseCase(checkout, forgejo, github, func() { time.Sleep(beforeLookingAgain) })
 	return overviewpage.Page{
 		Lanes: workers.Handler(), OpenLanes: workers.Open, CloseLanes: workers.Close,
 		Changing:          changing,
-		ShowSetup:         making.NewShowSetupUseCase(disk, settings, projectfiles.Git{}, forgejo, github, bundled{sandboxes}),
+		ShowSetup:         making.NewShowSetupUseCase(disk, settings, projectfiles.Git{}, forgejo, github, bundled{sandboxes}, ownGit),
+		GetGit:            making.NewGetGitUseCase(ownGit),
 		ChooseCodeHome:    making.NewChooseCodeHomeUseCase(settings),
 		ChangeNotesFolder: making.NewChangeNotesFolderUseCase(disk, settings),
 		NameAuthor:        making.NewNameAuthorUseCase(disk, projectfiles.Git{}),
@@ -165,7 +169,7 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 				return project.Dir, store.Profile(project).About, nil
 			},
 			ShowCopies:      making.NewShowCopiesUseCase(checkout, forgejo, github, bundled{sandboxes}, reports),
-			SaveInForgejo:   workflows.NewSaveInForgejoUseCase(showForgejo, startForgejo, making.NewSaveProjectUseCase(checkout, forgejo, reports)),
+			SaveInForgejo:   saveInForgejo,
 			CopyCode:        copyCode,
 			StopCopy:        making.NewStopCopyUseCase(checkout, forgejo),
 			SendBroughtWork: making.NewSendBroughtWorkUseCase(checkout, forgejo, codeFolders{store}, reports, workerMark),
@@ -185,8 +189,12 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 				return backlog.NewCreateItemUseCase(backlogfiles.Store{Dir: items})
 			},
 		),
-		LookAtOriginal:   bring.look,
-		BringInProject:   bring.bringIn,
+		LookAtOriginal: bring.look,
+		BringInProject: bring.bringIn,
+		LookForCopies: workflows.NewLookForCopiesUseCase(making.NewListRepositoriesUseCase(forgejo, github, projectfiles.Copies{Folder: folder}),
+			notes.NewListSavedNotesUseCase(versions, there, targets)),
+		BringBack: workflows.NewBringBackUseCase(bring.bringIn, making.NewMakeHomeUseCase(disk, forgejo, github), making.NewMakeCodeUseCase(disk),
+			bring.keepMemories, overview.NewRestoreProjectUseCase(store), notes.NewPutNotesBackUseCase(versions, versions, there), saveInForgejo),
 		ShowOverview:     overview.NewShowOverviewUseCase(store, work{}, saving),
 		SearchEverything: overview.NewSearchEverythingUseCase(store, work{}),
 		ReadItem:         overview.NewReadItemUseCase(store, work{}),

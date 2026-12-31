@@ -58,6 +58,17 @@ case "$1 $2" in
   [ -f "$at/$3/public" ] && private=false
   git -C "$at/$3" rev-parse -q --verify main >/dev/null && empty=false
   echo "{\"nameWithOwner\":\"$3\",\"isPrivate\":$private,\"isEmpty\":$empty}" ;;
+"repo list")
+  [ ! -f "$at/offline" ] || { echo "error connecting to api.github.com" >&2; exit 1; }
+  list=
+  for one in "$at/$3"/*/; do
+    [ -f "$one/HEAD" ] || continue
+    empty=false private=true
+    [ -n "$(git -C "$one" for-each-ref refs/heads)" ] || empty=true
+    [ ! -f "$one/public" ] || private=false
+    list="$list,{\"nameWithOwner\":\"$3/$(basename "$one")\",\"isPrivate\":$private,\"isEmpty\":$empty}"
+  done
+  echo "[${list#,}]" ;;
 "repo create")
   case "$*" in *--private*) ;; *) echo "not private" >&2; exit 1 ;; esac
   [ ${#6} -le 360 ] || { echo "GraphQL: Description cannot be more than 350 characters (createRepository)" >&2; exit 1; }
@@ -243,14 +254,16 @@ func (c *Computer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Private, Use_ssh     bool
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
+	about := func(name string) string {
+		empty := exec.Command("git", "-C", filepath.Join(c.Forge, "me", name+".git"), "rev-parse", "-q", "--verify", "main").Run() != nil
+		return fmt.Sprintf(`{"full_name":"me/%s","private":true,"empty":%v,"ssh_url":"ssh://git@localhost:2222/me/%[1]s.git"}`, name, empty)
+	}
 	repository := func(name string) {
-		bare := filepath.Join(c.Forge, "me", name+".git")
-		if _, err := os.Stat(bare); err != nil {
+		if _, err := os.Stat(filepath.Join(c.Forge, "me", name+".git")); err != nil {
 			http.Error(w, `{"message":"not found"}`, http.StatusNotFound)
 			return
 		}
-		empty := exec.Command("git", "-C", bare, "rev-parse", "-q", "--verify", "main").Run() != nil
-		fmt.Fprintf(w, `{"full_name":"me/%s","private":true,"empty":%v,"ssh_url":"ssh://git@localhost:2222/me/%[1]s.git"}`, name, empty)
+		fmt.Fprint(w, about(name))
 	}
 	mirror := func(address string) string {
 		problem := ""
@@ -328,6 +341,13 @@ func (c *Computer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /api/v1/user":
 			fmt.Fprint(w, `{"login":"me"}`)
+		case "GET /api/v1/user/repos":
+			var list []string
+			all, _ := os.ReadDir(filepath.Join(c.Forge, "me"))
+			for _, one := range all {
+				list = append(list, about(strings.TrimSuffix(one.Name(), ".git")))
+			}
+			fmt.Fprintf(w, "[%s]", strings.Join(list, ","))
 		case "POST /api/v1/user/repos":
 			if !body.Private {
 				http.Error(w, `{"message":"not private"}`, http.StatusTeapot)

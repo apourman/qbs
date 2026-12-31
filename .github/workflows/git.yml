@@ -1,0 +1,44 @@
+name: Git
+
+# A computer without Git: qbs fetches its own, and with it a project goes from New project to a
+# finished item. When what finds or fetches Git changes, and at every promotion, for which
+# test.yml calls this.
+on:
+  pull_request:
+    branches-ignore: [master]
+    paths:
+      - core/shared/data/own_git.go
+      - core/shared/data/download.go
+      - cli/tests/cmd/qbs/without_git_test.go
+      - .github/workflows/git.yml
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  CHROME_VERSION: 159.0.8154.112
+  QBS_TEST_NEEDS_CHROME: '1'
+
+jobs:
+  without-git:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: A browser for the pages
+        shell: bash
+        run: |
+          installed=$(npx --yes @puppeteer/browsers@3.3.1 install "chrome-headless-shell@$CHROME_VERSION" --path "$RUNNER_TEMP/browser" | tail -n 1)
+          echo "QBS_TEST_CHROME=${installed#* }" >> "$GITHUB_ENV"
+      # The test takes Git out of the PATH of the qbs that it runs.
+      - run: go test ./cli/tests/cmd/qbs -run '^TestAComputerWithoutGit$' -v -count=1 -timeout 15m
+        env:
+          QBS_TEST_GIT: '1'

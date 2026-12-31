@@ -14,6 +14,20 @@ goes with it wherever `qbs sync` copies it. qbs has edited some of them.
 | [mattpocock/skills](https://github.com/mattpocock/skills), Copyright (c) 2026 Matt Pocock | MIT | `code-review`, `codebase-design`, `diagnosing-bugs`, `domain-modeling`, `grilling`, `handoff`, `improve-codebase-architecture`, `prototype`, `research`, `resolving-merge-conflicts`, `tdd`, `to-spec`, `to-tickets`, `triage`, `wizard`, `writing-for-agents` |
 | [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail), Copyright (c) 2026 DietrichGebert | MIT | `ponytail`, `ponytail-debt`, `ponytail-review` |
 
+## Git
+
+On a computer without Git, Setup offers to fetch one. `qbs` carries none: your computer
+downloads it from its makers' release, into `~/.qbs/git`, where its licences lie with it.
+
+- Git is under the [GNU GPL, version 2](core/shared/data/git-COPYING.txt), and `qbs` carries
+  that text for the Linux download, which comes without it. Its source is at
+  <https://github.com/git/git/tree/v2.56.1>.
+- Windows: MinGit of [Git for Windows](https://github.com/git-for-windows/git/releases/tag/v2.56.1.windows.2),
+  which also holds other programs, such as GNU tools, curl and OpenSSL, each under its own
+  licence (`LICENSE.txt` and `ucrt64/share/licenses` in the folder).
+- Linux: the build of [dugite-native](https://github.com/desktop/dugite-native/releases/tag/v2.56.1-1),
+  of which `qbs` keeps Git and leaves its credential manager and Git LFS.
+
 ## gitleaks
 
 By the rules of [gitleaks](https://github.com/gitleaks/gitleaks), made into

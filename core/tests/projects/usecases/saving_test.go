@@ -31,16 +31,16 @@ func TestSaveProjectSavesEverythingOnceAndWhatIsNewLater(t *testing.T) {
 		refused bool
 		problem string
 	}{
-		"only on this computer":       {checkout{"branches": "main topic"}, host{}, []string{"main topic +tags"}, false, ""},
+		"only on this computer":       {checkout{"branches": "main topic"}, host{}, []string{"main topic +all"}, false, ""},
 		"nothing committed":           {checkout{}, host{}, nil, true, ""},
 		"one of another project":      {checkout{"branches": "main"}, host{has: &mine, heads: map[string]string{"main": "theirs"}}, nil, true, ""},
 		"one with other branches":     {checkout{"branches": "main"}, host{has: &mine, heads: map[string]string{"old": "abc"}}, nil, true, ""},
-		"one from an earlier try":     {checkout{"branches": "main", "holds": "abc"}, host{has: &mine, heads: map[string]string{"main": "abc"}}, []string{"main +tags"}, false, ""},
+		"one from an earlier try":     {checkout{"branches": "main", "holds": "abc"}, host{has: &mine, heads: map[string]string{"main": "abc"}}, []string{"main +all"}, false, ""},
 		"one everyone can see":        {checkout{"branches": "main"}, host{has: &public}, nil, true, ""},
-		"saved, with work since":      {checkout{"origin": "at/box", "branches": "main next topic", "unsent next": "2", "unsent topic": "1"}, host{}, []string{"next +tags"}, false, ""},
-		"saved, with all of it":       {checkout{"origin": "at/box", "branches": "main"}, host{}, []string{"+tags"}, false, ""},
+		"saved, with work since":      {checkout{"origin": "at/box", "branches": "main next topic", "unsent next": "2", "unsent topic": "1"}, host{}, []string{"next +reached"}, false, ""},
+		"saved, with all of it":       {checkout{"origin": "at/box", "branches": "main"}, host{}, []string{"+reached"}, false, ""},
 		"its code goes elsewhere":     {checkout{"origin": "git@github.com:me/box.git", "branches": "main"}, host{}, nil, true, ""},
-		"the server has other things": {checkout{"branches": "main"}, host{refuses: errors.New("! [rejected] main -> main (fetch first)")}, []string{"main +tags"}, false, "git pull"},
+		"the server has other things": {checkout{"branches": "main"}, host{refuses: errors.New("! [rejected] main -> main (fetch first)")}, []string{"main +all"}, false, "git pull"},
 	} {
 		at, said := c.host, reports{}
 		saved, err := making.NewSaveProjectUseCase(c.code, &at, said).Execute(making.SaveProjectInput{Dir: "/box"})
@@ -53,6 +53,22 @@ func TestSaveProjectSavesEverythingOnceAndWhatIsNewLater(t *testing.T) {
 		// Only once the code is there does the project say so.
 		if has := c.code["origin"] != ""; name == "only on this computer" && !has || (c.refused && name != "its code goes elsewhere" || c.problem != "") && has {
 			t.Errorf("%s: origin is %q", name, c.code["origin"])
+		}
+	}
+}
+
+// A project that came back from its copy on GitHub gets its home in Forgejo with all branches and
+// tags. When that does not work, it still knows where it came from.
+func TestSaveProjectMovesOneThatCameBackFromItsCopy(t *testing.T) {
+	const copied = "https://github.com/me/box.git"
+	for name, c := range map[string]struct {
+		refuses error
+		origin  string
+	}{"it works": {nil, "at/box"}, "Forgejo is off": {errors.New("Forgejo does not answer"), copied}} {
+		code, at := checkout{"origin": copied, "branches": "main", "only there": "next"}, &host{refuses: c.refuses}
+		_, err := making.NewSaveProjectUseCase(code, at, reports{}).Execute(making.SaveProjectInput{Dir: "/box", Moves: true})
+		if (err != nil) != (c.refuses != nil) || code["origin"] != c.origin || !slices.Equal(at.sent, []string{"main next +all"}) {
+			t.Errorf("%s: origin is %q, sent %q, %v", name, code["origin"], at.sent, err)
 		}
 	}
 }

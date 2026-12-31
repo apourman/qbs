@@ -57,6 +57,10 @@ type (
 	RestoreProject interface{ Execute(name string) error }
 	// ShowSetup says what a new project can use on this computer.
 	ShowSetup interface{ Execute() making.Setup }
+	// GetGit has qbs use a Git of its own.
+	GetGit interface {
+		Execute(ctx context.Context) (refusal string)
+	}
 	// ChooseCodeHome keeps where the code of new projects goes.
 	ChooseCodeHome interface {
 		Execute(projects.CodeHome) (refusal string, err error)
@@ -99,6 +103,7 @@ type Page struct {
 	RemoveProject     RemoveProject
 	RestoreProject    RestoreProject
 	ShowSetup         ShowSetup
+	GetGit            GetGit
 	ChooseCodeHome    ChooseCodeHome
 	ChangeNotesFolder ChangeNotesFolder
 	NameAuthor        NameAuthor
@@ -109,6 +114,8 @@ type Page struct {
 	CreateProject     CreateProject
 	LookAtOriginal    LookAtOriginal
 	BringInProject    BringInProject
+	LookForCopies     LookForCopies
+	BringBack         BringBack
 	// Changing lets one change to the setup or one new project happen at a time, so a
 	// second click finds what the first one made, and the notes folder stays the same
 	// while a project is made. ConnectGitHub holds it too.
@@ -219,6 +226,17 @@ type setupView struct {
 	GitProblem      string            `json:"gitProblem"`
 	SettingsProblem string            `json:"settingsProblem"`
 	Bundled         bundledView       `json:"bundled"`
+	Git             gitView           `json:"git"`
+}
+
+// gitView is the Git that qbs runs.
+type gitView struct {
+	Missing bool `json:"missing"`
+	// Brought is the version of qbs's own when that is in use, or "".
+	Brought string `json:"brought"`
+	Newer   bool   `json:"newer"`
+	// Download is how many bytes qbs fetches to bring one, or 0 when it can bring none here.
+	Download int64 `json:"download"`
 }
 
 // bundledView is how the Forgejo that comes with qbs stands to new projects.
@@ -332,6 +350,7 @@ func Handler(page Page) http.Handler {
 	addNotes(mux, page.EditNotes)
 	addMove(mux, page)
 	addBring(mux, page)
+	addBack(mux, page)
 	addMemories(mux, page)
 	addForgejo(mux, page.Forgejo, addSandboxes(mux, page.Sandboxes))
 	addCopies(mux, page.Copies)
@@ -406,10 +425,15 @@ func Handler(page Page) http.Handler {
 		web.Send(w, http.StatusOK, setupView{
 			Folder: short(setup.Folder), Notes: short(setup.Notes), NotesNew: setup.NotesNew,
 			Code: setup.Code, Chosen: setup.Chosen, Forgejo: readyView(setup.Forgejo), GitHub: readyView(setup.GitHub), Nearby: serverView(setup.Nearby),
-			Author: authorView(setup.Author), GitProblem: setup.GitProblem, SettingsProblem: setup.SettingsProblem,
+			Author: authorView(setup.Author), Git: gitView(setup.Git), GitProblem: setup.GitProblem, SettingsProblem: setup.SettingsProblem,
 			Bundled: bundledView(setup.Bundled),
 		})
 	})
+	// It answers when Git is there. A lock of its own has a second press wait for the first,
+	// and leaves the rest of Setup free meanwhile.
+	mux.HandleFunc("POST /api/setup/git", change(&sync.Mutex{}, func(struct{}) (string, error) {
+		return page.GetGit.Execute(context.Background()), nil
+	}))
 	mux.HandleFunc("POST /api/setup/code", change(page.Changing, func(body struct{ Code projects.CodeHome }) (string, error) {
 		return page.ChooseCodeHome.Execute(body.Code)
 	}))

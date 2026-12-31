@@ -185,6 +185,30 @@ func (g GitHub) Look(name string) (projects.Repository, error) {
 	return view(name)
 }
 
+// Repositories returns the account's own, but for forks, the latest changed first.
+func (g GitHub) Repositories() ([]projects.Repository, error) {
+	owner, err := g.Account()
+	if err != nil {
+		return nil, err
+	}
+	out, err := gh("repo", "list", owner, "--source", "--limit", "1000", "--json", "nameWithOwner,isPrivate,isEmpty")
+	if err != nil {
+		return nil, err
+	}
+	var found []struct {
+		NameWithOwner      string
+		IsPrivate, IsEmpty bool
+	}
+	if err := json.Unmarshal([]byte(out), &found); err != nil {
+		return nil, err
+	}
+	all := make([]projects.Repository, len(found))
+	for i, one := range found {
+		all[i] = projects.Repository{Name: one.NameWithOwner, Private: one.IsPrivate, Empty: one.IsEmpty, Address: web + "/" + one.NameWithOwner + ".git"}
+	}
+	return all, nil
+}
+
 // view asks GitHub about the repository called name.
 func view(name string) (projects.Repository, error) {
 	found := projects.Repository{Name: name, Address: web + "/" + name + ".git"}

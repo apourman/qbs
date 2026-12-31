@@ -12,6 +12,8 @@ qbs bring '\\wsl.localhost\Ubuntu\home\me\lantern' lamp   # from WSL, with qbs o
 qbs bring https://git.example.com/me/lantern              # from its code server
 ```
 
+To bring back all that has a copy online at once, see [Getting everything back](getting-back.md).
+
 The project goes beside the others. Your choices on Setup say where its notes go.
 
 ## What comes along

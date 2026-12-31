@@ -92,6 +92,9 @@ func main() {
 	// may steer the terminal.
 	stdout, stderr := shared.Terminal(os.Stdout), shared.Terminal(os.Stderr)
 	log.SetOutput(stderr) // the web server's own messages
+	// Every part runs "git" by that name, so which one that is comes before all of them.
+	home, _ := os.UserHomeDir()
+	releasefiles.NewOwnGit(home).Use()
 	if err := commands().Run(os.Args[1:], os.Stdin, stdout, stderr); err != nil {
 		fmt.Fprintln(stderr, "qbs:", err)
 		if errors.Is(err, updatecli.ErrPartFailed) {
