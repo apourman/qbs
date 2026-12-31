@@ -77,3 +77,38 @@ func TestSetupSaysWhoIsSignedInAndTheChatCanTakeThem(t *testing.T) {
 		await until('who it was', () => aside().includes('Codex GPT-6 Luna'));`,
 		use("start_worker", "title", "Paint the mast", "task", "!run echo red >mast.txt\n!report {\"summary\": \"Red.\", \"left\": []}", "model", "gpt-6-luna"))
 }
+
+func TestFreeModelsWorkOnlyWhereTheUserAllowsThem(t *testing.T) {
+	folder := harbor(t, map[string]string{"001-crane": "!run echo crane >>main.txt\n" + `!report {"summary": "There is a crane.", "checked": ["It lifts"], "left": []}`})
+	// The chat cannot give itself what the user did not.
+	signedIn(t)
+	chat(t, folder, `
+		say(0);
+		await until('why not', () => says('Refused: Free models are off for this project'));`,
+		use("start_worker", "title", "A mast", "task", "!say x", "model", "hy4-flash-free")+"\n!answer")
+	open(t, folder, "001-crane", `
+		const lane = () => $('qbs-lane').textContent, click = async text => { await until('the button ' + text, () => [...$$('qbs-lane button')].find(b => b.textContent === text)); [...$$('qbs-lane button')].find(b => b.textContent === text).click(); };
+		const offers = () => [...$('qbs-worker select').options].map(o => o.textContent), go = async where => { f.src = where; await new Promise(r => { f.onload = r; }); };
+		await until('a choice', () => $('qbs-worker select'));
+		check('it offers ' + offers(), !offers().some(o => o.includes('free')));
+		await go('/?project=harbor');
+		await until('that they are off', () => lane().includes('Free models are off here.'));
+		await click('What they are');
+		await until('what goes to whom', () => lane().includes('this project’s code and notes and your instructions included, goes to OpenCode, which may use it to improve its services'));
+		await click('Leave them off');
+		await until('that they still are', () => lane().includes('Free models are off here.'));
+		await click('What they are');
+		await click('Allow them for harbor');
+		await until('that they may', () => lane().includes('Free models may work here.'));
+		await go('/p/harbor/items/001-crane');
+		await until('the choice of one', () => offers().includes('OpenCode Hy4 Flash (free): small, clear changes'));
+		$('qbs-worker select').value = 'hy4-flash-free'; $('qbs-worker select').dispatchEvent(new f.contentWindow.Event('change', { bubbles: true }));
+		await until('who builds it', () => says('OpenCode builds it in a sandbox'));
+		press('Give it to a worker');
+		await until('the work', () => says('Ready to bring in') && says('OpenCode Hy4 Flash (free), ') && says('20k tokens'));
+		await go('/?project=harbor');
+		await click('Turn them off');
+		await until('that they are off again', () => lane().includes('Free models are off here.'));
+		await go('/p/harbor/items/001-crane');
+		await until('a choice without one', () => $('qbs-worker select') && !offers().some(o => o.includes('free')));`)
+}

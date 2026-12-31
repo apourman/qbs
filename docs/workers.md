@@ -1,6 +1,6 @@
 # Workers
 
-A worker is Claude, or [Codex](#codex-as-a-worker), in a [sandbox](sandboxes.md) of its own. You give it an item of a project's
+A worker is Claude, [Codex](#codex-as-a-worker) or a [free model](#free-models), in a [sandbox](sandboxes.md) of its own. You give it an item of a project's
 backlog, it builds that on its own copy of the project, and you decide what happens with the
 result. The project's [chat](chat.md) starts workers too, and decides that for you. Of your files a worker
 sees only what [it works with](#what-it-has-to-work-with), and nothing of your network or another project.
@@ -20,7 +20,7 @@ Open an item and press **Give it to a worker**. It starts from the staging branc
 `next`, as your code server has it, or from the project's own branch when there is no `next`. So the
 project needs a Git repository with at least one commit. Files that Git ignores do not come along.
 
-Beside the button you pick who builds it: Claude with its usual model, or one of its models or Codex's. In the
+Beside the button you pick who builds it: Claude with its usual model, or one of its models, Codex's or the free ones. In the
 [chat](chat.md) you say it, or the chat picks one.
 
 The item shows what the worker does while it does it, with the model and the tokens that its agent says. You can close the page.
@@ -48,6 +48,21 @@ The chats stay Claude.
 
 OpenAI allows this for a free and open program on your own computer, with your own plan. It does not for one that is sold or
 runs on a server for others.
+
+## Free models
+
+Two models work without a sign-in or a cost, through the program OpenCode: Hy4 Flash and DeepSeek V4.1 Flash. They are
+weaker than Claude and good for small, clear changes. Each can be gone one day, and qbs then says that it does not answer.
+
+**They are off until you allow them for a project,** on its page, under Workers. What such a worker reads and writes, the
+project's code and notes and your instructions included, goes to OpenCode, which may use it to improve its services, and to whoever
+runs the model, who keeps nothing by [what OpenCode says](https://opencode.ai/docs/console/models/#privacy). qbs asks no other
+model of OpenCode's, since the makers of those may learn from what they get. Leave them off for work that is private or not yours.
+
+- **Off is off at once:** a free worker that is at work then ends, and what it made is kept. The chat cannot turn them on.
+- **It does what any worker does,** in a sandbox that has no sign-in of yours at all. Your instructions for it come from
+  `~/.config/opencode/AGENTS.md`. It gets your skills, and not your helper agents, whose models cost money.
+- **It hears a message once it has done what it was at,** and not in the middle of it.
 
 ## When a worker asks
 

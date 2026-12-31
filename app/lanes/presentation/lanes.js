@@ -210,8 +210,8 @@ function showWorker(project, id) {
       if (what === 'open') { showWorker(this.getAttribute('project'), button.dataset.id); return; }
       if (what.startsWith('free-')) {
         what === 'free-ask' ? opened.set(this.source + 'free', '') : opened.delete(this.source + 'free');
-        if (what === 'free-on' || what === 'free-off') await this.during(button, 'One moment…', () => this.post('free-models', { allow:what === 'free-on' }));
-        await this.load(); this.draw();
+        if (what === 'free-on' || what === 'free-off') { await this.during(button, 'One moment…', () => this.post('free-models', { allow:what === 'free-on' })); await this.load(); }
+        this.draw();
         this.querySelector('[data-do^="free-"]')?.focus();
         return;
       }
