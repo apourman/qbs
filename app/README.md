@@ -1,6 +1,6 @@
 # The qbs app
 
-What qbs's icon opens: the page, with the [workshop](../docs/workshop.md), New project, [Bring one in](../docs/bringing-in.md), Setup and each project's
+What qbs's icon opens: the page, with the [workshop](../docs/workshop.md), its first start, New project, [Bring one in](../docs/bringing-in.md), Setup and each project's
 [chat](../docs/chat.md), board, [notes](../docs/adr/0003-notes-editor.md) and where its code is
 [saved](../docs/forgejo.md), in a browser on this computer only. The page
 is a library that [`qbs`](../cli/README.md) serves for `qbs app` and `qbs backlog`. On

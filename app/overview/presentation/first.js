@@ -108,7 +108,7 @@ function gets() {
   if (!sandboxes || !bundled) return '<p class="none">Checking this computer…</p>';
   const list = lacks(), failed = refusedFirst || noGit || sandboxes.failed || bundled.failed, doing = nowDoing();
   if (getting || gettingGit || doing) return `<div class="moved"><b>Getting ready</b><progress max="100" value="${doing ? Math.max(1, Math.round(doneSoFar())) : 0}" aria-label="How far it is"></progress>
-    <p><b>${doing ? timeLeft() : gettingGit ? 'Getting Git, which takes a moment' : 'Beginning'}</b></p><p class="hint">${doing ? `${esc(doing)}. You can close this page: it goes on while qbs runs.` : 'It comes from GitHub, for qbs alone.'}</p></div>`;
+    <p><b>${doing ? timeLeft() : gettingGit ? 'Getting Git, which takes a moment' : 'Beginning'}</b></p><p class="hint">${doing ? `${esc(doing)}. You can close this page: it goes on while qbs runs.` : gettingGit ? 'It comes from GitHub, for qbs alone.' : ''}</p></div>`;
   const cannot = sandboxes.lacks ? `<div class="moved"><b class="bad">This computer cannot run sandboxes yet</b><p>${esc(sandboxes.lacks.what)}</p>
     ${sandboxes.lacks.command ? `<div class="codeline"><code class="command">${esc(sandboxes.lacks.command)}</code><button type="button" class="btn" data-copy="${esc(sandboxes.lacks.command)}">Copy</button></div>` : ''}
     ${sandboxes.lacks.steps.length ? `<ol>${sandboxes.lacks.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}<div><button type="button" class="btn primary" id="check">Check again</button></div>${without()}</div>` : '';

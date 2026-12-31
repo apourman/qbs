@@ -86,8 +86,9 @@ once it ended. Then it carries on its conversation, on a copy of what it had mad
 
 ## The sign-in
 
-The user signs in once, with `qbs workers sign-in`, which runs the agent's own command on their
-terminal in a sandbox. qbs hands the terminal over and reads nothing of it. The agent keeps its
+The user signs in once. Setup and the first start run the agent's own command in a sandbox and show its
+link. `qbs workers sign-in` runs it on the user's
+terminal, which qbs hands over and reads nothing of. The agent keeps its
 sign-in in a folder that every sandbox gets to read, and `core/lanes/data/signins.go` is the only place that
 says where. Anthropic's terms do not let qbs handle it, so qbs never opens a file there.
 
@@ -111,6 +112,21 @@ the sign-in and runs nothing else, where it renews that by itself and uses none 
 told to go on, about 5 seconds later. It first forgets what it knew of the folder, since otherwise the new file is missing
 there for up to 5 seconds. When that does not help either, the user is asked to sign in. `core/tests/sign_in_sandbox_test.go`
 holds all of it with Claude's own command, since none of its guides promises it.
+
+**From the page, the answer goes past qbs.** On a terminal Claude asks for a code from its maker's page. In a
+field on qbs's page that code would go through qbs, which Anthropic's terms forbid. But Claude also waits, as on any
+computer, for the browser to come back to a port of its own, and that needs no code. So:
+
+1. The sandbox gets 16 ports that this computer's browser reaches at `127.0.0.1`, and no others to give out. So the
+   one that Claude takes is one of them.
+2. Claude's `BROWSER` is a script that writes down the address it is to open. That is all qbs reads, and it says
+   nothing secret: which program asks, where to come back to, and a number to check that by.
+3. The user opens it and signs in at Claude's. Their browser brings the answer to that port, which microsandbox
+   connects to the sandbox, where a small program hands it on to Claude at `localhost`. Claude checks it and keeps
+   the sign-in.
+
+`core/lanes/data/door.go` does that. That Claude opens a `BROWSER` with such an address is in none of its guides either, so
+`core/tests/sign_in_sandbox_test.go` holds it, with made-up servers. Codex waits at a port that is always the same.
 
 **What a worker can still do with it** is in [the guide](../workers.md#your-sign-in): read it, and so use it as
 the user could. Claude needs it where it works, and
