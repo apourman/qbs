@@ -21,46 +21,27 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Before, 20 times
+      - name: Before
         shell: bash
         run: |
           git fetch -q --depth 1 origin next
           git show FETCH_HEAD:core/shared/data/program.go > core/shared/data/program.go
           echo 'func PutBack(string) bool { return false }' >> core/shared/data/program.go
-          go test -count=20 -run 'TestAProgramThatIsReplaced|TestARunningProgram' ./core/tests/shared/data
-          go test -count=1 -v -run 'TestAProgramThatIsTaken' ./core/tests/shared/data
+          go test -count=1 -v -run 'TestProbePutProgram' ./core/tests/shared/data
         continue-on-error: true
-      - name: After, 20 times
+      - name: After
         shell: bash
         run: |
           git checkout -q core/shared/data/program.go
           git status --short
-          go test -count=20 -run 'TestAProgramThatIsReplaced|TestARunningProgram' ./core/tests/shared/data
-          go test -count=1 -v -run 'TestAProgramThatIsTaken|TestPutBack' ./core/tests/shared/data
+          go test -count=1 -v -run 'TestProbePutProgram' ./core/tests/shared/data
         continue-on-error: true
-      - name: Defender as Windows sets it
+      - name: A browser for the pages
+        shell: bash
         run: |
-          Set-MpPreference -MAPSReporting Disabled -SubmitSamplesConsent NeverSend # nothing leaves for Microsoft
-          Set-MpPreference -DisableRealtimeMonitoring $false -DisableIOAVProtection $false -DisableBehaviorMonitoring $false
-          foreach ($path in (Get-MpPreference).ExclusionPath) { Remove-MpPreference -ExclusionPath $path }
-          Start-Sleep 5
-          Get-MpComputerStatus | Format-List RealTimeProtectionEnabled, OnAccessProtectionEnabled
-          Get-MpPreference | Format-List DisableRealtimeMonitoring, ExclusionPath, MAPSReporting, SubmitSamplesConsent
-        continue-on-error: true
-      - name: What Defender refuses
-        run: go test -count=1 -v -run TestProbe ./cli/tests/cmd/qbs
-        continue-on-error: true
-      - name: The replacing tests, with Defender
-        run: go test -count=10 -run 'TestAProgramThatIs|TestARunningProgram|TestPutBack' ./core/tests/shared/data
-        continue-on-error: true
-      - name: Updates, with Defender
-        run: go test -count=1 -v -run 'Update|Press|Replaced|Restart' ./core/tests/shared/... ./core/tests/selfupdate/... ./core/tests/overview/... ./cli/tests/selfupdate/... ./cli/tests/cmd/qbs
-        continue-on-error: true
-      - name: A disk without second names
-        run: |
-          "create vdisk file=C:\fat.vhdx maximum=4000 type=expandable`nattach vdisk`ncreate partition primary`nformat fs=exfat quick`nassign letter=V" | Out-File -Encoding ascii fat.txt
-          diskpart /s fat.txt
-          $env:TMP = 'V:\'; $env:TEMP = 'V:\'
-          go test -c -o C:\data.test.exe ./core/tests/shared/data
-          C:\data.test.exe '-test.v' '-test.run' 'TestAProgramThatIs|TestARunningProgram|TestPutBack|TestClear'
+          installed=$(npx --yes @puppeteer/browsers@3.3.1 install "chrome-headless-shell@159.0.8154.112" --path "$RUNNER_TEMP/browser" | tail -n 1)
+          echo "QBS_TEST_CHROME=${installed#* }" >> "$GITHUB_ENV"
+          echo "QBS_TEST_NEEDS_CHROME=1" >> "$GITHUB_ENV"
+      - name: Updates from the page
+        run: go test -count=1 -v -run 'Update|Press|Replaced|Restart' ./cli/tests/cmd/qbs ./app/tests/overview/...
         continue-on-error: true
