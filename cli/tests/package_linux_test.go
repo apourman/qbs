@@ -118,7 +118,7 @@ func TestThePackage(t *testing.T) {
 		t.Fatal(err)
 	}
 	jar, _ := cookiejar.New(nil)
-	browser := &http.Client{Jar: jar, Transport: &http.Transport{DisableKeepAlives: true, Proxy: nil,
+	browser := &http.Client{Jar: jar, Transport: &http.Transport{DisableKeepAlives: true,
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { // qbs.localhost
 			return (&net.Dialer{}).DialContext(ctx, "tcp", "127.0.0.1:"+at.Port())
 		}}}
@@ -140,9 +140,8 @@ func TestThePackage(t *testing.T) {
 		t.Fatalf("%s gave %q", address, page)
 	}
 	if command != "" {
-		var shown struct{ Help struct{ Command string } }
 		sandboxes := get("/api/sandboxes")
-		if err := json.Unmarshal([]byte(sandboxes), &shown); err != nil || !strings.Contains(sandboxes, strings.ReplaceAll(command, `"`, `\"`)) {
+		if !json.Valid([]byte(sandboxes)) || !strings.Contains(sandboxes, strings.ReplaceAll(command, `"`, `\"`)) {
 			t.Errorf("the page says of sandboxes %s, want %s", sandboxes, command)
 		}
 	}

@@ -1,3 +1,6 @@
+// Windows lacks what this installation is made of: its icon is a Linux desktop's, and its paths hold
+// none of the backslashes that an icon's command refuses.
+
 //go:build unix
 
 package data_test
