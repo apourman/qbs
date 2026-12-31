@@ -28,12 +28,7 @@ type Installation struct {
 }
 
 // Notes implements domain.Installation.
-func (i Installation) Notes() (string, error) {
-	if i.NotesFolder == nil {
-		return "", nil
-	}
-	return i.NotesFolder(), nil
-}
+func (i Installation) Notes() string { return i.NotesFolder() }
 
 func (i Installation) folder() (string, error) {
 	local, err := os.UserCacheDir() // %LocalAppData%
@@ -121,6 +116,10 @@ Start-Process -FilePath $env:QBS_PROGRAM -ArgumentList $env:QBS_ARGUMENTS -Worki
 func (i Installation) Open(projects string) error {
 	window, err := i.in("qbs-window.exe")
 	if err != nil {
+		return err
+	}
+	// The first start of a new user has no folder of projects yet.
+	if err := os.MkdirAll(projects, 0o755); err != nil {
 		return err
 	}
 	program, arguments, shows := window, asArgument(projects), "Normal"

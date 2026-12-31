@@ -4,19 +4,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 
 	shared "github.com/apourman/qbs/cli/shared/presentation"
 	overview "github.com/apourman/qbs/core/overview/domain"
 	app "github.com/apourman/qbs/core/overview/usecases"
-	sandboxdomain "github.com/apourman/qbs/core/sandboxes/domain"
 	sandboxes "github.com/apourman/qbs/core/sandboxes/usecases"
 )
 
 // SwitchOnSandboxes switches on the part of Windows that sandboxes need.
 type SwitchOnSandboxes interface {
-	Execute(in sandboxes.SwitchOnSandboxesInput) (bool, error)
+	Execute(in sandboxes.SwitchOnSandboxesInput) (sandboxes.SwitchedOnSandboxes, error)
 }
 
 // SetUp runs qbs setup, which is what opening the download qbs-setup does: after one yes it
@@ -52,9 +50,6 @@ func (c Commands) setUp(stdout io.Writer) error {
 	if err := c.addWebView(); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(shown.Projects, 0o755); err != nil {
-		return err
-	}
 	in := app.InstallQbsInput{Projects: shown.Projects, Open: true}
 	done, err := c.InstallQbs.Execute(in)
 	if err == nil && done.Asks {
@@ -84,15 +79,17 @@ func (c Commands) setUp(stdout io.Writer) error {
 
 // addWebView asks once for the part of Microsoft's that qbs's window needs, where it is missing.
 func (c Commands) addWebView() error {
-	var boxErr error
-	err := c.AddWebView.Execute(app.AddWebViewInput{Ask: func() bool {
-		yes, err := c.ShowBox.Execute(overview.Box{Kind: overview.Question, Says: "qbs's window needs Microsoft's WebView2 Runtime, which this computer does not have.\n\n" +
+	asks, err := c.AddWebView.Execute(app.AddWebViewInput{})
+	if err == nil && asks {
+		var yes bool
+		yes, err = c.ShowBox.Execute(overview.Box{Kind: overview.Question, Says: "qbs's window needs Microsoft's WebView2 Runtime, which this computer does not have.\n\n" +
 			"Download it from Microsoft and install it now? Without it qbs opens in your browser.\n" +
 			"Microsoft's terms: " + overview.WebViewTerms})
-		boxErr = err
-		return yes
-	}})
-	if err = errors.Join(boxErr, err); err != nil {
+		if err == nil && yes {
+			_, err = c.AddWebView.Execute(app.AddWebViewInput{Yes: true})
+		}
+	}
+	if err != nil {
 		// qbs works without it, so the installation goes on.
 		_, err = c.ShowBox.Execute(overview.Box{Says: "WebView2 was not installed, so qbs opens in your browser: " + err.Error()})
 	}
@@ -101,20 +98,23 @@ func (c Commands) addWebView() error {
 
 // switchOn asks once for what only an administrator can switch on.
 func (c Commands) switchOn() error {
-	var boxErr error
-	on, err := c.SwitchOnSandboxes.Execute(sandboxes.SwitchOnSandboxesInput{Ask: func(help sandboxdomain.Help) bool {
-		yes, err := c.ShowBox.Execute(overview.Box{Kind: overview.Question, Says: help.What + "\n\n" +
+	done, err := c.SwitchOnSandboxes.Execute(sandboxes.SwitchOnSandboxesInput{})
+	if err == nil && done.Asks {
+		var yes bool
+		yes, err = c.ShowBox.Execute(overview.Box{Kind: overview.Question, Says: done.Help.What + "\n\n" +
 			"Switch it on now? Windows asks for an administrator, and it works after a restart. Setup in qbs says how to do it later."})
-		boxErr = err
-		return yes
-	}})
-	if err = errors.Join(boxErr, err); err != nil {
+		if err == nil && yes {
+			done, err = c.SwitchOnSandboxes.Execute(sandboxes.SwitchOnSandboxesInput{Yes: true})
+		}
+	}
+	if err != nil {
 		// qbs is installed by now, and its Setup page says the same.
 		_, err = c.ShowBox.Execute(overview.Box{Says: "qbs is installed. " + err.Error()})
 		return err
 	}
-	if on {
-		_, err = c.ShowBox.Execute(overview.Box{Says: "Windows Hypervisor Platform is switched on. Restart the computer before you start a worker."})
+	if done.On {
+		_, err = c.ShowBox.Execute(overview.Box{Says: "Windows Hypervisor Platform is switched on. Restart the computer before you start a worker.\n\n" +
+			"Does qbs still say then that it is off? Switch virtualization on in the computer's own settings (BIOS or UEFI)."})
 	}
 	return err
 }

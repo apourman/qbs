@@ -4,6 +4,7 @@ package presentation
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -71,7 +72,7 @@ type (
 	}
 	// AddWebView installs what qbs's window needs, where Windows lacks it.
 	AddWebView interface {
-		Execute(in app.AddWebViewInput) error
+		Execute(in app.AddWebViewInput) (asks bool, err error)
 	}
 	// ShowBox puts a box of Windows on the screen.
 	ShowBox interface {
@@ -355,7 +356,7 @@ func (c Commands) askAndUninstall(stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	yes, err := c.ShowBox.Execute(overview.Box{Kind: overview.CarefulQuestion, Says: "Remove qbs from this computer?\n\n" + stays(shown.Projects, shown.Notes)})
+	yes, err := c.ShowBox.Execute(overview.Box{Kind: overview.CarefulQuestion, Says: "Remove qbs from this computer?\n\n" + stays(cmp.Or(shown.Projects, c.usualProjects()), shown.Notes)})
 	if err != nil || !yes {
 		return err
 	}
@@ -363,8 +364,18 @@ func (c Commands) askAndUninstall(stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	done.Projects = cmp.Or(done.Projects, c.usualProjects())
 	_, err = c.ShowBox.Execute(overview.Box{Says: tookAway(done)})
 	return err
+}
+
+// usualProjects is the folder that qbs setup made for projects, or "" when there is none. It
+// is named where no icon says which folder was opened.
+func (c Commands) usualProjects() string {
+	if _, err := os.Stat(c.DefaultProjects); err != nil {
+		return ""
+	}
+	return c.DefaultProjects
 }
 
 // boxed runs do, and says in a box why it failed, since its terminal closes with it.

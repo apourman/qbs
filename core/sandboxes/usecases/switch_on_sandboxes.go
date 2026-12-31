@@ -11,15 +11,27 @@ func NewSwitchOnSandboxesUseCase(windows domain.WindowsPart) SwitchOnSandboxesUs
 	return SwitchOnSandboxesUseCase{windows}
 }
 
-// SwitchOnSandboxesInput asks the user, once, after what help says.
-type SwitchOnSandboxesInput struct{ Ask func(help domain.Help) bool }
+// SwitchOnSandboxesInput is the user's answer, which is no until they were asked.
+type SwitchOnSandboxesInput struct{ Yes bool }
 
-// Execute does nothing where the part is on, or where something else is missing, and reports
-// whether it switched the part on.
-func (u SwitchOnSandboxesUseCase) Execute(in SwitchOnSandboxesInput) (bool, error) {
+// SwitchedOnSandboxes is what was done.
+type SwitchedOnSandboxes struct {
+	// Asks says that nothing was done: the part is off, and Help says so.
+	Asks bool
+	Help domain.Help
+	// On says that the part was switched on.
+	On bool
+}
+
+// Execute does nothing where the part is on, or where something else is missing.
+func (u SwitchOnSandboxesUseCase) Execute(in SwitchOnSandboxesInput) (SwitchedOnSandboxes, error) {
 	lack := u.windows.Lacks()
-	if lack != domain.NoHypervisor || !in.Ask(lack.Help()) {
-		return false, nil
+	switch {
+	case lack != domain.NoHypervisor:
+		return SwitchedOnSandboxes{}, nil
+	case !in.Yes:
+		return SwitchedOnSandboxes{Asks: true, Help: lack.Help()}, nil
 	}
-	return true, u.windows.SwitchOn()
+	err := u.windows.SwitchOn()
+	return SwitchedOnSandboxes{On: err == nil}, err
 }

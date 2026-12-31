@@ -104,7 +104,7 @@ $store.Close()`
 		t.Helper()
 		const count = `@(Get-Process qbs, qbs-window -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$env:QBS_FOLDER\*" }).Count`
 		var got string
-		for since := time.Now(); time.Since(since) < time.Minute; time.Sleep(time.Second) {
+		for since := time.Now(); time.Since(since) < machine.Patience; time.Sleep(time.Second) {
 			cmd := exec.Command("powershell", "-NoProfile", "-Command", count)
 			cmd.Env = append(os.Environ(), "QBS_FOLDER="+folder)
 			said, _ := cmd.Output()
@@ -198,7 +198,7 @@ $store.Close()`
 	gone := func(path string) {
 		t.Helper()
 		var err error
-		for since := time.Now(); time.Since(since) < time.Minute; time.Sleep(200 * time.Millisecond) {
+		for since := time.Now(); time.Since(since) < machine.Patience; time.Sleep(200 * time.Millisecond) {
 			if _, err = os.Stat(path); errors.Is(err, fs.ErrNotExist) {
 				return
 			}
@@ -242,7 +242,7 @@ func ends(t *testing.T, ended <-chan error, what string) {
 		if err != nil {
 			t.Fatalf("%s: %v", what, err)
 		}
-	case <-time.After(3 * time.Minute):
+	case <-time.After(3 * machine.Patience): // it downloads, and unpacks
 		shot(t, what+"-hangs")
 		if found := findBox(); found != 0 {
 			t.Fatalf("%s waits at a box: %q", what, textOf(found))
@@ -317,7 +317,7 @@ type shownBox struct {
 // what it says. press clicks its first button, which is Yes or OK.
 func box(t *testing.T, ended <-chan error, picture string) shownBox {
 	t.Helper()
-	for since := time.Now(); time.Since(since) < 3*time.Minute; time.Sleep(200 * time.Millisecond) {
+	for since := time.Now(); time.Since(since) < 3*machine.Patience; time.Sleep(200 * time.Millisecond) {
 		select {
 		case err := <-ended:
 			t.Fatalf("it ended without the box for %s: %v", picture, err)

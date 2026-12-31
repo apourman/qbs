@@ -13,6 +13,10 @@ on:
       - .github/workflows/installer.yml
       - cli/cmd/qbs/main.go
       - cli/overview/presentation/setup.go
+      - cli/overview/presentation/commands.go
+      - core/sandboxes/data/switch_windows.go
+      - core/overview/usecases/show_installation.go
+      - cli/cmd/qbs/dlls_windows.go
       - cli/tests/cmd/qbs/installer_windows_test.go
       - core/overview/data/installation.go
       - core/overview/data/boxes_windows.go

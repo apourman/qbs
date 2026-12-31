@@ -43,7 +43,7 @@ func (c *computer) Open(projects string) error {
 	return nil
 }
 
-func (c *computer) Notes() (string, error) { return notesIn, nil }
+func (c *computer) Notes() string { return notesIn }
 
 func (c *computer) AddWindowIcon(projects string) error {
 	c.did = append(c.did, "window icon for "+projects)

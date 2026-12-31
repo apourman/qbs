@@ -32,7 +32,7 @@ func (s *screen) Execute(box overview.Box) (bool, error) {
 
 type webViewThere struct{}
 
-func (webViewThere) Execute(app.AddWebViewInput) error { return nil }
+func (webViewThere) Execute(app.AddWebViewInput) (bool, error) { return false, nil }
 
 type brokenInstall struct{}
 
@@ -42,7 +42,9 @@ func (brokenInstall) Execute(app.InstallQbsInput) (app.InstalledQbs, error) {
 
 type nothingToSwitchOn struct{}
 
-func (nothingToSwitchOn) Execute(sandboxes.SwitchOnSandboxesInput) (bool, error) { return false, nil }
+func (nothingToSwitchOn) Execute(sandboxes.SwitchOnSandboxesInput) (sandboxes.SwitchedOnSandboxes, error) {
+	return sandboxes.SwitchedOnSandboxes{}, nil
+}
 
 func TestSetUpInstallsOnlyAfterAYesAndShowsWhyItFailed(t *testing.T) {
 	var choices []app.IconChoice

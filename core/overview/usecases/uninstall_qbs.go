@@ -39,10 +39,6 @@ func (u UninstallQbsUseCase) Execute() (UninstalledQbs, error) {
 		return UninstalledQbs{}, nil
 	}
 	// Read before the settings that name it go.
-	notes, err := u.installation.Notes()
-	if err != nil {
-		return UninstalledQbs{}, err
-	}
-	done := UninstalledQbs{Installed: true, Icon: ours, WSL: icon.Distribution(), Projects: icon.Projects(), Notes: notes}
+	done := UninstalledQbs{Installed: true, Icon: ours, WSL: icon.Distribution(), Projects: icon.Projects(), Notes: u.installation.Notes()}
 	return done, u.installation.Remove(ours)
 }

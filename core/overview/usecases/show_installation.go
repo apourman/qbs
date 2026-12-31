@@ -37,6 +37,6 @@ func (u ShowInstallationUseCase) Execute(in ShowInstallationInput) (ShownInstall
 	if folder := icon.Projects(); folder != "" {
 		shown.Projects = folder
 	}
-	shown.Notes, err = u.installation.Notes()
-	return shown, err
+	shown.Notes = u.installation.Notes()
+	return shown, nil
 }

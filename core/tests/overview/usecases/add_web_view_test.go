@@ -12,15 +12,15 @@ func (w *webView) Present() (bool, error) { return w.present, nil }
 func (w *webView) Add() error             { w.added = true; return nil }
 
 func TestOnlyAYesAddsTheMissingWebView(t *testing.T) {
-	for name, c := range map[string]struct{ present, yes, added bool }{
-		"there": {true, true, false},
-		"yes":   {false, true, true},
-		"no":    {false, false, false},
+	for name, c := range map[string]struct{ present, yes, asks, added bool }{
+		"there":     {present: true, yes: true},
+		"not asked": {asks: true},
+		"yes":       {yes: true, added: true},
 	} {
-		view, asked := &webView{present: c.present}, false
-		err := app.NewAddWebViewUseCase(view).Execute(app.AddWebViewInput{Ask: func() bool { asked = true; return c.yes }})
-		if err != nil || asked == c.present || view.added != c.added {
-			t.Errorf("%s: asked %v, added %v, %v", name, asked, view.added, err)
+		view := &webView{present: c.present}
+		asks, err := app.NewAddWebViewUseCase(view).Execute(app.AddWebViewInput{Yes: c.yes})
+		if err != nil || asks != c.asks || view.added != c.added {
+			t.Errorf("%s: asks %v, added %v, %v", name, asks, view.added, err)
 		}
 	}
 }

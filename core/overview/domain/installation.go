@@ -108,7 +108,7 @@ type Installation interface {
 	// installed.
 	Open(projects string) error
 	// Notes returns the folder of the user's notes.
-	Notes() (string, error)
+	Notes() string
 	// Remove closes qbs and its window, and takes away the folder, the PATH entry, what the
 	// window kept and the settings of qbs, but no project or note. It takes the icon too
 	// when icon says so.
