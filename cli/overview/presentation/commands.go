@@ -78,6 +78,10 @@ type (
 	ShowBox interface {
 		Execute(box overview.Box) (yes bool, err error)
 	}
+	// ShowProgress shows a box of Windows while qbs works.
+	ShowProgress interface {
+		Execute(progress overview.Progress) (done func())
+	}
 	// ReadKey reads the key that keeps others on this computer out.
 	ReadKey interface{ Execute() (overview.Key, error) }
 	// CheckConnection reports whether a connection comes from this user.
@@ -122,10 +126,11 @@ type Commands struct {
 	// UninstallQbs are nil elsewhere.
 	InstallQbs   InstallQbs
 	UninstallQbs UninstallQbs
-	// ShowInstallation, ShowBox and SwitchOnSandboxes serve qbs setup and uninstall --ask,
+	// ShowInstallation, ShowBox, ShowProgress and SwitchOnSandboxes serve qbs setup and uninstall --ask,
 	// on Windows. DefaultProjects is the folder of projects for one who has no icon yet.
 	ShowInstallation  ShowInstallation
 	ShowBox           ShowBox
+	ShowProgress      ShowProgress
 	SwitchOnSandboxes SwitchOnSandboxes
 	AddWebView        AddWebView
 	DefaultProjects   string
@@ -368,7 +373,9 @@ func (c Commands) askAndUninstall(stdout io.Writer) error {
 	if err != nil || !yes {
 		return err
 	}
+	closeProgress := c.ShowProgress.Execute(overview.Progress{Title: "Removing qbs", Says: "qbs is being removed.", Endless: true})
 	done, err := c.UninstallQbs.Execute()
+	closeProgress()
 	if err != nil {
 		return err
 	}

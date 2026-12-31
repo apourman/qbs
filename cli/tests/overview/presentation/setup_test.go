@@ -32,6 +32,15 @@ func (s *screen) Execute(box overview.Box) (bool, error) {
 	return s.yes, nil
 }
 
+// progress counts the progress boxes that were opened, and those still open.
+type progress struct{ opened, open int }
+
+func (p *progress) Execute(overview.Progress) func() {
+	p.opened++
+	p.open++
+	return func() { p.open-- }
+}
+
 type webViewThere struct{}
 
 func (webViewThere) Execute(app.AddWebViewInput) (bool, error) { return false, nil }
@@ -51,6 +60,8 @@ func (nothingToSwitchOn) Execute(sandboxes.SwitchOnSandboxesInput) (sandboxes.Sw
 func TestSetUpInstallsOnlyAfterAYesAndShowsWhyItFailed(t *testing.T) {
 	var choices []app.IconChoice
 	commands := presentation.Commands{InstallQbs: installing{&choices}, ShowInstallation: installation{t.TempDir()}, SwitchOnSandboxes: nothingToSwitchOn{}, AddWebView: webViewThere{}}
+	shown := &progress{}
+	commands.ShowProgress = shown
 	for _, yes := range []bool{false, true} {
 		choices = nil
 		s := &screen{yes: yes}
@@ -66,6 +77,9 @@ func TestSetUpInstallsOnlyAfterAYesAndShowsWhyItFailed(t *testing.T) {
 		if !slices.Equal(choices, want) || len(s.boxes) != boxes || !strings.Contains(s.boxes[0].Says, "Install qbs again") {
 			t.Errorf("yes %v: chose %v, showed %+v", yes, choices, s.boxes)
 		}
+		if yes != (shown.opened > 0) || shown.open != 0 {
+			t.Errorf("yes %v: progress boxes %+v", yes, *shown)
+		}
 		if yes && s.boxes[1].Kind != overview.CarefulQuestion {
 			t.Error("Enter takes the icon of the other qbs")
 		}
@@ -80,13 +94,17 @@ func TestSetUpInstallsOnlyAfterAYesAndShowsWhyItFailed(t *testing.T) {
 func TestRemovingFromWindowsListAsksFirstAndSaysWhereThingsStay(t *testing.T) {
 	for _, yes := range []bool{false, true} {
 		s := &screen{yes: yes}
-		commands := presentation.Commands{ShowInstallation: installation{`C:\code`}, ShowBox: s,
+		shown := &progress{}
+		commands := presentation.Commands{ShowInstallation: installation{`C:\code`}, ShowBox: s, ShowProgress: shown,
 			UninstallQbs: uninstalled{Installed: true, Icon: true, Projects: `C:\code`, Notes: `C:\notes`}}
 		if err := commands.Uninstall([]string{"--ask"}, io.Discard); err != nil {
 			t.Fatal(err)
 		}
 		if yes != (len(s.boxes) == 2) || s.boxes[0].Kind != overview.CarefulQuestion {
 			t.Fatalf("yes %v: showed %+v", yes, s.boxes)
+		}
+		if yes != (shown.opened == 1) || shown.open != 0 {
+			t.Errorf("yes %v: progress boxes %+v", yes, *shown)
 		}
 		for _, box := range s.boxes {
 			if !strings.Contains(box.Says, `Projects: C:\code`) || !strings.Contains(box.Says, `Notes: C:\notes`) {

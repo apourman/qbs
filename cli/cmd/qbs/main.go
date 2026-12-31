@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"time"
 
@@ -88,6 +89,9 @@ func init() {
 }
 
 func main() {
+	self, _ := os.Executable()
+	args := arguments(runtime.GOOS, self, os.Args[1:])
+	leaveTerminal(args)
 	// Names from other people's files are in what qbs prints, so none of it
 	// may steer the terminal.
 	stdout, stderr := shared.Terminal(os.Stdout), shared.Terminal(os.Stderr)
@@ -95,8 +99,7 @@ func main() {
 	// Every part runs "git" by that name, so which one that is comes before all of them.
 	home, _ := os.UserHomeDir()
 	releasefiles.NewOwnGit(home).Use()
-	self, _ := os.Executable()
-	if err := commands().Run(arguments(runtime.GOOS, self, os.Args[1:]), os.Stdin, stdout, stderr); err != nil {
+	if err := commands().Run(args, os.Stdin, stdout, stderr); err != nil {
 		fmt.Fprintln(stderr, "qbs:", err)
 		if errors.Is(err, updatecli.ErrPartFailed) {
 			os.Exit(selfupdatedomain.PartFailed)
@@ -113,6 +116,11 @@ func arguments(system, program string, args []string) []string {
 		return []string{"setup"}
 	}
 	return args
+}
+
+// onlyBoxes reports whether args run what talks to its user in boxes alone.
+func onlyBoxes(args []string) bool {
+	return slices.Equal(args, []string{"setup"}) || slices.Equal(args, []string{"uninstall", "--ask"})
 }
 
 // commands wires the outbound adapters into the use cases the CLI runs.

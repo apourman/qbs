@@ -89,14 +89,14 @@ func (c Commands) setUp(stdout io.Writer) error {
 	if err != nil || !yes {
 		return err
 	}
-	if _, err := fmt.Fprintln(stdout, "Installing qbs. This window closes by itself."); err != nil {
+	if _, err := fmt.Fprintln(stdout, "Installing qbs."); err != nil {
 		return err
 	}
 	if err := c.addWebView(); err != nil {
 		return err
 	}
 	in := app.InstallQbsInput{Projects: shown.Projects, Open: true}
-	done, err := c.InstallQbs.Execute(in)
+	done, err := c.installShowing(in)
 	if err == nil && done.Asks {
 		var take bool
 		take, err = c.ShowBox.Execute(overview.Box{Kind: overview.CarefulQuestion, Says: fmt.Sprintf(
@@ -108,7 +108,7 @@ func (c Commands) setUp(stdout io.Writer) error {
 		if take {
 			in.Icon = app.IconOpensThisQbs
 		}
-		done, err = c.InstallQbs.Execute(in)
+		done, err = c.installShowing(in)
 	}
 	if err != nil {
 		return err
@@ -122,6 +122,13 @@ func (c Commands) setUp(stdout io.Writer) error {
 	return c.switchOn()
 }
 
+// installShowing runs InstallQbs under a box that says how far its downloads are.
+func (c Commands) installShowing(in app.InstallQbsInput) (app.InstalledQbs, error) {
+	closeProgress := c.ShowProgress.Execute(overview.Progress{Title: "Installing qbs", Says: "qbs is being installed. This takes a moment."})
+	defer closeProgress()
+	return c.InstallQbs.Execute(in)
+}
+
 // addWebView asks once for the part of Microsoft's that qbs's window needs, where it is missing.
 func (c Commands) addWebView() error {
 	asks, err := c.AddWebView.Execute(app.AddWebViewInput{})
@@ -131,7 +138,9 @@ func (c Commands) addWebView() error {
 			"Download it from Microsoft and install it now? Without it qbs opens in your browser.\n" +
 			"Microsoft's terms: " + overview.WebViewTerms})
 		if err == nil && yes {
+			closeProgress := c.ShowProgress.Execute(overview.Progress{Title: "Installing qbs", Says: "Installing Microsoft's WebView2 Runtime.", Endless: true})
 			_, err = c.AddWebView.Execute(app.AddWebViewInput{Yes: true})
+			closeProgress()
 		}
 	}
 	if err != nil {
@@ -149,7 +158,9 @@ func (c Commands) switchOn() error {
 		yes, err = c.ShowBox.Execute(overview.Box{Kind: overview.Question, Says: done.Help.What + "\n\n" +
 			"Switch it on now? Windows asks for an administrator, and it works after a restart. Setup in qbs says how to do it later."})
 		if err == nil && yes {
+			closeProgress := c.ShowProgress.Execute(overview.Progress{Title: "Installing qbs", Says: "Switching Windows Hypervisor Platform on.", Endless: true})
 			done, err = c.SwitchOnSandboxes.Execute(sandboxes.SwitchOnSandboxesInput{Yes: true})
+			closeProgress()
 		}
 	}
 	if err != nil {

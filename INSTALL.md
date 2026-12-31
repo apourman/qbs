@@ -11,7 +11,7 @@ need Git. On a computer without it, Setup in `qbs app` offers to fetch one for q
    `qbs-setup_<version>_windows_amd64.exe`, or `..._arm64.exe` for a computer with an ARM
    processor.
 2. Open it. Windows may warn first, see [below](#what-windows-says-about-an-unknown-publisher).
-3. Press **Yes** when qbs asks whether to install it.
+3. Press **Yes** when qbs asks whether to install it. A box shows how far it is.
 
 qbs installs for your Windows user only, with no administrator and no WSL, gets its window and
 what its workers need from the same release, adds itself to the Start menu and opens. Its

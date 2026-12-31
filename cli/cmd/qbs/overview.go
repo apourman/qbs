@@ -102,9 +102,11 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 		installation := overviewfiles.Installation{Name: installName, Desktop: desktop, Settings: settings, NotesFolder: notesFolder}
 		commands.ShowInstallation = overview.NewShowInstallationUseCase(installation)
 		commands.ShowBox = overview.NewShowBoxUseCase(overviewfiles.Boxes{})
+		progress := &overviewfiles.Progress{}
+		commands.ShowProgress = overview.NewShowProgressUseCase(progress)
 		commands.SwitchOnSandboxes = sandboxes.SwitchOnSandboxes
 		commands.AddWebView = overview.NewAddWebViewUseCase(overviewfiles.WebView{Client: http.DefaultClient})
-		commands.InstallQbs = overview.NewInstallQbsUseCase(installation, releasefiles.GitHub{Client: http.DefaultClient}, version, runtime.GOARCH)
+		commands.InstallQbs = overview.NewInstallQbsUseCase(installation, releasefiles.GitHub{Client: &http.Client{Transport: progress.Counted(http.DefaultTransport)}}, version, runtime.GOARCH)
 		commands.UninstallQbs = overview.NewUninstallQbsUseCase(installation)
 	}
 	return commands
