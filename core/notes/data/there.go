@@ -135,7 +135,7 @@ func (t There) Memories(project string) notes.Kept {
 	}
 	project = t.at(project)
 	if local := named(project, ".claude", "settings.local.json"); local != "" {
-		return notes.Kept{Dir: local}
+		return notes.Kept{Dir: local, Named: true}
 	}
 	unseen := named(project, ".claude", "settings.json") != ""
 	if all := named(user, ".claude", "settings.json"); all != "" {

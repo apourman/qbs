@@ -640,3 +640,66 @@ func TestWhereTheKeysAreAnAddressStaysAsItIs(t *testing.T) {
 		t.Errorf("origin = %q, want %q", got, address)
 	}
 }
+
+func TestAProjectsOwnFilesDoNotChooseNotesOutsideIt(t *testing.T) {
+	h := newHouse(t, false)
+	dir := h.Path("old", "box")
+	plain(t, dir, map[string]string{"a.txt": "a", ".gitignore": ".claude\n.research\n.specs\n", ".backlog/items/001-a.md": "---\ntitle: A\nstatus: open\n---\n"})
+	keys, other := h.Path("keys"), h.Path("vault", "other")
+	for at, text := range map[string]string{
+		filepath.Join(keys, "id"): "secret", filepath.Join(other, "research", "theirs.md"): "theirs",
+		filepath.Join(other, "project.md"): "---\ncode: \"~/old/other\"\nnotes: here\nsave-online: true\n---\n", filepath.Join(dir, ".claude", "settings.local.json"): "{" + shared.MemoryLine(keys) + "}",
+	} {
+		if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(at, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	machine.Link(t, filepath.Join(other, "research"), filepath.Join(dir, ".research"))
+	machine.Link(t, keys, filepath.Join(dir, ".specs"))
+	real := func(path string) string {
+		found, err := sharedfiles.RealPath(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return found
+	}
+	found, err := h.look.Execute(making.LookAtOriginalInput{From: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var asked []string
+	for _, one := range found.Notes.Pointed {
+		asked = append(asked, one.Folder)
+	}
+	slices.Sort(asked)
+	if want := []string{real(keys), real(filepath.Join(other, "research"))}; !slices.Equal(asked, want) || found.Notes.Files != 1 {
+		t.Errorf("asked about %v, not %v, with %d other files", asked, want, found.Notes.Files)
+	}
+
+	done := h.bring(dir, "crate")
+	if len(done.Stayed) != 2 {
+		t.Errorf("stayed: %v", done.Stayed)
+	}
+	for at := range machine.Snapshot(t, h.Path("vault", "crate")) {
+		if base := filepath.Base(at); base == "id" || base == "theirs.md" {
+			t.Errorf("%s was taken without a yes", at)
+		}
+	}
+	// A card from there says what becomes of another project's notes.
+	if card := h.Read("vault", "crate", "project.md"); strings.Contains(card, "save-online: true") {
+		t.Errorf("the other project's card came along:\n%s", card)
+	}
+
+	// The user sees the one folder and says yes to it.
+	done = h.bringIn.Execute(workflows.BringInProjectInput{LookAtOriginalInput: making.LookAtOriginalInput{From: dir, Name: "chest"},
+		Folders: []string{real(filepath.Join(other, "research"))}, Report: func(workflows.Step) {}})
+	if done.Name != "chest" || h.Read("vault", "chest", "research", "theirs.md") != "theirs" || len(done.Stayed) != 1 {
+		t.Errorf("after a yes: %+v", done)
+	}
+	if _, err := os.Stat(h.Path("vault", "chest", "specs", "id")); err == nil {
+		t.Error("the folder without a yes came along")
+	}
+}

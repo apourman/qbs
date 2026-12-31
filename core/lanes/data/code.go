@@ -388,6 +388,9 @@ func (c *Code) BringIn(ctx context.Context, project lanes.Project, w lanes.Worke
 	if err != nil {
 		return lanes.Merged{}, err
 	}
+	if refusal, err := c.points(ctx, project, now.Commit, tree); err != nil || refusal != "" {
+		return lanes.Merged{Refusal: refusal}, err
+	}
 	env := alone
 	for _, who := range []string{"AUTHOR", "COMMITTER"} {
 		// It is the user who brings it in. Without a name of theirs it is qbs.
@@ -407,6 +410,26 @@ func (c *Code) BringIn(ctx context.Context, project lanes.Project, w lanes.Worke
 		return lanes.Merged{}, err
 	}
 	return c.move(ctx, project, now.Branch, commit)
+}
+
+// points says why what tree changes in from is not brought in, or "".
+func (c *Code) points(ctx context.Context, project lanes.Project, from, tree string) (string, error) {
+	out, err := c.in(ctx, project, nil, "diff-tree", "-r", "--no-renames", "-z", from, tree)
+	if err != nil {
+		return "", err
+	}
+	// Each change is a line that starts with the modes before and after, then its path.
+	fields := strings.Split(out, "\x00")
+	for i := 0; i+1 < len(fields); i += 2 {
+		modes := strings.Fields(fields[i])
+		if len(modes) < 2 || modes[1] == "000000" { // it takes the path away
+			continue
+		}
+		if refusal := lanes.PointerRefusal(fields[i+1], modes[1] == "120000"); refusal != "" {
+			return refusal, nil
+		}
+	}
+	return "", nil
 }
 
 func (c *Code) person(ctx context.Context, project lanes.Project, who string) (name, email string, ok bool) {

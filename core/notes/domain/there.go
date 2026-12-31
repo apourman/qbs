@@ -17,6 +17,9 @@ type Part struct {
 	Kind string
 	// Skip are the paths in Folder that are not of this part.
 	Skip []string
+	// Pointed says that the project's own files lead to Folder, which is outside the project,
+	// so it comes along only when the user says so.
+	Pointed bool
 }
 
 // Holding is what is in a part.
@@ -67,9 +70,14 @@ type BroughtNotes interface {
 	Unpoint(project string) error
 }
 
-// Parts returns what to copy of the notes that were found of a project, whose folder in the notes
-// folder there is home, or "". kept is where Claude keeps its memories, and real follows links.
-func Parts(found shared.Notes, home string, kept Kept, real func(string) string) []Part {
+// Parts returns what to copy of the notes that were found of the project whose code is in the
+// folder project. home is its folder in the notes folder there, or "", and own says that it is
+// surely this project's. kept is where Claude keeps its memories, and real follows links.
+func Parts(found shared.Notes, project, home string, own bool, kept Kept, real func(string) string) []Part {
+	// What is in the project, or in its own folder in the notes folder, is its own.
+	mine := func(path, folder string) bool {
+		return within(folder, project) || own && home != "" && (within(path, home) || within(folder, real(home)))
+	}
 	var parts []Part
 	for _, kind := range slices.Concat(shared.NoteFolders, []string{shared.Memory}) {
 		folder := found.Folders[kind]
@@ -77,13 +85,23 @@ func Parts(found shared.Notes, home string, kept Kept, real func(string) string)
 		if !folder.There || kind == shared.Memory && kept.ForAll && folder.Path == kept.Dir {
 			continue
 		}
-		parts = append(parts, Part{Folder: real(folder.Path), Kind: kind})
+		at := real(folder.Path)
+		// The folder that Claude names by itself is not one that the project's files chose.
+		chosen := kind != shared.Memory || kept.Named
+		parts = append(parts, Part{Folder: at, Kind: kind, Pointed: chosen && !mine(folder.Path, at)})
 	}
 	if home != "" {
 		skip := append(slices.Clone(shared.NoteFolders), shared.Memory, shared.NotesCard)
-		parts = append(parts, Part{Folder: real(home), Skip: skip})
+		parts = append(parts, Part{Folder: real(home), Skip: skip, Pointed: !own})
 	}
 	return parts
+}
+
+// within reports whether path is the folder dir or in it. Both are written as one system writes
+// them.
+func within(path, dir string) bool {
+	slashed := func(p string) string { return strings.TrimSuffix(strings.ReplaceAll(p, `\`, "/"), "/") + "/" }
+	return path != "" && dir != "" && strings.HasPrefix(slashed(path), slashed(dir))
 }
 
 // Besides returns the folders of found that are beside the code, by what they are called there, so

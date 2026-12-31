@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	web "github.com/apourman/qbs/app/shared/presentation"
+	notes "github.com/apourman/qbs/core/notes/usecases"
 	projects "github.com/apourman/qbs/core/projects/domain"
 	making "github.com/apourman/qbs/core/projects/usecases"
 	workflows "github.com/apourman/qbs/core/workflows/usecases"
@@ -27,6 +28,8 @@ type originalBody struct {
 	From  string   `json:"from"`
 	Name  string   `json:"name"`
 	Paths []string `json:"paths"`
+	// Folders are those outside the project that the user said yes to as its notes.
+	Folders []string `json:"folders"`
 }
 
 // originalView is a project to bring in. Refusal says why it cannot be, and is all there is
@@ -61,6 +64,15 @@ type originalView struct {
 	NoMemories bool           `json:"noMemories"`
 	SharedWith []string       `json:"sharedWith"`
 	Working    bool           `json:"working"`
+	Pointed    []pointedView  `json:"pointed"`
+}
+
+// pointedView is a folder outside the project that its own files lead to. Folder says yes to it,
+// and Shown is how it is read.
+type pointedView struct {
+	Folder string   `json:"folder"`
+	Shown  string   `json:"shown"`
+	Kinds  []string `json:"kinds"`
 }
 
 type branchView struct {
@@ -95,6 +107,7 @@ type broughtView struct {
 	Problem string       `json:"problem"`
 	Texts   int          `json:"texts"`
 	Left    []string     `json:"left"`
+	Stayed  []string     `json:"stayed"`
 }
 
 func viewBranch(b projects.Branch) branchView { return branchView{b.Name, b.Ahead, b.Behind, b.Newer} }
@@ -111,6 +124,7 @@ func viewOriginal(found workflows.LookedAtOriginal) originalView {
 		Ignored: views(code.Ignored, func(i projects.Ignored) ignoredView { return ignoredView(i) }),
 		Notes:   found.Notes.Kinds, NotesBytes: found.Notes.Bytes, LeadOut: append([]string{}, found.Notes.LeadOut...),
 		NoMemories: found.Notes.ForAll || found.Notes.Unseen, SharedWith: views(found.Notes.Others, short), Working: found.Notes.Working,
+		Pointed: views(found.Notes.Pointed, func(f notes.PointedFolder) pointedView { return pointedView{f.Folder, short(f.Folder), f.Kinds} }),
 	}
 	for _, branch := range code.Branches {
 		switch {
@@ -155,14 +169,14 @@ func addBring(mux *http.ServeMux, page Page) {
 		// It goes on when the browser stops listening, as making a project does.
 		say := lines(w)
 		done := page.BringInProject.Execute(workflows.BringInProjectInput{
-			LookAtOriginalInput: making.LookAtOriginalInput{From: body.From, Name: body.Name}, Paths: body.Paths,
+			LookAtOriginalInput: making.LookAtOriginalInput{From: body.From, Name: body.Name}, Paths: body.Paths, Folders: body.Folders,
 			Report: func(step workflows.Step) {
 				say(createView{Step: step.Name, State: step.State, Text: brief(short(step.Text))})
 			},
 		})
 		if done.Name != "" || done.Refusal != "" { // a step that failed said so
 			say(broughtView{Project: done.Name, Refusal: brief(done.Refusal), Behind: views(done.Code.Updated, viewBranch), Apart: views(done.Code.Apart, viewBranch),
-				Server: done.Code.Server, Problem: done.Code.Problem, Texts: done.Code.Texts, Left: append([]string{}, done.Left...)})
+				Server: done.Code.Server, Problem: done.Code.Problem, Texts: done.Code.Texts, Left: append([]string{}, done.Left...), Stayed: views(done.Stayed, short)})
 		}
 	})
 }

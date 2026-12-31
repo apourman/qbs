@@ -2,6 +2,7 @@ package usecases
 
 import (
 	"path"
+	"slices"
 	"time"
 
 	notes "github.com/apourman/qbs/core/notes/domain"
@@ -26,6 +27,16 @@ type NotesThere struct {
 	Working bool
 	// Refusal says why they cannot be brought in, or "".
 	Refusal string
+	// Pointed are folders outside the project that its own files lead to. They are not counted
+	// above, and come along only when the user says so.
+	Pointed []PointedFolder
+}
+
+// PointedFolder is one of NotesThere.Pointed, with the kinds of notes that qbs would take it
+// as, "" for what else is in a project's folder in the notes folder.
+type PointedFolder struct {
+	Folder string
+	Kinds  []string
 }
 
 // LookAtNotesThereUseCase says what notes a project to bring in has.
@@ -49,6 +60,15 @@ func (u LookAtNotesThereUseCase) Execute(place shared.Place) (NotesThere, error)
 	looked := NotesThere{Kinds: map[string]int{}, ForAll: found.kept.ForAll, Unseen: found.kept.Unseen, Others: found.kept.Others}
 	looked.Working = notes.Working(there.Worked(place.Folder), u.now())
 	for _, part := range found.parts {
+		// It is not looked into before the user says yes: it can be a whole disk.
+		if part.Pointed {
+			i := slices.IndexFunc(looked.Pointed, func(p PointedFolder) bool { return p.Folder == part.Folder })
+			if i < 0 {
+				i, looked.Pointed = len(looked.Pointed), append(looked.Pointed, PointedFolder{Folder: part.Folder})
+			}
+			looked.Pointed[i].Kinds = append(looked.Pointed[i].Kinds, part.Kind)
+			continue
+		}
 		holds, err := there.Holds(part)
 		if err != nil {
 			return looked, err
@@ -97,13 +117,15 @@ func findThere(there notes.There, place shared.Place) (thereNotes, error) {
 		return at, err
 	}
 	// Links beside the code can lead to the project's folder in the notes folder.
-	home := ""
+	home, own := "", false
 	for _, one := range homes {
 		if found.Dir != "" && there.Same(one.Dir, found.Dir) {
 			home, at.card = one.Dir, there.Card(one.Dir)
+			// A link of the project's can lead to the folder of another one.
+			own = found.Apart || there.Same(one.Code, project)
 			break
 		}
 	}
-	at.parts = notes.Parts(found, home, at.kept, there.Real)
+	at.parts = notes.Parts(found, project, home, own, at.kept, there.Real)
 	return at, nil
 }

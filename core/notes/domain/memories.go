@@ -11,6 +11,8 @@ type Kept struct {
 	// Others are other folders of code that Claude has Dir for too, since it names it after the
 	// path of the code. What is in it can be theirs.
 	Others []string
+	// Named says that the project's own settings name Dir.
+	Named bool
 }
 
 // Setting is a line that a file on this computer needs, so that Claude keeps the memories of a

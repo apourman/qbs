@@ -1,0 +1,31 @@
+package domain
+
+import (
+	"slices"
+	"strings"
+
+	shared "github.com/apourman/qbs/core/shared/domain"
+)
+
+// claudeHere is the file of Claude's settings for this computer alone, which can name any folder
+// as the one with the project's memories.
+const claudeHere = ".claude/settings.local.json"
+
+// PointerRefusal says why work that adds or changes path is not brought in, or "". link says that
+// it is a link there. Such work would have qbs take a folder that the user never saw as the
+// project's notes.
+func PointerRefusal(path string, link bool) string {
+	// A file system can take these for one name, so no case counts, and Windows leaves out dots
+	// and spaces at a name's end.
+	parts := strings.Split(strings.ToLower(path), "/")
+	for i, part := range parts {
+		parts[i] = strings.TrimRight(part, ". ")
+	}
+	switch name := strings.Join(parts, "/"); {
+	case name == claudeHere:
+		return "qbs did not bring this in. It changes " + path + ", which can name any folder as the one with this project's notes. Have the worker take that out."
+	case link && (name == ".claude" || slices.ContainsFunc(shared.NoteFolders, func(kind string) bool { return name == "."+kind })):
+		return "qbs did not bring this in. It makes " + path + " a link, which can lead to any folder, and qbs would take that as this project's notes. Have the worker take the link out."
+	}
+	return ""
+}
