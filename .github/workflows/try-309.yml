@@ -21,34 +21,12 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: How Defender is set here
+      - name: What gives way
+        run: go test -count=1 -v -run TestProbe ./core/tests/shared/data
         continue-on-error: true
-        run: |
-          Get-MpComputerStatus | Format-List AMRunningMode, AntivirusEnabled, RealTimeProtectionEnabled, OnAccessProtectionEnabled, BehaviorMonitorEnabled, IsTamperProtected
-          Get-MpPreference | Format-List Disable*, ExclusionPath, ExclusionProcess, ExclusionExtension
-          Get-ComputerInfo -Property WindowsProductName, OsBuildNumber
-      - name: The replacing test, as it was
-        run: go test -count=30 -run TestARunningProgramIsReplaced ./core/tests/shared/data
+      - name: The replacing tests
+        run: go test -count=1 -v -run 'TestAProgramThatIs|TestARunningProgram' ./core/tests/shared/data
         continue-on-error: true
-      - name: Ways to replace
-        run: go test -count=1 -v -run TestProbeWays ./core/tests/shared/data
-        continue-on-error: true
-      - name: Defender as Windows sets it
-        run: |
-          Set-MpPreference -DisableRealtimeMonitoring $false -DisableIOAVProtection $false -DisableBehaviorMonitoring $false
-          Set-MpPreference -MAPSReporting Disabled -SubmitSamplesConsent NeverSend # nothing leaves for Microsoft
-          foreach ($path in (Get-MpPreference).ExclusionPath) { Remove-MpPreference -ExclusionPath $path }
-          Start-Service WinDefend -ErrorAction Continue
-          Start-Sleep 5
-          Get-MpComputerStatus | Format-List AMRunningMode, AntivirusEnabled, RealTimeProtectionEnabled, OnAccessProtectionEnabled, BehaviorMonitorEnabled
-          Get-MpPreference | Format-List DisableRealtimeMonitoring, ExclusionPath, MAPSReporting, SubmitSamplesConsent
-        continue-on-error: true
-      - name: What Defender says
-        run: go test -count=1 -v -run TestProbeWhat ./core/tests/shared/data; Get-MpThreatDetection | Format-List Resources, ThreatStatusID, ActionSuccess, InitialDetectionTime
-        continue-on-error: true
-      - name: Ways to replace, with Defender
-        run: go test -count=1 -v -run TestProbeWays ./core/tests/shared/data
-        continue-on-error: true
-      - name: The replacing test, as it was, with Defender
-        run: go test -count=30 -run TestARunningProgramIsReplaced ./core/tests/shared/data
+      - name: The replacing tests, 10 times beside a busy computer
+        run: go test -count=10 -run 'TestAProgramThatIsRead|TestARunningProgram' ./core/tests/shared/data
         continue-on-error: true

@@ -2,13 +2,18 @@ package data_test
 
 import (
 	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -102,6 +107,110 @@ func TestARunningProgramIsReplacedWithoutAMomentWithoutOne(t *testing.T) {
 	}
 	if got, err := os.ReadFile(path); err != nil || string(got) != string(next[1]) {
 		t.Errorf("the last one is not in place: %v", err)
+	}
+}
+
+// A virus scanner, or whatever else reads the program meanwhile, keeps the new one from its place
+// for as long as it does. Windows then lets nobody take away a second name of a program that runs.
+func TestAProgramThatIsReadWhileItIsReplacedIsThereAllTheTime(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, machine.Exe("qbs"))
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	program, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, program, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for round := range 5 {
+		end := machine.Wait(t, path, "")
+		reads, err := os.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var read sync.WaitGroup
+		read.Go(func() {
+			time.Sleep(300 * time.Millisecond)
+			reads.Close()
+		})
+		stop := make(chan struct{})
+		var gone atomic.Int32
+		for range 3 {
+			read.Go(func() {
+				for {
+					select {
+					case <-stop:
+						return
+					default:
+						if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+							gone.Add(1)
+						}
+					}
+				}
+			})
+		}
+		err = data.PutProgram(program, path, 0o755, nil)
+		close(stop)
+		read.Wait()
+		if n := gone.Load(); err != nil || n > 0 {
+			t.Errorf("round %d: %v, and %d looks found no program", round, err, n)
+		}
+		end()
+	}
+}
+
+// Windows refuses to open or to start what it takes for a virus, with an error of its own, or
+// takes the file away. It may do so once the new program is in its place.
+func TestAProgramThatIsTakenForAVirusLeavesTheEarlierOne(t *testing.T) {
+	const virus = syscall.Errno(225) // ERROR_VIRUS_INFECTED, which no other system has
+	for name, c := range map[string]struct {
+		check func(file string, inPlace bool) error
+		taken bool
+	}{
+		"while it is tried": {func(file string, _ bool) error {
+			return fmt.Errorf("start %s: %w", file, &fs.PathError{Op: "fork/exec", Path: file, Err: virus})
+		}, true},
+		"in its place": {func(file string, inPlace bool) error {
+			if inPlace {
+				return &fs.PathError{Op: "fork/exec", Path: file, Err: virus}
+			}
+			return nil
+		}, true},
+		"gone from its place": {func(file string, inPlace bool) error {
+			if !inPlace {
+				return nil
+			}
+			if err := os.Remove(file); err != nil {
+				t.Error(err)
+			}
+			_, err := os.Stat(file)
+			return err
+		}, runtime.GOOS == "windows"},
+		"it only does not start there": {func(_ string, inPlace bool) error {
+			if inPlace {
+				return errors.New("it ends at once")
+			}
+			return nil
+		}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "qbs.exe")
+			if err := os.WriteFile(path, []byte("earlier"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			err := data.PutProgram([]byte("later"), path, 0o755, func(file string) error { return c.check(file, file == path) })
+			if got, _ := os.ReadFile(path); err == nil || string(got) != "earlier" || len(filesIn(t, dir)) != 1 {
+				t.Errorf("%v, leaving %q in %q", err, got, filesIn(t, dir))
+			}
+			if taken := err != nil && strings.Contains(err.Error(), "for a virus"); taken != c.taken {
+				t.Errorf("it says %v", err)
+			}
+		})
 	}
 }
 
