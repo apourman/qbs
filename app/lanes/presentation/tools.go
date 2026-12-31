@@ -214,7 +214,9 @@ func (t Tools) use(ctx context.Context, project lanes.Project, name string, in a
 		if _, err := t.ShowWorker.Execute(workers.ShowWorkerInput{Project: project, ID: in.Worker}); err != nil {
 			return "", err
 		}
-		t.StopWorker.Execute(workers.StopWorkerInput{Project: project, ID: in.Worker})
+		if err := t.StopWorker.Execute(workers.StopWorkerInput{Project: project, ID: in.Worker}); err != nil {
+			return "", err
+		}
 		return "It is stopped. What it made is kept.", nil
 	case "end_command":
 		refusal, err := t.EndCommand.Execute(ctx, workers.EndCommandInput{Project: project, ID: in.Worker})
@@ -335,6 +337,8 @@ func state(w lanes.Worker) string {
 		return "waiting for its turn"
 	case w.State == lanes.Working:
 		return "at work"
+	case w.State == lanes.Asking:
+		return "waiting for an answer to its question"
 	case w.CutOff():
 		return "interrupted, and nobody is at it"
 	case w.Brought.Commit != "" && w.WaitsForCheck():
@@ -358,6 +362,11 @@ func worker(w lanes.Worker) string {
 			said += fmt.Sprintf(" The latest of its steps began %s ago.", time.Since(w.Steps[n-1].At).Round(time.Second))
 		}
 		return said + quoted(bullets("Its latest steps:", steps))
+	}
+	if w.State == lanes.Asking {
+		// What it could not check is of no use before it is done.
+		return said + " Answer it with tell_worker only from what the user said or the project's notes say. Otherwise ask the user." +
+			quoted("It asks:\n"+w.Report.Question+"\n\nWhat it says of its work so far:\n"+w.Report.Summary)
 	}
 	switch {
 	case w.CutOff():
@@ -453,7 +462,7 @@ func place(p lanes.Place) string {
 			said += ". Leave it until the user says what is to happen with it, unless you stopped it yourself"
 		}
 		return said
-	case lanes.AtWork:
+	case lanes.AtWork, lanes.Asks:
 		return "worker " + p.Worker.ID + " is " + state(p.Worker)
 	case lanes.GivenUp:
 		return "left. " + p.Left
@@ -527,6 +536,9 @@ func next(shown workers.ShownList) string {
 	said := ""
 	if ended := of(lanes.Ended); ended != "" {
 		said += "The worker of these ended: " + ended + ". Look at its work, then bring it in, tell it more, start another one or leave the item. "
+	}
+	if asking := of(lanes.Asks); asking != "" {
+		said += "The worker of these asks something and waits: " + asking + ". Read it with look_at_worker, then answer it or ask the user, unless you did already. "
 	}
 	ready := of(lanes.Next)
 	switch {

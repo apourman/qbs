@@ -23,7 +23,7 @@ var Unfit = map[string]string{
 	"backlog-dispatch":              "It starts sessions of the Claude app on the user's computer and leads them.",
 	"backlog-session":               "It ships its work to the code server. A worker leaves that to qbs, which takes what it changed.",
 	"concept-artist":                "It needs a program that makes pictures or the user's browser, and the user's word on each picture.",
-	"grilling":                      "It asks the user one question after another, and nobody can answer a worker.",
+	"grilling":                      "It asks the user one question after another, and a worker has to end its turn for each.",
 	"handoff":                       "It leaves its page in the computer's folder for temporary files. A worker's report does that work.",
 	"improve-codebase-architecture": "It opens a page on the user's screen and has them choose, one question after another.",
 	"new-project":                   "It makes folders on the user's computer and a repository on the code server.",
@@ -42,7 +42,7 @@ func Guide() string {
 
 You are in a sandbox of qbs, not on the user's computer. Where another instruction or a skill says otherwise, this counts.
 
-- **Nobody is there to ask.** Where a skill has you ask or confirm, choose what is sensible and say so in your report.
+- **Nobody is there to ask.** Where a skill has you ask or confirm, choose what is sensible and say so in your report. Only a decision that is really the user's is asked, with ` + "`question`" + ` in your report, as your task says.
 - **Do not push, branch or open a pull request.** qbs takes the files as they are when you end. Where a skill compares commits, such as a review, commit on the branch you are on. Your work began at ` + "`refs/qbs/start`" + `.
 - **The project's notes** are where ` + "`qbs notes specs`, `qbs notes research`, `qbs notes artifacts` and `qbs notes backlog`" + ` say. They are the user's own, and others may write in them now. Read what your task touches. Change or delete only what it needs.
 - **The backlog can only be read**, so change it with qbs, run in the project's folder:

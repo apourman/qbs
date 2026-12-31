@@ -108,7 +108,7 @@ func (u ChangeListUseCase) end(in ChangeListInput) error {
 		case err != nil || worker.Item != in.Item:
 		case u.shift.On(in.Project, worker.ID):
 			u.shift.End(in.Project, worker.ID)
-		case worker.CutOff():
+		case worker.CutOff() || worker.State == lanes.Asking:
 			_, err = u.lanes.Update(in.Project, worker.ID, func(w *lanes.Worker) bool { w.Leave(); return true })
 		}
 	}

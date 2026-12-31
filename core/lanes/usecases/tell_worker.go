@@ -64,7 +64,11 @@ func (u TellWorkerUseCase) Execute(in TellWorkerInput) (ToldWorker, error) {
 		}
 	}
 	var told ToldWorker
+	question := "" // that this message answers
 	told.Worker, err = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool {
+		if w.State == lanes.Asking {
+			question = w.Report.Question
+		}
 		on := w.State == lanes.Working && u.shift.On(in.Project, w.ID)
 		if told.Refusal = cmp.Or(lane.Refusal(), w.TakenOver(workers), refusal); on || told.Refusal == "" {
 			if in.CarryOn {
@@ -89,6 +93,11 @@ func (u TellWorkerUseCase) Execute(in TellWorkerInput) (ToldWorker, error) {
 	_, err = u.lanes.UpdateChat(in.Project, func(c *lanes.Chat) {
 		if in.CarryOn {
 			c.WorkerCarriesOn(told.Worker)
+			return
+		}
+		if question != "" {
+			// The user sees what was answered in their name, whatever the chat says.
+			c.Note("Answered the worker on “" + lanes.Cut(told.Worker.Title, 60) + "”, which asked “" + lanes.Cut(question, 200) + "”: " + in.Message)
 			return
 		}
 		c.Note("Told the worker on “" + told.Worker.Title + "”: " + in.Message)

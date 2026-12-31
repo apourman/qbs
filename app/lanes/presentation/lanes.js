@@ -42,13 +42,13 @@ function showWorker(project, id) {
   const who = w => w.uses ? modelName(w.uses) : w.model ? `${w.agent} ${w.model[0].toUpperCase()}${w.model.slice(1)}` : w.agent;
   // Which model, how long, and the tokens once its agent counted any.
   const facts = w => `${esc(who(w))}, ${lasted(w.seconds)}${w.tokens.length ? `, ${tokenCount(tokenTotal(w.tokens))} tokens` : ''}`;
-  const STATES = { working:'At work', finished:'Finished', failed:'Did not finish', stopped:'Stopped' };
-  const state = w => w.state === 'working' ? w.waiting ? 'Waiting for its turn' : STATES.working : w.cutOff ? 'Interrupted' : w.waits ? 'Waiting for your check' : w.brought ? 'In the project' : w.made ? 'Ready to bring in' : STATES[w.state];
+  const STATES = { working:'At work', finished:'Finished', failed:'Did not finish', stopped:'Stopped', asking:'Waiting for an answer' };
+  const state = w => w.state === 'asking' ? STATES.asking : w.state === 'working' ? w.waiting ? 'Waiting for its turn' : STATES.working : w.cutOff ? 'Interrupted' : w.waits ? 'Waiting for your check' : w.brought ? 'In the project' : w.made ? 'Ready to bring in' : STATES[w.state];
   const limits = l => `<p class="quiet">Part of this project can't be checked in a sandbox: ${esc(sentence(l))} Workers do the rest, then list what's left for you to check.</p>`;
   const sentence = l => l.map(x => x.replace(/\.$/, '')).join('; ') + '.';
 
   // workerCard is a button with one worker of a list, and cannotBuild why a project has none.
-  window.workerCard = w => `<button class="card-w ${w.state === 'working' ? w.waiting ? '' : 'on' : w.waits && !w.cutOff ? 'waits' : ''}" data-do="open" data-id="${esc(w.id)}"><b>${esc(w.title)}</b><span class="how ${w.state === 'working' ? w.waiting ? '' : 'on' : w.brought && !w.waits ? 'ok' : ''}"><span>${esc(w.state === 'working' ? w.steps.at(-1)?.text ?? STATES.working : state(w))}</span></span><small>${facts(w)}</small></button>`;
+  window.workerCard = w => `<button class="card-w ${w.state === 'working' ? w.waiting ? '' : 'on' : w.state === 'asking' ? 'asks' : w.waits && !w.cutOff ? 'waits' : ''}" data-do="open" data-id="${esc(w.id)}"><b>${esc(w.title)}</b><span class="how ${w.state === 'working' ? w.waiting ? '' : 'on' : w.brought && !w.waits ? 'ok' : ''}"><span>${esc(w.state === 'working' ? w.steps.at(-1)?.text ?? STATES.working : w.state === 'asking' ? `${STATES.asking}: ${w.report.question}` : state(w))}</span></span><small>${facts(w)}</small></button>`;
   window.cannotBuild = missing => `<p>This project can't be built in a sandbox: ${esc(sentence([missing]))} So it has no workers. Chat, notes and backlog still work.</p><div class="acts"><button class="btn" data-do="try-again">Try again</button></div>`;
 
   class Lane extends HTMLElement {
@@ -103,7 +103,7 @@ function showWorker(project, id) {
 
   class Worker extends Lane {
     get source() { const id = this.getAttribute('worker'); return id ? `${this.at}/workers/${encodeURIComponent(id)}` : `${this.at}/items/${encodeURIComponent(this.getAttribute('item'))}`; }
-    busy(got) { return got?.worker?.state === 'working' || got?.closing; }
+    busy(got) { return ['working', 'asking'].includes(got?.worker?.state) || got?.closing; }
     html(got) {
       const w = got.worker, alone = this.hasAttribute('worker'), over = alone || ['done', 'dropped'].includes(this.getAttribute('status')), problem = this.said ? `<p class="bad" role="alert">${esc(this.said)}</p>` : '';
       const give = (text, look = '') => got.refusal || over ? '' : `<button class="btn ${look}" data-do="give">${text}</button>`;
@@ -114,6 +114,7 @@ function showWorker(project, id) {
       const behind = w.behind ? `<p class="quiet">${esc(w.behind)}</p>` : '';
       const used = w.tokens.length ? `<ul class="tokens">${w.tokens.map(t => `<li>${esc(modelName(t.model))}: ${esc(tokenSplit(t))}</li>`).join('')}</ul>` : '';
       if (w.state === 'working') return `<div class="wk">${what}<h3>${w.waiting ? 'Waiting for its turn' : '<span class="turning"></span>A worker is at this'} <span class="n">${facts(w)}</span></h3>${used}${behind}${steps}<div class="acts"><button class="btn" data-do="stop">Stop</button><span class="quiet">You can close this page.</span></div>${problem}</div>`;
+      if (w.state === 'asking') return `<div class="wk">${what}<h3>${STATES.asking} <span class="n">${facts(w)}</span></h3>${used}<div class="halt"><b>It asks</b><p>${esc(w.report.question)}</p></div><p class="quiet">The chat answers it, or asks you. You can also write the answer to the chat. Nothing of the worker runs meanwhile, and what it made is kept.</p><details data-open="steps" ${this.open('steps')}><summary class="quiet">What it did</summary>${steps}</details><div class="acts"><a class="btn primary" href="/?project=${encodeURIComponent(this.getAttribute('project'))}&page=chat">Open the chat</a><button class="btn" data-do="stop">Stop</button></div>${problem}</div>`;
       const r = w.report, brought = w.brought ? `<p class="ok">In the project, on the branch ${esc(w.brought)}, as one step in its history.</p>` : '';
       // Work that was interrupted, stopped or failed goes on from where it was.
       const goesOn = w.canCarryOn && !got.refusal && (alone || !over) ? `<button class="btn primary" data-do="carry-on">Carry on</button>` : '';
@@ -175,7 +176,7 @@ function showWorker(project, id) {
 
   class Project extends Lane {
     get source() { return this.at; }
-    busy(got) { return got?.workers?.some(w => w.state === 'working'); }
+    busy(got) { return got?.workers?.some(w => ['working', 'asking'].includes(w.state)); }
     html(got) {
       const problem = this.said ? `<p class="bad" role="alert">${esc(this.said)}</p>` : '';
       const kind = got.missing ? cannotBuild(got.missing)
@@ -226,7 +227,7 @@ function showWorker(project, id) {
       document.dispatchEvent(new CustomEvent('lanes'));
     }
   }
-  const listState = p => ({ next:'Can start', blocked:`Waits for ${p.behind}`, crowded:`Waits for ${p.behind}, which changes the same files`, working:'A worker is at it', ended:'Its worker ended. The chat looks at it',
+  const listState = p => ({ next:'Can start', blocked:`Waits for ${p.behind}`, crowded:`Waits for ${p.behind}, which changes the same files`, working:'A worker is at it', asking:'Its worker waits for an answer', ended:'Its worker ended. The chat looks at it',
     check:'Waiting for your check', done:p.outside ? 'Done. What its worker made is not in the project' : 'Done', dropped:'Dropped', out:'You took it out', left:`Not built. ${p.left}`, gone:'Not in the backlog any more' })[p.state];
   window.listCount = list => `${list.places.filter(p => p.state === 'done').length} of ${list.places.length} done${!list.over && list.stopped ? ', stopped' : ''}`;
   window.listButtons = list => { const go = '<button class="btn primary" data-list="go-on">Go on</button>', clear = '<button class="btn" data-list="clear">Clear the list</button>'; return list.over || list.refusal ? clear : list.stopped ? go + clear : `${list.idle ? go : ''}<button class="btn" data-list="stop">Stop the list</button>`; };

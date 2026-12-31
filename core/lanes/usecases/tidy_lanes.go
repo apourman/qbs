@@ -83,12 +83,15 @@ func (u TidyLanesUseCase) recover(ctx context.Context, project lanes.Project, ke
 		ended, problem := u.lanes.Update(project, worker.ID, func(w *lanes.Worker) bool {
 			save(w)
 			w.Sandbox = ""
+			if w.State == lanes.Asking {
+				return true // it was done with its turn, and its question stands
+			}
 			if w.State = lanes.Working; !u.shift.On(project, w.ID) { // the user may just have had it carry on
 				w.Lost()
 			}
 			return true
 		})
-		if err = errors.Join(err, problem); ended.CutOff() {
+		if err = errors.Join(err, problem); ended.CutOff() || ended.State == lanes.Asking {
 			_, problem = u.lanes.UpdateChat(project, func(c *lanes.Chat) { c.WorkerEnded(ended) })
 			err = errors.Join(err, problem)
 		}

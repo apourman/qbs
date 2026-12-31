@@ -66,6 +66,8 @@ func (u StartWorkerUseCase) Execute(in StartWorkerInput) (StartWorkerResult, err
 		case in.Item == "" || worker.Item != in.Item:
 		case u.shift.On(in.Project, worker.ID):
 			return StartWorkerResult{Refusal: "A worker is at this already."}, nil
+		case in.ByChat && worker.State == lanes.Asking && worker.TakenOver(workers) == "":
+			return StartWorkerResult{Refusal: "Worker " + worker.ID + " is at this and waits for an answer. Give it with tell_worker, or stop it first."}, nil
 		case worker.BroughtUnchecked():
 			// A new worker would hide what is left to check of the work that is in the project.
 			return StartWorkerResult{Refusal: `What a worker made for this is in the project and waits for the user's check. They press "I checked it" once they did.`}, nil

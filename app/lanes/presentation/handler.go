@@ -97,7 +97,7 @@ type (
 	}
 	// StopWorker ends workers.
 	StopWorker interface {
-		Execute(in workers.StopWorkerInput)
+		Execute(in workers.StopWorkerInput) error
 	}
 	// TryProjectAgain forgets what workers cannot do.
 	TryProjectAgain interface {
@@ -332,6 +332,8 @@ type reportView struct {
 	Checked []string `json:"checked"`
 	Left    []string `json:"left"`
 	Look    []string `json:"look"`
+	// Question is what a worker that waits wants to know.
+	Question string `json:"question"`
 }
 
 func views[T, V any](list []T, view func(T) V) []V {
@@ -358,7 +360,7 @@ func viewWorker(w lanes.Worker) workerView {
 		Changes: views(w.Changes, func(c lanes.Change) changeView {
 			return changeView{c.Path, c.Kind, c.Added, c.Removed, c.RunsInCheck()}
 		}),
-		Report: reportView{w.Report.Summary, texts(w.Report.Checked), texts(w.Report.Left), texts(w.Report.Look)},
+		Report: reportView{w.Report.Summary, texts(w.Report.Checked), texts(w.Report.Left), texts(w.Report.Look), w.Report.Question},
 		Waits:  w.WaitsForCheck(), Checked: w.Checked, Brought: w.Brought.Branch, Copy: w.Copy,
 		Uses: w.Running.Model, Tokens: viewSpent(w.Tokens),
 	}
@@ -448,9 +450,9 @@ func (l Lanes) Open() {
 // Close closes every chat and ends every worker, and saves what they made. All of it can go on when
 // qbs is there again.
 func (l Lanes) Close() {
-	l.CloseChats.Execute() // first, so that none starts another worker
-	l.StopWorker.Execute(workers.StopWorkerInput{Closing: true})
-	l.CloseChats.Execute() // which a worker that just ended may have woken
+	l.CloseChats.Execute()                                           // first, so that none starts another worker
+	_ = l.StopWorker.Execute(workers.StopWorkerInput{Closing: true}) // which has no error
+	l.CloseChats.Execute()                                           // which a worker that just ended may have woken
 }
 
 // lane shows the workers of project.
@@ -720,7 +722,10 @@ func (l Lanes) Handler() http.Handler {
 			web.Fail(w, http.StatusBadRequest, "this names no worker")
 			return
 		}
-		l.StopWorker.Execute(workers.StopWorkerInput{Project: project, ID: what.Worker})
+		if err := l.StopWorker.Execute(workers.StopWorkerInput{Project: project, ID: what.Worker}); err != nil {
+			fail(w, err)
+			return
+		}
 		web.Send(w, http.StatusOK, refused(""))
 	})
 	return mux

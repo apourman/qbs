@@ -275,7 +275,7 @@ func (l laneCases) page(store overviewfiles.Store) lanespage.Lanes {
 		CloseChats:      workers.NewCloseChatsUseCase(l.calls),
 		ShowChange:      workers.NewShowChangeUseCase(l.kept, l.code),
 		CopyWork:        workers.NewCopyWorkUseCase(l.kept, l.code),
-		StopWorker:      workers.NewStopWorkerUseCase(l.shift),
+		StopWorker:      workers.NewStopWorkerUseCase(l.kept, l.shift),
 		TryProjectAgain: workers.NewTryProjectAgainUseCase(l.kept),
 		ClearLane:       l.clearLane(),
 		TidyLanes:       tidy,

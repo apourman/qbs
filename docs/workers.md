@@ -19,6 +19,13 @@ project needs a Git repository with at least one commit. Files that Git ignores 
 
 The item shows what the worker does while it does it. You can close the page.
 
+## When a worker asks
+
+A worker that needs a decision of yours asks, and ends its turn to wait. Its question goes to the project's
+[chat](chat.md#a-workers-question), also when you gave the worker its item yourself. The lane and the item show that it
+waits and what it asks. The answer has it carry on from where it was. A worker that waits takes no memory and no place
+from the others, and its question is still there after a restart. **Stop** ends the wait, and keeps what it made.
+
 ## Stopping and carrying on
 
 **Stop** ends a worker within seconds, and **Stop all** in the workshop ends everything that runs. What it had made
@@ -67,7 +74,7 @@ These packaged skills do not fit a sandbox, so no worker has them:
 | `backlog-dispatch` | It starts sessions of the Claude app on the user's computer and leads them. |
 | `backlog-session` | It ships its work to the code server. A worker leaves that to qbs, which takes what it changed. |
 | `concept-artist` | It needs a program that makes pictures or the user's browser, and the user's word on each picture. |
-| `grilling` | It asks the user one question after another, and nobody can answer a worker. |
+| `grilling` | It asks the user one question after another, and a worker has to end its turn for each. |
 | `handoff` | It leaves its page in the computer's folder for temporary files. A worker's report does that work. |
 | `improve-codebase-architecture` | It opens a page on the user's screen and has them choose, one question after another. |
 | `new-project` | It makes folders on the user's computer and a repository on the code server. |
