@@ -15,6 +15,7 @@ on:
       - core/tests/sandbox_test.go
       - core/tests/worker_sandbox_test.go
       - core/tests/chat_sandbox_test.go
+      - core/tests/sign_in_sandbox_test.go
       - core/tests/notes_sandbox_test.go
       - core/backlog/data/desk.go
       - app/lanes/presentation/desk.go

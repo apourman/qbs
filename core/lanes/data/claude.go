@@ -314,7 +314,7 @@ func (c Claude) talk(ctx context.Context, sandbox string, command shared.Sandbox
 			}
 			talk.Heard(lanes.Heard{Step: lanes.Step{At: time.Now(), Text: "The sign-in to " + c.Name() + " ran out, so it is renewed"}})
 			if err := c.renew(ctx, sandbox); err != nil {
-				stop(lanes.Trouble{Text: "The sign-in to " + c.Name() + " could not be renewed. " + err.Error(), Help: lanes.CarryOn})
+				stop(lanes.Trouble{Text: "The sign-in to " + c.Name() + " could not be renewed: " + strings.TrimSuffix(err.Error(), ".") + ".", Help: lanes.CarryOn})
 				return
 			}
 			renewed, toGoOn = true, true

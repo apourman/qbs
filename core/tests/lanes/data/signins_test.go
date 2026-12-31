@@ -9,6 +9,7 @@ import (
 
 	"github.com/apourman/qbs/core/lanes/data"
 	"github.com/apourman/qbs/core/lanes/domain"
+	"github.com/apourman/qbs/core/lanes/usecases"
 	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
@@ -86,6 +87,14 @@ func TestASignInThatCannotBeRenewedIsForTheUser(t *testing.T) {
 	id := l.start("012-crane", "!run echo four >>main.txt", allChecked)
 	if worker, _ := l.run(id); worker.State != domain.Failed || worker.Trouble.Help != domain.SignIn {
 		t.Fatalf("it ended as %+v", worker)
+	}
+	// Once they signed in, it goes on.
+	l.ranOut("")
+	if told, err := usecases.NewTellWorkerUseCase(l.kept, l.shift).Execute(usecases.TellWorkerInput{Project: l.project, ID: id, CarryOn: true}); err != nil || told.Refusal != "" {
+		t.Fatal(told.Refusal, err)
+	}
+	if worker, _ := l.run(id); worker.State != domain.Finished {
+		t.Errorf("after they signed in it ended as %+v", worker)
 	}
 }
 
