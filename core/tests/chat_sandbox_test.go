@@ -19,7 +19,7 @@ import (
 // lookout has one tool, which says what it was asked.
 type lookout struct{}
 
-func (lookout) Tools() []lanes.Tool {
+func (lookout) Tools(lanes.Project) []lanes.Tool {
 	return []lanes.Tool{{Name: "look", About: "Look.", Input: map[string]any{"type": "object"}}}
 }
 

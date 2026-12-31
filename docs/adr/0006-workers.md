@@ -71,7 +71,7 @@ What is inside is in `core/lanes/domain/inside.go`.
 
 | Part | What it does |
 | --- | --- |
-| `Agent` in `core/lanes/domain/` | An AI that can be a worker: `data/claude.go` and `data/codex.go`. Another one implements the same methods, is wired in `cli/cmd/qbs/lanes.go`, and says in `first.js` what the user has to know before they sign in. No two have a model of one name, so the model that somebody picks says who works. |
+| `Agent` in `core/lanes/domain/` | An AI that can be a worker: `data/claude.go`, `data/codex.go` and `data/opencode.go`. Another one implements the same methods, is wired in `cli/cmd/qbs/lanes.go`, and says in `first.js` what the user has to know before they sign in. No two have a model of one name, so the model that somebody picks says who works. |
 | `Rooms` | The sandboxes of workers: open, put the project in, take the work out, watch, grow, end a command, close. |
 | `BacklogDesk` | Answers what a worker asks about the backlog. `app/lanes/presentation/desk.go` is the way in. |
 | `Code` | Everything about Git on the computer. |
@@ -165,6 +165,22 @@ an exact version of it with the starting image.
 
 "Sign in with ChatGPT", which OpenAI recommends to such programs instead, was turned down: the program then gets the user's
 tokens, keeps and renews them, and qbs never handles a sign-in.
+
+## Free models
+
+OpenCode offers models that need no account, to [its own program alone](https://opencode.ai/docs/console/models/). So qbs runs
+`opencode run`, one run for each message, and asks nobody itself.
+
+- **Only two of them,** the ones whose makers, as OpenCode says, keep nothing and do not learn from what they get. A setting names the same
+  one for what OpenCode asks beside the work, and allows no other provider. The project's own settings, which would win over that, are not read, so its `AGENTS.md`
+  is named there. `core/tests/opencode_sandbox_test.go` holds that nothing else is asked.
+- **The user allows them for each project,** in a file of its own, `free-models.json`. A worker that ends writes what it learned in the
+  project's `lane.json`, and could bring back there what the user had just turned off. The yes is a made-up word that has to stand in the project's Git folder too,
+  so another project that comes to its place does not have it. `notAllowed` is asked when a worker is wanted and again
+  when it begins, since the chat can name any model.
+- **Nobody signs in,** so `OpenCode` is an `Agent` and no `SignInAgent`, and its sandboxes have no sign-in.
+- **A conversation is kept as a file,** with `opencode export`, and brought back with `opencode import` in the folder of the copy. OpenCode itself keeps
+  it in a database. That is done after each turn, also one that was ended, and again before the next worker's home is made, for a qbs that was killed.
 
 ## What a sandbox cannot check
 

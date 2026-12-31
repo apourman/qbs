@@ -127,6 +127,7 @@ type agent struct {
 
 func (agent) Name() string                                   { return "Claude" }
 func (agent) SignedIn(context.Context, string) (bool, error) { return true, nil }
+func (agent) Models() []lanes.Model                          { return nil }
 func (a agent) Work(context.Context, string, lanes.Talk) error {
 	<-a.room.told
 	return a.ends

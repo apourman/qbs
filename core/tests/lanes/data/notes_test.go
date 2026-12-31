@@ -40,10 +40,10 @@ func notesOf(home string, tooBig ...string) data.Notes {
 func kit(home string) data.Kit {
 	return data.Kit{
 		Dir: filepath.Join(home, "kit"), Shipped: fstest.MapFS{"count/SKILL.md": skill("packaged"), "ship-staged/SKILL.md": skill("packaged")},
-		Claude: filepath.Join(home, ".claude"), Codex: filepath.Join(home, ".codex"), Laying: &sync.Mutex{}, Program: data.OwnProgram{},
+		Claude: filepath.Join(home, ".claude"), Codex: filepath.Join(home, ".codex"), OpenCode: filepath.Join(home, ".config", "opencode"), Laying: &sync.Mutex{}, Program: data.OwnProgram{},
 		Skills: func() ([]string, error) { return []string{filepath.Join(home, ".claude", "skills")}, nil },
 		Usual: func() (map[string][]byte, error) {
-			return map[string][]byte{".claude/rules/qbs.md": []byte("packaged"), ".claude/agents/reader.md": []byte("packaged"), ".codex/AGENTS.md": []byte("packaged"), ".codex/agents/reader.toml": []byte("packaged")}, nil
+			return map[string][]byte{".claude/rules/qbs.md": []byte("packaged"), ".claude/agents/reader.md": []byte("packaged"), ".codex/AGENTS.md": []byte("packaged"), ".opencode/AGENTS.md": []byte("packaged"), ".codex/agents/reader.toml": []byte("packaged")}, nil
 		},
 	}
 }
@@ -356,6 +356,7 @@ func TestTheKitHasTheUsersOwnAndWhatIsPackaged(t *testing.T) {
 		"CLAUDE.md": "be kind", ".claude/rules/own.md": "be brief", ".claude/rules/qbs.md": "packaged", ".claude/agents/reader.md": "mine",
 		".claude/skills/mine/SKILL.md": "mine", ".claude/skills/mine/run.sh": "#!/bin/sh\n", ".claude/skills/count/SKILL.md": "packaged",
 		".claude/rules/qbs-sandbox.md": domain.Guide(),
+		".opencode/AGENTS.md":          "packaged\n\n" + domain.Guide(),
 		".codex/AGENTS.md":             "be exact\n\n" + domain.Guide(), ".codex/agents/critic.toml": "mine", ".codex/agents/reader.toml": "packaged",
 	} {
 		if got[name] != want {
