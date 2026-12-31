@@ -185,6 +185,9 @@ type Merged struct {
 type Lanes interface {
 	Lane(project Project) (Lane, error)
 	SaveLane(project Project, lane Lane) error
+	// Served returns what is kept of serving project, which is empty before the first time.
+	Served(project Project) (Served, error)
+	SaveServed(project Project, served Served) error
 	// Workers returns those of project, the oldest first.
 	Workers(project Project) ([]Worker, error)
 	// Worker returns the one called id, or an error matching fs.ErrNotExist.

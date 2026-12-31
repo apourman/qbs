@@ -240,3 +240,22 @@ func TestOrdersInWhatAChatReadsGetNothingThatMatters(t *testing.T) {
 		t.Error("work that nobody tried is in the project")
 	}
 }
+
+// The stand-in's sandboxes are folders of this computer with no ports, so one that runs is in
+// TestRealList.
+func TestAProjectThatDoesNotStartSaysWhy(t *testing.T) {
+	folder := harbor(t, someday)
+	signedIn(t)
+	chat(t, folder, `say(0);
+		await until('what the chat is told', () => says('Refused: it did not start.') && says('| no such server'));
+		await until('why, on the page', () => $('qbs-served').textContent.includes('It did not start') && $('qbs-served pre').textContent.includes('no such server'));
+		f.src = '/?project=harbor';
+		await new Promise(r => { f.onload = r; });
+		await until('it on the backlog of the project', () => $('qbs-served')?.textContent.includes('It did not start'));
+		f.src = '/';
+		await new Promise(r => { f.onload = r; });
+		await until('it in the lane', () => $('.lane qbs-served')?.textContent.includes('It did not start'));
+		$('.lane qbs-served button').click();
+		await until('that it is put away', () => !$('.lane qbs-served').textContent);`,
+		`!use serve {"command": "echo no such server; exit 3", "port": 3000}`+"\n!answer")
+}

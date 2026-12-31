@@ -111,6 +111,14 @@ type (
 	ClearLane interface {
 		Execute(ctx context.Context, project lanes.Project) error
 	}
+	// ShowServed says whether a project runs at its address.
+	ShowServed interface {
+		Execute(project lanes.Project) (lanes.Serving, error)
+	}
+	// StopServing stops what runs at a project's address.
+	StopServing interface {
+		Execute(in workers.StopServingInput) error
+	}
 	// TidyLanes looks after the sandboxes that an earlier qbs left.
 	TidyLanes interface {
 		Execute(ctx context.Context, folder string) error
@@ -187,6 +195,8 @@ type Lanes struct {
 	TryProjectAgain TryProjectAgain
 	ClearLane       ClearLane
 	TidyLanes       TidyLanes
+	ShowServed      ShowServed
+	StopServing     StopServing
 }
 
 type laneView struct {
@@ -215,6 +225,25 @@ type glimpseView struct {
 	Problem  string       `json:"problem"`
 	// List is what the chat works through, or null.
 	List *listView `json:"list"`
+	// Served is what runs at the project's address, or null.
+	Served *servedView `json:"served"`
+}
+
+// servedView is what runs at a project's address, or why it does not.
+type servedView struct {
+	State   lanes.ServingState `json:"state"`
+	Address string             `json:"address"`
+	Note    string             `json:"note"`
+	Why     string             `json:"why"`
+}
+
+// served is nil when nothing is to be said of serving project.
+func (l Lanes) served(project lanes.Project) (*servedView, error) {
+	serving, err := l.ShowServed.Execute(project)
+	if err != nil || serving.State == "" {
+		return nil, err
+	}
+	return &servedView{serving.State, serving.Address, serving.Note, serving.Why}, nil
 }
 
 type listView struct {
@@ -458,6 +487,7 @@ func (l Lanes) Close() {
 	l.CloseChats.Execute()                                              // first, so that none starts another worker
 	_, _ = l.StopWorker.Execute(workers.StopWorkerInput{Closing: true}) // which has no error
 	l.CloseChats.Execute()                                              // which a worker that just ended may have woken
+	_ = l.StopServing.Execute(workers.StopServingInput{Closing: true})  // which has no error
 }
 
 // lane shows the workers of project.
@@ -490,6 +520,10 @@ func (l Lanes) Handler() http.Handler {
 		web.Send(w, http.StatusOK, map[string]any{"atOnce": atOnce, "lanes": views(l.ShowLanes.Execute(projects), func(lane workers.GlimpsedLane) glimpseView {
 			view := viewGlimpse(lane)
 			view.List = l.list(lane.Project, lane.Chat.Lists, view.Busy || view.Question != nil || view.CutOff != nil || view.Trouble != "")
+			served, err := l.served(lane.Project)
+			if view.Served = served; err != nil {
+				view.Problem = err.Error()
+			}
 			return view
 		})})
 	})
@@ -569,6 +603,10 @@ func (l Lanes) Handler() http.Handler {
 			Busy: shown.Now.Busy, Typing: shown.Now.Typing, Trouble: shown.Chat.Trouble.Text, Help: shown.Chat.Trouble.Help, CutOff: viewCutOff(shown.Chat.Trouble), Question: shown.Chat.Question,
 			Entries: views(entries, viewEntry), Waits: texts(shown.Waits), List: l.list(project, len(shown.Chat.List.Items) > 0, shown.Now.Busy || shown.Chat.Question != 0 || shown.Chat.Trouble.Text != ""),
 		}, nil
+	})
+	show("/served", func(_ *http.Request, project lanes.Project) (any, error) {
+		served, err := l.served(project)
+		return map[string]*servedView{"served": served}, err
 	})
 	show("/numbers", func(_ *http.Request, project lanes.Project) (any, error) {
 		shown, err := l.ShowNumbers.Execute(project)
@@ -709,6 +747,17 @@ func (l Lanes) Handler() http.Handler {
 		project, err := l.Find(r.PathValue("project"))
 		if err == nil {
 			err = l.StopChat.Execute(project)
+		}
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		web.Send(w, http.StatusOK, refused(""))
+	})
+	mux.HandleFunc("POST /api/lanes/{project}/served/stop", func(w http.ResponseWriter, r *http.Request) {
+		project, err := l.Find(r.PathValue("project"))
+		if err == nil {
+			err = l.StopServing.Execute(workers.StopServingInput{Project: project})
 		}
 		if err != nil {
 			fail(w, err)

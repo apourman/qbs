@@ -204,6 +204,7 @@ func TestARealSandbox(t *testing.T) {
 	t.Run("a chat", func(t *testing.T) { aChatInARealSandbox(ctx, t, sandboxes, small) })
 	t.Run("a sign-in by a link", func(t *testing.T) { aSignInByLink(ctx, t, sandboxes, small) })
 	t.Run("a sign-in that ran out", func(t *testing.T) { aSignInThatRunsOut(ctx, t, sandboxes, small) })
+	t.Run("a project is opened at an address", func(t *testing.T) { aServerInARealSandbox(ctx, t, sandboxes, small) })
 	disk, err := maker.Disk()
 	if err != nil || disk < 1<<30 || disk > 12<<30 {
 		t.Errorf("two sandboxes and their image take %d bytes, %v", disk, err)

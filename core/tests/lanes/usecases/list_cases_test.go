@@ -221,7 +221,7 @@ func TestTheChatDoesNotTakeUpWhatTheUserTookOut(t *testing.T) {
 	kept := &shelf{chat: lanes.Chat{List: workingThrough("001-crane")}, workers: []lanes.Worker{work}}
 	kept.chat.List.Items[0].Out = true
 	for byChat, refused := range map[bool]bool{true: true, false: false} {
-		brought, err := usecases.NewBringInWorkUseCase(kept, &crew{}, merges{}).Execute(t.Context(), usecases.BringInWorkInput{Project: harbor, ID: "1", ByChat: byChat})
+		brought, err := usecases.NewBringInWorkUseCase(kept, &crew{}, merges{}, &servers{}).Execute(t.Context(), usecases.BringInWorkInput{Project: harbor, ID: "1", ByChat: byChat})
 		if err != nil || (brought.Merged.Refusal != "") != refused {
 			t.Errorf("brought in by the chat %v: %+v, %v", byChat, brought, err)
 		}
@@ -238,7 +238,7 @@ func TestAWorkerThatIsNoneHoldsUpNothing(t *testing.T) {
 	if _, err := usecases.NewTellWorkerUseCase(kept, shift, opens{}).Execute(usecases.TellWorkerInput{Project: harbor, ID: "list", Message: "x"}); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("it is told %v", err)
 	}
-	if _, err := usecases.NewBringInWorkUseCase(kept, shift, merges{}).Execute(t.Context(), usecases.BringInWorkInput{Project: harbor, ID: "list", ByChat: true}); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := usecases.NewBringInWorkUseCase(kept, shift, merges{}, &servers{}).Execute(t.Context(), usecases.BringInWorkInput{Project: harbor, ID: "list", ByChat: true}); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("it is brought in with %v", err)
 	}
 	if _, err := usecases.NewPutOnListUseCase(kept, shift, opens{}).Execute(usecases.PutOnListInput{Project: harbor}); err != nil {
@@ -249,7 +249,7 @@ func TestAWorkerThatIsNoneHoldsUpNothing(t *testing.T) {
 func TestStoppingEverythingStopsTheListToo(t *testing.T) {
 	for name, stop := range map[string]func(*shelf) error{
 		"all": func(kept *shelf) error {
-			return usecases.NewStopLanesUseCase(kept, &crew{}, &bells{}).Execute([]lanes.Project{harbor})
+			return usecases.NewStopLanesUseCase(kept, &crew{}, &bells{}, &servers{}).Execute([]lanes.Project{harbor})
 		},
 		"the chat": func(kept *shelf) error { return usecases.NewStopChatUseCase(kept, &bells{busy: true}).Execute(harbor) },
 		"leave it": func(kept *shelf) error {

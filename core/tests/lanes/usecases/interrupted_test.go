@@ -191,7 +191,7 @@ func TestLeavingItEndsWhatWaitsToGoOnAndStoppingAllDoesNot(t *testing.T) {
 		return &shelf{workers: []lanes.Worker{cut}, chat: lanes.Chat{Answering: true, Trouble: lanes.ErrClosing}}
 	}
 	kept := there()
-	if err := usecases.NewStopLanesUseCase(kept, &crew{}, &bells{open: true}).Execute([]lanes.Project{harbor}); err != nil {
+	if err := usecases.NewStopLanesUseCase(kept, &crew{}, &bells{open: true}, &servers{}).Execute([]lanes.Project{harbor}); err != nil {
 		t.Fatal(err)
 	}
 	if w := kept.workers[0]; !w.CutOff() || kept.chat.Trouble.Help != lanes.CarryOn {

@@ -61,7 +61,7 @@ func TestStoppingOrLeavingWhatAsksHasNothingWaitForIt(t *testing.T) {
 // its question goes to the chat, which is woken for it.
 func TestAQuestionOfAClearedLaneEndsAndOneOfAKilledQbsReachesTheChat(t *testing.T) {
 	kept := asks()
-	if err := usecases.NewClearLaneUseCase(kept, &crew{}, &bells{}, rooms{}).Execute(t.Context(), harbor); err != nil || kept.workers[0].State != lanes.Stopped {
+	if err := usecases.NewClearLaneUseCase(kept, &crew{}, &bells{}, rooms{}, &servers{}, &stages{}).Execute(t.Context(), harbor); err != nil || kept.workers[0].State != lanes.Stopped {
 		t.Errorf("cleared: %+v, %v", kept.workers[0], err)
 	}
 }

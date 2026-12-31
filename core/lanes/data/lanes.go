@@ -138,6 +138,35 @@ func (f workerFile) worker(id string) lanes.Worker {
 	}
 }
 
+type servedFile struct {
+	Command string `json:"command"`
+	Listens int    `json:"listens"`
+	Port    int    `json:"port"`
+	Why     string `json:"why"`
+}
+
+// Served implements lanes.Lanes.
+func (f *Folder) Served(project lanes.Project) (lanes.Served, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var file servedFile
+	err := read(filepath.Join(f.of(project), "served.json"), &file)
+	if errors.Is(err, fs.ErrNotExist) {
+		err = nil
+	}
+	return lanes.Served(file), err
+}
+
+// SaveServed implements lanes.Lanes.
+func (f *Folder) SaveServed(project lanes.Project, served lanes.Served) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.listed(project); err != nil {
+		return err
+	}
+	return write(filepath.Join(f.of(project), "served.json"), servedFile(served))
+}
+
 // of is the folder of project's lane.
 func (f *Folder) of(project lanes.Project) string {
 	hash := sha256.Sum256([]byte(project.Code))

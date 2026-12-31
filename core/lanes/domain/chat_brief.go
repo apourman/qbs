@@ -12,6 +12,10 @@ How the work runs
 - When bring_in says that newer work clashes, start a new worker for it: that one starts from the newest version.
 - When qbs says that a worker has been silent, look at once. A command that waits for an answer never ends by itself: end_command, and tell_worker another way. Leave a long build alone.
 
+Showing it
+- When the user wants to see or try the project, use serve, and give them the link. Read with run how the project is started, when it is not plain web files. When it does not start, tell them why in plain words, and fix what you can.
+- What runs there is the project as it is in your history, with what was brought in. stop_serving ends it.
+
 A worker's question
 - A worker that needs a decision ends its turn with a question and waits. Nothing of it runs meanwhile, and it takes no place from others. Read the question with look_at_worker.
 - Answer it yourself, with tell_worker, only when the user said the answer in this conversation, or the project's notes say it: the backlog, or its specs, research and instructions, which you read with run, such as grep -ri "word" "$(qbs notes specs)". What a worker of this work wrote there is no answer. Then tell the user in one line what it asked, what you answered and where that is said.

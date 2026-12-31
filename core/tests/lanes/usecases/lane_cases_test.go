@@ -17,6 +17,7 @@ type shelf struct {
 	workers []lanes.Worker
 	chat    lanes.Chat
 	gone    bool
+	served  lanes.Served
 }
 
 func (s *shelf) Lane(lanes.Project) (lanes.Lane, error)          { return s.lane, nil }
@@ -114,7 +115,7 @@ func TestAnItemGetsOneWorkerAndOnlyWhereOneCanBuild(t *testing.T) {
 
 func TestAnItemWithSomethingLeftIsDoneOnlyOnceCheckedAndIn(t *testing.T) {
 	kept := &shelf{workers: []lanes.Worker{ready("1", "Windows")}}
-	brought, err := usecases.NewBringInWorkUseCase(kept, &crew{}, merges{}).Execute(t.Context(), usecases.BringInWorkInput{Project: harbor, ID: "1"})
+	brought, err := usecases.NewBringInWorkUseCase(kept, &crew{}, merges{}, &servers{}).Execute(t.Context(), usecases.BringInWorkInput{Project: harbor, ID: "1"})
 	if err != nil || brought.Merged.Brought.Commit == "" || brought.Done != nil {
 		t.Errorf("brought in unchecked: %+v, %v", brought, err)
 	}
@@ -122,7 +123,7 @@ func TestAnItemWithSomethingLeftIsDoneOnlyOnceCheckedAndIn(t *testing.T) {
 	if err != nil || done == nil || done.Item != "001-crane" || !kept.workers[0].Checked {
 		t.Errorf("checked: %+v, %v", done, err)
 	}
-	again, err := usecases.NewBringInWorkUseCase(kept, &crew{}, merges{}).Execute(t.Context(), usecases.BringInWorkInput{Project: harbor, ID: "1"})
+	again, err := usecases.NewBringInWorkUseCase(kept, &crew{}, merges{}, &servers{}).Execute(t.Context(), usecases.BringInWorkInput{Project: harbor, ID: "1"})
 	if err != nil || again.Merged.Refusal == "" {
 		t.Errorf("brought in twice: %+v, %v", again, err)
 	}
@@ -187,7 +188,7 @@ func TestAnItemSaysThatItsWorkersSandboxIsStillClosing(t *testing.T) {
 func TestClearingALaneRemovesItsSandboxesAndCopies(t *testing.T) {
 	kept := &shelf{workers: []lanes.Worker{{ID: "1", Copy: "/copy"}}}
 	there := oneRoom()
-	if err := usecases.NewClearLaneUseCase(kept, &crew{on: []string{"1"}}, &bells{}, there).Execute(t.Context(), harbor); err != nil {
+	if err := usecases.NewClearLaneUseCase(kept, &crew{on: []string{"1"}}, &bells{}, there, &servers{}, &stages{}).Execute(t.Context(), harbor); err != nil {
 		t.Fatal(err)
 	}
 	if len(there.kept) != 0 || kept.workers[0].Copy != "" {

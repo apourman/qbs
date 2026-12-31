@@ -165,6 +165,15 @@ func main() {
 	case "remove":
 		load(args[len(args)-1]).end()
 		check(os.RemoveAll(filepath.Join(boxes, args[len(args)-1])))
+	case "volume":
+		// A disk is a file, which whoever made it moves away. The one for Docker stays unused.
+		folder := filepath.Join(os.Getenv("MSB_HOME"), "volumes", args[len(args)-1])
+		if args[0] == "create" {
+			check(os.MkdirAll(folder, 0o700))
+			check(os.WriteFile(filepath.Join(folder, "disk.raw"), nil, 0o600))
+		} else {
+			check(os.RemoveAll(folder))
+		}
 	case "exec":
 		machine.EndWithMe() // as what runs in a sandbox does when qbs ends msb
 		run(args)

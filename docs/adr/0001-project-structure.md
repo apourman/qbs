@@ -100,6 +100,8 @@ project's.
   implements it. The sign-in and the address of Forgejo and GitHub belong to `projects/`, and a
   sequence in `workflows/` would have to know what `notes/` alone decides, which notes may go where
   ([ADR 0008](0008-saving-notes.md)).
+- **`ServeProjectUseCase` tells how serving came on through a function in its input**, `Settled`, and
+  not in its result: it returns only when the project is not served any more.
 - **The core is a package that others import**, not one reached through `contracts/`, and
   `cli/` and `app/` have no `domain/`, `usecases/` or `data/`. Every rule is in the core, so
   the commands and the page show the same thing. A front end's `presentation/` holds the
