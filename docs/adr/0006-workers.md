@@ -71,7 +71,7 @@ What is inside is in `core/lanes/domain/inside.go`.
 
 | Part | What it does |
 | --- | --- |
-| `Agent` in `core/lanes/domain/` | An AI that can be a worker: `data/claude.go` and `data/codex.go`. Another one implements the same methods, and is wired in `cli/cmd/qbs/lanes.go`. No two have a model of one name, so the model that somebody picks says who works. |
+| `Agent` in `core/lanes/domain/` | An AI that can be a worker: `data/claude.go` and `data/codex.go`. Another one implements the same methods, is wired in `cli/cmd/qbs/lanes.go`, and says in `first.js` what the user has to know before they sign in. No two have a model of one name, so the model that somebody picks says who works. |
 | `Rooms` | The sandboxes of workers: open, put the project in, take the work out, watch, grow, end a command, close. |
 | `BacklogDesk` | Answers what a worker asks about the backlog. `app/lanes/presentation/desk.go` is the way in. |
 | `Code` | Everything about Git on the computer. |
@@ -155,7 +155,8 @@ OpenAI allows signing in with a ChatGPT plan there for local and open-source pro
   at which nobody answers. Its message then has that address in it, by which qbs knows that the sign-in ran out. `Codex.renew`
   has another sandbox renew it, with `account/read`, and the running one takes the new one with its next message.
 - **Signing in from the page** goes as with Claude, but Codex waits at port 1455 alone, which has to be free on this computer.
-  On a terminal it shows a code to type at its maker's.
+  On a terminal it shows a code to type at its maker's. Before it begins it ends the sign-in that was there, so qbs asks it once more when
+  the user gives up.
 - **The kit has its form of the instructions,** one file `.codex/AGENTS.md` with the user's own and the guide of the sandbox, and its helper agents.
   The skills are the same files. What the user connected to ChatGPT is turned off.
 

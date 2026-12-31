@@ -171,7 +171,7 @@ function showFirst() {
   redraw($('first-code'), on && !changing ? `<div class="cons">${con('ok', 'Where your code lives', CODE[setup.code][0], '<button type="button" class="btn" id="change-place">Change</button>')}</div>${connect}` : codeChoices(setup.bundled.possible ? undefined : Object.entries(CODE).filter(([k]) => k !== 'qbs')) + connect);
   redraw($('first-gets'), gets());
   redraw($('first-sign-in'), !on || !claude() ? '' : `<h2 class="sec">Sign in to Claude</h2>${signedIn() && !claude().failed ? `<div class="cons">${con('ok', 'You are signed in', AGENTS.Claude.kept, signInWith(claude(), ''))}</div>` : `<p class="aside">${AGENTS.Claude.needs} ${AGENTS.Claude.kept}</p><div class="signing">${signInWith(claude())}</div>`}`);
-  fill($('first-end'), on ? '<p class="aside">What you leave out here is in Setup. <button type="button" class="more" style="padding:0" id="skip-first">Skip the rest</button></p>' : '');
+  fill($('first-end'), on ? '<p class="aside">What you leave out here is in Setup. With a ChatGPT plan you can sign in to Codex there too, and have more workers to choose from. <button type="button" class="more" style="padding:0" id="skip-first">Skip the rest</button></p>' : '');
   fill($('first-steps'), steps());
   const form = $('first-project'), busy = !!run?.busy, wait = needs(), at = run && Object.entries(run.steps).findLast(([, s]) => s.state !== 'done');
   form.hidden = !on;

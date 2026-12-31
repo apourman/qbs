@@ -28,6 +28,9 @@ type SignInToAgentInput struct {
 	ShowLink func(link string)
 }
 
+// answers is how long the command may take to say whether the user is signed in.
+const answers = 30 * time.Second
+
 // Execute runs the command in a sandbox of its own, and says whether the user is
 // signed in after it. qbs sees nothing of what is typed or answered.
 func (u SignInToAgentUseCase) Execute(ctx context.Context, in SignInToAgentInput) (signedIn bool, err error) {
@@ -50,11 +53,16 @@ func (u SignInToAgentUseCase) Execute(ctx context.Context, in SignInToAgentInput
 	} else {
 		err = u.agent.SignIn(ctx, signingIn, in.Terminal)
 	}
-	if err != nil {
-		return false, err
+	// It is asked also when the user gave up: Codex ends the earlier sign-in before it begins a new one.
+	asking, late := context.WithTimeout(context.WithoutCancel(ctx), answers)
+	defer late()
+	now, problem := u.agent.SignedIn(asking, signingIn)
+	at := time.Time{}
+	switch {
+	case problem != nil || now && err != nil: // the earlier one, if any, is as it was
+		return false, errors.Join(err, problem)
+	case now:
+		at = time.Now()
 	}
-	if signedIn, err = u.agent.SignedIn(ctx, signingIn); !signedIn || err != nil {
-		return false, err
-	}
-	return true, u.lanes.UpdateAccount(u.agent.Name(), func(a *lanes.Account) { a.SignedIn = time.Now() })
+	return now, errors.Join(err, u.lanes.UpdateAccount(u.agent.Name(), func(a *lanes.Account) { a.SignedIn = at }))
 }

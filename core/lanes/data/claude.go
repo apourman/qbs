@@ -287,12 +287,12 @@ func (c Claude) talk(ctx context.Context, sandbox string, command shared.Sandbox
 			case toGoOn: // this was told to it before it was
 				return
 			case renewed:
-				stop(lanes.Trouble{Text: c.Name() + " is not signed in any more.", Help: lanes.SignIn})
+				stop(refusedAgain(c))
 				return
 			}
-			talk.Heard(lanes.Heard{Step: lanes.Step{At: time.Now(), Text: "The sign-in to " + c.Name() + " ran out, so it is renewed"}})
+			talk.Heard(ranOut(c))
 			if err := c.renew(ctx, sandbox); err != nil {
-				stop(lanes.Trouble{Text: "The sign-in to " + c.Name() + " could not be renewed: " + strings.TrimSuffix(err.Error(), ".") + ".", Help: lanes.CarryOn})
+				stop(notRenewed(c, err))
 				return
 			}
 			renewed = true
@@ -507,10 +507,7 @@ func parse(line []byte) said {
 			if at > 1e11 { // no guide says that it is in seconds
 				at /= 1000
 			}
-			// A worker can write this line itself, and a time too far off cannot be kept in a file.
-			if at < float64(time.Now().AddDate(1, 0, 0).Unix()) {
-				plan.until = time.Unix(int64(at), 0)
-			}
+			plan.until = roomAgain(at)
 		}
 		return said{plan: &plan}
 	case "assistant":

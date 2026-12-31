@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	lanes "github.com/apourman/qbs/core/lanes/domain"
 	"github.com/apourman/qbs/core/lanes/usecases"
@@ -79,6 +80,11 @@ func TestSigningInIsRememberedOnlyWhenItWorked(t *testing.T) {
 		}
 		if did := strings.Join(room.did, " "); did != c.did {
 			t.Errorf("%s: it did %q", name, did)
+		}
+		// One that ends the earlier sign-in and is then given up leaves nobody signed in.
+		kept.kept.SignedIn = time.Now()
+		if _, _ = usecases.NewSignInToAgentUseCase(kept, room, agent).Execute(t.Context(), in); kept.kept.SignedIn.IsZero() == c.signedIn {
+			t.Errorf("%s: with an earlier sign-in, kept %+v", name, kept.kept)
 		}
 	}
 }

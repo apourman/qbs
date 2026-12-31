@@ -3,6 +3,7 @@ package data
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -52,9 +53,14 @@ func (s SignIns) folders(agent, own string) ([]shared.SharedFolder, error) {
 
 // forget deletes what every agent kept for own.
 func (s SignIns) forget(own string) error {
-	kept, err := filepath.Glob(filepath.Join(s.Dir, "*-own", own))
-	for _, one := range kept {
-		err = errors.Join(err, os.RemoveAll(one))
+	agents, err := os.ReadDir(s.Dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	for _, agent := range agents {
+		if strings.HasSuffix(agent.Name(), "-own") {
+			err = errors.Join(err, os.RemoveAll(filepath.Join(s.Dir, agent.Name(), own)))
+		}
 	}
 	return err
 }
@@ -62,6 +68,30 @@ func (s SignIns) forget(own string) error {
 // goOn is what an agent is told once its sign-in was renewed. It has what it was told before in its
 // conversation.
 const goOn = "Go on with what you were told. Your sign-in had run out and works again."
+
+// ranOut is the step of a worker whose sign-in is renewed now.
+func ranOut(agent lanes.Agent) lanes.Heard {
+	return lanes.Heard{Step: lanes.Step{At: time.Now(), Text: "The sign-in to " + agent.Name() + " ran out, so it is renewed"}}
+}
+
+// notRenewed says that err kept it from that. Nothing is wrong with the work.
+func notRenewed(agent lanes.Agent, err error) lanes.Trouble {
+	return lanes.Trouble{Text: "The sign-in to " + agent.Name() + " could not be renewed: " + strings.TrimSuffix(err.Error(), ".") + ".", Help: lanes.CarryOn}
+}
+
+// refusedAgain says that a sign-in was refused that had just been renewed.
+func refusedAgain(agent lanes.Agent) lanes.Trouble {
+	return lanes.Trouble{Text: agent.Name() + " is not signed in any more.", Help: lanes.SignIn}
+}
+
+// roomAgain is when a plan has room again, as an agent said it in seconds since 1970, or the zero
+// time. A worker can say that itself, and a time too far off cannot be kept in a file.
+func roomAgain(seconds float64) time.Time {
+	if seconds <= 0 || seconds >= float64(time.Now().AddDate(1, 0, 0).Unix()) {
+		return time.Time{}
+	}
+	return time.Unix(int64(seconds), 0)
+}
 
 // renew has the command of the agent called agent renew its sign-in, by what run does in a sandbox
 // that can write it and is there only for that. Then the agent in the one called sandbox sees the

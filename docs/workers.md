@@ -32,12 +32,12 @@ The chats stay Claude.
 
 1. In **Setup**, under Who works for you, press **Sign in to Codex**. Codex's own command opens OpenAI's page,
    and qbs does not see your password, code or key. You need a ChatGPT plan with Codex, such as Plus or Pro.
-2. Pick a Codex model beside **Give it to a worker**, or tell the chat to give work to Codex. The chat does that
-   only when you want it, or when Claude failed at something.
+2. Pick a Codex model beside **Give it to a worker**, or tell the chat to give work to Codex. The chat also does that by itself to spread
+   several workers at once, and when Claude failed at something or its plan is nearly used up.
 
 - **It does what any worker does,** with the same notes, skills and rules, and its work comes in the same way. Your
   instructions and helper agents for it come from `~/.codex/` (`AGENTS.md`, `agents/`). Your own sign-in and settings there are not used.
-- **It remembers nothing of the project,** and what you connected to ChatGPT, such as your mail, is off.
+- **It remembers nothing of the project,** and gets no tools for what you connected to ChatGPT, such as your mail.
 - **Its sandboxes are its own,** so no Claude worker can read the sign-in to Codex, and no Codex worker the one to Claude.
   That takes 1.7 GB of disk or more for each project in which Codex works.
 - **Signing in needs port 1455** of this computer, since OpenAI's page comes back to no other. qbs says when another program
@@ -122,7 +122,7 @@ there, and neither has Codex. So a worker that a web page or a file talked into 
 - renew it for them, which ends yours, so that you have to sign in again,
 - use up your plan,
 - read your name and email address, and
-- reach what you connected to your Claude account, such as your mail, and your sessions of Claude Code in the cloud.
+- reach what you connected to your Claude or ChatGPT account, such as your mail, and your sessions of Claude Code or Codex in the cloud.
 
 It cannot change or delete the sign-in, and it cannot read the conversations of your other projects.
 

@@ -461,7 +461,7 @@ func (t Tools) models() (names []string, about string) {
 	ready := t.ShowAgents.Execute()
 	for i, agent := range ready {
 		if i > 0 {
-			about += " " + agent.Name + " is another agent, with a plan of its own. Take it only when the user asks for it or wants the work spread, or when " + ready[0].Name + " failed at it:"
+			about += " " + agent.Name + " is another agent, with a plan of its own. Take it when the user asks for it, for some of several workers at once so that the work is spread, or when " + ready[0].Name + " failed at it or its plan is nearly used up:"
 		}
 		for _, model := range agent.Models {
 			names, about = append(names, model.Name), about+" "+model.Name+" for "+model.For+";"

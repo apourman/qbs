@@ -56,7 +56,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         ran = any(item.get("type", "").endswith("call_output") for item in said)
         events = [{"type": "response.created", "response": {"id": "r1"}}]
         if "lift" in asked and not ran:
-            events.append({"type": "response.output_item.done", "item": {"type": "function_call", "call_id": "c1", "name": "exec_command", "arguments": json.dumps({"cmd": "echo crane >crane.txt"})}})
+            events.append({"type": "response.output_item.done", "item": {"type": "function_call", "call_id": "c1", "name": "exec_command", "arguments": json.dumps({"cmd": "sleep 2; echo crane >crane.txt"})}})
         else:
             events.append({"type": "response.output_item.done", "item": {"type": "message", "role": "assistant", "id": "m1", "content": [{"type": "output_text", "text": "Good morning."}]}})
         events.append({"type": "response.completed", "response": {"id": "r1", "usage": {"input_tokens": 100, "input_tokens_details": {"cached_tokens": 40}, "output_tokens": 7, "output_tokens_details": {"reasoning_tokens": 2}, "total_tokens": 107}}})
@@ -164,15 +164,23 @@ func codexInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.San
 	}
 
 	session, used, took := "", lanes.Spent{}, 0
-	tell := func(message string) (steps string) {
+	// tell has it hear more, if there is any, as soon as it runs something.
+	tell := func(message, more string) (steps string) {
 		t.Helper()
 		working, over := context.WithTimeout(ctx, machine.Patience)
 		defer over()
-		ended, told := make(chan struct{}), false
+		ended, runs, told := make(chan struct{}), make(chan struct{}, 1), 0
 		if err := agent.Work(working, name, lanes.Talk{Session: session, Model: "gpt-6.2-sol", Listen: func() (string, bool) {
-			if !told {
-				told = true
+			told++
+			if told == 1 {
 				return message, true
+			}
+			if told == 2 && more != "" {
+				select {
+				case <-runs:
+				case <-working.Done():
+				}
+				return more, true
 			}
 			select {
 			case <-ended:
@@ -190,6 +198,9 @@ func codexInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.San
 				used = used.Add(heard.Measure.Used)
 			}
 			steps += heard.Step.Text + "\n"
+			if strings.HasPrefix(heard.Step.Text, "Ran ") {
+				runs <- struct{}{}
+			}
 			if heard.Ended {
 				close(ended)
 			}
@@ -199,28 +210,32 @@ func codexInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.San
 		return strings.Join(strings.Fields(steps), " ")
 	}
 	began := time.Now()
-	if steps := tell("Make it lift."); steps != "The sign-in to Codex ran out, so it is renewed Ran echo crane >crane.txt Good morning." {
+	if steps := tell("Make it lift.", "Paint it blue."); steps != "The sign-in to Codex ran out, so it is renewed Ran sleep 2; echo crane >crane.txt Good morning." {
 		t.Fatalf("it did %q", steps)
 	}
 	t.Logf("work with a sign-in that ran out took %.1f s", time.Since(began).Seconds())
-	if asked := in("cat /tmp/asked; cat project/crane.txt"); strings.Contains(asked, "oauth") || !strings.HasSuffix(asked, "crane\n") {
+	asked := in("cat /tmp/asked; cat project/crane.txt")
+	if strings.Contains(asked, "oauth") || !strings.HasSuffix(asked, "crane\n") {
 		t.Errorf("a sandbox that cannot write the sign-in used up what renews it, or made nothing:\n%s", asked)
+	}
+	if strings.Contains(asked, "/ps/") { // where Codex finds what the user connected to ChatGPT
+		t.Errorf("it asked for what the user connected:\n%s", asked)
 	}
 	if data, err := os.ReadFile(signIn); err != nil || !strings.Contains(string(data), "renews-new") {
 		t.Errorf("the sign-in is not the new one: %v", err)
 	}
-	if made := (lanes.Tokens{In: 120, Out: 14, CacheRead: 80}); used["gpt-6.2-sol"] != made || took != 1 {
+	if made := (lanes.Tokens{In: 120, Out: 14, CacheRead: 80}); used["gpt-6.2-sol"] != made || took != 2 {
 		t.Errorf("it used %+v and took %d messages", used, took)
 	}
 	saw := in("cat /tmp/saw")
-	for _, part := range []string{"# In a worker's sandbox", "Make it lift.", "ponytail", "explorer"} {
+	for _, part := range []string{"# In a worker's sandbox", "Make it lift.", "Paint it blue.", "ponytail", "explorer"} {
 		if !strings.Contains(saw, part) {
 			t.Errorf("its model was not told %q", part)
 		}
 	}
 
 	in("sudo truncate -s 0 /tmp/saw")
-	if steps := tell("Thank you."); steps != "Good morning." {
+	if steps := tell("Thank you.", ""); steps != "Good morning." {
 		t.Errorf("carrying on it did %q", steps)
 	}
 	if saw := in("cat /tmp/saw"); !strings.Contains(saw, "Make it lift.") || used["gpt-6.2-sol"].Out != 21 {

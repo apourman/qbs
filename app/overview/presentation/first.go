@@ -38,6 +38,7 @@ const SignInWait = 20 * time.Minute
 // SigningIn has the user sign in to one agent, once at a time. Every page can follow it, and it
 // goes on when the page that began it is closed.
 type SigningIn struct {
+	agent         string
 	signInToAgent SignInToAgent
 	showSignIn    ShowSignIn
 	wait          time.Duration
@@ -51,9 +52,9 @@ type SigningIn struct {
 	running sync.WaitGroup
 }
 
-// NewSigningIn returns the one that runs signInToAgent, which waits that long.
-func NewSigningIn(signInToAgent SignInToAgent, showSignIn ShowSignIn, wait time.Duration) *SigningIn {
-	return &SigningIn{signInToAgent: signInToAgent, showSignIn: showSignIn, wait: wait}
+// NewSigningIn returns the one that runs signInToAgent for the agent called agent, and waits that long.
+func NewSigningIn(agent string, signInToAgent SignInToAgent, showSignIn ShowSignIn, wait time.Duration) *SigningIn {
+	return &SigningIn{agent: agent, signInToAgent: signInToAgent, showSignIn: showSignIn, wait: wait}
 }
 
 // agentSignInView is how the sign-in to the agent stands.
@@ -71,7 +72,7 @@ func (s *SigningIn) view() (agentSignInView, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	shown, err := s.showSignIn.Execute()
-	view := agentSignInView{Agent: shown.Agent, Doing: s.stop != nil, Link: s.link, Failed: s.failed}
+	view := agentSignInView{Agent: s.agent, Doing: s.stop != nil, Link: s.link, Failed: s.failed}
 	if !shown.At.IsZero() {
 		view.At = &shown.At
 	}
@@ -148,7 +149,7 @@ func addFirst(mux *http.ServeMux, page Page) {
 	with := func(do func(*SigningIn)) http.HandlerFunc {
 		return change(&sync.Mutex{}, func(body struct{ Agent string }) (string, error) {
 			for _, one := range page.SigningIn {
-				if view, _ := one.view(); body.Agent == "" || view.Agent == body.Agent {
+				if body.Agent == "" || one.agent == body.Agent {
 					do(one)
 					return "", nil
 				}

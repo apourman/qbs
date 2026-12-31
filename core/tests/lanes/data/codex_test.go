@@ -198,6 +198,7 @@ func TestWhatStopsCodexSaysWhatToDo(t *testing.T) {
 		says         string
 	}{
 		"the plan is used up":      {"fresh", "!limit 3600", domain.CarryOn, "The limit of your Codex plan was reached."},
+		"for ever":                 {"fresh", "!limit 9000000000000000000", domain.CarryOn, "The limit of your Codex plan was reached. Codex did not say until when."},
 		"no sign-in helps":         {"ran out for good", "!say Hello.", domain.SignIn, "Codex is not signed in any more."},
 		"its model did not answer": {"fresh", "!fail The server is busy.", "", "Codex stopped: The server is busy."},
 		"it broke":                 {"fresh", "!die", "", "Codex ended before its work was done. it broke"},
@@ -211,7 +212,7 @@ func TestWhatStopsCodexSaysWhatToDo(t *testing.T) {
 			if c.signIn == "fresh" && worker.Made == "" {
 				t.Error("what it made is gone")
 			}
-			if left := time.Until(worker.Trouble.Until); c.help == domain.CarryOn && (left < 50*time.Minute || left > time.Hour) {
+			if left := time.Until(worker.Trouble.Until); c.task == "!limit 3600" && (left < 50*time.Minute || left > time.Hour) {
 				t.Errorf("there is room again at %v", worker.Trouble.Until)
 			}
 		})

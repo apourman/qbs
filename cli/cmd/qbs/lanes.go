@@ -142,7 +142,7 @@ func (l laneCases) showSignIn(agent lanes.Agent) workers.ShowSignInUseCase {
 // signingIn has the user sign in to each agent from the page.
 func (l laneCases) signingIn() (all []*overviewpage.SigningIn) {
 	for _, agent := range l.agents {
-		all = append(all, overviewpage.NewSigningIn(l.signIn(agent), l.showSignIn(agent), overviewpage.SignInWait))
+		all = append(all, overviewpage.NewSigningIn(agent.Name(), l.signIn(agent), l.showSignIn(agent), overviewpage.SignInWait))
 	}
 	return all
 }

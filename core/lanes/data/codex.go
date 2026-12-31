@@ -49,10 +49,15 @@ func (c Codex) server() shared.SandboxCommand {
 	return c.command(codexHome, "app-server", "-c", "features.apps=false", "-c", "features.plugins=false", "-c", "check_for_update_on_startup=false")
 }
 
+// signIn runs codex login with args, where it can write the sign-in.
+func (c Codex) signIn(args ...string) shared.SandboxCommand {
+	signIn, _ := inside(c.Name())
+	return c.command(signIn, append([]string{"login"}, args...)...)
+}
+
 // SignedIn implements lanes.Agent. Only whether the command succeeds counts.
 func (c Codex) SignedIn(ctx context.Context, sandbox string) (bool, error) {
-	signIn, _ := inside(c.Name())
-	err := c.Sandboxes.Run(ctx, sandbox, c.command(signIn, "login", "status"))
+	err := c.Sandboxes.Run(ctx, sandbox, c.signIn("status"))
 	if _, no := errors.AsType[shared.ExitCode](err); no {
 		return false, nil
 	}
@@ -62,8 +67,7 @@ func (c Codex) SignedIn(ctx context.Context, sandbox string) (bool, error) {
 // SignIn implements lanes.Agent. Codex shows a code to type on its maker's page, so it needs no
 // browser that reaches it.
 func (c Codex) SignIn(ctx context.Context, sandbox string, terminal lanes.Terminal) error {
-	signIn, _ := inside(c.Name())
-	command := c.command(signIn, "login", "--device-auth")
+	command := c.signIn("--device-auth")
 	command.In, command.Out, command.Err, command.Terminal = terminal.In, terminal.Out, terminal.Err, true
 	err := c.Sandboxes.Run(ctx, sandbox, command)
 	if _, no := errors.AsType[shared.ExitCode](err); no {
@@ -74,8 +78,7 @@ func (c Codex) SignIn(ctx context.Context, sandbox string, terminal lanes.Termin
 
 // SignInByLink implements lanes.Agent.
 func (c Codex) SignInByLink(ctx context.Context, sandbox string, show func(link string)) error {
-	signIn, _ := inside(c.Name())
-	return Rooms{Sandboxes: c.Sandboxes}.signInByLink(ctx, sandbox, c.command(signIn, "login"), show)
+	return Rooms{Sandboxes: c.Sandboxes}.signInByLink(ctx, sandbox, c.signIn(), show)
 }
 
 // Models implements lanes.Agent.
@@ -125,7 +128,7 @@ func (c Codex) Work(ctx context.Context, sandbox string, talk lanes.Talk) error 
 	command.Err = &last
 	here, stop := context.WithCancel(ctx)
 	defer stop()
-	work := &codexWork{codexTalk: talkTo(here, c.Sandboxes, sandbox, command), agent: c, sandbox: sandbox, talk: talk, turns: map[string]bool{}, models: map[string]string{}, counted: map[string]lanes.Tokens{}}
+	work := &codexWork{codexTalk: talkTo(here, c.Sandboxes, sandbox, command), agent: c, sandbox: sandbox, talk: talk, threads: map[string]*codexThread{}}
 	err := work.run(here)
 	stop()
 	for range work.lines { // until it ended
@@ -152,8 +155,8 @@ type codexTalk struct {
 	out   chan []byte
 	gone  <-chan struct{}
 	// due has what to do with each answer that is still to come.
-	due  map[int]func(result json.RawMessage, wrong *codexError)
-	last int
+	due   map[int]func(result json.RawMessage, wrong *codexError)
+	asked int
 }
 
 // codexLine is an answer when it has no Method, and a question of Codex's when it has both a Method
@@ -233,9 +236,9 @@ func (c *codexTalk) send(line object) {
 }
 
 func (c *codexTalk) ask(method string, params object, then func(json.RawMessage, *codexError)) {
-	c.last++
-	c.due[c.last] = then
-	c.send(object{"id": c.last, "method": method, "params": params})
+	c.asked++
+	c.due[c.asked] = then
+	c.send(object{"id": c.asked, "method": method, "params": params})
 }
 
 // begin introduces qbs, which Codex wants first.
@@ -251,6 +254,7 @@ func (c *codexTalk) answered(line codexLine) bool {
 	switch {
 	case line.ID == nil:
 		return false
+	case line.Method != "" && len(line.ID) > longestID:
 	case line.Method != "": // nobody is there to ask
 		c.send(object{"id": line.ID, "error": object{"code": -32601, "message": "qbs does not answer this"}})
 	default:
@@ -263,25 +267,34 @@ func (c *codexTalk) answered(line codexLine) bool {
 	return true
 }
 
+// What comes out of a sandbox can be made up by a worker that was misled, so qbs keeps no more than
+// this of it.
+const longestID, mostThreads = 200, 200
+
+// codexThread is a conversation: that of the worker, or of a helper that Codex started for it.
+type codexThread struct {
+	model string
+	// counted are the tokens that it had when they were last counted.
+	counted lanes.Tokens
+}
+
 // codexWork is a worker's conversation with Codex. One goroutine has all of it.
 type codexWork struct {
 	*codexTalk
 	agent   Codex
 	sandbox string
 	talk    lanes.Talk
-	// thread is the conversation. Helpers that Codex starts have their own.
-	thread string
-	// turns says of each turn whether it is over, and starting counts those that did not begin yet.
-	turns    map[string]bool
-	starting int
+	// thread is the conversation, and threads are all there are by their names.
+	thread  string
+	threads map[string]*codexThread
+	// turn is the one that Codex is at, or "", and last the one that was over last. starting counts the
+	// messages that Codex did not say yet which turn they are in.
+	turn, last string
+	starting   int
 	// told gets the messages, and is nil until Codex is ready for them, and after the last one.
 	told chan string
 	// heardAll says that there is no more to tell it.
 	heardAll bool
-	// models are those of each conversation, and counted the tokens that it had when they were last
-	// counted.
-	models  map[string]string
-	counted map[string]lanes.Tokens
 	// begun says that a turn did. What Codex counted before that is of an earlier run.
 	begun bool
 	// wrong is why the last turn failed, or "", and until when a limit that is reached starts anew.
@@ -294,13 +307,23 @@ type codexWork struct {
 }
 
 // done reports whether Codex did all that there was to do.
-func (w *codexWork) done() bool {
-	for _, over := range w.turns {
-		if !over {
-			return false
-		}
+func (w *codexWork) done() bool { return w.heardAll && w.starting == 0 && w.turn == "" }
+
+// known returns the conversation called id, or nil for one more than there can be.
+func (w *codexWork) known(id string) *codexThread {
+	its := w.threads[id]
+	if its == nil && len(id) <= longestID && len(w.threads) < mostThreads {
+		its = &codexThread{}
+		w.threads[id] = its
 	}
-	return w.heardAll && w.starting == 0
+	return its
+}
+
+// runs says that the conversation called id runs on model.
+func (w *codexWork) runs(id, model string) {
+	if its := w.known(id); its != nil && model != "" {
+		its.model = lanes.Cut(model, longestID)
+	}
 }
 
 // run returns when Codex ended, or has to.
@@ -323,7 +346,7 @@ func (w *codexWork) run(ctx context.Context) error {
 			if !more {
 				w.told, w.heardAll = nil, true
 			} else {
-				w.say(text, "qbs-"+strconv.Itoa(w.last))
+				w.say(text, "qbs-"+strconv.Itoa(w.asked))
 			}
 		}
 		if w.failure != nil {
@@ -355,11 +378,12 @@ func (w *codexWork) open(ctx context.Context) {
 			w.failure = lanes.ErrForgotten
 			return
 		}
-		if wrong != nil || json.Unmarshal(result, &opened) != nil || opened.Thread.ID == "" {
+		if wrong != nil || json.Unmarshal(result, &opened) != nil || opened.Thread.ID == "" || w.known(opened.Thread.ID) == nil {
 			w.failure = lanes.Trouble{Text: "Codex did not begin: " + lanes.Cut(wrong.text(), 600)}
 			return
 		}
-		w.thread, w.models[opened.Thread.ID] = opened.Thread.ID, opened.Model
+		w.thread = opened.Thread.ID
+		w.runs(w.thread, opened.Model)
 		w.talk.Heard(lanes.Heard{Session: w.thread})
 		w.talk.Heard(lanes.Heard{Measure: &lanes.Measure{Running: lanes.Running{Model: opened.Model, Effort: opened.Effort}}})
 		told := make(chan string)
@@ -393,8 +417,9 @@ func (w *codexWork) say(text, mark string) {
 			return
 		}
 		w.begun = true
-		// The same one again when it was at work.
-		w.turns[begun.Turn.ID] = w.turns[begun.Turn.ID]
+		if begun.Turn.ID != w.last { // it is the one that Codex is at already when it was at work
+			w.turn = begun.Turn.ID
+		}
 	})
 }
 
@@ -427,9 +452,9 @@ func (w *codexWork) hear(ctx context.Context, line codexLine) {
 	case "item/commandExecution/outputDelta":
 		return // a command that hangs can go on writing
 	case "thread/started": // of a helper
-		w.models[params.Thread.ID] = cmp.Or(params.Thread.Model, w.models[params.Thread.ID])
+		w.runs(params.Thread.ID, params.Thread.Model)
 	case "model/rerouted":
-		w.models[params.ThreadID] = params.ToModel
+		w.runs(params.ThreadID, params.ToModel)
 		if mine {
 			w.talk.Heard(lanes.Heard{Measure: &lanes.Measure{Running: lanes.Running{Model: params.ToModel}}})
 		}
@@ -461,9 +486,13 @@ func (w *codexWork) hear(ctx context.Context, line codexLine) {
 // count tells what a conversation used since the last time.
 func (w *codexWork) count(thread string, total codexTokens) {
 	now := lanes.Tokens{In: max(total.InputTokens-total.CachedInputTokens-total.CacheWriteInputTokens, 0), Out: total.OutputTokens, CacheRead: total.CachedInputTokens, CacheWritten: total.CacheWriteInputTokens}
-	model := cmp.Or(w.models[thread], w.models[w.thread])
-	used := lanes.Spent{model: now}.Since(lanes.Spent{model: w.counted[thread]})
-	w.counted[thread] = now
+	its := w.known(thread)
+	if its == nil {
+		return
+	}
+	model := cmp.Or(its.model, w.threads[w.thread].model)
+	used := lanes.Spent{model: now}.Since(lanes.Spent{model: its.counted})
+	its.counted = now
 	if w.begun && len(used) > 0 {
 		w.talk.Heard(lanes.Heard{Measure: &lanes.Measure{Used: used}})
 	}
@@ -473,13 +502,9 @@ func (w *codexWork) count(thread string, total codexTokens) {
 func (w *codexWork) limits(said map[string]json.RawMessage) {
 	w.until = time.Time{}
 	for _, name := range []string{"primary", "secondary"} {
-		var window struct {
-			UsedPercent float64
-			ResetsAt    int64
-		}
-		if json.Unmarshal(said[name], &window) == nil && window.UsedPercent >= 100 && window.ResetsAt > w.until.Unix() {
-			// A worker can write this line itself, and a time too far off cannot be kept in a file.
-			if at := time.Unix(window.ResetsAt, 0); at.Before(time.Now().AddDate(1, 0, 0)) {
+		var window struct{ UsedPercent, ResetsAt float64 }
+		if json.Unmarshal(said[name], &window) == nil && window.UsedPercent >= 100 {
+			if at := roomAgain(window.ResetsAt); at.After(w.until) {
 				w.until = at
 			}
 		}
@@ -488,7 +513,9 @@ func (w *codexWork) limits(said map[string]json.RawMessage) {
 
 // turned takes the end of a turn.
 func (w *codexWork) turned(ctx context.Context, turn, status string, wrong *codexTurnError) {
-	w.turns[turn] = true
+	if w.last = turn; w.turn == turn {
+		w.turn = ""
+	}
 	if status == "completed" {
 		w.wrong, w.renewed = "", false
 		w.talk.Heard(lanes.Heard{Ended: true})
@@ -502,12 +529,12 @@ func (w *codexWork) turned(ctx context.Context, turn, status string, wrong *code
 		w.failure = lanes.UsedUp(w.agent.Name(), w.until)
 	case info == "unauthorized" || strings.Contains(wrong.Message+wrong.Details, nowhere):
 		if w.renewed {
-			w.failure = lanes.Trouble{Text: w.agent.Name() + " is not signed in any more.", Help: lanes.SignIn}
+			w.failure = refusedAgain(w.agent)
 			return
 		}
-		w.talk.Heard(lanes.Heard{Step: lanes.Step{At: time.Now(), Text: "The sign-in to " + w.agent.Name() + " ran out, so it is renewed"}})
+		w.talk.Heard(ranOut(w.agent))
 		if err := w.agent.renew(ctx, w.sandbox); err != nil {
-			w.failure = lanes.Trouble{Text: "The sign-in to " + w.agent.Name() + " could not be renewed: " + strings.TrimSuffix(err.Error(), ".") + ".", Help: lanes.CarryOn}
+			w.failure = notRenewed(w.agent, err)
 			return
 		}
 		w.renewed = true
