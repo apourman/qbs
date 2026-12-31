@@ -55,7 +55,7 @@ func TestInterruptedWorkGoesOnAtOnePressAfterARestart(t *testing.T) {
 			wrong := browser.Play(t, `await until('the lane', () => $('.lane[data-project=harbor] textarea'));
 				const lane = () => $('.lane[data-project=harbor]');
 				await f.contentWindow.fetch('/api/lanes/harbor/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: `+string(says)+` }) });
-				await until('both at work', () => lane().textContent.includes('Half of it.') && lane().textContent.includes('I look at it.'));`, func() http.Handler { return pages })
+				await until('both at work', () => [...lane().querySelectorAll('.card-w')].some(c => c.textContent.includes('Half of it.')) && lane().textContent.includes('I look at it.'));`, func() http.Handler { return pages })
 			if wrong != "" {
 				t.Fatal(wrong)
 			}
@@ -126,7 +126,7 @@ func TestStopEndsTheChatAtOnceAndStopAllEverything(t *testing.T) {
 		await until('the choice to hold', async () => (await (await f.contentWindow.fetch('/api/lanes')).json()).atOnce === 1);
 		say(0, 'harbor');
 		await until('one at work and one that waits', () => has('harbor', '1 working, 1 waiting') && top().includes('1 worker busy, 1 waits its turn') && has('harbor', 'Waiting for another worker to end'));
-		await until('that something is made', () => has('harbor', 'Half of it.'));
+		await until('that something is made', () => [...lane('harbor').querySelectorAll('.card-w')].some(c => c.textContent.includes('Half of it.')));
 		$('#stop-all').click();
 		await until('nobody to work', () => has('harbor', 'Nobody working') && top().includes('Nobody working') && !$('#stop-all') && has('harbor', 'Stopped') && [...lane('harbor').querySelectorAll('.card-w')].length === 2);
 		check('what the user stopped is called interrupted', !lane('harbor').querySelector('.halt'));

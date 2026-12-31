@@ -34,12 +34,12 @@ jobs:
           installed=$(npx --yes @puppeteer/browsers@3.3.1 install "chrome-headless-shell@$CHROME_VERSION" --path "$RUNNER_TEMP/browser" | tail -n 1)
           echo "QBS_TEST_CHROME=${installed#* }" >> "$GITHUB_ENV"
       - run: make test GOTESTFLAGS=-v
-  # qbs on plain Windows, at every promotion: it takes 12 to 21 minutes, too long to wait for at each
+  # qbs on plain Windows, at every promotion: it takes about 30 minutes, too long to wait for at each
   # merge into next. The window's own program is tested by window.yml.
   windows:
     if: github.event_name == 'pull_request' && github.base_ref == 'master'
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -60,7 +60,7 @@ jobs:
           installed=$(npx --yes @puppeteer/browsers@3.3.1 install "chrome-headless-shell@$CHROME_VERSION" --path "$RUNNER_TEMP/browser" | tail -n 1)
           echo "QBS_TEST_CHROME=${installed#* }" >> "$GITHUB_ENV"
       # The tests of the program play every update for real, which is slow here.
-      - run: go test -v -timeout 30m ./...
+      - run: go test -v -timeout 50m ./...
       - run: go test -v ./tests ./tests/links/... ./tests/page/...
         if: success() || failure()
         working-directory: app/windows
