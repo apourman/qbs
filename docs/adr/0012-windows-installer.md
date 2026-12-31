@@ -47,7 +47,8 @@ Defender more likely to take the unsigned installer for a threat is not known.
 
 - The name decides: any `qbs-setup*.exe` without arguments installs. `qbs setup` does the same.
 - The boxes are Windows's own, since someone who opens a file has no terminal, and so is the
-  progress box, the one Windows shows while it copies files. It shows how far each download is.
+  progress box, the one Windows shows while it copies files. It shows how far each of qbs's downloads is, and only that qbs is at work while
+  WebView2 is installed or Windows Hypervisor Platform is switched on.
 - The installer holds nothing of anyone else's but what `qbs` itself does: no Git, sandbox
   maker, Forgejo, image or agent. WebView2 is downloaded from Microsoft at a yes, checked for
   Microsoft's signature, and not packed, since no terms to pass it on were found.

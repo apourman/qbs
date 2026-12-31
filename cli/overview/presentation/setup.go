@@ -138,7 +138,9 @@ func (c Commands) addWebView() error {
 			"Download it from Microsoft and install it now? Without it qbs opens in your browser.\n" +
 			"Microsoft's terms: " + overview.WebViewTerms})
 		if err == nil && yes {
+			closeProgress := c.ShowProgress.Execute(overview.Progress{Title: "Installing qbs", Says: "Installing Microsoft's WebView2 Runtime.", Endless: true})
 			_, err = c.AddWebView.Execute(app.AddWebViewInput{Yes: true})
+			closeProgress()
 		}
 	}
 	if err != nil {
@@ -156,7 +158,9 @@ func (c Commands) switchOn() error {
 		yes, err = c.ShowBox.Execute(overview.Box{Kind: overview.Question, Says: done.Help.What + "\n\n" +
 			"Switch it on now? Windows asks for an administrator, and it works after a restart. Setup in qbs says how to do it later."})
 		if err == nil && yes {
+			closeProgress := c.ShowProgress.Execute(overview.Progress{Title: "Installing qbs", Says: "Switching Windows Hypervisor Platform on.", Endless: true})
 			done, err = c.SwitchOnSandboxes.Execute(sandboxes.SwitchOnSandboxesInput{Yes: true})
+			closeProgress()
 		}
 	}
 	if err != nil {

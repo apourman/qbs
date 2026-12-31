@@ -42,12 +42,14 @@ func (d *progressDialog) call(function int, args ...uintptr) {
 func (d *progressDialog) title(text string) {
 	if at, err := syscall.UTF16PtrFromString(text); err == nil {
 		d.call(setTitle, uintptr(unsafe.Pointer(at)))
+		runtime.KeepAlive(at)
 	}
 }
 
 func (d *progressDialog) line(number uintptr, text string) {
 	if at, err := syscall.UTF16PtrFromString(text); err == nil {
 		d.call(setLine, number, uintptr(unsafe.Pointer(at)), 0, 0)
+		runtime.KeepAlive(at)
 	}
 }
 
