@@ -5,6 +5,53 @@ skills. Go is only needed to build QBS from source. Project commands
 need Git. On a computer without it, Setup in `qbs app` offers to fetch one for qbs alone
 ([how](docs/adr/0011-git.md)).
 
+## Install on Windows
+
+1. On the [release page](https://github.com/apourman/qbs/releases/latest), download
+   `qbs-setup_<version>_windows_amd64.exe`, or `..._arm64.exe` for a computer with an ARM
+   processor.
+2. Open it. Windows may warn first, see [below](#what-windows-says-about-an-unknown-publisher).
+3. Press **Yes** when qbs asks whether to install it.
+
+qbs installs for your Windows user only, with no administrator and no WSL, gets its window and
+what its workers need from the same release, adds itself to the Start menu and opens. Its
+projects are in the `Projects` folder of your user folder, or where the qbs icon that you had
+opened them.
+
+It asks for two things where your computer lacks them:
+
+- **WebView2**, Microsoft's part that the window shows qbs in. Windows 11 and most of Windows 10
+  have it. qbs downloads Microsoft's installer from Microsoft only at a yes. After a no, qbs opens
+  in your browser.
+- **Windows Hypervisor Platform**, which sandboxes need. Switching it on takes an administrator
+  and a restart.
+
+[What it puts on Windows](#with-qbs-on-windows) is listed below.
+
+Update from the Setup page, as under [Update](#update).
+
+To remove qbs, open Windows's **Settings**, then **Apps** and **Installed apps**, and uninstall
+**qbs**. It first says where your projects and notes are, which stay.
+
+### What Windows says about an unknown publisher
+
+qbs is not signed with a certificate, so Windows cannot say who made it.
+
+- Your browser may say that the file is not commonly downloaded. Choose to keep it: in Edge,
+  **...** beside the download, **Keep**, **Show more**, **Keep anyway**.
+- On opening it, Windows may show **Windows protected your PC** with **Unknown publisher**.
+  Press **More info**, then **Run anyway**. Nothing else is needed, and qbs as installed is not
+  asked about again.
+- Where Windows's **Smart App Control** is on, there is no **Run anyway**: Windows blocks the
+  file. qbs cannot be installed there until it is signed.
+- Windows Defender may take an unsigned program for a threat by mistake. Do not add an
+  exclusion for it. Report it as a false alarm at
+  <https://www.microsoft.com/en-us/wdsi/filesubmission> and to
+  [qbs's issues](https://github.com/apourman/qbs/issues).
+
+Before you run it, you can compare the file with the release's `SHA256SUMS`, in PowerShell:
+`Get-FileHash .\qbs-setup_<version>_windows_amd64.exe`.
+
 ## Download a release artifact
 
 Choose the release archive matching the host operating system and CPU. The
@@ -23,8 +70,8 @@ local `make release-artifacts` command writes the binaries named below to
 
 Verify the download against `SHA256SUMS`, then place the executable on
 `PATH`. On macOS and Linux, mark it executable with `chmod +x`. On Windows,
-place the `.exe` in a directory on `PATH`, or let
-[`qbs app --icon`](#with-qbs-on-windows) install it.
+open `qbs-setup_..._windows_....exe` to
+[install it](#install-on-windows), or place the `.exe` in a directory on `PATH`.
 
 Check the installed build with:
 
@@ -155,12 +202,14 @@ This is all it puts on Windows:
 
 | Where | What |
 | --- | --- |
-| `%LOCALAPPDATA%\Programs\qbs\` | qbs, the window, the icon's picture and the licences. |
+| `%LOCALAPPDATA%\Programs\qbs\` | qbs, the window, the icon's picture, `LICENSE` and `THIRD_PARTY_NOTICES.md`, and `qbs-linux-<version>`, the qbs that workers run in their sandboxes. |
+| `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\qbs` | The entry in Windows's list of installed apps. |
 | `Path` in `HKCU\Environment` | That folder, added to your `PATH`. |
 | `%LOCALAPPDATA%\qbs\webview\` | What the window's browser, WebView2, keeps. |
 | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\qbs.lnk` | The icon. |
 
-To take it away, save the notes you are writing, and run `qbs uninstall`. It closes qbs and
+To take it away, save the notes you are writing, and uninstall **qbs** in Windows's list of
+installed apps, or run `qbs uninstall`. It closes qbs and
 its window, and removes all of the above and qbs's settings in `%USERPROFILE%\.config\qbs`,
 so text not yet saved in the window is lost. Your projects, saved notes and what `qbs sync`
 installed stay, as do the [versions of your notes](docs/adr/0004-note-versions.md) in

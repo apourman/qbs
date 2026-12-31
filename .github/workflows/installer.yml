@@ -1,0 +1,86 @@
+name: Installer
+
+# The installer for Windows, built as the release builds it and tried on Windows: opened,
+# updated and removed. It publishes nothing. It runs when the installer changes, and at every
+# promotion, for which test.yml calls this.
+on:
+  pull_request:
+    branches-ignore: [master]
+    paths:
+      - .goreleaser.yaml
+      - LICENSE
+      - core/overview/data/webview.go
+      - .github/workflows/installer.yml
+      - cli/cmd/qbs/main.go
+      - cli/overview/presentation/setup.go
+      - cli/overview/presentation/commands.go
+      - core/sandboxes/data/switch_windows.go
+      - core/overview/usecases/show_installation.go
+      - cli/cmd/qbs/dlls_windows.go
+      - cli/tests/cmd/qbs/installer_windows_test.go
+      - core/overview/data/installation.go
+      - core/overview/data/boxes_windows.go
+      - core/overview/domain/installation.go
+      - core/overview/usecases/install_qbs.go
+      - core/overview/usecases/uninstall_qbs.go
+      - core/overview/usecases/add_web_view.go
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: The release's files, published nowhere
+        run: |
+          : > "$RUNNER_TEMP/notes.md"
+          echo "GORELEASER_CURRENT_TAG=v$(cat VERSION)" >> "$GITHUB_ENV"
+          echo "NOTES=$RUNNER_TEMP/notes.md" >> "$GITHUB_ENV"
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: '~> v2'
+          args: release --clean --skip=publish,announce,validate --release-notes ${{ env.NOTES }}
+      - name: What a Windows user gets
+        run: |
+          v=$(cat VERSION)
+          mkdir built
+          cp dist/setup_windows_amd64*/qbs.exe "built/qbs-setup_${v}_windows_amd64.exe"
+          cp "bin/release/qbs-window_${v}_windows_amd64.exe" "dist/qbs_${v}_linux_amd64.tar.gz" dist/SHA256SUMS built/
+          (cd built && sha256sum --check --ignore-missing SHA256SUMS)
+          ls -l built
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: built
+          retention-days: 1
+  test:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer
+          path: built
+      - run: mkdir shots
+      - run: go test -v -timeout 15m -run '^TestTheInstaller$' ./cli/tests/cmd/qbs
+        env:
+          QBS_INSTALLER: ${{ github.workspace }}\built
+          QBS_SHOTS: ${{ github.workspace }}\shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installer-pictures
+          path: shots
+          retention-days: 7
