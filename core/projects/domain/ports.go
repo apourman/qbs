@@ -3,6 +3,8 @@ package domain
 import (
 	"context"
 	"fmt"
+
+	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
 // Card is what a project's home says about it.
@@ -50,6 +52,15 @@ type Git interface {
 	FolderAuthor(folder string) (Author, error)
 	// SetAuthor writes those that are not "" to the user's own settings.
 	SetAuthor(Author) error
+}
+
+// OwnGit is the Git that qbs can bring for a computer that has none.
+type OwnGit interface {
+	// State says which Git is in use.
+	State() shared.GitState
+	// Bring has qbs use its own, fetching it unless it is there. With a Git of the user's it
+	// does nothing.
+	Bring(ctx context.Context) error
 }
 
 // Checkout is the Git repository in a code folder.

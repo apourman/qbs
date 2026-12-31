@@ -112,6 +112,7 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 	// The automatic save keeps its note in the folder it saves.
 	saving := overviewfiles.SavingNotes(settings.NotesFolders)
 	disk, checkout := projectfiles.Disk{Folder: folder, Settings: settings}, projectfiles.Checkout{}
+	ownGit := releasefiles.NewOwnGit(home)
 	ours, forgejo := sandboxes.Forgejo, forgejoHost(sandboxes)
 	github := projectfiles.GitHub{Settings: settings}
 	connectForgejo, restForgejo := making.NewConnectForgejoUseCase(forgejo), forgejocases.NewRestForgejoUseCase(ours, forgejo)
@@ -148,7 +149,8 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 	return overviewpage.Page{
 		Lanes: workers.Handler(), OpenLanes: workers.Open, CloseLanes: workers.Close,
 		Changing:          changing,
-		ShowSetup:         making.NewShowSetupUseCase(disk, settings, projectfiles.Git{}, forgejo, github, bundled{sandboxes}),
+		ShowSetup:         making.NewShowSetupUseCase(disk, settings, projectfiles.Git{}, forgejo, github, bundled{sandboxes}, ownGit),
+		GetGit:            making.NewGetGitUseCase(ownGit),
 		ChooseCodeHome:    making.NewChooseCodeHomeUseCase(settings),
 		ChangeNotesFolder: making.NewChangeNotesFolderUseCase(disk, settings),
 		NameAuthor:        making.NewNameAuthorUseCase(disk, projectfiles.Git{}),

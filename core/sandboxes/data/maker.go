@@ -122,7 +122,7 @@ func (m Maker) Fetch(ctx context.Context, report func(percent int)) error {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 	defer cancel()
 	packed := filepath.Join(work, "packed")
-	if err := m.download(ctx, packed, report); err != nil {
+	if err := files.Download(ctx, m.Client, m.Release.URL, m.Release.SHA256, packed, report); err != nil {
 		return err
 	}
 	if err := unpack(packed, work); err != nil {
@@ -132,52 +132,6 @@ func (m Maker) Fetch(ctx context.Context, report func(percent int)) error {
 		return err
 	}
 	return os.Rename(work, folder)
-}
-
-func (m Maker) download(ctx context.Context, to string, report func(percent int)) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, m.Release.URL, nil)
-	if err != nil {
-		return err
-	}
-	resp, err := m.Client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return shared.TurnedAway(resp.Status)
-	}
-	file, err := os.Create(to)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-	sum := sha256.New()
-	if _, err := io.Copy(io.MultiWriter(file, sum, &meter{of: resp.ContentLength, report: report}), resp.Body); err != nil {
-		return err
-	}
-	if hex.EncodeToString(sum.Sum(nil)) != m.Release.SHA256 {
-		return shared.ChecksumError("it is not the file that qbs was tested with, so nothing was installed")
-	}
-	return file.Close()
-}
-
-// meter reports each percent of a download once.
-type meter struct {
-	of, got int64
-	percent int
-	report  func(percent int)
-}
-
-func (m *meter) Write(data []byte) (int, error) {
-	m.got += int64(len(data))
-	if m.of > 0 {
-		if percent := int(m.got * 100 / m.of); percent != m.percent {
-			m.percent = percent
-			m.report(percent)
-		}
-	}
-	return len(data), nil
 }
 
 // unpack puts the two files of a release where msb looks for them: itself in bin, and the
