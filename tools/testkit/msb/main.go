@@ -60,6 +60,22 @@ func (b box) save() {
 	check(errors.Join(os.WriteFile(next, data, 0o600), os.Rename(next, filepath.Join(boxes, b.Name, "box.json"))))
 }
 
+// end ends what still runs in it, as the end of a real one does. Where this computer has no list of
+// its programs, as on Windows, they end with the msb that ran them.
+func (b box) end() {
+	home := filepath.Join(boxes, b.Name, "home")
+	running, _ := filepath.Glob("/proc/[0-9]*/cwd")
+	for _, link := range running {
+		if folder, err := os.Readlink(link); err != nil || folder != home && !strings.HasPrefix(folder, home+"/") {
+			continue
+		}
+		pid, _ := strconv.Atoi(filepath.Base(filepath.Dir(link)))
+		if program, err := os.FindProcess(pid); err == nil {
+			_ = program.Kill()
+		}
+	}
+}
+
 func gigabytes(text string) int {
 	n, err := strconv.Atoi(strings.TrimSuffix(text, "G"))
 	check(err)
@@ -130,6 +146,9 @@ func main() {
 		b := load(args[len(args)-1])
 		b.Running = command == "start"
 		b.save()
+		if command == "stop" {
+			b.end()
+		}
 	case "modify":
 		b := load(args[0])
 		if memory := flag("--memory"); memory != "" {
@@ -143,7 +162,7 @@ func main() {
 		}
 		b.save()
 	case "remove":
-		load(args[len(args)-1])
+		load(args[len(args)-1]).end()
 		check(os.RemoveAll(filepath.Join(boxes, args[len(args)-1])))
 	case "exec":
 		machine.EndWithMe() // as what runs in a sandbox does when qbs ends msb
