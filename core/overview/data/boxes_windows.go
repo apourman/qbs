@@ -17,6 +17,7 @@ const (
 	mbIconNotice    = 0x40
 	mbSecondDefault = 0x100
 	mbForeground    = 0x10000
+	mbTopmost       = 0x40000
 	idYes           = 6
 )
 
@@ -28,14 +29,15 @@ func (Boxes) Show(box overview.Box) (bool, error) {
 		return false, err
 	}
 	title, _ := syscall.UTF16PtrFromString("qbs")
-	flags := uintptr(mbForeground | mbIconNotice)
+	flags := uintptr(mbIconNotice)
 	switch box.Kind {
 	case overview.Question:
-		flags = mbForeground | mbIconQuestion | mbYesNo
+		flags = mbIconQuestion | mbYesNo
 	case overview.CarefulQuestion:
-		flags = mbForeground | mbIconQuestion | mbYesNo | mbSecondDefault
+		flags = mbIconQuestion | mbYesNo | mbSecondDefault
 	}
-	answer, _, err := syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(says)), uintptr(unsafe.Pointer(title)), flags)
+	// Above Windows's own list of apps too, from which an uninstall is started.
+	answer, _, err := syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(says)), uintptr(unsafe.Pointer(title)), flags|mbForeground|mbTopmost)
 	if answer == 0 {
 		return false, err
 	}

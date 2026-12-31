@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -66,6 +67,9 @@ $store.Close()`
 		_, data, _ := strings.Cut(string(said), "_SZ")
 		return strings.TrimSpace(data)
 	}
+
+	// The runner's own terminal would be in every picture.
+	minimise("CASCADIA_HOSTING_WINDOW_CLASS")
 
 	// Opened as from Explorer: no argument, in a terminal of its own.
 	download := filepath.Join(t.TempDir(), setup)
@@ -165,12 +169,12 @@ $store.Close()`
 	installed(newer)
 
 	// Removing it as the list of installed apps does.
-	control := exec.Command("control", "appwiz.cpl")
-	if err := control.Run(); err == nil {
-		time.Sleep(8 * time.Second)
-		shot(t, "4-installed-apps")
-		_ = exec.Command("powershell", "-NoProfile", "-Command", `(New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.Quit() }`).Run()
-	}
+	_ = exec.Command("control", "appwiz.cpl").Run() // it ends with 1 although it opens
+	time.Sleep(8 * time.Second)
+	keys(vkEnd) // qbs is near the end of the list
+	time.Sleep(time.Second)
+	shot(t, "4-installed-apps")
+	keys(vkAlt, vkF4)
 	kept := filepath.Join(home, "Projects", "mine.txt")
 	if err := os.WriteFile(kept, []byte("mine"), 0o644); err != nil {
 		t.Fatal(err)
@@ -254,14 +258,30 @@ var (
 	windowText   = user32.NewProc("GetWindowTextW")
 	sendMessage  = user32.NewProc("SendMessageW")
 	keyboard     = user32.NewProc("keybd_event")
+	showWindow   = user32.NewProc("ShowWindow")
 )
 
-const vkWin, vkEscape = 0x5B, 0x1B
+const vkWin, vkEscape, vkEnd, vkAlt, vkF4 = 0x5B, 0x1B, 0x23, 0x12, 0x73
 
-func keys(key uintptr) {
-	keyboard.Call(key, 0, 0, 0)
-	keyboard.Call(key, 0, 2, 0) // released
+// keys presses them together.
+func keys(together ...uintptr) {
+	for _, key := range together {
+		keyboard.Call(key, 0, 0, 0)
+	}
+	for _, key := range slices.Backward(together) {
+		keyboard.Call(key, 0, 2, 0) // released
+	}
 	time.Sleep(100 * time.Millisecond)
+}
+
+// minimise minimises every window of class.
+func minimise(class string) {
+	for window := uintptr(0); ; {
+		if window, _, _ = findWindowEx.Call(0, window, utf16(class), 0); window == 0 {
+			return
+		}
+		showWindow.Call(window, 6) // SW_MINIMIZE
+	}
 }
 
 func utf16(text string) uintptr {
