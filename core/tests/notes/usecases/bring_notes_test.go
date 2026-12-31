@@ -48,7 +48,7 @@ func (a *arriving) Unpoint(string) error                        { return nil }
 
 func TestNotesAreBroughtOnce(t *testing.T) {
 	open := func(shared.Place) notes.There { return elsewhere{} }
-	in := app.BringNotesInput{Name: "box", Project: "/repos/box", Report: func(int) {}}
+	in := app.BringNotesInput{Name: "box", From: shared.Place{Folder: "/old/box"}, Project: "/repos/box", Report: func(int) {}}
 	here := &arriving{}
 	done, err := app.NewBringNotesUseCase(open, here).Execute(in)
 	if err != nil || done.Home != "/vault/box" || done.Files != len(here.copied) || done.Files == 0 || !here.settled {

@@ -4,8 +4,10 @@
 
 // bringing is what the user wrote, what qbs found there, and how far it is. It outlives the page,
 // so looking at another one loses nothing.
-const NOTHING = { from:'', name:'', found:null, picked:new Set(), busy:'', problem:'', steps:{}, failed:false, done:null };
+const NOTHING = { from:'', name:'', found:null, picked:new Set(), taken:new Set(), busy:'', problem:'', steps:{}, failed:false, done:null };
 let bringing = { ...NOTHING };
+// empty is a new start, with nothing ticked.
+const empty = more => ({ ...NOTHING, picked:new Set(), taken:new Set(), ...more });
 
 const some = (n, one) => `${n} ${n === 1 ? one : /(s|h)$/.test(one) ? `${one}es` : `${one}s`}`;
 const newer = b => b.newer ? 'newer commits' : some(b.behind, 'commit');
@@ -34,7 +36,7 @@ function askWhere() {
 function comesAlong(f) {
   const n = Object.entries(f.notes ?? {}).reduce((all, [kind, count]) => all + (kind === 'memory' ? 0 : count), 0);
   const rows = [['Code', f.onServer ? 'All of it, with its whole history' : `${some(f.branches, 'branch')} with the whole history${f.branch ? `, on ${esc(f.branch)}` : ''}`]];
-  if (!f.onServer) rows.push(['Notes', n ? `${files(n)}, ${size(f.notesBytes)}` : 'It has none'], ['Claude', f.notes?.memory ? `${files(f.notes.memory)} that it remembers` : 'It remembers nothing here']);
+  if (!f.onServer) rows.push(['Notes', n ? `${files(n)}, ${size(f.notesBytes)}` : f.pointed.some(p => p.kinds.some(k => k !== 'memory')) ? 'None in the project itself. See the folders below' : 'It has none'], ['Claude', f.notes?.memory ? `${files(f.notes.memory)} that it remembers` : f.pointed.some(p => p.kinds.includes('memory')) ? 'What it remembers is in a folder below' : 'It remembers nothing here']);
   if (f.server) rows.push(['Code server', esc(f.server)]);
   const theirs = f.notes?.memory && f.sharedWith?.length ? `<p class="bad">Claude has its folder for ${esc(f.sharedWith.join(', '))} too, so some of what it remembers can be theirs.</p>` : '';
   return section('Comes along', '', `<dl class="kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd><span></span>`).join('')}</dl>${theirs}`);
@@ -70,6 +72,14 @@ function leftOut(f, busy) {
   return section('Git leaves these out. Take what the project needs', '', LEFT_OUT.map(group).join(''));
 }
 
+// pointed has the user say yes to each folder outside the project that its own files lead to.
+function pointed(f, busy) {
+  if (!f.pointed.length) return '';
+  const what = kinds => kinds.map(k => k === 'memory' ? 'what Claude remembers' : k || 'other notes').join(', ');
+  const row = p => `<label class="r pick"><input type="checkbox" name="folder" value="${esc(p.folder)}" ${bringing.taken.has(p.folder) ? 'checked' : ''} ${busy ? 'disabled' : ''}><span class="b"><span class="t">${esc(p.shown)}</span><span class="s">Would be taken as ${esc(what(p.kinds))}</span></span></label>`;
+  return section('Folders outside the project', f.pointed.length, `<div class="picks"><small>The project’s own files lead to these. Tick one only if it holds this project’s notes. All that is in it is then copied to your notes.</small><div class="rows">${f.pointed.map(row).join('')}</div></div>`);
+}
+
 // warnings are what to know before it starts.
 function warnings(f) {
   const say = (title, text, calm = 'calm') => `<div class="banner ${calm}"><b>${title}</b> ${text}</div>`, list = [];
@@ -96,7 +106,7 @@ function foundIt(f) {
   const { busy, failed, problem } = bringing, stuck = !!f.refusal;
   return `<form class="form" id="bring-form" autocomplete="off"><div class="found-it">${warnings(f)}
       <label class="fl"><b>Name</b><input name="name" id="bring-name" maxlength="100" spellcheck="false" value="${esc(bringing.name)}" ${busy ? 'disabled' : ''}><span id="bring-refusal" role="alert">${f.refusal || problem ? `<span class="bad" style="display:block">${esc(problem || f.refusal)}</span>` : ''}</span></label>
-      ${comesAlong(f)}${staysBehind(f)}${leftOut(f, busy)}
+      ${comesAlong(f)}${pointed(f, busy)}${staysBehind(f)}${leftOut(f, busy)}
     </div><div class="do"><h2 class="sec">What Bring in does</h2><ol id="bring-plan" aria-live="polite">${bringPlan(f)}</ol>
       <button class="btn primary" id="bring-in" ${busy || stuck ? 'disabled' : ''}>${busy === 'bring' ? 'Bringing it in…' : busy ? 'Looking…' : failed || f.carriesOn ? 'Go on' : 'Bring in'}</button>
       <p>${failed ? 'What is ticked off stays. Going on starts from there.' : f.carriesOn ? 'An earlier try was not finished. It goes on from there.' : 'Nothing changes in the original. It stays where it is until you delete it yourself.'}</p></div></form>`;
@@ -111,6 +121,7 @@ function broughtIn(d) {
   else if (d.server) add('Connected', `Git reaches it on ${esc(d.server)} from here.`);
   if (d.texts) add(`${some(d.texts, 'link')} in the code ${d.texts === 1 ? 'is a small text file' : 'are small text files'} here`, 'Windows lets only some users make links. Git keeps them as links, so nothing is lost. If the project needs them, turn on Developer Mode in Windows and bring it in again under another name.');
   if (d.left.length) add('Links that were not made here', few(d.left));
+  if (d.stayed.length) add('Folders outside the project that were not taken as its notes', few(d.stayed));
   return section('What came of it', '', `<div class="rows">${rows.join('') || '<div class="none">All of it is here</div>'}</div>`);
 }
 
@@ -119,7 +130,7 @@ function showBring() {
   const box = $('bring-page');
   if (!box) return;
   const { found, done } = bringing, at = document.activeElement, id = box.contains(at) && at.id, caret = at?.selectionStart;
-  const pick = box.contains(at) && at.name === 'pick' && at.value;
+  const pick = box.contains(at) && (at.name === 'pick' || at.name === 'folder') && at.value;
   const html = bringTitle() + (done ? broughtIn(done) : found?.name ? foundIt(found) : askWhere());
   if (box.shown === html) return;
   box.innerHTML = box.shown = html;
@@ -131,7 +142,7 @@ let looks = 0;
 // lookThere asks what there is at bringing.from.
 async function lookThere() {
   const look = ++looks, now = bringing;
-  now.busy = 'look'; now.problem = ''; showBring();
+  now.busy = 'look'; now.problem = ''; now.taken = new Set(); showBring();
   const found = await askQbs('POST', '/api/bring/look', { from:now.from, name:'' });
   if (look !== looks || now !== bringing) return;
   now.busy = '';
@@ -148,7 +159,7 @@ async function bringIn() {
   Object.assign(now, { busy:'bring', steps:{}, failed:false, problem:'' }); showBring();
   let last = null;
   try {
-    const res = await fetch('/api/bring', { method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify({ from:now.from, name:now.name, paths:[...now.picked] }) });
+    const res = await fetch('/api/bring', { method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify({ from:now.from, name:now.name, paths:[...now.picked], folders:[...now.taken] }) });
     if (!res.ok) throw new Error((await res.json()).error);
     for await (const line of lines(res)) {
       if (line.step) { now.steps[line.step] = line; now.failed = line.state === 'failed'; } else last = line;
@@ -166,9 +177,9 @@ async function bringIn() {
 // bringClick does what the button b says, and reports whether it was one of these.
 function bringClick(b) {
   const does = {
-    bring:() => { if (bringing.done) bringing = { ...NOTHING, picked:new Set() }; go({ ...HOME, page:'bring' }).then(() => ($('bring-from') ?? $('bring-name'))?.focus()); $('scroll').scrollTop = 0; },
-    'other-original':() => { looks++; bringing = { ...NOTHING, picked:new Set(), from:bringing.from }; showBring(); $('bring-from').focus(); },
-    'open-brought':() => { const { project } = bringing.done; bringing = { ...NOTHING, picked:new Set() }; go({ ...HOME, project }); $('scroll').scrollTop = 0; },
+    bring:() => { if (bringing.done) bringing = empty(); go({ ...HOME, page:'bring' }).then(() => ($('bring-from') ?? $('bring-name'))?.focus()); $('scroll').scrollTop = 0; },
+    'other-original':() => { looks++; bringing = empty({ from:bringing.from }); showBring(); $('bring-from').focus(); },
+    'open-brought':() => { const { project } = bringing.done; bringing = empty(); go({ ...HOME, project }); $('scroll').scrollTop = 0; },
   }[b?.id];
   if (!does || b.id === 'other-original' && bringing.busy === 'bring') return false;
   does();
@@ -179,6 +190,7 @@ let renamed = 0;
 function bringInput({ target }) {
   if (view.page !== 'bring') return false;
   if (target.name === 'from') bringing.from = target.value;
+  else if (target.name === 'folder') bringing.taken[target.checked ? 'add' : 'delete'](target.value);
   else if (target.name === 'pick') { bringing.picked[target.checked ? 'add' : 'delete'](target.value); bringing.made = !!target.closest('details')?.open || bringing.made; showBring(); }
   else if (target.name === 'name') {
     bringing.name = target.value; bringing.steps = {}; bringing.failed = false; bringing.problem = '';

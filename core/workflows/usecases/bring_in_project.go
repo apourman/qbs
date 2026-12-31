@@ -36,6 +36,8 @@ type BringInProjectInput struct {
 	making.LookAtOriginalInput
 	// Paths are what comes along of what Git leaves out.
 	Paths []string
+	// Folders are those outside the project that the user saw and said yes to as its notes.
+	Folders []string
 	// Report hears of each step, code, files, notes and memories, as it starts, goes on and ends.
 	Report func(Step)
 	// Then is what else belongs to it, or nil. Until that returns true the project is not
@@ -52,6 +54,9 @@ type BroughtInProject struct {
 	Code    making.BroughtCode
 	// Left are links that were not made here.
 	Left []string
+	// Stayed are folders outside the project that its own files lead to, which were not taken as
+	// its notes.
+	Stayed []string
 }
 
 // BringInProjectUseCase makes a project that exists elsewhere one of the projects here. What was
@@ -127,8 +132,9 @@ func (u BringInProjectUseCase) Execute(in BringInProjectInput) BroughtInProject 
 			if source.Address != "" { // the only notes that it can have are with its code
 				from = shared.Place{Folder: done.Code.Dir}
 			}
-			brought, err := u.bringNotes.Execute(keeping.BringNotesInput{From: from, Name: name, Project: done.Code.Dir, Report: more("notes")})
+			brought, err := u.bringNotes.Execute(keeping.BringNotesInput{From: from, Name: name, Project: done.Code.Dir, Take: in.Folders, Report: more("notes")})
 			done.Left = append(done.Left, brought.Left...)
+			done.Stayed = brought.Stayed
 			return brought.Home, err
 		}},
 		{"memories", true, func() (string, error) {

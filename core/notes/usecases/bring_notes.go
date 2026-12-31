@@ -1,6 +1,8 @@
 package usecases
 
 import (
+	"slices"
+
 	notes "github.com/apourman/qbs/core/notes/domain"
 	shared "github.com/apourman/qbs/core/shared/domain"
 )
@@ -10,6 +12,8 @@ type BringNotesInput struct {
 	// From is where the project was until now, and Project its code folder here, called Name.
 	From          shared.Place
 	Name, Project string
+	// Take are the folders outside the project that the user saw and said yes to.
+	Take []string
 	// Report hears how many files are here.
 	Report func(done int)
 }
@@ -22,6 +26,8 @@ type BroughtIn struct {
 	Files int
 	// Left are links that were not made here.
 	Left []string
+	// Stayed are folders outside the project that its own files lead to, which were not taken.
+	Stayed []string
 }
 
 // BringNotesUseCase copies the notes of a project, and what Claude remembers about it, to the
@@ -54,6 +60,16 @@ func (u BringNotesUseCase) Execute(in BringNotesInput) (BroughtIn, error) {
 	}
 	done := BroughtIn{Home: home}
 	for _, part := range found.parts {
+		if part.Stays(in.Take) {
+			// The card in such a folder is another project's, and says what becomes of its notes.
+			if part.Kind == "" {
+				found.card = ""
+			}
+			if !slices.Contains(done.Stayed, part.Folder) {
+				done.Stayed = append(done.Stayed, part.Folder)
+			}
+			continue
+		}
 		before := done.Files
 		files, left, err := u.brought.Copy(in.From, part, building, found.links, func(now int) { in.Report(before + now) })
 		if err != nil {
