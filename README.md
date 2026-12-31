@@ -119,7 +119,7 @@ skill. The original source directory is not changed.
 | `qbs bring <folder or address>` | [Bring in a project](docs/bringing-in.md), or [all of them](docs/getting-back.md). |
 | `qbs notes [kind]` | [Find](cli/README.md#where-the-notes-are) or [move](docs/moving-notes.md) the notes and [Claude's memories](docs/claude-memories.md). |
 | `qbs save [name]` | Save this project's code in [Forgejo](docs/forgejo.md). |
-| `qbs workers sign-in` | Sign in to Claude for [chats](docs/chat.md) and [workers](docs/workers.md) ([`--console`](docs/workers.md#with-a-console-account)), or with `codex` [to Codex](docs/workers.md#codex-as-a-worker). |
+| `qbs workers sign-in` | Sign in [chats](docs/chat.md) and [workers](docs/workers.md) ([`--console`](docs/workers.md#with-a-console-account)); `codex` for [Codex](docs/workers.md#codex-as-a-worker). |
 | `qbs sandboxes [setup \| remove]` | Show, set up or remove the [sandboxes](docs/sandboxes.md) agents work in. |
 | `qbs clean` | List worktrees, build output and temp folders old sessions left here. Deletes nothing. Not on macOS. |
 | `qbs clean --apply` | Remove those that may go, never branches or uncommitted work. All ignored build output goes, even files you edited, and temp folders unchanged for 3 days, even clones. |
