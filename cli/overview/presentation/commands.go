@@ -78,6 +78,10 @@ type (
 	ShowBox interface {
 		Execute(box overview.Box) (yes bool, err error)
 	}
+	// ShowProgress shows a box of Windows while qbs works.
+	ShowProgress interface {
+		Execute(progress overview.Progress) (done func())
+	}
 	// ReadKey reads the key that keeps others on this computer out.
 	ReadKey interface{ Execute() (overview.Key, error) }
 	// CheckConnection reports whether a connection comes from this user.
@@ -122,13 +126,19 @@ type Commands struct {
 	// UninstallQbs are nil elsewhere.
 	InstallQbs   InstallQbs
 	UninstallQbs UninstallQbs
-	// ShowInstallation, ShowBox and SwitchOnSandboxes serve qbs setup and uninstall --ask,
+	// ShowInstallation, ShowBox, ShowProgress and SwitchOnSandboxes serve qbs setup and uninstall --ask,
 	// on Windows. DefaultProjects is the folder of projects for one who has no icon yet.
 	ShowInstallation  ShowInstallation
 	ShowBox           ShowBox
+	ShowProgress      ShowProgress
 	SwitchOnSandboxes SwitchOnSandboxes
 	AddWebView        AddWebView
 	DefaultProjects   string
+	// InstallForUser serves qbs setup on Linux, with ShowSandboxes. It is nil elsewhere, and
+	// there UninstallQbs takes away what it installed. BySudo says that qbs runs under sudo.
+	InstallForUser InstallForUser
+	ShowSandboxes  ShowSandboxes
+	BySudo         bool
 	// Input is where the answer to a question of AddIcon or InstallQbs is read.
 	Input io.Reader
 	// Address is where the page is served, unless something else uses it.
@@ -340,6 +350,9 @@ func (c Commands) Uninstall(args []string, stdout io.Writer) error {
 	if c.UninstallQbs == nil {
 		return errors.New("uninstall takes away what qbs app --icon installs on Windows, and this is not Windows")
 	}
+	if ask && c.ShowBox == nil {
+		return errors.New("uninstall --ask is for Windows's list of installed apps")
+	}
 	if ask {
 		return c.boxed("qbs was not removed", func() error { return c.askAndUninstall(stdout) })
 	}
@@ -360,7 +373,9 @@ func (c Commands) askAndUninstall(stdout io.Writer) error {
 	if err != nil || !yes {
 		return err
 	}
+	closeProgress := c.ShowProgress.Execute(overview.Progress{Title: "Removing qbs", Says: "qbs is being removed.", Endless: true})
 	done, err := c.UninstallQbs.Execute()
+	closeProgress()
 	if err != nil {
 		return err
 	}
@@ -390,7 +405,13 @@ func (c Commands) boxed(failed string, do func() error) error {
 // tookAway says what an uninstall did, and where what it left is.
 func tookAway(done app.UninstalledQbs) string {
 	if !done.Installed {
+		if done.Linux {
+			return "qbs was not installed by its setup for your user, so there is nothing to take away.\n"
+		}
 		return "qbs is not installed for your Windows account, so there is nothing to take away.\n"
+	}
+	if done.Linux {
+		return "Took qbs away: the program, its icon and its settings.\n" + stays(done.Projects, done.Notes) + "\n"
 	}
 	said := "Took qbs away: the program, its window, its settings and its PATH entry.\n"
 	switch {

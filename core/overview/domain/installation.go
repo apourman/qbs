@@ -114,3 +114,25 @@ type Installation interface {
 	// when icon says so.
 	Remove(icon bool) error
 }
+
+// UserInstallation is qbs as it is installed on Linux for one user: the program where their
+// own programs are, its licences and an icon in the menu of their desktop.
+type UserInstallation interface {
+	// Find returns where the program goes, and whether qbs was installed there.
+	Find() (program string, installed bool, err error)
+	// Projects returns the folder of projects that the icon opens, or "".
+	Projects() (string, error)
+	// Put copies this program there, with the licences, and reports whether a terminal
+	// finds it by its name.
+	Put() (onPath bool, err error)
+	// AddIcon adds the icon, which opens the folder of projects with the installed qbs.
+	AddIcon(projects string) error
+	// Open starts the installed qbs as its icon does. It reports false where there is no
+	// desktop to show it.
+	Open(projects string) (bool, error)
+	// Notes returns the folder of the user's notes.
+	Notes() string
+	// Remove stops the installed qbs and takes away it, its licences, its icon and the
+	// settings of qbs, but no project or note.
+	Remove() error
+}

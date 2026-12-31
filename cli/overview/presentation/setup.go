@@ -1,9 +1,11 @@
 package presentation
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
 
 	shared "github.com/apourman/qbs/cli/shared/presentation"
@@ -17,16 +19,59 @@ type SwitchOnSandboxes interface {
 	Execute(in sandboxes.SwitchOnSandboxesInput) (sandboxes.SwitchedOnSandboxes, error)
 }
 
-// SetUp runs qbs setup, which is what opening the download qbs-setup does: after one yes it
-// installs qbs for this user and opens it.
+// InstallForUser installs qbs on Linux for one user.
+type InstallForUser interface {
+	Execute(in app.InstallForUserInput) (app.InstalledForUser, error)
+}
+
+// ShowSandboxes says what this computer lacks for sandboxes.
+type ShowSandboxes interface {
+	Execute(ctx context.Context) (sandboxes.ShownSandboxes, error)
+}
+
+// SetUp runs qbs setup, which is what opening the download qbs-setup does. On Windows it
+// installs qbs for this user after one yes and opens it; on Linux, running the download is
+// the yes.
 func (c Commands) SetUp(args []string, stdout io.Writer) error {
 	if len(args) > 0 {
 		return errors.New("setup does not accept arguments")
 	}
+	if c.InstallForUser != nil {
+		return c.setUpForUser(stdout)
+	}
 	if c.InstallQbs == nil {
-		return errors.New("setup installs qbs on Windows, and this is not Windows")
+		return errors.New("setup installs qbs on Windows and on Linux outside WSL, and this is neither")
 	}
 	return c.boxed("qbs was not installed", func() error { return c.setUp(stdout) })
+}
+
+// setUpForUser installs qbs on Linux, and says what sandboxes still lack in the words of
+// the Setup page.
+func (c Commands) setUpForUser(stdout io.Writer) error {
+	done, err := c.InstallForUser.Execute(app.InstallForUserInput{Projects: c.DefaultProjects, BySudo: c.BySudo})
+	if err != nil {
+		return err
+	}
+	said := []string{fmt.Sprintf("Installed qbs in %s, for your user only.", shared.Printable(filepath.Dir(done.Program))),
+		fmt.Sprintf("It is in the menu of your desktop, and opens the projects in %s.", shared.Printable(done.Projects))}
+	if !done.OnPath {
+		said = append(said, "A terminal finds it as qbs once you have signed out and in again.")
+	}
+	// qbs is installed by now, and its Setup page says the same.
+	if sandboxes, _ := c.ShowSandboxes.Execute(context.Background()); sandboxes.Help.What != "" {
+		said = append(said, "", sandboxes.Help.What)
+		if sandboxes.Help.Command != "" {
+			said = append(said, "", "    "+sandboxes.Help.Command, "")
+		}
+		said = append(said, sandboxes.Help.Steps...)
+		said = append(said, "")
+	}
+	if done.Opened {
+		said = append(said, "qbs is opening.")
+	}
+	said = append(said, "To take qbs away again, run: "+shared.Printable(done.Program)+" uninstall")
+	_, err = fmt.Fprintln(stdout, strings.Join(said, "\n"))
+	return err
 }
 
 func (c Commands) setUp(stdout io.Writer) error {
@@ -44,14 +89,14 @@ func (c Commands) setUp(stdout io.Writer) error {
 	if err != nil || !yes {
 		return err
 	}
-	if _, err := fmt.Fprintln(stdout, "Installing qbs. This window closes by itself."); err != nil {
+	if _, err := fmt.Fprintln(stdout, "Installing qbs."); err != nil {
 		return err
 	}
 	if err := c.addWebView(); err != nil {
 		return err
 	}
 	in := app.InstallQbsInput{Projects: shown.Projects, Open: true}
-	done, err := c.InstallQbs.Execute(in)
+	done, err := c.installShowing(in)
 	if err == nil && done.Asks {
 		var take bool
 		take, err = c.ShowBox.Execute(overview.Box{Kind: overview.CarefulQuestion, Says: fmt.Sprintf(
@@ -63,7 +108,7 @@ func (c Commands) setUp(stdout io.Writer) error {
 		if take {
 			in.Icon = app.IconOpensThisQbs
 		}
-		done, err = c.InstallQbs.Execute(in)
+		done, err = c.installShowing(in)
 	}
 	if err != nil {
 		return err
@@ -77,6 +122,13 @@ func (c Commands) setUp(stdout io.Writer) error {
 	return c.switchOn()
 }
 
+// installShowing runs InstallQbs under a box that says how far its downloads are.
+func (c Commands) installShowing(in app.InstallQbsInput) (app.InstalledQbs, error) {
+	closeProgress := c.ShowProgress.Execute(overview.Progress{Title: "Installing qbs", Says: "qbs is being installed. This takes a moment."})
+	defer closeProgress()
+	return c.InstallQbs.Execute(in)
+}
+
 // addWebView asks once for the part of Microsoft's that qbs's window needs, where it is missing.
 func (c Commands) addWebView() error {
 	asks, err := c.AddWebView.Execute(app.AddWebViewInput{})
@@ -86,7 +138,9 @@ func (c Commands) addWebView() error {
 			"Download it from Microsoft and install it now? Without it qbs opens in your browser.\n" +
 			"Microsoft's terms: " + overview.WebViewTerms})
 		if err == nil && yes {
+			closeProgress := c.ShowProgress.Execute(overview.Progress{Title: "Installing qbs", Says: "Installing Microsoft's WebView2 Runtime.", Endless: true})
 			_, err = c.AddWebView.Execute(app.AddWebViewInput{Yes: true})
+			closeProgress()
 		}
 	}
 	if err != nil {
@@ -104,7 +158,9 @@ func (c Commands) switchOn() error {
 		yes, err = c.ShowBox.Execute(overview.Box{Kind: overview.Question, Says: done.Help.What + "\n\n" +
 			"Switch it on now? Windows asks for an administrator, and it works after a restart. Setup in qbs says how to do it later."})
 		if err == nil && yes {
+			closeProgress := c.ShowProgress.Execute(overview.Progress{Title: "Installing qbs", Says: "Switching Windows Hypervisor Platform on.", Endless: true})
 			done, err = c.SwitchOnSandboxes.Execute(sandboxes.SwitchOnSandboxesInput{Yes: true})
+			closeProgress()
 		}
 	}
 	if err != nil {

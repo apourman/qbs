@@ -25,8 +25,8 @@ builds:
     goarch:
       - amd64
       - arm64
-  # The installer for Windows: the same qbs.exe, which installs itself when it is opened under
-  # this name (docs/adr/0012-windows-installer.md). It is built again only to be named so.
+  # The installer for Windows and Linux: the same qbs, which installs itself when it is started
+  # under this name (docs/adr/0012 and 0013). It is built again only to be named so.
   - id: setup
     main: ./cli/cmd/qbs
     binary: qbs
@@ -34,6 +34,7 @@ builds:
     flags: *flags
     ldflags: *ldflags
     goos:
+      - linux
       - windows
     goarch:
       - amd64

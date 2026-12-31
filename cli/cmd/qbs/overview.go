@@ -86,18 +86,27 @@ func overviewCommands(initWorkspace workflows.InitWorkspace, findBacklog overvie
 		ReadKey:         overview.NewReadKeyUseCase(overviewfiles.UserKey{}),
 		CheckConnection: overview.NewCheckConnectionUseCase(overviewfiles.Connections{}),
 	}
+	settings, notesFolder := filepath.Join(home, ".config", "qbs"), func() string {
+		notes, _ := projectfiles.Settings{Home: home}.NotesFolders()
+		return notes
+	}
+	commands.DefaultProjects = filepath.Join(home, "Projects")
+	// In WSL the desktop is that of Windows, where qbs app --icon puts the icon.
+	if runtime.GOOS == "linux" && os.Getenv("WSL_DISTRO_NAME") == "" {
+		installation := overviewfiles.UserInstallation{Desktop: desktop, Settings: settings, NotesFolder: notesFolder}
+		commands.InstallForUser = overview.NewInstallForUserUseCase(installation)
+		commands.UninstallQbs = overview.NewUninstallForUserUseCase(installation)
+		commands.ShowSandboxes, commands.BySudo = sandboxes.ShowSandboxes, executable.BySudo()
+	}
 	if runtime.GOOS == "windows" {
-		installation := overviewfiles.Installation{Name: installName, Desktop: desktop, Settings: filepath.Join(home, ".config", "qbs"),
-			NotesFolder: func() string {
-				notes, _ := projectfiles.Settings{Home: home}.NotesFolders()
-				return notes
-			}}
+		installation := overviewfiles.Installation{Name: installName, Desktop: desktop, Settings: settings, NotesFolder: notesFolder}
 		commands.ShowInstallation = overview.NewShowInstallationUseCase(installation)
 		commands.ShowBox = overview.NewShowBoxUseCase(overviewfiles.Boxes{})
+		progress := &overviewfiles.Progress{}
+		commands.ShowProgress = overview.NewShowProgressUseCase(progress)
 		commands.SwitchOnSandboxes = sandboxes.SwitchOnSandboxes
 		commands.AddWebView = overview.NewAddWebViewUseCase(overviewfiles.WebView{Client: http.DefaultClient})
-		commands.DefaultProjects = filepath.Join(home, "Projects")
-		commands.InstallQbs = overview.NewInstallQbsUseCase(installation, releasefiles.GitHub{Client: http.DefaultClient}, version, runtime.GOARCH)
+		commands.InstallQbs = overview.NewInstallQbsUseCase(installation, releasefiles.GitHub{Client: &http.Client{Transport: progress.Counted(http.DefaultTransport)}}, version, runtime.GOARCH)
 		commands.UninstallQbs = overview.NewUninstallQbsUseCase(installation)
 	}
 	return commands
