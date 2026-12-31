@@ -259,6 +259,9 @@ type Turn struct {
 	Ctx context.Context
 	// Sandbox is one that nobody else has, or "" when the work ended before its turn came.
 	Sandbox string
+	// Problem is why qbs cannot tell which sandboxes hold work that is not saved. Sandbox is ""
+	// then, since any of them may.
+	Problem error
 	// Rung says that there is a message.
 	Rung <-chan struct{}
 	End  func()

@@ -1,6 +1,7 @@
 package data_test
 
 import (
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -139,5 +140,39 @@ func TestTheNumberAtOnceIsTheUsersAndTheFirstToWaitIsTheNext(t *testing.T) {
 	ends["2"]()
 	if id := <-turns; id != "4" {
 		t.Errorf("%s comes before 4", id)
+	}
+}
+
+func TestASandboxWithUnsavedWorkIsOnlyItsWorkers(t *testing.T) {
+	project := domain.Project{Name: "harbor", Code: "/work/harbor"}
+	shift := data.Shift{Workers: func(domain.Project) ([]domain.Worker, error) {
+		return []domain.Worker{{ID: "1", State: domain.Failed, Sandbox: project.Sandbox(1)}, {ID: "7", State: domain.Stopped, Sandbox: project.Sandbox(3)}}, nil
+	}}
+	sandbox := func(id string) string {
+		shift.Begin(project, id)
+		return shift.Work(project, id).Sandbox
+	}
+	if got := sandbox("2"); got != project.Sandbox(2) {
+		t.Errorf("another worker gets %q", got)
+	}
+	if got := shift.Visit(t.Context(), project).Sandbox; got != project.Sandbox(4) {
+		t.Errorf("a check gets %q", got)
+	}
+	if got := sandbox("7"); got != project.Sandbox(3) {
+		t.Errorf("the worker gets %q, not its own", got)
+	}
+}
+
+// Writing a worker may ask the shift while another reads them for its sandbox.
+func TestReadingTheWorkersHoldsUpNobodyWhoAsksTheShift(t *testing.T) {
+	project := domain.Project{Name: "harbor", Code: "/work/harbor"}
+	var shift data.Shift
+	shift.Workers = func(domain.Project) ([]domain.Worker, error) {
+		shift.On(project, "2")
+		return nil, errors.New("one of them cannot be read")
+	}
+	shift.Begin(project, "1")
+	if turn := shift.Work(project, "1"); turn.Sandbox != "" || turn.Problem == nil {
+		t.Errorf("it got %q, %v", turn.Sandbox, turn.Problem)
 	}
 }

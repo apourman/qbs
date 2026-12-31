@@ -46,7 +46,7 @@ func (l *lane) killedQbs(id string, over <-chan struct{}) {
 		l.Fatal(err)
 	}
 	l.kept = &data.Folder{Dir: filepath.Join(l.home, "after")}
-	l.shift, l.calls, l.code = &data.Shift{}, &data.Calls{}, &data.Code{Folder: l.kept}
+	l.shift, l.calls, l.code = &data.Shift{Workers: l.kept.Workers}, &data.Calls{}, &data.Code{Folder: l.kept}
 }
 
 // TestAQbsThatWasKilledLosesNoWork takes away what a qbs knows while its worker works, as a crash
