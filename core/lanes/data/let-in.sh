@@ -29,4 +29,4 @@ async def main():
         await server.serve_forever()
 
 asyncio.run(main())
-' "$(sed -nE 's/.*localhost(%3A|:)([0-9]+).*/\2/p' "$1.link")"
+' "$(sed -nE 's/.*(localhost|127\.0\.0\.1)(%3A|:)([0-9]+).*/\3/p' "$1.link")"

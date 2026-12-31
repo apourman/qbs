@@ -33,15 +33,15 @@ type Rooms struct {
 
 // Open implements lanes.Rooms. A sandbox keeps the folders it was made with, so when others are
 // wanted, such as after the notes were moved, a new one takes its place.
-func (r Rooms) Open(ctx context.Context, project lanes.Project, name string) (lanes.Given, error) {
-	if project == (lanes.Project{}) { // to renew a sign-in
-		folders, err := r.SignIns.folders("")
+func (r Rooms) Open(ctx context.Context, project lanes.Project, agent, name string) (lanes.Given, error) {
+	if project == (lanes.Project{}) { // for a sign-in
+		folders, err := r.SignIns.folders(agent, "")
 		if err != nil {
 			return lanes.Given{}, err
 		}
 		return lanes.Given{}, r.open(ctx, shared.Sandbox{Name: name, Size: booth, Folders: folders}, shared.MadeSandbox{})
 	}
-	folders, err := r.SignIns.folders(project.Workers())
+	folders, err := r.SignIns.folders(agent, project.Workers())
 	if err != nil {
 		return lanes.Given{}, err
 	}

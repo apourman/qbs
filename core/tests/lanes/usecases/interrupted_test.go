@@ -38,7 +38,7 @@ func TestTheChatHearsOfASilentWorker(t *testing.T) {
 		kept, calls := &shelf{workers: []lanes.Worker{{ID: "1", Title: "A crane", State: lanes.Working}}}, &bells{}
 		r := &room{told: make(chan struct{})}
 		// It speaks just in time, and is then silent for ten minutes: said after three and nine.
-		if _, err := usecases.NewRunWorkerUseCase(kept, always{}, calls, gitless{}, r, noDesk{}, quietly{agent{room: r}, 2 * time.Minute, 10 * time.Minute}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
+		if _, err := usecases.NewRunWorkerUseCase(kept, always{}, calls, gitless{}, r, noDesk{}, lanes.Agents{quietly{agent{room: r}, 2 * time.Minute, 10 * time.Minute}}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
 			t.Fatal(err)
 		}
 		var silent []string
@@ -63,12 +63,12 @@ type crowded struct {
 	seen    func()
 }
 
-func (c *crowded) Open(ctx context.Context, project lanes.Project, name string) (lanes.Given, error) {
+func (c *crowded) Open(ctx context.Context, project lanes.Project, agent, name string) (lanes.Given, error) {
 	if c.refuses--; c.refuses >= 0 {
 		c.seen()
 		return lanes.Given{}, shared.NoRoom("Only 1 GB is free now.")
 	}
-	return c.room.Open(ctx, project, name)
+	return c.room.Open(ctx, project, agent, name)
 }
 
 func TestAWorkerWaitsForFreeMemory(t *testing.T) {
@@ -76,7 +76,7 @@ func TestAWorkerWaitsForFreeMemory(t *testing.T) {
 		kept := &memory{worker: lanes.Worker{ID: "1", State: lanes.Working, Started: time.Now()}}
 		waited := false
 		r := &crowded{room: &room{told: make(chan struct{}), there: true}, refuses: 3, seen: func() { waited = waited || kept.worker.Waiting }}
-		if _, err := usecases.NewRunWorkerUseCase(kept, always{}, &bells{}, gitless{}, r, noDesk{}, agent{room: r.room}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
+		if _, err := usecases.NewRunWorkerUseCase(kept, always{}, &bells{}, gitless{}, r, noDesk{}, lanes.Agents{agent{room: r.room}}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
 			t.Fatal(err)
 		}
 		if w := kept.worker; !waited || w.State != lanes.Finished || w.Waiting || !strings.Contains(steps(w), "Waiting for free memory. Only 1 GB is free now.") {
@@ -99,7 +99,7 @@ func steps(w lanes.Worker) (said string) {
 type closes struct{ lanes.Shift }
 
 func (closes) Full() bool { return false }
-func (closes) Work(project lanes.Project, _ string) lanes.Turn {
+func (closes) Work(project lanes.Project, _, _ string) lanes.Turn {
 	ctx, stop := context.WithCancelCause(context.Background())
 	time.AfterFunc(20*time.Millisecond, func() { stop(lanes.ErrClosing) })
 	return lanes.Turn{Ctx: ctx, Sandbox: project.Sandbox(1), End: func() { stop(nil) }}
@@ -117,7 +117,7 @@ func TestWorkThatWasCutOffGoesOnWhenTheUserSaysSo(t *testing.T) {
 	} {
 		r, calls := &room{told: make(chan struct{})}, &bells{}
 		kept := &shelf{workers: []lanes.Worker{{ID: "1", Item: "001-crane", Title: "A crane", State: lanes.Working, Session: "s"}}}
-		ended, err := usecases.NewRunWorkerUseCase(kept, c.shift, calls, gitless{}, r, noDesk{}, c.agent(r)).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"})
+		ended, err := usecases.NewRunWorkerUseCase(kept, c.shift, calls, gitless{}, r, noDesk{}, lanes.Agents{c.agent(r)}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -234,7 +234,7 @@ func TestAChatKnowsWhatWasSaidAndNotAnswered(t *testing.T) {
 func TestAnInterruptedChatIsNotWokenByAWorker(t *testing.T) {
 	r, calls := &room{told: make(chan struct{})}, &bells{}
 	kept := &shelf{workers: []lanes.Worker{{ID: "1", State: lanes.Working, ByChat: true}}, chat: lanes.Chat{Trouble: lanes.ErrClosing}}
-	if _, err := usecases.NewRunWorkerUseCase(kept, always{}, calls, gitless{}, r, noDesk{}, agent{room: r}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
+	if _, err := usecases.NewRunWorkerUseCase(kept, always{}, calls, gitless{}, r, noDesk{}, lanes.Agents{agent{room: r}}).Execute(usecases.RunWorkerInput{Project: harbor, ID: "1"}); err != nil {
 		t.Fatal(err)
 	}
 	if calls.woken != 0 || len(kept.chat.Unheard) != 1 {

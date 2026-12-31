@@ -28,17 +28,20 @@ type SignInToAgentInput struct {
 	ShowLink func(link string)
 }
 
-// signingIn names the sandbox that is there only for that.
-const signingIn = "qbs-sign-in"
-
 // Execute runs the command in a sandbox of its own, and says whether the user is
 // signed in after it. qbs sees nothing of what is typed or answered.
 func (u SignInToAgentUseCase) Execute(ctx context.Context, in SignInToAgentInput) (signedIn bool, err error) {
+	signingIn := lanes.SandboxTo("sign-in", u.agent.Name())
 	// One that broke off may have left it.
 	if err := u.rooms.Remove(ctx, signingIn); err != nil {
 		return false, err
 	}
-	if err := u.rooms.OpenToSignIn(ctx, signingIn); err != nil {
+	if in.ShowLink != nil {
+		err = u.rooms.OpenToSignIn(ctx, u.agent.Name(), signingIn)
+	} else { // which needs no browser that reaches it
+		_, err = u.rooms.Open(ctx, lanes.Project{}, u.agent.Name(), signingIn)
+	}
+	if err != nil {
 		return false, err
 	}
 	defer func() { err = errors.Join(err, u.rooms.Remove(context.WithoutCancel(ctx), signingIn)) }()

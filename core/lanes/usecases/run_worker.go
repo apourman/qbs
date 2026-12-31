@@ -20,18 +20,18 @@ type RunWorkerInput struct {
 
 // RunWorkerUseCase has a worker do its work, which takes as long as that does.
 type RunWorkerUseCase struct {
-	lanes lanes.Lanes
-	shift lanes.Shift
-	calls lanes.Calls
-	code  lanes.Code
-	rooms lanes.Rooms
-	desk  lanes.BacklogDesk
-	agent lanes.Agent
+	lanes  lanes.Lanes
+	shift  lanes.Shift
+	calls  lanes.Calls
+	code   lanes.Code
+	rooms  lanes.Rooms
+	desk   lanes.BacklogDesk
+	agents lanes.Agents
 }
 
-// NewRunWorkerUseCase returns the use case for workers that are agent, whom desk answers.
-func NewRunWorkerUseCase(kept lanes.Lanes, shift lanes.Shift, calls lanes.Calls, code lanes.Code, rooms lanes.Rooms, desk lanes.BacklogDesk, agent lanes.Agent) RunWorkerUseCase {
-	return RunWorkerUseCase{kept, shift, calls, code, rooms, desk, agent}
+// NewRunWorkerUseCase returns the use case for workers that are one of agents, whom desk answers.
+func NewRunWorkerUseCase(kept lanes.Lanes, shift lanes.Shift, calls lanes.Calls, code lanes.Code, rooms lanes.Rooms, desk lanes.BacklogDesk, agents lanes.Agents) RunWorkerUseCase {
+	return RunWorkerUseCase{kept, shift, calls, code, rooms, desk, agents}
 }
 
 // saving is how long what a worker made may take to be saved once it ended.
@@ -52,11 +52,13 @@ func (u RunWorkerUseCase) Execute(in RunWorkerInput) (*lanes.WorkerEnded, error)
 	if u.shift.Full() {
 		u.waits(in, "Waiting for another worker to end")
 	}
-	turn := u.shift.Work(in.Project, in.ID)
+	worker, problem := u.lanes.Worker(in.Project, in.ID)
+	turn := u.shift.Work(in.Project, in.ID, worker.Agent) // also without it, since its place has to be given back
 	defer turn.End()
 	ctx := turn.Ctx
+	// It may have been told more while it waited.
 	worker, err := u.lanes.Worker(in.Project, in.ID)
-	if err != nil {
+	if err = errors.Join(problem, err); err != nil {
 		return nil, err
 	}
 	var full atomic.Bool
@@ -66,15 +68,19 @@ func (u RunWorkerUseCase) Execute(in RunWorkerInput) (*lanes.WorkerEnded, error)
 	var started lanes.Start
 	var given lanes.Given
 	var trouble error
-	if ctx.Err() == nil {
-		started, given, trouble = u.prepare(ctx, watching, in, worker, turn.Sandbox, &full)
+	agent, known := u.agents.Named(worker.Agent)
+	switch {
+	case !known:
+		trouble = lanes.Trouble{Text: "This qbs cannot run " + worker.Agent + ". Give the work to a new worker."}
+	case ctx.Err() == nil:
+		started, given, trouble = u.prepare(ctx, watching, in, agent, worker, turn.Sandbox, &full)
 	}
 	if started.Commit != "" { // from now on there is something in it to save
 		_, _ = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool { w.Sandbox = turn.Sandbox; return true })
 	}
 	for {
 		if started.Commit != "" && trouble == nil {
-			trouble = u.work(ctx, in, turn, given.Memory)
+			trouble = u.work(ctx, in, agent, turn, given.Memory)
 		}
 		var again bool
 		if worker, again, err = u.end(ctx, in, turn.Sandbox, started, trouble, &full); err != nil || !again {
@@ -106,7 +112,7 @@ func (u RunWorkerUseCase) Execute(in RunWorkerInput) (*lanes.WorkerEnded, error)
 
 // prepare gets everything ready. started says from where, once there is a copy to save. A worker
 // that carries on gets what it made before.
-func (u RunWorkerUseCase) prepare(ctx, watching context.Context, in RunWorkerInput, worker lanes.Worker, sandbox string, full *atomic.Bool) (started lanes.Start, given lanes.Given, err error) {
+func (u RunWorkerUseCase) prepare(ctx, watching context.Context, in RunWorkerInput, agent lanes.Agent, worker lanes.Worker, sandbox string, full *atomic.Bool) (started lanes.Start, given lanes.Given, err error) {
 	start, copied := worker.From, cmp.Or(worker.Made, worker.From.Commit)
 	if start.Commit == "" {
 		u.did(in, "Looking for the newest version of the project")
@@ -124,7 +130,7 @@ func (u RunWorkerUseCase) prepare(ctx, watching context.Context, in RunWorkerInp
 	}
 	u.did(in, "Starting its sandbox")
 	for waited := false; ; waited = true {
-		given, err = u.rooms.Open(ctx, in.Project, sandbox)
+		given, err = u.rooms.Open(ctx, in.Project, agent.Name(), sandbox)
 		full, no := errors.AsType[shared.NoRoom](err)
 		if err != nil && !no {
 			return started, given, err
@@ -147,12 +153,12 @@ func (u RunWorkerUseCase) prepare(ctx, watching context.Context, in RunWorkerInp
 	if given.Backlog {
 		go u.rooms.Answer(ctx, sandbox, u.desk.For(in.Project, worker))
 	}
-	signedIn, err := u.agent.SignedIn(ctx, sandbox)
+	signedIn, err := agent.SignedIn(ctx, sandbox)
 	if err != nil {
 		return started, given, err
 	}
 	if !signedIn {
-		return started, given, lanes.Trouble{Text: u.agent.Name() + " is not signed in yet.", Help: lanes.SignIn}
+		return started, given, lanes.Trouble{Text: agent.Name() + " is not signed in yet.", Help: lanes.SignIn}
 	}
 	go u.rooms.Watch(watching, sandbox, u.growing(watching, sandbox, full))
 	u.did(in, "Copying the project into it, from "+start.Branch)
@@ -162,13 +168,13 @@ func (u RunWorkerUseCase) prepare(ctx, watching context.Context, in RunWorkerInp
 	); err != nil {
 		return started, given, err
 	}
-	u.did(in, u.agent.Name()+" is at work")
+	u.did(in, agent.Name()+" is at work")
 	return start, given, nil
 }
 
 // work lets the agent work until it has done what it was told, messages that came meanwhile
 // included.
-func (u RunWorkerUseCase) work(ctx context.Context, in RunWorkerInput, turn lanes.Turn, memory string) error {
+func (u RunWorkerUseCase) work(ctx context.Context, in RunWorkerInput, agent lanes.Agent, turn lanes.Turn, memory string) error {
 	worker, err := u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool { w.TellAgain(); return true })
 	if err != nil {
 		return err
@@ -205,7 +211,7 @@ func (u RunWorkerUseCase) work(ctx context.Context, in RunWorkerInput, turn lane
 			}
 		}
 	}
-	return u.agent.Work(ctx, turn.Sandbox, lanes.Talk{Session: worker.Session, Model: worker.Model, Memory: memory, Listen: listen, Heard: func(heard lanes.Heard) {
+	return agent.Work(ctx, turn.Sandbox, lanes.Talk{Session: worker.Session, Model: worker.Model, Memory: memory, Listen: listen, Heard: func(heard lanes.Heard) {
 		select {
 		case sound <- struct{}{}:
 		default:
@@ -216,7 +222,7 @@ func (u RunWorkerUseCase) work(ctx context.Context, in RunWorkerInput, turn lane
 				w.Tokens = w.Tokens.Add(measure.Used)
 				return true
 			})
-			count(u.lanes, in.Project, u.agent.Name(), *measure)
+			count(u.lanes, in.Project, agent.Name(), *measure)
 			return
 		}
 		session = cmp.Or(heard.Session, session)

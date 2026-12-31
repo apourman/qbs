@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"io/fs"
 	"log"
@@ -39,8 +40,8 @@ type laneCases struct {
 	calls *lanefiles.Calls
 	code  *lanefiles.Code
 	rooms lanefiles.Rooms
-	// agent is who the workers are, and talker who the chats are.
-	agent  lanes.Agent
+	// agents are those that the workers can be, and talker who the chats are.
+	agents lanes.Agents
 	talker lanes.Talker
 }
 
@@ -58,7 +59,7 @@ func wireLanes(sandboxes sandboxCases) laneCases {
 			Notes: lanefiles.Notes{FindNotes: findNotes, KeepNotes: keepNotes{findNotes, shelf}, Home: home, Spare: filepath.Join(share, "lanes-spare")},
 			Kit:   wireKit(home, filepath.Join(share, "kit")),
 		},
-		agent: claude, talker: claude,
+		agents: lanes.Agents{claude, lanefiles.Codex{Sandboxes: sandboxes.counted, SignIns: signIns}}, talker: claude,
 	}
 }
 
@@ -66,7 +67,7 @@ func wireLanes(sandboxes sandboxCases) laneCases {
 // and those that are packaged where the user has none.
 func wireKit(home, dir string) lanefiles.Kit {
 	kit := lanefiles.Kit{
-		Dir: dir, Shipped: qbs.BuiltinSkills(), Claude: filepath.Join(home, ".claude"), Laying: &sync.Mutex{},
+		Dir: dir, Shipped: qbs.BuiltinSkills(), Claude: filepath.Join(home, ".claude"), Codex: codexFolder(home), Laying: &sync.Mutex{},
 		Skills: func() ([]string, error) {
 			catalog, targets, err := skillfiles.SkillDirs{}.Dirs()
 			return append(targets, catalog), err
@@ -76,16 +77,21 @@ func wireKit(home, dir string) lanefiles.Kit {
 			if err != nil {
 				return nil, err
 			}
-			usual := map[string][]byte{".claude/rules/qbs.md": instructions}
+			usual := map[string][]byte{".claude/rules/qbs.md": instructions, ".codex/AGENTS.md": instructions}
 			catalog, err := agentfiles.BuiltinCatalog{}.Load()
 			if err != nil {
 				return nil, err
 			}
-			helpers, err := agents.Generate(catalog, agents.Claude)
-			for _, helper := range helpers {
-				usual[helper.Path] = helper.Data
+			for _, harness := range []agents.Harness{agents.Claude, agents.Codex} {
+				helpers, err := agents.Generate(catalog, harness)
+				if err != nil {
+					return nil, err
+				}
+				for _, helper := range helpers {
+					usual[helper.Path] = helper.Data
+				}
 			}
-			return usual, err
+			return usual, nil
 		},
 		Program: lanefiles.OwnProgram{},
 	}
@@ -93,6 +99,11 @@ func wireKit(home, dir string) lanefiles.Kit {
 		kit.Program = lanefiles.PackedProgram{Releases: shareddata.GitHub{Client: http.DefaultClient}, Version: version, Processor: runtime.GOARCH}
 	}
 	return kit
+}
+
+// codexFolder is where Codex on this computer keeps what is its own, as qbs sync finds it.
+func codexFolder(home string) string {
+	return cmp.Or(os.Getenv("CODEX_HOME"), filepath.Join(home, ".codex"))
 }
 
 // keepNotes implements lanes.KeepNotes with the versions that the notes feature keeps.
@@ -114,12 +125,12 @@ func (k keepNotes) Execute(project lanes.Project) (tooBig []string, err error) {
 	return tooBig, err
 }
 
-func (l laneCases) signIn() workers.SignInToAgentUseCase {
-	return workers.NewSignInToAgentUseCase(l.kept, l.rooms, l.agent)
+func (l laneCases) signIn(agent lanes.Agent) workers.SignInToAgentUseCase {
+	return workers.NewSignInToAgentUseCase(l.kept, l.rooms, agent)
 }
 
-func (l laneCases) showSignIn() workers.ShowSignInUseCase {
-	return workers.NewShowSignInUseCase(l.kept, l.agent)
+func (l laneCases) showSignIn(agent lanes.Agent) workers.ShowSignInUseCase {
+	return workers.NewShowSignInUseCase(l.kept, agent)
 }
 
 func (l laneCases) clearLane() workers.ClearLaneUseCase {
@@ -211,8 +222,8 @@ func (l laneCases) items(store overviewfiles.Store, later func(run func() error)
 		itsBacklog := standings{listItems}
 		remindOfList := workers.NewRemindOfListUseCase(l.kept, l.shift, l.calls, itsBacklog)
 		desk := lanespage.Desk{ListItems: listItems, SaveWorkersItem: backlog.NewSaveWorkersItemUseCase(kept)}
-		startWorker := workers.NewStartWorkerUseCase(l.kept, l.shift, l.agent, itsBacklog)
-		buildItem := workflows.NewBuildItemUseCase(workers.NewRunWorkerUseCase(l.kept, l.shift, l.calls, l.code, l.rooms, desk, l.agent), listItems, updateItem)
+		startWorker := workers.NewStartWorkerUseCase(l.kept, l.shift, l.agents, itsBacklog)
+		buildItem := workflows.NewBuildItemUseCase(workers.NewRunWorkerUseCase(l.kept, l.shift, l.calls, l.code, l.rooms, desk, l.agents), listItems, updateItem)
 		passOnToWorker := workflows.NewPassOnToWorkerUseCase(workers.NewTellWorkerUseCase(l.kept, l.shift, itsBacklog), listItems, updateItem, buildItem, later)
 		return lanespage.Items{
 			ListItems: listItems, CreateItem: backlog.NewCreateItemUseCase(kept), AddToItem: addToItem,
@@ -287,7 +298,7 @@ func (l laneCases) page(store overviewfiles.Store) lanespage.Lanes {
 	}
 	runChat := workers.NewRunChatUseCase(l.kept, l.calls, booths, l.talker, lanespage.Tools{
 		Items: page.Items, Models: l.agent.Models(), ShowLane: page.ShowLane, ShowWorker: page.ShowWorker, EndCommand: workers.NewEndCommandUseCase(l.kept, l.shift, l.rooms),
-		OutlineProject: workers.NewOutlineProjectUseCase(l.code), TryWork: workers.NewTryWorkUseCase(l.kept, l.shift, l.code, l.rooms), AskUser: workers.NewAskUserUseCase(l.kept),
+		OutlineProject: workers.NewOutlineProjectUseCase(l.code), TryWork: workers.NewTryWorkUseCase(l.kept, l.shift, l.code, l.rooms, l.agents[0].Name()), AskUser: workers.NewAskUserUseCase(l.kept),
 	})
 	l.calls.Run = func(ctx context.Context, project lanes.Project, rung <-chan struct{}) error {
 		select {

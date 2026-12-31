@@ -24,7 +24,7 @@ func TestWhatTheChatAnswersAWorkerIsInTheChatForTheUser(t *testing.T) {
 }
 
 func TestTheChatStartsNoSecondWorkerWhileOneAsks(t *testing.T) {
-	got, err := usecases.NewStartWorkerUseCase(asks(), &crew{}, agent{}, opens{"001-crane"}).Execute(usecases.StartWorkerInput{Project: harbor, Item: "001-crane", ByChat: true})
+	got, err := usecases.NewStartWorkerUseCase(asks(), &crew{}, lanes.Agents{agent{}}, opens{"001-crane"}).Execute(usecases.StartWorkerInput{Project: harbor, Item: "001-crane", ByChat: true})
 	if err != nil || !strings.Contains(got.Refusal, "waits for an answer") {
 		t.Errorf("%+v, %v", got, err)
 	}

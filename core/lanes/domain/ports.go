@@ -3,6 +3,7 @@ package domain
 import (
 	"context"
 	"io"
+	"slices"
 
 	shared "github.com/apourman/qbs/core/shared/domain"
 )
@@ -26,6 +27,30 @@ type Agent interface {
 	// when Listen says that there is no more and the agent has ended, and a Trouble when that
 	// was before the end of its work.
 	Work(ctx context.Context, sandbox string, talk Talk) error
+}
+
+// Agents are all that can be a worker. The first one is the usual one.
+type Agents []Agent
+
+// Named returns the agent that people call name, or the usual one for "".
+func (a Agents) Named(name string) (Agent, bool) {
+	i := slices.IndexFunc(a, func(agent Agent) bool { return name == "" || agent.Name() == name })
+	if i < 0 {
+		return nil, false
+	}
+	return a[i], true
+}
+
+// With returns the agent that has the model called name, or the usual one for "". No two of them
+// have one of the same name.
+func (a Agents) With(name string) (Agent, bool) {
+	i := slices.IndexFunc(a, func(agent Agent) bool {
+		return name == "" || slices.ContainsFunc(agent.Models(), func(model Model) bool { return model.Name == name })
+	})
+	if i < 0 {
+		return nil, false
+	}
+	return a[i], true
 }
 
 // Model is one that an agent can use.
@@ -100,12 +125,13 @@ type BacklogDesk interface {
 // next worker.
 type Rooms interface {
 	// Open starts the sandbox called name for as long as ctx goes on, and makes it if there is none. It shares the notes of
-	// project and what the agents keep of it, or nothing of that when project is empty. It
+	// project and what the agent called agent keeps of it, and nothing that is another agent's. When
+	// project is empty it is for that agent's own command alone, which can write its sign-in there. It
 	// fails with a Trouble that says so when sandboxes are not ready.
-	Open(ctx context.Context, project Project, name string) (Given, error)
-	// OpenToSignIn makes one in which an agent's own command can sign in, and nothing else is
+	Open(ctx context.Context, project Project, agent, name string) (Given, error)
+	// OpenToSignIn makes one in which that agent's own command can sign in, and nothing else is
 	// done. A browser on this computer reaches what the command listens with there.
-	OpenToSignIn(ctx context.Context, name string) error
+	OpenToSignIn(ctx context.Context, agent, name string) error
 	// Answer has answer say what qbs answers to each thing that the qbs in the sandbox asks,
 	// until ctx ends.
 	Answer(ctx context.Context, name string, answer func(asked []byte) []byte)
@@ -231,14 +257,14 @@ type Shift interface {
 	Full() bool
 	// Look has those that wait for their turn look again, since more may work at once now.
 	Look()
-	// Work waits for the worker's turn, first come first served, and returns what it works with. The caller calls its
-	// End when nothing of it runs any more.
-	Work(project Project, id string) Turn
+	// Work waits for the turn of the worker, who is the agent called agent, first come first served,
+	// and returns what it works with. The caller calls its End when nothing of it runs any more.
+	Work(project Project, id, agent string) Turn
 	// Ring says that there is a message for that worker.
 	Ring(project Project, id string)
-	// Visit returns a sandbox of project that no worker has, to try something in, for as long
-	// as ctx goes on. It waits for no turn.
-	Visit(ctx context.Context, project Project) Turn
+	// Visit returns a sandbox of project and agent that no worker has, to try something in, for as
+	// long as ctx goes on. It waits for no turn.
+	Visit(ctx context.Context, project Project, agent string) Turn
 	// Sandbox names the one that the worker has, or returns "" when it is not at work here.
 	Sandbox(project Project, id string) string
 	// On reports whether that worker is at work here, or anything of project when id is "".

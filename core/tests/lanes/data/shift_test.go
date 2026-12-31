@@ -14,13 +14,13 @@ func TestAWorkerThatCarriesOnWaitsUntilItsWorkBeforeIsOver(t *testing.T) {
 	var shift data.Shift
 	project := domain.Project{Name: "harbor", Code: "/work/harbor"}
 	shift.Begin(project, "1")
-	before := shift.Work(project, "1")
+	before := shift.Work(project, "1", "Claude")
 	// It said that it finished, and its sandbox is still being closed.
 	shift.Begin(project, "1")
 	turns := make(chan domain.Turn, 1)
-	go func() { turns <- shift.Work(project, "1") }()
+	go func() { turns <- shift.Work(project, "1", "Claude") }()
 	shift.Begin(project, "2")
-	if other := shift.Work(project, "2"); other.Sandbox == before.Sandbox {
+	if other := shift.Work(project, "2", "Claude"); other.Sandbox == before.Sandbox {
 		t.Error("another worker got the sandbox that is being closed")
 	}
 	select {
@@ -45,11 +45,11 @@ func TestThreeWorkersAtOnceAndAStoppedOneGetsNoTurn(t *testing.T) {
 	for _, id := range []string{"1", "2", "3", "4"} {
 		shift.Begin(project, id)
 	}
-	first := shift.Work(project, "1")
-	shift.Work(project, "2")
-	shift.Work(project, "3")
+	first := shift.Work(project, "1", "Claude")
+	shift.Work(project, "2", "Claude")
+	shift.Work(project, "3", "Claude")
 	turns := make(chan domain.Turn, 1)
-	go func() { turns <- shift.Work(project, "4") }()
+	go func() { turns <- shift.Work(project, "4", "Claude") }()
 	select {
 	case <-turns:
 		t.Fatal("four work at once")
@@ -61,7 +61,7 @@ func TestThreeWorkersAtOnceAndAStoppedOneGetsNoTurn(t *testing.T) {
 		t.Errorf("it got %q, and %q is free", fourth.Sandbox, first.Sandbox)
 	}
 	shift.Begin(project, "5")
-	go func() { turns <- shift.Work(project, "5") }()
+	go func() { turns <- shift.Work(project, "5", "Claude") }()
 	go shift.End(project, "5")
 	if fifth := <-turns; fifth.Sandbox != "" {
 		t.Errorf("one that was stopped got %q", fifth.Sandbox)
@@ -108,13 +108,13 @@ func TestTheNumberAtOnceIsTheUsersAndTheFirstToWaitIsTheNext(t *testing.T) {
 	project := domain.Project{Name: "harbor", Code: "/work/harbor"}
 	turns := make(chan string, 4)
 	shift.Begin(project, "1")
-	one := shift.Work(project, "1")
+	one := shift.Work(project, "1", "Claude")
 	ends := map[string]func(){}
 	for _, id := range []string{"2", "3", "4"} {
 		shift.Begin(project, id)
 		before := shift.Full()
 		go func() {
-			turn := shift.Work(project, id)
+			turn := shift.Work(project, id, "Claude")
 			ends[id] = turn.End
 			turns <- id
 		}()

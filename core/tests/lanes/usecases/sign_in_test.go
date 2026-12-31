@@ -37,7 +37,11 @@ func (d *doorway) Remove(context.Context, string) error {
 	d.did = append(d.did, "remove")
 	return nil
 }
-func (d *doorway) OpenToSignIn(context.Context, string) error {
+func (d *doorway) Open(context.Context, lanes.Project, string, string) (lanes.Given, error) {
+	d.did = append(d.did, "open")
+	return lanes.Given{}, nil
+}
+func (d *doorway) OpenToSignIn(context.Context, string, string) error {
 	d.did = append(d.did, "open")
 	return nil
 }
