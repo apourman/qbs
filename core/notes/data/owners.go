@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	shared "github.com/apourman/qbs/core/shared/data"
 )
@@ -28,6 +29,9 @@ type owner struct {
 	// Foreign names the kinds of notes that ever were in a folder that was not the project's own,
 	// with a space between them.
 	Foreign string `json:",omitempty"`
+	// Since is when another project may have been at this place: a yes on a card from before
+	// does not count.
+	Since time.Time `json:",omitzero"`
 }
 
 const ownerFile = "qbs.json"

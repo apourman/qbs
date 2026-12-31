@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	notes "github.com/apourman/qbs/core/notes/domain"
 	shared "github.com/apourman/qbs/core/shared/domain"
@@ -55,7 +56,9 @@ func (h *Histories) in(folder string, all map[string]owner, loose bool, find fun
 		real = at
 	}
 	dir := repositories(h.Dir)
-	get := func(name string) *History {
+	// get returns the History in name. It is unsure when it may be that of another project,
+	// and since says that a yes from before it does not count.
+	get := func(name string, unsure bool, since time.Time) *History {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		if h.open == nil {
@@ -63,10 +66,11 @@ func (h *Histories) in(folder string, all map[string]owner, loose bool, find fun
 		}
 		key := name + "\x00" + folder
 		if h.open[key] == nil {
-			history := &History{repository: filepath.Join(h.Dir, name), owner: owner{Folder: real, Loose: loose}, folder: folder, find: find}
+			history := &History{repository: filepath.Join(h.Dir, name), owner: owner{Folder: real, Loose: loose, Since: since}, folder: folder, find: find}
 			history.own = func(found shared.Notes) ([]string, string) { return h.ownOf(history, found) }
 			h.open[key] = history
 		}
+		h.open[key].unsure.Store(unsure)
 		return h.open[key]
 	}
 	if name, of, ok := marked(real, loose, func(name string) (owner, bool) { of, ok := all[name]; return of, ok }); ok {
@@ -74,34 +78,52 @@ func (h *Histories) in(folder string, all map[string]owner, loose bool, find fun
 			of.Folder = real
 			_ = dir.setOwner(name, of) // or the next look does
 		}
-		return get(name)
+		return get(name, false, time.Time{})
 	}
 	start := filepath.Base(real)
 	if loose {
 		start = notes.Loose
 	}
 	free := dir.free(start, real)
+	var since time.Time // set when another project was at this place
 	for name, of := range all {
 		if of.Folder != real || of.Loose != loose {
 			continue
+		}
+		if !loose {
+			since = time.Now()
 		}
 		// Without its mark it may be another project, in the place of one that was renamed
 		// or deleted, or the same one, cloned again.
 		if !loose && h.elsewhere(name, real) {
 			continue
 		}
-		history := get(name)
-		switch has, same, err := history.shares(); {
-		case err != nil || !has:
+		// Only asking what it shares with the project changes neither mark nor choice.
+		history := get(name, true, time.Time{})
+		switch has, same, back, err := history.shares(); {
+		case err != nil:
 			return history
 		case same:
 			_ = setMark(real, name)
+			if back { // it was brought back, maybe into a new project
+				history.forget()
+			}
+			history.unsure.Store(false)
 			return history
+		case !has && loose:
+			history.unsure.Store(false)
+			return history
+		case !has && history.any():
+			// It cannot be told, so the old notes can be brought back, and nothing more.
+			history.forget()
+			return history
+		case !has: // there is nothing to bring back
 		case setMark(real, free) != nil: // so it cannot be told, and the place decides
+			history.unsure.Store(false)
 			return history
 		}
 	}
-	return get(free)
+	return get(free, false, since)
 }
 
 // elsewhere reports whether another project than the one in folder has the mark for name.

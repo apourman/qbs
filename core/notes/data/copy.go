@@ -57,7 +57,7 @@ func (h *Histories) Copies() ([]notes.Copy, error) {
 		all = append(all, h.copies[history])
 	}
 	err := h.each(func(name string, history *History, has bool) {
-		if has || history.any() {
+		if (has || history.any()) && !history.unsure.Load() {
 			of(history, name, func() []string { return h.cardsOf(name, history) })
 		}
 	})
@@ -181,6 +181,10 @@ func (c *Copy) Choice() (notes.Choice, error) {
 	if err != nil {
 		return notes.NotAsked, err
 	}
+	of, owned := repositories(filepath.Dir(c.Dir())).owner(filepath.Base(c.Dir()))
+	if !owned { // there is no version yet
+		of = c.history.owner
+	}
 	var says []notes.Choice
 	for _, path := range c.cards() {
 		text, err := os.ReadFile(path)
@@ -199,6 +203,9 @@ func (c *Copy) Choice() (notes.Choice, error) {
 			info, err := os.Stat(path)
 			if err != nil {
 				return notes.NotAsked, err
+			}
+			if info.ModTime().Before(of.Since) {
+				continue
 			}
 			one = notes.CardYes(info.ModTime(), is.Refused)
 			// A yes that counts loses the line that says nobody chose, so that a later
@@ -273,6 +280,22 @@ func chooseOn(root *os.Root, choice notes.Choice) error {
 		return err
 	}
 	return root.Rename(beside, shared.NotesCard)
+}
+
+// forget has a yes that was said so far count no more, so that qbs asks.
+func (h *History) forget() {
+	dir, name := repositories(filepath.Dir(h.repository)), filepath.Base(h.repository)
+	of, ok := dir.owner(name)
+	c := &Copy{history: h}
+	is, err := c.chosen()
+	if !ok || err == nil && is.Online != notes.Online && !of.Since.IsZero() {
+		return
+	}
+	of.Since = time.Now()
+	_ = dir.setOwner(name, of) // or the next look does
+	if is.Online == notes.Online {
+		_ = c.choose(func(is *chosen) { is.Online = notes.NotAsked })
+	}
 }
 
 // Sent implements notes.Copy.

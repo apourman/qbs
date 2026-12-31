@@ -617,3 +617,112 @@ func TestLooseNotesKeepTheirVersionsWhenTheirFolderIsRenamed(t *testing.T) {
 	folder = was
 	k.same("a new one in its place", k.was(loose("three"), "loose/idea.md"), "three")
 }
+
+// saidYes is a project called shop whose versions may go online, and which then is deleted.
+func (k kept) saidYes(text string) {
+	k.Helper()
+	shop := k.project("shop", text, true)
+	shop.write("specs/x/spec.md", "of the old one")
+	shop.write("memory/MEMORY.md", "old")
+	of := k.open()
+	k.all(k.history(of))
+	if err := k.copyOf(of, "shop").Choose(notes.Online); err != nil {
+		k.Fatal(err)
+	}
+	if err := os.RemoveAll(shop.dir); err != nil {
+		k.Fatal(err)
+	}
+}
+
+// choices is what may leave this computer of the project called shop, as a qbs that starts now sees it.
+func (k kept) choices() (all []notes.Choice) {
+	k.Helper()
+	copies, err := k.open().Copies()
+	if err != nil {
+		k.Fatal(err)
+	}
+	for _, c := range copies {
+		if c.Project() != "shop" {
+			continue
+		}
+		choice, err := c.Choice()
+		if err != nil {
+			k.Fatal(err)
+		}
+		all = append(all, choice)
+	}
+	return all
+}
+
+func (k kept) asks(what string, choices []notes.Choice) {
+	k.Helper()
+	if slices.Contains(choices, notes.Online) {
+		k.Errorf("%s: saved online on the old yes", what)
+	}
+}
+
+func TestANewProjectAtADeletedOnesPathGetsNeitherItsYesNorItsVersions(t *testing.T) {
+	k := keeps(t)
+	k.saidYes("one")
+	shop := kept{t, k.dir, k.versions}
+	shop.write("memory/MEMORY.md", "new")
+	k.asks("with only memories", k.choices())
+	h := k.named("shop")
+	k.same("the old memories are not its own", k.was(h, "memory/MEMORY.md"))
+	// What somebody deletes on the page can come back.
+	if _, err := h.Keep("memory/MEMORY.md"); err != nil {
+		t.Fatal(err)
+	}
+	k.same("the memory on its page", k.was(h, "memory/MEMORY.md"), "new")
+	// The old notes can still be found and brought back, since it may be the old one.
+	k.same("the old notes", k.deleted(h), "artifacts/index.md=the same list", "research/a.md=one", "specs/x/spec.md=of the old one")
+
+	shop.write("research/a.md", "of the new one")
+	k.asks("with a note", k.choices())
+	h = k.named("shop")
+	k.same("its own versions", k.was(h, "research/a.md"), "of the new one")
+	k.same("nothing of the old", k.deleted(h))
+}
+
+func TestANoteThatIsWrittenInAnEmptyFolderIsNotTakenIntoTheOldVersions(t *testing.T) {
+	k := keeps(t)
+	k.saidYes("one")
+	if err := os.MkdirAll(filepath.Join(k.dir, ".research"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	h := k.history(k.open())
+	k.all(h)
+	k.write("research/a.md", "of the new one")
+	if _, err := h.Keep("research/a.md"); err != nil {
+		t.Error(err)
+	}
+	k.asks("with a note", k.choices())
+	k.same("its own versions", k.was(k.named("shop"), "research/a.md"), "of the new one")
+}
+
+func TestANoteThatIsBroughtBackBringsTheOldVersionsAlongAndQbsAsksAgain(t *testing.T) {
+	k := keeps(t)
+	k.saidYes("one")
+	shop := kept{t, k.dir, k.versions}
+	shop.write("memory/MEMORY.md", "new")
+	k.named("shop")
+	shop.write("research/a.md", "one")
+	h := k.named("shop")
+	k.same("its versions", k.was(h, "research/a.md"), "one", "gone", "one")
+	k.same("the rest", k.deleted(h), "artifacts/index.md=the same list", "specs/x/spec.md=of the old one")
+	k.asks("after bringing back", k.choices())
+}
+
+func TestTheYesOnACardOfADeletedProjectDoesNotCountForTheNextOne(t *testing.T) {
+	k := keeps(t)
+	home := filepath.Join(k.versions+"-of", "shop")
+	card := filepath.Join(home, shared.NotesCard)
+	if err := errors.Join(os.MkdirAll(home, 0o755), os.WriteFile(card, []byte("---\nonline: true\n---\n"), 0o644),
+		os.Chtimes(card, time.Now().Add(-time.Hour), time.Now().Add(-time.Hour))); err != nil {
+		t.Fatal(err)
+	}
+	k.saidYes("one")
+	k.project("shop", "of the new one", true)
+	k.named("shop")
+	k.asks("a new project", k.choices())
+}
