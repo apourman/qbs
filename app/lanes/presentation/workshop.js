@@ -32,11 +32,12 @@ workshop.keep = (box, list) => {
   const working = lane => lane.workers.filter(w => w.state === 'working' && !w.waiting).length, queued = lane => lane.workers.filter(w => w.waiting).length;
   // What of a lane waits for the user: checks, a chat that cannot go on, or work that was
   // interrupted, which lane.cutOff says. Its question is its own.
+  const asking = lane => lane.workers.filter(w => w.state === 'asking');
   Object.assign(workshop, {
     working, queued, post,
     checks: lane => lane.workers.filter(w => w.waits && !w.cutOff).length,
     stopped: lane => !!lane.trouble && !lane.cutOff && !lane.busy,
-    doing: lane => working(lane) || queued(lane) ? [working(lane) && `${working(lane)} working`, queued(lane) && `${queued(lane)} waiting`].filter(Boolean).join(', ') : lane.busy ? 'Chat is thinking' : 'Nobody working',
+    doing: lane => [working(lane) && `${working(lane)} working`, queued(lane) && `${queued(lane)} waiting`, asking(lane).length && `${asking(lane).length} asking`].filter(Boolean).join(', ') || (lane.busy ? 'Chat is thinking' : 'Nobody working'),
     async load() {
       clearTimeout(next);
       const mine = ++turn;
@@ -100,13 +101,14 @@ workshop.keep = (box, list) => {
       if (!lane) { workshop.keep(this, []); return; }
       const { question:q, last } = lane, waits = lane.workers.filter(w => w.waits && !w.cutOff);
       // A project that cannot be built offers no worker, only what still waits for a check.
-      const others = lane.missing ? [] : lane.workers.filter(w => !waits.includes(w));
+      const asks = asking(lane), others = lane.missing ? [] : lane.workers.filter(w => !waits.includes(w) && !asks.includes(w));
       const list = [];
       if (q) list.push([`question ${q.n}`, `<div class="ask" data-n="${q.n}"><b>${esc(q.text)}</b><div class="acts">${q.list.map((a, i) => `<button class="btn ${i ? '' : 'primary'}" data-answer="${esc(a)}">${esc(a)}</button>`).join('')}</div></div>`]);
       if (this.said) list.push(['said', `<p class="wrong" role="alert">${esc(this.said)}</p>`]);
       if (lane.problem) list.push(['problem', `<p class="wrong">${esc(lane.problem)}</p>`]);
       if (workshop.stopped(lane)) list.push(['trouble', `<div class="halt"><b>The chat cannot go on</b><p>${esc(lane.trouble)}</p><a class="btn" href="${esc(chat)}">See what to do</a></div>`]);
       if (lane.cutOff) list.push(['cut-off', `<div class="halt">${cutOff(lane.cutOff)}</div>`]);
+      if (asks.length) list.push(['h-asks', `<h3>Waiting for an answer <span>${asks.length}</span></h3>`], ...asks.map(w => [`worker ${w.id}`, workerCard(w)]));
       if (waits.length) list.push(['h-checks', `<h3>Waiting for your check <span>${waits.length}</span></h3>`], ...waits.map(w => [`worker ${w.id}`, workerCard(w)]));
       if (lane.list?.problem) list.push(['list', `<p class="wrong">${esc(lane.list.problem)}</p>`]);
       else if (lane.list) {

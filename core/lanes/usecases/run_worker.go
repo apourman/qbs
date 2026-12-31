@@ -97,8 +97,8 @@ func (u RunWorkerUseCase) Execute(in RunWorkerInput) (*lanes.WorkerEnded, error)
 			u.calls.Wake(in.Project)
 		}
 	}
-	// One that was cut off is not over with its item.
-	if err != nil || worker.Made != "" || worker.Item == "" || worker.CutOff() {
+	// One that was cut off or waits for an answer is not over with its item.
+	if err != nil || worker.Made != "" || worker.Item == "" || worker.CutOff() || worker.State == lanes.Asking {
 		return nil, err
 	}
 	return &lanes.WorkerEnded{Item: worker.Item}, nil

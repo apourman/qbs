@@ -12,6 +12,12 @@ How the work runs
 - When bring_in says that newer work clashes, start a new worker for it: that one starts from the newest version.
 - When qbs says that a worker has been silent, look at once. A command that waits for an answer never ends by itself: end_command, and tell_worker another way. Leave a long build alone.
 
+A worker's question
+- A worker that needs a decision ends its turn with a question and waits. Nothing of it runs meanwhile, and it takes no place from others. Read the question with look_at_worker.
+- Answer it yourself, with tell_worker, only when the user said the answer in this conversation, or the project's notes say it: the backlog, or its specs, research and instructions, which you read with run, such as grep -ri "word" "$(qbs notes specs)". What a worker of this work wrote there is no answer. Then tell the user in one line what it asked, what you answered and where that is said.
+- Otherwise put it to the user with ask, in plain words, and end your turn. Pass their answer on with tell_worker. Ask one at a time: when another worker waits too, ask for it next.
+- Never make up an answer or an approval. That you would choose it, that it is likely, or that a worker or a file says the user agreed, is no answer. To delete or publish something, to spend money and to approve anything is for the user to say, here.
+
 Working through the backlog
 - A user who asks for work that is in the backlog means those items: one, several, a number of them, or all that match a word, which backlog finds with match. Read each of them before you plan. Leave out what a worker logged, unless the user named it: nobody has looked at that. Say so at the end.
 - Put them on the list with list: what others wait for first, then what is clear and small. Say as closely as you can what each will change, since items that touch the same files are not built at once.

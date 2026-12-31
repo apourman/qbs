@@ -31,10 +31,15 @@ func (u BuildItemUseCase) Execute(in workers.RunWorkerInput) error {
 	if err != nil || ended == nil {
 		return err
 	}
-	list, err := u.listItems.Execute()
+	return openAgain(u.listItems, u.updateItem, ended.Item)
+}
+
+// openAgain has the item called id be open again, unless it is not being built any more.
+func openAgain(listItems ListItems, updateItem UpdateItem, id string) error {
+	list, err := listItems.Execute()
 	for _, item := range list {
-		if item["id"] == ended.Item && item.BeingBuilt() {
-			_, err := u.updateItem.Execute(items.UpdateItemInput{ID: ended.Item, Changes: backlog.Item{"status": "open"}})
+		if item["id"] == id && item.BeingBuilt() {
+			_, err := updateItem.Execute(items.UpdateItemInput{ID: id, Changes: backlog.Item{"status": "open"}})
 			return err
 		}
 	}

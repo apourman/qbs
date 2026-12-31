@@ -114,7 +114,7 @@ func TestTheChatHearsOfTheEndOfWhoeverBuildsAnItemOfItsList(t *testing.T) {
 func change(t *testing.T, kept *shelf, shift *crew, what usecases.ListChange, item string) (left string, woken int) {
 	t.Helper()
 	calls := &bells{}
-	left, err := usecases.NewChangeListUseCase(kept, shift, calls, opens{"001-crane", "002-rope", "003-mast"}).Execute(usecases.ChangeListInput{Project: harbor, Change: what, Item: item})
+	left, _, err := usecases.NewChangeListUseCase(kept, shift, calls, opens{"001-crane", "002-rope", "003-mast"}).Execute(usecases.ChangeListInput{Project: harbor, Change: what, Item: item})
 	if err != nil {
 		t.Fatal(err)
 	}

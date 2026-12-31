@@ -65,6 +65,8 @@ const (
 	// AtWork has a worker, and Ended one that ended and whose work is not in the project.
 	AtWork PlaceState = "working"
 	Ended  PlaceState = "ended"
+	// Asks has a worker that waits for an answer.
+	Asks PlaceState = "asking"
 	// The others are over for the list. Unchecked is in the project and waits for the user's check.
 	Unchecked PlaceState = "check"
 	Done      PlaceState = "done"
@@ -87,11 +89,13 @@ type Place struct {
 
 // Over reports whether the list is done with it.
 func (p Place) Over() bool {
-	return !slices.Contains([]PlaceState{Next, Blocked, Crowded, AtWork, Ended}, p.State)
+	return !slices.Contains([]PlaceState{Next, Blocked, Crowded, AtWork, Ended, Asks}, p.State)
 }
 
 // Begun reports whether its turn has come.
-func (p Place) Begun() bool { return p.Over() || p.State == AtWork || p.State == Ended }
+func (p Place) Begun() bool {
+	return p.Over() || p.State == AtWork || p.State == Ended || p.State == Asks
+}
 
 // Outside reports whether a worker made something for it that is not in the project.
 func (p Place) Outside() bool { return p.Worker.Made != "" && p.Worker.Brought.Commit == "" }
@@ -99,7 +103,7 @@ func (p Place) Outside() bool { return p.Worker.Made != "" && p.Worker.Brought.C
 // holds reports whether its files are being changed: from when it is started until its work is in the
 // project or given up. A worker that was cut off goes on with them at a press of the user's.
 func (p Place) holds() bool {
-	return p.State == AtWork || p.State == Ended && (p.Outside() || p.Worker.CutOff())
+	return p.State == AtWork || p.State == Asks || p.State == Ended && (p.Outside() || p.Worker.CutOff())
 }
 
 // Places returns the items of l as items and workers say, which are all of one project. What the
@@ -132,6 +136,8 @@ func (l List) Places(items map[string]Standing, workers []Worker) []Place {
 			p.State = TakenOut
 		case one.Left != "":
 			p.State = GivenUp
+		case w.State == Asking:
+			p.State = Asks
 		case now.WaitsOn != "" && !p.Outside():
 			p.State, p.Behind = Blocked, now.WaitsOn
 		case w.ID != "" && w.Brought.Commit == "":
