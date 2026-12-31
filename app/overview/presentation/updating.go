@@ -101,7 +101,6 @@ func (u *updating) view() updateView {
 	return view
 }
 
-
 // soon is within what time a page that follows an update asks for the new qbs.
 const soon = 2 * time.Second
 
