@@ -16,8 +16,16 @@ need Git. On a computer without it, Setup in `qbs app` offers to fetch one for q
 qbs installs for your Windows user only, with no administrator and no WSL, gets its window and
 what its workers need from the same release, adds itself to the Start menu and opens. Its
 projects are in the `Projects` folder of your user folder, or where the qbs icon that you had
-opened them. Where Windows Hypervisor Platform, which sandboxes need, is off, qbs says so and
-asks once whether to switch it on. Windows then asks for an administrator, and you restart.
+opened them.
+
+It asks for two things where your computer lacks them:
+
+- **WebView2**, Microsoft's part that the window shows qbs in. Windows 11 and most of Windows 10
+  have it. qbs downloads Microsoft's installer from Microsoft only at a yes. After a no, qbs opens
+  in your browser.
+- **Windows Hypervisor Platform**, which sandboxes need. Switching it on takes an administrator
+  and a restart.
+
 [What it puts on Windows](#with-qbs-on-windows) is listed below.
 
 Update from the Setup page, as under [Update](#update).
@@ -194,7 +202,7 @@ This is all it puts on Windows:
 
 | Where | What |
 | --- | --- |
-| `%LOCALAPPDATA%\Programs\qbs\` | qbs, the window, the icon's picture, the licences, and `qbs-linux-<version>`, the qbs that workers run in their sandboxes. |
+| `%LOCALAPPDATA%\Programs\qbs\` | qbs, the window, the icon's picture, `LICENSE` and `THIRD_PARTY_NOTICES.md`, and `qbs-linux-<version>`, the qbs that workers run in their sandboxes. |
 | `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\qbs` | The entry in Windows's list of installed apps. |
 | `Path` in `HKCU\Environment` | That folder, added to your `PATH`. |
 | `%LOCALAPPDATA%\qbs\webview\` | What the window's browser, WebView2, keeps. |

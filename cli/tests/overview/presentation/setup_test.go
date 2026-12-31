@@ -30,6 +30,10 @@ func (s *screen) Execute(box overview.Box) (bool, error) {
 	return s.yes, nil
 }
 
+type webViewThere struct{}
+
+func (webViewThere) Execute(app.AddWebViewInput) error { return nil }
+
 type brokenInstall struct{}
 
 func (brokenInstall) Execute(app.InstallQbsInput) (app.InstalledQbs, error) {
@@ -42,7 +46,7 @@ func (nothingToSwitchOn) Execute(sandboxes.SwitchOnSandboxesInput) (bool, error)
 
 func TestSetUpInstallsOnlyAfterAYesAndShowsWhyItFailed(t *testing.T) {
 	var choices []app.IconChoice
-	commands := presentation.Commands{InstallQbs: installing{&choices}, ShowInstallation: installation{t.TempDir()}, SwitchOnSandboxes: nothingToSwitchOn{}}
+	commands := presentation.Commands{InstallQbs: installing{&choices}, ShowInstallation: installation{t.TempDir()}, SwitchOnSandboxes: nothingToSwitchOn{}, AddWebView: webViewThere{}}
 	for _, yes := range []bool{false, true} {
 		choices = nil
 		s := &screen{yes: yes}

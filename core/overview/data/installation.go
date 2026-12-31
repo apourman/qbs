@@ -158,6 +158,10 @@ func (i Installation) Put() (string, error) {
 			return "", err
 		}
 	}
+	// The licences go where qbs goes, with or without its window.
+	if err := errors.Join(write(filepath.Join(folder, "THIRD_PARTY_NOTICES.md"), i.Desktop.Notices), write(filepath.Join(folder, "LICENSE"), i.Desktop.Licence)); err != nil {
+		return "", err
+	}
 	if _, err := powershell(appEntry, "QBS_NAME="+i.Name, "QBS_FOLDER="+folder); err != nil {
 		return "", err
 	}
@@ -275,7 +279,7 @@ func (i Installation) Remove(icon bool) error {
 	}
 	program := filepath.Join(folder, "qbs.exe")
 	runsThere := sameFile(self, program)
-	files := []string{"qbs-window.exe", "qbs-window.version", "qbs.ico", "THIRD_PARTY_NOTICES.md"}
+	files := []string{"qbs-window.exe", "qbs-window.version", "qbs.ico", "THIRD_PARTY_NOTICES.md", "LICENSE"}
 	for n, name := range files {
 		files[n] = filepath.Join(folder, name)
 	}

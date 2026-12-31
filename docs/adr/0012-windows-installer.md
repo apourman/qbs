@@ -28,5 +28,8 @@ window, and without the other the first worker fetches it.
 - The name decides: any `qbs-setup*.exe` without arguments installs. `qbs setup` does the same.
 - The boxes are Windows's own, since someone who opens a file has no terminal. A terminal is
   there while qbs downloads, and closes by itself.
+- The installer holds nothing of anyone else's but what `qbs` itself does: no Git, sandbox
+  maker, Forgejo, image or agent. WebView2 is downloaded from Microsoft at a yes, checked for
+  Microsoft's signature, and not packed, since no terms to pass it on were found.
 - Nothing is signed. A certificate would change what Windows says, not how this works: the
   release would sign `qbs.exe`, the window and the installer.

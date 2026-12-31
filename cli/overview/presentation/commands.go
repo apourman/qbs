@@ -69,6 +69,10 @@ type (
 	ShowInstallation interface {
 		Execute(in app.ShowInstallationInput) (app.ShownInstallation, error)
 	}
+	// AddWebView installs what qbs's window needs, where Windows lacks it.
+	AddWebView interface {
+		Execute(in app.AddWebViewInput) error
+	}
 	// ShowBox puts a box of Windows on the screen.
 	ShowBox interface {
 		Execute(box overview.Box) (yes bool, err error)
@@ -122,6 +126,7 @@ type Commands struct {
 	ShowInstallation  ShowInstallation
 	ShowBox           ShowBox
 	SwitchOnSandboxes SwitchOnSandboxes
+	AddWebView        AddWebView
 	DefaultProjects   string
 	// Input is where the answer to a question of AddIcon or InstallQbs is read.
 	Input io.Reader

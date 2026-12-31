@@ -8,6 +8,8 @@ on:
     branches-ignore: [master]
     paths:
       - .goreleaser.yaml
+      - LICENSE
+      - core/overview/data/webview.go
       - .github/workflows/installer.yml
       - cli/cmd/qbs/main.go
       - cli/overview/presentation/setup.go
@@ -17,6 +19,7 @@ on:
       - core/overview/domain/installation.go
       - core/overview/usecases/install_qbs.go
       - core/overview/usecases/uninstall_qbs.go
+      - core/overview/usecases/add_web_view.go
   workflow_call:
 
 permissions:

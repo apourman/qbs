@@ -80,7 +80,7 @@ $store.Close()`
 	question.press()
 	ends(t, opened, "setup")
 
-	for _, name := range []string{"qbs.exe", "qbs-window.exe", "qbs-linux-" + version, "qbs.ico", "THIRD_PARTY_NOTICES.md"} {
+	for _, name := range []string{"qbs.exe", "qbs-window.exe", "qbs-linux-" + version, "qbs.ico", "THIRD_PARTY_NOTICES.md", "LICENSE"} {
 		if _, err := os.Stat(filepath.Join(folder, name)); err != nil {
 			t.Error(err)
 		}

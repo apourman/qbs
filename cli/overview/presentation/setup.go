@@ -49,6 +49,9 @@ func (c Commands) setUp(stdout io.Writer) error {
 	if _, err := fmt.Fprintln(stdout, "Installing qbs. This window closes by itself."); err != nil {
 		return err
 	}
+	if err := c.addWebView(); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(shown.Projects, 0o755); err != nil {
 		return err
 	}
@@ -77,6 +80,23 @@ func (c Commands) setUp(stdout io.Writer) error {
 		}
 	}
 	return c.switchOn()
+}
+
+// addWebView asks once for the part of Microsoft's that qbs's window needs, where it is missing.
+func (c Commands) addWebView() error {
+	var boxErr error
+	err := c.AddWebView.Execute(app.AddWebViewInput{Ask: func() bool {
+		yes, err := c.ShowBox.Execute(overview.Box{Kind: overview.Question, Says: "qbs's window needs Microsoft's WebView2 Runtime, which this computer does not have.\n\n" +
+			"Download it from Microsoft and install it now? Without it qbs opens in your browser.\n" +
+			"Microsoft's terms: " + overview.WebViewTerms})
+		boxErr = err
+		return yes
+	}})
+	if err = errors.Join(boxErr, err); err != nil {
+		// qbs works without it, so the installation goes on.
+		_, err = c.ShowBox.Execute(overview.Box{Says: "WebView2 was not installed, so qbs opens in your browser: " + err.Error()})
+	}
+	return err
 }
 
 // switchOn asks once for what only an administrator can switch on.

@@ -10,6 +10,11 @@ import (
 //go:embed THIRD_PARTY_NOTICES.md
 var Notices []byte
 
+// Licence is LICENSE, which is installed beside them.
+//
+//go:embed LICENSE
+var Licence []byte
+
 //go:embed all:.agents/skills
 var builtinSkillFiles embed.FS
 

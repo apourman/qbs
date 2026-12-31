@@ -61,6 +61,9 @@ checksum:
   name_template: SHA256SUMS
   extra_files: &window_files
     - glob: bin/release/qbs-window_{{ .Version }}_*.exe
+    # The window hangs there bare, and so does the installer.
+    - glob: LICENSE
+    - glob: THIRD_PARTY_NOTICES.md
 
 release:
   github:
