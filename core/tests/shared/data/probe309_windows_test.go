@@ -84,56 +84,55 @@ func TestProbeUnderLoad(t *testing.T) {
 		}...)
 	}
 	for _, way := range ways {
-		for _, size := range []int{5, 8 << 20} {
-			for _, looks := range []string{"stat", "open"} {
-				t.Run(fmt.Sprintf("%s, %d bytes, %s", way.name, size, looks), func(t *testing.T) {
-					defer load(t)()
-					path := filepath.Join(t.TempDir(), "qbs.exe")
-					program := make([]byte, size)
-					if err := os.WriteFile(path, program, 0o755); err != nil {
-						t.Fatal(err)
-					}
-					var stop atomic.Bool
-					var looked, none, gaps, longest atomic.Int64
-					var watchers sync.WaitGroup
-					for range 2 {
-						watchers.Go(func() {
-							var since time.Time
-							for !stop.Load() {
-								var err error
-								if looks == "stat" {
-									_, err = os.Stat(path)
-								} else {
-									var file *os.File
-									if file, err = os.Open(path); err == nil {
-										file.Close()
-									}
-								}
-								looked.Add(1)
-								if errors.Is(err, fs.ErrNotExist) {
-									none.Add(1)
-									if since.IsZero() {
-										since = time.Now()
-										gaps.Add(1)
-									}
-									longest.Store(max(longest.Load(), int64(time.Since(since))))
-								} else {
-									since = time.Time{}
+		for _, looks := range []string{"stat", "open"} {
+			t.Run(way.name+", "+looks, func(t *testing.T) {
+				defer load(t)()
+				path := filepath.Join(t.TempDir(), "qbs.exe")
+				if err := os.WriteFile(path, []byte("small"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				var stop atomic.Bool
+				var looked, none atomic.Int64
+				var gaps []time.Duration
+				var watchers sync.WaitGroup
+				for n := range 2 {
+					watchers.Go(func() {
+						var since time.Time
+						for !stop.Load() {
+							var err error
+							if looks == "stat" {
+								_, err = os.Stat(path)
+							} else {
+								var file *os.File
+								if file, err = os.Open(path); err == nil {
+									file.Close()
 								}
 							}
-						})
-					}
-					rounds, failed := 0, 0
-					for until := time.Now().Add(25 * time.Second); time.Now().Before(until); rounds++ {
-						if err := way.put(program, path); err != nil {
-							failed++
+							looked.Add(1)
+							if errors.Is(err, fs.ErrNotExist) {
+								none.Add(1)
+								if since.IsZero() {
+									since = time.Now()
+								}
+							} else if !since.IsZero() {
+								if n == 0 {
+									gaps = append(gaps, time.Since(since).Round(10*time.Microsecond))
+								}
+								since = time.Time{}
+							}
 						}
+					})
+				}
+				rounds, failed := 0, 0
+				for until := time.Now().Add(70 * time.Second); time.Now().Before(until); rounds++ {
+					if err := way.put([]byte("small"), path); err != nil {
+						failed++
 					}
-					stop.Store(true)
-					watchers.Wait()
-					t.Logf("RESULT %s, %d bytes, %s: replaced %d times, %d failed; looked %d times, none %d times in %d gaps, the longest %v", way.name, size, looks, rounds, failed, looked.Load(), none.Load(), gaps.Load(), time.Duration(longest.Load()))
-				})
-			}
+				}
+				stop.Store(true)
+				watchers.Wait()
+				t.Logf("RESULT %s, %s: replaced %d times, %d failed; looked %d times, none %d times; %d gaps %v", way.name, looks, rounds, failed, looked.Load(), none.Load(), len(gaps), gaps)
+			})
 		}
 	}
 }

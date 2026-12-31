@@ -18,7 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         what: [before, after, raw]
-        copy: [1, 2]
+        copy: [1, 2, 3, 4]
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
