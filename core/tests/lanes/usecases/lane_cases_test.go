@@ -56,8 +56,8 @@ type crew struct {
 	on, rung []string
 }
 
-// Nobody else has the folder of a crew.
-func (c *crew) Claim(string) bool     { return true }
+// No other qbs is at the folder of a crew.
+func (c *crew) Serve(string)          {}
 func (c *crew) Elsewhere(string) bool { return false }
 
 func (c *crew) On(_ lanes.Project, id string) bool {

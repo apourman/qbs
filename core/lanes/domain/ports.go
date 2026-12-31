@@ -224,10 +224,10 @@ type Lanes interface {
 
 // Shift knows which workers this qbs runs.
 type Shift interface {
-	// Claim has this qbs look after the workers of the projects in folder from now on, until
-	// Close or its end. It reports false while another qbs does.
-	Claim(folder string) bool
-	// Elsewhere reports whether another qbs looks after them. It claims nothing.
+	// Serve says that this qbs runs workers of the projects in folder, from now until Close or
+	// its end.
+	Serve(folder string)
+	// Elsewhere reports whether another qbs does.
 	Elsewhere(folder string) bool
 	// Begin says that the worker called id is at work from now on. When its work before is not
 	// all over yet, that comes first.
@@ -254,8 +254,8 @@ type Shift interface {
 	// End ends the work of one worker, or of all of project when id is "", or of all there are
 	// when project is empty too, and waits until nothing of it runs any more.
 	End(project Project, id string)
-	// Close ends all there are, as End does, with ErrClosing as the cause, and gives up what
-	// Claim took.
+	// Close ends all there are, as End does, with ErrClosing as the cause, and takes back
+	// what Serve said.
 	Close()
 }
 

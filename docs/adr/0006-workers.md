@@ -190,11 +190,12 @@ Nothing goes on by itself, since that would spend the user's plan unasked.
 
 ## Two qbs beside each other
 
-Which workers run is known only to the qbs that runs them. So one qbs looks after a folder of projects: it
-holds a lock on a file of that folder's in `~/.local/share/qbs/lanes-held/` while it serves, and a crash
-releases it. Another one leaves that folder's sandboxes alone when it starts, shows its workers as at work,
-and changes no worker or chat there. Its pages say so. It takes over once the first one ends, so a qbs that
-is updated lets go before its successor starts.
+Which workers run is known only to the qbs that runs them. So each qbs holds a lock on a file of its own
+for each folder of projects that it serves, in `~/.local/share/qbs/lanes-held/`, and a crash releases it.
+While another one holds such a lock, a qbs leaves that folder's workers and their sandboxes alone when it
+starts, and a chat too that owes an answer, shows every
+worker there that it does not run itself as at work, and has none of them told or started anew. Its pages
+say so. That goes both ways, and a qbs that is updated lets go before its successor starts.
 
 ## The sandbox is kept
 

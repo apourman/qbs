@@ -14,10 +14,12 @@ func TestASecondQbsLeavesTheWorkersOfTheFirstAtWork(t *testing.T) {
 	t.Cleanup(first.Close)
 	t.Cleanup(second.Close)
 	name := harbor.Sandbox(1)
-	kept := &shelf{workers: []lanes.Worker{{ID: "1", Item: "001-crane", State: lanes.Working, Sandbox: name}}}
+	kept := &shelf{workers: []lanes.Worker{{ID: "1", Item: "001-crane", State: lanes.Working, Sandbox: name, Session: "s", From: lanes.Start{Commit: "abc"}}}}
 	sandboxes := oneRoom()
-	if !usecases.NewLookAfterFolderUseCase(first).Execute(folder) {
-		t.Fatal("the first does not look after its folder")
+	sandboxes.kept[harbor.ChatSandbox()] = true
+	kept.chat.Say("Sail", 0) // which the first is answering
+	if usecases.NewLookForOthersUseCase(first).Execute(folder) {
+		t.Fatal("the first sees another")
 	}
 
 	if err := usecases.NewTidyLanesUseCase(kept, second, &bells{}, gitless{}, sandboxes, &booth{}).Execute(t.Context(), folder); err != nil {
@@ -26,21 +28,33 @@ func TestASecondQbsLeavesTheWorkersOfTheFirstAtWork(t *testing.T) {
 	if w := kept.workers[0]; w.State != lanes.Working || w.Sandbox != name || !sandboxes.kept[name] {
 		t.Errorf("the second ended it: %+v, and its sandbox runs: %v", w, sandboxes.kept[name])
 	}
+	if !sandboxes.kept[harbor.ChatSandbox()] {
+		t.Error("the second closed the chat in the middle of its answer")
+	}
 	// What has its item not marked as done is that the worker shows as at work.
 	show := usecases.NewShowItemUseCase(kept, second)
 	if shown, err := show.Execute(usecases.ShowItemInput{Project: harbor, Item: "001-crane"}); err != nil || shown.Worker.State != lanes.Working {
 		t.Errorf("the second shows %+v, %v", shown.Worker, err)
 	}
-	if usecases.NewLookAfterFolderUseCase(second).Execute(folder) {
-		t.Error("the second looks after the folder of the first")
+	given, err := usecases.NewStartWorkerUseCase(kept, second, agent{}, nil).Execute(usecases.StartWorkerInput{Project: harbor, Item: "001-crane"})
+	if err != nil || given.Refusal == "" {
+		t.Errorf("the second gives the item away again: %+v, %v", given, err)
+	}
+	told, err := usecases.NewTellWorkerUseCase(kept, second, nil).Execute(usecases.TellWorkerInput{Project: harbor, ID: "1", CarryOn: true})
+	if err != nil || told.Refusal == "" {
+		t.Errorf("the second runs it beside the first: %+v, %v", told, err)
+	}
+	// And the first sees the second, whose workers it does not know either.
+	if !usecases.NewLookForOthersUseCase(first).Execute(folder) || !usecases.NewLookForOthersUseCase(second).Execute(folder) {
+		t.Error("they do not see each other")
 	}
 
-	// An update hands over like this: what ran closes, and the successor takes the folder.
+	// An update hands over like this: what ran closes, and the successor takes over.
 	first.Close()
+	if usecases.NewLookForOthersUseCase(second).Execute(folder) {
+		t.Error("the first is still seen")
+	}
 	if shown, err := show.Execute(usecases.ShowItemInput{Project: harbor, Item: "001-crane"}); err != nil || shown.Worker.State != lanes.Failed {
 		t.Errorf("once the first is gone, the second shows %+v, %v", shown.Worker, err)
-	}
-	if !usecases.NewLookAfterFolderUseCase(second).Execute(folder) || usecases.NewLookAfterFolderUseCase(first).Execute(folder) {
-		t.Error("the second does not take over")
 	}
 }

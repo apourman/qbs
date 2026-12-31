@@ -145,12 +145,11 @@ type (
 	}
 )
 
-// LookAfter has this qbs look after the workers of a folder's projects, and returns false while
-// another qbs does.
-type LookAfter interface{ Execute(folder string) bool }
+// LookForOthers reports whether another qbs serves a folder too.
+type LookForOthers interface{ Execute(folder string) bool }
 
-// elsewhere is why a qbs changes no worker or chat while another looks after the folder.
-const elsewhere = "Another qbs is looking after this folder. Use that one. To use this one instead, stop that one, and this one takes over."
+// elsewhere tells the user of another qbs at the folder.
+const elsewhere = "Another qbs is running on this folder too. Its workers show as at work here: stop or change them in that one, or stop that one."
 
 // Items are the use cases that need the backlog of one project, or change it too. Those about
 // the backlog alone fail with an error matching fs.ErrNotExist when the project has none.
@@ -182,7 +181,7 @@ type Lanes struct {
 	List func() ([]lanes.Project, error)
 	// Items returns the use cases for the backlog of project.
 	Items           func(project lanes.Project) (Items, error)
-	LookAfter       LookAfter
+	LookForOthers   LookForOthers
 	ShowAtOnce      ShowAtOnce
 	StopChat        StopChat
 	StopLanes       StopLanes
@@ -519,7 +518,7 @@ func (l Lanes) Handler() http.Handler {
 	}
 	mux.HandleFunc("GET /api/elsewhere", func(w http.ResponseWriter, _ *http.Request) {
 		why := ""
-		if !l.LookAfter.Execute(l.Folder) {
+		if l.LookForOthers.Execute(l.Folder) {
 			why = elsewhere
 		}
 		web.Send(w, http.StatusOK, map[string]string{"why": why})
@@ -808,14 +807,7 @@ func (l Lanes) Handler() http.Handler {
 		}
 		web.Send(w, http.StatusOK, refused(""))
 	})
-	// Two that change one folder's workers would each take the other's for lost.
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost && !l.LookAfter.Execute(l.Folder) {
-			web.Fail(w, http.StatusConflict, elsewhere)
-			return
-		}
-		mux.ServeHTTP(w, r)
-	})
+	return mux
 }
 
 func fail(w http.ResponseWriter, err error) {

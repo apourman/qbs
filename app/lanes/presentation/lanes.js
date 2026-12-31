@@ -275,7 +275,7 @@ function showWorker(project, id) {
 
   // While another qbs looks after the folder, this one changes no worker or chat. It says so on
   // every page that shows them, and takes over by itself.
-  const note = Object.assign(document.createElement('div'), { className:'halt elsewhere', hidden:true });
+  const note = Object.assign(document.createElement('div'), { className:'elsewhere', hidden:true });
   note.setAttribute('role', 'status');
   document.body.prepend(note);
   (async function look() {

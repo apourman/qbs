@@ -290,7 +290,7 @@ func (l laneCases) page(store overviewfiles.Store) lanespage.Lanes {
 		TryProjectAgain: workers.NewTryProjectAgainUseCase(l.kept),
 		ClearLane:       l.clearLane(),
 		TidyLanes:       tidy,
-		LookAfter:       workers.NewLookAfterFolderUseCase(l.shift),
+		LookForOthers:   workers.NewLookForOthersUseCase(l.shift),
 	}
 	runChat := workers.NewRunChatUseCase(l.kept, l.calls, booths, l.talker, lanespage.Tools{
 		Items: page.Items, Models: l.agent.Models(), ShowLane: page.ShowLane, ShowWorker: page.ShowWorker, EndCommand: workers.NewEndCommandUseCase(l.kept, l.shift, l.rooms),

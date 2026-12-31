@@ -22,20 +22,28 @@ type Shift struct {
 	// Workers reads those of a project. A sandbox that one of them names holds work of it that is
 	// not saved, so no other gets it.
 	Workers func(lanes.Project) ([]lanes.Worker, error)
-	// Locks has a file for each folder of projects that a qbs looks after. Without it none is
-	// claimed, and no other qbs is seen.
+	// Locks has files for each folder of projects, one locked by each qbs that serves it. Without
+	// it no qbs sees another.
 	Locks string
-	// claimed lets go of each folder that this one looks after.
-	claimed map[string]func()
-	mu      sync.Mutex
-	on      map[place]*work
-	held    map[place]*sync.Mutex
+	// served has the file that this one locks for each folder.
+	served map[string]seat
+	mu     sync.Mutex
+	on     map[place]*work
+	held   map[place]*sync.Mutex
 	// visits counts those there ever were, to name them, and ended those whose work is over.
 	visits, ended int
 	// changed is closed when a place may be free.
 	changed chan struct{}
 	// queue has those that wait for their turn, the first one first.
 	queue []*work
+}
+
+// seats is how many qbs can tell each other apart in one folder. One more goes unseen.
+const seats = 8
+
+type seat struct {
+	n       int
+	release func()
 }
 
 type place struct {
@@ -272,46 +280,56 @@ func (s *Shift) Close() {
 	s.end(s.these(lanes.Project{}, ""), lanes.ErrClosing)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, release := range s.claimed {
-		release()
+	for _, mine := range s.served {
+		mine.release()
 	}
-	s.claimed = nil
+	s.served = nil
 }
 
-// Claim implements lanes.Shift.
-func (s *Shift) Claim(folder string) bool {
+// Serve implements lanes.Shift.
+func (s *Shift) Serve(folder string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	release, busy := s.try(folder)
-	if !busy && release != nil {
-		if s.claimed == nil {
-			s.claimed = map[string]func(){}
-		}
-		s.claimed[filepath.Clean(folder)] = release
+	folder = filepath.Clean(folder)
+	if _, there := s.served[folder]; there || s.Locks == "" {
+		return
 	}
-	return !busy
+	for n := range seats {
+		if release, busy := shared.TryHold(s.seat(folder, n)); !busy {
+			if s.served == nil {
+				s.served = map[string]seat{}
+			}
+			s.served[folder] = seat{n, release}
+			return
+		}
+	}
 }
 
 // Elsewhere implements lanes.Shift.
 func (s *Shift) Elsewhere(folder string) bool {
-	s.mu.Lock()
+	s.mu.Lock() // or two looks of this one would take each other for another qbs
 	defer s.mu.Unlock()
-	release, busy := s.try(folder)
-	if !busy && release != nil {
+	folder = filepath.Clean(folder)
+	if s.Locks == "" {
+		return false
+	}
+	mine, served := s.served[folder]
+	for n := range seats {
+		if served && mine.n == n {
+			continue
+		}
+		release, busy := shared.TryHold(s.seat(folder, n))
+		if busy {
+			return true
+		}
 		release()
 	}
-	return busy
+	return false
 }
 
-// try locks the file of folder, unless this one has it already or there are no files. The
-// caller holds mu, or two looks of this one would take each other for another qbs.
-func (s *Shift) try(folder string) (release func(), busy bool) {
-	folder = filepath.Clean(folder)
-	if s.Locks == "" || s.claimed[folder] != nil {
-		return nil, false
-	}
+func (s *Shift) seat(folder string, n int) string {
 	name := sha256.Sum256([]byte(folder))
-	return shared.TryHold(filepath.Join(s.Locks, hex.EncodeToString(name[:])))
+	return filepath.Join(s.Locks, hex.EncodeToString(name[:]), strconv.Itoa(n))
 }
 
 func (s *Shift) end(these []*work, why error) {

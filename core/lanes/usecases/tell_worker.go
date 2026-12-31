@@ -71,7 +71,11 @@ func (u TellWorkerUseCase) Execute(in TellWorkerInput) (ToldWorker, error) {
 			question = strings.Join(strings.Fields(w.Report.Question), " ")
 		}
 		on := w.State == lanes.Working && u.shift.On(in.Project, w.ID)
-		if told.Refusal = cmp.Or(lane.Refusal(), w.TakenOver(workers), refusal); on || told.Refusal == "" {
+		another := ""
+		if w.State == lanes.Working && !on && elsewhere(u.shift, in.Project) {
+			another = "Another qbs may be at this worker. Tell it there, or stop that qbs."
+		}
+		if told.Refusal = cmp.Or(another, lane.Refusal(), w.TakenOver(workers), refusal); on || told.Refusal == "" {
 			if in.CarryOn {
 				told.Again, told.Refusal = true, w.CarryOn(on)
 			} else {
