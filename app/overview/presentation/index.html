@@ -498,7 +498,7 @@ async function loadUpdating() {
   try { got = JSON.parse(await get('/api/update')); } catch (e) { another = !(e instanceof TypeError); }
   if (turn !== follows) return;
   // Another page had the new qbs start, and gets in there first when both are in one browser.
-  if (got?.restart && !got.failed || updating?.busy && (another || got && !got.busy && !got.ended)) return comeBack(got);
+  if (got?.restart && !got.failed && !declined && !updateAsked || updating?.busy && (another || got && !got.busy && !got.ended)) return comeBack(got);
   if (updating?.busy) {
     // What it changed shows together with how it ended.
     if (got && !got.busy) await Promise.all([loadVersions(), loadSkills(), loadUpdate()]);
@@ -513,17 +513,22 @@ async function loadUpdating() {
 // comeBack has the installed qbs start in the place of this one, and opens this page again in
 // it. was is how the update ended, if this page knows. gone says that this qbs has gone.
 let gone = false;
-const RESTARTING = 'restarting qbs';
+const RESTARTING = 'restarting qbs', SAVING = 'saving the work, which can take a few minutes';
 async function comeBack(was) {
   const show = what => { updating = { ...updating, ...was, busy:true, starting:true, doing:what }; showSetup(); say(doing()); };
   follows++; clearTimeout(following); // an answer that is on its way knows nothing of this
   show(RESTARTING);
+  const agreedNow = agreed; agreed = false;
   if (versions && was?.restart) versions.installed = was.restart; // for how it ends if the new one does not start
   if (update && was?.restart) update.newer = false;
-  const version = was?.failed ? '' : was?.restart || pressed, slow = setTimeout(show, 1000, ''); // it finishes what it was asked before
-  let ticket;
-  try { ({ ticket } = await (await fetch('/api/restart', { method:'POST', headers:{ 'content-type':'application/json' }, body:'{}' })).json()); } catch {}
-  clearTimeout(slow); show(RESTARTING); gone = true;
+  const version = was?.failed ? '' : was?.restart || pressed, slow = setTimeout(show, 1000, agreedNow ? SAVING : ''); // it finishes what it was asked before
+  let ticket, atWork;
+  // Where somebody works, it answers once that is saved, which can take minutes.
+  try { ({ ticket, atWork } = await (await fetch('/api/restart', { method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify({ now:agreedNow }) })).json()); } catch {}
+  clearTimeout(slow);
+  // Somebody began to work since the user last looked, so they decide.
+  if (atWork) { updating = { ...updating, ...was, busy:false, starting:false, doing:'' }; ask(atWork, () => comeBack(was)); return; }
+  show(RESTARTING); gone = true;
   let now = { ...updating, busy:false, starting:false, restart:'', almost:true, ended:updating.ended ?? new Date().toISOString() };
   for (const end = Date.now() + 30000; Date.now() < end; await new Promise(r => setTimeout(r, 150))) {
     let res, got = null;
@@ -539,8 +544,23 @@ async function comeBack(was) {
   }
   gone = false; ended(now);
 }
+// updateAsked is the question to the user while somebody is at work, whom the restart interrupts: what
+// qbs says of them, and what goes on when they say to update now. agreed is that they did, for
+// the restart to come, and declined that they did not, so the page asks only on a press again.
+let updateAsked = null, agreed = false, declined = false;
+function ask(words, go) {
+  updateAsked = { words, go }; showSetup(); say(words);
+  $('update-now')?.focus();
+}
+function answerAsked(now) {
+  const { go } = updateAsked;
+  updateAsked = null; agreed = now; declined = !now;
+  showSetup();
+  if (now) go(); else ($('update') ?? $('go-on'))?.focus();
+}
 // ended shows how the update that ran came out, to a screen reader too.
 function ended(now) {
+  agreed = false; // a restart that comes later asks again
   const here = document.activeElement?.id === 'update';
   updating = now; showSetup();
   say([outcome(), ...now.refusal ? [] : now.lines].join('\n'));
@@ -551,10 +571,17 @@ const say = text => { if ($('said').textContent !== text) $('said').textContent 
 let pressed = ''; // the version that the user last pressed Update for
 async function startUpdate() {
   if (updating.busy) return;
+  declined = false;
   follows++;
-  const version = offered() ? update.latest : '';
-  pressed = version || pressed;
+  // Only where qbs restarts is anybody interrupted.
+  const version = offered() ? update.latest : '', restarts = version || versions.installed, before = updating;
   updating = { ...updating, busy:true, starting:true, doing:'starting' }; showSetup();
+  if (restarts && !agreed) {
+    let atWork = '';
+    try { ({ atWork } = JSON.parse(await get('/api/update'))); } catch {} // the restart asks again
+    if (atWork) { updating = before; return ask(atWork, startUpdate); }
+  }
+  pressed = version || pressed;
   say(doing()); // so that the same ending as last time is read again
   const problem = await post('/api/update', { version });
   updating.starting = false;
@@ -563,11 +590,12 @@ async function startUpdate() {
 // offered says whether there is a release that is not installed yet.
 const offered = () => update?.newer;
 const doing = () => updating.doing ? `${capital(updating.doing)}…` : 'Waiting for qbs to finish something else, such as making a project…';
-const outcome = () => updating.refusal || (!updating.almost && updating.failed ? 'Not everything is updated. Press Update again to finish.' : updating.almost || versions.installed ? `Almost done. ${restart(versions ?? {})} to finish.` : 'The update is done.');
+const outcome = () => updating.refusal || (!updating.almost && updating.failed ? 'Not everything is updated. Press Update again to finish.' : updating.almost || versions.installed ? `Almost done. ${updating.restart && !updating.almost ? `Press "Go on to ${updating.restart}"` : restart(versions ?? {})} to finish.` : 'The update is done.');
 // updateNow is the button that updates, with what it does or how it went.
 function updateNow() {
   if (!updating) return '';
   if (updating.busy) return `<div class="codeline"><button class="btn primary" id="update" aria-disabled="true" aria-describedby="doing">Updating…</button><span class="wait"><span class="spin"></span><span id="doing">${esc(doing())}</span></span></div>`;
+  if (updateAsked) return `<div class="updated" role="group" aria-labelledby="asked-update"><b id="asked-update">${esc(updateAsked.words)}</b></div><div class="codeline"><button class="btn primary" id="update-now" aria-describedby="asked-update">Update now</button><button class="btn" id="update-leave">Not now</button></div>`;
   const { button, ended, refusal, failed, lines, restart } = updating, over = ended || refusal, bad = refusal || failed;
   const parts = [versions.window?.command && 'the Windows window', skills?.command && !versions.installed && 'the skills'].filter(Boolean);
   const after = `${offered() ? `Updates everything to ${update.latest}.` : `Updates ${parts.join(' and ') || 'what is left'}.`}${offered() || versions.installed ? ' Then qbs restarts, and this page comes back.' : ''}`;
@@ -590,7 +618,7 @@ function checks() {
 // restart says how the user has the installed qbs take the place of this one.
 const restart = ({ inTerminal }) => inTerminal ? 'Stop qbs in its terminal and start it again' : 'Click the qbs icon';
 // finishing says what finishes an update of the app itself, or is ''.
-const finishing = v => updating?.busy ? '' : v.installed && `${v.installed} is installed. ${restart(v)} to finish updating.`;
+const finishing = v => updating?.busy || updateAsked ? '' : v.installed && `${v.installed} is installed. ${restart(v)} to finish updating.`;
 // appWaits is the same for the App row, which names the button that goes on to that version, if there is one.
 const appWaits = v => finishing(v) && updating?.restart === v.installed ? `${v.installed} is installed. Press "Go on to ${v.installed}" to start it.` : finishing(v);
 // older is the row of a part that the button updates, or the command where there is none.
@@ -749,7 +777,7 @@ function able() {
 // showSetup brings the page in line, and the first start, which has parts of it.
 function showSetup() {
   $('attention').hidden = !broken();
-  $('version').hidden = !versions; $('version').innerHTML = !versions ? '' : updating?.busy ? updating.doing === RESTARTING ? esc(doing()) : `Version ${esc(versions.version)}` : finishing(versions) ? esc(finishing(versions)) : versions.window?.command || skills?.command ? '<span class="bad">Update unfinished</span>' : update?.newer ? `${DOWN}Update to ${esc(update.latest)}` : `Version ${esc(versions.version)}`;
+  $('version').hidden = !versions; $('version').innerHTML = !versions ? '' : updateAsked ? 'The update waits for you' : updating?.busy ? [RESTARTING, SAVING].includes(updating.doing) ? esc(doing()) : `Version ${esc(versions.version)}` : finishing(versions) ? esc(updating?.atWork ? appWaits(versions) : finishing(versions)) : versions.window?.command || skills?.command ? '<span class="bad">Update unfinished</span>' : update?.newer ? `${DOWN}Update to ${esc(update.latest)}` : `Version ${esc(versions.version)}`;
   // The form nobody asked for goes once Git has a name from elsewhere.
   if (edit?.must && !edit.busy && named()) edit = null;
   // So does the code of someone who signed in another way, or no longer needs GitHub for code.
@@ -1055,7 +1083,8 @@ document.addEventListener('click', e => {
   else if (b?.id === 'start-forgejo') startForgejo();
   else if (b?.id === 'check-updates') checkForUpdates();
   else if (b?.id === 'update') startUpdate();
-  else if (b?.id === 'go-on') { comeBack(updating); $('update')?.focus(); }
+  else if (b?.id === 'go-on') { declined = false; comeBack(updating); $('update')?.focus(); }
+  else if (b?.id === 'update-now' || b?.id === 'update-leave') answerAsked(b.id === 'update-now');
   else if (b?.dataset.more) { more.has(b.dataset.more) ? more.delete(b.dataset.more) : more.add(b.dataset.more); render(); }
   else if (b?.dataset.set) { go({ ...{ project: { ...HOME, page: b.dataset.value && 'chat' }, page: { made: '', notes: b.dataset.kind ?? '' } }[b.dataset.set], [b.dataset.set]: b.dataset.value }); if (b.dataset.set !== 'tab' && b.dataset.set !== 'notes') $('scroll').scrollTop = 0; }
   else if (b?.dataset.copy) {

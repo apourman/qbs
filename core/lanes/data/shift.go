@@ -8,7 +8,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
+	"time"
 
 	lanes "github.com/apourman/qbs/core/lanes/domain"
 	shared "github.com/apourman/qbs/core/shared/data"
@@ -27,9 +29,11 @@ type Shift struct {
 	Locks string
 	// served has the file that this one locks for each folder.
 	served map[string]seat
-	mu     sync.Mutex
-	on     map[place]*work
-	held   map[place]*sync.Mutex
+	// closing frees the marks that say that this one is about to leave a folder.
+	closing map[string]func()
+	mu      sync.Mutex
+	on      map[place]*work
+	held    map[place]*sync.Mutex
 	// visits counts those there ever were, to name them, and ended those whose work is over.
 	visits, ended int
 	// changed is closed when a place may be free.
@@ -45,6 +49,9 @@ type seat struct {
 	n       int
 	release func()
 }
+
+// before ends the id under which the earlier work of a worker is kept until it is all over.
+const before = " before"
 
 type place struct {
 	project lanes.Project
@@ -144,11 +151,11 @@ func (s *Shift) Begin(project lanes.Project, id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	at := place{project, id}
-	before := s.on[at]
-	if before != nil { // it has its sandbox until it ended
-		s.on[place{project, id + " before"}] = before
+	old := s.on[at]
+	if old != nil { // it has its sandbox until it ended
+		s.on[place{project, id + before}] = old
 	}
-	s.begin(context.Background(), at).before = before
+	s.begin(context.Background(), at).before = old
 }
 
 // Hold implements lanes.Shift.
@@ -279,13 +286,72 @@ func (s *Shift) End(project lanes.Project, id string) { s.end(s.these(project, i
 
 // Close implements lanes.Shift.
 func (s *Shift) Close() {
+	s.Closing()
 	s.end(s.these(lanes.Project{}, ""), lanes.ErrClosing)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, mine := range s.served {
 		mine.release()
 	}
-	s.served = nil
+	for _, release := range s.closing { // only now, since the seats are free
+		release()
+	}
+	s.served, s.closing = nil, nil
+}
+
+// Closing implements lanes.Shift.
+func (s *Shift) Closing() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for folder := range s.served {
+		if _, said := s.closing[folder]; said {
+			continue
+		}
+		// Where another qbs is closing too, whoever waits for that one looks at the seats after.
+		if release, busy := shared.TryHold(s.mark(folder)); !busy {
+			if s.closing == nil {
+				s.closing = map[string]func(){}
+			}
+			s.closing[folder] = release
+		}
+	}
+}
+
+// AwaitClosed implements lanes.Shift.
+func (s *Shift) AwaitClosed(ctx context.Context, folder string) {
+	folder = filepath.Clean(folder)
+	for s.othersClose(folder) {
+		select {
+		case <-time.After(100 * time.Millisecond):
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
+func (s *Shift) othersClose(folder string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, mine := s.closing[folder]; mine || s.Locks == "" {
+		return false
+	}
+	release, busy := shared.TryHold(s.mark(folder))
+	if !busy {
+		release()
+	}
+	return busy
+}
+
+// AtWork implements lanes.Shift.
+func (s *Shift) AtWork() (workers int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for at, its := range s.on {
+		if !its.visit && !strings.HasSuffix(at.id, before) {
+			workers++
+		}
+	}
+	return workers
 }
 
 // Serve implements lanes.Shift.
@@ -329,9 +395,13 @@ func (s *Shift) Elsewhere(folder string) bool {
 	return false
 }
 
-func (s *Shift) seat(folder string, n int) string {
-	name := sha256.Sum256([]byte(folder))
-	return filepath.Join(s.Locks, hex.EncodeToString(name[:]), strconv.Itoa(n))
+func (s *Shift) seat(folder string, n int) string { return s.lock(folder, strconv.Itoa(n)) }
+
+func (s *Shift) mark(folder string) string { return s.lock(folder, "closing") }
+
+func (s *Shift) lock(folder, name string) string {
+	of := sha256.Sum256([]byte(folder))
+	return filepath.Join(s.Locks, hex.EncodeToString(of[:]), name)
 }
 
 func (s *Shift) end(these []*work, why error) {

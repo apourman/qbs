@@ -149,6 +149,10 @@ type Page struct {
 	// OpenLanes runs when the page is served, and CloseLanes before qbs ends or makes way for
 	// a newer one. It ends the workers and chats, which run in this process.
 	OpenLanes, CloseLanes func()
+	// LeavingLanes says that CloseLanes comes soon.
+	LeavingLanes func()
+	// AtWork says who is at work in the lanes, or "" when nobody is.
+	AtWork func() string
 	// Board serves the backlog board of project under base, a path ending in a
 	// slash that is already stripped from its requests, and links to home unless
 	// that is "". It is where items are added and edited.

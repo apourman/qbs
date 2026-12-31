@@ -30,6 +30,7 @@ func NewTidyLanesUseCase(kept lanes.Lanes, shift lanes.Shift, calls lanes.Calls,
 // to workers, and to a chat only when it is not answering.
 func (u TidyLanesUseCase) Execute(ctx context.Context, folder string) error {
 	u.shift.Serve(folder)
+	u.shift.AwaitClosed(ctx, folder) // or what it has yet to save would be left until the next start
 	beside := u.shift.Elsewhere(folder)
 	projects, err := u.lanes.Projects()
 	if err != nil || len(projects) == 0 {

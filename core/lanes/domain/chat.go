@@ -337,6 +337,8 @@ type Calls interface {
 	// End closes the one of project, or all there are when project is empty, and waits until
 	// nothing of them runs any more. The conversations are kept.
 	End(project Project)
+	// Busy counts the chats that are at work.
+	Busy() int
 }
 
 // Now is how a chat is at the moment.

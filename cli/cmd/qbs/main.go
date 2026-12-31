@@ -208,6 +208,8 @@ func commands() Commands {
 			FinishUpdate:   workflows.NewFinishUpdateUseCase(updateWindow, compareSkills, syncSkills, compareAgents, installAgents, compareInstructions, syncInstructions),
 			Synced:         []updatecli.ComparePart{compareSkills, compareAgents, compareInstructions},
 			ShowWindow:     overviewcases.NewShowWindowUseCase(window, version),
+			FindWork:       findWork(usualAddress),
+			Input:          os.Stdin,
 		},
 	}
 }
