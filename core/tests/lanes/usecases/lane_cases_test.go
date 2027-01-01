@@ -103,7 +103,9 @@ type merges struct{ lanes.Code }
 func (merges) BringIn(context.Context, lanes.Project, lanes.Worker) (lanes.Merged, error) {
 	return lanes.Merged{Brought: lanes.Brought{Branch: "next", Commit: "def"}}, nil
 }
-func (merges) Copy(context.Context, lanes.Project, lanes.Worker) (string, error) { return "/copy", nil }
+func (merges) Copy(context.Context, lanes.Project, lanes.Worker) (string, string, error) {
+	return "/copy", "", nil
+}
 
 func TestAnItemGetsOneWorkerAndOnlyWhereOneCanBuild(t *testing.T) {
 	for name, c := range map[string]struct {

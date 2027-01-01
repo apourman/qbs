@@ -192,6 +192,9 @@ stands still for a few seconds. It says so, and so it does when you have to sign
   way, nothing happens and qbs names the files. Nor does it when the work makes a folder of notes or
   `.claude` a link, or adds or changes `.claude/settings.local.json`, since either can lead qbs to any
   folder.
+- **Work with a Git repository in it** neither comes in nor is copied to a folder. To Git that is any folder with a
+  `HEAD`, `objects` and `refs`, or a `HEAD` and a `commondir`, and what its settings say would run on your computer. One
+  that your project had before holds up nothing, unless the work changes something in it.
 - **The item** then says at its end what was done, what is left for you to check and what only you can judge.
 - **Put a copy in a folder** gives you the files to look at or try first.
 - **Give it to a worker again** starts anew, and leaves the earlier work behind.

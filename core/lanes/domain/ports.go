@@ -220,8 +220,9 @@ type Code interface {
 	Difference(ctx context.Context, project Project, w Worker, path string) (string, error)
 	// BringIn puts what w made on the project's staging branch, as one commit.
 	BringIn(ctx context.Context, project Project, w Worker) (Merged, error)
-	// Copy writes the files as w left them to a new folder, without any of Git's own.
-	Copy(ctx context.Context, project Project, w Worker) (folder string, err error)
+	// Copy writes the files as w left them to a new folder, without any of Git's own. refusal says
+	// why it does not, or is "".
+	Copy(ctx context.Context, project Project, w Worker) (folder, refusal string, err error)
 }
 
 // Outline is a project at a glance.
