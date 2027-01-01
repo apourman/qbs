@@ -170,10 +170,11 @@ func dump(t *testing.T, bin, url string, why func() string) string {
 	// Under a virtual clock wait costs no real time. The clock stands still while
 	// an answer is due, so until, which asks for one, waits in real time.
 	// On Windows it says why it failed only when told to log.
-	// The thread that runs a page also draws it. With another one for that, the two waited for
-	// each other for ever at times, when a page scrolled just after the browser started and the
-	// clock stood still: in 1 of 25 starts on a busy computer, with every answer given.
-	cmd := exec.CommandContext(ctx, bin, "--disable-gpu", "--disable-threaded-compositing", "--no-sandbox", "--enable-logging=stderr", "--user-data-dir="+t.TempDir(),
+	// Each frame is finished before the next one begins. Begun earlier, as Chrome does, the page
+	// and the thread that draws it waited for each other for ever at times, when a page scrolled
+	// just after the browser started and the clock stood still: in 1 of 25 starts on a busy
+	// computer, with every answer given. (Without that thread, a page gets no frames here at all.)
+	cmd := exec.CommandContext(ctx, bin, "--disable-gpu", "--run-all-compositor-stages-before-draw", "--no-sandbox", "--enable-logging=stderr", "--user-data-dir="+t.TempDir(),
 		"--dump-dom", "--virtual-time-budget=60000", url)
 	var said bytes.Buffer
 	cmd.Stderr = &said
