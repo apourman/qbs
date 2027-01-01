@@ -100,7 +100,8 @@ the worktree:
 Then do nothing until it wakes you. Two cases wait in the foreground instead:
 
 - **A subagent in Claude Code** waits in spells under five minutes, since its
-  prompt cache lasts no longer: `<seconds>` is 280.
+  prompt cache lasts no longer: `<seconds>` is 170, as a call of over three
+  minutes is moved to the background.
 - **Where nothing can wake you, or your turn has to stay open**, as in an item
   session of `backlog-dispatch`, each wait is as long as the harness allows.
 
@@ -108,8 +109,9 @@ Then do nothing until it wakes you. Two cases wait in the foreground instead:
 timeout <seconds> sh -c 'until grep -qs "^exit " "$0"; do sleep 2; done' <log>.end && cat <log>.end || echo "still running"
 ```
 
-Repeat that line only while it prints `still running`. A pull request's checks run
-elsewhere, so their own command is the wait:
+Set the call's own time limit above `<seconds>`, and repeat the line only while
+it prints `still running`. A pull request's checks run elsewhere, so their own
+command is the wait:
 `gh pr checks <number> --watch > /dev/null; echo "checks exit $?"`, in the
 background, or in the foreground with `timeout <seconds>` in front, where exit
 124 means they still run.
