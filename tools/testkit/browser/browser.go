@@ -45,7 +45,8 @@ const stage = `<!doctype html><body><iframe src="/" width="1280" height="900"></
 const f = document.querySelector('iframe'), wait = ms => new Promise(r => setTimeout(r, ms));
 const $ = s => f.contentDocument.querySelector(s), $$ = s => [...f.contentDocument.querySelectorAll(s)];
 // tick takes a moment, and says how many ms the test has run. The page's own clock stands still meanwhile.
-const tick = async () => Number(await (await fetch('/tick')).text());
+const dbg = m => console.log('[DEBUG-hang] ' + Math.round(performance.now()) + ' ' + m);
+const tick = async () => { dbg('tick asked'); const r = await fetch('/tick'); dbg('tick head'); const n = Number(await r.text()); dbg('tick body'); return n; };
 const until = async (what, yes) => {
   for (let end; ;) {
     try { const found = yes(); if (found) return found; } catch {}
@@ -61,7 +62,7 @@ const wrong = [], check = (what, yes) => { if (!yes) wrong.push(what); };
 const play = async () => { %s };
 f.onload = async () => {
   f.onload = null;
-  try { document.body.dataset.result = await play() ?? wrong.join('; '); } catch (e) { document.body.dataset.result = [...wrong, e.message].join('; '); }
+  try { document.body.dataset.result = await play() ?? wrong.join('; '); dbg('script done'); } catch (e) { document.body.dataset.result = [...wrong, e.message].join('; '); }
 };
 </script>`
 

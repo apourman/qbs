@@ -18,7 +18,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        load: [alone, beside, three]
+        load: [three]
+        chrome: [159.0.8154.112, 151.0.7922.34]
         n: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
@@ -26,7 +27,7 @@ jobs:
         with:
           go-version-file: go.mod
       - run: |
-          installed=$(npx --yes @puppeteer/browsers@3.3.1 install "chrome-headless-shell@$CHROME_VERSION" --path "$RUNNER_TEMP/browser" | tail -n 1)
+          installed=$(npx --yes @puppeteer/browsers@3.3.1 install "chrome-headless-shell@${{ matrix.chrome }}" --path "$RUNNER_TEMP/browser" | tail -n 1)
           echo "QBS_TEST_CHROME=${installed#* }" >> "$GITHUB_ENV"
       - run: |
           export QBS_DEBUG_HANG=$RUNNER_TEMP/hang; mkdir -p $QBS_DEBUG_HANG
@@ -48,5 +49,5 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: hang-${{ matrix.load }}-${{ matrix.n }}
+          name: hang-${{ matrix.load }}-${{ matrix.chrome }}-${{ matrix.n }}
           path: ${{ runner.temp }}/hang

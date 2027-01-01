@@ -53,7 +53,7 @@ func chatOn(t *testing.T, way http.Handler, script string, messages ...string) {
 	t.Helper()
 	data, _ := json.Marshal(messages)
 	wrong := browser.Play(t, `const messages = `+string(data)+`;
-	const open = async () => { f.src = '/chat/harbor'; await new Promise(r => { f.onload = r; }); await until('the box', () => $('textarea')); };
+	const open = async () => { f.src = '/chat/harbor'; await new Promise(r => { f.onload = r; }); { dbg('chat loaded'); const w = f.contentWindow, was = w.fetch; let n = 0; w.fetch = async (...a) => { const i = ++n; dbg('page asked ' + i + ' ' + a[0]); const r = await was.apply(w, a); dbg('page head ' + i); for (const k of ['json', 'text']) { const of = r[k].bind(r); r[k] = async () => { const v = await of(); dbg('page body ' + i); return v; }; } return r; }; } await until('the box', () => $('textarea')); };
 	// What the chat and qbs say, without what the user wrote.
 	const log = () => [...$('.log').children].filter(e => !e.matches('.me')).map(e => e.textContent).join('\n'), says = text => log().includes(text), aside = () => $('aside').textContent;
 	const press = text => [...$$('button')].find(b => b.textContent === text).click();
@@ -250,10 +250,10 @@ func TestAProjectThatDoesNotStartSaysWhy(t *testing.T) {
 		await until('what the chat is told', () => says('Refused: it did not start.') && says('| no such server'));
 		await until('why, on the page', () => $('qbs-served').textContent.includes('It did not start') && $('qbs-served pre').textContent.includes('no such server'));
 		f.src = '/?project=harbor';
-		await new Promise(r => { f.onload = r; });
+		await new Promise(r => { f.onload = r; }); { dbg('chat loaded'); const w = f.contentWindow, was = w.fetch; let n = 0; w.fetch = async (...a) => { const i = ++n; dbg('page asked ' + i + ' ' + a[0]); const r = await was.apply(w, a); dbg('page head ' + i); for (const k of ['json', 'text']) { const of = r[k].bind(r); r[k] = async () => { const v = await of(); dbg('page body ' + i); return v; }; } return r; }; }
 		await until('it on the backlog of the project', () => $('qbs-served')?.textContent.includes('It did not start'));
 		f.src = '/';
-		await new Promise(r => { f.onload = r; });
+		await new Promise(r => { f.onload = r; }); { dbg('chat loaded'); const w = f.contentWindow, was = w.fetch; let n = 0; w.fetch = async (...a) => { const i = ++n; dbg('page asked ' + i + ' ' + a[0]); const r = await was.apply(w, a); dbg('page head ' + i); for (const k of ['json', 'text']) { const of = r[k].bind(r); r[k] = async () => { const v = await of(); dbg('page body ' + i); return v; }; } return r; }; }
 		await until('it in the lane', () => $('.lane qbs-served')?.textContent.includes('It did not start'));
 		$('.lane qbs-served button').click();
 		await until('that it is put away', () => !$('.lane qbs-served').textContent);`,
