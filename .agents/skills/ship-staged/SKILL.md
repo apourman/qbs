@@ -94,7 +94,7 @@ background command that prints only failures; `<log>` is a new file outside
 the worktree:
 
 ```bash
-<command> > <log> 2>&1; s=$?; { [ $s = 0 ] || tail -n 50 <log>; echo "exit $s"; } | tee <log>.end
+( <command> ) > <log> 2>&1; s=$?; { [ $s = 0 ] || tail -n 50 <log>; echo "exit $s"; } | tee <log>.end
 ```
 
 Then do nothing until it wakes you. Two cases wait in the foreground instead:
@@ -375,11 +375,12 @@ commits touch:
   (skills, rules, `AGENTS.md`, prompts): run the full review again.
 - **Anything else**: one reviewer, in one subagent on Sonnet (in Claude Code;
   elsewhere the cheapest model that does it reliably). It reads only the new
-  commits, which this prints without what staging brought in, and the code that
-  calls what they changed:
+  commits, which this prints, those of a merged branch included, without what
+  staging or the default branch brought in (a Hotfix leaves
+  `origin/<staging>` out of it), and the code that calls what they changed:
 
   ```bash
-  git log -p --first-parent --remerge-diff <reviewed>..HEAD
+  git log -p --remerge-diff <reviewed>..HEAD --not origin/<staging> origin/<default>
   ```
 
   Its brief holds that command, the spec source, the repository's standards
@@ -391,8 +392,8 @@ commits touch:
   4. Security: do they open a hole that holds up against `review-security`'s
      **Checklist** and **Exclusions**, after an attempt to disprove it?
 
-Handle the findings by the table above. The head with their fixes is then the
-reviewed head.
+Handle the findings and their fixes as after the full review, tests rerun
+included. The head with those fixes is then the reviewed head.
 
 ## Final report
 
@@ -462,11 +463,11 @@ Plain and short, with no diagrams the user did not ask for. It lists:
    user can take out anything private. Before merging, put their changes in
    the file, bump its version and publish it again (Patch notes step 5).
 
-   On approval, merge with a merge commit, which keeps each
-   feature commit visible to the release tooling:
+   On approval, wait for the checks as **Wait once** says, then, once they
+   pass, merge with a merge commit, which keeps each feature commit visible to
+   the release tooling:
 
    ```bash
-   gh pr checks <number> --watch
    gh pr merge <number> --merge
    ```
 
