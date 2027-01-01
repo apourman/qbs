@@ -5,7 +5,8 @@ set -eu
 cd "$(git rev-parse --show-toplevel)"
 last=$(tr -d '[:space:]' < VERSION)
 minor=${last#*.}
-if git log --no-merges --format=%B "v$last..HEAD" | grep -qE '^(feat|feature)(\([^)]*\))?: |^[a-z]+(\([^)]*\))?!: |^BREAKING[ -]CHANGE: '; then
+changes=$(git log --no-merges --format=%B "v$last..HEAD")
+if printf '%s\n' "$changes" | grep -qE '^(feat|feature)(\([^)]*\))?: |^[a-z]+(\([^)]*\))?!: |^BREAKING[ -]CHANGE: '; then
   next=${last%%.*}.$((${minor%.*} + 1)).0
 else
   next=${last%.*}.$((${last##*.} + 1))

@@ -61,15 +61,19 @@ func TestABetaIsNamedForTheReleaseAfterIt(t *testing.T) {
 		if git("commit", "-q", "--allow-empty", "-m", c.commit); c.tag != "" {
 			git("tag", c.tag)
 		}
-		if got, err := betaScript(t, repo, "", "beta-version.sh"); err != nil || got != c.want {
+		if got, err := betaScript(t, repo, t.TempDir(), "beta-version.sh"); err != nil || got != c.want {
 			t.Errorf("after %q the beta is %q, %v, want %s", c.commit, got, err, c.want)
 		}
 	}
 
 	repo, git = betaRepo(t)
 	git("commit", "-q", "--allow-empty", "-m", "fix(cli)!: a command that is gone")
-	if got, err := betaScript(t, repo, "", "beta-version.sh"); err != nil || got != "0.77.0-beta.1" {
+	if got, err := betaScript(t, repo, t.TempDir(), "beta-version.sh"); err != nil || got != "0.77.0-beta.1" {
 		t.Errorf("after a breaking fix the beta is %q, %v", got, err)
+	}
+	git("tag", "-d", "v0.76.0")
+	if got, err := betaScript(t, repo, t.TempDir(), "beta-version.sh"); err == nil {
+		t.Errorf("without the last release's tag the beta is %q", got)
 	}
 }
 

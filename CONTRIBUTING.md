@@ -72,8 +72,9 @@ try it.
    `qbs update` goes from a beta to the release after it.
 4. **Fix on `next`,** then move `beta` again for the next beta. When `next` has more by now than this
    release should, put only the fix on `beta`, with `git cherry-pick -x`.
-5. **Release it:** the `ship-staged` skill's Promote, with `beta` in the place of its staging branch.
-   Afterwards move `beta` to `master`, and bring `next` onto `master` as the skill's Resync staging
+5. **Release it:** the `ship-staged` skill's Promote, with `beta` in the place of its staging branch
+   and the pull request of step 2, titled `Promote beta to master`, as the one it opens: give it the
+   skill's text, and `gh pr ready` before the merge. Afterwards move `beta` to `master`, and bring `next` onto `master` as the skill's Resync staging
    says: release-please leaves out of the changelog what is older than the last release.
 
 ## Releases

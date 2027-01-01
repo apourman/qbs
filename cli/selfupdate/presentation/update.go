@@ -93,6 +93,9 @@ func (c Commands) Run(args []string, stdout io.Writer) error {
 	said := fmt.Sprintf("updated qbs to %s\n", qbs.Version)
 	if !qbs.Replaced {
 		said = fmt.Sprintf("qbs %s is the latest version already\n", qbs.Version)
+		if shared.Beta(qbs.Version) {
+			said = fmt.Sprintf("qbs %s is a beta, and the release after it is not out yet\n", qbs.Version)
+		}
 	}
 	if _, err := io.WriteString(stdout, said); err != nil {
 		return err

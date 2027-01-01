@@ -6,7 +6,7 @@ notes=$1
 test -s "$notes"
 git fetch -q origin beta
 commit=$(git rev-parse FETCH_HEAD)
-run=$(gh run list --workflow beta.yml --commit "$commit" --status success --limit 1 --json databaseId -q '.[].databaseId')
+run=$(gh run list --workflow beta.yml --event push --branch beta --commit "$commit" --status success --limit 1 --json databaseId -q '.[].databaseId')
 [ -n "$run" ] || { echo "the Beta workflow has not built $commit" >&2; exit 1; }
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
