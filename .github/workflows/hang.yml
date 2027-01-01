@@ -1,0 +1,84 @@
+# throwaway
+name: Hang
+on:
+  push:
+    branches: [fix/chat-after-restart]
+permissions:
+  contents: read
+env:
+  CHROME_VERSION: 159.0.8154.112
+  QBS_TEST_NEEDS_CHROME: '1'
+jobs:
+  hang:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [test, replay --run-all-compositor-stages-before-draw]
+        n: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: |
+          installed=$(npx --yes @puppeteer/browsers@3.3.1 install "chrome-headless-shell@$CHROME_VERSION" --path "$RUNNER_TEMP/browser" | tail -n 1)
+          export QBS_TEST_CHROME="${installed#* }"
+          set -- ${{ matrix.what }}
+          if [ $1 = replay ]; then
+            go run ./tools/hang -chrome "$QBS_TEST_CHROME" -flags "$2" -side 6 -minutes 9 | grep "RESULT\|HUNG"; exit
+          fi
+          go test -c -o $RUNNER_TEMP/chat.test ./cli/tests/cmd/qbs
+          cd cli/tests/cmd/qbs
+          for i in 1 2 3; do
+            $RUNNER_TEMP/chat.test -test.run '^TestAChatHasTwoWorkersBuildAtOnceAndBringsBothIn$' -test.count=60 -test.v -test.timeout 60m >$RUNNER_TEMP/out-$i.txt 2>&1 &
+          done
+          wait
+          echo "RESULT test pass $(cat $RUNNER_TEMP/out-*.txt | grep -c '^--- PASS') fail $(cat $RUNNER_TEMP/out-*.txt | grep -c '^--- FAIL')"
+          grep -h -A3 "_test.go:" $RUNNER_TEMP/out-*.txt | cut -c1-600 | head -40
+  windows-part:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
+    env:
+      PART: ${{ strategy.job-index }}
+      PARTS: ${{ strategy.job-total }}
+      LC_ALL: C
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      # qbs on Windows needs no WSL. This machine is thrown away afterwards.
+      - name: Switch WSL off
+        run: |
+          Set-Service wslservice -StartupType Disabled
+          Stop-Service wslservice -Force
+          $env:WSL_UTF8 = 1
+          wsl.exe --status
+          if ($LASTEXITCODE -eq 0) { throw 'WSL still works' }
+          exit 0
+      - name: A browser for the pages
+        shell: bash
+        run: |
+          installed=$(npx --yes @puppeteer/browsers@3.3.1 install "chrome-headless-shell@$CHROME_VERSION" --path "$RUNNER_TEMP/browser" | tail -n 1)
+          echo "QBS_TEST_CHROME=${installed#* }" >> "$GITHUB_ENV"
+      # all.txt has every test as "package name". Names take turns and not such lines, since -run
+      # counts for every package.
+      - name: List the tests
+        shell: bash
+        run: |
+          mkdir "$RUNNER_TEMP/tests-run"
+          go test -vet=off -list '^(Test|Fuzz|Example)' ./... | tr -d '\r' |
+            awk '/^(Test|Fuzz|Example)/ { names[n++] = $1 } /^ok/ { while (n) print $2, names[--n] }' | sort > "$RUNNER_TEMP/tests-run/all.txt"
+          cut -d ' ' -f 2 "$RUNNER_TEMP/tests-run/all.txt" | sort -u | awk -v part="$PART" -v parts="$PARTS" 'NR % parts == part' | paste -sd '|' > "$RUNNER_TEMP/names.txt"
+      # Not in bash, which here gives what it starts the right to open files that are closed to it.
+      # Without -count=1 Go looks up every file that a test touched, to skip the test next time. For
+      # TestNoNoteIsEverLost that takes 4 minutes here.
+      - name: Run this part of them
+        run: |
+          $names = Get-Content "$env:RUNNER_TEMP/names.txt"
+          go test -v -count=1 -timeout 15m -run "^($names)$" ./... | Tee-Object "$env:RUNNER_TEMP/run.txt"
