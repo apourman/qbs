@@ -106,7 +106,9 @@ delete: the local one waits for Session cleanup, then `git fetch --prune`.
 ## Checks
 
 Workflows with no runner leave checks `pending` forever, so the wait stops
-after 9 minutes (give the command a 10-minute timeout):
+after 9 minutes (give the command a 10-minute timeout). A subagent in Claude
+Code runs it with `seq 9` instead, and once more when it prints `pending`
+(`SKILL.md`, **Wait once**):
 
 ```bash
 wf=$(git ls-tree -d --name-only <sha> .forgejo/workflows .gitea/workflows .github/workflows)
