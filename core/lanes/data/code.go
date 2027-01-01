@@ -446,23 +446,68 @@ func (c *Code) points(ctx context.Context, project lanes.Project, from, tree str
 			return refusal, nil
 		}
 	}
-	return c.repository(ctx, project, from, tree)
+	list, err := c.at(ctx, project.Code, "worktree", "list", "--porcelain", "-z")
+	if err != nil {
+		return "", err
+	}
+	var folders []string
+	for field := range strings.SplitSeq(list, "\x00") {
+		if folder, ok := strings.CutPrefix(field, "worktree "); ok {
+			folders = append(folders, folder)
+		}
+	}
+	return c.repository(ctx, project, from, tree, folders...)
 }
 
 // repository says why what tree adds or changes in from is not written to a folder, since Git could
-// take one that it is in for a repository, or "".
-func (c *Code) repository(ctx context.Context, project lanes.Project, from, tree string) (string, error) {
+// take one that it is in for a repository, or "". It goes into folders, or into a new one.
+func (c *Code) repository(ctx context.Context, project lanes.Project, from, tree string, folders ...string) (string, error) {
 	all, err := c.added(ctx, project, noFiles, tree)
 	if err != nil {
 		return "", err
 	}
 	changed, err := c.added(ctx, project, from, tree)
-	return lanes.RepositoryRefusal(all, changed), err
+	if err != nil {
+		return "", err
+	}
+	gone, err := c.added(ctx, project, tree, from)
+	if err != nil {
+		return "", err
+	}
+	for _, folder := range folders {
+		all = append(all, partsIn(folder, changed, gone)...)
+	}
+	return lanes.RepositoryRefusal(all, changed), nil
+}
+
+// partsIn returns what of a repository is around paths in folder, but for the files that are gone
+// from there with the work. It can be something that Git ignores, or among the notes, which a worker
+// writes too. At the top of folder Git finds the project's own .git first.
+func partsIn(folder string, paths, gone []string) []string {
+	var parts []string
+	seen := map[string]bool{}
+	for _, one := range paths {
+		for at := path.Dir(one); at != "." && !seen[at]; at = path.Dir(at) {
+			seen[at] = true
+			for _, name := range lanes.RepositoryParts {
+				part := path.Join(at, name)
+				info, err := os.Lstat(filepath.Join(folder, filepath.FromSlash(part)))
+				switch {
+				case err != nil || slices.Contains(gone, part):
+				case info.IsDir():
+					parts = append(parts, part+"/")
+				default:
+					parts = append(parts, part)
+				}
+			}
+		}
+	}
+	return parts
 }
 
 // added returns the paths that to has and from has not, or not so.
 func (c *Code) added(ctx context.Context, project lanes.Project, from, to string) ([]string, error) {
-	// With --name-only a name that starts with a space would come first, and git cuts that off.
+	// With --name-only a name that starts with a space could come first, and in cuts that off.
 	out, err := c.in(ctx, project, nil, "diff-tree", "-r", "--no-renames", "--diff-filter=d", "-z", from, to)
 	var paths []string
 	fields := strings.Split(out, "\x00")

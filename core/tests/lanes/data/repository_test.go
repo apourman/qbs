@@ -71,3 +71,54 @@ func TestNoFolderOfAWorkersIsARepository(t *testing.T) {
 		})
 	}
 }
+
+// TestNoRepositoryComesTogetherInTheProject has work that is a repository only with what is in the
+// project's folder when it is brought in.
+func TestNoRepositoryComesTogetherInTheProject(t *testing.T) {
+	const head = "echo 'ref: refs/heads/main' >"
+	for name, c := range map[string]struct {
+		does    string
+		user    func(l lane) // what the user does meanwhile
+		refused bool
+	}{
+		"the rest is among the notes":       {"mkdir -p ~/qbs-notes/project/research/objects ~/qbs-notes/project/research/refs; mkdir -p .research; " + head + ".research/HEAD; git add -f .research/HEAD", nil, true},
+		"the rest is ignored":               {"mkdir built; " + head + "built/HEAD; git add -f built/HEAD", func(l lane) { l.write("built/objects/a", ""); l.write("built/refs/a", "") }, true},
+		"all of one is ignored":             {"mkdir -p built/it/hooks; echo a >built/it/hooks/post-commit; git add -f built", func(l lane) { l.git(l.project.Code, "init", "-q", "--bare", "--template=", "built/it") }, true},
+		"the user added the rest":           {"mkdir src; " + head + "src/HEAD", func(l lane) { l.commit(map[string]string{"src/objects/a": "a\n", "src/refs/a": "a\n"}) }, true},
+		"a file beside one that is ignored": {"mkdir built; echo a >built/a; git add -f built", func(l lane) { l.git(l.project.Code, "init", "-q", "--bare", "--template=", "built/it") }, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := newLane(t)
+			l.commit(map[string]string{".gitignore": "built/\n.research/\n"})
+			l.write(".research/a.md", "a\n") // a project without notes shares none
+			id := l.start("012-crane", "!run "+c.does, allChecked)
+			if worker, _ := l.run(id); worker.Made == "" {
+				t.Fatalf("it made nothing: %+v", worker)
+			}
+			if c.user != nil {
+				c.user(l)
+			}
+			before := l.git(l.project.Code, "rev-parse", "next")
+			merged := l.bringIn(id).Merged
+			if brought := l.git(l.project.Code, "rev-parse", "next") != before; brought == c.refused || (merged.Refusal != "") != c.refused {
+				t.Errorf("brought in: %v, %+v", brought, merged)
+			}
+		})
+	}
+}
+
+// A worker can take the HEAD out of one that the project had, and a project can itself be in the
+// folder of a repository, beside its other worktrees.
+func TestARepositoryOfTheUsersHoldsNothingUp(t *testing.T) {
+	l := newLane(t)
+	l.commit(map[string]string{"tests/it/HEAD": "ref: refs/heads/main\n", "tests/it/objects/a": "a\n", "tests/it/refs/a": "a\n"})
+	around := filepath.Join(l.home, "around.git")
+	l.git(l.home, "clone", "-q", "--bare", l.server, around)
+	l.git(around, "worktree", "add", "-q", "code", "next")
+	l.project.Code = filepath.Join(around, "code")
+	id := l.start("012-crane", "!run mv tests/it/HEAD tests/it/HEAD.txt; echo b >b.txt", allChecked)
+	l.run(id)
+	if merged := l.bringIn(id).Merged; merged.Brought.Commit == "" {
+		t.Errorf("it is not brought in: %+v", merged)
+	}
+}

@@ -36,8 +36,9 @@ without the hooks that Git takes from its settings since 2.54.
 To Git any folder with a `HEAD`, `objects` and `refs`, or a `HEAD` and a `commondir`, is a repository, also without the
 name `.git`, and its settings can name programs, which Git runs when somebody looks there. So `RepositoryRefusal` keeps
 work that adds or changes something in such a folder out of the project, and out of the folder to look at, which has no
-`.git` of its own. It goes by all the names in the project with the work in it, as Windows compares them, so it also
-finds one that comes in parts. `core/tests/lanes/data/repository_test.go` holds this.
+`.git` of its own. It goes by all the names in the project with the work in it, as Windows compares them, and by what is
+on the disk beside them, such as files that Git ignores and the notes, so it also finds one that comes in parts.
+`core/tests/lanes/data/repository_test.go` holds this.
 
 ### Large files
 
