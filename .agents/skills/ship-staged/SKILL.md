@@ -68,9 +68,10 @@ Staging can lag the default branch until it is resynced, so merge both. Merge,
 never rebase: rebasing would force-push the branch and break ticket
 worktrees, and the squash at ship time discards the merge commits. The one
 exception is after staging itself was rebased (Resync staging step 5). On
-conflicts, stop and report; once they are resolved, rerun the final review if
-it already ran. After a merge that brought anything in, rerun the
-repository's tests. Do this without asking; it touches only this branch.
+conflicts, stop and report; once they are resolved, review that merge if the
+final review already ran (**Later commits**). After a merge that brought
+anything in, rerun the repository's tests. Do this without asking; it touches
+only this branch.
 
 A Stay current merge is **clean** when it carries nothing of its own: its
 second parent is in `origin/<staging>` or `origin/<default>`, and its tree is
@@ -84,6 +85,40 @@ test "$(git rev-parse <merge>^{tree})" = "$(git merge-tree --write-tree <merge>^
 Sync only the session's own branch. Other feature branches keep themselves
 current when their own sessions work on them, so never merge into them or
 offer to.
+
+## Wait once
+
+Every look at a command that still runs reads the whole conversation again, so
+wait for tests and checks once, however long they take. Run them as one
+background command that prints only failures; `<log>` is a new file outside
+the worktree:
+
+```bash
+( <command> ) > <log> 2>&1; s=$?; { [ $s = 0 ] || tail -n 50 <log>; echo "exit $s"; } | tee <log>.end
+```
+
+Then do nothing until it wakes you. Two cases wait in the foreground instead:
+
+- **A subagent in Claude Code** waits in spells under five minutes, since its
+  prompt cache lasts no longer: `<seconds>` is 170, as a call of over three
+  minutes is moved to the background.
+- **Where nothing can wake you, or your turn has to stay open**, as in an item
+  session of `backlog-dispatch`, each wait is as long as the harness allows.
+
+```bash
+timeout <seconds> sh -c 'until grep -qs "^exit " "$0"; do sleep 2; done' <log>.end && cat <log>.end || echo "still running"
+```
+
+Set the call's own time limit above `<seconds>`, and repeat the line only while
+it prints `still running`. A pull request's checks run elsewhere, so their own
+command is the wait:
+`gh pr checks <number> --watch > /dev/null; echo "checks exit $?"`, in the
+background, or in the foreground with `timeout <seconds>` in front, where exit
+124 means they still run.
+
+While building, run only the tests the change touches. Run the whole suite, or
+the repository's gate, once before Ship, and again wherever **Stay current** or
+a step of Ship asks for it.
 
 ## Delegate Ship
 
@@ -195,20 +230,19 @@ what its live test started and tore down.
    `fix(scope): `): release-please splits the message there into an extra
    changelog entry.
 6. Merge into staging without asking. If anything was committed after the
-   final review (a CI fix, pull request feedback), rerun the review, then
-   push its fixes. If the base moved since the push, stay current and push
-   again. Then merge with the pull request's current title and body as the
-   squash commit's message, so GitHub does not fill the body with the
-   branch's commit list. A Hotfix stops here as **Hotfix** says. The merge
-   happens only when the checks pass and the head, `gh pr view <number>
-   --json headRefOid`, equals the reviewed head SHA, or every commit after
-   that SHA on the branch's own line
+   final review (a CI fix, pull request feedback), review it as **Later
+   commits** says, then push its fixes. If the base moved since the push, stay
+   current and push again. Wait for the checks as **Wait once** says. Then
+   merge with the pull request's current title and body as the squash commit's
+   message, so GitHub does not fill the body with the branch's commit list. A
+   Hotfix stops here as **Hotfix** says. The merge happens only when the checks
+   pass and the head, `gh pr view <number> --json headRefOid`, equals the
+   reviewed head SHA, or every commit after that SHA on the branch's own line
    (`git rev-list --first-parent <reviewed>..<head>`) is a clean Stay
    current merge (above). Pass that head to the merge, so it fails if the
    head moves again:
 
    ```bash
-   gh pr checks <number> --watch > /dev/null; echo "checks exit $?"
    gh pr view <number> --json body -q .body | gh pr merge <number> --squash --match-head-commit <head> --subject "$(gh pr view <number> --json title -q .title) (#<number>)" --body-file -
    state=$(gh pr view <number> --json state -q .state)
    if [ "$state" = MERGED ]; then git push --force-with-lease=<branch>:<head> origin --delete <branch>
@@ -295,15 +329,14 @@ the branch keeps the commits.
 
 ## Final review
 
-It must cover the head that merges. Review everything the branch adds over
-its base. A clean Stay current merge leaves that unchanged, so it needs no
-rerun; a merge with resolved conflicts does. Run `code-review`,
-`ponytail-review`, and `review-security` on the changes since
-`origin/<staging>` (the default branch for a Hotfix), in parallel:
-`code-review` with the Skill tool, since it starts its own review agents,
-and the other two in subagents of their own: `ponytail-review` on Haiku and
-`review-security` on Sonnet (in Claude Code; elsewhere the cheapest model
-that runs each reliably).
+It must cover the head that merges. The **full review** reads everything the
+branch adds over its base, once; **Later commits** covers what is committed
+after it. Run `code-review`, `ponytail-review`, and `review-security` on the
+changes since `origin/<staging>` (the default branch for a Hotfix), in
+parallel: `code-review` with the Skill tool, since it starts its own review
+agents, and the other two in subagents of their own: `ponytail-review` on
+Haiku and `review-security` on Sonnet (in Claude Code; elsewhere the cheapest
+model that runs each reliably).
 If a skill is unavailable, say so and continue with the others.
 
 Pass `code-review` its spec source with the fixed point: the files in
@@ -329,6 +362,38 @@ needs, then wait for the user's answer. Log a new item with
 describes, with `source:` naming this review. Commit the fixes to the branch
 and rerun the repository's tests. Once they pass, the head with these fixes
 is the reviewed head: the review does not rerun on its own fixes.
+
+### Later commits
+
+A clean Stay current merge on top of the reviewed head adds nothing of the
+branch's own, so it needs no review. Anything else committed there, such as a
+fix for a failed check, pull request feedback, or a merge with resolved
+conflicts, is reviewed before the merge. Which review depends on what the new
+commits touch:
+
+- **Secrets, the user's data, permissions, dependencies, or agent instructions**
+  (skills, rules, `AGENTS.md`, prompts): run the full review again.
+- **Anything else**: one reviewer, in one subagent on Sonnet (in Claude Code;
+  elsewhere the cheapest model that does it reliably). It reads only the new
+  commits, which this prints, those of a merged branch included, without what
+  staging or the default branch brought in (a Hotfix leaves
+  `origin/<staging>` out of it), and the code that calls what they changed:
+
+  ```bash
+  git log -p --remerge-diff <reviewed>..HEAD --not origin/<staging> origin/<default>
+  ```
+
+  Its brief holds that command, the spec source, the repository's standards
+  files, and all four questions:
+
+  1. Standards: do they break a documented standard or the project structure?
+  2. Spec: do they do what the item and its spec ask, and nothing else?
+  3. Simplicity: what would `ponytail-review` cut?
+  4. Security: do they open a hole that holds up against `review-security`'s
+     **Checklist** and **Exclusions**, after an attempt to disprove it?
+
+Handle the findings and their fixes as after the full review, tests rerun
+included. The head with those fixes is then the reviewed head.
 
 ## Final report
 
@@ -398,11 +463,11 @@ Plain and short, with no diagrams the user did not ask for. It lists:
    user can take out anything private. Before merging, put their changes in
    the file, bump its version and publish it again (Patch notes step 5).
 
-   On approval, merge with a merge commit, which keeps each
-   feature commit visible to the release tooling:
+   On approval, wait for the checks as **Wait once** says, then, once they
+   pass, merge with a merge commit, which keeps each feature commit visible to
+   the release tooling:
 
    ```bash
-   gh pr checks <number> --watch
    gh pr merge <number> --merge
    ```
 
@@ -577,9 +642,10 @@ If it fails, **rebase**. Below, `<old>` is the SHA from
 - Ask before every merge into the default branch and every force-push.
   Ship step 6's leased delete of the merged remote branch is not a force-push.
   Never ask before a merge into staging.
-- Merge into staging only when the checks pass and the head is the head the
-  final review covered, or a clean Stay current merge on top of it.
-- Never merge a Hotfix whose head the final review has not covered.
+- Merge into staging only when the checks pass and the head is the reviewed
+  head (**Final review**, **Later commits**), or a clean Stay current merge on
+  top of it.
+- Never merge a Hotfix whose head neither of those reviews has covered.
 - Never merge a Promote whose staging tip the security audit and the full
   test suite have not covered.
 - Never merge the default branch into staging; Resync staging says how.

@@ -115,7 +115,8 @@ its New mode then, before writing the package's code. Done when
 
 Work the item as `docs/agents/backlog.md` describes, using the `ponytail`
 skill and the repository's tests. Keep the feature branch current as
-ship-staged's **Stay current** describes.
+ship-staged's **Stay current** describes. Choose which tests to run, and wait
+for them, as its **Wait once** says.
 
 The item works, with no person needed to check it, when all of these hold:
 

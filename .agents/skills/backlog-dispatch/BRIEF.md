@@ -29,7 +29,9 @@ item. The primary checkout is `<path>`.
   the user is back.
 - Keep your session's title, and keep your turn open until the item is `done`, or
   back to `open` with your findings, or you have a question. If your Ship subagent
-  runs in the background, wait for it, since a later turn may wake nobody.
+  runs in the background, wait for it, since a later turn may wake nobody. Wait
+  for tests and checks as `ship-staged`'s **Wait once** says for a turn that has to
+  stay open.
 - Say in your last message which tests failed on time alone, if any: it tells the
   top session how many sessions the computer carries.
 
