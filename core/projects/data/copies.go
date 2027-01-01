@@ -205,6 +205,10 @@ func (Copies) Take(dir, branch string) error {
 
 // CheckOut implements projects.Copies.
 func (Copies) CheckOut(dir, branch string) (texts, small int, err error) {
+	// Git makes no branch of such a name, but reads one from a file that was written by hand.
+	if strings.HasPrefix(branch, "-") {
+		return 0, 0, fmt.Errorf("qbs does not check out a branch named %s, since Git would take that for a choice. Rename the branch, and bring the project in again.", branch)
+	}
 	// Without this the user's Git LFS would end it at the first large file that the server lacks.
 	if err := patiently(dir, []string{"GIT_LFS_SKIP_DOWNLOAD_ERRORS=1"}, "checkout", "-q", "-f", branch, "--"); err != nil {
 		return 0, 0, err
