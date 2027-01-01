@@ -603,6 +603,48 @@ func TestNothingThatAProjectNamesIsRunOrFollowed(t *testing.T) {
 	}
 }
 
+func TestALookTakesOnlyACommitFromAWorktreesHEAD(t *testing.T) {
+	h := newHouse(t, false)
+	dir := h.Path("old", "box")
+	plain(t, dir, map[string]string{"a.txt": "a"})
+	machine.Git(t, dir, "worktree", "add", "-q", "--detach", h.Path("old", "tree"))
+	kept := h.Path("kept")
+	for at, text := range map[string]string{kept: "kept", filepath.Join(dir, ".git", "worktrees", "tree", "HEAD"): "--output=" + filepath.ToSlash(kept)} {
+		if err := os.WriteFile(at, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	found, err := h.look.Execute(making.LookAtOriginalInput{From: dir})
+	if trees := found.Original.Behind.Trees; err != nil || len(trees) != 1 || trees[0].Loose != 0 {
+		t.Errorf("%+v, %v", trees, err)
+	}
+	if got := h.Read("kept"); got != "kept" {
+		t.Errorf("the file outside the project has %q", got)
+	}
+}
+
+func TestABranchThatGitWouldReadAsAChoiceIsNotCheckedOut(t *testing.T) {
+	h := newHouse(t, false)
+	dir := h.Path("old", "box")
+	plain(t, dir, map[string]string{"a.txt": "a"})
+	// Git makes no branch of such a name, but reads one that was written by hand.
+	head := strings.TrimSpace(machine.Git(t, dir, "rev-parse", "HEAD"))
+	for name, text := range map[string]string{"packed-refs": head + " refs/heads/--detach\n", "HEAD": "ref: refs/heads/--detach\n"} {
+		if err := os.WriteFile(filepath.Join(dir, ".git", name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var said string
+	h.bringIn.Execute(workflows.BringInProjectInput{LookAtOriginalInput: making.LookAtOriginalInput{From: dir}, Report: func(step workflows.Step) {
+		if step.State == workflows.Failed {
+			said += step.Text
+		}
+	}})
+	if !strings.Contains(said, "a branch named --detach") {
+		t.Errorf("said %q", said)
+	}
+}
+
 func TestEndsOfLinesAndWorktreesThatCannotBeRead(t *testing.T) {
 	h := newHouse(t, false)
 	dir := h.Path("old", "box")
