@@ -12,6 +12,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -68,6 +71,52 @@ f.onload = async () => {
 // slow is an answer that takes longer, so that a test that fails names it.
 const slow = 5 * time.Second
 
+// waits has what a page asked for, to say why it did not end.
+type waits struct {
+	mu  sync.Mutex
+	due map[*http.Request]time.Time
+	// last is when it last asked, or got an answer.
+	last time.Time
+}
+
+// during returns h, whose answers are due until they are all given.
+func (w *waits) during(h http.HandlerFunc) http.Handler {
+	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		w.mu.Lock()
+		w.last = time.Now()
+		w.due[r] = w.last
+		w.mu.Unlock()
+		defer func() {
+			w.mu.Lock()
+			w.last = time.Now()
+			delete(w.due, r)
+			w.mu.Unlock()
+		}()
+		h(rw, r)
+	})
+}
+
+// why tells a server that owes an answer from a browser that stands still, and both from a
+// script that waits for what never comes.
+func (w *waits) why() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	var due []string
+	for r, since := range w.due {
+		if took := time.Since(since); took > slow {
+			due = append(due, fmt.Sprintf("%s %s for %.1f s", r.Method, r.URL.Path, took.Seconds()))
+		}
+	}
+	slices.Sort(due)
+	switch quiet := time.Since(w.last); {
+	case len(due) > 0:
+		return "these answers were still due: " + strings.Join(due, ", ")
+	case quiet > slow:
+		return fmt.Sprintf("no answer was due, and nothing was asked or answered in the last %.1f s: the browser stood still, not qbs", quiet.Seconds())
+	}
+	return "no answer was due, and it still asked for more: the script waits for what never comes"
+}
+
 var result = regexp.MustCompile(`data-result="([^"]*)"`)
 
 // Play opens the page h serves at / and runs script, the body of an async
@@ -79,8 +128,8 @@ var result = regexp.MustCompile(`data-result="([^"]*)"`)
 func Play(t *testing.T, script string, serve func() http.Handler) string {
 	t.Helper()
 	bin := Find(t)
-	h, opened := serve(), time.Now()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h, opened, asked := serve(), time.Now(), &waits{due: map[*http.Request]time.Time{}, last: time.Now()}
+	srv := httptest.NewServer(asked.during(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/drive":
 			fmt.Fprintf(w, stage, machine.Patience.Milliseconds(), script)
@@ -98,7 +147,7 @@ func Play(t *testing.T, script string, serve func() http.Handler) string {
 		}
 	}))
 	defer srv.Close()
-	out := Dump(t, bin, srv.URL+"/drive")
+	out := dump(t, bin, srv.URL+"/drive", asked.why)
 	said := result.FindStringSubmatch(out)
 	if said == nil {
 		t.Fatalf("the script did not finish: %s", out)
@@ -110,19 +159,35 @@ func Play(t *testing.T, script string, serve func() http.Handler) string {
 // is once nothing happens on it any more.
 func Dump(t *testing.T, bin, url string) string {
 	t.Helper()
+	return dump(t, bin, url, func() string { return "the page did not end" })
+}
+
+// dump is Dump, which says why when the browser does not end.
+func dump(t *testing.T, bin, url string, why func() string) string {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*machine.Patience)
 	defer cancel()
 	// Under a virtual clock wait costs no real time. The clock stands still while
 	// an answer is due, so until, which asks for one, waits in real time.
 	// On Windows it says why it failed only when told to log.
-	cmd := exec.CommandContext(ctx, bin, "--disable-gpu", "--no-sandbox", "--enable-logging=stderr", "--user-data-dir="+t.TempDir(),
+	// Each frame is finished before the next one begins. Begun earlier, as Chrome does, the page
+	// and the thread that draws it waited for each other for ever at times, when a page scrolled
+	// just after the browser started and the clock stood still: in 1 of 25 starts on a busy
+	// computer, with every answer given. (Without that thread, a page gets no frames here at all.)
+	cmd := exec.CommandContext(ctx, bin, "--disable-gpu", "--run-all-compositor-stages-before-draw", "--no-sandbox", "--enable-logging=stderr", "--user-data-dir="+t.TempDir(),
 		"--dump-dom", "--virtual-time-budget=60000", url)
 	var said bytes.Buffer
 	cmd.Stderr = &said
+	// Asked before it is killed, since no answer is due to a browser that is gone.
+	stuck := ""
+	cmd.Cancel = func() error {
+		stuck = why() + ": "
+		return cmd.Process.Kill()
+	}
 	began := time.Now()
 	out, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("running %s: %v after %.1f s: %s", bin, err, time.Since(began).Seconds(), said.String())
+		t.Fatalf("running %s: %v after %.1f s: %s%s", bin, err, time.Since(began).Seconds(), stuck, said.String())
 	}
 	return string(out)
 }
