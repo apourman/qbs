@@ -12,10 +12,11 @@ import (
 )
 
 // Git runs git in dir and returns what it says. The folders of tests are deeper than Git
-// goes on Windows unless told to.
+// goes on Windows unless told to. Newer versions go on with their upkeep in the background, where
+// files come and go while a test walks the repository, so it is off.
 func Git(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	cmd := exec.Command("git", append([]string{"-c", "core.longpaths=true"}, args...)...)
+	cmd := exec.Command("git", append([]string{"-c", "core.longpaths=true", "-c", "maintenance.auto=false", "-c", "gc.auto=0"}, args...)...)
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
 	if err != nil {
