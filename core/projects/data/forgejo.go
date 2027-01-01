@@ -642,7 +642,7 @@ func (f Forgejo) Send(dir string, to projects.Repository, branches []string, tag
 		if tags == projects.AllTags {
 			args = append(args, "refs/tags/*:refs/tags/*")
 		}
-		_, err = runUntil(ctx, io.Discard, between.dir, slices.Concat(between.env, env, []string{"GIT_TERMINAL_PROMPT=0"}), "git", args...)
+		_, err = runUntil(ctx, io.Discard, dir, slices.Concat(env, between.env, []string{"GIT_TERMINAL_PROMPT=0"}), "git", args...)
 		if err != nil {
 			err = errors.New(clean.Replace(err.Error()))
 		}

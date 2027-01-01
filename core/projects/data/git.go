@@ -88,10 +88,10 @@ func publish(dir string, env []string, known, address string, settings ...string
 		return err
 	}
 	defer between.drop()
-	env = slices.Concat(between.env, env)
+	env = slices.Concat(env, between.env)
 	args := slices.Concat(between.still, asOrigin(known, address, settings...), []string{"push", "-q"})
-	if _, err = git(between.dir, env, append(args, "-u", "origin", "main")...); err == nil {
-		_, err = git(between.dir, env, append(args, "origin", "main:next")...)
+	if _, err = git(dir, env, append(args, "-u", "origin", "main")...); err == nil {
+		_, err = git(dir, env, append(args, "origin", "main:next")...)
 	}
 	return errors.Join(err, between.tell())
 }

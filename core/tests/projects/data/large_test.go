@@ -25,6 +25,8 @@ type fleet struct {
 	forgejo data.Forgejo
 	// gone has the Forgejo answer nobody.
 	gone atomic.Bool
+	// meanwhile hears of each request while whoever asked still waits for its end, or is nil.
+	meanwhile func(r *http.Request)
 }
 
 func newFleet(t *testing.T) *fleet {
@@ -34,6 +36,9 @@ func newFleet(t *testing.T) *fleet {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if forgejo.ServeHTTP(w, r); f.gone.Load() {
 				panic(http.ErrAbortHandler)
+			}
+			if f.meanwhile != nil {
+				f.meanwhile(r)
 			}
 		}))
 		t.Cleanup(server.Close)

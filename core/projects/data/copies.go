@@ -364,15 +364,15 @@ func setOrigin(dir, address string) error {
 	return configure(dir, projects.Config{"remote.origin.url": {address}})
 }
 
-// git runs Git on the route r, in the repository that where names to it.
-func (r route) git(where []string, args ...string) (string, error) {
+// git runs Git on the route r.
+func (r route) git(dir string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeoutCause(context.Background(), long, fmt.Errorf("%s did not finish within %v", r.server, long))
 	defer cancel()
 	var settings []string
 	for _, setting := range r.settings {
 		settings = append(settings, "-c", setting)
 	}
-	out, err := runUntil(ctx, io.Discard, os.TempDir(), slices.Concat(alone, r.env, where), "git", append(settings, args...)...)
+	out, err := runUntil(ctx, io.Discard, dir, slices.Concat(alone, r.env), "git", append(settings, args...)...)
 	if err != nil {
 		err = r.clean(err)
 	}
@@ -386,9 +386,8 @@ func (c CodeServers) Heads(address string) (projects.Heads, error) {
 	if err != nil {
 		return heads, err
 	}
-	// Without this the settings of one that the folder for temporary files is in would count.
-	none := []string{"GIT_DIR=" + os.DevNull}
-	said, err := to.git(none, "ls-remote", "--symref", to.url, "HEAD", "refs/heads/*")
+	// Without --git-dir the settings of a repository that the folder is in would count.
+	said, err := to.git(os.TempDir(), "--git-dir="+os.DevNull, "ls-remote", "--symref", to.url, "HEAD", "refs/heads/*")
 	if err != nil {
 		return heads, unreached(to.server, err)
 	}
@@ -418,13 +417,15 @@ func (c CodeServers) Fetch(dir, address string, tags bool) error {
 		return err
 	}
 	defer between.drop()
-	// Git takes a tag that is new for what it fetches, and leaves the others as they are.
-	what := append(slices.Clone(between.still), "fetch", "-q", "--no-recurse-submodules", to.url, "+refs/heads/*:refs/remotes/origin/*")
+	to.env = slices.Concat(to.env, between.env)
+	// The user can have settings for what comes from address. Git takes a tag that is new for what it
+	// fetches, and leaves the others as they are.
+	what := slices.Concat(between.still, []string{"-c", "remote.origin.url=" + projects.WithoutPassword(address),
+		"fetch", "-q", "--no-recurse-submodules", to.url, "+refs/heads/*:refs/remotes/origin/*"})
 	if tags {
 		what = append(what, "refs/tags/*:refs/tags/*")
 	}
-	_, err = to.git(between.env, what...)
-	if err != nil {
+	if _, err = to.git(dir, what...); err != nil {
 		err = unreached(to.server, err)
 	}
 	return errors.Join(err, between.tell())

@@ -1,6 +1,7 @@
 package data
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -16,61 +17,72 @@ import (
 )
 
 // goBetween is a repository that qbs has for a moment, from which Git reaches a code server for a
-// project. In the project itself Git would go by the project's own settings, and any of many could
-// lead a key elsewhere: to a proxy, another address or a program. Here only the user's own count.
-// It has the project's branches and tags, and its commits are those of the project.
+// project. It has the project's branches and tags, and its commits are those of the project. The
+// user's own settings count in it, and none of the project's.
 type goBetween struct {
 	project, dir string
-	// env has Git work in it, and still has Git run nothing there and leave the commits alone: to
-	// its upkeep those that only the project knows would be of no use.
+	// env has Git work in it, and still has Git run nothing there and leave the commits alone: its
+	// upkeep would take those that only the project knows for left over.
 	env, still []string
-	// refs are its branches and tags as the project has them.
+	// refs are the project's branches and tags as they were when it was made.
 	refs map[string]string
 }
 
 // standBetween makes the one for the project in the folder project, which drop removes.
 //
 // ponytail: one that is cut off stays in the project's .git, with no more than names and ids in it.
-func standBetween(project string) (b *goBetween, err error) {
+func standBetween(project string) (*goBetween, error) {
 	// Since 2.54 Git runs hooks that stand in its settings too, wherever core.hooksPath leads.
 	hooks, err := shared.Off(context.Background(), project, `^hook\..*\.event$`, "enabled=false")
 	if err != nil {
 		return nil, err
 	}
-	where, err := git(project, nil, "rev-parse", "--show-object-format", "--path-format=absolute", "--git-common-dir")
+	where, err := git(project, nil, "rev-parse", "--show-object-format", "--path-format=absolute", "--git-common-dir", "--git-dir")
 	if err != nil {
 		return nil, err
 	}
-	format, at, _ := strings.Cut(where, "\n")
-	refs, err := git(project, nil, listRefs...)
+	format, folders, _ := strings.Cut(where, "\n")
+	at, own, _ := strings.Cut(folders, "\n")
+	// The user can have settings for one branch only.
+	head, err := os.ReadFile(filepath.Join(own, "HEAD"))
 	if err != nil {
 		return nil, err
-	}
-	if refs != "" {
-		refs += "\n"
 	}
 	// Without this the history of a project that has only a part of it would seem broken.
 	shallow, err := os.ReadFile(filepath.Join(at, "shallow"))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
+	refs, links, err := refsIn(project, nil)
+	if err != nil {
+		return nil, err
+	}
+	var packed strings.Builder
+	for name, commit := range refs {
+		fmt.Fprintf(&packed, "%s %s\n", commit, name)
+	}
+	files := map[string]string{
+		"HEAD":        string(head),
+		"config":      "[core]\n\trepositoryformatversion = 1\n\tbare = true\n\tlongpaths = true\n[extensions]\n\tobjectformat = " + format + "\n",
+		"packed-refs": packed.String(),
+	}
+	if shallow != nil {
+		files["shallow"] = string(shallow)
+	}
+	for name, to := range links {
+		files[name] = "ref: " + to + "\n"
+	}
 	// The user can have settings for the projects in one folder only, so it is in there too.
 	dir, err := os.MkdirTemp(at, "qbs-between-")
 	if err != nil {
 		return nil, err
 	}
-	b = &goBetween{project: project, dir: dir, still: slices.Concat(shared.Still, hooks), refs: byName(refs),
+	b := &goBetween{project: project, dir: dir, still: slices.Concat(shared.Still, hooks), refs: refs,
 		env: []string{"GIT_DIR=" + dir, "GIT_OBJECT_DIRECTORY=" + filepath.Join(at, "objects")}}
 	err = os.Mkdir(filepath.Join(dir, "refs"), 0o700)
-	for name, text := range map[string]string{
-		"HEAD":        "ref: refs/heads/main\n",
-		"config":      "[core]\n\trepositoryformatversion = 1\n\tbare = true\n\tlongpaths = true\n[extensions]\n\tobjectformat = " + format + "\n",
-		"packed-refs": refs,
-		"shallow":     string(shallow),
-	} {
-		if text != "" {
-			err = errors.Join(err, os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600))
-		}
+	for name, text := range files {
+		at := filepath.Join(dir, name)
+		err = errors.Join(err, os.MkdirAll(filepath.Dir(at), 0o700), os.WriteFile(at, []byte(text), 0o600))
 	}
 	if err != nil {
 		b.drop()
@@ -81,52 +93,74 @@ func standBetween(project string) (b *goBetween, err error) {
 
 func (b *goBetween) drop() { _ = os.RemoveAll(b.dir) }
 
-// listRefs has Git list branches and tags as its file packed-refs has them.
-var listRefs = []string{"for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", "refs/remotes", "refs/tags"}
-
-// byName returns the commit of each of refs, by its name.
-func byName(refs string) map[string]string {
-	commits := map[string]string{}
-	for line := range strings.Lines(refs) {
-		if commit, name, ok := strings.Cut(strings.TrimSpace(line), " "); ok {
-			commits[name] = commit
+// refsIn returns the commit of each branch and tag that Git finds in dir with env, by its name, and
+// apart from them what those lead to that only stand for another one, as origin/HEAD does.
+func refsIn(dir string, env []string) (refs, links map[string]string, err error) {
+	said, err := git(dir, env, "for-each-ref", "--format=%(objectname) %(refname) =%(symref)", "refs/heads", "refs/remotes", "refs/tags")
+	refs, links = map[string]string{}, map[string]string{}
+	for line := range strings.SplitSeq(said, "\n") {
+		if parts := strings.Split(line, " "); len(parts) != 3 {
+			continue
+		} else if to := parts[2][1:]; to != "" {
+			links[parts[1]] = to
+		} else {
+			refs[parts[1]] = parts[0]
 		}
 	}
-	return commits
+	return refs, links, err
 }
 
-// tell writes in the project what Git wrote here: what the server has, and where its branches go.
+// tell writes in the project what Git wrote here: what origin has, tags that are new, and where
+// branches go. It touches no branch of the project's own, and what changed there meanwhile stays.
 func (b *goBetween) tell() error {
-	refs, err := git(b.dir, b.env, listRefs...)
+	now, _, err := refsIn(b.dir, b.env)
 	if err != nil {
 		return err
 	}
-	now := byName(refs)
-	var changes strings.Builder
+	// Git takes a name out of this file only when it deletes it. Its list lacks what it cannot read too.
+	kept, err := os.ReadFile(filepath.Join(b.dir, "packed-refs"))
+	if err != nil {
+		return err
+	}
+	here, _, err := refsIn(b.project, nil)
+	if err != nil {
+		return err
+	}
+	// Each line says what is there now, and Git changes nothing when that is no longer so.
+	var gone, changed strings.Builder
+	for name, was := range b.refs {
+		if strings.HasPrefix(name, "refs/remotes/origin/") && here[name] == was && now[name] == "" && !strings.Contains(string(kept), " "+name+"\n") {
+			fmt.Fprintf(&gone, "delete %s %s\n", name, was)
+		}
+	}
 	for name, commit := range now {
-		if b.refs[name] != commit {
-			fmt.Fprintf(&changes, "update %s %s\n", name, commit)
+		if was := b.refs[name]; was != commit && here[name] == was && !strings.HasPrefix(name, "refs/heads/") {
+			fmt.Fprintf(&changed, "update %s %s %s\n", name, commit, cmp.Or(was, strings.Repeat("0", len(commit))))
 		}
 	}
-	for name := range b.refs {
-		if now[name] == "" {
-			fmt.Fprintf(&changes, "delete %s\n", name)
+	ctx, cancel := context.WithTimeout(context.Background(), patience)
+	defer cancel()
+	// Git does both at once only when no branch is now a folder of others.
+	for _, changes := range []string{gone.String(), changed.String()} {
+		if changes == "" {
+			continue
 		}
-	}
-	if changes.Len() > 0 {
-		ctx, cancel := context.WithTimeout(context.Background(), patience)
-		defer cancel()
-		if err := runTo(ctx, strings.NewReader(changes.String()), io.Discard, io.Discard, b.project, nil, "git",
-			slices.Concat(b.still, []string{"update-ref", "--no-deref", "--stdin"})...); err != nil {
+		if err := runTo(ctx, strings.NewReader(changes), io.Discard, io.Discard, b.project, nil, "git",
+			slices.Concat(b.still, []string{"update-ref", "--no-deref", "-m", "update by qbs", "--stdin"})...); err != nil {
 			return err
 		}
 	}
-	settings, err := git(b.dir, b.env, "config", "--file", filepath.Join(b.dir, "config"), "--null", "--list")
-	branches := projects.Config{}
+	// ponytail: Git is asked once for each setting, so hundreds of branches take some seconds the first time.
+	settings, err := git("", nil, "config", "--file", filepath.Join(b.dir, "config"), "--null", "--list")
+	if err != nil {
+		return err
+	}
+	had, err := git(b.project, nil, "config", "--local", "--null", "--list")
 	for entry := range strings.SplitSeq(settings, "\x00") {
-		if name, value, _ := strings.Cut(entry, "\n"); strings.HasPrefix(name, "branch.") {
-			branches[name] = []string{value}
+		name, value, _ := strings.Cut(entry, "\n")
+		if as := "\x00" + name + "\n"; strings.HasPrefix(name, "branch.") && (strings.Count("\x00"+had, as) != 1 || !strings.Contains("\x00"+had, as+value+"\x00")) {
+			err = errors.Join(err, configure(b.project, projects.Config{name: {value}}))
 		}
 	}
-	return errors.Join(err, configure(b.project, branches))
+	return err
 }
