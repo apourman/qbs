@@ -214,7 +214,8 @@ func New(t *testing.T, serve func(forgejo http.Handler) (url string)) *Computer 
 		// qbs saves notes in a Forgejo by itself, a while after it starts. A slow test would find
 		// that among what it asked for, so one about saving deletes this file.
 		".config/qbs/saving.json": `{"forgejo":{"Off":true}}`,
-		".gitconfig":              "[user]\n\tname = me\n\temail = me@example.com\n[forgejo]\n\turl = " + c.URL + "\n[http \"https://github.com/\"]\n\tproxy = " + proxy + "\n\tsslVerify = false\n",
+		// Git's upkeep in the background would change a repository that a test copies.
+		".gitconfig": "[user]\n\tname = me\n\temail = me@example.com\n[maintenance]\n\tauto = false\n[receive]\n\tautogc = false\n[forgejo]\n\turl = " + c.URL + "\n[http \"https://github.com/\"]\n\tproxy = " + proxy + "\n\tsslVerify = false\n",
 	} {
 		if err := os.WriteFile(filepath.Join(home, name), []byte(content), 0o700); err != nil {
 			t.Fatal(err)
@@ -251,7 +252,7 @@ func (c *Computer) serveGitHub() (proxy string) {
 		}
 		r.URL.Path = strings.Replace(r.URL.Path, ".git/", "/", 1)
 		program, _ := exec.LookPath("git")
-		(&cgi.Handler{Path: program, Args: []string{"http-backend"}, Env: []string{"GIT_PROJECT_ROOT=" + c.GitHub, "GIT_HTTP_EXPORT_ALL=1", "REMOTE_USER=octo"}}).ServeHTTP(w, r)
+		(&cgi.Handler{Path: program, Args: []string{"http-backend"}, Env: []string{"GIT_PROJECT_ROOT=" + c.GitHub, "GIT_HTTP_EXPORT_ALL=1", "REMOTE_USER=octo", "GIT_CONFIG_GLOBAL=" + c.Path(".gitconfig")}}).ServeHTTP(w, r)
 	}))
 	c.T.Cleanup(github.Close)
 	return wayToGitHub(c.T, github, func() bool { return c.Offline })
