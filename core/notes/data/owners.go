@@ -41,7 +41,7 @@ type repositories string
 
 func (r repositories) owner(name string) (owner, bool) {
 	var of owner
-	text, err := os.ReadFile(filepath.Join(string(r), name, ownerFile))
+	text, err := shared.ReadFile(filepath.Join(string(r), name, ownerFile))
 	return of, err == nil && json.Unmarshal(text, &of) == nil
 }
 
@@ -61,7 +61,7 @@ func replaceFile(at string, text []byte) error {
 	}
 	_, err = file.Write(text)
 	if err = errors.Join(err, file.Close()); err == nil {
-		err = os.Rename(file.Name(), at)
+		err = shared.Rename(file.Name(), at)
 	}
 	if err != nil {
 		_ = os.Remove(file.Name())

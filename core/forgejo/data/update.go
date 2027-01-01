@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/apourman/qbs/core/forgejo/domain"
+	files "github.com/apourman/qbs/core/shared/data"
 )
 
 // Release is a version of Forgejo and the image that it runs from.
@@ -61,7 +62,7 @@ func (s *Server) before() string { return filepath.Join(s.data(), "before.raw") 
 
 func (s *Server) readRelease() (releaseFile, error) {
 	is := releaseFile{Release: first}
-	data, err := os.ReadFile(releaseIn(s.data()))
+	data, err := files.ReadFile(releaseIn(s.data()))
 	if errors.Is(err, fs.ErrNotExist) {
 		return is, nil
 	}

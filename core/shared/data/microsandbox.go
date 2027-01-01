@@ -40,7 +40,7 @@ func (m Microsandbox) inUse() string { return filepath.Join(m.Dir, "in-use.json"
 
 // InUse reads it, or fails with domain.ErrNotSetUp.
 func (m Microsandbox) InUse() (InUse, error) {
-	data, err := os.ReadFile(m.inUse())
+	data, err := ReadFile(m.inUse())
 	if errors.Is(err, fs.ErrNotExist) {
 		return InUse{}, shared.ErrNotSetUp
 	}
@@ -67,7 +67,7 @@ func (m Microsandbox) Use(use InUse) error {
 	if err := os.WriteFile(next, data, 0o600); err != nil {
 		return err
 	}
-	return os.Rename(next, m.inUse())
+	return Rename(next, m.inUse())
 }
 
 // Command is msb of the folder program with args. It gets no setting of another microsandbox

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	lanes "github.com/apourman/qbs/core/lanes/domain"
+	files "github.com/apourman/qbs/core/shared/data"
 )
 
 // Folder is where qbs keeps lanes. Each has a folder in it:
@@ -401,7 +402,7 @@ func (f *Folder) copies(project lanes.Project) string { return filepath.Join(f.o
 func (f *Folder) Forget(project lanes.Project) error { return os.RemoveAll(f.copies(project)) }
 
 func read(path string, file any) error {
-	data, err := os.ReadFile(path)
+	data, err := files.ReadFile(path)
 	if err != nil {
 		return err
 	}
@@ -424,5 +425,5 @@ func write(path string, file any) error {
 	if err := os.WriteFile(next, data, 0o600); err != nil {
 		return err
 	}
-	return os.Rename(next, path)
+	return files.Rename(next, path)
 }

@@ -34,12 +34,20 @@ jobs:
           installed=$(npx --yes @puppeteer/browsers@3.3.1 install "chrome-headless-shell@$CHROME_VERSION" --path "$RUNNER_TEMP/browser" | tail -n 1)
           echo "QBS_TEST_CHROME=${installed#* }" >> "$GITHUB_ENV"
       - run: make test GOTESTFLAGS=-v
-  # qbs on plain Windows, at every promotion: it takes about 30 minutes, too long to wait for at each
-  # merge into next. The window's own program is tested by window.yml.
-  windows:
+  # qbs on plain Windows, at every promotion. One machine would take half an hour, so each of these
+  # takes its turn in the list of all tests, which Go makes: a new test is in one by itself.
+  windows-part:
     if: github.event_name == 'pull_request' && github.base_ref == 'master'
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
+    env:
+      PART: ${{ strategy.job-index }}
+      PARTS: ${{ strategy.job-total }}
+      LC_ALL: C
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -59,11 +67,51 @@ jobs:
         run: |
           installed=$(npx --yes @puppeteer/browsers@3.3.1 install "chrome-headless-shell@$CHROME_VERSION" --path "$RUNNER_TEMP/browser" | tail -n 1)
           echo "QBS_TEST_CHROME=${installed#* }" >> "$GITHUB_ENV"
-      # The tests of the program play every update for real, which is slow here.
-      - run: go test -v -timeout 50m ./...
-      - run: go test -v ./tests ./tests/links/... ./tests/page/...
-        if: success() || failure()
+      # all.txt has every test as "package name". Names take turns and not such lines, since -run
+      # counts for every package.
+      - name: List the tests
+        shell: bash
+        run: |
+          mkdir "$RUNNER_TEMP/tests-run"
+          go test -vet=off -list '^(Test|Fuzz|Example)' ./... | tr -d '\r' |
+            awk '/^(Test|Fuzz|Example)/ { names[n++] = $1 } /^ok/ { while (n) print $2, names[--n] }' | sort > "$RUNNER_TEMP/tests-run/all.txt"
+          cut -d ' ' -f 2 "$RUNNER_TEMP/tests-run/all.txt" | sort -u | awk -v part="$PART" -v parts="$PARTS" 'NR % parts == part' | paste -sd '|' > "$RUNNER_TEMP/names.txt"
+      # Not in bash, which here gives what it starts the right to open files that are closed to it.
+      - name: Run this part of them
+        run: |
+          $names = Get-Content "$env:RUNNER_TEMP/names.txt"
+          go test -v -timeout 15m -run "^($names)$" ./... | Tee-Object "$env:RUNNER_TEMP/run.txt"
+      - name: Say which tests ran
+        shell: bash
+        run: |
+          tr -d '\r' < "$RUNNER_TEMP/run.txt" |
+            awk '/=== RUN   [^\/]+$/ { names[n++] = $NF } /^ok/ { while (n) print $2, names[--n] }' > "$RUNNER_TEMP/tests-run/ran-$PART.txt"
+      - if: strategy.job-index == 0 && !cancelled()
+        run: go test -v ./tests ./tests/links/... ./tests/page/...
         working-directory: app/windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tests-run-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/tests-run
+          overwrite: true
+  # The whole of it: green only when every part is, and every test ran in exactly one.
+  windows:
+    needs: windows-part
+    if: always() && github.event_name == 'pull_request' && github.base_ref == 'master'
+    runs-on: ubuntu-latest
+    env:
+      LC_ALL: C
+    steps:
+      - if: needs.windows-part.result != 'success'
+        run: exit 1
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: tests-run-*
+      - name: Every test ran once
+        run: |
+          sort -u tests-run-*/all.txt > all.txt
+          test -s all.txt
+          sort tests-run-*/ran-*.txt | diff all.txt -
   # A promotion tests the window whether or not it changed.
   window:
     if: github.event_name == 'pull_request' && github.base_ref == 'master'

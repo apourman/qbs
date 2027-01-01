@@ -224,10 +224,23 @@ func PutBack(path string) bool {
 	return untilFree(func() error { return over(filepath.Join(filepath.Dir(path), last.Name()), path) }) == nil
 }
 
-// Rename gives the folder at from its place, once no other program, such as a virus scanner, holds
-// a file in it. Windows refuses it until then.
+// Rename gives the file or folder at from its place, once nobody holds it or what is there: another
+// program, such as a virus scanner, or qbs itself, where one answer reads the file that another
+// replaces. Windows refuses it until then.
 func Rename(from, to string) error {
 	return untilFree(func() error { return os.Rename(from, to) })
+}
+
+// ReadFile reads a file that Rename may be replacing now, which Windows lets nobody open meanwhile.
+func ReadFile(path string) (content []byte, err error) {
+	const inUse = syscall.Errno(32) // on Windows; no other system says this of a file
+	_ = untilFree(func() error {
+		if content, err = os.ReadFile(path); errors.Is(err, inUse) {
+			return err
+		}
+		return nil
+	})
+	return content, err
 }
 
 // untilFree renames again until no other program holds what is renamed.

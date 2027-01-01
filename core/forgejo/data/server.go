@@ -78,7 +78,7 @@ func (s *Server) Account() (domain.Account, error) {
 	if _, err := os.Stat(s.data()); errors.Is(err, fs.ErrNotExist) {
 		return domain.Account{}, domain.ErrNone
 	}
-	data, err := os.ReadFile(accountIn(s.data()))
+	data, err := files.ReadFile(accountIn(s.data()))
 	var file accountFile
 	if err == nil {
 		err = json.Unmarshal(data, &file)
@@ -108,7 +108,7 @@ func keep(path string, what any) error {
 	if err = errors.Join(err, file.Sync(), file.Close()); err != nil {
 		return err
 	}
-	return os.Rename(next, path)
+	return files.Rename(next, path)
 }
 
 // turn waits until no other qbs starts or stops the Forgejo.

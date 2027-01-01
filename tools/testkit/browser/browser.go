@@ -53,7 +53,7 @@ const until = async (what, yes) => {
     end ??= now + %d;
     if (now > end) break;
   }
-  const says = f.contentDocument.body.innerText.replace(/\s+/g, ' ').slice(0, 2000);
+  const says = f.contentDocument.body.innerText.replace(/\s+/g, ' ').slice(0, 6000);
   throw new Error('it never came to this: ' + what + '; the page says: ' + says);
 };
 const type = (box, text) => { box.focus(); box.value = text; box.dispatchEvent(new f.contentWindow.Event('input', { bubbles: true })); };

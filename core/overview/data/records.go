@@ -36,7 +36,7 @@ func (r Records) Ports() (ports []string) {
 }
 
 func port(file string) (string, bool) {
-	text, err := os.ReadFile(file)
+	text, err := shared.ReadFile(file)
 	if err != nil {
 		return "", false
 	}
@@ -58,7 +58,7 @@ func (r Records) Save(folder, port string) error {
 	if err = errors.Join(err, file.Close()); err != nil {
 		return err
 	}
-	return os.Rename(file.Name(), r.file(folder))
+	return shared.Rename(file.Name(), r.file(folder))
 }
 
 // Hold makes the starts for one folder take turns.

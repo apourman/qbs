@@ -239,7 +239,7 @@ func (c ClaudeSettings) record(project string) string {
 }
 
 func (c ClaudeSettings) remembered(project string) (changes []change, err error) {
-	text, err := os.ReadFile(c.record(project))
+	text, err := shared.ReadFile(c.record(project))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -275,7 +275,7 @@ func replace(path string, text []byte, mode fs.FileMode) error {
 	if err := errors.Join(err, file.Sync(), file.Close()); err != nil {
 		return err
 	}
-	return os.Rename(file.Name(), path)
+	return shared.Rename(file.Name(), path)
 }
 
 // Point implements notes.ClaudeSettings.

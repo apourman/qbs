@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"testing"
 
 	projectfiles "github.com/apourman/qbs/core/projects/data"
@@ -50,4 +51,35 @@ func TestSettingsKeepEveryChoiceOfSetup(t *testing.T) {
 			t.Errorf("%s: %q, %v", code, got.Code, err)
 		}
 	}
+}
+
+func TestAChoiceIsSavedWhileThePageReadsTheOnesBefore(t *testing.T) {
+	store := projectfiles.Settings{Home: t.TempDir()}
+	before := projects.Settings{Code: projects.OnlyHere, Notes: t.TempDir()}
+	if err := store.Save(before); err != nil {
+		t.Fatal(err)
+	}
+	// Windows refuses to replace a file that somebody reads, and to read one that is replaced.
+	var reader sync.WaitGroup
+	saved := make(chan struct{})
+	reader.Go(func() {
+		for {
+			if _, err := store.Settings(); err != nil {
+				t.Error("reading:", err)
+			}
+			select {
+			case <-saved:
+				return
+			default:
+			}
+		}
+	})
+	for range 200 {
+		if err := store.Save(before); err != nil {
+			t.Error("saving:", err)
+			break
+		}
+	}
+	close(saved)
+	reader.Wait()
 }
