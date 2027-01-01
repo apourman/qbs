@@ -33,6 +33,7 @@ var (
 	side    = flag.Int("side", 6, "how many at once")
 	minutes = flag.Int("minutes", 8, "")
 	extra   = flag.String("flags", "", "more flags for the browser")
+	edit    = flag.String("edit", "", "noscroll, notimer or nofetch: what the chat leaves out")
 	shown   atomic.Int64
 )
 
@@ -67,7 +68,7 @@ func main() {
 		}()
 	}
 	wg.Wait()
-	fmt.Printf("RESULT mode=%s flags=%q ran=%d hung=%d odd=%d\n", *mode, *extra, ran.Load(), hung.Load(), odd.Load())
+	fmt.Printf("RESULT mode=%s edit=%s flags=%q ran=%d hung=%d odd=%d\n", *mode, *edit, *extra, ran.Load(), hung.Load(), odd.Load())
 }
 
 func once(all map[string][]heard) string {
@@ -110,6 +111,14 @@ func once(all map[string][]heard) string {
 		if r.URL.Path == "/drive" {
 			// It says that it is done, which a browser with the real clock does not by ending.
 			h.Body = strings.Replace(h.Body, "dbg('script done');", "dbg('script done'); fetch('/done');", 1)
+		}
+		if r.URL.Path == "/chat.js" && *edit != "" {
+			was := map[string]string{"noscroll": "log.scrollTop = log.scrollHeight;", "notimer": "this.next = setTimeout(() => this.load(), got.busy ? 500 : 2500);", "nofetch": "this.querySelector('qbs-lane').load(); // it may be about a worker"}[*edit]
+			to := map[string]string{"noscroll": "void 0;", "notimer": "this.next = 0; if (got.busy) this.load();", "nofetch": ""}[*edit]
+			if was == "" || !strings.Contains(h.Body, was) {
+				panic(*edit)
+			}
+			h.Body = strings.Replace(h.Body, was, to, 1)
 		}
 		if key == "GET /api/lanes/harbor" {
 			time.Sleep(time.Duration(10+rand.IntN(40)) * time.Millisecond)

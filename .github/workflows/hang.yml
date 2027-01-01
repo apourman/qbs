@@ -14,15 +14,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: ['159.0.8154.112 virtual', '159.0.8154.112 real', '151.0.7922.34 virtual']
-        n: [1, 2, 3]
+        what:
+          - -edit nofetch
+          - -edit notimer
+          - -edit noscroll
+          - -flags --run-all-compositor-stages-before-draw
+          - -flags --disable-threaded-compositing
+          - -flags --disable-threaded-animation
+          - -flags --disable-smooth-scrolling
+          - -flags --disable-gpu-compositing
+          - -flags --disable-frame-rate-limit
+          - -flags --blink-settings=preferCompositingToLCDTextEnabled=false
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
       - run: |
-          set -- ${{ matrix.what }}
-          installed=$(npx --yes @puppeteer/browsers@3.3.1 install "chrome-headless-shell@$1" --path "$RUNNER_TEMP/browser" | tail -n 1)
+          installed=$(npx --yes @puppeteer/browsers@3.3.1 install "chrome-headless-shell@159.0.8154.112" --path "$RUNNER_TEMP/browser" | tail -n 1)
           go build -o $RUNNER_TEMP/hang ./tools/hang
-          $RUNNER_TEMP/hang -chrome "${installed#* }" -mode $2 -side 6 -minutes 7
+          $RUNNER_TEMP/hang -chrome "${installed#* }" ${{ matrix.what }} -side 6 -minutes 7
