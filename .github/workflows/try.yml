@@ -1,0 +1,37 @@
+name: Try
+on:
+  push:
+    branches: [fix/windows-tests-fast]
+permissions:
+  contents: read
+env:
+  CHROME_VERSION: 159.0.8154.112
+  QBS_TEST_NEEDS_CHROME: '1'
+jobs:
+  try:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: A browser for the pages
+        shell: bash
+        run: |
+          installed=$(npx --yes @puppeteer/browsers@3.3.1 install "chrome-headless-shell@$CHROME_VERSION" --path "$RUNNER_TEMP/browser" | tail -n 1)
+          echo "QBS_TEST_CHROME=${installed#* }" >> "$GITHUB_ENV"
+      - if: matrix.part == 1
+        run: go test -v -count=10 -run "TestTry|TestAChoiceIsSaved" ./core/tests/projects/data ./cli/tests/cmd/qbs
+      - if: always()
+        shell: bash
+        run: |
+          go test -c -o t.exe ./cli/tests/cmd/qbs
+          cd cli/tests/cmd/qbs
+          for i in 1 2 3; do ../../../../t.exe -test.run TestSavingScreensSayInWordsWhatFailsAndWhere -test.count=15 -test.v > out$i.txt 2>&1 & done; wait
+          grep -hE '^--- ' out*.txt | cut -c1-9 | sort | uniq -c
+          ! grep -hE -A3 'saving_test.go' out*.txt
