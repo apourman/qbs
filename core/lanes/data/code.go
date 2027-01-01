@@ -446,7 +446,75 @@ func (c *Code) points(ctx context.Context, project lanes.Project, from, tree str
 			return refusal, nil
 		}
 	}
-	return "", nil
+	list, err := c.at(ctx, project.Code, "worktree", "list", "--porcelain", "-z")
+	if err != nil {
+		return "", err
+	}
+	var folders []string
+	for field := range strings.SplitSeq(list, "\x00") {
+		if folder, ok := strings.CutPrefix(field, "worktree "); ok {
+			folders = append(folders, folder)
+		}
+	}
+	return c.repository(ctx, project, from, tree, folders...)
+}
+
+// repository says why what tree adds or changes in from is not written to a folder, since Git could
+// take one that it is in for a repository, or "". It goes into folders, or into a new one.
+func (c *Code) repository(ctx context.Context, project lanes.Project, from, tree string, folders ...string) (string, error) {
+	all, err := c.added(ctx, project, noFiles, tree)
+	if err != nil {
+		return "", err
+	}
+	changed, err := c.added(ctx, project, from, tree)
+	if err != nil {
+		return "", err
+	}
+	gone, err := c.added(ctx, project, tree, from)
+	if err != nil {
+		return "", err
+	}
+	for _, folder := range folders {
+		all = append(all, partsIn(folder, changed, gone)...)
+	}
+	return lanes.RepositoryRefusal(all, changed), nil
+}
+
+// partsIn returns what of a repository is around paths in folder, but for the files that are gone
+// from there with the work. It can be something that Git ignores, or among the notes, which a worker
+// writes too. At the top of folder Git finds the project's own .git first.
+func partsIn(folder string, paths, gone []string) []string {
+	var parts []string
+	seen := map[string]bool{}
+	for _, one := range paths {
+		for at := path.Dir(one); at != "." && !seen[at]; at = path.Dir(at) {
+			seen[at] = true
+			for _, name := range lanes.RepositoryParts {
+				part := path.Join(at, name)
+				info, err := os.Lstat(filepath.Join(folder, filepath.FromSlash(part)))
+				switch {
+				case err != nil || slices.Contains(gone, part):
+				case info.IsDir():
+					parts = append(parts, part+"/")
+				default:
+					parts = append(parts, part)
+				}
+			}
+		}
+	}
+	return parts
+}
+
+// added returns the paths that to has and from has not, or not so.
+func (c *Code) added(ctx context.Context, project lanes.Project, from, to string) ([]string, error) {
+	// With --name-only a name that starts with a space could come first, and in cuts that off.
+	out, err := c.in(ctx, project, nil, "diff-tree", "-r", "--no-renames", "--diff-filter=d", "-z", from, to)
+	var paths []string
+	fields := strings.Split(out, "\x00")
+	for i := 0; i+1 < len(fields); i += 2 {
+		paths = append(paths, fields[i+1])
+	}
+	return paths, err
 }
 
 // led returns the paths that the links at lanes.Pointers lead to in from, one link after another.
@@ -547,30 +615,33 @@ func (c *Code) move(ctx context.Context, project lanes.Project, branch, commit s
 
 // Copy implements lanes.Code. A link becomes a small file that says where it led, so none leads
 // out of the folder.
-func (c *Code) Copy(ctx context.Context, project lanes.Project, w lanes.Worker) (string, error) {
-	folder := filepath.Join(c.Folder.copies(project), cmp.Or(w.Item, "worker-"+w.ID))
+func (c *Code) Copy(ctx context.Context, project lanes.Project, w lanes.Worker) (folder, refusal string, err error) {
+	if refusal, err := c.repository(ctx, project, w.From.Commit, w.Made); err != nil || refusal != "" {
+		return "", refusal, err
+	}
+	folder = filepath.Join(c.Folder.copies(project), cmp.Or(w.Item, "worker-"+w.ID))
 	if err := errors.Join(os.RemoveAll(folder), os.MkdirAll(folder, 0o700)); err != nil {
-		return "", err
+		return "", "", err
 	}
 	index := filepath.Join(c.Folder.of(project), "copying-"+w.ID)
 	defer os.Remove(index)
 	for _, args := range [][]string{{"read-tree", w.Made}, {"checkout-index", "--all", "--force"}} {
 		args = append([]string{"--git-dir", c.made(project), "--work-tree", folder, "-c", "core.bare=false", "-c", "core.symlinks=false", "-c", "core.longPaths=true"}, args...)
 		if _, err := git(ctx, folder, append(slices.Clone(alone), "GIT_INDEX_FILE="+index), nil, args...); err != nil {
-			return "", err
+			return "", "", err
 		}
 	}
 	here, _, err := c.Large(ctx, project, w.Made, w.Made)
 	if err != nil || here == nil {
-		return folder, err
+		return folder, "", err
 	}
 	// The files themselves take the places of their pointers.
 	root, err := os.OpenRoot(folder)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	defer root.Close()
-	return folder, c.read(ctx, project, here, func(file lanes.LargeFile, in io.Reader) error {
+	return folder, "", c.read(ctx, project, here, func(file lanes.LargeFile, in io.Reader) error {
 		out, err := root.Create(filepath.FromSlash(file.Path))
 		if err != nil {
 			return err

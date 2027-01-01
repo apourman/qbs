@@ -33,9 +33,9 @@ func (u CopyWorkUseCase) Execute(ctx context.Context, in CopyWorkInput) (refusal
 	if worker.State == lanes.Working || worker.Made == "" {
 		return "There is nothing of this worker to copy.", nil
 	}
-	folder, err := u.code.Copy(ctx, in.Project, worker)
-	if err != nil {
-		return "", err
+	folder, refusal, err := u.code.Copy(ctx, in.Project, worker)
+	if err != nil || refusal != "" {
+		return refusal, err
 	}
 	_, err = u.lanes.Update(in.Project, in.ID, func(w *lanes.Worker) bool { w.Copy = folder; return true })
 	return "", err
