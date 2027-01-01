@@ -622,18 +622,18 @@ func (f Forgejo) Send(dir string, to projects.Repository, branches []string, tag
 	if len(branches) > 0 {
 		ctx, cancel := context.WithTimeout(context.Background(), sending)
 		defer cancel()
-		// Since 2.54 Git runs hooks that stand in its settings too, wherever core.hooksPath leads.
-		hooks, err := shared.Off(ctx, dir, `^hook\..*\.event$`, "enabled=false")
+		between, err := standBetween(dir)
 		if err != nil {
 			return left, err
 		}
+		defer between.drop()
 		env, clean := signing(login, to.Name)
 		follow := "--no-follow-tags" // whatever the user's settings say
 		if tags == projects.ReachedTags {
 			follow = "--follow-tags"
 		}
 		// A server that stops answering must not hold up the end of qbs, which waits for this.
-		args := slices.Concat(shared.Still, hooks, []string{"-c", "http.lowSpeedLimit=1", "-c", "http.lowSpeedTime=120"},
+		args := slices.Concat(between.still, []string{"-c", "http.lowSpeedLimit=1", "-c", "http.lowSpeedTime=120"},
 			asOrigin(to.Address, direct(login.Address)+"/"+to.Name+".git"),
 			[]string{"push", "-q", "-u", follow, "--recurse-submodules=no", "origin"})
 		for _, branch := range branches {
@@ -642,8 +642,12 @@ func (f Forgejo) Send(dir string, to projects.Repository, branches []string, tag
 		if tags == projects.AllTags {
 			args = append(args, "refs/tags/*:refs/tags/*")
 		}
-		if _, err := runUntil(ctx, io.Discard, dir, append(env, "GIT_TERMINAL_PROMPT=0"), "git", args...); err != nil {
-			return left, errors.New(clean.Replace(err.Error()))
+		_, err = runUntil(ctx, io.Discard, between.dir, slices.Concat(between.env, env, []string{"GIT_TERMINAL_PROMPT=0"}), "git", args...)
+		if err != nil {
+			err = errors.New(clean.Replace(err.Error()))
+		}
+		if err = errors.Join(err, between.tell()); err != nil {
+			return left, err
 		}
 	}
 	return left, f.signIn(dir, login.Address, to)

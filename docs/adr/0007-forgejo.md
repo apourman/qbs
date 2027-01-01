@@ -110,6 +110,10 @@ starts it first. Where this computer cannot run sandboxes they go to GitHub, as 
   while qbs works with it and its sandbox runs, so a `git push` asks for nothing then and sends no
   key otherwise. The key stays in qbs's file and in no Git setting. The same holds for
   `forgejo-api.sh`, which asks in the same way.
+- **Where qbs hands Git the key itself, no setting of the project's counts.** To push and to fetch, Git works in a small
+  repository that qbs makes for the moment in the project's `.git`, with the project's branches, tags and commits
+  (`core/projects/data/between.go`). So no proxy, address or program that the project names gets the key, and the user's
+  own settings count. qbs then writes in the project what Git wrote there: what the server has, and where its branches go.
 - **What a worker brought in is sent by itself,** by a look every 20 seconds at the branches that
   have a worker's commit which `origin` lacks. It is a look and no step of bringing in, so it
   also tries again after a failure, and after a restart. Only `next` and the main branch go,

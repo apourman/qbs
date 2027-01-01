@@ -83,12 +83,17 @@ func git(dir string, env []string, args ...string) (string, error) {
 // and then as next. It works as if origin were a remote at known, and settings are what
 // else Git needs to know for it.
 func publish(dir string, env []string, known, address string, settings ...string) error {
-	args := append(asOrigin(known, address, settings...), "push", "-q")
-	if _, err := git(dir, env, append(args, "-u", "origin", "main")...); err != nil {
+	between, err := standBetween(dir)
+	if err != nil {
 		return err
 	}
-	_, err := git(dir, env, append(args, "origin", "main:next")...)
-	return err
+	defer between.drop()
+	env = slices.Concat(between.env, env)
+	args := slices.Concat(between.still, asOrigin(known, address, settings...), []string{"push", "-q"})
+	if _, err = git(between.dir, env, append(args, "-u", "origin", "main")...); err == nil {
+		_, err = git(between.dir, env, append(args, "origin", "main:next")...)
+	}
+	return errors.Join(err, between.tell())
 }
 
 // asOrigin are the settings with which a push goes to address as if origin were a remote at
