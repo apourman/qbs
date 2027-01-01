@@ -37,6 +37,13 @@ var (
 	shown   atomic.Int64
 )
 
+var edits = map[string][3]string{
+	"noscroll": {"/chat.js", "log.scrollTop = log.scrollHeight;", "void 0;"},
+	"noanim":   {"/chat.js", `<p class="note at">`, `<p class="note">`},
+	"loop":     {"/drive", "await open();\n\ttry {", "for (let k = 0; k < 40; k++) { await open();\n\ttry {"},
+	"loopend":  {"/drive", "$('.ct')?.textContent); } };", "$('.ct')?.textContent); } } };"},
+}
+
 func main() {
 	flag.Parse()
 	all := map[string][]heard{}
@@ -112,13 +119,13 @@ func once(all map[string][]heard) string {
 			// It says that it is done, which a browser with the real clock does not by ending.
 			h.Body = strings.Replace(h.Body, "dbg('script done');", "dbg('script done'); fetch('/done');", 1)
 		}
-		if r.URL.Path == "/chat.js" && *edit != "" {
-			was := map[string]string{"noscroll": "log.scrollTop = log.scrollHeight;", "notimer": "this.next = setTimeout(() => this.load(), got.busy ? 500 : 2500);", "nofetch": "this.querySelector('qbs-lane').load(); // it may be about a worker"}[*edit]
-			to := map[string]string{"noscroll": "void 0;", "notimer": "this.next = 0; if (got.busy) this.load();", "nofetch": ""}[*edit]
-			if was == "" || !strings.Contains(h.Body, was) {
-				panic(*edit)
+		for _, name := range strings.Split(*edit, ",") {
+			if e, is := edits[name]; is && e[0] == r.URL.Path {
+				if !strings.Contains(h.Body, e[1]) {
+					panic(name)
+				}
+				h.Body = strings.Replace(h.Body, e[1], e[2], 1)
 			}
-			h.Body = strings.Replace(h.Body, was, to, 1)
 		}
 		if key == "GET /api/lanes/harbor" {
 			time.Sleep(time.Duration(10+rand.IntN(40)) * time.Millisecond)
