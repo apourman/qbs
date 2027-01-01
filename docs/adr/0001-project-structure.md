@@ -167,6 +167,9 @@ project's.
 - **`lanes/` declares `KeepNotes`, a port that does not only read.** `notes/` keeps versions through it right
   before a sandbox gets the notes. That is in the middle of what `Rooms.Open` does, for a worker and for a
   check of the chat alike, and it changes no note ([ADR 0006](0006-workers.md)).
+- **`lanes/` declares `CodeServer`, which writes too**: it gets what is new into the project before a worker starts.
+  `projects/` implements it, since how qbs signs in to a server belongs there ([ADR 0007](0007-forgejo.md)). That is in
+  the middle of what `Code.Newest` and `Code.Pack` do.
 - **`CreateProjectUseCase` takes a `Report` callback** and calls it as each
   step starts and ends, because the page ticks the steps off while they run. The two
   that update take one too, for what they do at the moment, and `BringInProjectUseCase` and `SaveProjectUseCase` as well. A

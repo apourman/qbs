@@ -32,6 +32,7 @@ import (
 // changed. So Git runs none of them when qbs uses it there.
 type Code struct {
 	Folder *Folder
+	Server lanes.CodeServer
 	// one brings one piece of work in at a time.
 	one sync.Mutex
 	// making lets one worker at a time make made.git, or the next would find half of it.
@@ -52,7 +53,7 @@ func git(ctx context.Context, dir string, env []string, in io.Reader, args ...st
 
 func gitTo(ctx context.Context, dir string, env []string, in io.Reader, out io.Writer, args ...string) error {
 	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Dir, cmd.Env = dir, append(append(shared.GitEnviron(), "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=never", "LC_ALL=C"), env...)
+	cmd.Dir, cmd.Env = dir, append(append(shared.GitEnvironForServers(), "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=never", "LC_ALL=C"), env...)
 	cmd.WaitDelay = time.Second
 	var problem bytes.Buffer
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = in, out, &problem
@@ -99,14 +100,19 @@ func (c *Code) in(ctx context.Context, project lanes.Project, in io.Reader, args
 	return git(ctx, "", alone, in, append([]string{"--git-dir", c.made(project), "--literal-pathspecs", "-c", "gc.auto=0", "-c", "maintenance.auto=false"}, args...)...)
 }
 
-// at runs Git in the project, or in a worktree of it.
+// at runs Git in the project, or in a worktree of it. Only Server goes to a server.
 func (c *Code) at(ctx context.Context, dir string, args ...string) (string, error) {
+	return c.with(ctx, shared.NoServer, dir, args...)
+}
+
+// with is at with env.
+func (c *Code) with(ctx context.Context, env []string, dir string, args ...string) (string, error) {
 	// Since 2.54 Git runs hooks that stand in its settings too, wherever core.hooksPath leads.
 	hooks, err := shared.Off(ctx, dir, `^hook\..*\.event$`, "enabled=false")
 	if err != nil {
 		return "", err
 	}
-	return git(ctx, dir, nil, nil, slices.Concat(shared.Still, hooks, args)...)
+	return git(ctx, dir, env, nil, slices.Concat(shared.Still, hooks, args)...)
 }
 
 // staging is the name of the branch that finished work goes to, where a project has it.
@@ -147,7 +153,7 @@ func (c *Code) start(ctx context.Context, project lanes.Project, ask bool) (lane
 	// ponytail: the code server is the remote that is called origin, as Git and qbs name it.
 	if _, err := c.at(ctx, project.Code, "config", "--get", "remote.origin.url"); err == nil && ask {
 		asking, enough := context.WithTimeout(ctx, 2*time.Minute)
-		_, err := c.at(asking, project.Code, "fetch", "--quiet", "--no-recurse-submodules", "origin")
+		err := c.Server.Fetch(asking, project.Code)
 		enough()
 		if ctx.Err() != nil {
 			return start, "", ctx.Err()
@@ -217,7 +223,7 @@ func (c *Code) keepStart(ctx context.Context, project lanes.Project, commit stri
 	if _, err := c.in(ctx, project, nil, "cat-file", "-e", commit+"^{commit}"); err != nil {
 		// Only a ref can be fetched for sure, so the project's own Git sends it.
 		if err := c.index(ctx, project, func(pack io.Writer) error {
-			return gitTo(ctx, project.Code, nil, strings.NewReader(commit+"\n"), pack, append(slices.Clone(shared.Still), packed...)...)
+			return c.Server.Pack(ctx, project.Code, commit, pack)
 		}); err != nil {
 			return fmt.Errorf("qbs could not copy the project's history: %w", err)
 		}
@@ -439,7 +445,9 @@ func (c *Code) BringIn(ctx context.Context, project lanes.Project, w lanes.Worke
 	if _, err := c.in(ctx, project, nil, "update-ref", ready, commit); err != nil {
 		return lanes.Merged{}, err
 	}
-	if _, err := c.at(ctx, project.Code, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", c.made(project), ready); err != nil {
+	// That is on this computer.
+	near := []string{"GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=file"}
+	if _, err := c.with(ctx, near, project.Code, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", c.made(project), ready); err != nil {
 		return lanes.Merged{}, err
 	}
 	merged, err := c.move(ctx, project, now.Branch, commit)

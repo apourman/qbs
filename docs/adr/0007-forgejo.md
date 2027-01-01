@@ -110,6 +110,16 @@ starts it first. Where this computer cannot run sandboxes they go to GitHub, as 
   while qbs works with it and its sandbox runs, so a `git push` asks for nothing then and sends no
   key otherwise. The key stays in qbs's file and in no Git setting. The same holds for
   `forgejo-api.sh`, which asks in the same way.
+- **Where qbs signs in itself, only the user's own Git settings count.** To push and to fetch, Git works in a small
+  repository that qbs makes for the moment in the project's `.git`, with the project's branches, tags and commits
+  (`core/projects/data/between.go`). qbs then writes in the project what Git wrote there: what `origin` has, tags that
+  are new, and where branches go. What changed in the project meanwhile stays as it is.
+  - **A partial clone** gets what it lacks in the same way, from the address that it came from, when its large files
+    are looked for or a worker needs its history. A look at its commits alone goes to no server: `GitEnviron` in
+    `core/shared/data/gitenv.go` has Git stay on this computer wherever it is not told otherwise.
+  - **What is new before a worker starts** comes so too, when Git would fetch `origin` from this Forgejo, whatever
+    its address is called. `lanes/` asks for it through its port `CodeServer`. From any other server Git fetches as
+    the project has it, and does not sign in to this Forgejo on the way.
 - **What a worker brought in is sent by itself,** by a look every 20 seconds at the branches that
   have a worker's commit which `origin` lacks. It is a look and no step of bringing in, so it
   also tries again after a failure, and after a restart. Only `next` and the main branch go,

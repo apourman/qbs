@@ -15,6 +15,7 @@ import (
 	lanefiles "github.com/apourman/qbs/core/lanes/data"
 	lanes "github.com/apourman/qbs/core/lanes/domain"
 	workers "github.com/apourman/qbs/core/lanes/usecases"
+	projectfiles "github.com/apourman/qbs/core/projects/data"
 	shared "github.com/apourman/qbs/core/shared/domain"
 	"github.com/apourman/qbs/tools/testkit/machine"
 )
@@ -60,7 +61,7 @@ func aServerInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.S
 	kept, on := &lanefiles.Folder{Dir: filepath.Join(dir, "lanes")}, &lanefiles.Servers{}
 	rooms := roomsIn(dir, sandboxes, size, nil)
 	stages := lanefiles.Stages{Rooms: rooms, Disks: filepath.Join(dir, "disks")}
-	serve := workers.NewServeProjectUseCase(kept, on, stages, &lanefiles.Code{Folder: kept}, rooms)
+	serve := workers.NewServeProjectUseCase(kept, on, stages, &lanefiles.Code{Folder: kept, Server: projectfiles.Forgejo{}}, rooms)
 	stop := workers.NewStopServingUseCase(kept, on)
 	t.Cleanup(func() {
 		on.Close()

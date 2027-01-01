@@ -386,7 +386,8 @@ func (c CodeServers) Heads(address string) (projects.Heads, error) {
 	if err != nil {
 		return heads, err
 	}
-	said, err := to.git(os.TempDir(), "ls-remote", "--symref", to.url, "HEAD", "refs/heads/*")
+	// Without --git-dir the settings of a repository that the folder is in would count.
+	said, err := to.git(os.TempDir(), "--git-dir="+os.DevNull, "ls-remote", "--symref", to.url, "HEAD", "refs/heads/*")
 	if err != nil {
 		return heads, unreached(to.server, err)
 	}
@@ -411,16 +412,23 @@ func (c CodeServers) Fetch(dir, address string, tags bool) error {
 	if err != nil {
 		return err
 	}
-	// Git takes a tag that is new for what it fetches, and leaves the others as they are.
-	what := []string{"fetch", "-q", "--no-recurse-submodules", to.url, "+refs/heads/*:refs/remotes/origin/*"}
+	between, err := standBetween(dir, partial{}) // qbs made it, so it has all of its files
+	if err != nil {
+		return err
+	}
+	defer between.drop()
+	to.env = slices.Concat(to.env, between.env)
+	// The user can have settings for what comes from address. Git takes a tag that is new for what it
+	// fetches, and leaves the others as they are.
+	what := slices.Concat(between.still, []string{"-c", "remote.origin.url=" + projects.WithoutPassword(address),
+		"fetch", "-q", "--no-recurse-submodules", to.url, "+refs/heads/*:refs/remotes/origin/*"})
 	if tags {
 		what = append(what, "refs/tags/*:refs/tags/*")
 	}
-	_, err = to.git(dir, what...)
-	if err != nil {
-		return unreached(to.server, err)
+	if _, err = to.git(dir, what...); err != nil {
+		err = unreached(to.server, err)
 	}
-	return nil
+	return errors.Join(err, between.tell())
 }
 
 // Connect implements projects.CodeServers.

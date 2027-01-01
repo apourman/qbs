@@ -75,7 +75,7 @@ func OpenOriginal(place shared.Place) Original {
 
 // quiet is what keeps Git there from writing in a repository that it only looks at, and from
 // asking.
-var quiet = []string{"GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1", "GIT_TERMINAL_PROMPT=0", "LC_ALL=C"}
+var quiet = append([]string{"GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0", "LC_ALL=C"}, NoServer...)
 
 // here is this computer. A project can name folders of another one, where Windows would sign the
 // user in, so qbs goes to none but the one that the user named, on volumes.

@@ -1,7 +1,7 @@
 name: Sandbox
 
 # The tests that start real sandboxes: when what makes them changes, or the Forgejo that runs in
-# one, and at every promotion, for which test.yml calls this.
+# one, or how qbs reaches it, and at every promotion, for which test.yml calls this.
 on:
   pull_request:
     branches-ignore: [master]
@@ -24,6 +24,7 @@ on:
       - core/backlog/data/desk.go
       - app/lanes/presentation/desk.go
       - core/forgejo/**
+      - core/projects/data/**
       - core/tests/forgejo_test.go
       - cli/cmd/qbs/sandboxes.go
       - cli/tests/cmd/qbs/forgejo_test.go
