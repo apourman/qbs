@@ -170,7 +170,7 @@ func dump(t *testing.T, bin, url string, why func() string) string {
 	// On Windows it says why it failed only when told to log.
 	// A page is drawn in its own thread. With another one for that, the two waited for each
 	// other for ever at times, when a page scrolled just after the browser started and the
-	// clock stood still: in 1 of 20 starts on a busy computer, with every answer given.
+	// clock stood still: in 1 of 25 starts on a busy computer, with every answer given.
 	cmd := exec.CommandContext(ctx, bin, "--disable-gpu", "--disable-threaded-compositing", "--no-sandbox", "--enable-logging=stderr", "--user-data-dir="+t.TempDir(),
 		"--dump-dom", "--virtual-time-budget=60000", url)
 	var said bytes.Buffer

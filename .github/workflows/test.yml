@@ -77,10 +77,12 @@ jobs:
             awk '/^(Test|Fuzz|Example)/ { names[n++] = $1 } /^ok/ { while (n) print $2, names[--n] }' | sort > "$RUNNER_TEMP/tests-run/all.txt"
           cut -d ' ' -f 2 "$RUNNER_TEMP/tests-run/all.txt" | sort -u | awk -v part="$PART" -v parts="$PARTS" 'NR % parts == part' | paste -sd '|' > "$RUNNER_TEMP/names.txt"
       # Not in bash, which here gives what it starts the right to open files that are closed to it.
+      # Without -count=1 Go looks up every file that a test touched, to skip the test next time. For
+      # TestNoNoteIsEverLost that takes 4 minutes here.
       - name: Run this part of them
         run: |
           $names = Get-Content "$env:RUNNER_TEMP/names.txt"
-          go test -v -timeout 15m -run "^($names)$" ./... | Tee-Object "$env:RUNNER_TEMP/run.txt"
+          go test -v -count=1 -timeout 15m -run "^($names)$" ./... | Tee-Object "$env:RUNNER_TEMP/run.txt"
       - name: Say which tests ran
         shell: bash
         run: |
