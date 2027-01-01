@@ -55,6 +55,28 @@ QBS_TEST_SANDBOXES=1 go test ./core/tests -run TestARealForgejo -v -count=1
 QBS_TEST_SANDBOXES=1 go test ./cli/tests/cmd/qbs -run 'TestForgejo$' -v -count=1
 ```
 
+## Betas
+
+A version is tried before it reaches `master`: `next` → `beta` → `master`. `next` takes finished
+work all the time. `beta` holds what the next release will be, and stays as it is while people
+try it.
+
+1. **Move `beta` to the commit of `next` to try:** `git push origin <commit>:refs/heads/beta`. When
+   `beta` has a commit that `next` lacks, merge `next` into it instead. The Beta workflow then
+   builds the files of `0.77.0-beta.1`, say, and publishes nothing.
+2. **Keep a draft pull request from `beta` to `master` open.** It runs every test, those on Windows
+   included, on that commit.
+3. **Publish it once both are green:** `tools/publish-beta.sh <file with its notes>`. It is public
+   on GitHub from then on, as a pre-release. Neither `qbs update` nor the latest release page offers
+   it, so whoever tries it downloads it from its own page. A later beta is installed the same way, and
+   `qbs update` goes from a beta to the release after it.
+4. **Fix on `next`,** then move `beta` again for the next beta. When `next` has more by now than this
+   release should, put only the fix on `beta`, with `git cherry-pick -x`.
+5. **Release it:** the `ship-staged` skill's Promote, with `beta` in the place of its staging branch
+   and the pull request of step 2, titled `Promote beta to master`, as the one it opens: give it the
+   skill's text, and `gh pr ready` before the merge. Afterwards move `beta` to `master`, and bring `next` onto `master` as the skill's Resync staging
+   says: release-please leaves out of the changelog what is older than the last release.
+
 ## Releases
 
 Release-please runs on pushes to `master`. The empty manifest means there is

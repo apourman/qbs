@@ -132,6 +132,7 @@ func TestRunSaysHowFarTheUpdateCame(t *testing.T) {
 	}{
 		"all of it":                        {nil, replaced, handOver{Lines: lines}, window{}, "updated qbs to 1.2.3\n" + lines, ""},
 		"the latest already":               {nil, latest, handOver{Lines: lines}, window{}, "qbs 1.2.3 is the latest version already\n" + lines, ""},
+		"a beta":                           {nil, func(string) (app.UpdatedQbs, error) { return app.UpdatedQbs{Version: "1.3.0-beta.1"}, nil }, handOver{Lines: lines}, window{}, "qbs 1.3.0-beta.1 is a beta, and the release after it is not out yet\n" + lines, ""},
 		"a part failed":                    {nil, replaced, handOver{lines, selfupdate.FinishedInPart}, window{}, "updated qbs to 1.2.3\n" + lines, "run qbs update again to finish"},
 		"with sudo":                        {nil, replaced, handOver{Finish: selfupdate.NotAsRoot}, window{}, "updated qbs to 1.2.3\nTo update the skills, agents and shared instructions, run qbs update again without sudo.\n", ""},
 		"a version with sudo":              {[]string{"1.2.3"}, replaced, handOver{Finish: selfupdate.NotAsRoot}, window{}, "updated qbs to 1.2.3\nTo update the skills, agents and shared instructions, run qbs sync without sudo.\n", ""},

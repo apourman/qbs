@@ -108,3 +108,29 @@ func TestUpdateQbsReplacesTheExecutableOnlyWithACheckedRelease(t *testing.T) {
 		}
 	}
 }
+
+// A beta is newer than the latest release, which GitHub names without it. Only the release after
+// it takes its place, unless the user asks for another.
+func TestUpdateQbsKeepsABetaUntilItsRelease(t *testing.T) {
+	files := map[string]string{}
+	for _, version := range []string{"1.1.0", "1.2.0"} {
+		name := "qbs_" + version + "_linux_amd64.tar.gz"
+		files[version+"/"+name] = version
+		files[version+"/SHA256SUMS"] = fmt.Sprintf("%x  %s\n", sha256.Sum256([]byte(version)), name)
+	}
+	for _, c := range []struct{ latest, asked, archive string }{
+		{"v1.1.0", "", ""},
+		{"v1.1.0", "1.1.0", "1.1.0"},
+		{"v1.2.0", "", "1.2.0"},
+	} {
+		executable := &installed{os: "linux"}
+		qbs, err := app.NewUpdateQbsUseCase(published{latest: c.latest, files: files}, executable, "1.2.0-beta.3").Execute(c.asked)
+		want := app.UpdatedQbs{Version: "1.2.0-beta.3"}
+		if c.archive != "" {
+			want = app.UpdatedQbs{Version: c.archive, Replaced: true}
+		}
+		if qbs != want || err != nil || executable.archive != c.archive {
+			t.Errorf("latest %s, asked for %q: %+v, %v leaving %q", c.latest, c.asked, qbs, err, executable.archive)
+		}
+	}
+}
