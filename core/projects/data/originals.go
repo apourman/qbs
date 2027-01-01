@@ -8,6 +8,7 @@ import (
 	"maps"
 	"path"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -43,6 +44,9 @@ const longest = 1 << 30
 // plain are the settings of the original that its stand-in needs to read it right. None names
 // a program.
 var plain = []string{"core.filemode", "core.ignorecase", "core.symlinks", "core.autocrlf", "core.eol", "core.precomposeunicode", "core.longpaths", "core.sparsecheckout", "core.sparsecheckoutcone", "index.sparse", "extensions.objectformat", "extensions.refstorage"}
+
+// commit is the id of a commit, by SHA-1 or SHA-256.
+var commit = regexp.MustCompile(`^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$`)
 
 // open makes the stand-in for the project in place.
 func open(place names.Place) (*standIn, error) {
@@ -458,7 +462,12 @@ func (s *standIn) unsaved(tree, folder string, trees []string) ([]string, error)
 
 // loose counts the commits that the HEAD of tree is on and no branch has.
 func (s *standIn) loose(tree string) int {
-	return s.count("rev-list", "--count", strings.TrimSpace(string(s.files[path.Join(tree, "HEAD")])), "--not", "--branches", "--remotes", "--tags", "--")
+	// The file can say anything, and Git would take a word such as --output as a choice.
+	head := strings.TrimSpace(string(s.files[path.Join(tree, "HEAD")]))
+	if !commit.MatchString(head) {
+		return 0
+	}
+	return s.count("rev-list", "--count", head, "--not", "--branches", "--remotes", "--tags", "--")
 }
 
 // ignored lists what Git leaves out, a folder once when it leaves out all of it.
