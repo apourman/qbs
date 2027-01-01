@@ -63,7 +63,7 @@ func main() {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for time.Now().Before(end) {
+			for first := true; first || time.Now().Before(end); first = false {
 				ran.Add(1)
 				switch once(all) {
 				case "hung":
@@ -174,7 +174,7 @@ func once(all map[string][]heard) string {
 			mu.Unlock()
 			if quiet > 12*time.Second && owed == 0 {
 				kill()
-				if shown.Add(1) <= 3 {
+				if shown.Add(1) <= 12 {
 					i := strings.Index(tail, "after=0")
 					fmt.Printf("HUNG script done=%v, nothing due, quiet %.0f s\n%s\n", finished, quiet.Seconds(), tail[max(i-10, 0):])
 					for _, line := range strings.Split(said.String(), "\n") {
