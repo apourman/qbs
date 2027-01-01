@@ -80,7 +80,9 @@ func Play(t *testing.T, script string, serve func() http.Handler) string {
 	t.Helper()
 	bin := Find(t)
 	h, opened := serve(), time.Now()
+	dbg := debugStart(t) // [DEBUG-hang]
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer dbg.ask(r)() // [DEBUG-hang]
 		switch r.URL.Path {
 		case "/drive":
 			fmt.Fprintf(w, stage, machine.Patience.Milliseconds(), script)
@@ -115,8 +117,10 @@ func Dump(t *testing.T, bin, url string) string {
 	// Under a virtual clock wait costs no real time. The clock stands still while
 	// an answer is due, so until, which asks for one, waits in real time.
 	// On Windows it says why it failed only when told to log.
-	cmd := exec.CommandContext(ctx, bin, "--disable-gpu", "--no-sandbox", "--enable-logging=stderr", "--user-data-dir="+t.TempDir(),
-		"--dump-dom", "--virtual-time-budget=60000", url)
+	dbg := debugNow.Load()
+	cmd := exec.CommandContext(ctx, bin, append(dbg.flags(), "--disable-gpu", "--no-sandbox", "--enable-logging=stderr", "--user-data-dir="+t.TempDir(),
+		"--dump-dom", "--virtual-time-budget=60000", url)...)
+	defer dbg.watch(cmd)()
 	var said bytes.Buffer
 	cmd.Stderr = &said
 	began := time.Now()

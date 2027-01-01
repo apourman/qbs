@@ -289,6 +289,12 @@ func startQbs(bin func() (string, error), dir string, lines int, args ...string)
 	cmd.Dir, cmd.Env = dir, environment()
 	var warned bytes.Buffer
 	cmd.Stderr, cmd.WaitDelay = &warned, time.Second
+	if root := os.Getenv("QBS_DEBUG_HANG"); root != "" { // [DEBUG-hang]
+		if f, err := os.CreateTemp(root, fmt.Sprintf("stderr-%d-*.txt", os.Getpid())); err == nil {
+			cmd.Stderr = io.MultiWriter(&warned, f)
+			cmd.Env = append(cmd.Env, "GOTRACEBACK=all")
+		}
+	}
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, "", err
