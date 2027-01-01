@@ -10,14 +10,23 @@ import (
 // Repository is where qbs and its releases are on GitHub.
 const Repository = "apourman/qbs"
 
-// release is the version of a qbs that came with a release, unlike one built between two.
-var release = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
+// release is the version of a qbs that came with a release, unlike one built between two. A beta,
+// such as 0.77.0-beta.1, is one that came out to be tried before 0.77.0.
+var release = regexp.MustCompile(`^\d+\.\d+\.\d+(-beta\.\d+)?$`)
 
 // Released reports whether version is that of a release.
 func Released(version string) bool { return release.MatchString(version) }
 
-// Older reports whether version comes before than. Both are those of releases.
-func Older(version, than string) bool { return slices.Compare(numbers(version), numbers(than)) < 0 }
+// Older reports whether version comes before than. Both are those of releases, and a beta comes
+// before the release it is for.
+func Older(version, than string) bool {
+	version, beta, isBeta := strings.Cut(version, "-beta.")
+	than, thanBeta, thanIsBeta := strings.Cut(than, "-beta.")
+	if order := slices.Compare(numbers(version), numbers(than)); order != 0 || !isBeta || !thanIsBeta {
+		return order < 0 || order == 0 && isBeta && !thanIsBeta
+	}
+	return slices.Compare(numbers(beta), numbers(thanBeta)) < 0
+}
 
 func numbers(version string) (all []int) {
 	for _, part := range strings.Split(version, ".") {

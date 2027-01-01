@@ -237,6 +237,7 @@ allow notes_folders_test.go repo-wide test: the skills and shared instructions a
 allow check_structure_test.go repo-wide test: the root check
 allow check_readmes_test.go repo-wide test: the README check
 allow build_window_test.go repo-wide test: the script in tools/ that builds the window
+allow beta_test.go repo-wide test: the scripts in tools/ that name and publish a beta
 allow forgejo_api_test.go repo-wide test: the ship-staged Forgejo helper
 allow licence_test.go repo-wide test: borrowed skills and every built-in module carry their licences
 allow editor_test.go repo-wide test: the bundle in the page is made from tools/editor, and the notices name it
