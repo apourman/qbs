@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"sync"
 	"time"
 
@@ -33,7 +32,7 @@ type target struct {
 // Targets implements notes.Targets.
 func (t *Targets) Targets() (map[notes.SavingPlace]notes.Target, error) {
 	rows, all := map[notes.SavingPlace]target{}, map[notes.SavingPlace]notes.Target{}
-	text, err := os.ReadFile(t.Path)
+	text, err := files.ReadFile(t.Path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return all, nil
 	}

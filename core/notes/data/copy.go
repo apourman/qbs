@@ -138,7 +138,7 @@ const chosenFile = "qbs-saving.json"
 
 func (c *Copy) chosen() (chosen, error) {
 	var is chosen
-	text, err := os.ReadFile(filepath.Join(c.Dir(), chosenFile))
+	text, err := cards.ReadFile(filepath.Join(c.Dir(), chosenFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return is, nil
 	}

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
+	files "github.com/apourman/qbs/core/shared/data"
 	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
@@ -22,7 +23,7 @@ type sizeFile struct {
 
 // Size reads the file.
 func (s Sizes) Size() (shared.SandboxSize, error) {
-	data, err := os.ReadFile(s.Path)
+	data, err := files.ReadFile(s.Path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return shared.UsualSandboxSize, nil
 	}
@@ -52,5 +53,5 @@ func (s Sizes) Keep(size shared.SandboxSize) error {
 	if err := os.WriteFile(next, append(data, '\n'), 0o600); err != nil {
 		return err
 	}
-	return os.Rename(next, s.Path)
+	return files.Rename(next, s.Path)
 }

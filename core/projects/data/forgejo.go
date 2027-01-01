@@ -143,7 +143,7 @@ func (f Forgejo) login() (projects.Login, error) {
 	if err == nil && runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
 		return projects.Login{}, projects.NeedsToken(fmt.Sprintf("Other users of this computer can read the Forgejo token. Make a new one, or run: chmod 600 %s", f.TokenFile))
 	}
-	data, err := os.ReadFile(f.TokenFile)
+	data, err := shared.ReadFile(f.TokenFile)
 	token := strings.TrimSpace(string(data))
 	if err != nil || token == "" {
 		return projects.Login{}, projects.NeedsToken("The saved Forgejo token cannot be read. Make a new one.")

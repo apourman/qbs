@@ -32,7 +32,7 @@ func (s Settings) path() string { return filepath.Join(s.Home, ".config", "qbs",
 // Settings reads the file.
 func (s Settings) Settings() (projects.Settings, error) {
 	var file settingsFile
-	data, err := os.ReadFile(s.path())
+	data, err := shared.ReadFile(s.path())
 	if err == nil {
 		err = json.Unmarshal(data, &file)
 	}
@@ -101,7 +101,7 @@ func keep(path, text string) error {
 	if err = errors.Join(err, file.Close()); err != nil {
 		return err
 	}
-	return os.Rename(file.Name(), path)
+	return shared.Rename(file.Name(), path)
 }
 
 // NotesFoldersOf returns the notes folders of the qbs on the system that from is, that of new

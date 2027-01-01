@@ -195,7 +195,7 @@ func (m Moves) file(project string) string {
 // Remember implements notes.Moves.
 func (m Moves) Remember(project string) (notes.Move, bool, error) {
 	move := notes.Move{Files: map[string]notes.Copied{}}
-	content, err := os.ReadFile(m.file(project))
+	content, err := shared.ReadFile(m.file(project))
 	if errors.Is(err, fs.ErrNotExist) {
 		return move, false, nil
 	}
@@ -230,7 +230,7 @@ func (m Moves) Begin(project string, move notes.Move) error {
 	if err := os.WriteFile(m.file(project)+".new", append(line, '\n'), 0o600); err != nil {
 		return err
 	}
-	return os.Rename(m.file(project)+".new", m.file(project))
+	return shared.Rename(m.file(project)+".new", m.file(project))
 }
 
 // Keep implements notes.Moves.
