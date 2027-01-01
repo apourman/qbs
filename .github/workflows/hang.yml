@@ -8,46 +8,21 @@ on:
 permissions:
   contents: read
 
-env:
-  CHROME_VERSION: 159.0.8154.112
-  QBS_TEST_NEEDS_CHROME: '1'
-
 jobs:
   hang:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        load: [three]
-        chrome: [159.0.8154.112, 151.0.7922.34]
-        n: [1, 2, 3, 4]
+        what: ['159.0.8154.112 virtual', '159.0.8154.112 real', '151.0.7922.34 virtual']
+        n: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
       - run: |
-          installed=$(npx --yes @puppeteer/browsers@3.3.1 install "chrome-headless-shell@${{ matrix.chrome }}" --path "$RUNNER_TEMP/browser" | tail -n 1)
-          echo "QBS_TEST_CHROME=${installed#* }" >> "$GITHUB_ENV"
-      - run: |
-          export QBS_DEBUG_HANG=$RUNNER_TEMP/hang; mkdir -p $QBS_DEBUG_HANG
-          go test -c -o $RUNNER_TEMP/chat.test ./cli/tests/cmd/qbs
-          copies=1
-          [ "${{ matrix.load }}" != three ] || copies=3
-          if [ "${{ matrix.load }}" = beside ]; then
-            (while :; do go test -count=1 ./core/... ./app/... >/dev/null 2>&1; done) & beside=$!
-          fi
-          cd cli/tests/cmd/qbs
-          these=
-          for i in $(seq $copies); do
-            timeout 1200 $RUNNER_TEMP/chat.test -test.run '^TestAChatHasTwoWorkersBuildAtOnceAndBringsBothIn$' -test.count=60 -test.v -test.timeout 60m >$QBS_DEBUG_HANG/out-$i.txt 2>&1 & these="$these $!"
-          done
-          wait $these || true
-          [ -z "$beside" ] || kill $beside || true
-          echo "pass $(cat $QBS_DEBUG_HANG/out-*.txt | grep -c '^--- PASS') fail $(cat $QBS_DEBUG_HANG/out-*.txt | grep -c '^--- FAIL')"
-          grep -h '^--- ' $QBS_DEBUG_HANG/out-*.txt | grep -o '([0-9.]*s)' | sort -V | uniq -c | tail -4
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: hang-${{ matrix.load }}-${{ matrix.chrome }}-${{ matrix.n }}
-          path: ${{ runner.temp }}/hang
+          set -- ${{ matrix.what }}
+          installed=$(npx --yes @puppeteer/browsers@3.3.1 install "chrome-headless-shell@$1" --path "$RUNNER_TEMP/browser" | tail -n 1)
+          go build -o $RUNNER_TEMP/hang ./tools/hang
+          $RUNNER_TEMP/hang -chrome "${installed#* }" -mode $2 -side 6 -minutes 7
