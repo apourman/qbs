@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -306,6 +307,21 @@ func TestUnsavedChangesOfTheUserStay(t *testing.T) {
 	l.write("other.txt", "unsaved, and not in the way\n")
 	if brought := l.bringIn(id); brought.Done == nil {
 		t.Errorf("once nothing is in the way: %+v", brought)
+	}
+}
+
+// A project can have Git take its hooks from any of its folders.
+func TestWorkOnTheProjectsOwnHooksStartsPrograms(t *testing.T) {
+	l := newLane(t)
+	l.commit(map[string]string{"Tools/git-hooks/pre-commit": "#!/bin/sh\n"})
+	l.git(l.project.Code, "config", "core.hooksPath", "Tools/git-hooks")
+	worker, _ := l.run(l.start("012-crane", "!run echo true >>Tools/git-hooks/pre-commit; echo x >Tools/other", allChecked))
+	starts := map[string]bool{}
+	for _, change := range worker.Changes {
+		starts[change.Path] = change.StartsPrograms()
+	}
+	if want := map[string]bool{"Tools/git-hooks/pre-commit": true, "Tools/other": false}; !maps.Equal(starts, want) {
+		t.Errorf("it changed %+v", worker.Changes)
 	}
 }
 

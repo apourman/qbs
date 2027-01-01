@@ -22,6 +22,8 @@ type Change struct {
 	Kind ChangeKind
 	// Added and Removed count its lines, and are both 0 for one without lines.
 	Added, Removed int
+	// Hook says that it is in the folder that the project's Git takes its hooks from.
+	Hook bool
 }
 
 var (

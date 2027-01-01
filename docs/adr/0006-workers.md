@@ -11,7 +11,7 @@ follows from that.
 
 Some files of a project start programs by themselves, without anybody building or testing: the settings and hooks of
 agents, what an editor runs when it opens a folder, and hooks of Git. `StartsPrograms` in `core/lanes/domain/starting.go`
-names them. The page marks them, and only the user brings in work that changes one.
+names them, and what is in the folder of the project that `core.hooksPath` names counts too. The page marks them, and only the user brings in work that changes one.
 
 ## How work goes in and comes back
 

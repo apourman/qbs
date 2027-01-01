@@ -98,6 +98,7 @@ type changeFile struct {
 	Kind    lanes.ChangeKind `json:"kind"`
 	Added   int              `json:"added"`
 	Removed int              `json:"removed"`
+	Hook    bool             `json:"hook"`
 }
 
 type reportFile struct {

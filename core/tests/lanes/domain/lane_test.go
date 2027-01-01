@@ -73,7 +73,7 @@ func TestWhatStartsProgramsByItself(t *testing.T) {
 		".claude/skills/deploy/.mcp.json": true, ".claude/skills/deploy/.lsp.json": true, ".mcp.json": true,
 		".codex/config.toml": true, ".codex/hooks.json": true, ".codex/hooks/stop.sh": true,
 		".cursor/hooks.json": true, ".cursor/hooks/a.sh": true, ".cursor/mcp.json": true, ".cursor/worktrees.json": true,
-		"opencode.json": true, "opencode.jsonc": true, ".opencode/opencode.json": true, ".opencode/plugins/x.ts": true, ".opencode/plugin/x.js": true,
+		"opencode.json": true, "opencode.jsonc": true, "tui.json": true, "tui.jsonc": true, ".opencode/opencode.json": true, ".opencode/plugins/x.ts": true, ".opencode/plugin/x.js": true,
 		".opencode/tools/x.ts": true, ".opencode/tool/x.ts": true, ".opencode/package.json": true, ".opencode/tui.json": true,
 		".vscode/tasks.json": true, ".vscode/settings.json": true, ".vscode/mcp.json": true, ".idea/startup.xml": true, ".idea/workspace.xml": true,
 		".github/hooks/format.json": true, ".github/copilot/settings.json": true, ".husky/pre-commit": true, ".githooks/post-merge": true,

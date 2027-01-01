@@ -18,7 +18,7 @@ var startingFiles = []string{
 	// Codex, Cursor and OpenCode.
 	".codex/config.toml", ".codex/hooks.json", ".codex/hooks/",
 	".cursor/hooks.json", ".cursor/hooks/", ".cursor/mcp.json", ".cursor/worktrees.json",
-	"opencode.json", "opencode.jsonc", ".opencode/tui.json", ".opencode/tui.jsonc", ".opencode/package.json",
+	"opencode.json", "opencode.jsonc", "tui.json", "tui.jsonc", ".opencode/package.json",
 	".opencode/plugin/", ".opencode/plugins/", ".opencode/tool/", ".opencode/tools/",
 	// Editors, and the agent of VS Code.
 	".vscode/tasks.json", ".vscode/settings.json", ".vscode/mcp.json", ".idea/startup.xml", ".idea/workspace.xml",
@@ -27,11 +27,21 @@ var startingFiles = []string{
 	".husky/", ".githooks/",
 }
 
+// HooksIn marks those of changes that are in the folder, given from the project's top, that the
+// project's Git takes its hooks from.
+func HooksIn(changes []Change, folder string) {
+	under := folded(folder)
+	for i, c := range changes {
+		names := folded(c.Path)
+		changes[i].Hook = len(names) >= len(under) && slices.Equal(names[:len(under)], under)
+	}
+}
+
 // StartsPrograms reports whether c is a file by which programs start by themselves, also in a
 // folder further down, where somebody can open an editor or an agent too.
 func (c Change) StartsPrograms() bool {
 	names := folded(c.Path)
-	return slices.ContainsFunc(startingFiles, func(file string) bool {
+	return c.Hook || slices.ContainsFunc(startingFiles, func(file string) bool {
 		want := strings.Split(strings.TrimSuffix(file, "/"), "/")
 		for i := range names {
 			rest := names[i:]
