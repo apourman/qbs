@@ -73,8 +73,9 @@ const slow = 5 * time.Second
 
 // waits has what a page asked for, to say why it did not end.
 type waits struct {
-	mu   sync.Mutex
-	due  map[*http.Request]time.Time
+	mu  sync.Mutex
+	due map[*http.Request]time.Time
+	// last is when it last asked, or got an answer.
 	last time.Time
 }
 
@@ -87,6 +88,7 @@ func (w *waits) during(h http.HandlerFunc) http.Handler {
 		w.mu.Unlock()
 		defer func() {
 			w.mu.Lock()
+			w.last = time.Now()
 			delete(w.due, r)
 			w.mu.Unlock()
 		}()
@@ -102,7 +104,7 @@ func (w *waits) why() string {
 	var due []string
 	for r, since := range w.due {
 		if took := time.Since(since); took > slow {
-			due = append(due, fmt.Sprintf("%s %s for %.1f s", r.Method, r.URL, took.Seconds()))
+			due = append(due, fmt.Sprintf("%s %s for %.1f s", r.Method, r.URL.Path, took.Seconds()))
 		}
 	}
 	slices.Sort(due)
@@ -110,7 +112,7 @@ func (w *waits) why() string {
 	case len(due) > 0:
 		return "these answers were still due: " + strings.Join(due, ", ")
 	case quiet > slow:
-		return fmt.Sprintf("no answer was due, and it asked for nothing in the last %.1f s: the browser stood still, not qbs", quiet.Seconds())
+		return fmt.Sprintf("no answer was due, and nothing was asked or answered in the last %.1f s: the browser stood still, not qbs", quiet.Seconds())
 	}
 	return "no answer was due, and it still asked for more: the script waits for what never comes"
 }
@@ -126,7 +128,7 @@ var result = regexp.MustCompile(`data-result="([^"]*)"`)
 func Play(t *testing.T, script string, serve func() http.Handler) string {
 	t.Helper()
 	bin := Find(t)
-	h, opened, asked := serve(), time.Now(), &waits{due: map[*http.Request]time.Time{}}
+	h, opened, asked := serve(), time.Now(), &waits{due: map[*http.Request]time.Time{}, last: time.Now()}
 	srv := httptest.NewServer(asked.during(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/drive":
@@ -168,8 +170,8 @@ func dump(t *testing.T, bin, url string, why func() string) string {
 	// Under a virtual clock wait costs no real time. The clock stands still while
 	// an answer is due, so until, which asks for one, waits in real time.
 	// On Windows it says why it failed only when told to log.
-	// A page is drawn in its own thread. With another one for that, the two waited for each
-	// other for ever at times, when a page scrolled just after the browser started and the
+	// The thread that runs a page also draws it. With another one for that, the two waited for
+	// each other for ever at times, when a page scrolled just after the browser started and the
 	// clock stood still: in 1 of 25 starts on a busy computer, with every answer given.
 	cmd := exec.CommandContext(ctx, bin, "--disable-gpu", "--disable-threaded-compositing", "--no-sandbox", "--enable-logging=stderr", "--user-data-dir="+t.TempDir(),
 		"--dump-dom", "--virtual-time-budget=60000", url)
