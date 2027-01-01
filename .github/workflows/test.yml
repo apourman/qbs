@@ -3,7 +3,7 @@ name: Test
 on:
   pull_request:
   push:
-    branches: [next, master, fix/windows-tests-fast]
+    branches: [next, master]
 
 permissions:
   contents: read
@@ -37,7 +37,7 @@ jobs:
   # qbs on plain Windows, at every promotion. One machine would take half an hour, so each of these
   # takes its turn in the list of all tests, which Go makes: a new test is in one by itself.
   windows-part:
-    if: github.event_name == 'pull_request' && github.base_ref == 'master' || github.ref == 'refs/heads/fix/windows-tests-fast'
+    if: github.event_name == 'pull_request' && github.base_ref == 'master'
     runs-on: windows-latest
     timeout-minutes: 20
     strategy:
@@ -97,7 +97,7 @@ jobs:
   # The whole of it: green only when every part is, and every test ran in exactly one.
   windows:
     needs: windows-part
-    if: always() && (github.event_name == 'pull_request' && github.base_ref == 'master' || github.ref == 'refs/heads/fix/windows-tests-fast')
+    if: always() && github.event_name == 'pull_request' && github.base_ref == 'master'
     runs-on: ubuntu-latest
     env:
       LC_ALL: C
