@@ -56,7 +56,7 @@ func open(t *testing.T, folder, item, script string) {
 func TestAWorkerBuildsAnItemFromItsPage(t *testing.T) {
 	folder := harbor(t, map[string]string{
 		"001-crane": "!say Looking around.\n!run echo crane >>main.txt; mkdir -p tests; echo t >tests/crane.sh\n" + `!report {"summary": "There is a crane.", "checked": ["It lifts"], "left": ["The crane on Windows"], "look": ["Its colour"], "limits": ["Anything on Windows"]}`,
-		"002-rope":  "!run echo rope >rope.txt\n" + `!report {"summary": "There is a rope.", "checked": ["It holds"], "left": []}`,
+		"002-rope":  "!run echo rope >rope.txt; echo x >.mcp.json\n" + `!report {"summary": "There is a rope.", "checked": ["It holds"], "left": []}`,
 		"003-boat":  `!report {"summary": "", "left": [], "missing": "it needs .NET Framework, which is for Windows only"}`,
 	})
 	code := filepath.Join(folder, "harbor")
@@ -108,6 +108,7 @@ func TestAWorkerBuildsAnItemFromItsPage(t *testing.T) {
 		await until('the limit', () => says("Part of this project can't be checked in a sandbox: Anything on Windows."));
 		press('Give it to a worker');
 		await until('the work', () => says('Ready to bring in'));
+		check('a file that starts programs is not marked: ' + box().textContent, [...$$('.starts')].length === 1 && says('The chat cannot bring this in.'));
 		press('Bring it into the project');
 		await until('it to be done', () => status() === 'done');`)
 	open(t, folder, "003-boat", `

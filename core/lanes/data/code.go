@@ -311,7 +311,35 @@ func (c *Code) Keep(ctx context.Context, project lanes.Project, worker, base str
 		return "", nil, err
 	}
 	changes, err := c.changes(ctx, project, base, made)
+	if err != nil {
+		return made, changes, err
+	}
+	hooks, err := c.hooks(ctx, project)
+	if hooks != "" {
+		lanes.HooksIn(changes, hooks)
+	}
 	return made, changes, err
+}
+
+// hooks returns the folder in the project, from its top, that its Git takes hooks from, or "".
+// Not through at, which has Git take them from nowhere.
+func (c *Code) hooks(ctx context.Context, project lanes.Project) (string, error) {
+	folder, err := git(ctx, project.Code, nil, nil, "config", "--type=path", "--get", "core.hooksPath")
+	if code(err) == 1 { // it is not set
+		return "", nil
+	}
+	if err != nil || folder == "" {
+		return "", err
+	}
+	if filepath.IsAbs(folder) {
+		if folder, err = filepath.Rel(project.Code, folder); err != nil {
+			return "", nil // on another drive
+		}
+	}
+	if folder = path.Clean(filepath.ToSlash(folder)); !filepath.IsLocal(folder) || folder == "." {
+		return "", nil
+	}
+	return folder, nil
 }
 
 var kinds = map[string]lanes.ChangeKind{"A": lanes.Added, "D": lanes.Deleted}

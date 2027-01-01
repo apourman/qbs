@@ -192,6 +192,9 @@ stands still for a few seconds. It says so, and so it does when you have to sign
   way, nothing happens and qbs names the files. Nor does it when the work makes a folder of notes or
   `.claude` a link, or adds or changes `.claude/settings.local.json`, since either can lead qbs to any
   folder.
+- **Files that start programs by themselves,** such as the settings and hooks of an agent, the tasks and settings of an
+  editor or a Git hook, are marked **starts by itself**. The chat cannot bring in work that changes one. You can, with the
+  button, so read the file first.
 - **Work with a Git repository in it** neither comes in nor is copied to a folder. To Git that is any folder with a
   `HEAD`, `objects` and `refs`, or a `HEAD` and a `commondir`, and what its settings say would run on your computer. One
   that your project had before holds up nothing, unless the work changes something in it.

@@ -135,6 +135,21 @@ func TestAMessageForAWorkerIsHeardWheneverItComes(t *testing.T) {
 	}
 }
 
+func TestOnlyTheUserBringsInWhatStartsProgramsByItself(t *testing.T) {
+	work := ready("1")
+	work.ByChat, work.Tried, work.Changes = true, true, []lanes.Change{{Path: ".vscode/tasks.json", Kind: lanes.Added}}
+	kept := &shelf{workers: []lanes.Worker{work}}
+	bring := usecases.NewBringInWorkUseCase(kept, &crew{}, merges{}, &servers{})
+	got, err := bring.Execute(t.Context(), usecases.BringInWorkInput{Project: harbor, ID: "1", ByChat: true})
+	if err != nil || !strings.Contains(got.Merged.Refusal, `".vscode/tasks.json"`) || !strings.Contains(got.Merged.Refusal, "Only the user") || kept.workers[0].Brought.Commit != "" {
+		t.Errorf("the chat: %+v, %v", got.Merged, err)
+	}
+	got, err = bring.Execute(t.Context(), usecases.BringInWorkInput{Project: harbor, ID: "1"})
+	if err != nil || got.Merged.Refusal != "" || kept.workers[0].Brought.Commit == "" {
+		t.Errorf("the user: %+v, %v", got.Merged, err)
+	}
+}
+
 func TestWhatIsLeftOfTheChatsWorkIsInTheChat(t *testing.T) {
 	work := ready("1", "Windows")
 	work.ByChat, work.Tried = true, true

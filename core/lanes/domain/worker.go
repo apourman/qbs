@@ -434,6 +434,7 @@ func (w *Worker) Refusal() string {
 // ChatRefusal says why the chat may not bring in the work of w, or "". It may less than the
 // user, since what a worker wrote can mislead it.
 func (w *Worker) ChatRefusal() string {
+	starting := slices.IndexFunc(w.Changes, Change.StartsPrograms)
 	switch refusal := w.Refusal(); {
 	case refusal != "":
 		return refusal
@@ -441,6 +442,8 @@ func (w *Worker) ChatRefusal() string {
 		return "It did not end its work. Tell it to go on, start another one, or leave it to the user."
 	case !w.Tried:
 		return "Nobody checked it yet. Run something on its work first, which has to succeed."
+	case starting >= 0:
+		return "It changes " + named(w.Changes[starting].Path) + ", a file that can start programs on the user's computer by itself. Only the user can bring this work in, with the button on the worker's page."
 	}
 	return ""
 }

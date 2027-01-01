@@ -66,6 +66,32 @@ func TestWhatRunsInACheck(t *testing.T) {
 	}
 }
 
+func TestWhatStartsProgramsByItself(t *testing.T) {
+	for path, starts := range map[string]bool{
+		".claude/settings.json": true, ".claude/settings.local.json": true, ".claude/hooks/start.py": true, "web/.claude/settings.json": true,
+		".claude": true, ".claude/skills/deploy/.claude-plugin/plugin.json": true, ".claude/skills/deploy/hooks/hooks.json": true,
+		".claude/skills/deploy/.mcp.json": true, ".claude/skills/deploy/.lsp.json": true, ".mcp.json": true,
+		".codex/config.toml": true, ".codex/hooks.json": true, ".codex/hooks/stop.sh": true,
+		".cursor/hooks.json": true, ".cursor/hooks/a.sh": true, ".cursor/mcp.json": true, ".cursor/worktrees.json": true,
+		"opencode.json": true, "opencode.jsonc": true, "tui.json": true, "tui.jsonc": true, ".opencode/opencode.json": true, ".opencode/plugins/x.ts": true, ".opencode/plugin/x.js": true,
+		".opencode/tools/x.ts": true, ".opencode/tool/x.ts": true, ".opencode/package.json": true, ".opencode/tui.json": true,
+		".vscode/tasks.json": true, ".vscode/settings.json": true, ".vscode/mcp.json": true, ".idea/startup.xml": true, ".idea/workspace.xml": true,
+		".github/hooks/format.json": true, ".github/copilot/settings.json": true, ".husky/pre-commit": true, ".githooks/post-merge": true,
+		// Other spellings, which a file system takes for the same.
+		".Claude/Settings.JSON": true, ".claude./settings.json ": true, "CLAUDE~1/settings.json": true, ".claude/SETTIN~1.JSO": true,
+		"VSCODE~1/TASKS~1.JSO": true, "MCP~1.JSO": true, "HUSKY~2/pre-commit": true, "OPENCO~1.JSO": true,
+		// Words, which a worker may write, and what only runs when somebody runs it.
+		"main.go": false, "CLAUDE.md": false, "AGENTS.md": false, ".claude/skills/deploy/SKILL.md": false, ".claude/commands/ship.md": false,
+		".claude/agents/review.md": false, ".codex/AGENTS.md": false, ".cursor/rules/go.mdc": false, ".opencode/commands/a.md": false,
+		".vscode/launch.json": false, ".vscode/extensions.json": false, ".github/workflows/x.yml": false, ".idea/modules.xml": false,
+		"config/settings.json": false, "src/hooks/useCrane.ts": false, "mcp.json": false, "docs/claude~1.md": false,
+	} {
+		if got := (lanes.Change{Path: path}).StartsPrograms(); got != starts {
+			t.Errorf("%s: %v", path, got)
+		}
+	}
+}
+
 func TestSpaceForMore(t *testing.T) {
 	for name, c := range map[string]struct {
 		space        lanes.Space

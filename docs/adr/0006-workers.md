@@ -9,6 +9,10 @@ on its own copy of the project. The user sees what it did and brings it in, or n
 **Nothing that an agent wrote runs on the computer unless the user runs it.** Every choice below
 follows from that.
 
+Some files of a project start programs by themselves, without anybody building or testing: the settings and hooks of
+agents, what an editor runs when it opens a folder, and hooks of Git. `StartsPrograms` in `core/lanes/domain/starting.go`
+names them, and what is in the folder of the project that `core.hooksPath` names counts too. The page marks them, and only the user brings in work that changes one.
+
 ## How work goes in and comes back
 
 No folder of the project's code is shared with the sandbox. Its history goes in and the work comes back
