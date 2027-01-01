@@ -197,6 +197,13 @@ func TestAWorkerStartsInAProjectWithAPartOfItsFiles(t *testing.T) {
 // A worker does not wait for a Forgejo that says nothing, once the user stops it, and starts without one.
 func TestAWorkerStartsWithoutForgejo(t *testing.T) {
 	h := newHarbor(t)
+	h.holds = func(r *http.Request) { t.Errorf("one that is not there was asked %s", r.URL) }
+	gone := h.forgejo
+	gone.Absent = func(string) bool { return true }
+	h.code.Server = gone
+	h.starts(false)
+
+	h.code.Server = h.forgejo
 	ctx, stop := context.WithCancel(t.Context())
 	over := make(chan struct{})
 	h.holds = func(r *http.Request) {
@@ -210,11 +217,7 @@ func TestAWorkerStartsWithoutForgejo(t *testing.T) {
 		t.Errorf("stopped, it says %v after %v", err, time.Since(began))
 	}
 	close(over)
-	h.holds = func(r *http.Request) { t.Errorf("one that is not there was asked %s", r.URL) }
-	gone := h.forgejo
-	gone.Absent = func(string) bool { return true }
-	h.code.Server = gone
-	h.starts(false)
+
 	h.git(h.project.Code, "remote", "remove", "origin")
 	if start, refusal, err := h.code.Newest(t.Context(), h.project); err != nil || refusal != "" || start.Behind != "" || start.Commit != h.git(h.project.Code, "rev-parse", "next") {
 		t.Errorf("without an origin it starts from %+v, %q, %v", start, refusal, err)
