@@ -37,19 +37,20 @@ func standBetween(project string) (*goBetween, error) {
 	if err != nil {
 		return nil, err
 	}
-	where, err := git(project, nil, "rev-parse", "--show-object-format", "--path-format=absolute", "--git-common-dir", "--git-dir")
+	where, err := git(project, nil, "rev-parse", "--show-object-format", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
 		return nil, err
 	}
-	format, folders, _ := strings.Cut(where, "\n")
-	at, own, _ := strings.Cut(folders, "\n")
+	format, common, _ := strings.Cut(where, "\n")
 	// The user can have settings for one branch only.
-	head, err := os.ReadFile(filepath.Join(own, "HEAD"))
-	if err != nil {
+	head, err := git(project, nil, "symbolic-ref", "-q", "HEAD")
+	if err == nil {
+		head = "ref: " + head
+	} else if head, err = git(project, nil, "rev-parse", "HEAD"); err != nil { // it is on no branch
 		return nil, err
 	}
 	// Without this the history of a project that has only a part of it would seem broken.
-	shallow, err := os.ReadFile(filepath.Join(at, "shallow"))
+	shallow, err := os.ReadFile(filepath.Join(common, "shallow"))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
@@ -62,7 +63,7 @@ func standBetween(project string) (*goBetween, error) {
 		fmt.Fprintf(&packed, "%s %s\n", commit, name)
 	}
 	files := map[string]string{
-		"HEAD":        string(head),
+		"HEAD":        head + "\n",
 		"config":      "[core]\n\trepositoryformatversion = 1\n\tbare = true\n\tlongpaths = true\n[extensions]\n\tobjectformat = " + format + "\n",
 		"packed-refs": packed.String(),
 	}
@@ -73,16 +74,16 @@ func standBetween(project string) (*goBetween, error) {
 		files[name] = "ref: " + to + "\n"
 	}
 	// The user can have settings for the projects in one folder only, so it is in there too.
-	dir, err := os.MkdirTemp(at, "qbs-between-")
+	dir, err := os.MkdirTemp(common, "qbs-between-")
 	if err != nil {
 		return nil, err
 	}
 	b := &goBetween{project: project, dir: dir, still: slices.Concat(shared.Still, hooks), refs: refs,
-		env: []string{"GIT_DIR=" + dir, "GIT_OBJECT_DIRECTORY=" + filepath.Join(at, "objects")}}
+		env: []string{"GIT_DIR=" + dir, "GIT_OBJECT_DIRECTORY=" + filepath.Join(common, "objects")}}
 	err = os.Mkdir(filepath.Join(dir, "refs"), 0o700)
 	for name, text := range files {
-		at := filepath.Join(dir, name)
-		err = errors.Join(err, os.MkdirAll(filepath.Dir(at), 0o700), os.WriteFile(at, []byte(text), 0o600))
+		path := filepath.Join(dir, name)
+		err = errors.Join(err, os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, []byte(text), 0o600))
 	}
 	if err != nil {
 		b.drop()
@@ -113,7 +114,8 @@ func refsIn(dir string, env []string) (refs, links map[string]string, err error)
 // tell writes in the project what Git wrote here: what origin has, tags that are new, and where
 // branches go. It touches no branch of the project's own, and what changed there meanwhile stays.
 func (b *goBetween) tell() error {
-	// Where branches go comes first: while the project does not know what origin has, qbs sends it again.
+	// Where branches go comes first: while the project does not know what origin has, qbs sends it again
+	// and so makes up for what could not be written.
 	//
 	// ponytail: Git is asked once for each setting, so hundreds of branches take some seconds the first time.
 	settings, err := git("", nil, "config", "--file", filepath.Join(b.dir, "config"), "--null", "--list")
@@ -121,14 +123,16 @@ func (b *goBetween) tell() error {
 		return err
 	}
 	had, err := git(b.project, nil, "config", "--local", "--null", "--list")
+	if err != nil {
+		return err
+	}
 	for entry := range strings.SplitSeq(settings, "\x00") {
 		name, value, _ := strings.Cut(entry, "\n")
 		if as := "\x00" + name + "\n"; strings.HasPrefix(name, "branch.") && (strings.Count("\x00"+had, as) != 1 || !strings.Contains("\x00"+had, as+value+"\x00")) {
-			err = errors.Join(err, configure(b.project, projects.Config{name: {value}}))
+			if err := configure(b.project, projects.Config{name: {value}}); err != nil {
+				return err
+			}
 		}
-	}
-	if err != nil {
-		return err
 	}
 	now, _, err := refsIn(b.dir, b.env)
 	if err != nil {
@@ -143,29 +147,36 @@ func (b *goBetween) tell() error {
 	if err != nil {
 		return err
 	}
-	// Each line says what is there now, and Git changes nothing when that is no longer so.
-	var gone, changed strings.Builder
+	// Each says what is there now, and Git changes nothing when that is no longer so.
+	var gone, changed []string
 	for name, was := range b.refs {
 		if strings.HasPrefix(name, "refs/remotes/origin/") && here[name] == was && now[name] == "" && !strings.Contains(string(kept), " "+name+"\n") {
-			fmt.Fprintf(&gone, "delete %s %s\n", name, was)
+			gone = append(gone, fmt.Sprintf("delete %s %s\n", name, was))
 		}
 	}
 	for name, commit := range now {
 		if was := b.refs[name]; was != commit && here[name] == was && !strings.HasPrefix(name, "refs/heads/") {
-			fmt.Fprintf(&changed, "update %s %s %s\n", name, commit, cmp.Or(was, strings.Repeat("0", len(commit))))
+			changed = append(changed, fmt.Sprintf("update %s %s %s\n", name, commit, cmp.Or(was, strings.Repeat("0", len(commit)))))
 		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), long) // there can be very many
 	defer cancel()
 	// Git does both at once only when no branch is now a folder of others.
-	for _, changes := range []string{gone.String(), changed.String()} {
-		if changes == "" {
-			continue
-		}
-		if err := runTo(ctx, strings.NewReader(changes), io.Discard, io.Discard, b.project, nil, "git",
-			slices.Concat(b.still, []string{"update-ref", "--no-deref", "-m", "update by qbs", "--stdin"})...); err != nil {
-			return err
-		}
+	return errors.Join(b.write(ctx, gone), b.write(ctx, changed))
+}
+
+// write has Git make changes to the names in the project. Git makes all of them or none, so one that it
+// cannot make, such as of a name that another Git holds, is parted from the others.
+//
+// ponytail: when it can make none, it is asked twice for each of them.
+func (b *goBetween) write(ctx context.Context, changes []string) error {
+	if len(changes) == 0 {
+		return nil
 	}
-	return nil
+	err := runTo(ctx, strings.NewReader(strings.Join(changes, "")), io.Discard, io.Discard, b.project, nil, "git",
+		slices.Concat(b.still, []string{"update-ref", "--no-deref", "-m", "update by qbs", "--stdin"})...)
+	if half := len(changes) / 2; err != nil && half > 0 {
+		return cmp.Or(b.write(ctx, changes[:half]), b.write(ctx, changes[half:]))
+	}
+	return err
 }

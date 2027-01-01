@@ -20,13 +20,17 @@ account. In Setup, **In the Forgejo that comes with qbs** and **Start it** do th
 
 ## Your projects in it
 
-- **A new project** is saved there, as a private repository with `main` and `next`.
+- **A new project** is saved there, as a private repository with `main` and `next`. Like every push that qbs
+  makes itself, this first one runs no Git hooks, your own global ones included.
 - **A project that is only on this computer** gets a button on its page, **Save it in Forgejo**.
   In a terminal, `qbs save` in its folder does the same, and `qbs save <name>` names the repository.
 - **What a worker brings in** goes there within a minute, by itself, while qbs runs. Commits of
   your own are yours to send: `git push` asks for nothing while qbs runs, and the page says how many
   are not there yet, with **Save now**. Git asks `qbs git-credential` for the key, which gives it
   only while Forgejo runs.
+- **Where qbs itself signs in,** only the Git settings count that you made for yourself, with
+  `git config --global`. One that you made in a single project, such as a proxy or a certificate, has to be there
+  too for that.
 - **Large files that Git LFS keeps** go along, from the project's folder on this computer. The page never says
   that a project is saved while one is missing in Forgejo: it says how many, and **Save now** tries again and
   says why one is not taken. When this computer does not have one either, copy `.git/lfs` from the project's

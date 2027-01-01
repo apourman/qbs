@@ -278,7 +278,7 @@ func TestWhatIsDoneInAProjectMeanwhileStays(t *testing.T) {
 
 // When qbs cannot read what Git wrote, or only a part of it, the project loses nothing.
 func TestAProjectLosesNothingWhenWhatGitWroteCannotBeRead(t *testing.T) {
-	for what, text := range map[string]string{"packed-refs": "no such line", "refs/remotes/origin/next": ""} {
+	for what, text := range map[string]string{"packed-refs": "no such line", "refs/remotes/origin/main": "", "refs/remotes/origin/next": ""} {
 		t.Run(what, func(t *testing.T) {
 			f := newFleet(t)
 			f.write(f.Path(".gitconfig"), f.Read(".gitconfig")+"[fetch]\n\tprune = true\n")
@@ -307,16 +307,86 @@ func TestAProjectLosesNothingWhenWhatGitWroteCannotBeRead(t *testing.T) {
 				f.write(filepath.Join(made[0], filepath.FromSlash(what)), text)
 			}
 			err = data.CodeServers{Forgejo: f.forgejo}.Fetch(f.dir, f.URL+"/me/box.git", true)
-			if now := has(); strings.Count(now, "\n") != strings.Count(before, "\n") || what == "packed-refs" && (err == nil || now != before) {
+			if now := has(); err == nil || now != before {
 				t.Errorf("%v\nthe project had\n%s\nand has\n%s", err, before, now)
 			}
 		})
 	}
 }
 
+// A push that arrived counts, also when the project cannot be told of it. The next one tells it.
+func TestAPushCountsWhenTheProjectCannotBeTold(t *testing.T) {
+	for what, lock := range map[string]string{"what origin has": "refs/remotes/origin/main.lock", "where main goes": "config.lock"} {
+		t.Run(what, func(t *testing.T) {
+			f := newFleet(t)
+			lock := filepath.Join(f.dir, ".git", filepath.FromSlash(lock))
+			held := func(push func() error) {
+				t.Helper()
+				f.write(lock, "")
+				if err := push(); err != nil || !f.arrived() {
+					t.Errorf("the push counts as failed: %v", err)
+				}
+				if err := os.Remove(lock); err != nil {
+					t.Fatal(err)
+				}
+			}
+			told := func() {
+				t.Helper()
+				if left, err := f.save(); err != nil || left != (domain.LargeLeft{}) {
+					t.Errorf("the next one: %+v, %v", left, err)
+				}
+				if got := f.git(f.dir, "status", "-sb"); got != "## main...origin/main" {
+					t.Errorf("git status says %s", got)
+				}
+				if got, want := f.git(f.dir, "rev-parse", "origin/next"), f.git(f.bare(), "rev-parse", "next"); got != want {
+					t.Errorf("the project knows next at %s, not %s", got, want)
+				}
+			}
+			f.commit(map[string]string{"README.md": "# Box"})
+			f.git(f.dir, "branch", "next")
+			f.commit(map[string]string{"README.md": "# Box\n\nIt holds things."})
+			if what == "what origin has" {
+				held(func() error { _, err := f.save(); return err })
+				if got := f.git(f.dir, "for-each-ref", "--format=%(refname)", "refs/remotes"); got != "refs/remotes/origin/next" {
+					t.Errorf("with main held the project knows %q", got)
+				}
+				if got := f.git(f.dir, "remote"); got != "origin" {
+					t.Errorf("it has the remotes %q", got)
+				}
+			}
+			told()
+
+			f.commit(map[string]string{"README.md": "# The box"})
+			f.git(f.dir, "branch", "--unset-upstream")
+			f.forgejo.SignsIn = false // that would need the settings too
+			held(func() error { _, err := f.save(); return err })
+			told()
+		})
+	}
+	t.Run("a new project", func(t *testing.T) {
+		f := newFleet(t)
+		f.commit(map[string]string{"README.md": "# Box"})
+		box, err := f.forgejo.Create("box", "A box.")
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.write(filepath.Join(f.dir, ".git", "refs", "remotes", "origin", "main.lock"), "")
+		if err := f.forgejo.Push(f.dir, box); err != nil || !f.arrived() {
+			t.Errorf("the push counts as failed: %v", err)
+		}
+	})
+}
+
 // Projects that Git keeps in other ways go as any other, and Git in them goes on from there.
 func TestProjectsThatGitKeepsInOtherWaysAreSaved(t *testing.T) {
 	f := newFleet(t)
+	f.write(f.Path("on-main"), "[http]\n\textraHeader = X-Branch: main\n")
+	f.write(f.Path(".gitconfig"), f.Read(".gitconfig")+"[includeIf \"onbranch:main\"]\n\tpath = on-main\n")
+	f.meanwhile = func(r *http.Request) {
+		if strings.Contains(r.URL.Path, "/git-") && r.Header.Get("X-Branch") != "main" {
+			f.T.Errorf("%s came without the user's own setting for the branch", r.URL)
+		}
+	}
 	box := func(args ...string) string {
 		t.Helper()
 		if err := os.RemoveAll(f.bare()); err != nil {
@@ -331,7 +401,7 @@ func TestProjectsThatGitKeepsInOtherWaysAreSaved(t *testing.T) {
 		f.git(dir, "add", ".")
 		f.git(dir, "commit", "-qm", "docs: "+text)
 	}
-	init := func(args ...string) func(t *testing.T, dir string) string {
+	made := func(args ...string) func(t *testing.T, dir string) string {
 		return func(t *testing.T, dir string) string {
 			if said, err := exec.Command("git", append([]string{"init", "-q", "-b", "main", dir}, args...)...).CombinedOutput(); err != nil {
 				t.Skipf("this Git cannot: %s", said)
@@ -353,18 +423,18 @@ func TestProjectsThatGitKeepsInOtherWaysAreSaved(t *testing.T) {
 			return dir
 		}
 	}
-	for name, make := range map[string]func(t *testing.T, dir string) string{
+	for name, project := range map[string]func(t *testing.T, dir string) string{
 		"SHA-256": func(t *testing.T, dir string) string {
 			box("--object-format=sha256")
-			return init("--object-format=sha256")(t, dir)
+			return made("--object-format=sha256")(t, dir)
 		},
-		"reftable":                   init("--ref-format=reftable"),
-		"with .git elsewhere":        init("--separate-git-dir=" + f.Path("apart of it")),
+		"reftable":                   made("--ref-format=reftable"),
+		"with .git elsewhere":        made("--separate-git-dir=" + f.Path("apart of it")),
 		"a part of its history":      cloned("--depth=1"),
 		"a part of its files at Git": cloned("--filter=blob:none", "--no-checkout"),
 		"a worktree": func(t *testing.T, dir string) string {
 			tree := dir + "-tree"
-			f.git(init()(t, dir), "worktree", "add", "-q", "--detach", tree)
+			f.git(made()(t, dir), "worktree", "add", "-q", "--detach", tree)
 			f.git(dir, "checkout", "-q", "-b", "other")
 			f.git(tree, "checkout", "-q", "main")
 			return tree
@@ -374,7 +444,7 @@ func TestProjectsThatGitKeepsInOtherWaysAreSaved(t *testing.T) {
 			defer func(t *testing.T) { f.T = t }(f.T)
 			f.T = t
 			box()
-			dir := make(t, f.Path("repos", "x "+name+" é 日本 %d"))
+			dir := project(t, f.Path("repos", "x "+name+" é 日本 %d"))
 			if strings.HasPrefix(name, "a part of its files") {
 				// Git gets what the project lacks from its own origin, as the user signs in there.
 				f.write(f.Path(".gitconfig"), f.Read(".gitconfig")+"[credential \""+f.URL+"\"]\n\thelper = \"!f() { echo username=me; echo password="+machine.ForgejoToken+"; }; f\"\n")

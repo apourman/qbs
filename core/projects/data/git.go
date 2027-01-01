@@ -93,7 +93,10 @@ func publish(dir string, env []string, known, address string, settings ...string
 	if _, err = git(dir, env, append(args, "-u", "origin", "main")...); err == nil {
 		_, err = git(dir, env, append(args, "origin", "main:next")...)
 	}
-	return errors.Join(err, between.tell())
+	// As with a push of Git's own, the code is there all the same when the project cannot be told now. The
+	// next one tells it.
+	_ = between.tell()
+	return err
 }
 
 // asOrigin are the settings with which a push goes to address as if origin were a remote at
