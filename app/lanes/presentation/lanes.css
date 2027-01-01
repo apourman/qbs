@@ -25,6 +25,7 @@ qbs-worker { border-bottom:1px solid var(--line); padding:16px 22px; }
 .wk .files summary::before { content:"▸"; color:var(--faint); } .wk .files [open] > summary::before { content:"▾"; }
 .wk .files .path { font:13px ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap:anywhere; flex:1; min-width:160px; }
 .wk .files .runs { font-size:12px; font-weight:600; border:1px solid var(--bug); color:var(--bug); border-radius:999px; padding:0 8px; }
+.wk .files .starts { font-size:12px; font-weight:600; border:1px solid var(--bug); background:var(--bug); color:var(--panel); border-radius:999px; padding:0 8px; }
 .wk .files .num { white-space:nowrap; }
 .wk pre { margin:0; border-top:1px solid var(--line); background:var(--code); padding:8px 0; max-height:420px; overflow:auto; font:12.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .wk pre span { display:block; padding:0 12px; white-space:pre-wrap; overflow-wrap:anywhere; min-height:1.55em; }

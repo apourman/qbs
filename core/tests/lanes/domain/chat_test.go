@@ -59,6 +59,9 @@ func TestAChatBringsInOnlyWhatEndedAndWasTried(t *testing.T) {
 		"failed":      {func(w *domain.Worker) { w.State = domain.Failed }, false},
 		"in already":  {func(w *domain.Worker) { w.Brought.Commit = "def" }, false},
 		"nothing new": {func(w *domain.Worker) { w.Made = "" }, false},
+		"a hook": {func(w *domain.Worker) {
+			w.Changes = []domain.Change{{Path: "main.go"}, {Path: ".claude/settings.json"}}
+		}, false},
 	} {
 		w := made
 		if c.change(&w); (w.ChatRefusal() == "") != c.allowed {

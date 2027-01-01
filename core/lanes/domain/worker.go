@@ -437,6 +437,9 @@ func (w *Worker) ChatRefusal() string {
 	switch refusal := w.Refusal(); {
 	case refusal != "":
 		return refusal
+	case slices.ContainsFunc(w.Changes, Change.StartsPrograms):
+		file := w.Changes[slices.IndexFunc(w.Changes, Change.StartsPrograms)]
+		return "It changes " + named(file.Path) + ", a file that can start programs on the user's computer by itself. Only the user can bring this work in, with the button on the worker's page."
 	case w.State != Finished:
 		return "It did not end its work. Tell it to go on, start another one, or leave it to the user."
 	case !w.Tried:

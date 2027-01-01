@@ -402,6 +402,8 @@ type changeView struct {
 	Removed int              `json:"removed"`
 	// Runs says that it is named like a test or a build script.
 	Runs bool `json:"runs"`
+	// Starts says that it is a file by which programs start by themselves.
+	Starts bool `json:"starts"`
 }
 
 type reportView struct {
@@ -435,7 +437,7 @@ func viewWorker(w lanes.Worker) workerView {
 		Steps:  views(w.Steps, func(s lanes.Step) stepView { return stepView{s.Said, s.Text} }),
 		Branch: w.From.Branch, Behind: w.From.Behind, Made: w.Made != "",
 		Changes: views(w.Changes, func(c lanes.Change) changeView {
-			return changeView{c.Path, c.Kind, c.Added, c.Removed, c.RunsInCheck()}
+			return changeView{c.Path, c.Kind, c.Added, c.Removed, c.RunsInCheck(), c.StartsPrograms()}
 		}),
 		Report: reportView{w.Report.Summary, texts(w.Report.Checked), texts(w.Report.Left), texts(w.Report.Look), w.Report.Question},
 		Waits:  w.WaitsForCheck(), Checked: w.Checked, Brought: w.Brought.Branch, Large: w.Brought.LargeNote(), Copy: w.Copy,
