@@ -113,6 +113,23 @@ func refsIn(dir string, env []string) (refs, links map[string]string, err error)
 // tell writes in the project what Git wrote here: what origin has, tags that are new, and where
 // branches go. It touches no branch of the project's own, and what changed there meanwhile stays.
 func (b *goBetween) tell() error {
+	// Where branches go comes first: while the project does not know what origin has, qbs sends it again.
+	//
+	// ponytail: Git is asked once for each setting, so hundreds of branches take some seconds the first time.
+	settings, err := git("", nil, "config", "--file", filepath.Join(b.dir, "config"), "--null", "--list")
+	if err != nil {
+		return err
+	}
+	had, err := git(b.project, nil, "config", "--local", "--null", "--list")
+	for entry := range strings.SplitSeq(settings, "\x00") {
+		name, value, _ := strings.Cut(entry, "\n")
+		if as := "\x00" + name + "\n"; strings.HasPrefix(name, "branch.") && (strings.Count("\x00"+had, as) != 1 || !strings.Contains("\x00"+had, as+value+"\x00")) {
+			err = errors.Join(err, configure(b.project, projects.Config{name: {value}}))
+		}
+	}
+	if err != nil {
+		return err
+	}
 	now, _, err := refsIn(b.dir, b.env)
 	if err != nil {
 		return err
@@ -138,7 +155,7 @@ func (b *goBetween) tell() error {
 			fmt.Fprintf(&changed, "update %s %s %s\n", name, commit, cmp.Or(was, strings.Repeat("0", len(commit))))
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), patience)
+	ctx, cancel := context.WithTimeout(context.Background(), long) // there can be very many
 	defer cancel()
 	// Git does both at once only when no branch is now a folder of others.
 	for _, changes := range []string{gone.String(), changed.String()} {
@@ -150,17 +167,5 @@ func (b *goBetween) tell() error {
 			return err
 		}
 	}
-	// ponytail: Git is asked once for each setting, so hundreds of branches take some seconds the first time.
-	settings, err := git("", nil, "config", "--file", filepath.Join(b.dir, "config"), "--null", "--list")
-	if err != nil {
-		return err
-	}
-	had, err := git(b.project, nil, "config", "--local", "--null", "--list")
-	for entry := range strings.SplitSeq(settings, "\x00") {
-		name, value, _ := strings.Cut(entry, "\n")
-		if as := "\x00" + name + "\n"; strings.HasPrefix(name, "branch.") && (strings.Count("\x00"+had, as) != 1 || !strings.Contains("\x00"+had, as+value+"\x00")) {
-			err = errors.Join(err, configure(b.project, projects.Config{name: {value}}))
-		}
-	}
-	return err
+	return nil
 }
