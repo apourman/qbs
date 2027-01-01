@@ -48,10 +48,10 @@ var carrier = &http.Client{CheckRedirect: client.CheckRedirect}
 // errCut is the error of a sending that its user ended.
 var errCut = errors.New("Sending it was cut off. qbs goes on with it the next time.")
 
-// stillIn returns what runs Git in dir without running anything of the project's.
+// stillIn returns what runs Git in dir without running anything of the project's, or going to a server.
 func stillIn(ctx context.Context, dir string) func(in io.Reader, out io.Writer, args ...string) error {
 	return func(in io.Reader, out io.Writer, args ...string) error {
-		return runTo(ctx, in, out, io.Discard, dir, []string{"GIT_TERMINAL_PROMPT=0"}, "git", slices.Concat(shared.Still, args)...)
+		return runTo(ctx, in, out, io.Discard, dir, append([]string{"GIT_TERMINAL_PROMPT=0"}, shared.NoServer...), "git", slices.Concat(shared.Still, args)...)
 	}
 }
 
@@ -78,9 +78,9 @@ func pointersIn(dir string, paths map[string][]string) (n int, err error) {
 	return n, err
 }
 
-// pointsAt returns the large files that the history of refs in dir points at, each once.
-func pointsAt(ctx context.Context, dir string, refs []string) ([]names.LargeFile, error) {
-	git := stillIn(ctx, dir)
+// pointsAt returns the large files that the history of refs points at, each once. git runs Git on the
+// repository that has it.
+func pointsAt(git func(in io.Reader, out io.Writer, args ...string) error, refs []string) ([]names.LargeFile, error) {
 	var objects bytes.Buffer
 	// Those that are too large for a pointer stay out.
 	small := "--filter=blob:limit=" + strconv.Itoa(shared.LongestPointer+1)
@@ -200,7 +200,26 @@ func (l largeFolder) close() {
 func (f Forgejo) look(dir string, login projects.Login, to projects.Repository, refs []string, does string) (left projects.LargeLeft, here []lacking, from largeFolder, err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), sending)
 	defer cancel()
-	files, err := pointsAt(ctx, dir, refs)
+	said, err := git(dir, nil, "config", "--null", "--list")
+	if err != nil {
+		return left, nil, from, err
+	}
+	rest, way, err := f.partialOf(configIn(said))
+	if err != nil {
+		return left, nil, from, err
+	}
+	read := stillIn(ctx, dir)
+	if rest.name != "" {
+		between, err := standBetween(dir, rest)
+		if err != nil {
+			return left, nil, from, err
+		}
+		defer between.drop()
+		read = func(in io.Reader, out io.Writer, args ...string) error {
+			return between.run(ctx, way, in, out, args...)
+		}
+	}
+	files, err := pointsAt(read, refs)
 	if err != nil || len(files) == 0 {
 		return left, nil, from, err
 	}

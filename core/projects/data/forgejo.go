@@ -406,6 +406,91 @@ func signing(login projects.Login, name string) (env []string, clean *strings.Re
 	return env, strings.NewReplacer(sign, "(token)", token, "(token)")
 }
 
+// way is how Git goes to address: signed in where that is in this Forgejo, and else as the user's
+// settings have it.
+func (f Forgejo) way(address string) (to route, ours bool, err error) {
+	to = route{url: address, clean: func(err error) error { return err }}
+	there, ours := f.Named(address)
+	if !ours {
+		return to, false, nil
+	}
+	login, err := f.login()
+	if err != nil {
+		return to, true, err
+	}
+	return signedInAt(login, there.Name), true, nil
+}
+
+// signedInAt is the way to the repository called name of the Forgejo of login.
+func signedInAt(login projects.Login, name string) route {
+	env, clean := signing(login, name)
+	return route{server: "Forgejo", url: direct(login.Address) + "/" + name + ".git", env: env, clean: func(err error) error { return errors.New(clean.Replace(err.Error())) }}
+}
+
+// partialOf is partialOf for a project that may get the others from this Forgejo, and how Git goes there.
+func (f Forgejo) partialOf(config projects.Config) (partial, route, error) {
+	rest := partialOf(config)
+	if rest.name == "" {
+		return rest, route{}, nil
+	}
+	to, _, err := f.way(rest.address)
+	rest.address = to.url
+	return rest, to, err
+}
+
+// Fetch implements lanes.CodeServer.
+func (f Forgejo) Fetch(ctx context.Context, dir string) error {
+	return f.atOrigin(ctx, dir, nil, io.Discard, "fetch", "--quiet", "--no-recurse-submodules", "origin")
+}
+
+// Pack implements lanes.CodeServer.
+func (f Forgejo) Pack(ctx context.Context, dir, commit string, pack io.Writer) error {
+	return f.atOrigin(ctx, dir, strings.NewReader(commit+"\n"), pack, "pack-objects", "--quiet", "--stdout", "--revs", "--delta-base-offset")
+}
+
+// atOrigin runs Git for the project in dir where it may go to origin. When that is in this Forgejo, Git
+// signs in there as for Send. Anywhere else it works as the project has it, and does not sign in here.
+func (f Forgejo) atOrigin(ctx context.Context, dir string, in io.Reader, out io.Writer, args ...string) error {
+	said, _ := git(dir, nil, "remote", "get-url", "--all", "origin") // as the settings lead there
+	first, _, _ := strings.Cut(said, "\n")                           // where Git fetches from, when there are several
+	to, ours, err := f.way(first)
+	if err != nil {
+		return err
+	}
+	if !ours {
+		hooks, err := shared.Off(ctx, dir, `^hook\..*\.event$`, "enabled=false")
+		if err != nil {
+			return err
+		}
+		settings := slices.Concat(shared.Still, hooks)
+		if at := f.ConnectedAddress(); at != "" {
+			settings = append(settings, "-c", "credential."+at+".helper=")
+		}
+		return runTo(ctx, in, out, io.Discard, dir, []string{"GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=never", "LC_ALL=C"}, "git", append(settings, args...)...)
+	}
+	said, err = git(dir, nil, "config", "--null", "--list")
+	if err != nil {
+		return err
+	}
+	config := configIn(said)
+	rest, _, err := f.partialOf(config)
+	if err != nil {
+		return err
+	}
+	between, err := standBetween(dir, rest)
+	if err != nil {
+		return err
+	}
+	defer between.drop()
+	settings := []string{"-c", "remote.origin.url=" + to.url}
+	for _, what := range []string{"fetch", "tagopt", "prune"} { // which names the project wants from there
+		for _, value := range config["remote.origin."+what] {
+			settings = append(settings, "-c", "remote.origin."+what+"="+value)
+		}
+	}
+	return errors.Join(between.run(ctx, to, in, out, append(settings, args...)...), between.tell())
+}
+
 // reaches returns the route to the repository at address, when that is on the user's Forgejo.
 func (f Forgejo) reaches(address string) (to route, ours bool, err error) {
 	host, name := projects.Owned(address)
@@ -434,8 +519,8 @@ func (f Forgejo) reaches(address string) (to route, ours bool, err error) {
 	case host != mine && host != byKey:
 		return to, false, nil
 	}
-	env, clean := signing(login, found.FullName)
-	to = route{server: "Forgejo", url: direct(login.Address) + "/" + found.FullName + ".git", webOnly: f.withoutSSH(login.Address), env: env, clean: func(err error) error { return errors.New(clean.Replace(err.Error())) }}
+	to = signedInAt(login, found.FullName)
+	to.webOnly = f.withoutSSH(login.Address)
 	to.keep = func(dir string) error {
 		here := f.repository(found)
 		return errors.Join(setOrigin(dir, here.Address), f.signIn(dir, login.Address, here))
@@ -622,7 +707,7 @@ func (f Forgejo) Send(dir string, to projects.Repository, branches []string, tag
 	if len(branches) > 0 {
 		ctx, cancel := context.WithTimeout(context.Background(), sending)
 		defer cancel()
-		between, err := standBetween(dir)
+		between, err := standBetween(dir, partial{}) // sendLarge got all that the project lacked
 		if err != nil {
 			return left, err
 		}

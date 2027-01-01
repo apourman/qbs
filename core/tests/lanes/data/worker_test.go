@@ -19,6 +19,7 @@ import (
 	"github.com/apourman/qbs/core/lanes/data"
 	"github.com/apourman/qbs/core/lanes/domain"
 	"github.com/apourman/qbs/core/lanes/usecases"
+	projectfiles "github.com/apourman/qbs/core/projects/data"
 	files "github.com/apourman/qbs/core/shared/data"
 	shared "github.com/apourman/qbs/core/shared/domain"
 	"github.com/apourman/qbs/tools/testkit/machine"
@@ -103,7 +104,7 @@ func newLane(t *testing.T) lane {
 	signIns := data.SignIns{Dir: filepath.Join(home, "sign-ins")}
 	kept := &data.Folder{Dir: filepath.Join(home, "lanes")}
 	l := lane{T: t, home: home, server: filepath.Join(home, "server.git"), project: domain.Project{Name: "harbor", Code: filepath.Join(home, "repos", "harbor")},
-		kept: kept, shift: &data.Shift{Workers: kept.Workers}, calls: &data.Calls{}, code: &data.Code{Folder: kept}, rooms: data.Rooms{Sandboxes: made, SignIns: signIns, Size: size, Notes: notesOf(home), Kit: kit(home)}, agent: data.Claude{Sandboxes: made, SignIns: signIns}}
+		kept: kept, shift: &data.Shift{Workers: kept.Workers}, calls: &data.Calls{}, code: &data.Code{Folder: kept, Server: projectfiles.Forgejo{}}, rooms: data.Rooms{Sandboxes: made, SignIns: signIns, Size: size, Notes: notesOf(home), Kit: kit(home)}, agent: data.Claude{Sandboxes: made, SignIns: signIns}}
 	if err := os.MkdirAll(l.project.Code, 0o755); err != nil {
 		t.Fatal(err)
 	}

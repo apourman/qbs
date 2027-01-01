@@ -64,7 +64,7 @@ func wireLanes(sandboxes sandboxCases) laneCases {
 	}
 	return laneCases{
 		rooms: rooms, servers: &lanefiles.Servers{}, stages: lanefiles.Stages{Rooms: rooms, Disks: filepath.Join(share, "lanes-disks")},
-		kept: kept, shift: &lanefiles.Shift{Most: kept.AtOnce, Workers: kept.Workers, Locks: filepath.Join(share, "lanes-held")}, calls: &lanefiles.Calls{}, code: &lanefiles.Code{Folder: kept},
+		kept: kept, shift: &lanefiles.Shift{Most: kept.AtOnce, Workers: kept.Workers, Locks: filepath.Join(share, "lanes-held")}, calls: &lanefiles.Calls{}, code: &lanefiles.Code{Folder: kept, Server: forgejoHost(sandboxes)},
 		agents: lanes.Agents{claude, codex, lanefiles.OpenCode{Sandboxes: sandboxes.counted}}, talker: claude,
 	}
 }

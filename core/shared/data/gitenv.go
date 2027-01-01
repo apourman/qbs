@@ -17,9 +17,16 @@ var elsewhere = []string{
 	"GIT_WORK_TREE",
 }
 
-// GitEnviron is the environment to start Git in. A Git hook or alias sets
-// variables that would have it act on the repository qbs was started from.
-func GitEnviron() []string {
+// NoServer keeps Git from going to a server by itself, for what a project lacks that has only a
+// part of its files. Git before 2.45 may know only the second.
+var NoServer = []string{"GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=none"}
+
+// GitEnviron is the environment to start Git in that looks at what is on this computer.
+func GitEnviron() []string { return append(GitEnvironForServers(), NoServer...) }
+
+// GitEnvironForServers is the one for Git that goes to a server or to another repository. A Git hook
+// or alias sets variables that would have it act on the repository qbs was started from.
+func GitEnvironForServers() []string {
 	return slices.DeleteFunc(os.Environ(), func(entry string) bool {
 		name, _, _ := strings.Cut(entry, "=")
 		return slices.Contains(elsewhere, name)

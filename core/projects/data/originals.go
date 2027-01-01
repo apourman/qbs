@@ -180,21 +180,29 @@ func (s *standIn) settings() (projects.Config, error) {
 	if err := s.Git(&out, nil, "config", "--file", s.Join(s.repository, "config"), "--no-includes", "--null", "--list"); err != nil {
 		return nil, err
 	}
+	return configIn(out.String()), nil
+}
+
+// configIn reads what git config --null --list says.
+func configIn(said string) projects.Config {
 	config := projects.Config{}
-	for entry := range strings.SplitSeq(out.String(), "\x00") {
+	for entry := range strings.SplitSeq(said, "\x00") {
 		if name, value, _ := strings.Cut(entry, "\n"); name != "" {
 			config[name] = append(config[name], value)
 		}
 	}
-	return config, nil
+	return config
 }
+
+// inSettings writes a word between the quotes of a settings file.
+var inSettings = strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`)
 
 func (s *standIn) settingsFile() string {
 	text := "[core]\n\trepositoryformatversion = 1\n\tbare = false\n"
 	for _, name := range plain {
 		if value := s.config.One(name); value != "" {
 			section, key, _ := strings.Cut(name, ".")
-			text += fmt.Sprintf("[%s]\n\t%s = \"%s\"\n", section, key, strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`).Replace(value))
+			text += fmt.Sprintf("[%s]\n\t%s = \"%s\"\n", section, key, inSettings.Replace(value))
 		}
 	}
 	return text

@@ -136,6 +136,16 @@ type KeepNotes interface {
 	Execute(project Project) (tooBig []string, err error)
 }
 
+// CodeServer goes to the server that the code of a project comes from, which is its remote called
+// origin.
+type CodeServer interface {
+	// Fetch gets what the server has that is new into the project in the folder dir.
+	Fetch(ctx context.Context, dir string) error
+	// Pack writes commit of the project in dir with its history, as Git packs it. What is missing in a
+	// project that has only a part of its files comes from the server.
+	Pack(ctx context.Context, dir, commit string, pack io.Writer) error
+}
+
 // BacklogDesk is where workers ask for what they may not write themselves.
 type BacklogDesk interface {
 	// For returns what answers worker, who works on project.

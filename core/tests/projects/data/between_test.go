@@ -480,6 +480,103 @@ func TestProjectsThatGitKeepsInOtherWaysAreSaved(t *testing.T) {
 	}
 }
 
+// What a project lacks that has only a part of its files comes from where it came from, by the user's
+// settings. Only what reads the files gets it.
+func TestTheRestOfAProjectComesByTheUsersSettings(t *testing.T) {
+	for _, from := range []string{"Forgejo", "GitHub"} {
+		t.Run(from, func(t *testing.T) {
+			f := newFleet(t)
+			asked, signed, theirs, rest, remote := 0, 0, 0, f.URL+"/me/box.git", "origin"
+			other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if asked++; r.Header.Get("Authorization") != "" {
+					signed++
+				}
+				w.Header().Set("WWW-Authenticate", `Basic realm="another"`)
+				http.Error(w, "sign in", http.StatusUnauthorized)
+			}))
+			defer other.Close()
+			t.Setenv("no_proxy", "")
+			t.Setenv("NO_PROXY", "")
+			there := f.bare()
+			if from == "GitHub" { // where the user's own Git signs in
+				there, rest, remote = f.Path("github", "octo", "box"), "https://github.com/octo/box.git", "first"
+				f.git(f.Home, "config", "--global", "credential.https://github.com.helper", "!gh auth git-credential")
+			}
+			f.git(f.Home, "init", "-q", "--bare", "-b", "main", there)
+			f.git(there, "config", "uploadpack.allowFilter", "true")
+			for _, text := range []string{"one", "two", "three"} {
+				f.commit(map[string]string{"README.md": text, "ship.png": machine.Pointer(text)})
+			}
+			f.git(f.dir, "push", "-q", there, "main")
+			part := f.Path("repos", "part")
+			f.git(f.Home, "clone", "-q", "--filter=blob:none", "file://"+filepath.ToSlash(there), part)
+			lacks := func() int {
+				return strings.Count(f.git(part, "rev-list", "--objects", "--branches", "--missing=print"), "?")
+			}
+			had := lacks()
+			f.git(part, "config", "remote.origin.url", rest)
+			if from == "GitHub" {
+				f.git(part, "remote", "rename", "origin", remote)
+			} else { // as after saving it, Git signs in by itself
+				f.git(part, "config", "credential."+f.URL+".helper", "!f() { echo username=me; echo password="+machine.ForgejoToken+"; }; f")
+			}
+			// What the project itself names has no part in it.
+			f.git(part, "config", "remote."+remote+".proxy", other.URL)
+			f.git(part, "config", "http."+strings.TrimSuffix(rest, "box.git")+".proxy", other.URL)
+			f.meanwhile = func(*http.Request) { theirs++ }
+
+			// A look at its commits gets nothing, also where a branch leads to one that is not here.
+			f.write(filepath.Join(part, ".git", "refs", "remotes", "origin", "gone"), strings.Repeat("12", 20)+"\n")
+			if holds, err := (data.Checkout{}).Holds(part, "main", strings.Repeat("34", 20)); holds || err != nil {
+				t.Errorf("it holds what nobody has: %v", err)
+			}
+			_, _ = data.Checkout{}.Unsent(part, "main", "a worker")
+			_, _, _ = data.Checkout{}.Branches(part)
+			if had == 0 || lacks() != had || asked+theirs > 0 {
+				t.Errorf("of %d files it lacks %d after a look, for which Forgejo was asked %d times and another server %d times, %d of them signed in", had, lacks(), theirs, asked, signed)
+			}
+			if err := os.Remove(filepath.Join(part, ".git", "refs", "remotes", "origin", "gone")); err != nil {
+				t.Fatal(err)
+			}
+
+			f.git(part, "commit", "-q", "--allow-empty", "-m", "feat: more")
+			saved, err := usecases.NewSaveProjectUseCase(data.Checkout{}, f.forgejo, &data.Reports{}).Execute(usecases.SaveProjectInput{Dir: part, Name: "box"})
+			if err != nil || saved.Refusal != "" || saved.Left.All != 3 || asked > 0 {
+				t.Errorf("saving it: %+v, %v, and another server was asked %d times, %d of them signed in", saved, err, asked, signed)
+			}
+			if lacks() != 0 || f.git(f.bare(), "rev-parse", "main") != f.git(part, "rev-parse", "main") {
+				t.Errorf("it lacks %d of its files, and Forgejo has main at %s", lacks(), f.git(f.bare(), "rev-parse", "main"))
+			}
+			f.git(f.bare(), "fsck", "--strict", "--full")
+		})
+	}
+}
+
+// Git goes to no address for the rest of a project that qbs would not go to.
+func TestTheRestOfAProjectComesFromNoOddAddress(t *testing.T) {
+	f := newFleet(t)
+	f.commit(map[string]string{"README.md": "# Box"})
+	box, err := f.forgejo.Create("box", "A box.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	from, part, ran := f.Path("first"), f.Path("repos", "part"), f.Path("ran")
+	f.git(f.Home, "clone", "-q", "--bare", f.dir, from)
+	f.git(from, "config", "uploadpack.allowFilter", "true")
+	f.git(f.Home, "clone", "-q", "--no-checkout", "--filter=blob:none", "file://"+filepath.ToSlash(from), part)
+	f.git(part, "config", "remote.origin.url", "ext::"+filepath.ToSlash(machine.Script(t, f.Path("bin", "own"), "#!/bin/sh\necho ran >'"+filepath.ToSlash(ran)+"'\n")))
+	f.git(part, "config", "protocol.ext.allow", "always")
+	if _, err := f.forgejo.Left(part, box); err == nil {
+		t.Error("it says what is left of files that it cannot read")
+	}
+	if _, err := f.forgejo.Send(part, box, []string{"main"}, domain.AllTags, all); err == nil {
+		t.Error("it was sent without its files")
+	}
+	if said, err := os.ReadFile(ran); err == nil {
+		t.Errorf("the address of the project was run: %s", said)
+	}
+}
+
 // A Forgejo can be under https, and below a path. That this computer trusts it is a setting of the user's.
 func TestAForgejoUnderHTTPS(t *testing.T) {
 	for _, path := range []string{"", "/code"} {

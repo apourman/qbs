@@ -15,6 +15,7 @@ import (
 	lanefiles "github.com/apourman/qbs/core/lanes/data"
 	lanes "github.com/apourman/qbs/core/lanes/domain"
 	workers "github.com/apourman/qbs/core/lanes/usecases"
+	projectfiles "github.com/apourman/qbs/core/projects/data"
 	shared "github.com/apourman/qbs/core/shared/domain"
 	standins "github.com/apourman/qbs/tools/testkit/sandboxes"
 )
@@ -48,7 +49,7 @@ func aWorkerInARealSandbox(ctx context.Context, t *testing.T, sandboxes shared.S
 
 	signIns := lanefiles.SignIns{Dir: filepath.Join(dir, "sign-ins")}
 	kept, shift := &lanefiles.Folder{Dir: filepath.Join(dir, "lanes")}, &lanefiles.Shift{}
-	code := &lanefiles.Code{Folder: kept}
+	code := &lanefiles.Code{Folder: kept, Server: projectfiles.Forgejo{}}
 	rooms := roomsIn(dir, sandboxes, size, nil)
 	agent := lanefiles.Claude{Sandboxes: sandboxes, SignIns: signIns}
 	name := project.Sandbox(1)

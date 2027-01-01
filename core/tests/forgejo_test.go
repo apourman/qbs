@@ -21,6 +21,8 @@ import (
 
 	forgejofiles "github.com/apourman/qbs/core/forgejo/data"
 	forgejo "github.com/apourman/qbs/core/forgejo/usecases"
+	lanefiles "github.com/apourman/qbs/core/lanes/data"
+	lanes "github.com/apourman/qbs/core/lanes/domain"
 	projectfiles "github.com/apourman/qbs/core/projects/data"
 	projects "github.com/apourman/qbs/core/projects/domain"
 	making "github.com/apourman/qbs/core/projects/usecases"
@@ -382,6 +384,7 @@ func savesLargeFiles(t *testing.T, address, key string) {
 	if left, err := ours.Left(dir, saved.Repository); err != nil || left != (projects.LargeLeft{All: 1}) {
 		t.Errorf("then Forgejo lacks %+v, %v", left, err)
 	}
+	startsAWorker(t, home, dir, key, saved.Repository, ours)
 
 	back := func(name string) (dir string, small int) {
 		t.Helper()
@@ -444,5 +447,33 @@ func endHard(t *testing.T, dir string) {
 	}
 	if ended == 0 {
 		t.Fatal("no machine was running")
+	}
+}
+
+// startsAWorker has a worker start in a project that has only a part of its files, from what is newest in
+// the real Forgejo. dir has the same project with all of them.
+func startsAWorker(t *testing.T, home, dir, key string, of projects.Repository, ours projectfiles.Forgejo) {
+	t.Helper()
+	part := filepath.Join(home, "part")
+	machine.Git(t, home, "clone", "-q", "--no-checkout", "--filter=blob:none", strings.Replace(of.Address, "://", "://me:"+key+"@", 1), part)
+	machine.Git(t, part, "remote", "set-url", "origin", of.Address)
+	if lacks := machine.Git(t, part, "rev-list", "--objects", "--all", "--missing=print"); !strings.Contains(lacks, "?") {
+		t.Errorf("it lacks nothing:\n%s", lacks)
+	}
+	if left, err := ours.Left(part, of); err != nil || left != (projects.LargeLeft{All: 1}) {
+		t.Errorf("for a part of it Forgejo lacks %+v, %v", left, err)
+	}
+	machine.Git(t, dir, "commit", "-q", "--allow-empty", "-m", "A newer one")
+	if _, err := ours.Send(dir, of, []string{"main"}, projects.ReachedTags, func(projects.Sending) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	code, project := &lanefiles.Code{Folder: &lanefiles.Folder{Dir: filepath.Join(home, "lanes")}, Server: ours}, lanes.Project{Name: "part", Code: part}
+	start, refusal, err := code.Newest(t.Context(), project)
+	if want := strings.TrimSpace(machine.Git(t, dir, "rev-parse", "main")); err != nil || refusal != "" || start.Behind != "" || start.Commit != want {
+		t.Fatalf("it starts from %+v, %q, %v, and not from %s", start, refusal, err, want)
+	}
+	var bundle bytes.Buffer
+	if err := code.Pack(t.Context(), project, start.Commit, &bundle); err != nil || bundle.Len() == 0 {
+		t.Errorf("its worker gets %d bytes, %v", bundle.Len(), err)
 	}
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/apourman/qbs/core/lanes/data"
 	"github.com/apourman/qbs/core/lanes/domain"
+	projectfiles "github.com/apourman/qbs/core/projects/data"
 	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
@@ -78,7 +79,7 @@ func TestAWorkerBringsNoPointerToOtherNotes(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			code := &data.Code{Folder: &data.Folder{Dir: filepath.Join(home, "lanes")}}
+			code := &data.Code{Folder: &data.Folder{Dir: filepath.Join(home, "lanes")}, Server: projectfiles.Forgejo{}}
 			w := domain.Worker{ID: "1", From: domain.Start{Branch: "next", Commit: strings.TrimSpace(base)}}
 			if err := code.Pack(t.Context(), project, w.From.Commit, &bytes.Buffer{}); err != nil {
 				t.Fatal(err)

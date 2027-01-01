@@ -412,7 +412,7 @@ func (c CodeServers) Fetch(dir, address string, tags bool) error {
 	if err != nil {
 		return err
 	}
-	between, err := standBetween(dir)
+	between, err := standBetween(dir, partial{}) // qbs made it, so it has all of its files
 	if err != nil {
 		return err
 	}

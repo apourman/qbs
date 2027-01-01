@@ -30,7 +30,8 @@ account. In Setup, **In the Forgejo that comes with qbs** and **Start it** do th
   only while Forgejo runs.
 - **Where qbs itself signs in,** only the Git settings count that you made for yourself, with
   `git config --global`. One that you made in a single project, such as a proxy or a certificate, has to be there
-  too for that.
+  too for that. qbs signs in to save a project, to send what a worker made, to get what is new before one starts,
+  and to get the rest of a project that you cloned with `--filter`.
 - **Large files that Git LFS keeps** go along, from the project's folder on this computer. The page never says
   that a project is saved while one is missing in Forgejo: it says how many, and **Save now** tries again and
   says why one is not taken. When this computer does not have one either, copy `.git/lfs` from the project's

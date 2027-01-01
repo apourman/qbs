@@ -12,6 +12,7 @@ import (
 	"github.com/apourman/qbs/core/lanes/data"
 	"github.com/apourman/qbs/core/lanes/domain"
 	"github.com/apourman/qbs/core/lanes/usecases"
+	projectfiles "github.com/apourman/qbs/core/projects/data"
 	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
@@ -46,7 +47,7 @@ func (l *lane) killedQbs(id string, over <-chan struct{}) {
 		l.Fatal(err)
 	}
 	l.kept = &data.Folder{Dir: filepath.Join(l.home, "after")}
-	l.shift, l.calls, l.code = &data.Shift{Workers: l.kept.Workers}, &data.Calls{}, &data.Code{Folder: l.kept}
+	l.shift, l.calls, l.code = &data.Shift{Workers: l.kept.Workers}, &data.Calls{}, &data.Code{Folder: l.kept, Server: projectfiles.Forgejo{}}
 }
 
 // TestAQbsThatWasKilledLosesNoWork takes away what a qbs knows while its worker works, as a crash

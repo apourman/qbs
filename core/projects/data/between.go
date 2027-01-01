@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -24,14 +25,34 @@ type goBetween struct {
 	// env has Git work in it, and still has Git run nothing there and leave the commits alone: its
 	// upkeep would take those that only the project knows for left over.
 	env, still []string
-	// refs are the project's branches and tags as they were when it was made.
-	refs map[string]string
+	// refs are the project's branches and tags as they were when it was made, and links its names that
+	// only stand for another one.
+	refs, links map[string]string
 }
 
-// standBetween makes the one for the project in the folder project, which drop removes.
+// partial is the remote from which a project that has only a part of its files gets the others. name
+// is "" when it has all.
+type partial struct{ name, address, filter string }
+
+// partialOf returns the one of a project with the settings config, unless Git may not go there.
+//
+// ponytail: Git would ask all of several. Hardly a project has more than one.
+func partialOf(config projects.Config) partial {
+	for _, name := range slices.Sorted(maps.Keys(config)) {
+		remote, ok := strings.CutSuffix(name, ".url")
+		short, named := strings.CutPrefix(remote, "remote.")
+		if ok && named && (config[remote+".promisor"] != nil || short == config.One("extensions.partialclone")) && projects.Reachable(config[name][0]) {
+			return partial{short, config[name][0], config.One(remote + ".partialclonefilter")}
+		}
+	}
+	return partial{}
+}
+
+// standBetween makes the one for the project in the folder project, which drop removes. What the
+// project lacks comes from rest.
 //
 // ponytail: one that is cut off stays in the project's .git, with no more than names and ids in it.
-func standBetween(project string) (*goBetween, error) {
+func standBetween(project string, rest partial) (*goBetween, error) {
 	// Since 2.54 Git runs hooks that stand in its settings too, wherever core.hooksPath leads.
 	hooks, err := shared.Off(context.Background(), project, `^hook\..*\.event$`, "enabled=false")
 	if err != nil {
@@ -62,11 +83,12 @@ func standBetween(project string) (*goBetween, error) {
 	for name, commit := range refs {
 		fmt.Fprintf(&packed, "%s %s\n", commit, name)
 	}
-	files := map[string]string{
-		"HEAD":        head + "\n",
-		"config":      "[core]\n\trepositoryformatversion = 1\n\tbare = true\n\tlongpaths = true\n[extensions]\n\tobjectformat = " + format + "\n",
-		"packed-refs": packed.String(),
+	config := "[core]\n\trepositoryformatversion = 1\n\tbare = true\n\tlongpaths = true\n[extensions]\n\tobjectformat = " + format + "\n"
+	if rest.name != "" {
+		config += fmt.Sprintf("[remote \"%s\"]\n\turl = \"%s\"\n\tpromisor = true\n\tpartialclonefilter = \"%s\"\n",
+			inSettings.Replace(rest.name), inSettings.Replace(rest.address), inSettings.Replace(rest.filter))
 	}
+	files := map[string]string{"HEAD": head + "\n", "config": config, "packed-refs": packed.String()}
 	if shallow != nil {
 		files["shallow"] = string(shallow)
 	}
@@ -78,7 +100,7 @@ func standBetween(project string) (*goBetween, error) {
 	if err != nil {
 		return nil, err
 	}
-	b := &goBetween{project: project, dir: dir, still: slices.Concat(shared.Still, hooks), refs: refs,
+	b := &goBetween{project: project, dir: dir, still: slices.Concat(shared.Still, hooks), refs: refs, links: links,
 		env: []string{"GIT_DIR=" + dir, "GIT_OBJECT_DIRECTORY=" + filepath.Join(common, "objects")}}
 	err = os.Mkdir(filepath.Join(dir, "refs"), 0o700)
 	for name, text := range files {
@@ -93,6 +115,15 @@ func standBetween(project string) (*goBetween, error) {
 }
 
 func (b *goBetween) drop() { _ = os.RemoveAll(b.dir) }
+
+// run runs Git in it, on the way to a server.
+func (b *goBetween) run(ctx context.Context, to route, in io.Reader, out io.Writer, args ...string) error {
+	err := runTo(ctx, in, out, io.Discard, b.project, slices.Concat(alone, to.env, b.env), "git", slices.Concat(b.still, args)...)
+	if err != nil {
+		err = to.clean(err)
+	}
+	return err
+}
 
 // refsIn returns the commit of each branch and tag that Git finds in dir with env, by its name, and
 // apart from them what those lead to that only stand for another one, as origin/HEAD does.
@@ -111,8 +142,9 @@ func refsIn(dir string, env []string) (refs, links map[string]string, err error)
 	return refs, links, err
 }
 
-// tell writes in the project what Git wrote here: what origin has, tags that are new, and where
-// branches go. It touches no branch of the project's own, and what changed there meanwhile stays.
+// tell writes in the project what Git wrote here: what origin has and which of its branches is the
+// usual one, tags that are new, and where branches go. It touches no branch of the project's own, and
+// what changed there meanwhile stays.
 func (b *goBetween) tell() error {
 	// Where branches go comes first: while the project does not know what origin has, qbs sends it again
 	// and so makes up for what could not be written.
@@ -134,7 +166,7 @@ func (b *goBetween) tell() error {
 			}
 		}
 	}
-	now, _, err := refsIn(b.dir, b.env)
+	now, links, err := refsIn(b.dir, b.env)
 	if err != nil {
 		return err
 	}
@@ -143,7 +175,7 @@ func (b *goBetween) tell() error {
 	if err != nil {
 		return err
 	}
-	here, _, err := refsIn(b.project, nil)
+	here, there, err := refsIn(b.project, nil)
 	if err != nil {
 		return err
 	}
@@ -162,7 +194,14 @@ func (b *goBetween) tell() error {
 	ctx, cancel := context.WithTimeout(context.Background(), long) // there can be very many
 	defer cancel()
 	// Git does both at once only when no branch is now a folder of others.
-	return errors.Join(b.write(ctx, gone), b.write(ctx, changed))
+	err = errors.Join(b.write(ctx, gone), b.write(ctx, changed))
+	for name, to := range links {
+		if b.links[name]+there[name]+here[name] == "" {
+			_, wrong := git(b.project, nil, slices.Concat(b.still, []string{"symbolic-ref", "-m", "update by qbs", name, to})...)
+			err = errors.Join(err, wrong)
+		}
+	}
+	return err
 }
 
 // write has Git make changes to the names in the project. Git makes all of them or none, so one that it

@@ -46,7 +46,7 @@ func runUntil(ctx context.Context, remarks io.Writer, dir string, env []string, 
 func runTo(ctx context.Context, in io.Reader, out, remarks io.Writer, dir string, env []string, name string, args ...string) error {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
-	cmd.Env = append(shared.GitEnviron(), env...)
+	cmd.Env = append(shared.GitEnvironForServers(), env...)
 	// A child that outlives the program could hold its output open.
 	cmd.WaitDelay = time.Second
 	var problem strings.Builder
@@ -75,23 +75,24 @@ type said struct {
 func (s said) Error() string { return s.words }
 func (s said) Unwrap() error { return s.error }
 
+// git runs Git on what is on this computer.
 func git(dir string, env []string, args ...string) (string, error) {
-	return run(dir, append([]string{"GIT_TERMINAL_PROMPT=0"}, env...), "git", args...)
+	return run(dir, slices.Concat([]string{"GIT_TERMINAL_PROMPT=0"}, shared.NoServer, env), "git", args...)
 }
 
 // publish sends main in dir to address, first as main, which a new repository then shows,
 // and then as next. It works as if origin were a remote at known, and settings are what
 // else Git needs to know for it.
 func publish(dir string, env []string, known, address string, settings ...string) error {
-	between, err := standBetween(dir)
+	between, err := standBetween(dir, partial{}) // a new project has all of its files
 	if err != nil {
 		return err
 	}
 	defer between.drop()
-	env = slices.Concat(env, between.env)
+	env = slices.Concat(env, between.env, []string{"GIT_TERMINAL_PROMPT=0"})
 	args := slices.Concat(between.still, asOrigin(known, address, settings...), []string{"push", "-q"})
-	if _, err = git(dir, env, append(args, "-u", "origin", "main")...); err == nil {
-		_, err = git(dir, env, append(args, "origin", "main:next")...)
+	if _, err = run(dir, env, "git", append(args, "-u", "origin", "main")...); err == nil {
+		_, err = run(dir, env, "git", append(args, "origin", "main:next")...)
 	}
 	// As with a push of Git's own, the code is there all the same when the project cannot be told now. The
 	// next one tells it.
