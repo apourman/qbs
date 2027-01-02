@@ -3,8 +3,11 @@ package domain
 import (
 	"html"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
+
+	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
 // Kind says what a note is.
@@ -18,14 +21,20 @@ const (
 	Remembered Kind = "memory"
 	// Ticket is a legacy ticket file kept under a spec. It is only searched.
 	Ticket Kind = "ticket"
+	// Own is a note that belongs to no project.
+	Own Kind = "own"
 )
 
+// Loose stands in place of a project for the notes that belong to none. No project is
+// listed under this name, which Windows allows no folder.
+const Loose = ":notes"
+
 // Note is one Markdown or HTML file in a project's specs, research, artifacts
-// or memory.
+// or memory, or of no project.
 type Note struct {
 	Project string
 	// Path is where the note is in its project, without a leading dot:
-	// specs/auth/spec.md.
+	// specs/auth/spec.md. That of a Loose one is below the notes folder.
 	Path string
 	// Area is the directory the note sits in below its folder, or "".
 	Area    string
@@ -44,11 +53,21 @@ var (
 	marks       = strings.NewReplacer("`", "", "**", "")
 )
 
+// Shows reports whether a note of no project may show the file at path below the notes
+// folder, such as a picture: one that is not hidden, and not in a folder of left, which
+// names those at the top that hold no such note. Some disks take App for app, so case makes
+// no difference.
+func Shows(path string, left []string) bool {
+	parts := strings.Split(path, "/")
+	out := func(folder string) bool { return strings.EqualFold(folder, parts[0]) }
+	return !slices.ContainsFunc(parts, Hidden) && (len(parts) == 1 || !slices.ContainsFunc(left, out))
+}
+
 // IsNote reports whether the file at path, as in Note.Path, is a note.
 func IsNote(path string) bool {
 	folder, name, _ := strings.Cut(path, "/")
 	switch {
-	case folder == "backlog" || path == "artifacts/index.md" || path == Memory+"/MEMORY.md":
+	case folder == "backlog" || slices.Contains(shared.NoteLists, path):
 		return false
 	case strings.HasSuffix(name, ".md"):
 		return true
@@ -64,7 +83,17 @@ func NewNote(project, path string, changed time.Time, content string) Note {
 	if len(parts) > 2 {
 		note.Area = parts[1]
 	}
-	switch parts[0] {
+	folder := parts[0]
+	if project == Loose {
+		// Its area is the folder it is in, unless that is the one new notes go to.
+		folder, note.Area = Loose, ""
+		if dir := strings.Join(parts[:len(parts)-1], "/"); dir != shared.LooseFolder {
+			note.Area = dir
+		}
+	}
+	switch folder {
+	case Loose:
+		note.Kind = Own
 	case "specs":
 		note.Kind = Spec
 		if strings.Contains(path, "/tickets/") {
@@ -72,7 +101,7 @@ func NewNote(project, path string, changed time.Time, content string) Note {
 		}
 	case "research":
 		note.Kind = Research
-	case Memory:
+	case shared.Memory:
 		note.Kind = Remembered
 	default:
 		note.Kind = Page
@@ -97,9 +126,13 @@ func NewNote(project, path string, changed time.Time, content string) Note {
 		}
 		note.Text = strings.TrimSpace(content)
 		if heading, rest, ok := heading(note.Text); ok {
-			note.Text = rest
+			named := marks.Replace(heading)
 			if note.Title == "" {
-				note.Title = marks.Replace(heading)
+				note.Title = named
+			}
+			// A note of no project may become an item, which must lose no line of it.
+			if note.Kind != Own || note.Title == named {
+				note.Text = rest
 			}
 		}
 	}
@@ -107,6 +140,9 @@ func NewNote(project, path string, changed time.Time, content string) Note {
 		note.Title = file
 		if file == "spec.md" && note.Area != "" {
 			note.Title = note.Area + " spec"
+		}
+		if note.Kind == Own {
+			note.Title = strings.TrimSuffix(file, ".md")
 		}
 	}
 	return note

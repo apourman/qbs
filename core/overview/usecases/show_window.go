@@ -16,7 +16,8 @@ func NewShowWindowUseCase(window overview.InstalledWindow, version string) ShowW
 
 // ShownWindow is qbs's own window as Version and updates shows it.
 type ShownWindow struct {
-	// Here says that this computer has such a window at all, which is in WSL alone.
+	// Here says that this computer has such a window at all, as WSL does, and Windows where
+	// qbs is installed.
 	Here bool
 	overview.Window
 	// Behind says that it is older than the qbs that runs, or than the one that waits.

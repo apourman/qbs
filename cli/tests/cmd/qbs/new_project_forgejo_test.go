@@ -11,10 +11,10 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/apourman/qbs/tools/testkit/machine"
 )
@@ -31,7 +31,7 @@ func realForgejo(t *testing.T) (url string, token func(user, scopes string) stri
 	t.Helper()
 	program, err := exec.LookPath("podman")
 	if err != nil {
-		t.Skip("no podman to run a Forgejo with")
+		t.Skip("no podman to run a Forgejo with; a plain Windows has no Linux containers")
 	}
 	env := os.Environ() // the test changes HOME, where podman keeps its images
 	podman := func(args ...string) (string, error) {
@@ -54,22 +54,21 @@ func realForgejo(t *testing.T) (url string, token func(user, scopes string) stri
 		"-e", "FORGEJO__migrations__ALLOW_LOCALNETWORKS=true", image); err != nil {
 		t.Fatalf("start Forgejo: %v %s", err, out)
 	}
-	t.Cleanup(func() { _, _ = podman("rm", "-f", "-t", "0", name) })
+	t.Cleanup(func() { _, _ = podman("rm", "-f", "-v", "-t", "0", name) })
 	at, err := podman("port", name, "3000")
 	if err != nil {
 		t.Fatal(err)
 	}
 	url = "http://" + at
-	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(100 * time.Millisecond) {
-		if res, err := http.Get(url + "/api/v1/version"); err == nil {
-			res.Body.Close()
-			if res.StatusCode == http.StatusOK {
-				break
-			}
+	if !machine.Until(func() bool {
+		res, err := http.Get(url + "/api/v1/version")
+		if err != nil {
+			return false
 		}
-		if time.Now().After(deadline) {
-			t.Fatal("Forgejo did not start")
-		}
+		res.Body.Close()
+		return res.StatusCode == http.StatusOK
+	}) {
+		t.Fatal("Forgejo did not start")
 	}
 	for _, user := range []string{"me", "octo"} {
 		if out, err := podman("exec", name, "forgejo", "admin", "user", "create", "--username", user, "--random-password", "--email", user+"@example.com", "--must-change-password=false"); err != nil {
@@ -143,6 +142,20 @@ func ghFor(t *testing.T, url, token string) http.Handler {
 			for _, key := range keys["list"].([]any) {
 				fmt.Fprintln(w, key.(map[string]any)["key"])
 			}
+		case strings.HasSuffix(args[1], "/tags"):
+			said, _ := api(t, url, token, "GET", "/"+args[1], nil)
+			list, _ := said["list"].([]any)
+			for _, one := range list {
+				tag := one.(map[string]any)
+				fmt.Fprintln(w, tag["name"], tag["commit"].(map[string]any)["sha"])
+			}
+		case strings.HasSuffix(args[1], "/branches"):
+			said, _ := api(t, url, token, "GET", "/"+args[1], nil)
+			list, _ := said["list"].([]any)
+			for _, one := range list {
+				branch := one.(map[string]any)
+				fmt.Fprintln(w, branch["name"], branch["commit"].(map[string]any)["id"])
+			}
 		case strings.Contains(args[1], "/commits/"):
 			branch, status := api(t, url, token, "GET", "/"+strings.Replace(args[1], "/commits/", "/branches/", 1), nil)
 			if status != http.StatusOK {
@@ -170,11 +183,9 @@ func TestNewProjectWithARealForgejo(t *testing.T) {
 		return said
 	}
 	script := "#!/bin/sh\nout=$(printf '%s\\n' \"$@\" | curl -s -w '\\n%{http_code}' --data-binary @- " + gh.URL + ")\ncode=${out##*\n}; out=${out%\n*}\n[ \"$code\" -lt 400 ] || { echo \"$out\" >&2; exit 1; }\nprintf '%s\\n' \"$out\"\n"
-	if err := os.WriteFile(c.Path("bin", "gh"), []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	machine.Script(t, c.Path("bin", "gh"), script)
 	// This qbs takes the real one for the address Forgejo gives itself.
-	c.Page = page(t, sync.OnceValues(func() (string, error) { return build(version, url, taken) }), c.Path("repos"))
+	c.Page = page(t, sync.OnceValues(func() (string, error) { return build(version, url, taken, nil) }), c.Path("repos"))
 
 	c.change("disconnect-forgejo", "{}")
 	if got := c.setup(); !strings.Contains(got, `"nearby":{"address":"`+url+`","version":"1`) {
@@ -213,10 +224,8 @@ func TestNewProjectWithARealForgejo(t *testing.T) {
 	// Forgejo does part of its work on a push after it has answered.
 	await := func(what, owner, token, want string) {
 		t.Helper()
-		for deadline := time.Now().Add(20 * time.Second); heads(owner, token) != want; time.Sleep(200 * time.Millisecond) {
-			if time.Now().After(deadline) {
-				t.Fatalf("%s has %s, want %s", what, heads(owner, token), want)
-			}
+		if !machine.Until(func() bool { return heads(owner, token) == want }) {
+			t.Fatalf("%s has %s, want %s", what, heads(owner, token), want)
 		}
 	}
 	head := gitSays(t, code, "rev-parse", "HEAD")
@@ -235,11 +244,38 @@ func TestNewProjectWithARealForgejo(t *testing.T) {
 		t.Errorf("%d mirrors and %d keys after three runs, want one of each", m, k)
 	}
 
+	// later adds work to the project, saves it in Forgejo and returns what both should then have.
+	later := func(message string) string {
+		t.Helper()
+		machine.Git(t, code, "commit", "-q", "--allow-empty", "-m", message)
+		if runtime.GOOS == "windows" { // the project signs in with the token by itself there
+			t.Setenv("GIT_TERMINAL_PROMPT", "0")
+			t.Setenv("GIT_ASKPASS", "")
+			machine.Git(t, code, "push", "-q")
+		} else {
+			sign := "http.extraHeader=Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte("me:"+mine))
+			machine.Git(t, code, "-c", sign, "push", "-q", url+"/me/recipe-box.git", "main")
+		}
+		return gitSays(t, code, "rev-parse", "HEAD") + " " + head
+	}
 	// Later work reaches the copy by itself.
-	machine.Git(t, code, "commit", "-q", "--allow-empty", "-m", "feat: later work")
-	sign := "http.extraHeader=Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte("me:"+mine))
-	machine.Git(t, code, "-c", sign, "push", "-q", url+"/me/recipe-box.git", "main")
-	await("the copy", "octo", theirs, gitSays(t, code, "rev-parse", "HEAD")+" "+head)
+	await("the copy", "octo", theirs, later("feat: later work"))
+
+	// The page's switch: off ends the sending, and on again brings the copy up to date, with
+	// the key from before still on the repository.
+	press := func(what string) {
+		t.Helper()
+		if said := machine.Request(c.Page, "POST", "http://localhost/api/copies/recipe-box/"+what, "{}").Body.String(); said != nothingWrong {
+			t.Fatal(what, ": ", said)
+		}
+	}
+	press("stop")
+	if left, _ := api(t, url, mine, "GET", "/repos/me/recipe-box/push_mirrors", nil); len(left["list"].([]any)) != 0 {
+		t.Errorf("switched off, and Forgejo still sends: %v", left)
+	}
+	want := later("feat: work while it was off")
+	press("copy")
+	await("the copy, switched on again", "octo", theirs, want)
 
 	// A renamed repository leaves its old name free.
 	if _, status := api(t, url, mine, "PATCH", "/repos/me/recipe-box", map[string]any{"name": "recipes"}); status != http.StatusOK {
@@ -252,7 +288,7 @@ func TestNewProjectWithARealForgejo(t *testing.T) {
 	}
 	// Without the copy: the repository on GitHub still has the old name.
 	steps, last := c.Create(strings.Replace(recipeBox, `"copy":true`, `"copy":false`, 1))
-	if got := strings.Join(steps, ", "); got != "home done, code done, forgejo done, work done" {
+	if got := strings.Join(steps, ", "); got != "home done, code done, memories done, forgejo done, work done" {
 		t.Fatalf("with the old name: %v, then %v", steps, last)
 	}
 	// This client follows redirects, so only the name tells the two apart.

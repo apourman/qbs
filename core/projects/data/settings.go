@@ -10,6 +10,8 @@ import (
 	"slices"
 
 	projects "github.com/apourman/qbs/core/projects/domain"
+	shared "github.com/apourman/qbs/core/shared/data"
+	names "github.com/apourman/qbs/core/shared/domain"
 )
 
 // Settings keeps the user's choices in a file below their home directory, Home.
@@ -21,7 +23,8 @@ type settingsFile struct {
 	// EarlierNotes is left out of the file until the user moves their notes.
 	EarlierNotes []string `json:"earlierNotes,omitempty"`
 	// NoGitHub is left out of the file until the user disconnects GitHub.
-	NoGitHub bool `json:"noGitHub,omitempty"`
+	NoGitHub   bool                `json:"noGitHub,omitempty"`
+	FirstStart projects.FirstStart `json:"firstStart,omitempty"`
 }
 
 func (s Settings) path() string { return filepath.Join(s.Home, ".config", "qbs", "settings.json") }
@@ -29,16 +32,16 @@ func (s Settings) path() string { return filepath.Join(s.Home, ".config", "qbs",
 // Settings reads the file.
 func (s Settings) Settings() (projects.Settings, error) {
 	var file settingsFile
-	data, err := os.ReadFile(s.path())
+	data, err := shared.ReadFile(s.path())
 	if err == nil {
 		err = json.Unmarshal(data, &file)
 	}
 	switch {
 	case err != nil:
-	case file.Code != "" && file.Code.Refusal() != "":
+	case file.Code != "" && file.Code.ChoiceRefusal() != "":
 		err = fmt.Errorf("it has no such code as %q", file.Code)
 	case file.Notes != "" && !filepath.IsAbs(file.Notes):
-		err = fmt.Errorf("its notes folder %q must start with /", file.Notes)
+		err = fmt.Errorf("its notes folder %q is not a whole path", file.Notes)
 	}
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return projects.Settings{}, fmt.Errorf("qbs cannot read your choices. Correct or delete %s: %w", s.path(), err)
@@ -98,5 +101,31 @@ func keep(path, text string) error {
 	if err = errors.Join(err, file.Close()); err != nil {
 		return err
 	}
-	return os.Rename(file.Name(), path)
+	return shared.Rename(file.Name(), path)
+}
+
+// NotesFoldersOf returns the notes folders of the qbs on the system that from is, that of new
+// projects first, by the same rules as here.
+func NotesFoldersOf(from shared.Original) ([]string, error) {
+	home, err := from.Home()
+	if err != nil {
+		return nil, err
+	}
+	var file settingsFile
+	text, err := from.Read(from.Join(home, ".config", "qbs", "settings.json"), names.MaxFile)
+	if err == nil {
+		err = json.Unmarshal(text, &file)
+	}
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("The choices of the qbs there cannot be read: %w", err)
+	}
+	own, vault := from.Join(home, "qbs-notes"), from.Join(home, "vault")
+	if file.Notes == "" {
+		there, err := from.Real(own, vault)
+		if err != nil {
+			return nil, err
+		}
+		file.Notes = projects.UsualNotes(own, vault, there[0].Path != "", there[1].Dir)
+	}
+	return append([]string{file.Notes}, file.EarlierNotes...), nil
 }

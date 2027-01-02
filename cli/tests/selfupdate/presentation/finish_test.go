@@ -3,9 +3,11 @@ package presentation_test
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/apourman/qbs/cli/selfupdate/presentation"
+	shared "github.com/apourman/qbs/core/shared/domain"
 	workflows "github.com/apourman/qbs/core/workflows/usecases"
 )
 
@@ -34,6 +36,8 @@ func TestFinishPrintsALineForEachPart(t *testing.T) {
 		"a window that is current": {finishUpdate{{Name: "Windows window"}}, "the Windows window was up to date\n", "", nil},
 		"one fails": {finishUpdate{{Name: "skills", Err: broken}, {Name: "agents", Updated: true}},
 			"could not update the skills: broken?in two\nupdated the agents\n", "updating the agents\n", presentation.ErrPartFailed},
+		"Windows takes the window for a virus": {finishUpdate{{Name: "Windows window", Err: fmt.Errorf("replace it: %w", shared.TakenForVirus{Err: broken})}},
+			"could not update the Windows window: Windows took the new one for a virus. The earlier one is still there and works. Try again later\n", "", presentation.ErrPartFailed},
 	} {
 		var out, doing bytes.Buffer
 		err := presentation.Commands{FinishUpdate: c.parts}.Finish(nil, &out, &doing)

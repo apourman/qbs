@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	overview "github.com/apourman/qbs/core/overview/domain"
+	shared "github.com/apourman/qbs/core/shared/data"
 )
 
 // ownWindow is where qbs's own window is, or would be, as WSL sees it: in this user's own
@@ -19,6 +20,16 @@ import (
 func ownWindow() (string, error) {
 	local, err := localAppData()
 	return filepath.Join(local, "qbs", "qbs-window.exe"), err
+}
+
+// installedWindow is where the window that belongs to this qbs is, or would be: on Windows
+// beside this program, and in WSL where ownWindow says.
+func installedWindow() (string, error) {
+	if runtime.GOOS != "windows" {
+		return ownWindow()
+	}
+	program, err := os.Executable()
+	return filepath.Join(filepath.Dir(program), "qbs-window.exe"), err
 }
 
 // versionNote is the file beside window that says which release it came from, as the line
@@ -29,7 +40,7 @@ func versionNote(window string) string {
 	return filepath.Join(filepath.Dir(window), "qbs-window.version")
 }
 
-// InstalledWindow reads the window that AddWindowIcon installed. Asking Windows where this
+// InstalledWindow reads the window that qbs app --icon installed. Asking Windows where this
 // user's programs are takes a moment, so it asks until it has an answer, and then no more.
 type InstalledWindow struct {
 	mu   sync.Mutex
@@ -42,14 +53,15 @@ func (w *InstalledWindow) where() (string, error) {
 	if w.path != "" {
 		return w.path, nil
 	}
-	path, err := ownWindow()
+	path, err := installedWindow()
 	if err == nil {
 		w.path = path
 	}
 	return path, err
 }
 
-// Read returns the window that is there, with its version when the note is about that file.
+// Read returns the window that is there, with its version when the note is about that file. On
+// Windows itself a qbs without one was not installed there, and has none to speak of.
 func (w *InstalledWindow) Read() (overview.Window, bool, error) {
 	if _, here := (Desktop{}).OwnWindowRuns(); !here {
 		return overview.Window{}, false, nil
@@ -60,7 +72,7 @@ func (w *InstalledWindow) Read() (overview.Window, bool, error) {
 	}
 	program, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return overview.Window{}, true, nil
+		return overview.Window{}, runtime.GOOS != "windows", nil
 	}
 	if err != nil {
 		// Something is there, which is more than a Windows that says nothing tells.
@@ -75,24 +87,40 @@ func (w *InstalledWindow) Read() (overview.Window, bool, error) {
 	return window, true, nil
 }
 
-// OwnWindowRuns takes Windows to have the processor that qbs was built for, as WSL does.
+// OwnWindowRuns takes Windows to have the processor that qbs was built for.
 func (Desktop) OwnWindowRuns() (processor string, ok bool) {
-	return runtime.GOARCH, os.Getenv("WSL_DISTRO_NAME") != ""
+	return runtime.GOARCH, runtime.GOOS == "windows" || os.Getenv("WSL_DISTRO_NAME") != ""
 }
 
 // OwnWindow starts the installed window as the icon does, and as contracts/window-start.md
-// describes.
+// describes: on Windows the one beside this program, and in WSL the one that AddWindowIcon
+// put in Windows.
 func (Desktop) OwnWindow(folder string) bool {
-	distribution := os.Getenv("WSL_DISTRO_NAME")
-	if distribution == "" {
+	program, err := os.Executable()
+	if err != nil {
 		return false
 	}
-	window, err := ownWindow()
+	words := []string{folder}
+	if runtime.GOOS != "windows" {
+		distribution := os.Getenv("WSL_DISTRO_NAME")
+		if distribution == "" {
+			return false
+		}
+		words = []string{distribution, program, folder}
+	}
+	window, err := installedWindow()
 	if err == nil {
 		_, err = os.Stat(window)
 	}
-	program, problem := os.Executable()
-	return errors.Join(err, problem) == nil && started(window, distribution, program, folder)
+	return err == nil && started(window, words...)
+}
+
+// StartMenuIcon reads the icon that AddIcon and AddWindowIcon write from WSL.
+func (Desktop) StartMenuIcon() (overview.Icon, bool, error) {
+	if os.Getenv("WSL_DISTRO_NAME") == "" {
+		return overview.Icon{}, false, nil
+	}
+	return iconCalled("qbs")
 }
 
 // AddWindowIcon puts the window and its licences in Windows, and points the Start menu at it.
@@ -103,7 +131,10 @@ func (d Desktop) AddWindowIcon(program []byte, version, folder string) (string, 
 	}
 	// The window is in place also without its note. It counts as older then, so the app goes
 	// on asking for the command that writes it.
-	window, _, err := d.putWindow(program, version)
+	window, err := ownWindow()
+	if err == nil {
+		_, err = d.putWindow(window, program, version)
+	}
 	if err != nil {
 		return "", err
 	}
@@ -113,56 +144,28 @@ func (d Desktop) AddWindowIcon(program []byte, version, folder string) (string, 
 	return startMenu, d.addToWindows(window, os.Getenv("WSL_DISTRO_NAME")+" "+command)
 }
 
-// ReplaceWindow puts the window and its licences in Windows, over an earlier one. Without
+// ReplaceWindow puts the window and its licences over an earlier one. Without
 // its note the window counts as older, so this fails then, for another run to write it.
 func (d Desktop) ReplaceWindow(program []byte, version string) error {
-	_, unnoted, err := d.putWindow(program, version)
-	return errors.Join(err, unnoted)
-}
-
-// putWindow puts program and the licences in Windows, writes down beside it that it is of
-// release version, and returns where it is. unnoted says why that could not be written.
-func (d Desktop) putWindow(program []byte, version string) (window string, unnoted, err error) {
-	if window, err = ownWindow(); err != nil {
-		return "", nil, err
-	}
-	if err = write(filepath.Join(filepath.Dir(window), "THIRD_PARTY_NOTICES.md"), d.Notices); err != nil {
-		return "", nil, err
-	}
-	if err = install(program, window); err != nil {
-		return "", nil, err
-	}
-	return window, write(versionNote(window), fmt.Appendf(nil, "%s %x\n", version, sha256.Sum256(program))), nil
-}
-
-// install puts program in path, whose folder is there. Windows lets a program that runs be
-// renamed but not replaced or deleted, so an earlier one makes way, and goes when it can:
-// now, or the next time.
-func install(program []byte, path string) error {
-	file, err := os.CreateTemp(filepath.Dir(path), "qbs-window-*.new")
+	window, err := installedWindow()
 	if err != nil {
 		return err
 	}
-	defer os.Remove(file.Name()) // finds nothing once it is renamed
-	_, err = file.Write(program)
-	// WSL can be set to keep Linux's permissions on the files of Windows, and then starts only
-	// what may be executed. Without them it may refuse this, and needs it for nothing.
-	_ = file.Chmod(0o755)
-	if err := errors.Join(err, file.Close()); err != nil {
-		return err
+	unnoted, err := d.putWindow(window, program, version)
+	if unnoted != nil {
+		return overview.UnnotedWindow{Why: unnoted}
 	}
-	old := strings.TrimSuffix(file.Name(), ".new") + ".old"
-	madeWay := os.Rename(path, old) == nil // or there is none
-	if err := os.Rename(file.Name(), path); err != nil {
-		if madeWay {
-			err = errors.Join(err, os.Rename(old, path))
-		}
-		return err
+	return err
+}
+
+// putWindow puts program in window, a path, with the licences beside it, and writes down
+// there that it is of release version. unnoted says why that could not be written.
+func (d Desktop) putWindow(window string, program []byte, version string) (unnoted, err error) {
+	if err = write(filepath.Join(filepath.Dir(window), "THIRD_PARTY_NOTICES.md"), d.Notices); err != nil {
+		return nil, err
 	}
-	// No name of a Windows user holds what Glob would take for a pattern.
-	earlier, _ := filepath.Glob(filepath.Join(filepath.Dir(path), "qbs-window-*.old"))
-	for _, one := range earlier {
-		_ = os.Remove(one)
+	if err = shared.PutProgram(program, window, 0o755, nil); err != nil {
+		return nil, err
 	}
-	return nil
+	return write(versionNote(window), fmt.Appendf(nil, "%s %x\n", version, sha256.Sum256(program))), nil
 }

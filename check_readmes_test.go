@@ -41,7 +41,7 @@ func checkReadmes(t *testing.T, files map[string]string) (string, bool) {
 
 func TestCheckReadmesPassesAStandardReadme(t *testing.T) {
 	files := map[string]string{
-		"README.md":     "# App\n\nWhat it is.\n\n## Modules\n\n| Module | For |\n| --- | --- |\n| [`api/`](api/) | The API. |\n\nSee [Use](#use).\n\n## Use\n\nRun it.\n",
+		"README.md":     "# App\n\nWhat it is.\n\n## Modules\n\n| Module | For |\n| --- | --- |\n| [`api/`](api/) | The API. |\n\nSee [Use](#use) and [the API](api/../api/README.md).\n\n## Use\n\nRun it.\n",
 		"api/README.md": "# API\n",
 	}
 	if out, ok := checkReadmes(t, files); !ok {
@@ -60,6 +60,7 @@ func TestCheckReadmesFlagsEachBreak(t *testing.T) {
 		"long readme":    {map[string]string{"README.md": "# T\n\n" + strings.Repeat("## S\n\n"+strings.Repeat("word ", 300)+"\n\n", 5)}, "limit 1200"},
 		"file tour":      {map[string]string{"README.md": "# T\n\n## Code\n\n" + tour}, "source files"},
 		"ignored link":   {map[string]string{"README.md": "# T\n\nSee [spec](.specs/x/spec.md).\n"}, "Git-ignored"},
+		"link outside":   {map[string]string{"api/README.md": "# T\n\nSee [spec](x/../../../notes/spec.md).\n"}, "links out of the repository"},
 		"backlog number": {map[string]string{"README.md": "# T\n\nFixed in Backlog 42.\n"}, "backlog item"},
 		"unlinked cell":  {map[string]string{"README.md": "# T\n\n| File | For |\n| --- | --- |\n| `host.rs` | Host. |\n", "host.rs": ""}, "not linked"},
 		"broken link":    {map[string]string{"README.md": "# T\n\nSee [x](missing.md).\n"}, "missing missing.md"},

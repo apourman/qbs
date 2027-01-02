@@ -30,13 +30,9 @@ type UpdatedQbs struct {
 }
 
 // Execute installs release version, with or without its leading v. When version is empty it
-// installs the latest release, unless that one runs already. It replaces nothing unless the
-// download matches the release's checksum and starts.
+// installs the latest release, unless that one runs already, or a beta of a later one. It
+// replaces nothing unless the download matches the release's checksum and starts.
 func (u UpdateQbsUseCase) Execute(version string) (UpdatedQbs, error) {
-	platform := u.executable.Platform()
-	if err := platform.CheckSupported(); err != nil {
-		return UpdatedQbs{}, err
-	}
 	version = strings.TrimPrefix(version, "v")
 	if version == "" {
 		latest, _, err := u.releases.Latest()
@@ -44,11 +40,11 @@ func (u UpdateQbsUseCase) Execute(version string) (UpdatedQbs, error) {
 			return UpdatedQbs{}, err
 		}
 		version = strings.TrimPrefix(latest, "v")
-		if version == u.running {
-			return UpdatedQbs{Version: version}, nil
+		if version == u.running || shared.Beta(u.running) && shared.Older(version, u.running) {
+			return UpdatedQbs{Version: u.running}, nil
 		}
 	}
-	archive, err := shared.DownloadChecked(u.releases, version, platform.ArchiveName(version))
+	archive, err := shared.DownloadChecked(u.releases, version, u.executable.Platform().ArchiveName(version))
 	if err != nil {
 		return UpdatedQbs{}, err
 	}

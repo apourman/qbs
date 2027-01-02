@@ -24,6 +24,9 @@ LIST = """# Backlog dispatch: {0}
 AGENT = '#!/bin/sh\nprintf "%s\\n" "$#|$*" >> "$RUNS"\neval "$DO"\n'
 CLAUDE = '#!/bin/sh\n[ "$*" = "agents --json" ] || exit 9\ncat "$SESSIONS"\n'
 
+# Stand in for qbs: from before `qbs notes`, or with $NOTES one that knows them there.
+QBS = '#!/bin/sh\n[ -n "$NOTES" ] && echo "$NOTES/$2" && exit\necho "qbs: unknown command \\"notes\\"" >&2\nexit 1\n'
+
 
 class Project:
     def __init__(self, folder):
@@ -35,7 +38,7 @@ class Project:
         self.working()
         tools = self.root.parent / "bin"
         tools.mkdir()
-        for name, text in (("agent", AGENT), ("claude", CLAUDE)):
+        for name, text in (("agent", AGENT), ("claude", CLAUDE), ("qbs", QBS)):
             (tools / name).write_text(text)
             (tools / name).chmod(0o755)
         # Its own claude comes first, so the real one is never asked. No GIT_DIR from a hook either.
@@ -132,6 +135,31 @@ def test_leaves_a_list_someone_works_on(p):
         p.waits("crash: someone is on it")
 
 
+# Delivers SIGTERM while a __del__ runs, where Python drops what the handler raises.
+INTERRUPT = """import os, runpy, signal, subprocess, sys
+destroy, script = subprocess.Popen.__del__, sys.argv.pop(1)
+def interrupted(self, *args, **kwargs):
+    if signal.getsignal(signal.SIGTERM) != signal.SIG_DFL:  # the script listens by now
+        subprocess.Popen.__del__ = destroy
+        os.kill(os.getpid(), signal.SIGTERM)
+    destroy(self, *args, **kwargs)
+subprocess.Popen.__del__ = interrupted
+sys.path.insert(0, os.path.dirname(script))
+sys.argv[0] = script
+runpy.run_path(script, run_name="__main__")
+"""
+
+
+def test_ends_when_the_signal_arrives_where_it_cannot_be_raised(p):
+    p.list()
+    p.working(sessionId="top-1")
+    command = [sys.executable, "-B", "-c", INTERRUPT, SCRIPT, "--every", "0.0005", "--quiet", "1", "--", "agent"]
+    loop = subprocess.run(command, cwd=p.root, env=p.env, text=True, timeout=60,
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    assert loop.returncode == 128 + signal.SIGTERM and "Traceback" not in loop.stdout, (loop.returncode, loop.stdout)
+    assert not p.started(), p.started()
+
+
 def test_other_sessions_are_not_on_it(p):
     for session in (
         {"sessionId": "top-1", "status": "idle"},                         # its turn is over
@@ -182,6 +210,17 @@ def test_leaves_a_list_git_tracks(p):
     assert p.started() == ["3|--mode mine /backlog-dispatch resume crash"], p.started()
     code, out = p.run("theirs", do=FINISH)  # named, too
     assert code == 1 and "theirs: Git tracks it" in out and len(p.started()) == 1, out
+
+
+def test_lists_outside_the_code(p):
+    notes = p.root.parent / "notes"
+    notes.mkdir()
+    (p.root / ".backlog").rename(notes / "backlog")
+    p.dispatch, p.env["NOTES"] = notes / "backlog/dispatch", str(notes)
+    p.list()
+    code, out = p.run(do=FINISH.replace(".backlog", '"$NOTES"/backlog'))
+    assert code == 0 and p.started() == ["3|--mode mine /backlog-dispatch resume crash"], out
+    assert p.run("nope")[0] == 2
 
 
 def test_a_list_with_ids_alone(p):

@@ -12,11 +12,11 @@ builds:
   - id: qbs
     main: ./cli/cmd/qbs
     binary: qbs
-    env:
+    env: &env
       - CGO_ENABLED=0
-    flags:
+    flags: &flags
       - -trimpath
-    ldflags:
+    ldflags: &ldflags
       - -s -w -X main.version={{ .Version }}
     goos:
       - linux
@@ -25,9 +25,28 @@ builds:
     goarch:
       - amd64
       - arm64
+  # The installer for Windows and Linux: the same qbs, which installs itself when it is started
+  # under this name (docs/adr/0012 and 0013). It is built again only to be named so.
+  - id: setup
+    main: ./cli/cmd/qbs
+    binary: qbs
+    env: *env
+    flags: *flags
+    ldflags: *ldflags
+    goos:
+      - linux
+      - windows
+    goarch:
+      - amd64
+      - arm64
 
 archives:
-  - formats: [tar.gz]
+  - id: setup
+    ids: [setup]
+    formats: [binary]
+    name_template: qbs-setup_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+  - ids: [qbs]
+    formats: [tar.gz]
     format_overrides:
       - goos: windows
         formats: [zip]
@@ -43,6 +62,9 @@ checksum:
   name_template: SHA256SUMS
   extra_files: &window_files
     - glob: bin/release/qbs-window_{{ .Version }}_*.exe
+    # The window hangs there bare, and so does the installer.
+    - glob: LICENSE
+    - glob: THIRD_PARTY_NOTICES.md
 
 release:
   github:

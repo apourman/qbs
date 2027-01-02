@@ -1,12 +1,15 @@
 name: Window
 
-# The Windows window, built on Ubuntu and tested on Windows: when it or the contract changes,
-# and at every promotion, for which test.yml calls this.
+# The Windows window, built on Ubuntu and tested on Windows: when it, the contract or the qbs
+# beside it changes, and at every promotion, for which test.yml calls this.
 on:
   pull_request:
     branches-ignore: [master]
     paths:
       - app/windows/**
+      - core/**
+      - cli/**
+      - go.mod
       - contracts/app-address.md
       - contracts/window-start.md
       - tools/build-window.sh
@@ -40,6 +43,16 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: window
+      # The window and the qbs beside it need no WSL. This machine is thrown away afterwards.
+      - name: Switch WSL off
+        run: |
+          Set-Service wslservice -StartupType Disabled
+          Stop-Service wslservice -Force
+          $env:WSL_UTF8 = 1
+          wsl.exe --status
+          if ($LASTEXITCODE -eq 0) { throw 'WSL still works' }
+          exit 0
       - run: ./window-test.exe '-test.v' '-test.timeout=10m'
         env:
           QBS_WINDOW: ${{ github.workspace }}\qbs-window.exe
+          QBS_PROGRAM: ${{ github.workspace }}\qbs.exe

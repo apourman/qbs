@@ -2,13 +2,13 @@
 package data
 
 import (
-	"archive/tar"
+	"archive/zip"
 	"bufio"
 	"bytes"
-	"compress/gzip"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -79,8 +79,8 @@ func (e Executable) Finish(report func(doing string)) (lines string, status int)
 	return said.String(), cmd.ProcessState.ExitCode()
 }
 
-// Replace writes the new qbs beside the installed one, starts it once, and then renames it
-// over it, so a failure on the way leaves the installed one whole.
+// Replace starts the new qbs before it takes the place of the installed one, and once it has, so
+// a failure on the way leaves the installed one whole.
 func (e Executable) Replace(archive []byte) error {
 	path, err := e.Path()
 	if err != nil {
@@ -94,52 +94,60 @@ func (e Executable) Replace(archive []byte) error {
 	if err != nil {
 		return fmt.Errorf("read qbs permissions: %w", err)
 	}
-	binary, err := binaryIn(archive)
+	unpack := func(archive []byte) ([]byte, error) { return shared.FromTar(archive, "qbs") }
+	if runtime.GOOS == "windows" {
+		unpack = fromZip
+	}
+	program, err := unpack(archive)
 	if err != nil {
+		return fmt.Errorf("read release archive: %w", err)
+	}
+	err = shared.PutProgram(program, path, info.Mode().Perm(), func(file string) error {
+		_, err := shared.VersionOf(file)
+		if errors.Is(err, fs.ErrPermission) {
+			err = errors.New(err.Error()) // a refusal to start it is no refusal to write here
+		}
+		if err != nil {
+			err = fmt.Errorf("the downloaded qbs does not start: %w", err)
+		}
 		return err
-	}
-	file, err := os.CreateTemp(filepath.Dir(path), ".qbs-update-")
+	})
 	if err != nil {
-		return fmt.Errorf("create updated qbs: %w", err)
-	}
-	defer os.Remove(file.Name()) // finds nothing once it is renamed
-	defer file.Close()
-	if _, err := io.Copy(file, binary); err != nil {
-		return fmt.Errorf("write updated qbs: %w", err)
-	}
-	if err := file.Chmod(info.Mode().Perm()); err != nil {
-		return fmt.Errorf("set updated qbs permissions: %w", err)
-	}
-	if err := file.Close(); err != nil {
-		return fmt.Errorf("write updated qbs: %w", err)
-	}
-	if _, err := shared.VersionOf(file.Name()); err != nil {
-		// Not wrapped: a refusal to start it is no refusal to write here.
-		return fmt.Errorf("the downloaded qbs does not start: %v", err)
-	}
-	if err := os.Rename(file.Name(), path); err != nil {
 		return fmt.Errorf("replace qbs executable: %w", err)
 	}
 	return nil
 }
 
-// binaryIn returns a reader of the qbs executable in a release archive.
-func binaryIn(archive []byte) (io.Reader, error) {
-	compressed, err := gzip.NewReader(bytes.NewReader(archive))
+// PutBack finds an earlier one only on Windows, which keeps the file of the qbs that runs.
+func (e Executable) PutBack() bool {
+	path, err := e.Path()
+	return err == nil && shared.PutBack(path)
+}
+
+// ClearReplaced looks beside the installed qbs, where its window is too on Windows. Elsewhere
+// there is no window, and the next update takes away what a cut-off one left.
+func (e Executable) ClearReplaced() {
+	path, err := e.Path()
+	if err != nil || runtime.GOOS != "windows" {
+		return
+	}
+	shared.ClearReplaced(path)
+	shared.ClearReplaced(filepath.Join(filepath.Dir(path), "qbs-window.exe"))
+}
+
+// fromZip returns the one in an archive for Windows.
+func fromZip(archive []byte) ([]byte, error) {
+	files, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
 	if err != nil {
-		return nil, fmt.Errorf("open release archive: %w", err)
+		return nil, err
 	}
-	reader := tar.NewReader(compressed)
-	for {
-		header, err := reader.Next()
-		if errors.Is(err, io.EOF) {
-			return nil, errors.New("qbs executable not found in release archive")
-		}
-		if err != nil {
-			return nil, fmt.Errorf("read release archive: %w", err)
-		}
-		if header.Name == "qbs" && header.Typeflag == tar.TypeReg {
-			return reader, nil
-		}
+	file, err := files.Open("qbs.exe")
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, errors.New("there is no qbs in it")
 	}
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	return io.ReadAll(file)
 }

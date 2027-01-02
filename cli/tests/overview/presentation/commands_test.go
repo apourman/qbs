@@ -2,11 +2,13 @@ package presentation_test
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"net"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -45,7 +47,7 @@ func (noWindow) Execute(app.OpenWindowInput) {}
 
 func TestStartSaysWhenTheWindowsBrowserIsRefused(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("wslinfo is stood in for by a shell script")
+		t.Skip("Windows has no wslinfo: this is what qbs does in WSL")
 	}
 	commands := presentation.Commands{
 		FindBacklog:         noProject{},
@@ -146,7 +148,7 @@ func TestOnlyTheIconSaysWhyTheWindowStaysEmpty(t *testing.T) {
 
 type icon struct{}
 
-func (icon) Execute(string) (app.AddIconOutput, error) {
+func (icon) Execute(app.AddIconInput) (app.AddIconOutput, error) {
 	return app.AddIconOutput{Where: "the menu"}, nil
 }
 
@@ -166,7 +168,7 @@ func (noRecord) Execute(app.RecordAppInput) error { return nil }
 func TestAppKeepsAFolderNameToItsLine(t *testing.T) {
 	folder := filepath.Join(t.TempDir(), "a\x1b[2J\nb")
 	if err := os.Mkdir(folder, 0o700); err != nil {
-		t.Skip("this system has no such folder names:", err)
+		t.Skip("this system has no such folder names, as Windows has no control characters in them:", err)
 	}
 	commands := presentation.Commands{
 		FindBacklog:    noProject{},
@@ -285,3 +287,69 @@ func TestOneThatTookAnothersPlaceSaysAndOpensNothing(t *testing.T) {
 type opensPage struct{ *shown }
 
 func (o opensPage) Execute(string) { *o.shown = append(*o.shown, "page") }
+
+// installing answers as an install does where a qbs in WSL has the icon.
+type installing struct{ choices *[]app.IconChoice }
+
+func (i installing) Execute(in app.InstallQbsInput) (app.InstalledQbs, error) {
+	*i.choices = append(*i.choices, in.Icon)
+	return app.InstalledQbs{WSL: "Ubuntu", Asks: in.Icon == app.AskWhichQbs, Kept: in.Icon == app.IconStays, Folder: "folder of qbs"}, nil
+}
+
+func TestAppIconOnWindowsAsksWhichQbsTheIconOpens(t *testing.T) {
+	folder := t.TempDir()
+	cwd := func() (string, error) { return folder, nil }
+	for answer, want := range map[string]struct {
+		choice app.IconChoice
+		says   string
+	}{
+		"y\n":   {app.IconOpensThisQbs, "qbs in Ubuntu still opens with: qbs app --window"},
+		"YES\n": {app.IconOpensThisQbs, "Added qbs to the Windows Start menu"},
+		"n\n":   {app.IconStays, "still opens qbs in Ubuntu. This qbs opens with: qbs app --window"},
+		"":      {app.IconStays, "still opens qbs in Ubuntu"}, // nobody there to ask
+	} {
+		var choices []app.IconChoice
+		var said strings.Builder
+		commands := presentation.Commands{FindBacklog: noProject{}, InstallQbs: installing{&choices}, Input: strings.NewReader(answer)}
+		if err := commands.Run([]string{"--icon", folder}, cwd, &said); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(choices, []app.IconChoice{app.AskWhichQbs, want.choice}) || !strings.Contains(said.String(), want.says) ||
+			!strings.Contains(said.String(), "[y/N]") || !strings.Contains(said.String(), "qbs uninstall") {
+			t.Errorf("answered %q: chose %v and said %q", answer, choices, said.String())
+		}
+	}
+}
+
+type uninstalled app.UninstalledQbs
+
+func (u uninstalled) Execute() (app.UninstalledQbs, error) { return app.UninstalledQbs(u), nil }
+
+type failedUninstall struct{}
+
+func (failedUninstall) Execute() (app.UninstalledQbs, error) {
+	return app.UninstalledQbs{}, errors.New("access denied")
+}
+
+func TestUninstallSaysWhatWentAndWhatStays(t *testing.T) {
+	for name, c := range map[string]struct {
+		uninstall presentation.UninstallQbs
+		says      string
+	}{
+		"all":        {uninstalled{Installed: true, Icon: true}, "its PATH entry and its icon.\nYour projects and saved notes are where they were"},
+		"no icon":    {uninstalled{Installed: true}, "and its PATH entry.\nYour projects and saved notes are where they were"},
+		"WSL's icon": {uninstalled{Installed: true, WSL: "Ubuntu"}, "opens qbs in Ubuntu, so it stays"},
+		"nothing":    {uninstalled{}, "nothing to take away"},
+		"elsewhere":  {nil, "this is not Windows"},
+		"failed":     {failedUninstall{}, "access denied"},
+	} {
+		var said strings.Builder
+		err := presentation.Commands{UninstallQbs: c.uninstall}.Uninstall(nil, &said)
+		if err != nil {
+			said.WriteString(err.Error())
+		}
+		if !strings.Contains(said.String(), c.says) {
+			t.Errorf("%s: said %q, want %q", name, said.String(), c.says)
+		}
+	}
+}

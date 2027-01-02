@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/apourman/qbs/tools/testkit/browser"
@@ -24,6 +25,7 @@ func TestNewProjectScreenFromFormToFirstItem(t *testing.T) {
 	var c *computer
 	wrong := browser.Play(t, fillIn+`
 		check('the plan names the folder', $('#plan').textContent.includes('~/repos/recipe-box'));
+		check('it says what it writes for Claude', $('#plan').textContent.includes('Writes one line in Claude’s settings for this project, on this computer only'));
 
 		type($('[name=about]'), '');
 		create.click();
@@ -39,15 +41,15 @@ func TestNewProjectScreenFromFormToFirstItem(t *testing.T) {
 		type($('[name=name]'), 'Recipe box');
 		check('the refusal goes with the name', !$('#refusal').textContent);
 
-		check('it starts with the answer on Setup', $('#code').selectedOptions[0].textContent === 'On my own server, with a GitHub copy' && steps() === 5);
+		check('it starts with the answer on Setup', $('#code').selectedOptions[0].textContent === 'On my own server, with a GitHub copy' && steps() === 6);
 		pick('alone');
-		check('one step less without the copy', steps() === 4 && note().includes('only copy'));
+		check('one step less without the copy', steps() === 5 && note().includes('only copy'));
 		pick('github');
-		check('GitHub needs no server', steps() === 4 && $('#plan').textContent.includes('Creates its GitHub repository') && !$('#plan').textContent.includes('Forgejo'));
+		check('GitHub needs no server', steps() === 5 && $('#plan').textContent.includes('Creates its GitHub repository') && !$('#plan').textContent.includes('Forgejo'));
 		pick('here');
-		check('three on this computer', steps() === 3 && note().includes('If this computer breaks'));
+		check('four on this computer', steps() === 4 && note().includes('If this computer breaks'));
 		pick('server');
-		check('the copy comes back', steps() === 5);
+		check('the copy comes back', steps() === 6);
 		f.contentWindow.eval('setup = null; showPlan()');
 		check('it waits while Setup is unknown', $('#create').disabled && $('#code').disabled);
 		f.contentWindow.dispatchEvent(new Event('focus'));
@@ -118,20 +120,20 @@ func TestNewProjectScreenAfterAFailure(t *testing.T) {
 		// A step shows as failed while the answer still streams; the name is free once it ended.
 		const failed = await until('a failed step, and the end of the run', () => !$('[name=name]').disabled && $('#plan .failed'));
 		check('it says which step and why', failed.textContent.includes('GitHub copy') && failed.textContent.includes('Forgejo answered 500'));
-		check('what is done stays ticked off', $$('#plan .done').length === 3);
+		check('what is done stays ticked off', $$('#plan .done').length === 4);
 		check('it offers another try', $('#create').textContent === 'Try again' && !$('#create').disabled);
 		type($('[name=name]'), 'Another');
 		check('another name starts a different project', !$('[name=name]').disabled && !$('#plan .done, #plan .failed') && $('#create').textContent === 'Create project' && !$('#code :disabled'));
 		check('it says what is left of the first', $('#after').textContent.includes('What was made for recipe-box stays'));
 		type($('[name=name]'), 'Recipe box');
-		check('the first name carries on', $$('#plan .done').length === 3 && $('#plan .failed') && $('#create').textContent === 'Try again');
+		check('the first name carries on', $$('#plan .done').length === 4 && $('#plan .failed') && $('#create').textContent === 'Try again');
 		await fetch('/api/setup/code', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"code":"here"}' });
 		f.contentWindow.dispatchEvent(new Event('focus'));
 		await until('the new answer on Setup', () => f.contentWindow.eval('setup.code') === 'here');
 		check('it does not change the project that was begun', $('#code').value === 'server');
 		check('the code stays on the server', $$('#code :disabled').map(o => o.value).join() === 'github,here');
 		pick('alone');
-		check('the copy is no problem any more', !$('#plan .failed') && $$('#plan .done').length === 3);
+		check('the copy is no problem any more', !$('#plan .failed') && $$('#plan .done').length === 4);
 		$('#create').click();
 		await until('the project', () => $('.made'));
 		check('it claims no copy', !$('.made').textContent.includes('GitHub'));
@@ -169,10 +171,42 @@ func TestNewProjectScreenWithANameGitHubHas(t *testing.T) {
 	}
 }
 
+// Where this computer can run the Forgejo that comes with qbs, a new project is saved there
+// without any setup.
+func TestNewProjectScreenStartsWithTheForgejoWithQbs(t *testing.T) {
+	var c *computer
+	wrong := browser.Play(t, `
+		`+onSetup+`await until('Setup', () => $('#change-github'));
+		check('Setup says what qbs will do', $('.do').textContent.includes('Put their code in Forgejoqbs sets it up with your first project'));`+fillIn+`
+		check('it starts there', $('#code').value === 'qbs' && $('#code').selectedOptions[0].textContent === 'In the Forgejo that comes with qbs' && !$('#code-note .bad'));
+		check('and says what that sets up', $('#plan').textContent.includes('Sets up the Forgejo that comes with qbs') && !create.disabled);
+		check('a server that the user does not have is not offered', $$('#code option').map(o => o.value).join() === 'github,qbs,here');
+		pick('here');
+		check('and only here sets nothing up', !$('#plan').textContent.includes('Sets up the Forgejo'));`, func() http.Handler {
+		c = newComputer(t)
+		for _, name := range []string{".config", "vault"} {
+			if err := os.RemoveAll(c.Path(name)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		c.Version = ""
+		machine.Git(t, c.Home, "config", "--global", "--remove-section", "forgejo")
+		c.write("", "github", "signed-out")
+		runs := sync.OnceValues(func() (string, error) {
+			return build(version, usual.url, taken, nil, "-X main.canRunForgejo=yes")
+		})
+		c.Page = page(t, runs, c.Path("repos"))
+		return c.answers()
+	})
+	if wrong != "" {
+		t.Error("wrong:", wrong)
+	}
+}
+
 func TestNewProjectScreenWithOnlyGitHub(t *testing.T) {
 	var c *computer
 	wrong := browser.Play(t, `
-		await until('Setup by itself', () => $('#change-github'));
+		`+onSetup+`await until('Setup', () => $('#change-github'));
 		check('Setup says what it needs', $('.do').textContent.includes('Put their code on GitHubNeeds GitHub'));`+fillIn+`
 		check('it starts with GitHub and says what is missing', $('#code').value === 'github' && $('#code-note .bad').textContent === 'GitHub is not connected.' && create.disabled);
 		pick('server');
@@ -202,7 +236,7 @@ func TestNewProjectScreenWithOnlyGitHub(t *testing.T) {
 		check('it leads to the repository', $$('.made a').length === 1 && link.textContent === 'Open repository' && link.href === 'https://github.com/octo/recipe-box');
 		$('#nav button').click();
 		await until('Home', () => $('.projects'));
-		check('Home says where it is', $('.p').textContent.includes('On GitHub') && !$('#lists').textContent.includes('only on this computer'));`, func() http.Handler {
+		check('Home says where it is', $('.lane').textContent.includes('On GitHub') && !$('#lists').textContent.includes('only on this computer'));`, func() http.Handler {
 		c = newComputer(t)
 		for _, name := range []string{".config", "vault"} {
 			if err := os.RemoveAll(c.Path(name)); err != nil {

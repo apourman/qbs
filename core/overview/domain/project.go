@@ -8,19 +8,18 @@ import (
 	"strings"
 )
 
-// Folders names the directories a project keeps its notes and work in. On disk
-// each may also start with a dot, as in a repository.
-var Folders = []string{"backlog", "specs", "research", "artifacts"}
-
-// Memory names what Claude remembers about a project, which it keeps outside
-// the project. It is read like one of Folders, but makes nothing a project.
-const Memory = "memory"
-
-// Project is a directory holding at least one of Folders.
+// Project is a directory of code with at least one of shared.NoteFolders, which may be
+// elsewhere.
 type Project struct {
 	Name string
 	Dir  string
-	// Folders maps each of Folders the project has, and Memory, to where it is.
+	// NotesDir is the directory its note folders are really in, which is not the
+	// project's own when they are links or in the notes folder.
+	NotesDir string
+	// Apart says that its notes have a home in the notes folder, which it has only on purpose.
+	Apart bool
+	// Folders maps each of shared.NoteFolders the project has, and shared.Memory, to
+	// where it is.
 	Folders map[string]string
 	// Removed says that the user took it off the list. Its files are as they were.
 	Removed bool

@@ -28,10 +28,40 @@ that truly need them: decisions, approvals, secrets, physical devices, or
 judging whether the result works. For a manual step that cannot be avoided,
 give exact commands, or use the `wizard` skill when it has several stages.
 
-`.specs/`, `.research/`, `.artifacts/`, and `.backlog/` are shared, Git-ignored context that
-lives in the primary checkout. From a linked worktree, read and write the primary checkout's
-copies, not the worktree's, and never commit them. Each may be a link to a folder elsewhere, such
-as a notes vault: `find .backlog/` searches it, while `find .backlog` finds nothing.
+## Project notes
+
+A project's backlog, specs, research, and artifacts are its notes: context that
+every worktree shares and the code's repository never takes in: never commit them
+there. They are beside
+the code or in a notes folder elsewhere, so ask qbs: `qbs notes backlog`,
+`qbs notes specs`, `qbs notes research`, and `qbs notes artifacts` each print one
+folder as a whole path, the same from any subfolder or linked worktree. In these
+instructions, the skills, and `docs/agents/`, `<backlog>`, `<specs>`,
+`<research>`, and `<artifacts>` stand for the printed folder: put the path
+itself in every command and brief.
+
+- A folder that is not there yet is where that kind belongs: create it at the
+  first write. It may be a link: `find <backlog>/` searches it, while
+  `find <backlog>` finds nothing.
+- An older note, guide, or skill may name one of these folders with a dot in
+  front. Use the printed folder instead.
+- In a note, name another note by its kind and path, such as
+  `specs/chat/spec.md`, or link to it with a relative path, so that it still
+  holds on another computer.
+
+When `qbs notes` prints no path:
+
+- **`no notes for …`:** the project has none. Go on without them; before
+  writing the first, offer to run `qbs init`.
+- **`not inside a Git repository`:** when `git rev-parse` says the same, use the
+  folder with the kind's plain name in the current one. When Git says something
+  else, such as that it does not trust the owner, take **Anything else**.
+- **qbs is missing, or answers `unknown command "notes"`:** use the folder with
+  the kind's name and a dot in front, at the top of the primary checkout. When
+  that is not there, the notes may be somewhere only a newer qbs knows: create
+  nothing, say so, and offer to install qbs or run `qbs update`.
+- **Anything else:** say what it answered, and write no notes until it is
+  settled.
 
 ## Runs side by side
 
@@ -43,7 +73,7 @@ new ones that way. A fixed name for something a run could create for itself is
 a collision waiting for a second session: log a backlog item to give each run
 its own. Only a resource with a single copy, such as a device, an installed
 app, an outside account, or a service too costly to duplicate, takes turns, as
-`.backlog/side-by-side.md` lists.
+`<backlog>/side-by-side.md` lists.
 
 ## Ponytail
 
@@ -181,21 +211,21 @@ existing repository.
 Organize project knowledge by a stable, lowercase kebab-case domain or feature
 name:
 
-- Research notes go in `.research/<domain-or-feature>/<research-slug>.md`.
-- Specs go in `.specs/<domain-or-feature>/spec.md`, with exactly one spec per directory.
+- Research notes go in `<research>/<domain-or-feature>/<research-slug>.md`.
+- Specs go in `<specs>/<domain-or-feature>/spec.md`, with exactly one spec per directory.
 - A spec's tickets are backlog items whose `area` is the spec's directory name.
 - A project with several big ideas to put in order may have one road map,
-  `.specs/roadmap.md`; most need none. Each milestone is a `## <n>. <name>` heading
+  `<specs>/roadmap.md`; most need none. Each milestone is a `## <n>. <name>` heading
   with a few lines on what it holds, then `Done when:` (a check a person can make),
   `Specs:` (directory names) and `Items:` (backlog numbers outside those specs),
   leaving out a line with nothing to name yet. Only the next milestone gets a spec
   and tickets. Items carry no milestone field. Add `Reached: <date>` only once the
   user says the check is met.
 - Backlog items (bugs, reports, ideas, and spec tickets) go in
-  `.backlog/items/<NNN>-<slug>.md`; create them with `qbs backlog new "<title>"`
+  `<backlog>/items/<NNN>-<slug>.md`; create them with `qbs backlog new "<title>"`
   and see `docs/agents/backlog.md`.
-- Visual pages (HTML artifacts) go in `.artifacts/<domain-or-feature>/<slug>.html`,
-  listed in `.artifacts/index.md` with one line per page: title, path, what it
+- Visual pages (HTML artifacts) go in `<artifacts>/<domain-or-feature>/<slug>.html`,
+  listed in `<artifacts>/index.md` with one line per page: title, path, what it
   is the source of truth for, and, when published, its URL, owning account and
   current version. Keep them as HTML and edit them in place. Show the version
   in the page header too.
@@ -219,7 +249,8 @@ legacy context; do not move them unless asked.
 
 ## Agent skills
 
-When the repository has a `docs/agents/` directory:
+When the repository has a `docs/agents/` directory, which Git often ignores and only
+the primary checkout then has:
 
 - Issue tracker: see `docs/agents/issue-tracker.md` for the repository's tracker workflow.
 - Backlog: see `docs/agents/backlog.md` for the item format, `blocked-by` ordering, and how specs use areas.

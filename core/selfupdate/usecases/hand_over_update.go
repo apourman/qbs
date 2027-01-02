@@ -25,5 +25,9 @@ func (u HandOverUpdateUseCase) Execute(report func(doing string)) HandedOver {
 		return HandedOver{Finish: selfupdate.NotAsRoot}
 	}
 	lines, status := u.executable.Finish(report)
+	// Whatever the status: a scanner may take the new one once it has finished.
+	if u.executable.PutBack() {
+		return HandedOver{Finish: selfupdate.PutBack}
+	}
 	return HandedOver{lines, selfupdate.FinishOf(status)}
 }

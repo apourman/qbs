@@ -15,11 +15,22 @@ const (
 	OnGitHub CodeHome = "github"
 	// OnServer is the user's own Forgejo, which can keep a copy on GitHub.
 	OnServer CodeHome = "server"
+	// WithQbs is the Forgejo that comes with qbs. A project in it is OnServer like any other in
+	// a Forgejo, once qbs has that one running.
+	WithQbs CodeHome = "qbs"
 	// OnlyHere is this computer and nowhere else.
 	OnlyHere CodeHome = "here"
 )
 
-// Refusal says why h cannot be chosen, or "".
+// ChoiceRefusal says why h cannot be chosen in Setup, or "".
+func (h CodeHome) ChoiceRefusal() string {
+	if h == WithQbs {
+		return ""
+	}
+	return h.Refusal()
+}
+
+// Refusal says why no project's code can live in h, or "".
 func (h CodeHome) Refusal() string {
 	switch h {
 	case OnGitHub, OnServer, OnlyHere:
@@ -29,10 +40,14 @@ func (h CodeHome) Refusal() string {
 }
 
 // UsualCodeHome is where code goes until the user chooses: their server when they have
-// one, and otherwise GitHub.
-func UsualCodeHome(hasServer bool) CodeHome {
-	if hasServer {
+// one, otherwise the Forgejo that comes with qbs, and GitHub where this computer cannot run
+// that.
+func UsualCodeHome(hasServer, canRunOwn bool) CodeHome {
+	switch {
+	case hasServer:
 		return OnServer
+	case canRunOwn:
+		return WithQbs
 	}
 	return OnGitHub
 }
@@ -46,6 +61,23 @@ func UsualNotes(own, vault string, hasOwn, hasVault bool) string {
 	return own
 }
 
+// FirstStart is how far somebody new is with setting qbs up, or "" before they pressed anything.
+type FirstStart string
+
+const (
+	// Begun says that qbs may get what it needs, and Over that nobody has to be led any more.
+	Begun FirstStart = "begun"
+	Over  FirstStart = "over"
+)
+
+// Refusal says why f cannot be kept, or "".
+func (f FirstStart) Refusal() string {
+	if f == Begun || f == Over {
+		return ""
+	}
+	return "The first start has either begun or is over."
+}
+
 // Settings is what the user chose on the Setup page.
 type Settings struct {
 	// Code is "" until the user has chosen.
@@ -56,7 +88,16 @@ type Settings struct {
 	// there, so how their backup does still matters.
 	EarlierNotes []string
 	// NoGitHub says that qbs may not use GitHub, though other programs may be signed in.
-	NoGitHub bool
+	NoGitHub   bool
+	FirstStart FirstStart
+}
+
+// Started returns how far the first start is. Who chose something before there was one needs none.
+func (s Settings) Started() FirstStart {
+	if s.FirstStart == "" && s.Code != "" {
+		return Over
+	}
+	return s.FirstStart
 }
 
 // WithNotes returns s with path as the notes folder, and the one it leaves among the
@@ -88,7 +129,11 @@ type SettingsStore interface {
 func NotesRefusal(path, code string) string {
 	switch {
 	case !filepath.IsAbs(path) || strings.ContainsFunc(path, unicode.IsControl):
-		return "Write the whole path of the folder, starting with ~ or /."
+		start := "/"
+		if filepath.Separator == '\\' {
+			start = `a drive, such as C:\`
+		}
+		return "Write the whole path of the folder, starting with ~ or " + start + "."
 	case filepath.Clean(path) == filepath.Clean(code):
 		return "Your code folders are in that folder. Choose another one for your notes."
 	}

@@ -12,5 +12,7 @@ fi
 worktrees=$(git worktree list --porcelain | sed -n 's/^worktree //p')
 primary=$(printf '%s\n' "$worktrees" | head -n 1)
 folders=$({ printf '%s\n' "$worktrees"; find "$primary/.claude/worktrees" -mindepth 1 -maxdepth 1 2>/dev/null; } | sed 's/.*/  & (/')
+# qbs writes paths the Windows way there, and Git and find do not.
+case $(uname -s) in MINGW* | MSYS*) folders=$(printf '%s\n' "$folders" | tr / '\\') ;; esac
 printf '%s\n' "$out" | grep '^keep' | grep -F "$folders"
 printf '%s\n' "$out" | tail -n 1

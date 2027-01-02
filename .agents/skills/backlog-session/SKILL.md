@@ -1,6 +1,6 @@
 ---
 name: backlog-session
-description: Start a session that works one `.backlog/` item end to end and ships it with `ship-staged`. Picks the easiest open item unless told otherwise, resumes a half-done one, or logs a new idea with `backlog-add` and works that. Use when the user wants to work on a backlog item or ticket, asks for something easy to pick up, wants to carry on an item an earlier session left unfinished, or brings a new idea to build straight away.
+description: Start a session that works one backlog item end to end and ships it with `ship-staged`. Picks the easiest open item unless told otherwise, resumes a half-done one, or logs a new idea with `backlog-add` and works that. Use when the user wants to work on a backlog item or ticket, asks for something easy to pick up, wants to carry on an item an earlier session left unfinished, or brings a new idea to build straight away.
 ---
 
 # backlog-session
@@ -13,6 +13,9 @@ work before it is pushed (`/backlog-session 381 live test`); the session also
 has one when the item is tagged `live-test` or the user asks mid-session
 before the push. Words that describe a new bug or idea instead of narrowing
 the pick make it a **new idea** session.
+
+`<backlog>` and `<specs>` below stand for the folders that `qbs notes backlog`
+and `qbs notes specs` print, the same from every worktree.
 
 ## 1. Load ship-staged
 
@@ -29,8 +32,7 @@ For a **new idea**, invoke `backlog-add` (with the Skill tool) to log it with
 any images the user gave, then take the item the user meant to build (ask
 when it logged or touched several) and move on to Branch.
 
-Items live in the primary checkout's `.backlog/items/` (see
-`docs/agents/backlog.md` for the format). The backlog can be large, so read
+Items live in `<backlog>/items/` (see `docs/agents/backlog.md` for the format). The backlog can be large, so read
 only what the pick needs; never read every item in full.
 
 For a **named item** (`/backlog-session 381`), first read only its `status:`,
@@ -63,7 +65,7 @@ Before the first code edit:
 
 1. Cut the feature branch from `origin/<staging>`, named after the item, e.g.
    `fix/012-chat-coordinates`.
-2. Set the item to `status: doing` in the primary checkout's `.backlog/`.
+2. Set the item to `status: doing` in `<backlog>/items/`.
 3. Rename the session to `Backlog <NNN>: <title>` with the harness's
    session-title tool, so the session list shows which item each session
    owns.
@@ -101,7 +103,7 @@ from what is on disk:
 
 ## 4. Build
 
-First read `.specs/<area>/spec.md` when it exists, since the item is a slice
+First read `<specs>/<area>/spec.md` when it exists, since the item is a slice
 of that spec; read the spec folder's other files only when the spec or the
 item points to them.
 
@@ -113,7 +115,8 @@ its New mode then, before writing the package's code. Done when
 
 Work the item as `docs/agents/backlog.md` describes, using the `ponytail`
 skill and the repository's tests. Keep the feature branch current as
-ship-staged's **Stay current** describes.
+ship-staged's **Stay current** describes. Choose which tests to run, and wait
+for them, as its **Wait once** says.
 
 The item works, with no person needed to check it, when all of these hold:
 
@@ -135,7 +138,7 @@ The item works, with no person needed to check it, when all of these hold:
 
 Commit your own work at each green step and before any stop for the user, so
 Ship finds nothing uncommitted that this session made. With each commit,
-rewrite the item's `## Progress` note in the primary checkout's `.backlog/`:
+rewrite the item's `## Progress` note in `<backlog>/items/`:
 the branch, what works and how you checked it, what is left, and dead ends the
 diff does not show. A usage limit ends a session without warning, and this
 note is all the next one gets.
@@ -149,7 +152,7 @@ When the item turns out larger than it looked (it needs a spec, or a
 decision only the user can make), record it and end the session without
 asking anything:
 
-1. On the item in the primary checkout's `.backlog/`, under a dated
+1. On the item in `<backlog>/items/`, under a dated
    `## Findings (<date>)` heading, write what you found and the exact
    decision or spec the item needs.
 2. Set the item back to `status: open`.
@@ -171,6 +174,6 @@ owns docs, the final review, the pull request, the merge into staging,
 marking the item `done`, and the final report, and runs into staging without
 asking. This conversation then runs ship-staged's **Session cleanup**.
 
-When the harness refuses writes to the primary checkout and this session's brief
+When the harness refuses writes to the notes and this session's brief
 names a closing file, every edit that this skill or Ship would make there goes
 into that file instead, in the brief's format.

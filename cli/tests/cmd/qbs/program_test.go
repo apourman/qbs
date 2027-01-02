@@ -6,10 +6,12 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
@@ -19,7 +21,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -28,6 +32,7 @@ import (
 
 	overviewfiles "github.com/apourman/qbs/core/overview/data"
 	overview "github.com/apourman/qbs/core/overview/domain"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // version is the release the program built here says it is.
@@ -58,7 +63,7 @@ func TestMain(m *testing.M) {
 // in it reaches the real one, and a home for the tests that set none.
 func runTests(m *testing.M) int {
 	var err error
-	if temp, err = os.MkdirTemp("", "qbs-tests-"); err == nil {
+	if temp, err = os.MkdirTemp("", "qbs-"); err == nil {
 		temp, err = filepath.EvalSymlinks(temp)
 	}
 	if err != nil {
@@ -129,11 +134,15 @@ func anotherProgram() string {
 }
 
 // program returns the real qbs, built once for this run.
-var program = sync.OnceValues(func() (string, error) { return build(version, usual.url, taken) })
+var program = sync.OnceValues(func() (string, error) { return build(version, usual.url, taken, nil) })
 
 // build builds qbs as release version is built, with forgejo as the address Forgejo gives
-// itself and address as the usual one of qbs app. flags go to go build too.
-func build(version, forgejo, address string, flags ...string) (string, error) {
+// itself and address as the usual one of qbs app. Changed names the file that stands in for each
+// of those source files.
+//
+// The computer of a test may or may not be able to run the Forgejo that comes with qbs, so
+// what is built here takes it that it cannot, unless one of flags says otherwise.
+func build(version, forgejo, address string, changed map[string]string, flags ...string) (string, error) {
 	if err := readSources(); err != nil {
 		return "", err
 	}
@@ -141,9 +150,26 @@ func build(version, forgejo, address string, flags ...string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	path := filepath.Join(dir, "qbs")
-	args := append([]string{"build", "-ldflags", "-X main.version=" + version + " -X main.usualForgejo=" + forgejo + " -X main.usualAddress=" + address, "-o", path}, flags...)
-	_, err = goSays(append(args, pkg)...)
+	replace := map[string]string{}
+	maps.Copy(replace, changed)
+	if runtime.GOOS == "windows" {
+		trust := filepath.Join(dir, "trust.go")
+		if err := os.WriteFile(trust, []byte(machine.TrustNamed), 0o644); err != nil {
+			return "", err
+		}
+		replace[filepath.Join(source, "..", "..", "..", "cmd", "qbs", "trust_for_tests.go")] = trust
+	}
+	list, err := json.Marshal(struct{ Replace map[string]string }{replace})
+	if err != nil {
+		return "", err
+	}
+	overlay := filepath.Join(dir, "overlay.json")
+	if err := os.WriteFile(overlay, list, 0o644); err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, machine.Exe("qbs"))
+	linked := append([]string{"-X main.version=" + version + " -X main.usualForgejo=" + forgejo + " -X main.usualAddress=" + address + " -X main.canRunForgejo=no"}, flags...)
+	_, err = goSays("build", "-ldflags", strings.Join(linked, " "), "-overlay", overlay, "-o", path, pkg)
 	return path, err
 }
 
@@ -180,7 +206,11 @@ func readSources() error {
 func environment() []string {
 	env := os.Environ()
 	if os.Getenv("HOME") == userHome {
-		env = append(env, "HOME="+ownHome)
+		env = append(env, machine.HomeEnv(ownHome)...)
+	}
+	// A test of a computer that lacks a program gives qbs a PATH apart from its own.
+	if path := os.Getenv("QBS_TEST_PATH"); path != "" {
+		env = append(env, "PATH="+path)
 	}
 	return env
 }
@@ -322,14 +352,29 @@ func (a *app) key() (overview.Key, error) {
 
 func (a *app) kill() {
 	a.ended = true
-	_ = a.cmd.Process.Kill()
+	killAll(a.cmd)
 	_ = a.cmd.Wait()
+}
+
+// killAll ends cmd, and on Windows what it started too: after an update the qbs that serves
+// is another process there.
+func killAll(cmd *exec.Cmd) {
+	if runtime.GOOS == "windows" {
+		_ = exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(cmd.Process.Pid)).Run()
+	}
+	_ = cmd.Process.Kill()
 }
 
 // stop asks the app to end, as a newer qbs does, and wants it to end well.
 func (a *app) stop(t *testing.T) {
 	t.Helper()
-	if err := (overviewfiles.Instances{Key: a.key}).Stop(a.port()); err != nil {
+	a.stopWith(t, a.key)
+}
+
+// stopWith is stop with the key that key returns.
+func (a *app) stopWith(t *testing.T, key func() (overview.Key, error)) {
+	t.Helper()
+	if err := (overviewfiles.Instances{Key: key}).Stop(a.port()); err != nil {
 		t.Error("stop:", err)
 		a.kill()
 		return
@@ -348,7 +393,7 @@ func (a *app) ends(t *testing.T) {
 		if err != nil {
 			t.Error(err)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(machine.Patience):
 		t.Error("qbs is still running")
 		_ = a.cmd.Process.Kill()
 		<-ended
@@ -361,7 +406,7 @@ func (a *app) pass() (*http.Cookie, error) { return a.passFor(a.Opened) }
 
 func (a *app) passFor(address string) (*http.Cookie, error) {
 	client := &http.Client{
-		Timeout:       10 * time.Second,
+		Timeout:       machine.Patience,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		Transport:     &http.Transport{DisableKeepAlives: true},
 	}
@@ -403,6 +448,9 @@ func (a *app) letIn() (http.Handler, error) {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		query := r.URL.Query()
 		if !query.Has("ticket") {
+			// An answer that comes line by line may begin before all of the question has gone on to
+			// qbs. The server closes the rest of it then, and the proxy drops the answer.
+			_ = http.NewResponseController(w).EnableFullDuplex()
 			pages.ServeHTTP(w, r)
 			return
 		}
@@ -443,12 +491,16 @@ func page(t *testing.T, bin func() (string, error), folder string) http.Handler 
 	var (
 		mu      sync.Mutex
 		running *app
-		env     []string
-		way     http.Handler
+		// key is what running let in with: a test may change the home since, the key in it too.
+		key overview.Key
+		env []string
+		way http.Handler
 	)
+	// It is asked to stop, not killed: the Git that it runs would write on while the test
+	// removes its home.
 	stop := func() {
 		if running != nil {
-			running.kill()
+			running.stopWith(t, func() (overview.Key, error) { return key, nil })
 			running = nil
 		}
 	}
@@ -469,7 +521,10 @@ func page(t *testing.T, bin func() (string, error), folder string) http.Handler 
 			return err
 		}
 		running, env = a, environment()
-		way, err = a.letIn()
+		if way, err = a.letIn(); err != nil {
+			return err
+		}
+		key, err = a.key()
 		return err
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

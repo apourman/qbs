@@ -3,18 +3,20 @@ package qbs_test
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
+	files "github.com/apourman/qbs/core/shared/data"
 	"github.com/apourman/qbs/tools/testkit/browser"
 	"github.com/apourman/qbs/tools/testkit/machine"
 )
@@ -36,20 +38,47 @@ func (c *computer) write(content string, parts ...string) {
 func (c *computer) isNew() {
 	c.T.Helper()
 	c.Version = ""
-	for _, name := range []string{"vault", ".config", ".gitconfig", "bin/gh"} {
+	for _, name := range []string{"vault", ".config", ".gitconfig", "bin/gh", "bin/gh.exe"} {
 		if err := os.RemoveAll(c.Path(name)); err != nil {
 			c.T.Fatal(err)
 		}
 	}
 	// Git must still be found, and the gh of whoever runs the test must not.
 	git, err := exec.LookPath("git")
-	if err == nil {
+	path := c.Path("bin")
+	switch {
+	case err != nil:
+	case runtime.GOOS == "windows": // its git.exe works only in its own folder, which has no gh
+		path += string(os.PathListSeparator) + filepath.Dir(git)
+	default:
 		err = os.Symlink(git, c.Path("bin", "git"))
 	}
 	if err != nil {
 		c.T.Fatal(err)
 	}
-	c.T.Setenv("PATH", c.Path("bin"))
+	c.T.Setenv("PATH", path)
+	// Where gh's installer for Windows puts it, which qbs looks in too. Windows gives a
+	// program that starts the ProgramFiles that ProgramW6432 names.
+	c.T.Setenv("ProgramFiles", c.Path("programs"))
+	c.T.Setenv("ProgramW6432", c.Path("programs"))
+}
+
+// installer is a program that adds software to this system, and the command with which
+// it adds gh.
+func installer() (name, command string) {
+	if runtime.GOOS == "windows" {
+		return "winget", "winget install --id GitHub.cli --source winget"
+	}
+	return "pacman", "sudo pacman -S github-cli"
+}
+
+// has gives c the program name, which does nothing.
+func (c *computer) has(name string) {
+	c.T.Helper()
+	c.write("", "bin", machine.Exe(name))
+	if err := os.Chmod(c.Path("bin", machine.Exe(name)), 0o700); err != nil {
+		c.T.Fatal(err)
+	}
 }
 
 func (c *computer) setup() string {
@@ -78,7 +107,8 @@ func TestSetupShowsWhatThisComputerHas(t *testing.T) {
 	if got, want := c.setup(), `{"folder":"~/repos","notes":"~/vault","notesNew":false,"code":"server","chosen":false,`+
 		`"forgejo":{"account":"me","problem":"","broken":false,"newToken":false,"address":"`+c.URL+`","missing":false,"install":""},"github":{"account":"octo","problem":"","broken":false,"newToken":false,"address":"","missing":false,"install":""},`+
 		`"nearby":{"address":"","version":""},`+
-		`"author":{"name":"me","email":"me@example.com"},"gitProblem":"","settingsProblem":""}`; got != want {
+		`"author":{"name":"me","email":"me@example.com"},"gitProblem":"","settingsProblem":"","bundled":{"possible":false,"connected":false},"firstStart":"",`+
+		`"git":{"missing":false,"brought":"","newer":false,"download":`+strconv.FormatInt(files.NewOwnGit("").Release.Size, 10)+`}}`; got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 
@@ -98,13 +128,33 @@ func TestSetupShowsWhatThisComputerHas(t *testing.T) {
 	if strings.Contains(got, `"broken":true`) {
 		t.Errorf("what was never connected counts as broken: %s", got)
 	}
-	c.write("", "bin", "apt")
-	if err := os.Chmod(c.Path("bin", "apt"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if got := c.setup(); !strings.Contains(got, `"install":"sudo apt update \u0026\u0026 sudo apt install gh"`) {
-		t.Errorf("it does not say how to install gh: %s", got)
-	}
+	t.Run("how to install gh", func(t *testing.T) {
+		name, command := "apt", `sudo apt update \u0026\u0026 sudo apt install gh`
+		if runtime.GOOS == "windows" {
+			name, command = installer()
+			c.has("apt") // some other program's, which adds no gh to Windows
+		}
+		c.has(name)
+		if got := c.setup(); !strings.Contains(got, `"install":"`+command+`"`) {
+			t.Errorf("it does not say how to install gh: %s", got)
+		}
+	})
+	t.Run("gh that was installed while qbs ran", func(t *testing.T) {
+		if runtime.GOOS != "windows" {
+			t.Skip("only the Windows installer puts gh where a running program does not look")
+		}
+		dir := c.Path("programs", "GitHub CLI")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		machine.Script(t, filepath.Join(dir, "gh"), "#!/bin/sh\necho octo\n")
+		if got := c.setup(); !strings.Contains(got, `"github":{"account":"octo"`) {
+			t.Errorf("it was not found: %s", got)
+		}
+		if err := os.RemoveAll(dir); err != nil {
+			t.Fatal(err)
+		}
+	})
 	t.Setenv("PATH", c.Home)
 	if got := c.setup(); !strings.Contains(got, `"gitProblem":"the program git is not installed on this computer"`) {
 		t.Errorf("without Git: %s", got)
@@ -122,6 +172,8 @@ func TestSetupChanges(t *testing.T) {
 		{"code", `{"code":"moon"}`, "Choose GitHub"},
 		{"author", `{"name":" --unset ","email":"sam@example.com"}`, nothingWrong},
 		{"author", `{"name":"Sam","email":"sam"}`, "Write an email"},
+		// As this system writes a path in the home folder.
+		{"notes", `{"folder":` + strconv.Quote("~"+string(filepath.Separator)+"new") + `}`, nothingWrong},
 		{"notes", `{"folder":" ~/new/notes/ "}`, nothingWrong},
 		{"notes", `{"folder":"notes"}`, "Write the whole path"},
 		{"notes", `{"folder":"~/repos"}`, "Your code folders"},
@@ -138,15 +190,20 @@ func TestSetupChanges(t *testing.T) {
 			t.Errorf("no %s in %s", want, got)
 		}
 	}
-	if info, err := os.Stat(c.Path(".config", "qbs", "settings.json")); err != nil || info.Mode().Perm() != 0o600 {
-		t.Errorf("others can read the settings: %v, %v", info, err)
-	}
+	t.Run("the settings are the user's to read", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows has no permission bits that say who may read a file")
+		}
+		if info, err := os.Stat(c.Path(".config", "qbs", "settings.json")); err != nil || info.Mode().Perm() != 0o600 {
+			t.Errorf("others can read the settings: %v, %v", info, err)
+		}
+	})
 	if left, _ := os.ReadDir(c.Path("new", "notes")); len(left) > 0 {
 		t.Errorf("trying the folder left %v", left)
 	}
 
 	c.Create(`{"name":"box","about":"A box.","code":"here"}`)
-	if to, _ := os.Readlink(c.Path("repos", "box", ".specs")); to != c.Path("new", "notes", "box", "specs") {
+	if to := c.notes("box", "specs"); to != c.Path("new", "notes", "box", "specs") {
 		t.Errorf("a new project's notes are in %q", to)
 	}
 	if got := gitSays(t, c.Path("repos", "box"), "log", "--format=%an %ae"); got != "--unset sam@example.com" {
@@ -232,9 +289,17 @@ func TestSetupConnectsForgejo(t *testing.T) {
 		t.Errorf("not connected: %s", got)
 	}
 	token := c.Path(".config", "qbs", "forgejo-token")
-	if info, err := os.Stat(token); err != nil || info.Mode().Perm() != 0o600 || c.Read(".config", "qbs", "forgejo-token") != forgejoToken+"\n" {
-		t.Errorf("the token's file: %v, %v", info, err)
+	if got := c.Read(".config", "qbs", "forgejo-token"); got != forgejoToken+"\n" {
+		t.Errorf("the token's file holds %q", got)
 	}
+	t.Run("the token's file is the user's to read", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows has no permission bits that say who may read a file")
+		}
+		if info, err := os.Stat(token); err != nil || info.Mode().Perm() != 0o600 {
+			t.Errorf("the token's file: %v, %v", info, err)
+		}
+	})
 	if got := gitSays(t, c.Home, "config", "--global", "--get-all", "forgejo.url"); got != c.URL {
 		t.Errorf("forgejo.url = %q", got)
 	}
@@ -301,20 +366,17 @@ func (c *computer) hears(said *bufio.Scanner, want string) {
 // waiting returns how many gh wait for the user, once that is want or it takes too long.
 func (c *computer) waiting(want int) int {
 	left := 0
-	for range 100 {
+	machine.Until(func() bool {
 		left = 0
 		ids, _ := os.ReadFile(c.Path("github", "waiting"))
 		for _, id := range strings.Fields(string(ids)) {
 			pid, _ := strconv.Atoi(id)
-			if syscall.Kill(pid, 0) == nil {
+			if machine.Running(pid) {
 				left++
 			}
 		}
-		if left == want {
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+		return left == want
+	})
 	return left
 }
 
@@ -373,7 +435,7 @@ func TestSetupConnectsGitHub(t *testing.T) {
 	} {
 		said, _ := c.signIn(server.URL)
 		c.hears(said, code)
-		c.write(answer, "github", "answer")
+		c.tell(answer, "answer")
 		c.hears(said, want)
 	}
 	if got := c.setup(); !strings.Contains(got, none) {
@@ -463,10 +525,13 @@ func TestNewProjectWritesOnlyInItsNotes(t *testing.T) {
 	}
 }
 
+// onSetup opens it, which the first start is in the way of for someone new.
+const onSetup = `f.src = '/?page=setup'; await new Promise(r => { f.onload = r; }); `
+
 func TestSetupScreenForSomeoneNew(t *testing.T) {
 	var c *computer
 	wrong := browser.Play(t, `
-		await until('Setup by itself', () => $('h1').textContent === 'Set up qbs');
+		`+onSetup+`await until('Setup', () => $('#attention') && $('#code-github'));
 		check('GitHub is suggested', $('#code-github').checked);
 		check('it asks for a name', $('#edit [name=name]') && !$('#cancel'));
 		const missing = $('.do [aria-label="Needs attention"]').parentElement;
@@ -500,13 +565,13 @@ func TestSetupScreenForSomeoneNew(t *testing.T) {
 		save();
 		await until('the folder', () => !$('#edit') && $('#setup').textContent.includes('~/notes'));
 
-		$('#done').click();
+		$('[data-set=project][data-value=""]').click();
 		await until('Home', () => $('.projects'));
 		f.contentWindow.location.reload();
 		await wait(50);
 		await until('Home again', () => $('.projects') && $('#attention'));
 		await wait(500);
-		check('it opens by itself only once', !$('#setup'));`, func() http.Handler {
+		check('nobody who was in Setup is led through a first start', !$('#setup') && !$('#first-page'));`, func() http.Handler {
 		c = newComputer(t)
 		c.isNew()
 		return c.Page
@@ -514,7 +579,11 @@ func TestSetupScreenForSomeoneNew(t *testing.T) {
 	if wrong != "" {
 		t.Error("wrong:", wrong)
 	}
-	if settings := c.Read(".config", "qbs", "settings.json"); !strings.Contains(settings, `"code": "server"`) || !strings.Contains(settings, c.Path("notes")) {
+	notes, err := json.Marshal(c.Path("notes")) // as it stands in the file
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings := c.Read(".config", "qbs", "settings.json"); !strings.Contains(settings, `"code": "server"`) || !strings.Contains(settings, string(notes)) {
 		t.Errorf("settings = %s", settings)
 	}
 }
@@ -542,7 +611,7 @@ func TestSetupScreenForSomeoneNamedElsewhere(t *testing.T) {
 func TestSetupScreenConnectsForgejo(t *testing.T) {
 	var c *computer
 	wrong := browser.Play(t, `
-		await until('Setup by itself', () => $('#code-server'));
+		`+onSetup+`await until('Setup', () => $('#code-server'));
 		$('#code-server').click();
 		const says = text => () => $('#setup').textContent.includes(text), kept = () => f.contentDocument.documentElement.outerHTML.includes('s3cret');
 		await until('the one here', says('Found one on this computer'));
@@ -572,8 +641,9 @@ func TestSetupScreenConnectsForgejo(t *testing.T) {
 		check('the token is nowhere in the page', !kept());
 		type($('#edit-token'), '`+forgejoToken+`');
 		connect();
-		await until('the connection', says('Connected as me, at ' + address));
-		check('the form is gone', !$('#edit') && !kept());
+		// The page says so as soon as one of its questions is answered, and closes the form after all.
+		await until('the connection', () => says('Connected as me, at ' + address)() && !$('#edit'));
+		check('the token is gone with the form', !kept());
 		check('new projects can use it', $('.do').textContent.includes('Private, under me'));
 
 		const disconnect = $('#change-disconnect-forgejo');
@@ -597,12 +667,22 @@ func TestSetupScreenConnectsForgejo(t *testing.T) {
 	}
 }
 
+// tell writes content to the file named at in the pretend GitHub. It is renamed into place:
+// the stand-in takes an empty answer for a yes, so it must not see one still being written.
+func (c *computer) tell(content, at string) {
+	c.T.Helper()
+	c.write(content, "github", "said")
+	if err := os.Rename(c.Path("github", "said"), c.Path("github", at)); err != nil {
+		c.T.Error(err)
+	}
+}
+
 // answers serves c's page, and lets its script be GitHub: what it sends to /answer is
 // written to the file named at in the pretend GitHub.
 func (c *computer) answers() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/answer" {
-			c.write(r.FormValue("text"), "github", r.FormValue("at"))
+			c.tell(r.FormValue("text"), r.FormValue("at"))
 			return
 		}
 		c.Page.ServeHTTP(w, r)
@@ -612,7 +692,7 @@ func (c *computer) answers() http.Handler {
 func TestSetupScreenConnectsGitHub(t *testing.T) {
 	var c *computer
 	wrong := browser.Play(t, `
-		await until('Setup by itself', () => $('#change-github'));
+		`+onSetup+`await until('Setup', () => $('#change-github'));
 		const says = text => () => $('#setup').textContent.includes(text), answer = text => fetch('/answer?at=answer&text=' + encodeURIComponent(text));
 		const has = id => () => f.contentDocument.activeElement === $(id), code = () => until('the code', () => $('.code')?.textContent === '4F7C-21AB');
 		$('#change-github').click();
@@ -675,9 +755,73 @@ func TestSetupScreenConnectsGitHub(t *testing.T) {
 	}
 }
 
+// Signing in ends while the page cannot yet use what it looks up then: it must wait for what
+// comes after, or it offers to connect again and loses where the keyboard was.
+func TestSetupScreenWaitsForTheNewestLook(t *testing.T) {
+	for name, meanwhile := range map[string]struct{ before, after string }{
+		// The page looks again whenever the user comes back to it, as they do from GitHub.
+		"a newer look overtakes": {
+			before: `const looks = [];
+				hold = async to => to === '/api/setup' && await new Promise(arrive => looks.push(arrive));
+				await fetch('/answer?at=answer');
+				await until('the look after signing in', () => looks.length === 1);
+				f.contentWindow.dispatchEvent(new Event('focus'));
+				await until('a newer look', () => looks.length === 2);
+				looks[0]();`,
+			after: `looks[1]();`,
+		},
+		"a choice is on its way": {
+			before: `let send, looked = 0;
+				const sent = new Promise(go => { send = go; });
+				hold = async to => { if (to === '/api/setup/code') await sent; if (to === '/api/setup') looked++; };
+				$('#code-github').click();
+				await fetch('/answer?at=answer');
+				await until('the look after signing in', () => looked);`,
+			after: `send();`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wrong := browser.Play(t, `
+				`+onSetup+`await until('Setup', () => $('#change-github'));
+				// hold keeps a request back, or its answer, so that the test says what arrives when.
+				// pending counts those on their way, leaving out the sign-in, which lasts.
+				let hold = async () => {}, pending = 0;
+				const real = f.contentWindow.fetch;
+				f.contentWindow.fetch = async (to, how) => {
+					if (to === '/api/setup/code') await hold(to);
+					const counted = to !== '/api/setup/github';
+					pending += counted;
+					const res = await real.call(f.contentWindow, to, how);
+					pending -= counted;
+					if (to === '/api/setup') await hold(to);
+					return res;
+				};
+				$('#change-github').click();
+				await until('the code', () => $('.code'));
+				// Opening the form has the page look again, and that look is not to be held.
+				await until('a quiet page', () => !pending);
+				`+meanwhile.before+`
+				// The page shows what came of signing in once the rest it asked for is in too.
+				await until('the rest it asked for', () => !pending);
+				for (let i = 0; i < 10; i++) await fetch('/tick');
+				check('it does not offer to connect again', !$('#change-github'));
+				`+meanwhile.after+`
+				const next = () => $('#change-disconnect-github');
+				await until('the next button', () => next() && f.contentDocument.activeElement === next());`, func() http.Handler {
+				c := newComputer(t)
+				c.write("", "github", "signed-out")
+				return c.answers()
+			})
+			if wrong != "" {
+				t.Error("wrong:", wrong)
+			}
+		})
+	}
+}
+
 func TestSetupScreenKeepsTheLastAnswer(t *testing.T) {
 	wrong := browser.Play(t, `
-		await until('Setup by itself', () => $('#code-github'));
+		`+onSetup+`await until('Setup', () => $('#code-github'));
 		// The second answer is still on its way when the first one has been kept.
 		const real = f.contentWindow.fetch;
 		let send, seen = 0, kept = 0;
@@ -735,6 +879,8 @@ func TestSetupScreenWithABrokenGitHub(t *testing.T) {
 		await until('it works again', () => $('#attention').hidden && $('#setup').textContent.includes('Connected as octo'));
 
 		await fetch('/answer?at=offline');
+		// A press does nothing while the last check is still looking.
+		await until('the last check to be done', () => !$('#check').disabled);
 		$('#check').click();
 		await until('no answer', () => $('#setup').textContent.includes('GitHub does not answer'));
 		check('a sign-in would not help', !$('#change-github') && $('#change-disconnect-github'));`, func() http.Handler {
@@ -750,16 +896,19 @@ func TestSetupScreenWithABrokenGitHub(t *testing.T) {
 }
 
 func TestSetupScreenWithoutGitHubsProgram(t *testing.T) {
+	name, command := installer()
+	where := "Linux (WSL)"
+	if runtime.GOOS == "windows" {
+		where = "PowerShell"
+	}
 	wrong := browser.Play(t, `
 		await until('the command', () => $('.command'));
-		check('it is the one for this computer', $('.command').textContent === 'sudo pacman -S github-cli' && $('[data-copy="sudo pacman -S github-cli"]'));
+		check('it is the one for this computer', $('.command').textContent === '`+command+`' && $('[data-copy="`+command+`"]'));
+		check('it says where to run it', $('.command').closest('.edit').textContent.includes('`+where+`'));
 		check('there is nothing to connect yet', !$('#change-github') && $('#attention').hidden);`, func() http.Handler {
 		c := newComputer(t)
 		c.isNew()
-		c.write("", "bin", "pacman")
-		if err := os.Chmod(c.Path("bin", "pacman"), 0o700); err != nil {
-			t.Fatal(err)
-		}
+		c.has(name)
 		return c.Page
 	})
 	if wrong != "" {
@@ -771,7 +920,7 @@ func TestSetupScreenWithoutGitHubsProgram(t *testing.T) {
 // one on this computer then, since the form would send its token to the other.
 func TestSetupScreenWithAForgejoElsewhere(t *testing.T) {
 	wrong := browser.Play(t, `
-		await until('Setup by itself', () => $('#change-forgejo'));
+		`+onSetup+`await until('Setup', () => $('#change-forgejo'));
 		check('the one here is not offered', !$('#setup').textContent.includes('Found one') && $('#setup').textContent.includes('Forgejo is not connected.') && !$('#change-forgejo').matches('.primary'));
 		$('#change-forgejo').click();
 		check('the form has the other address', $('#edit-address').value === 'https://git.example.com' && $('#found').hidden);`, func() http.Handler {

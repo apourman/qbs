@@ -1,0 +1,54 @@
+name: Beta
+
+# The files of a beta, built as the release builds them, whenever the beta branch moves. It
+# publishes nothing: GitHub lets no workflow put a release on a commit whose workflows differ from
+# those on master. tools/publish-beta.sh does that, with the rights of whoever runs it.
+on:
+  push:
+    branches: [beta]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # After a release, beta is where master is, and there is nothing to try.
+      - name: Its version
+        id: beta
+        run: |
+          git merge-base --is-ancestor HEAD origin/master && exit 0
+          version=$(tools/beta-version.sh)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          : > "$RUNNER_TEMP/notes.md"
+      - if: steps.beta.outputs.version
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - if: steps.beta.outputs.version
+        uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: '~> v2'
+          args: release --clean --skip=publish,announce,validate --release-notes ${{ runner.temp }}/notes.md
+        env:
+          GORELEASER_CURRENT_TAG: v${{ steps.beta.outputs.version }}
+      # The check fails when a file that the release would have is missing.
+      - if: steps.beta.outputs.version
+        name: The files of its release
+        run: |
+          mkdir beta
+          jq -r '.[] | select(.name | startswith("qbs-setup_")) | [.path, .name] | @tsv' dist/artifacts.json |
+            while read -r path name; do cp "$path" "beta/$name"; done
+          cp dist/*.tar.gz dist/*.zip dist/SHA256SUMS bin/release/qbs-window_* LICENSE THIRD_PARTY_NOTICES.md beta/
+          (cd beta && sha256sum --check --strict SHA256SUMS)
+      - if: steps.beta.outputs.version
+        uses: actions/upload-artifact@v4
+        with:
+          name: beta-${{ steps.beta.outputs.version }}
+          path: beta
+          if-no-files-found: error

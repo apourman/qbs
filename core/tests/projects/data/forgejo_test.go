@@ -2,6 +2,7 @@ package data_test
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"net/http"
@@ -48,7 +49,7 @@ func TestForgejoRepositoryThatMovedLeavesItsNameFree(t *testing.T) {
 			}
 			t.Setenv("GIT_CONFIG_GLOBAL", config)
 
-			_, err := data.Forgejo{TokenFile: token}.Repository("recipe-box")
+			_, err := data.Forgejo{TokenFile: token, WithoutSSH: func(string) bool { return false }}.Repository("recipe-box")
 			if err == nil || errors.Is(err, fs.ErrNotExist) != c.free {
 				t.Errorf("Repository: %v, want the name free: %v", err, c.free)
 			}
@@ -57,5 +58,51 @@ func TestForgejoRepositoryThatMovedLeavesItsNameFree(t *testing.T) {
 				t.Errorf("asked %q, want %q", asked, want)
 			}
 		})
+	}
+}
+
+// Where the one that comes with qbs does not answer, another program may, and gets no token.
+// A project takes an empty repository of its name, and with it what arrives there later.
+func TestForgejoRepositoryForNotesIsNotAnEmptyOne(t *testing.T) {
+	description := ""
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/user" {
+			io.WriteString(w, `{"login": "me"}`)
+			return
+		}
+		fmt.Fprintf(w, `{"full_name": "me/qbs-notes", "private": true, "empty": true, "description": %q}`, description)
+	}))
+	defer server.Close()
+	dir := t.TempDir()
+	token, config := filepath.Join(dir, "token"), filepath.Join(dir, "gitconfig")
+	if err := os.WriteFile(token, []byte("secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config, []byte("[forgejo]\n\turl = "+server.URL+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", config)
+
+	for about, empty := range map[string]bool{"Keeps our recipes.": true, "Your notes, saved by qbs. Each branch has those of one project.": false} {
+		description = about
+		found, err := data.Forgejo{TokenFile: token}.Repository("qbs-notes")
+		if err != nil || found.Empty != empty {
+			t.Errorf("%q: empty is %v, %v, want %v", about, found.Empty, err, empty)
+		}
+	}
+}
+
+func TestForgejoThatIsAbsentIsSentNoToken(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("it was asked") }))
+	defer server.Close()
+	dir := t.TempDir()
+	token, config := filepath.Join(dir, "token"), filepath.Join(dir, "gitconfig")
+	if err := errors.Join(os.WriteFile(token, []byte("secret\n"), 0o600), os.WriteFile(config, []byte("[forgejo]\n\turl = "+server.URL+"\n"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", config)
+	absent := func(address string) bool { return address == server.URL }
+	if _, err := (data.Forgejo{TokenFile: token, Absent: absent}).Account(); err == nil {
+		t.Error("it answered")
 	}
 }

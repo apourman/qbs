@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	shared "github.com/apourman/qbs/core/shared/data"
 )
 
 // Records keeps a file in Dir for each folder, named by a hash of the folder and
@@ -20,8 +22,21 @@ func (r Records) file(folder string) string {
 }
 
 // Port takes only a port from the file, since it becomes part of an address.
-func (r Records) Port(folder string) (string, bool) {
-	text, err := os.ReadFile(r.file(folder))
+func (r Records) Port(folder string) (string, bool) { return port(r.file(folder)) }
+
+// Ports lists what is recorded for every folder.
+func (r Records) Ports() (ports []string) {
+	files, _ := os.ReadDir(r.Dir) // none yet
+	for _, file := range files {
+		if found, ok := port(filepath.Join(r.Dir, file.Name())); ok && !strings.HasPrefix(file.Name(), ".") {
+			ports = append(ports, found)
+		}
+	}
+	return ports
+}
+
+func port(file string) (string, bool) {
+	text, err := shared.ReadFile(file)
 	if err != nil {
 		return "", false
 	}
@@ -43,5 +58,8 @@ func (r Records) Save(folder, port string) error {
 	if err = errors.Join(err, file.Close()); err != nil {
 		return err
 	}
-	return os.Rename(file.Name(), r.file(folder))
+	return shared.Rename(file.Name(), r.file(folder))
 }
+
+// Hold makes the starts for one folder take turns.
+func (r Records) Hold(folder string) (release func()) { return shared.Hold(r.file(folder)) }

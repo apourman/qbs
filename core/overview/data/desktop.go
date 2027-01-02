@@ -20,6 +20,8 @@ type Desktop struct {
 	Icon []byte
 	// Notices are the licences of what qbs's own window is built from.
 	Notices []byte
+	// Licence is qbs's own, which its installation on Windows holds.
+	Licence []byte
 }
 
 // These browsers show a page as an app, with --app=<address>. Firefox has no such thing.
@@ -122,18 +124,23 @@ var readable = regexp.MustCompile(`^[\pL\pN /._~@+=:,-]+$`)
 
 // addIcon is given everything through the environment, so nothing in it is taken
 // for PowerShell. Without a program for Windows, the icon starts one in WSL: wslg.exe is
-// WSL's own way to do that without a terminal.
+// WSL's own way to do that without a terminal. CreateShortcut keeps what a shortcut that is
+// there had, so the window's style is set every time.
 const addIcon = `$ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $program = $env:QBS_PROGRAM
 if (-not $program) { $program = "$env:ProgramFiles\WSL\wslg.exe", "$env:SystemRoot\System32\wslg.exe" | Where-Object { Test-Path $_ } | Select-Object -First 1 }
 if (-not $program) { throw "This WSL cannot start programs from Windows. Update it with: wsl --update" }
-$path = Join-Path ([Environment]::GetFolderPath("Programs")) "qbs.lnk"
+$name = "qbs"
+if ($env:QBS_NAME) { $name = $env:QBS_NAME }
+$path = Join-Path ([Environment]::GetFolderPath("Programs")) "$name.lnk"
 $link = (New-Object -ComObject WScript.Shell).CreateShortcut($path)
 $link.TargetPath = $program
 $link.Arguments = $env:QBS_ARGUMENTS
 $link.IconLocation = "$env:QBS_ICON,0"
 $link.Description = "Every project's work and notes"
+$link.WindowStyle = 1
+if ($env:QBS_STYLE) { $link.WindowStyle = [int]$env:QBS_STYLE }
 $link.Save()
 $path`
 
@@ -170,8 +177,13 @@ func iconCommand(args ...string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return quoted(append([]string{program}, args...))
+}
+
+// quoted is words as the command of an icon, each in quotes.
+func quoted(words []string) (string, error) {
 	var command []string
-	for _, word := range append([]string{program}, args...) {
+	for _, word := range words {
 		if !readable.MatchString(word) {
 			return "", fmt.Errorf("an icon cannot open %s: only letters, numbers, spaces and /._~@+=:,- work in its name", word)
 		}
@@ -182,17 +194,27 @@ func iconCommand(args ...string) (string, error) {
 
 // addToLinux writes the two files every Linux desktop looks for.
 func (d Desktop) addToLinux(command string) error {
-	data := os.Getenv("XDG_DATA_HOME")
-	if !filepath.IsAbs(data) {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return err
-		}
-		data = filepath.Join(home, ".local", "share")
+	data, err := dataHome()
+	if err != nil {
+		return err
 	}
-	icon := filepath.Join(data, "icons", "hicolor", "256x256", "apps", "qbs.png")
+	entryFile, icon := linuxIcon(data)
 	entry := "[Desktop Entry]\nType=Application\nName=qbs\nComment=Every project's work and notes\nExec=" + command + "\nIcon=" + icon + "\nTerminal=false\nCategories=Development;\n"
-	return errors.Join(write(icon, d.Icon), write(filepath.Join(data, "applications", "qbs.desktop"), []byte(entry)))
+	return errors.Join(write(icon, d.Icon), write(entryFile, []byte(entry)))
+}
+
+// dataHome is where a Linux user's programs keep what is not their settings.
+func dataHome() (string, error) {
+	if data := os.Getenv("XDG_DATA_HOME"); filepath.IsAbs(data) {
+		return data, nil
+	}
+	home, err := os.UserHomeDir()
+	return filepath.Join(home, ".local", "share"), err
+}
+
+// linuxIcon names the two files of the icon in data: its entry and its picture.
+func linuxIcon(data string) (entry, picture string) {
+	return filepath.Join(data, "applications", "qbs.desktop"), filepath.Join(data, "icons", "hicolor", "256x256", "apps", "qbs.png")
 }
 
 // write puts data in path, making its folder.

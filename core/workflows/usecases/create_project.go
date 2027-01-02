@@ -3,6 +3,7 @@
 package usecases
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -15,6 +16,10 @@ import (
 
 // The use cases CreateProjectUseCase runs.
 type (
+	// StartForgejo has qbs work with the Forgejo that comes with it.
+	StartForgejo interface {
+		Execute(ctx context.Context, in StartForgejoInput) (refusal string, err error)
+	}
 	// MakeHome starts a project with a home for its notes.
 	MakeHome interface {
 		Execute(projects.NewProject) (making.MadeHome, error)
@@ -66,7 +71,7 @@ const (
 	Failed State = "failed"
 )
 
-// Step is one step of making a project: home, code, forgejo, github or work.
+// Step is one step of making a project: server, home, code, memories, forgejo, github or work.
 type Step struct {
 	Name  string
 	State State
@@ -92,12 +97,14 @@ type CreatedProject struct {
 // CreateProjectUseCase makes a project with its folders, repositories and first
 // work. What is already there stays, so it can be run again after a failure.
 type CreateProjectUseCase struct {
+	startForgejo     StartForgejo
 	makeHome         MakeHome
 	makeCode         MakeCode
 	hostCode         HostCode
 	hostCodeOnGitHub HostCodeOnGitHub
 	copyCode         CopyCode
 	initWorkspace    InitWorkspace
+	keepMemories     KeepMemories
 	restoreProject   RestoreProject
 	findBacklog      FindBacklog
 	listItems        func(items string) ListItems
@@ -106,12 +113,13 @@ type CreateProjectUseCase struct {
 
 // NewCreateProjectUseCase returns the use case over the use cases it runs.
 // listItems and createItem open theirs for the backlog kept in the directory items.
-func NewCreateProjectUseCase(makeHome MakeHome, makeCode MakeCode, hostCode HostCode, hostCodeOnGitHub HostCodeOnGitHub, copyCode CopyCode, initWorkspace InitWorkspace, restoreProject RestoreProject, findBacklog FindBacklog, listItems func(items string) ListItems, createItem func(items string) CreateItem) CreateProjectUseCase {
-	return CreateProjectUseCase{makeHome, makeCode, hostCode, hostCodeOnGitHub, copyCode, initWorkspace, restoreProject, findBacklog, listItems, createItem}
+func NewCreateProjectUseCase(startForgejo StartForgejo, makeHome MakeHome, makeCode MakeCode, hostCode HostCode, hostCodeOnGitHub HostCodeOnGitHub, copyCode CopyCode, initWorkspace InitWorkspace, keepMemories KeepMemories, restoreProject RestoreProject, findBacklog FindBacklog, listItems func(items string) ListItems, createItem func(items string) CreateItem) CreateProjectUseCase {
+	return CreateProjectUseCase{startForgejo, makeHome, makeCode, hostCode, hostCodeOnGitHub, copyCode, initWorkspace, keepMemories, restoreProject, findBacklog, listItems, createItem}
 }
 
-// Execute stops at the first step that fails, which it reports.
-func (u CreateProjectUseCase) Execute(in CreateProjectInput) CreatedProject {
+// Execute stops at the first step that fails, which it reports. Code that is to live in the
+// Forgejo that comes with qbs has that one set up and running first, which ctx gives up.
+func (u CreateProjectUseCase) Execute(ctx context.Context, in CreateProjectInput) CreatedProject {
 	p := projects.Tidy(in.Project)
 	step := func(name string, run func() (string, error)) bool {
 		in.Report(Step{Name: name, State: Doing})
@@ -124,6 +132,24 @@ func (u CreateProjectUseCase) Execute(in CreateProjectInput) CreatedProject {
 		return true
 	}
 
+	if p.Code == projects.WithQbs {
+		p.Code = projects.OnServer
+		// What can be refused without looking is refused before a long download.
+		if refusal := p.Refusal(projects.Found{}); refusal != "" {
+			return CreatedProject{Refusal: refusal}
+		}
+		if !step("server", func() (string, error) {
+			refusal, err := u.startForgejo.Execute(ctx, StartForgejoInput{KeepSignIn: true, Report: func(doing string) {
+				in.Report(Step{Name: "server", State: Doing, Text: doing})
+			}})
+			if err == nil && refusal != "" {
+				err = errors.New(refusal)
+			}
+			return "", err
+		}) {
+			return CreatedProject{}
+		}
+	}
 	home, err := u.makeHome.Execute(p)
 	if home.Refusal != "" {
 		return CreatedProject{Refusal: home.Refusal}
@@ -148,6 +174,17 @@ func (u CreateProjectUseCase) Execute(in CreateProjectInput) CreatedProject {
 			}
 			return dir, err
 		}},
+		{"memories", true, func() (string, error) {
+			// Without this no worker would remember anything in the project.
+			kept, err := u.keepMemories.Execute(dir)
+			if err == nil && kept.Refusal != "" {
+				err = errors.New(kept.Refusal)
+			}
+			if err == nil && kept.Home == "" {
+				return "Nothing to write: its notes are with its code", nil
+			}
+			return kept.Home, err
+		}},
 		{"forgejo", p.Code == projects.OnServer, func() (string, error) {
 			var err error
 			hosted, err = u.hostCode.Execute(making.HostCodeInput{Project: p, Dir: dir})
@@ -161,7 +198,7 @@ func (u CreateProjectUseCase) Execute(in CreateProjectInput) CreatedProject {
 			copied, err := u.copyCode.Execute(making.CopyCodeInput{HostCodeInput: making.HostCodeInput{Project: p, Dir: dir}, Repository: hosted})
 			return copied.Name, err
 		}},
-		{"work", true, func() (string, error) { return u.addWork(dir, p.FirstWork()) }},
+		{"work", true, func() (string, error) { return u.addWork(dir, p.FirstWork(hosted.WithQbs)) }},
 	}
 	for _, s := range steps {
 		if s.on && !step(s.name, s.run) {

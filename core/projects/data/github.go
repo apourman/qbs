@@ -6,8 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 
@@ -19,12 +22,12 @@ import (
 type GitHub struct{ Settings Settings }
 
 // ghEnv keeps gh from asking, and from taking another host for GitHub.
-var ghEnv = []string{"GH_PROMPT_DISABLED=1", "NO_COLOR=1", "GH_HOST="}
+var ghEnv = []string{"GH_PROMPT_DISABLED=1", "NO_COLOR=1", "GH_HOST=github.com"}
 
 func gh(args ...string) (string, error) {
 	out, err := run("", ghEnv, "gh", args...)
 	if err != nil && strings.Contains(err.Error(), "error connecting") {
-		err = errors.New(noAnswer)
+		err = noReply(noAnswer)
 	}
 	return out, err
 }
@@ -35,13 +38,15 @@ const (
 	signedIn = "!gh auth git-credential"
 )
 
-// installers are the programs that add software to a Linux, and how each adds gh. Apt
-// knows no software at all until its first update.
+// installers are the programs that add software to a computer, and how each adds gh:
+// those of Linux, and winget on Windows. Apt knows no software at all until its first
+// update.
 var installers = [][2]string{
 	{"apt", "sudo apt update && sudo apt install gh"},
 	{"dnf", "sudo dnf install gh"},
 	{"pacman", "sudo pacman -S github-cli"},
 	{"zypper", "sudo zypper install gh"},
+	{"winget", "winget install --id GitHub.cli --source winget"},
 }
 
 const (
@@ -70,7 +75,18 @@ func installed() error {
 	if _, err := exec.LookPath("gh"); err == nil {
 		return nil
 	}
+	// Its installer for Windows adds its folder to a PATH that qbs, which already runs,
+	// does not see. Git has to find it too.
+	if dir := filepath.Join(os.Getenv("ProgramFiles"), "GitHub CLI"); runtime.GOOS == "windows" && filepath.IsAbs(dir) {
+		if _, err := os.Stat(filepath.Join(dir, "gh.exe")); err == nil {
+			return os.Setenv("PATH", os.Getenv("PATH")+string(os.PathListSeparator)+dir)
+		}
+	}
 	for _, installer := range installers {
+		// Some other program may bring an apt or a pacman to Windows.
+		if (installer[0] == "winget") != (runtime.GOOS == "windows") {
+			continue
+		}
 		if _, err := exec.LookPath(installer[0]); err == nil {
 			return projects.NotInstalled(installer[1])
 		}
@@ -158,7 +174,44 @@ func (g GitHub) Repository(slug string) (projects.Repository, error) {
 	if err != nil {
 		return projects.Repository{}, err
 	}
-	found := named(owner, slug)
+	return view(owner + "/" + slug)
+}
+
+// Look returns the repository called by its owner and name.
+func (g GitHub) Look(name string) (projects.Repository, error) {
+	if _, err := g.Account(); err != nil {
+		return projects.Repository{}, err
+	}
+	return view(name)
+}
+
+// Repositories returns the account's own, but for forks, the latest changed first.
+func (g GitHub) Repositories() ([]projects.Repository, error) {
+	owner, err := g.Account()
+	if err != nil {
+		return nil, err
+	}
+	out, err := gh("repo", "list", owner, "--source", "--limit", "1000", "--json", "nameWithOwner,isPrivate,isEmpty")
+	if err != nil {
+		return nil, err
+	}
+	var found []struct {
+		NameWithOwner      string
+		IsPrivate, IsEmpty bool
+	}
+	if err := json.Unmarshal([]byte(out), &found); err != nil {
+		return nil, err
+	}
+	all := make([]projects.Repository, len(found))
+	for i, one := range found {
+		all[i] = projects.Repository{Name: one.NameWithOwner, Private: one.IsPrivate, Empty: one.IsEmpty, Address: web + "/" + one.NameWithOwner + ".git"}
+	}
+	return all, nil
+}
+
+// view asks GitHub about the repository called name.
+func view(name string) (projects.Repository, error) {
+	found := projects.Repository{Name: name, Address: web + "/" + name + ".git"}
 	none := fmt.Errorf("GitHub has no %s: %w", found.Name, fs.ErrNotExist)
 	out, err := gh("repo", "view", found.Name, "--json", "nameWithOwner,isPrivate,isEmpty")
 	if err != nil {
@@ -188,8 +241,8 @@ func (g GitHub) Create(slug, about string) (projects.Repository, error) {
 	if err != nil {
 		return projects.Repository{}, err
 	}
-	made := named(owner, slug)
-	made.Private, made.Empty = true, true
+	name := owner + "/" + slug
+	made := projects.Repository{Name: name, Private: true, Empty: true, Address: web + "/" + name + ".git"}
 	// GitHub takes a description of one line and 350 characters. The README has it whole.
 	line := []rune(strings.Join(strings.Fields(about), " "))
 	if len(line) > 350 {
@@ -201,39 +254,14 @@ func (g GitHub) Create(slug, about string) (projects.Repository, error) {
 	return made, err
 }
 
-func named(owner, slug string) projects.Repository {
-	name := owner + "/" + slug
-	return projects.Repository{Name: name, Address: web + "/" + name + ".git"}
-}
-
 // Push signs in as gh does and in no other way, so that the code goes in as the account
 // that made the repository. Git in dir does the same from then on, since a user who is new
 // to this has no other way, and one who has Git use SSH may have a key that is locked.
 func (GitHub) Push(dir string, to projects.Repository) error {
-	err := publish(dir, ghEnv, to.Address, to.Address,
-		"credential.helper=", "credential."+web+".helper="+signedIn,
-		// The user may have Git use SSH instead, with a key that is locked now. The
-		// longest rule wins, and none is longer than the whole address.
-		"url."+to.Address+".insteadOf="+to.Address)
+	err := publish(dir, ghEnv, to.Address, to.Address, signedInTo(to.Address)...)
 	switch {
-	case err == nil:
-		// As gh auth setup-git does for every project: the empty one leaves out the user's
-		// others, or Git would hand them gh's token to keep.
-		if _, err := git(dir, nil, "config", "--replace-all", "credential."+web+".helper", ""); err != nil {
-			return err
-		}
-		for _, setting := range [][2]string{
-			{"credential." + web + ".helper", signedIn},
-			// The longest rule wins here too, over the user's own for SSH.
-			{"url." + to.Address + ".insteadOf", to.Address},
-			{"url." + to.Address + ".pushInsteadOf", to.Address},
-		} {
-			// Adding only the value that is missing keeps a second try from adding it again.
-			if _, err := git(dir, nil, "config", "--replace-all", setting[0], setting[1], "^"+regexp.QuoteMeta(setting[1])+"$"); err != nil {
-				return err
-			}
-		}
-		return nil
+	case err == nil: // as gh auth setup-git does for every project
+		return signsIn(dir, web, signedIn, to.Address)
 	case strings.Contains(err.Error(), "without `workflow` scope"):
 		return errors.New("GitHub refused its workflow files, because this sign-in may not send them. Run this in a terminal, then try again: " + projects.AllowWorkflows)
 	case strings.Contains(err.Error(), "unable to access") && !strings.Contains(err.Error(), "returned error"),
@@ -241,6 +269,35 @@ func (GitHub) Push(dir string, to projects.Repository) error {
 		return errors.New(noAnswer)
 	}
 	return errors.New("GitHub did not take it. Git says: " + strings.TrimPrefix(err.Error(), "git: "))
+}
+
+// signedInTo is what has Git sign in at address as gh does, and in no other way.
+func signedInTo(address string) []string {
+	return []string{"credential.helper=", "credential." + web + ".helper=" + signedIn,
+		// The user may have Git use SSH instead, with a key that is locked now. The
+		// longest rule wins, and none is longer than the whole address.
+		"url." + address + ".insteadOf=" + address}
+}
+
+// signsIn has Git in dir sign in at web with the credential helper from then on, and
+// reach the repository at address as it is written.
+func signsIn(dir, web, helper, address string) error {
+	// The empty one leaves out the user's others, or Git would hand them the token to keep.
+	if _, err := git(dir, nil, "config", "--replace-all", "credential."+web+".helper", ""); err != nil {
+		return err
+	}
+	for _, setting := range [][2]string{
+		{"credential." + web + ".helper", helper},
+		// The longest rule wins here too, over the user's own for SSH.
+		{"url." + address + ".insteadOf", address},
+		{"url." + address + ".pushInsteadOf", address},
+	} {
+		// Adding only the value that is missing keeps a second try from adding it again.
+		if _, err := git(dir, nil, "config", "--replace-all", setting[0], setting[1], "^"+regexp.QuoteMeta(setting[1])+"$"); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Allow adds key to the repository as a deploy key that may write to it.
@@ -259,7 +316,10 @@ func (GitHub) Allow(to projects.Repository, key string) error {
 			return nil
 		}
 	}
-	_, err = gh("api", keys, "-f", "title=Forgejo, to keep this copy up to date", "-f", "key="+key, "-F", "read_only=false")
+	// A copy that was switched off leaves its key behind, and what takes a name only once, as
+	// a Forgejo does, would refuse the next one under the same.
+	title := "Forgejo, to keep this copy up to date (" + key[max(0, len(key)-12):] + ")"
+	_, err = gh("api", keys, "-f", "title="+title, "-f", "key="+key, "-F", "read_only=false")
 	return err
 }
 
@@ -272,4 +332,29 @@ func (GitHub) Head(of projects.Repository, branch string) (string, error) {
 		return "", nil
 	}
 	return head, err
+}
+
+// Branches returns each branch of of with its latest commit.
+func (GitHub) Branches(of projects.Repository) (map[string]string, error) {
+	return commits(of, "branches")
+}
+
+// Tags returns each tag of of with its commit.
+func (GitHub) Tags(of projects.Repository) (map[string]string, error) {
+	return commits(of, "tags")
+}
+
+// commits returns the commit of each of what of has, by name.
+func commits(of projects.Repository, what string) (map[string]string, error) {
+	out, err := gh("api", "repos/"+of.Name+"/"+what, "--paginate", "--jq", `.[] | .name + " " + .commit.sha`)
+	if err != nil {
+		return nil, err
+	}
+	at := map[string]string{}
+	for line := range strings.Lines(out) {
+		if name, commit, ok := strings.Cut(strings.TrimSpace(line), " "); ok {
+			at[name] = commit
+		}
+	}
+	return at, nil
 }

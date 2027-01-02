@@ -25,6 +25,9 @@ master ◄── merge-commit PR ── next ◄── squash PR ── feature 
 Each squash commit on staging becomes one changelog entry once staging is
 promoted, so its title is a conventional commit describing the whole feature.
 
+`<backlog>`, `<specs>` and `<artifacts>` below stand for the folders that
+`qbs notes backlog`, `qbs notes specs` and `qbs notes artifacts` print.
+
 Pick the action from the request: **Ship** a feature branch into staging,
 **Promote** staging to the default branch, **Hotfix** a branch straight to
 the default branch.
@@ -65,9 +68,10 @@ Staging can lag the default branch until it is resynced, so merge both. Merge,
 never rebase: rebasing would force-push the branch and break ticket
 worktrees, and the squash at ship time discards the merge commits. The one
 exception is after staging itself was rebased (Resync staging step 5). On
-conflicts, stop and report; once they are resolved, rerun the final review if
-it already ran. After a merge that brought anything in, rerun the
-repository's tests. Do this without asking; it touches only this branch.
+conflicts, stop and report; once they are resolved, review that merge if the
+final review already ran (**Later commits**). After a merge that brought
+anything in, rerun the repository's tests. Do this without asking; it touches
+only this branch.
 
 A Stay current merge is **clean** when it carries nothing of its own: its
 second parent is in `origin/<staging>` or `origin/<default>`, and its tree is
@@ -82,6 +86,40 @@ Sync only the session's own branch. Other feature branches keep themselves
 current when their own sessions work on them, so never merge into them or
 offer to.
 
+## Wait once
+
+Every look at a command that still runs reads the whole conversation again, so
+wait for tests and checks once, however long they take. Run them as one
+background command that prints only failures; `<log>` is a new file outside
+the worktree:
+
+```bash
+( <command> ) > <log> 2>&1; s=$?; { [ $s = 0 ] || tail -n 50 <log>; echo "exit $s"; } | tee <log>.end
+```
+
+Then do nothing until it wakes you. Two cases wait in the foreground instead:
+
+- **A subagent in Claude Code** waits in spells under five minutes, since its
+  prompt cache lasts no longer: `<seconds>` is 170, as a call of over three
+  minutes is moved to the background.
+- **Where nothing can wake you, or your turn has to stay open**, as in an item
+  session of `backlog-dispatch`, each wait is as long as the harness allows.
+
+```bash
+timeout <seconds> sh -c 'until grep -qs "^exit " "$0"; do sleep 2; done' <log>.end && cat <log>.end || echo "still running"
+```
+
+Set the call's own time limit above `<seconds>`, and repeat the line only while
+it prints `still running`. A pull request's checks run elsewhere, so their own
+command is the wait:
+`gh pr checks <number> --watch > /dev/null; echo "checks exit $?"`, in the
+background, or in the foreground with `timeout <seconds>` in front, where exit
+124 means they still run.
+
+While building, run only the tests the change touches. Run the whole suite, or
+the repository's gate, once before Ship, and again wherever **Stay current** or
+a step of Ship asks for it.
+
 ## Delegate Ship
 
 By Ship the conversation is long, and every turn re-reads all of it, so
@@ -94,8 +132,8 @@ step 3's live test, since a subagent cannot wait on the user. It then hands
 Ship to the subagent, which runs every other step, from step 1 to the final
 report.
 
-**Brief.** The worktree path, the primary checkout's path (for the shared
-context), the branch, the base (`origin/<staging>`, or `origin/<default>`
+**Brief.** The worktree path, the primary checkout's path, the folder that
+`qbs notes` prints (for the shared context), the branch, the base (`origin/<staging>`, or `origin/<default>`
 for a Hotfix), the backlog items the branch works, whether a live test was
 approved, and the report it owes: the final report, or at a stop, what
 stopped it and where (step, command, file), the head SHA, the head the
@@ -129,7 +167,7 @@ what its live test started and tore down.
 
 1. Run the `update-docs` skill for the feature's work, so repository docs
    reach staging in the same pull request. Editing docs by hand does not
-   replace it: the skill also walks `.artifacts/index.md` and republishes
+   replace it: the skill also walks the project's artifacts and republishes
    stale pages, which hand edits miss. If it did not run `update-readmes`,
    run that too. Commit the doc changes to the feature branch without asking;
    the final report lists them.
@@ -192,20 +230,19 @@ what its live test started and tore down.
    `fix(scope): `): release-please splits the message there into an extra
    changelog entry.
 6. Merge into staging without asking. If anything was committed after the
-   final review (a CI fix, pull request feedback), rerun the review, then
-   push its fixes. If the base moved since the push, stay current and push
-   again. Then merge with the pull request's current title and body as the
-   squash commit's message, so GitHub does not fill the body with the
-   branch's commit list. A Hotfix stops here as **Hotfix** says. The merge
-   happens only when the checks pass and the head, `gh pr view <number>
-   --json headRefOid`, equals the reviewed head SHA, or every commit after
-   that SHA on the branch's own line
+   final review (a CI fix, pull request feedback), review it as **Later
+   commits** says, then push its fixes. If the base moved since the push, stay
+   current and push again. Wait for the checks as **Wait once** says. Then
+   merge with the pull request's current title and body as the squash commit's
+   message, so GitHub does not fill the body with the branch's commit list. A
+   Hotfix stops here as **Hotfix** says. The merge happens only when the checks
+   pass and the head, `gh pr view <number> --json headRefOid`, equals the
+   reviewed head SHA, or every commit after that SHA on the branch's own line
    (`git rev-list --first-parent <reviewed>..<head>`) is a clean Stay
    current merge (above). Pass that head to the merge, so it fails if the
    head moves again:
 
    ```bash
-   gh pr checks <number> --watch > /dev/null; echo "checks exit $?"
    gh pr view <number> --json body -q .body | gh pr merge <number> --squash --match-head-commit <head> --subject "$(gh pr view <number> --json title -q .title) (#<number>)" --body-file -
    state=$(gh pr view <number> --json state -q .state)
    if [ "$state" = MERGED ]; then git push --force-with-lease=<branch>:<head> origin --delete <branch>
@@ -221,10 +258,9 @@ what its live test started and tore down.
 7. Report the features now waiting on staging:
    `git log --oneline --no-merges origin/<default>..origin/<staging>`.
 8. Record the merge in shared context: invoke `update-docs` again, limited
-   to `.specs/`, `.backlog/`, `.research/`, and `.artifacts/`, so pages that
-   list what waits on staging pick up this pull request. Mark the feature's
-   backlog items `done` with the pull request link. Repository
-   docs already shipped in step 1.
+   to the project's notes, so pages that list what waits on staging pick up
+   this pull request. Mark the feature's backlog items `done` with the pull
+   request link. Repository docs already shipped in step 1.
 9. Clean up the ticket worktrees whose branches are merged into the feature
    branch (`git branch --merged <feature>`). For each that **qualifies**,
    save what removal would lose (Session cleanup step 1), then, without
@@ -258,12 +294,12 @@ the branch keeps the commits.
    ignored files without a warning, so read
    `git -C <worktree> status --porcelain --ignored`, looking inside each
    ignored directory that is not build output. Copy into the primary checkout
-   any file it lacks that the user would miss, such as a `.backlog/` note
-   written to the wrong place, and name each in the report. When such a file
-   differs from the primary checkout's copy, such as an edited `.env`,
-   overwrite neither: keep the worktree and say why. Leave a
-   `.backlog/closing.md` where it is, for the `backlog-dispatch` session that
-   applies it.
+   any file it lacks that the user would miss, and a note written to the
+   worktree by mistake into the folder that `qbs notes` prints for its kind.
+   Name each in the report. When such a file differs from the copy already
+   there, such as an edited `.env`, overwrite neither: keep the worktree and
+   say why. Leave a `.closing.md`, or the closing file this session's brief
+   names, where it is, for the `backlog-dispatch` session that applies it.
 2. Who made a worktree decides who removes it. Go through the feature branch's
    and, when it is another one, the one this session started in:
    - **This session added or entered it**, having started somewhere else: go
@@ -293,20 +329,19 @@ the branch keeps the commits.
 
 ## Final review
 
-It must cover the head that merges. Review everything the branch adds over
-its base. A clean Stay current merge leaves that unchanged, so it needs no
-rerun; a merge with resolved conflicts does. Run `code-review`,
-`ponytail-review`, and `review-security` on the changes since
-`origin/<staging>` (the default branch for a Hotfix), in parallel:
-`code-review` with the Skill tool, since it starts its own review agents,
-and the other two in subagents of their own: `ponytail-review` on Haiku and
-`review-security` on Sonnet (in Claude Code; elsewhere the cheapest model
-that runs each reliably).
+It must cover the head that merges. The **full review** reads everything the
+branch adds over its base, once; **Later commits** covers what is committed
+after it. Run `code-review`, `ponytail-review`, and `review-security` on the
+changes since `origin/<staging>` (the default branch for a Hotfix), in
+parallel: `code-review` with the Skill tool, since it starts its own review
+agents, and the other two in subagents of their own: `ponytail-review` on
+Haiku and `review-security` on Sonnet (in Claude Code; elsewhere the cheapest
+model that runs each reliably).
 If a skill is unavailable, say so and continue with the others.
 
-Pass `code-review` its spec source with the fixed point: the
-`.backlog/items/` files the branch works (the session's items, or the item
-number in the branch name) and `.specs/<area>/spec.md` for their `area` when
+Pass `code-review` its spec source with the fixed point: the files in
+`<backlog>/items/` that the branch works (the session's items, or the item
+number in the branch name) and `<specs>/<area>/spec.md` for their `area` when
 it exists. When there are neither, pass "no spec: skip the Spec axis".
 
 Handle every finding in the three reports by the first row that fits:
@@ -327,6 +362,38 @@ needs, then wait for the user's answer. Log a new item with
 describes, with `source:` naming this review. Commit the fixes to the branch
 and rerun the repository's tests. Once they pass, the head with these fixes
 is the reviewed head: the review does not rerun on its own fixes.
+
+### Later commits
+
+A clean Stay current merge on top of the reviewed head adds nothing of the
+branch's own, so it needs no review. Anything else committed there, such as a
+fix for a failed check, pull request feedback, or a merge with resolved
+conflicts, is reviewed before the merge. Which review depends on what the new
+commits touch:
+
+- **Secrets, the user's data, permissions, dependencies, or agent instructions**
+  (skills, rules, `AGENTS.md`, prompts): run the full review again.
+- **Anything else**: one reviewer, in one subagent on Sonnet (in Claude Code;
+  elsewhere the cheapest model that does it reliably). It reads only the new
+  commits, which this prints, those of a merged branch included, without what
+  staging or the default branch brought in (a Hotfix leaves
+  `origin/<staging>` out of it), and the code that calls what they changed:
+
+  ```bash
+  git log -p --remerge-diff <reviewed>..HEAD --not origin/<staging> origin/<default>
+  ```
+
+  Its brief holds that command, the spec source, the repository's standards
+  files, and all four questions:
+
+  1. Standards: do they break a documented standard or the project structure?
+  2. Spec: do they do what the item and its spec ask, and nothing else?
+  3. Simplicity: what would `ponytail-review` cut?
+  4. Security: do they open a hole that holds up against `review-security`'s
+     **Checklist** and **Exclusions**, after an attempt to disprove it?
+
+Handle the findings and their fixes as after the full review, tests rerun
+included. The head with those fixes is then the reviewed head.
 
 ## Final report
 
@@ -388,8 +455,7 @@ Plain and short, with no diagrams the user did not ask for. It lists:
      `origin/<staging>`, as Ship step 3.1 does, its asks included.
    - Put Ship step 3.2's checklist in the merge ask, with what to try being
      every flagged feature's `## Not judged by a person` items, each
-     pointing to its backlog item's captures in the primary checkout's
-     `.backlog/items/assets/`.
+     pointing to its backlog item's captures in `<backlog>/items/assets/`.
    - Once the user answers, tear down as Ship step 3.4 says.
 
    When **What's new** (below) applies, the ask also shows the exact text
@@ -397,11 +463,11 @@ Plain and short, with no diagrams the user did not ask for. It lists:
    user can take out anything private. Before merging, put their changes in
    the file, bump its version and publish it again (Patch notes step 5).
 
-   On approval, merge with a merge commit, which keeps each
-   feature commit visible to the release tooling:
+   On approval, wait for the checks as **Wait once** says, then, once they
+   pass, merge with a merge commit, which keeps each feature commit visible to
+   the release tooling:
 
    ```bash
-   gh pr checks <number> --watch
    gh pr merge <number> --merge
    ```
 
@@ -424,9 +490,8 @@ Promote only: a Ship into staging or a Hotfix writes none.
    `gh pr view <number> --json title,body` for the pull requests those
    commits name.
 3. Load `artifact-design`, then write
-   `.artifacts/releases/<YYYY-MM-DD>-<staging>-to-<default>.md` in the
-   primary checkout, for people who use the project rather than its
-   maintainers. A `# Patch notes` heading with the date, the range, and the
+   `<artifacts>/releases/<YYYY-MM-DD>-<staging>-to-<default>.md`,
+   for people who use the project rather than its maintainers. A `# Patch notes` heading with the date, the range, and the
    page version (`v1`, bumped on each edit), then `## New`, `## Improved`,
    and `## Fixed`, leaving out empty sections. One plain-language bullet per
    change, saying what users can now do or what no longer goes wrong, ending
@@ -436,7 +501,7 @@ Promote only: a Ship into staging or a Hotfix writes none.
    When **What's new** (below) applies, write that section too.
 4. Show the notes and ask for changes.
 5. Publish them as a Claude Artifact: this skill asks for a Markdown
-   artifact, so publish the `.md` file itself. When `.artifacts/index.md`
+   artifact, so publish the `.md` file itself. When `<artifacts>/index.md`
    already lists the file, read the live version first, keep the newer
    copy, and republish to its URL. Add or update its index line: title,
    path, "patch notes for this promotion", URL, owning account, and
@@ -577,9 +642,10 @@ If it fails, **rebase**. Below, `<old>` is the SHA from
 - Ask before every merge into the default branch and every force-push.
   Ship step 6's leased delete of the merged remote branch is not a force-push.
   Never ask before a merge into staging.
-- Merge into staging only when the checks pass and the head is the head the
-  final review covered, or a clean Stay current merge on top of it.
-- Never merge a Hotfix whose head the final review has not covered.
+- Merge into staging only when the checks pass and the head is the reviewed
+  head (**Final review**, **Later commits**), or a clean Stay current merge on
+  top of it.
+- Never merge a Hotfix whose head neither of those reviews has covered.
 - Never merge a Promote whose staging tip the security audit and the full
   test suite have not covered.
 - Never merge the default branch into staging; Resync staging says how.

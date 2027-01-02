@@ -46,6 +46,7 @@ func TestRefusal(t *testing.T) {
 		"a folder without a commit":    {projects.Found{Folder: "recipe-box"}, false},
 		"the name in other capitals":   {projects.Found{Folder: "Recipe-Box", Commits: started}, false},
 		"notes without a code folder":  {projects.Found{Notes: true}, false},
+		"another project's card":       {projects.Found{Folder: "recipe-box", Commits: started, Others: true}, false},
 		"on GitHub already":            {projects.Found{Folder: "recipe-box", Commits: started, Code: projects.OnGitHub}, true},
 		"on a server already":          {projects.Found{Folder: "recipe-box", Commits: started, Code: projects.OnServer}, false},
 		"another project's first step": {projects.Found{Folder: "recipe-box", Commits: []string{"init"}}, false},
@@ -73,5 +74,32 @@ func TestWhereCodeLivesAndWhichHostsItUses(t *testing.T) {
 	forgejo, github := projects.NewProject{Code: projects.OnServer, Copy: true}.Hosts()
 	if !forgejo || !github {
 		t.Errorf("a server with a copy uses %v, %v", forgejo, github)
+	}
+}
+
+func TestTheFirstItemAsksForAWorkflowOnlyWhereOneRuns(t *testing.T) {
+	for name, c := range map[string]struct {
+		code    projects.CodeHome
+		withQbs bool
+		want    []string // what the item says of the workflow file, or nothing where none is asked for
+	}{
+		"in the Forgejo that comes with qbs": {projects.OnServer, true, nil},
+		"on the user's own Forgejo":          {projects.OnServer, false, []string{".forgejo/workflows/check.yml", "runs-on: docker", "actions/checkout", "sh tools/check-structure.sh"}},
+		"on GitHub":                          {projects.OnGitHub, false, []string{".github/workflows/check.yml", "runs-on: ubuntu-latest", "actions/checkout", "sh tools/check-structure.sh", projects.AllowWorkflows}},
+		"only here":                          {projects.OnlyHere, false, nil},
+	} {
+		text := projects.NewProject{Name: "Box", About: "A box.", Code: c.code}.FirstWork(c.withQbs)[0].Text
+		if asks := strings.Contains(text, "workflows/"); asks != (c.want != nil) {
+			t.Errorf("%s: asks for a workflow file: %v, in\n%s", name, asks, text)
+		}
+		for _, want := range c.want {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s: does not say %q:\n%s", name, want, text)
+			}
+		}
+		// Only GitHub refuses a sign-in that may not send workflow files.
+		if strings.Contains(text, projects.AllowWorkflows) != (c.code == projects.OnGitHub) {
+			t.Errorf("%s: the hint about the sign-in is wrong:\n%s", name, text)
+		}
 	}
 }

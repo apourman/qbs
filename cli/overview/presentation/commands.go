@@ -3,15 +3,19 @@
 package presentation
 
 import (
+	"bufio"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -52,7 +56,31 @@ type (
 	}
 	// AddIcon adds an icon that starts the app.
 	AddIcon interface {
-		Execute(folder string) (app.AddIconOutput, error)
+		Execute(in app.AddIconInput) (app.AddIconOutput, error)
+	}
+	// InstallQbs installs qbs on Windows.
+	InstallQbs interface {
+		Execute(in app.InstallQbsInput) (app.InstalledQbs, error)
+	}
+	// UninstallQbs takes that installation away.
+	UninstallQbs interface {
+		Execute() (app.UninstalledQbs, error)
+	}
+	// ShowInstallation says where qbs is or goes on Windows.
+	ShowInstallation interface {
+		Execute(in app.ShowInstallationInput) (app.ShownInstallation, error)
+	}
+	// AddWebView installs what qbs's window needs, where Windows lacks it.
+	AddWebView interface {
+		Execute(in app.AddWebViewInput) (asks bool, err error)
+	}
+	// ShowBox puts a box of Windows on the screen.
+	ShowBox interface {
+		Execute(box overview.Box) (yes bool, err error)
+	}
+	// ShowProgress shows a box of Windows while qbs works.
+	ShowProgress interface {
+		Execute(progress overview.Progress) (done func())
 	}
 	// ReadKey reads the key that keeps others on this computer out.
 	ReadKey interface{ Execute() (overview.Key, error) }
@@ -92,8 +120,27 @@ type Commands struct {
 	TakePlace TakePlace
 	// RecordApp records where this one listens.
 	RecordApp RecordApp
-	// AddIcon adds the icon of --icon.
+	// AddIcon adds the icon of --icon, anywhere but on Windows.
 	AddIcon AddIcon
+	// InstallQbs does that on Windows, where the icon comes with an installation. It and
+	// UninstallQbs are nil elsewhere.
+	InstallQbs   InstallQbs
+	UninstallQbs UninstallQbs
+	// ShowInstallation, ShowBox, ShowProgress and SwitchOnSandboxes serve qbs setup and uninstall --ask,
+	// on Windows. DefaultProjects is the folder of projects for one who has no icon yet.
+	ShowInstallation  ShowInstallation
+	ShowBox           ShowBox
+	ShowProgress      ShowProgress
+	SwitchOnSandboxes SwitchOnSandboxes
+	AddWebView        AddWebView
+	DefaultProjects   string
+	// InstallForUser serves qbs setup on Linux, with ShowSandboxes. It is nil elsewhere, and
+	// there UninstallQbs takes away what it installed. BySudo says that qbs runs under sudo.
+	InstallForUser InstallForUser
+	ShowSandboxes  ShowSandboxes
+	BySudo         bool
+	// Input is where the answer to a question of AddIcon or InstallQbs is read.
+	Input io.Reader
 	// Address is where the page is served, unless something else uses it.
 	Address string
 	// ReadKey reads the key that keeps others on this computer out.
@@ -173,22 +220,19 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 	} else if root, _, err := c.FindBacklog.Execute(dir); err == nil {
 		folder = filepath.Dir(root)
 	}
-	if info, err := os.Stat(folder); err != nil {
+	if info, err := os.Stat(folder); errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("there is no folder %s", folder)
+	} else if err != nil {
 		return err
 	} else if !info.IsDir() {
 		return fmt.Errorf("%s is not a folder", folder)
 	}
 
+	if option == "--icon" && c.InstallQbs != nil {
+		return c.install(folder, stdout)
+	}
 	if option == "--icon" {
-		added, err := c.AddIcon.Execute(folder)
-		if err != nil {
-			return err
-		}
-		_, err = fmt.Fprintf(stdout, "Added qbs to %s. It opens the projects in %s.\n", added.Where, shared.Printable(folder))
-		if err == nil && added.NoWindow != nil {
-			_, err = fmt.Fprintf(stdout, "It opens them in a browser window, because qbs's own window was not installed: %v.\n", added.NoWindow)
-		}
-		return err
+		return c.addIcon(folder, stdout)
 	}
 
 	openPage, findApp := c.OpenPage, FindApp(nil)
@@ -209,6 +253,188 @@ func (c Commands) Run(args []string, cwd func() (string, error), stdout io.Write
 	})
 }
 
+// addIcon adds an icon for the projects in folder. In WSL, where the icon there is opens a
+// qbs on Windows, it asks first, and leaves it unless the answer is yes.
+func (c Commands) addIcon(folder string, stdout io.Writer) error {
+	in := app.AddIconInput{Folder: folder}
+	added, err := c.AddIcon.Execute(in)
+	if err == nil && added.Asks {
+		if in.Icon, err = c.askWhichQbs(stdout, "on Windows", "in WSL"); err != nil {
+			return err
+		}
+		added, err = c.AddIcon.Execute(in)
+	}
+	if err != nil {
+		return err
+	}
+	var said []string
+	if added.Kept {
+		said = stillOpens("on Windows", folder, added.NoWindow)
+	} else {
+		said = append(said, fmt.Sprintf("Added qbs to %s. It opens the projects in %s.", added.Where, shared.Printable(folder)))
+		if added.NoWindow != nil {
+			said = append(said, fmt.Sprintf("It opens them in a browser window, because qbs's own window was not installed: %v.", added.NoWindow))
+		}
+		if added.Windows {
+			said = append(said, "qbs on Windows still opens with: qbs app --window")
+		}
+	}
+	_, err = fmt.Fprintln(stdout, strings.Join(said, "\n"))
+	return err
+}
+
+// askWhichQbs asks whether the icon of the Start menu, which opens the qbs that has names,
+// should open this one instead. Only yes does that: Enter, and no answer at all, is a no.
+func (c Commands) askWhichQbs(stdout io.Writer, has, this string) (app.IconChoice, error) {
+	if _, err := fmt.Fprintf(stdout, "The qbs icon in your Start menu opens qbs %s. Should it open this qbs %s instead? [y/N] ", has, this); err != nil {
+		return app.AskWhichQbs, err
+	}
+	answer, _ := bufio.NewReader(c.Input).ReadString('\n') // no answer is a no
+	if !strings.HasSuffix(answer, "\n") {
+		fmt.Fprintln(stdout)
+	}
+	if word := strings.ToLower(strings.TrimSpace(answer)); word == "y" || word == "yes" {
+		return app.IconOpensThisQbs, nil
+	}
+	return app.IconStays, nil
+}
+
+// stillOpens says that the icon stays with the qbs that has names, how this one opens, and,
+// with noWindow, why it has no window of its own.
+func stillOpens(has, folder string, noWindow error) []string {
+	said := []string{fmt.Sprintf("The icon in your Start menu still opens qbs %s. This qbs opens with: qbs app --window \"%s\"", has, shared.Printable(folder))}
+	if noWindow != nil {
+		said = append(said, fmt.Sprintf("qbs's own window was not installed: %s.", strings.TrimSuffix(noWindow.Error(), ".")))
+	}
+	return said
+}
+
+// install installs qbs on Windows, with an icon for the projects in folder. Where the icon
+// there is opens a qbs in WSL, it asks first, and leaves it unless the answer is yes.
+func (c Commands) install(folder string, stdout io.Writer) error {
+	in := app.InstallQbsInput{Projects: folder}
+	done, err := c.InstallQbs.Execute(in)
+	if err == nil && done.Asks {
+		if in.Icon, err = c.askWhichQbs(stdout, "in "+shared.Printable(done.WSL), "on Windows"); err != nil {
+			return err
+		}
+		done, err = c.InstallQbs.Execute(in)
+	}
+	if err != nil {
+		return err
+	}
+	said := []string{fmt.Sprintf("Installed qbs in %s. In a new terminal, qbs runs it.", shared.Printable(done.Folder))}
+	if done.Kept {
+		said = append(said, stillOpens("in "+shared.Printable(done.WSL), folder, done.NoWindow)...)
+	} else {
+		said = append(said, fmt.Sprintf("Added qbs to the Windows Start menu. It opens the projects in %s.", shared.Printable(folder)))
+		if done.NoWindow != nil {
+			said = append(said, fmt.Sprintf("It opens them in a browser window, because qbs's own window was not installed: %s.", strings.TrimSuffix(done.NoWindow.Error(), ".")))
+		}
+		if done.WSL != "" {
+			said = append(said, fmt.Sprintf("qbs in %s still opens with: qbs app --window", shared.Printable(done.WSL)))
+		}
+	}
+	said = append(said, "To take this qbs away again, run: qbs uninstall")
+	_, err = fmt.Fprintln(stdout, strings.Join(said, "\n"))
+	return err
+}
+
+// Uninstall runs qbs uninstall args. With --ask it is what Windows's list of installed apps
+// runs, so it asks and answers in boxes.
+func (c Commands) Uninstall(args []string, stdout io.Writer) error {
+	ask := len(args) == 1 && args[0] == "--ask"
+	if len(args) > 0 && !ask {
+		return errors.New("uninstall does not accept arguments")
+	}
+	if c.UninstallQbs == nil {
+		return errors.New("uninstall takes away what qbs app --icon installs on Windows, and this is not Windows")
+	}
+	if ask && c.ShowBox == nil {
+		return errors.New("uninstall --ask is for Windows's list of installed apps")
+	}
+	if ask {
+		return c.boxed("qbs was not removed", func() error { return c.askAndUninstall(stdout) })
+	}
+	done, err := c.UninstallQbs.Execute()
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprint(stdout, tookAway(done))
+	return err
+}
+
+func (c Commands) askAndUninstall(stdout io.Writer) error {
+	shown, err := c.ShowInstallation.Execute(app.ShowInstallationInput{})
+	if err != nil {
+		return err
+	}
+	yes, err := c.ShowBox.Execute(overview.Box{Kind: overview.CarefulQuestion, Says: "Remove qbs from this computer?\n\n" + stays(cmp.Or(shown.Projects, c.usualProjects()), shown.Notes)})
+	if err != nil || !yes {
+		return err
+	}
+	closeProgress := c.ShowProgress.Execute(overview.Progress{Title: "Removing qbs", Says: "qbs is being removed.", Endless: true})
+	done, err := c.UninstallQbs.Execute()
+	closeProgress()
+	if err != nil {
+		return err
+	}
+	done.Projects = cmp.Or(done.Projects, c.usualProjects())
+	_, err = c.ShowBox.Execute(overview.Box{Says: tookAway(done)})
+	return err
+}
+
+// usualProjects is the folder that qbs setup made for projects, or "" when there is none. It
+// is named where no icon says which folder was opened.
+func (c Commands) usualProjects() string {
+	if _, err := os.Stat(c.DefaultProjects); err != nil {
+		return ""
+	}
+	return c.DefaultProjects
+}
+
+// boxed runs do, and says in a box why it failed, since its terminal closes with it.
+func (c Commands) boxed(failed string, do func() error) error {
+	err := do()
+	if err != nil {
+		_, _ = c.ShowBox.Execute(overview.Box{Says: failed + ": " + err.Error()})
+	}
+	return err
+}
+
+// tookAway says what an uninstall did, and where what it left is.
+func tookAway(done app.UninstalledQbs) string {
+	if !done.Installed {
+		if done.Linux {
+			return "qbs was not installed by its setup for your user, so there is nothing to take away.\n"
+		}
+		return "qbs is not installed for your Windows account, so there is nothing to take away.\n"
+	}
+	if done.Linux {
+		return "Took qbs away: the program, its icon and its settings.\n" + stays(done.Projects, done.Notes) + "\n"
+	}
+	said := "Took qbs away: the program, its window, its settings and its PATH entry.\n"
+	switch {
+	case done.Icon:
+		said = "Took qbs away: the program, its window, its settings, its PATH entry and its icon.\n"
+	case done.WSL != "":
+		said += fmt.Sprintf("The icon in your Start menu opens qbs in %s, so it stays.\n", shared.Printable(done.WSL))
+	}
+	return said + stays(done.Projects, done.Notes) + "\n"
+}
+
+// stays says where the user's projects and notes are, which an uninstall leaves.
+func stays(projects, notes string) string {
+	said := "Your projects and saved notes are where they were, and so is what qbs sync gave your agents."
+	if projects != "" {
+		said += "\nProjects: " + shared.Printable(projects)
+	}
+	if notes != "" {
+		said += "\nNotes: " + shared.Printable(notes)
+	}
+	return said
+}
+
 // printAddress prints the line that gives another program a way into the app for folder,
 // and opens nothing. It serves that app when none runs already.
 func (c Commands) printAddress(stdout io.Writer, folder string) error {
@@ -217,11 +443,18 @@ func (c Commands) printAddress(stdout io.Writer, folder string) error {
 	// The problem is in the line, so show has nothing else to print.
 	return c.show(io.Discard, folder, "/", false, nil, c.FindApp, func(address string, started time.Time, problem string, _ bool) error {
 		err := json.NewEncoder(stdout).Encode(addressLine{addressContract, address, started.UTC(), problem})
-		if errors.Is(err, syscall.EPIPE) {
-			return nil // it left before the line came, and qbs goes on all the same
+		if left(err) {
+			return nil // before the line came, and qbs goes on all the same
 		}
 		return err
 	})
+}
+
+// left reports whether err says that whoever qbs writes to has gone. Windows has two errors of
+// its own for that, ERROR_BROKEN_PIPE and ERROR_NO_DATA.
+func left(err error) bool {
+	var code syscall.Errno
+	return errors.As(err, &code) && (code == syscall.EPIPE || runtime.GOOS == "windows" && (code == 109 || code == 232))
 }
 
 // Board opens the board of the project at root, in the app that runs already for the

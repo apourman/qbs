@@ -2,15 +2,18 @@ package usecases_test
 
 import (
 	"io/fs"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing/fstest"
 
+	shared "github.com/apourman/qbs/core/shared/domain"
 	workspace "github.com/apourman/qbs/core/workspace/domain"
 )
 
 // disk keeps files in memory, under their absolute paths without the leading
-// slash. A symbolic link is a path in links, and a Windows junction one in
+// slash. Paths are kept and answered with slashes, as Windows takes them too. A
+// symbolic link is a path in links, and a Windows junction one in
 // junctions, with what it leads to. A path in opens opens that folder, whatever
 // Resolve says of it.
 type disk struct {
@@ -28,7 +31,7 @@ func newDisk(contents map[string]string) disk {
 	return d
 }
 
-func key(path string) string { return strings.TrimPrefix(path, "/") }
+func key(path string) string { return strings.TrimPrefix(filepath.ToSlash(path), "/") }
 
 // text is the file at path, or "(none)".
 func (d disk) text(path string) string {
@@ -53,6 +56,7 @@ func (d disk) Stat(path string) (fs.FileInfo, error) {
 }
 
 func (d disk) Lstat(path string) (fs.FileInfo, error) {
+	path = filepath.ToSlash(path)
 	if _, link := d.links[path]; link {
 		return fstest.MapFS{"link": {Mode: fs.ModeSymlink}}.Lstat("link")
 	}
@@ -64,6 +68,7 @@ func (d disk) Lstat(path string) (fs.FileInfo, error) {
 }
 
 func (d disk) Resolve(path string) (string, error) {
+	path = filepath.ToSlash(path)
 	if target, link := d.links[path]; link {
 		path = target
 	}
@@ -78,7 +83,7 @@ func (d disk) Resolve(path string) (string, error) {
 func (d disk) SameFile(a, b string) (bool, error) {
 	var opened []string
 	for _, path := range []string{a, b} {
-		to, elsewhere := d.opens[path]
+		to, elsewhere := d.opens[filepath.ToSlash(path)]
 		if !elsewhere {
 			var err error
 			if to, err = d.Resolve(path); err != nil {
@@ -137,3 +142,22 @@ func (instructionFiles) InstructionFiles() (string, []string, error) {
 // linked is a linked worktree of the repository whose primary checkout is
 // /repo.
 var linked = workspace.Repository{Root: "/linked", CommonDir: "/repo/.git"}
+
+// notes finds a project's notes in the folder home, or beside its code without one.
+type notes struct {
+	disk disk
+	home string
+}
+
+func (n notes) Execute(root string) (shared.Notes, error) {
+	found := shared.Notes{Dir: n.home, Apart: n.home != "", Folders: map[string]shared.NoteFolder{}}
+	for _, name := range shared.NoteFolders {
+		path := root + "/." + name
+		if found.Apart {
+			path = n.home + "/" + name
+		}
+		info, err := n.disk.Stat(path)
+		found.Folders[name] = shared.NoteFolder{Path: path, There: err == nil && info.IsDir()}
+	}
+	return found, nil
+}

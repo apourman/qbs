@@ -40,7 +40,9 @@ With Go installed:
 go install github.com/apourman/qbs/cli/cmd/qbs@latest
 ```
 
-Or download a release archive from [GitHub Releases](https://github.com/apourman/qbs/releases).
+Or from [GitHub Releases](https://github.com/apourman/qbs/releases): start `qbs-setup` on
+[Windows](INSTALL.md#install-on-windows) or [Linux](INSTALL.md#install-on-linux),
+elsewhere unpack an archive.
 
 Check the installation:
 
@@ -108,24 +110,26 @@ skill. The original source directory is not changed.
 
 | Command | What it does |
 | --- | --- |
-| `qbs init` | Prepare the current Git repository for local AI work. |
-| `qbs app [folder]` | Open Home: what waits for you in every project in the folder, with each one's work, notes and repositories, and New project and Setup screens. Without a folder, the projects beside the current one. |
+| `qbs init` | Prepare this Git repository for local AI work. |
+| `qbs app [folder]` | Open the [workshop](docs/workshop.md) with the folder's projects. Without one, the projects beside this one. |
 | `qbs app --window [folder]` | The same in its own window, or a browser's. |
-| `qbs app --icon [folder]` | Add its icon to a Linux desktop's menu or, from WSL, the Windows Start menu, with [its own window](INSTALL.md#the-icon-on-windows). |
-| `qbs backlog` | Browse and edit `.backlog/items/` at the address it prints. |
-| `qbs backlog new <title>` | Create a backlog item with the next free number and print its path. |
-| `qbs clean` | List what old sessions left of this repository: worktrees, build output and Claude Code's temp folders under `/tmp`, with sizes and why each stays or goes. Deletes nothing. Linux and WSL only. |
-| `qbs clean --apply` | Remove those that may go. Branches and uncommitted work stay. Everything in ignored build output goes, even files you edited, and everything in temp folders unchanged for 3 days, even clones. |
+| `qbs app --icon [folder]` | Add its icon to a Linux desktop or the Windows Start menu, with [its own window](INSTALL.md#the-icon-on-windows). `qbs uninstall` removes an installed qbs. |
+| `qbs backlog` | Browse and edit the backlog. |
+| `qbs backlog new <title>` | Create a backlog item and print its path. |
+| `qbs bring <folder or address>` | [Bring in a project](docs/bringing-in.md), or [all of them](docs/getting-back.md). |
+| `qbs notes [kind]` | [Find](cli/README.md#where-the-notes-are) or [move](docs/moving-notes.md) the notes and [Claude's memories](docs/claude-memories.md). |
+| `qbs save [name]` | Save this project's code in [Forgejo](docs/forgejo.md). |
+| `qbs workers sign-in` | Sign in [chats](docs/chat.md) and [workers](docs/workers.md) ([`--console`](docs/workers.md#with-a-console-account)); `codex` for [Codex](docs/workers.md#codex-as-a-worker). |
+| `qbs sandboxes [setup \| remove]` | Show, set up or remove the [sandboxes](docs/sandboxes.md) agents work in. |
+| `qbs clean` | List worktrees, build output and temp folders old sessions left here. Deletes nothing. Not on macOS. |
+| `qbs clean --apply` | Remove those that may go, never branches or uncommitted work. All ignored build output goes, even files you edited, and temp folders unchanged for 3 days, even clones. |
 | `qbs usage` | Show the [tokens each project used](cli/README.md#what-qbs-usage-counts) this week. |
-| `qbs sync` | Refresh skills shipped with this release, sync cataloged skills, and install generated agents and shared instructions globally. |
+| `qbs sync` | Install release and cataloged skills, agents and shared instructions globally. |
 | `qbs skills import <path>` | Add a skill or collection to the catalog and sync it. |
-| `qbs skills list` | Show the catalog and configured global targets. |
-| `qbs skills sync` | Refresh release skills and re-sync every cataloged skill. |
+| `qbs skills list` | Show catalog and global targets. |
+| `qbs skills sync` | Refresh and re-sync every cataloged skill. |
 | `qbs skills remove <name>` | Remove a cataloged skill and its managed copies. |
-| `qbs update` | Update an installed QBS and [what it installed](cli/README.md#what-qbs-update-does). |
-
-Add `--force` to `qbs skills import` to replace an existing catalog entry. QBS
-never silently replaces a skill it does not manage.
+| `qbs update` | Update QBS and [what it installed](cli/README.md#what-qbs-update-does). |
 
 ## What `qbs init` creates
 
@@ -140,6 +144,9 @@ your-repository/
 └── .specs/            # local specifications
 ```
 
+When the project's [notes are in the notes folder](cli/README.md#where-the-notes-are),
+the four note folders are made there instead.
+
 Shared agent instructions are global. `qbs sync` writes `~/.claude/rules/qbs.md`
 and a marked block in `~/.codex/AGENTS.md` (or `$CODEX_HOME/AGENTS.md`) and
 `~/.config/opencode/AGENTS.md`. Edits to that file or block are replaced without
@@ -147,16 +154,13 @@ asking: keep yours in another rules file, or outside the block. A repository's
 own `AGENTS.md` and `CLAUDE.md` stay its owners'; `qbs init` removes only
 unedited copies from older QBS versions, with their Git excludes.
 
-Curated skills remain global. QBS does not create or modify project-local
-harness skill directories during initialization.
-
 ## Configuration
 
 These environment variables help when a machine has non-standard locations:
 
 | Variable | Purpose |
 | --- | --- |
-| `QBS_HOME` | Move the canonical catalog from `~/.qbs/`. |
+| `QBS_HOME` | Move `~/.qbs/`: the catalog, sandboxes and [Forgejo](docs/forgejo.md). |
 | `QBS_SKILL_TARGETS` | Provide an OS-specific path list of global skill targets. |
 | `QBS_UPDATE_BRANCH` | Tell the local update hook which branch to watch (default: the branch `origin/HEAD` names, else `master`). |
 
@@ -200,8 +204,8 @@ commit and release conventions.
 
 ## License
 
-[MIT](LICENSE). Some bundled skills keep
-[their authors' own notice](THIRD_PARTY_NOTICES.md).
+[MIT](LICENSE), with [third-party
+notices](THIRD_PARTY_NOTICES.md).
 
 ## Design principles
 

@@ -67,7 +67,7 @@ func TestFromWindowsIsOneThatNoProgramHereCanHaveMade(t *testing.T) {
 
 func TestSameUserKnowsItsOwnConnection(t *testing.T) {
 	if runtime.GOOS != "linux" {
-		t.Skip("only Linux says whose a connection is")
+		t.Skip("Windows has no /proc/net, which says whose a connection is")
 	}
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {

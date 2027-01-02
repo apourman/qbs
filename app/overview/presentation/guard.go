@@ -11,6 +11,7 @@ import (
 
 	web "github.com/apourman/qbs/app/shared/presentation"
 	overview "github.com/apourman/qbs/core/overview/domain"
+	shared "github.com/apourman/qbs/core/shared/domain"
 )
 
 // guard lets in only browsers that qbs opened, with a ticket that works once and a
@@ -87,14 +88,19 @@ func (g *guard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // folderOf returns the project and the folder that path, below /files/, is in. What
-// Claude remembers is no folder a page may open.
+// Claude remembers is no folder a page may open. The notes of no project are one folder.
 func folderOf(path string) (project, folder string, ok bool) {
 	parts := strings.SplitN(path, "/", 3)
-	if len(parts) < 3 {
+	project, err := url.PathUnescape(parts[0])
+	switch {
+	case err != nil || len(parts) < 2:
+		return "", "", false
+	case project == overview.Loose:
+		return project, "", true
+	case len(parts) < 3:
 		return "", "", false
 	}
-	project, err := url.PathUnescape(parts[0])
-	return project, parts[1], err == nil && slices.Contains(overview.Folders, parts[1])
+	return project, parts[1], slices.Contains(shared.NoteFolders, parts[1])
 }
 
 // file returns where the app has the file at path, an address below /open/ whose

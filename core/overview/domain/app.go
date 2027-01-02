@@ -20,6 +20,8 @@ type Running struct {
 	InTerminal bool
 	// Updating says that it is updating qbs, or about to start the new one in its place.
 	Updating bool
+	// AtWork says who is at work in it, whom its end interrupts, or is "".
+	AtWork string
 }
 
 // Outdated reports whether qbs was built after r started, as after an update.
@@ -45,8 +47,9 @@ type Instances interface {
 
 // Successor is the program that an update put in the place of this one.
 type Successor interface {
-	// Start has it go on in this very process, with the ports of listeners, which stay open. It
-	// returns only when that fails, and this program can then go on.
+	// Start has it go on with the ports of listeners, which stay open. Whoever started this
+	// program sees no change: its process goes on, and ends when that one does. It returns only
+	// when that fails, and this program can then go on.
 	Start(listeners []net.Listener) error
 	// Handed returns the listeners that such a start handed to this program, and whether there
 	// was one.
@@ -63,6 +66,9 @@ type Records interface {
 	// Hold keeps every other start for folder waiting until release is called.
 	Hold(folder string) (release func())
 }
+
+// Listing names every port that is recorded, of all folders.
+type Listing interface{ Ports() []string }
 
 // Ports returns where an app for folder may listen: the recorded port, then usual.
 func Ports(records Records, folder, usual string) []string {
@@ -91,6 +97,9 @@ type Desktop interface {
 	// OwnWindowRuns returns the processor, as Go names it, that qbs's own window has to be
 	// built for, or false where there is no such window: anywhere but in WSL.
 	OwnWindowRuns() (processor string, ok bool)
+	// StartMenuIcon returns the qbs icon of the Windows Start menu, or false when there is
+	// none, and anywhere but in WSL.
+	StartMenuIcon() (Icon, bool, error)
 	// AddIcon adds an icon called qbs that runs this program with args where the
 	// user starts programs, and says where that is. It replaces an earlier one.
 	AddIcon(args ...string) (where string, err error)
@@ -99,12 +108,18 @@ type Desktop interface {
 	// icon like AddIcon, to show folder in that window.
 	AddWindowIcon(program []byte, version, folder string) (where string, err error)
 	// ReplaceWindow installs program like AddWindowIcon, and leaves the icon as it is. It
-	// also fails when the version could not be kept.
+	// also fails when the version could not be kept, with an UnnotedWindow.
 	ReplaceWindow(program []byte, version string) error
 	// Tell shows message in a box of Windows, and returns once it is closed. It fails
 	// where there is no Windows.
 	Tell(message string) error
 }
+
+// UnnotedWindow is the error of ReplaceWindow where the window is in place, and only its
+// version could not be kept.
+type UnnotedWindow struct{ Why error }
+
+func (u UnnotedWindow) Error() string { return u.Why.Error() }
 
 // NetworkingMode is how WSL connects Linux to the network, such as nat, or "" outside
 // WSL.

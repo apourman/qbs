@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -35,7 +36,7 @@ func atUsualAddress(t *testing.T) (bin func() (string, error), address string) {
 	address = free.Addr().String()
 	return sync.OnceValues(func() (string, error) {
 		defer free.Close()
-		return build(version, usual.url, address)
+		return build(version, usual.url, address, nil)
 	}), address
 }
 
@@ -74,7 +75,7 @@ func inBackground(t *testing.T, bin func() (string, error), args ...string) (end
 		}
 		done <- err
 	}()
-	return done, func() { _ = cmd.Process.Kill() }
+	return done, func() { killAll(cmd) }
 }
 
 // icon is the qbs icon of a computer where another program holds the usual address.
@@ -89,8 +90,11 @@ type icon struct {
 
 func newIcon(t *testing.T) *icon {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no google-chrome on PATH: qbs looks for Chrome in Program Files there, so no stand-in is started")
+	}
 	bin := t.TempDir()
-	t.Setenv("HOME", t.TempDir())
+	machine.Home(t, t.TempDir())
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("WSL_DISTRO_NAME", "")
 	i := &icon{t: t, address: taken, opened: machine.Program(t, bin, "google-chrome", "", ""), ended: make(chan error, 10)}
@@ -126,7 +130,7 @@ func (i *icon) end() {
 		if err != nil {
 			i.t.Error(err)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(machine.Patience):
 		i.t.Error("a qbs is still running")
 	}
 }
@@ -163,7 +167,7 @@ func TestAppLetsInOnlyTheBrowserItOpened(t *testing.T) {
 		"one/.artifacts/ui/with space/x.txt": "text",
 	})
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	machine.Home(t, home)
 	// Its usual address is free, so that it can start again at the same one.
 	bin, address := atUsualAddress(t)
 	app := startServing(t, bin, folder)
@@ -247,9 +251,17 @@ func TestAppLetsInOnlyTheBrowserItOpened(t *testing.T) {
 		t.Fatal(err)
 	}
 	key, _ := os.ReadFile(path)
-	if info.Mode().Perm() != 0o600 || len(strings.TrimSpace(string(key))) < 32 || strings.Contains(app.Opened, strings.TrimSpace(string(key))) {
-		t.Errorf("the key file is %v with %d bytes", info.Mode(), len(key))
+	if len(strings.TrimSpace(string(key))) < 32 || strings.Contains(app.Opened, strings.TrimSpace(string(key))) {
+		t.Errorf("the key has %d bytes", len(key))
 	}
+	t.Run("the key file is the user's to read", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows has no permission bits that say who may read a file")
+		}
+		if info.Mode().Perm() != 0o600 {
+			t.Errorf("the key file is %v", info.Mode())
+		}
+	})
 
 	// What was handed out is no use once qbs starts again: while it was away,
 	// another program could have taken its port and been sent it.
@@ -268,25 +280,29 @@ func TestAppLetsInOnlyTheBrowserItOpened(t *testing.T) {
 	}
 	again.stop(t)
 
-	// A key others could read is not one any more.
-	if err := os.Chmod(path, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	third := startServing(t, bin, folder)
-	stolen := overviewdomain.Key(strings.TrimSpace(string(key))).Ticket(port, time.Now())
-	if status, _, _ := third.Get(third.Browser(), "/?ticket="+stolen); status != http.StatusForbidden {
-		t.Errorf("a ticket signed with a key others could read = %d", status)
-	}
-	if now, _ := os.ReadFile(path); string(now) == string(key) {
-		t.Error("the key others could read is still in use")
-	}
+	t.Run("a key others could read is not one any more", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows has no permission bits that would let others read the key")
+		}
+		if err := os.Chmod(path, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		third := startServing(t, bin, folder)
+		stolen := overviewdomain.Key(strings.TrimSpace(string(key))).Ticket(port, time.Now())
+		if status, _, _ := third.Get(third.Browser(), "/?ticket="+stolen); status != http.StatusForbidden {
+			t.Errorf("a ticket signed with a key others could read = %d", status)
+		}
+		if now, _ := os.ReadFile(path); string(now) == string(key) {
+			t.Error("the key others could read is still in use")
+		}
+	})
 }
 
 // A browser takes a name under localhost for ::1 as well as 127.0.0.1, so another
 // user's program at the one qbs does not hold would be sent the ticket.
 func TestAppHoldsBothAddressesOfItsPort(t *testing.T) {
 	folder := machine.Projects(t, map[string]string{"one/.specs/x/spec.md": "# X"})
-	t.Setenv("HOME", t.TempDir())
+	machine.Home(t, t.TempDir())
 	var bin func() (string, error)
 	address, port := "", ""
 	for range 20 { // until one is free at both
@@ -413,7 +429,7 @@ func TestBacklogLeavesAnOlderAppAtTheUsualAddressRunning(t *testing.T) {
 	folder := machine.Projects(t, map[string]string{"one/.backlog/items/001-a.md": "---\ntitle: A\nstatus: open\n---\n"})
 	project := filepath.Join(folder, "one")
 	machine.Git(t, project, "init", "-q")
-	t.Setenv("HOME", t.TempDir())
+	machine.Home(t, t.TempDir())
 	bin, address := atUsualAddress(t)
 	app := startServing(t, bin, folder)
 	if app.Address != address {
@@ -442,8 +458,11 @@ func TestBacklogLeavesAnOlderAppAtTheUsualAddressRunning(t *testing.T) {
 }
 
 func TestAppWindowReusesTheAppThatRuns(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no google-chrome on PATH: qbs looks for Chrome in Program Files there, so no stand-in is started")
+	}
 	folder, programs := machine.Projects(t, map[string]string{"one/.specs/x/spec.md": "# X"}), t.TempDir()
-	t.Setenv("HOME", t.TempDir())
+	machine.Home(t, t.TempDir())
 	opened := machine.Program(t, programs, "google-chrome", "", "")
 	t.Setenv("PATH", programs+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("WSL_DISTRO_NAME", "")
@@ -460,7 +479,7 @@ func TestAppWindowReusesTheAppThatRuns(t *testing.T) {
 			if err != nil {
 				t.Errorf("%s: %v", what, err)
 			}
-		case <-time.After(10 * time.Second):
+		case <-time.After(machine.Patience):
 			t.Fatalf("%s is still running", what)
 		}
 	}

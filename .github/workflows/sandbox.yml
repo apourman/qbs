@@ -1,0 +1,70 @@
+name: Sandbox
+
+# The tests that start real sandboxes: when what makes them changes, or the Forgejo that runs in
+# one, or how qbs reaches it, and at every promotion, for which test.yml calls this.
+on:
+  pull_request:
+    branches-ignore: [master]
+    paths:
+      - core/sandboxes/**
+      - core/shared/data/**
+      - core/lanes/**
+      - tools/testkit/claude/**
+      - tools/testkit/codex/**
+      - tools/testkit/opencode/**
+      - tools/testkit/sandboxes/**
+      - core/shared/domain/sandbox.go
+      - core/tests/sandbox_test.go
+      - core/tests/worker_sandbox_test.go
+      - core/tests/chat_sandbox_test.go
+      - core/tests/sign_in_sandbox_test.go
+      - core/tests/codex_sandbox_test.go
+      - core/tests/opencode_sandbox_test.go
+      - core/tests/notes_sandbox_test.go
+      - core/backlog/data/desk.go
+      - app/lanes/presentation/desk.go
+      - core/forgejo/**
+      - core/projects/data/**
+      - core/tests/forgejo_test.go
+      - cli/cmd/qbs/sandboxes.go
+      - cli/tests/cmd/qbs/forgejo_test.go
+      - cli/tests/cmd/qbs/list_sandbox_test.go
+      - .github/workflows/sandbox.yml
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  sandbox:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        test: [TestARealSandbox, TestARealForgejo]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Let the test use KVM (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          # Setup tells a person to join the group of KVM. This machine lets everybody in.
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm; sleep 1
+      - run: go test ./core/tests -run '^${{ matrix.test }}$' -v -count=1 -timeout 25m
+        env:
+          QBS_TEST_SANDBOXES: '1'
+      # The real program, from the backlog to the project.
+      - if: matrix.test == 'TestARealSandbox'
+        run: go test ./cli/tests/cmd/qbs -run '^TestRealList$' -v -count=1 -timeout 15m
+        env:
+          QBS_TEST_SANDBOXES: '1'
+      # The real program, from the button in Setup on.
+      - if: matrix.test == 'TestARealForgejo'
+        run: go test ./cli/tests/cmd/qbs -run '^TestForgejo$' -v -count=1 -timeout 15m
+        env:
+          QBS_TEST_SANDBOXES: '1'

@@ -5,7 +5,8 @@
 # starts with /api/v1/ is used as is, and is the only kind that works before
 # `origin` exists. POST and PATCH send stdin as the JSON body. The
 # token never reaches argv or output: a failed call prints only its HTTP
-# status, since Forgejo echoes a rejected token.
+# status, since Forgejo echoes a rejected token. The Forgejo that comes with qbs
+# is sent it only while it runs.
 set -eu
 
 die() { echo "forgejo-api: $*" >&2; exit 1; }
@@ -38,12 +39,36 @@ case $path in
     ;;
 esac
 
+# Any program on this computer can answer on the port of the Forgejo that comes with qbs
+# while that one is off, so it gets the token only when qbs says that it runs. qbs says so
+# by giving Git the key.
+account=${QBS_HOME:-$HOME/.qbs}/forgejo/data/account.json
+case $server in
+  localhost:* | 127.0.0.1:*)
+    if [ -f "$account" ]; then
+      port=$(sed -n 's/.*"port":\([0-9][0-9]*\).*/\1/p' "$account")
+      [ -n "$port" ] || die "cannot read $account, which names the port of the Forgejo that comes with qbs"
+      if [ "${server#*:}" -eq "$port" ] 2>/dev/null; then
+        printf 'protocol=http\nhost=127.0.0.1:%s\n\n' "$port" | qbs git-credential get | grep -q '^password=' ||
+          die "the Forgejo that comes with qbs is not running, or qbs is not on PATH, so it is not sent the token; start qbs"
+      fi
+    fi
+    ;;
+esac
+
 # ponytail: one token for every Forgejo; key the file by host when a second server appears.
 token_file=$HOME/.config/qbs/forgejo-token
 [ -s "$token_file" ] || die "no token in $token_file; see forgejo.md Setup"
-case $(ls -l "$token_file") in
-  -r[w-]-------*) ;;
-  *) die "$token_file is readable by others; run: chmod 600 $token_file" ;;
+# Windows keeps no such permissions, and Git's ls shows every file there as readable by all:
+# as qbs does, leave the token to the user's own folder.
+case $(uname -s) in
+  MINGW* | MSYS*) ;;
+  *)
+    case $(ls -l "$token_file") in
+      -r[w-]-------*) ;;
+      *) die "$token_file is readable by others; run: chmod 600 $token_file" ;;
+    esac
+    ;;
 esac
 
 headers=$(mktemp)

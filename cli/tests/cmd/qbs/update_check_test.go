@@ -15,7 +15,8 @@ import (
 // checking is what the page says of the last check for updates, and a click that checks.
 const checking = comeBack + `const button = () => $('#check-updates'), says = () => $('#checked')?.textContent, box = () => $('.updates'), problem = () => box().querySelector('[role=alert]')?.textContent;
 	const news = () => [...box().querySelectorAll('.new li')].map(li => li.textContent), copies = () => box().querySelector('[data-copy]')?.dataset.copy;
-	const click = async () => { button().click(); await until('the answer', () => !button().disabled && button().textContent === 'Check for updates'); };
+	// The button comes with what qbs says of the last check, which it asks for beside everything else.
+	const click = async () => { (await until('the button', button)).click(); await until('the answer', () => !button().disabled && button().textContent === 'Check for updates'); };
 	const asked = async want => { const n = await (await fetch('/test/asked')).text(); check('GitHub was asked ' + n + ' times, not ' + want, n === String(want)); };
 `
 
@@ -67,6 +68,7 @@ func TestOnlyAClickAsksGitHubForTheLatestRelease(t *testing.T) {
 		check('no HTML of theirs', !box().querySelector('img'));
 		const link = box().querySelector('a');
 		check('the link: ' + link.href, link.textContent === 'What changed' && link.href === 'https://github.com/apourman/qbs/releases/tag/v1.3.0' && link.target === '_blank' && link.rel === 'noopener');
+		await until('the button', () => $('#update'));
 		check('the button, in place of a command', $('#update').textContent === 'Update' && !copies());
 		await asked(1);
 

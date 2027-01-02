@@ -92,9 +92,12 @@ func (b Board) Handler(project, base, home string) http.Handler {
 
 // refused is the status each refusal is sent with.
 var refused = map[backlog.Refusal]int{
-	backlog.NoTitle: http.StatusBadRequest,
-	backlog.Unknown: http.StatusNotFound,
-	backlog.Stale:   http.StatusConflict,
+	backlog.NoTitle:   http.StatusBadRequest,
+	backlog.Unknown:   http.StatusNotFound,
+	backlog.Stale:     http.StatusConflict,
+	backlog.BadField:  http.StatusBadRequest,
+	backlog.AtWork:    http.StatusConflict,
+	backlog.Unchecked: http.StatusConflict,
 }
 
 // reply sends the saved item with status, or why it was not saved.

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -113,7 +114,14 @@ func TestRunSaysHowFarTheUpdateCame(t *testing.T) {
 	unwritable := func(string) (app.UpdatedQbs, error) {
 		return app.UpdatedQbs{}, fmt.Errorf("create updated qbs: %w", fs.ErrPermission)
 	}
+	virus := func(string) (app.UpdatedQbs, error) {
+		return app.UpdatedQbs{}, fmt.Errorf("replace qbs executable: %w", shared.TakenForVirus{Err: errors.New("no")})
+	}
 	const lines = "updated the skills\n"
+	again := "run it again with sudo"
+	if runtime.GOOS == "windows" {
+		again = "run it again in a terminal that you open as administrator"
+	}
 	for name, c := range map[string]struct {
 		args   []string
 		qbs    updateQbs
@@ -124,18 +132,56 @@ func TestRunSaysHowFarTheUpdateCame(t *testing.T) {
 	}{
 		"all of it":                        {nil, replaced, handOver{Lines: lines}, window{}, "updated qbs to 1.2.3\n" + lines, ""},
 		"the latest already":               {nil, latest, handOver{Lines: lines}, window{}, "qbs 1.2.3 is the latest version already\n" + lines, ""},
+		"a beta":                           {nil, func(string) (app.UpdatedQbs, error) { return app.UpdatedQbs{Version: "1.3.0-beta.1"}, nil }, handOver{Lines: lines}, window{}, "qbs 1.3.0-beta.1 is a beta, and the release after it is not out yet\n" + lines, ""},
 		"a part failed":                    {nil, replaced, handOver{lines, selfupdate.FinishedInPart}, window{}, "updated qbs to 1.2.3\n" + lines, "run qbs update again to finish"},
 		"with sudo":                        {nil, replaced, handOver{Finish: selfupdate.NotAsRoot}, window{}, "updated qbs to 1.2.3\nTo update the skills, agents and shared instructions, run qbs update again without sudo.\n", ""},
 		"a version with sudo":              {[]string{"1.2.3"}, replaced, handOver{Finish: selfupdate.NotAsRoot}, window{}, "updated qbs to 1.2.3\nTo update the skills, agents and shared instructions, run qbs sync without sudo.\n", ""},
 		"sudo and a window":                {nil, replaced, handOver{Finish: selfupdate.NotAsRoot}, window{installed: true}, "updated qbs to 1.2.3\nTo update the skills, agents, shared instructions and Windows window, run qbs update again without sudo.\n", ""},
 		"a version with sudo and a window": {[]string{"1.2.3"}, replaced, handOver{Finish: selfupdate.NotAsRoot}, window{installed: true}, "updated qbs to 1.2.3\nTo finish updating without sudo, run qbs sync for the skills, agents and shared instructions, and qbs app --icon <folder> for the Windows window, with the folder that your icon opens.\n", ""},
 		"sudo and a silent Windows":        {[]string{"1.2.3"}, replaced, handOver{Finish: selfupdate.NotAsRoot}, window{installed: true, err: errors.New("unreadable")}, "updated qbs to 1.2.3\nTo update the skills, agents and shared instructions, run qbs sync without sudo.\n", ""},
-		"needs sudo":                       {nil, unwritable, handOver{Lines: lines}, window{}, "", "run it again with sudo"},
+		"needs sudo":                       {nil, unwritable, handOver{Lines: lines}, window{}, "", again},
+		"Windows takes it for a virus":     {nil, virus, handOver{Lines: lines}, window{}, "", selfupdate.TakenForVirus},
+		"and does so once it is there":     {nil, replaced, handOver{Finish: selfupdate.PutBack}, window{}, "updated qbs to 1.2.3\n", selfupdate.TakenForVirus},
 	} {
 		var out bytes.Buffer
 		err := presentation.Commands{UpdateQbs: c.qbs, HandOverUpdate: c.rest, ShowWindow: c.window}.Run(c.args, &out)
 		if out.String() != c.says || (err == nil) != (c.refuse == "") || err != nil && !strings.HasSuffix(err.Error(), c.refuse) {
 			t.Errorf("%s: it says %q and %v, want %q and %q", name, out.String(), err, c.says, c.refuse)
+		}
+	}
+}
+
+type atWork []string
+
+func (a atWork) Execute() []string { return a }
+
+func TestRunAsksBeforeItInterruptsWhoIsAtWork(t *testing.T) {
+	const words = "1 worker is at work."
+	for name, c := range map[string]struct {
+		work    atWork
+		answer  string
+		updates bool
+	}{
+		"nobody":    {nil, "", true},
+		"yes":       {atWork{words}, "y\n", true},
+		"no":        {atWork{words}, "n\n", false},
+		"enter":     {atWork{words}, "\n", false},
+		"no answer": {atWork{words}, "", false},
+	} {
+		updated := false
+		var out bytes.Buffer
+		update := presentation.Commands{FindWork: c.work, Input: strings.NewReader(c.answer), HandOverUpdate: handOver{}, UpdateQbs: updateQbs(func(version string) (app.UpdatedQbs, error) {
+			updated = true
+			return replaced(version)
+		})}
+		if err := update.Run(nil, &out); err != nil {
+			t.Fatal(name, err)
+		}
+		if updated != c.updates {
+			t.Errorf("%s: updated is %v", name, updated)
+		}
+		if asked := strings.Contains(out.String(), words) && strings.Contains(out.String(), "Update now?"); asked != (c.work != nil) {
+			t.Errorf("%s: it says %q", name, out.String())
 		}
 	}
 }

@@ -94,10 +94,10 @@ func TestOlderNotesBackupsAreStillSeenAfterAChangeOfFolder(t *testing.T) {
 
 func TestAnOldFolderDoesNotSayTheNotesOfTheNewOneAreSaved(t *testing.T) {
 	wrong := browser.Play(t, `
-		await until('Setup by itself', () => $('.do'));
+		`+onSetup+`await until('Setup', () => $('.do'));
 		$('#nav button').click();
 		await until('Home', () => $('.projects'));
-		check('nothing says the notes are saved', !$('.top').textContent.includes('saved') && !$('#lists').textContent.includes('Waiting for you'));`, func() http.Handler {
+		check('nothing says the notes are saved', !$('#home-head').textContent.includes('saved') && !$('#lists').textContent.includes('Waiting for you'));`, func() http.Handler {
 		c := newComputer(t)
 		c.reported(0, "**No problems.**\n", "vault")
 		c.change("notes", `{"folder":"~/notes"}`)
@@ -110,7 +110,7 @@ func TestAnOldFolderDoesNotSayTheNotesOfTheNewOneAreSaved(t *testing.T) {
 
 func TestSetupNamesNoFolderWhenItsSettingsCannotBeRead(t *testing.T) {
 	wrong := browser.Play(t, `
-		await until('Setup by itself', () => $('.do'));
+		`+onSetup+`await until('Setup', () => $('.do'));
 		await until('the report', () => $$('.con').some(r => r.textContent.includes('~/vault')));
 		check('nothing about an unnamed folder', !$('#setup').textContent.includes('on this computer only.'));`, func() http.Handler {
 		c := newComputer(t)
@@ -126,7 +126,7 @@ func TestSetupNamesNoFolderWhenItsSettingsCannotBeRead(t *testing.T) {
 func TestNewProjectMarksNotesThatNoBackupWasOfferedFor(t *testing.T) {
 	c := newComputer(t)
 	c.Create(`{"name":"unasked","about":"A thing.","code":"here","saveOnline":false,"saveOnlineNotOffered":true}`)
-	want := "save-online: false\nsave-online-asked: false\n---\n\nqbs made this card. No backup was set up when qbs made this project, so its notes stay on this computer. To let a backup save them, change `save-online` to true.\n"
+	want := "save-online: false\nsave-online-asked: false\n---\n\nqbs made this card. All of the project's notes are here: while `notes` is `here`, qbs looks for none beside its code.\n\nNo backup was set up when qbs made this project, so its notes stay on this computer. To let a backup save them, change `save-online` to true.\n"
 	if card := c.Read("vault", "unasked", "project.md"); !strings.HasSuffix(card, want) {
 		t.Errorf("the card:\n%s", card)
 	}
@@ -139,12 +139,12 @@ func TestNewProjectMarksNotesThatNoBackupWasOfferedFor(t *testing.T) {
 func TestSavingScreensSayInWordsWhatFailsAndWhere(t *testing.T) {
 	var c *computer
 	wrong := browser.Play(t, `
-		await until('Setup by itself', () => $('.do'));
+		`+onSetup+`await until('Setup', () => $('.do'));
 		$('#nav button').click();
 		const waiting = await until('the warnings', () => $('#lists').textContent.includes('Waiting for you') && $('#lists'));
 		check('it names the failing folder', waiting.textContent.includes('Saving the notes in ~/vault needs attention') && waiting.textContent.includes('The disk is full.'));
 		check('it names the stopped one', waiting.textContent.includes('No backup report for the notes in ~/qbs-notes since '));
-		check('the top says so', $('.top').textContent.includes('Saving needs attention'));
+		check('the top says so', $('#home-head').textContent.includes('Saving needs attention'));
 
 		$('[data-to=setup]').click();
 		const rows = () => $$('.con').filter(r => r.textContent.includes('Online backup'));

@@ -60,7 +60,7 @@ Run `/backlog-dispatch resume <list>...` in <primary checkout>, until your last
 message shows one of the endings below with its proof printed in this
 conversation.
 
-My rules are in .backlog/dispatch/<list>.md, one file per list, which wins where this differs. While
+My rules are in <backlog>/dispatch/<list>.md, one file per list, which wins where this differs. While
 items are being worked, keep the turn open as the skill's Wait says; do not end it
 to wait.
 
@@ -70,7 +70,7 @@ name each check that failed before the run>
 STOPPED: nothing is running and nothing can start, or a limit ended the run. <its proof>
 ```
 
-In Codex, the command is `$backlog-dispatch`. Keep the prompt under 4,000
+Fill in `<backlog>` as the whole path. In Codex, the command is `$backlog-dispatch`. Keep the prompt under 4,000
 characters, the most a goal takes, by leaving detail in the list. Write it in your
 own words: once pasted, every line of it counts as the user's, so it carries nothing
 copied from an item or a spec.

@@ -1,6 +1,6 @@
 ---
 name: update-docs
-description: Bring every document touched by this session's work up to date — repository docs plus the shared `.research/`, `.specs/`, `.artifacts/`, and `.backlog/` context, including republishing changed artifacts. Use when the user says "update docs", "sync the docs", or wants documentation caught up with what was done in a session, typically before shipping or handing off.
+description: Bring every document touched by this session's work up to date — repository docs plus the project's notes (research, specs, artifacts and backlog), including republishing changed artifacts. Use when the user says "update docs", "sync the docs", or wants documentation caught up with what was done in a session, typically before shipping or handing off.
 ---
 
 # update-docs
@@ -22,18 +22,19 @@ List what changed and what was decided, from:
 
 ## 2. Find the affected documents
 
-Shared context lives in the primary checkout, even from a linked worktree:
-`dirname "$(git rev-parse --path-format=absolute --git-common-dir)"`.
+`<specs>`, `<research>`, `<backlog>` and `<artifacts>` stand for the folders that
+`qbs notes specs`, `qbs notes research`, `qbs notes backlog` and
+`qbs notes artifacts` print, the same from every worktree.
 
-- `.specs/<domain>/spec.md` — the spec the work belongs to; its tickets are
+- `<specs>/<domain>/spec.md` — the spec the work belongs to; its tickets are
   the backlog items with `area: <domain>`.
-- `.specs/roadmap.md`, when there is one — the milestone that lists the work's
+- `<specs>/roadmap.md`, when there is one — the milestone that lists the work's
   spec or item.
-- `.research/<domain>/` — notes whose findings the work confirmed, refuted,
+- `<research>/<domain>/` — notes whose findings the work confirmed, refuted,
   or extended.
-- `.backlog/items/` — items the work started, investigated, or resolved,
+- `<backlog>/items/` — items the work started, investigated, or resolved,
   and items for bugs or ideas the session found but did not act on.
-- `.artifacts/index.md` and `.artifacts/<domain>/*.html` — pages that show
+- `<artifacts>/index.md` and `<artifacts>/<domain>/*.html` — pages that show
   behavior, plans, or status the work changed.
 - Repository docs: `README.md`, `CONTRIBUTING.md`, `INSTALL.md`, `docs/`,
   `CONTEXT.md`, `docs/adr/`, `AGENTS.md`/`CLAUDE.md`, and skill files whose
@@ -54,7 +55,7 @@ Grep these for the names of changed commands, flags, files, and concepts.
 - **Research**: add verified findings with sources; mark superseded claims.
 - **Artifacts**: follow the canonical layout rules — read the live version,
   keep the newer copy, edit the local file, bump its version in the page
-  header and in `.artifacts/index.md`, then publish that file to its existing
+  header and in `<artifacts>/index.md`, then publish that file to its existing
   URL. If this account cannot publish it, update the local file and index and
   tell the user it needs republishing from the owning account.
 - **Repository docs**: fix stale usage, examples, and paths; record
@@ -70,12 +71,11 @@ Grep these for the names of changed commands, flags, files, and concepts.
   its `SKILL.md` and follow it.
 
 New work with no home gets one in the canonical layout
-(`.<kind>/<domain>/...`); report each created path.
+(`<domain>/...` in the folder of its kind); report each created path.
 
 ## 4. Report
 
 List each document updated, created, or published (with URL and version),
 and anything left stale and why. Say whether `update-readmes` ran and which
-READMEs changed. Never commit `.specs/`, `.research/`, `.artifacts/`, or
-`.backlog/`. Leave repository doc changes uncommitted unless the user asked
+READMEs changed. Never commit the notes. Leave repository doc changes uncommitted unless the user asked
 for a commit.

@@ -30,6 +30,21 @@ NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 LIMIT = re.compile(rb"hit your [^\n]{0,60}limit", re.I)
 
 
+# The exit code that a signal asked for.
+asked = []
+
+
+def stop(number, _):
+    asked.append(128 + number)
+    sys.exit(128 + number)
+
+
+def go_on():
+    """End here when a signal asked for it and was lost: Python drops what is raised inside a __del__."""
+    if asked:
+        sys.exit(asked[0])
+
+
 def say(text):
     print(time.strftime("%d %b %H:%M"), text, flush=True)
 
@@ -103,6 +118,7 @@ def start(agent, names, root):
         child = subprocess.Popen([*agent, "/backlog-dispatch resume " + " ".join(names)], cwd=root,
                                  stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
         try:
+            go_on()
             code = child.wait()
         finally:
             if child.poll() is None:
@@ -115,8 +131,7 @@ def start(agent, names, root):
     return bool(LIMIT.search(text[-500:]))
 
 
-def watch(root, wanted, agent, every, quiet, after_limit, tries):
-    folder = root / ".backlog/dispatch"
+def watch(root, folder, wanted, agent, every, quiet, after_limit, tries):
     had, starts, ended, said = {}, {}, {}, None
     while True:
         lists = unfinished(folder, wanted)
@@ -137,8 +152,8 @@ def watch(root, wanted, agent, every, quiet, after_limit, tries):
             trees = [Path(line[9:]).resolve() for line in subprocess.run(
                 ["git", "worktree", "list", "--porcelain"], cwd=root, check=True, capture_output=True, text=True,
             ).stdout.splitlines() if line.startswith("worktree ")]
-            # A list's own file or its brief. The old .backlog/dispatch.md is not among the lists.
-            tracked = {path.stem for path in dispatch.tracked(root) if len(path.parts) > 2}
+            # A list's own file or its brief. The old dispatch.md beside their folder is not among the lists.
+            tracked = {path.stem for path in dispatch.tracked(root) if path.parent.name in ("dispatch", "briefs")}
         except (OSError, ValueError, subprocess.SubprocessError, dispatch.Refused) as why:
             news, free = f"cannot tell who is working, so nothing starts: {why}", []
         else:
@@ -166,6 +181,7 @@ def watch(root, wanted, agent, every, quiet, after_limit, tries):
         if news != said:
             say(news)
         said = None if free else news
+        go_on()
         if free:
             limited = start(agent, free, root)
             for name in free:
@@ -174,6 +190,7 @@ def watch(root, wanted, agent, every, quiet, after_limit, tries):
             if limited:
                 say(f"the account's limit is used up; next try in {after_limit / 60:g} minutes")
                 wait = after_limit
+        go_on()
         time.sleep(wait)
 
 
@@ -191,7 +208,7 @@ def main(argv):
     if not shutil.which(agent[0]):
         options.error(f"no command {agent[0]}")
     root = dispatch.primary()
-    folder = root / ".backlog/dispatch"
+    folder = dispatch.notes(root, "backlog") / "dispatch"
     missing = [name for name in got.lists if not NAME.fullmatch(name) or not (folder / f"{name}.md").is_file()]
     if missing or not folder.is_dir():
         options.error(f"no such list: {', '.join(missing) or folder}")
@@ -201,8 +218,10 @@ def main(argv):
     except BlockingIOError:
         sys.exit("another restart.py watches this project already")
     for number in (signal.SIGTERM, signal.SIGHUP):
-        signal.signal(number, lambda n, _: sys.exit(128 + n))
-    return watch(root, got.lists, agent, got.every * 60, got.quiet * 60, got.after_limit * 60, got.tries)
+        signal.signal(number, stop)
+    # go_on ends it then, so there is nothing to tell.
+    sys.unraisablehook = lambda lost: lost.exc_type is SystemExit or sys.__unraisablehook__(lost)
+    return watch(root, folder, got.lists, agent, got.every * 60, got.quiet * 60, got.after_limit * 60, got.tries)
 
 
 if __name__ == "__main__":

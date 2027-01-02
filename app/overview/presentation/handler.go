@@ -1,6 +1,7 @@
 package presentation
 
 import (
+	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	web "github.com/apourman/qbs/app/shared/presentation"
+	past "github.com/apourman/qbs/core/notes/usecases"
 	overview "github.com/apourman/qbs/core/overview/domain"
 	app "github.com/apourman/qbs/core/overview/usecases"
 	projects "github.com/apourman/qbs/core/projects/domain"
@@ -42,6 +44,10 @@ type (
 	ReadNote interface {
 		Execute(app.ReadNoteInput) (overview.Note, error)
 	}
+	// ListReleases says what of a project went out, and when.
+	ListReleases interface {
+		Execute(project string) ([]overview.Release, error)
+	}
 	// OpenFile opens one file as it is.
 	OpenFile interface {
 		Execute(app.OpenFileInput) (fs.File, error)
@@ -52,6 +58,10 @@ type (
 	RestoreProject interface{ Execute(name string) error }
 	// ShowSetup says what a new project can use on this computer.
 	ShowSetup interface{ Execute() making.Setup }
+	// GetGit has qbs use a Git of its own.
+	GetGit interface {
+		Execute(ctx context.Context) (refusal string)
+	}
 	// ChooseCodeHome keeps where the code of new projects goes.
 	ChooseCodeHome interface {
 		Execute(projects.CodeHome) (refusal string, err error)
@@ -79,7 +89,7 @@ type (
 	DisconnectGitHub interface{ Execute() error }
 	// CreateProject makes a project and reports each step.
 	CreateProject interface {
-		Execute(workflows.CreateProjectInput) workflows.CreatedProject
+		Execute(ctx context.Context, in workflows.CreateProjectInput) workflows.CreatedProject
 	}
 )
 
@@ -89,10 +99,12 @@ type Page struct {
 	SearchEverything  SearchEverything
 	ReadItem          ReadItem
 	ReadNote          ReadNote
+	ListReleases      ListReleases
 	OpenFile          OpenFile
 	RemoveProject     RemoveProject
 	RestoreProject    RestoreProject
 	ShowSetup         ShowSetup
+	GetGit            GetGit
 	ChooseCodeHome    ChooseCodeHome
 	ChangeNotesFolder ChangeNotesFolder
 	NameAuthor        NameAuthor
@@ -101,10 +113,47 @@ type Page struct {
 	ConnectGitHub     ConnectGitHub
 	DisconnectGitHub  DisconnectGitHub
 	CreateProject     CreateProject
+	KeepFirstStart    KeepFirstStart
+	// SigningIn has one for each agent that somebody can sign in to, the usual one first.
+	SigningIn      []*SigningIn
+	LookAtOriginal LookAtOriginal
+	BringInProject BringInProject
+	LookForCopies  LookForCopies
+	BringBack      BringBack
 	// Changing lets one change to the setup or one new project happen at a time, so a
 	// second click finds what the first one made, and the notes folder stays the same
 	// while a project is made. ConnectGitHub holds it too.
 	Changing sync.Locker
+	// MoveNotes returns where the code of project is, and what moves its notes.
+	MoveNotes func(project string) (code string, mover NoteMover, err error)
+	// Memories returns where the code of project is, and what is about Claude's memories of it.
+	Memories func(project string) (code string, keeper MemoryKeeper, err error)
+	// Sandboxes is their part of Setup.
+	Sandboxes SandboxSetup
+	// Forgejo is the part about the one that comes with qbs.
+	Forgejo ForgejoSetup
+	// Copies is about where each project's code is saved.
+	Copies CopySetup
+	// Saving is about saving the notes elsewhere.
+	Saving NoteSaving
+	// EditNotes returns what changes the notes of project, or of overview.Loose.
+	EditNotes func(project string) (NoteEditor, error)
+	// Versions returns what the notes of project, or of overview.Loose, were, also when they
+	// are all gone.
+	Versions func(project string) (NoteVersions, error)
+	// KeepVersions runs again and again while the page is served.
+	KeepVersions  KeepVersions
+	ListLostNotes ListLostNotes
+	// Lanes serves what the pages show of workers, chats and their numbers, with /api/lanes and all
+	// below it, and the page of each project's chat at /chat/<project>.
+	Lanes http.Handler
+	// OpenLanes runs when the page is served, and CloseLanes before qbs ends or makes way for
+	// a newer one. It ends the workers and chats, which run in this process.
+	OpenLanes, CloseLanes func()
+	// LeavingLanes says that CloseLanes comes soon.
+	LeavingLanes func()
+	// AtWork says who is at work in the lanes, or "" when nobody is.
+	AtWork func() string
 	// Board serves the backlog board of project under base, a path ending in a
 	// slash that is already stripped from its requests, and links to home unless
 	// that is "". It is where items are added and edited.
@@ -164,6 +213,12 @@ type noteView struct {
 	Text    string        `json:"text,omitempty"`
 }
 
+type releaseView struct {
+	Name  string    `json:"name"`
+	At    time.Time `json:"at"`
+	About string    `json:"about"`
+}
+
 type setupView struct {
 	Folder string `json:"folder"`
 	Notes  string `json:"notes"`
@@ -178,6 +233,26 @@ type setupView struct {
 	Author          authorView        `json:"author"`
 	GitProblem      string            `json:"gitProblem"`
 	SettingsProblem string            `json:"settingsProblem"`
+	Bundled         bundledView       `json:"bundled"`
+	// FirstStart is "" before somebody new pressed anything, then begun and over.
+	FirstStart projects.FirstStart `json:"firstStart"`
+	Git        gitView             `json:"git"`
+}
+
+// gitView is the Git that qbs runs.
+type gitView struct {
+	Missing bool `json:"missing"`
+	// Brought is the version of qbs's own when that is in use, or "".
+	Brought string `json:"brought"`
+	Newer   bool   `json:"newer"`
+	// Download is how many bytes qbs fetches to bring one, or 0 when it can bring none here.
+	Download int64 `json:"download"`
+}
+
+// bundledView is how the Forgejo that comes with qbs stands to new projects.
+type bundledView struct {
+	Possible  bool `json:"possible"`
+	Connected bool `json:"connected"`
 }
 
 type readyView struct {
@@ -239,7 +314,7 @@ func viewProject(p app.Listed) projectView {
 // long is what short made short.
 func long(path string) string {
 	path = strings.TrimSpace(path)
-	if rest, ok := strings.CutPrefix(path, "~"); ok && (rest == "" || rest[0] == '/') {
+	if rest, ok := strings.CutPrefix(path, "~"); ok && (rest == "" || os.IsPathSeparator(rest[0])) {
 		if home, err := os.UserHomeDir(); err == nil {
 			return filepath.Join(home, rest)
 		}
@@ -277,11 +352,26 @@ func views[T, V any](list []T, view func(T) V) []V {
 }
 
 // Handler serves the page, its JSON API and, under /p/<project>/, each
-// project's board. All the page itself can change is the setup and the list of
-// projects, which it can add to.
+// project's board. All the page itself can change is the setup, the list of
+// projects, which it can add to, and their notes, and where those are.
 func Handler(page Page) http.Handler {
 	mux := http.NewServeMux()
 	web.Assets(mux)
+	addNotes(mux, page.EditNotes)
+	addMove(mux, page)
+	addBring(mux, page)
+	addBack(mux, page)
+	addMemories(mux, page)
+	addForgejo(mux, page.Forgejo, addSandboxes(mux, page.Sandboxes))
+	addCopies(mux, page.Copies)
+	addVersions(mux, page.Versions)
+	addSaving(mux, page.Saving)
+	addFirst(mux, page)
+	if page.Lanes != nil {
+		for _, path := range []string{"GET /lanes.js", "GET /lanes.css", "GET /chat.js", "GET /chat.css", "GET /numbers.js", "GET /numbers.css", "GET /workshop.js", "GET /workshop.css", "GET /chat/", "GET /api/elsewhere", "GET /api/lanes", "/api/lanes/"} {
+			mux.Handle(path, page.Lanes)
+		}
+	}
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("content-type", "text/html; charset=utf-8")
 		_, _ = w.Write(index)
@@ -296,12 +386,24 @@ func Handler(page Page) http.Handler {
 		if all.Problem != nil {
 			problem = all.Problem.Error()
 		}
+		there := past.ListLostNotesInput{Shown: all.Removed}
+		for _, p := range all.Projects {
+			if p.Empty {
+				there.Empty = append(there.Empty, p.Name)
+			} else {
+				there.Shown = append(there.Shown, p.Name)
+			}
+		}
+		// Setup says so when the notes folders cannot be read.
+		lost, _ := page.ListLostNotes.Execute(there)
 		web.Send(w, http.StatusOK, map[string]any{
+			"lost":     append([]string{}, lost...),
 			"projects": views(all.Projects, viewProject),
 			"removed":  append([]string{}, all.Removed...),
 			"saved":    views(all.Saved, viewSaved),
 			"items":    views(all.Items, viewItem),
 			"notes":    views(all.Notes, viewNote),
+			"loose":    views(all.Loose, viewNote),
 			"problem":  problem,
 		})
 	})
@@ -329,14 +431,28 @@ func Handler(page Page) http.Handler {
 		}
 		web.Send(w, http.StatusOK, viewNote(note))
 	})
+	mux.HandleFunc("GET /api/releases/{project}", func(w http.ResponseWriter, r *http.Request) {
+		releases, err := page.ListReleases.Execute(r.PathValue("project"))
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		web.Send(w, http.StatusOK, views(releases, func(r overview.Release) releaseView { return releaseView(r) }))
+	})
 	mux.HandleFunc("GET /api/setup", func(w http.ResponseWriter, r *http.Request) {
 		setup := page.ShowSetup.Execute()
 		web.Send(w, http.StatusOK, setupView{
 			Folder: short(setup.Folder), Notes: short(setup.Notes), NotesNew: setup.NotesNew,
 			Code: setup.Code, Chosen: setup.Chosen, Forgejo: readyView(setup.Forgejo), GitHub: readyView(setup.GitHub), Nearby: serverView(setup.Nearby),
-			Author: authorView(setup.Author), GitProblem: setup.GitProblem, SettingsProblem: setup.SettingsProblem,
+			Author: authorView(setup.Author), Git: gitView(setup.Git), GitProblem: setup.GitProblem, SettingsProblem: setup.SettingsProblem,
+			Bundled: bundledView(setup.Bundled), FirstStart: setup.FirstStart,
 		})
 	})
+	// It answers when Git is there. A lock of its own has a second press wait for the first,
+	// and leaves the rest of Setup free meanwhile.
+	mux.HandleFunc("POST /api/setup/git", change(&sync.Mutex{}, func(struct{}) (string, error) {
+		return page.GetGit.Execute(context.Background()), nil
+	}))
 	mux.HandleFunc("POST /api/setup/code", change(page.Changing, func(body struct{ Code projects.CodeHome }) (string, error) {
 		return page.ChooseCodeHome.Execute(body.Code)
 	}))
@@ -378,7 +494,7 @@ func Handler(page Page) http.Handler {
 		// It goes on when the browser stops listening, since a project is better
 		// whole than half made.
 		say := lines(w)
-		created := page.CreateProject.Execute(workflows.CreateProjectInput{
+		created := page.CreateProject.Execute(context.Background(), workflows.CreateProjectInput{
 			Project: projects.NewProject(body),
 			Report: func(step workflows.Step) {
 				say(createView{Step: step.Name, State: step.State, Text: short(step.Text)})

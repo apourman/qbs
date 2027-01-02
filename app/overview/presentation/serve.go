@@ -3,11 +3,11 @@
 package presentation
 
 import (
-	"context"
 	"errors"
 	"log"
 	"net"
 	"net/http"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -47,7 +47,7 @@ type CheckForUpdates interface {
 // ShowUpdateWay says how the user updates the qbs that runs.
 type ShowUpdateWay interface{ Execute() selfupdate.Way }
 
-// StartSuccessor has the qbs that an update installed go on in this process with listeners. It
+// StartSuccessor has the qbs that an update installed go on in this one's place with listeners. It
 // returns only when that fails.
 type StartSuccessor interface {
 	Execute(listeners []net.Listener) error
@@ -188,6 +188,30 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	stop := make(chan struct{}, 1)
 	mux := http.NewServeMux()
 	page := a.Open(running.Folder)
+	var replaced atomic.Bool
+	noted, sent := &watch{}, &watch{}
+	go noted.run(page.KeepVersions.Execute, eachLook, 0, "qbs keeps no versions of some notes")
+	if page.Copies.SendBroughtWork != nil {
+		go sent.run(page.Copies.SendBroughtWork.Execute, eachSend, longestSendRest, "qbs cannot send work to Forgejo")
+	}
+	page.Saving.watch = newSavingWatch()
+	go page.Saving.watch.run(page.Saving.SaveNotes)
+	page.OpenLanes()
+	kept := page.Forgejo.keep(&replaced)
+	// What runs in this process ends before qbs does or makes way for a newer one.
+	end := func() {
+		noted.leaving.Store(true) // no project is begun while the workers are ended
+		sent.leaving.Store(true)
+		page.Saving.watch.leave() // first, since it cuts off what is being sent
+		for _, one := range page.SigningIn {
+			one.leave()
+		}
+		page.CloseLanes()
+		noted.leave()
+		sent.leave()
+	}
+	kept.leaveOnSignal(end)
+	page.Forgejo.kept = kept
 	update := updating{
 		updateEverything: a.UpdateEverything, changing: page.Changing, now: updateView{Lines: []string{}},
 		waits: func() string {
@@ -198,10 +222,13 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 		},
 		ticket:  func() string { return key.Ticket(port, time.Now().Add(comesBack)) },
 		restart: make(chan struct{}, 1),
+		atWork:  page.AtWork, closeLanes: page.CloseLanes,
 	}
-	mux.Handle("/", Handler(page))
+	pages := Handler(page)
+	mux.Handle("/", pages)
+	mux.Handle("GET /api/setup", kept.wait(pages))
 	mux.HandleFunc("GET /api/app", func(w http.ResponseWriter, _ *http.Request) {
-		web.Send(w, http.StatusOK, map[string]any{"folder": running.Folder, "started": running.Started, "updating": update.busy()})
+		web.Send(w, http.StatusOK, map[string]any{"folder": running.Folder, "started": running.Started, "updating": update.busy(), "atWork": page.AtWork()})
 	})
 	mux.HandleFunc("GET /api/versions", func(w http.ResponseWriter, _ *http.Request) {
 		qbs := a.ShowVersion.Execute(running)
@@ -232,6 +259,7 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	}))
 	mux.HandleFunc("POST /api/restart", update.leave)
 	mux.HandleFunc("POST /api/stop", func(w http.ResponseWriter, _ *http.Request) {
+		page.LeavingLanes() // before whoever asked gets the port, and looks for what is left
 		web.Send(w, http.StatusOK, map[string]any{})
 		select {
 		case stop <- struct{}{}:
@@ -241,58 +269,90 @@ func (a App) Serve(listeners []net.Listener, port string, key overview.Key, runn
 	handler := web.LocalOnly(newGuard(key, port, running.Started, update.counting(mux)))
 	for {
 		restart, err := serve(listeners, handler, stop, &update)
-		if err != nil || !restart {
+		end()
+		if err != nil || !restart { // the qbs that takes over finds Forgejo running
+			kept.leave()
 			return err
 		}
-		log.Print("the new qbs does not start: ", a.StartSuccessor.Execute(listeners)) // the page says how to finish
+		// On Windows this process stays, and only waits for the new one, which has the rest.
+		replaced.Store(true)
+		kept.handOver()
+		failed := a.StartSuccessor.Execute(listeners)
+		log.Print("the new qbs does not start: ", failed) // the page says how to finish
+		replaced.Store(false)
+		kept.look()
 		for _, listener := range listeners {
 			_ = rest(listener, time.Time{})
 		}
-		update.stays()
+		noted.stays()
+		sent.stays()
+		page.Saving.watch.stays()
+		update.stays(errors.As(failed, new(shared.TakenForVirus)))
+		page.OpenLanes() // it serves the lanes again, and another qbs is to see that
 	}
 }
 
 // serve answers with handler until stop or the update tells it to end. For a restart the
 // listeners stay open, so that no other program gets the port.
 func serve(listeners []net.Listener, handler http.Handler, stop <-chan struct{}, update *updating) (restart bool, err error) {
-	var keep atomic.Bool
-	server := http.Server{Handler: handler}
-	done := make(chan error, 1)
-	go func() {
-		select {
-		case <-stop:
-		case <-update.restart:
-			keep.Store(true)
+	var open atomic.Int64
+	server := http.Server{Handler: handler, ConnState: func(_ net.Conn, state http.ConnState) {
+		switch state {
+		case http.StateNew:
+			open.Add(1)
+		case http.StateClosed, http.StateHijacked:
+			open.Add(-1)
 		}
-		// It finishes what it was asked before, such as making a project or an update.
-		err := server.Shutdown(context.Background())
-		update.running.Wait()
-		done <- err
-	}()
-	failed := make(chan error, len(listeners))
+	}}
+	ended := make(chan error, len(listeners))
 	for _, listener := range listeners {
-		go func() { failed <- server.Serve(kept{listener, &keep}) }()
+		go func() { ended <- server.Serve(kept{listener}) }()
+	}
+	select {
+	case err := <-ended:
+		return false, err
+	case <-stop:
+	case <-update.restart:
+		restart = true
+	}
+	for _, listener := range listeners {
+		if restart {
+			_ = rest(listener, time.Now())
+		} else {
+			_ = listener.Close()
+		}
 	}
 	for range listeners {
-		if err := <-failed; !errors.Is(err, http.ErrServerClosed) {
-			return false, err
-		}
+		<-ended
 	}
-	return keep.Load(), <-done
+	// It finishes what it was asked before, such as making a project or an update, and answers
+	// whoever connected before. Server.Shutdown would hang up on one that asks only now. Each
+	// call closes the connections that are done, and those that asked nothing for 5 seconds.
+	for open.Load() > 0 {
+		server.SetKeepAlivesEnabled(false)
+		time.Sleep(5 * time.Millisecond)
+	}
+	update.running.Wait()
+	select {
+	case <-stop: // it was asked while making way
+		restart = false
+	default:
+	}
+	return restart, nil
 }
 
-// kept is a listener that only rests, instead of closing, while keep is set.
-type kept struct {
-	net.Listener
-	keep *atomic.Bool
+// kept is a listener that the server leaves open, and that ends the server when it rests.
+type kept struct{ net.Listener }
+
+func (k kept) Accept() (net.Conn, error) {
+	conn, err := k.Listener.Accept()
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		err = http.ErrServerClosed // the server would try again after a timeout
+	}
+	return conn, err
 }
 
-func (k kept) Close() error {
-	if k.keep.Load() {
-		return rest(k.Listener, time.Now())
-	}
-	return k.Listener.Close()
-}
+func (kept) Close() error { return nil }
 
 // rest has listener take no connection from since on, or go on when that is the zero time.
 func rest(listener net.Listener, since time.Time) error {

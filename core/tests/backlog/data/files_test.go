@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/apourman/qbs/core/backlog/data"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 func write(t *testing.T, path, content string) {
@@ -79,7 +80,7 @@ func TestFilesDoNotWaitForAPipe(t *testing.T) {
 		if !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("a pipe opens: %v", err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(machine.Patience):
 		t.Error("it waits for someone to write into the pipe")
 	}
 }

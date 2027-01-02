@@ -9,13 +9,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
-// Git runs git in dir and returns what it says.
+// Git runs git in dir and returns what it says. The folders of tests are deeper than Git
+// goes on Windows unless told to. Newer versions go on with their upkeep in the background, where
+// files come and go while a test walks the repository, so it is off.
 func Git(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	cmd := exec.Command("git", args...)
+	cmd := exec.Command("git", append([]string{"-c", "core.longpaths=true", "-c", "maintenance.auto=false", "-c", "gc.auto=0"}, args...)...)
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -57,22 +58,19 @@ func Program(t *testing.T, bin, name, show, does string) string {
 	log := filepath.Join(bin, name+".log")
 	// It takes a moment to start, as programs do.
 	script := "#!/bin/sh\nsleep 0.2\n{ printf '%s\\n' \"$@\"; for v in " + show + "; do eval \"echo $v=\\$$v\"; done; } >>'" + log + "'\n" + does + "\n"
-	if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	Script(t, filepath.Join(bin, name), script)
 	return log
 }
 
 // Eventually waits for a file to hold n lines, since programs start on their own.
 func Eventually(t *testing.T, path string, n int) string {
 	t.Helper()
-	for range 200 {
-		if data, _ := os.ReadFile(path); bytes.Count(data, []byte("\n")) >= n {
-			return string(data)
-		}
-		time.Sleep(10 * time.Millisecond)
+	var data []byte
+	if !Until(func() bool {
+		data, _ = os.ReadFile(path)
+		return bytes.Count(data, []byte("\n")) >= n
+	}) {
+		t.Fatalf("%s has %q, want %d lines", path, data, n)
 	}
-	data, _ := os.ReadFile(path)
-	t.Fatalf("%s has %q, want %d lines", path, data, n)
-	return ""
+	return string(data)
 }

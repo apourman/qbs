@@ -50,10 +50,42 @@ Run `project-structure` (with the Skill tool) in New mode, giving it the
 interview's packages, languages, and features. Done when its own done-check
 holds.
 
-## 4. CI and the first commit
+## 4. First commit
 
-Write `.forgejo/workflows/check.yml` to run the repository's test command,
-which includes `sh tools/check-structure.sh`, on every push and pull request:
+Commit everything as `chore: start the project`. It lands on `main` without a
+pull request, since the forge has nothing to open one against yet. Done when
+`git status --short` is empty.
+
+## 5. Forgejo
+
+```bash
+qbs save <name>
+git push origin main:next
+```
+
+`qbs save` creates a private repository in the Forgejo that qbs works with,
+pushes `main`, and sets `origin` to the address that this computer pushes to
+with no further questions: SSH for a Forgejo of the user's own on Linux, and
+otherwise the web address with qbs's own sign-in. Run it again after a failure.
+
+When it says that Forgejo is not connected, send the user to `qbs app`'s Setup,
+which offers the Forgejo that comes with qbs or connects one of their own, and
+wait. When it says that Forgejo does not answer, the one that comes with qbs
+runs only while `qbs app` does: start it. Do not add `origin` by hand.
+
+`ship-staged` talks to Forgejo with `$F`, which reads `git config forgejo.url`
+and the token that Setup saved. Done when `$F GET '' | jq -r .default_branch`
+prints `main` and `git ls-remote origin main next` lists both branches.
+
+## 6. CI
+
+`$F GET '' | jq .has_actions` says whether this Forgejo runs workflows. The one
+that comes with qbs runs none: on `false`, write no workflow file, and promise
+the user no checks on a push.
+
+On `true`, write `.forgejo/workflows/check.yml` to run the repository's test
+command, which includes `sh tools/check-structure.sh`, on every push and pull
+request:
 
 ```yaml
 on: [push, pull_request]
@@ -67,36 +99,16 @@ jobs:
 
 `runs-on: docker` is the label the Forgejo runner serves; add the language's
 setup action (`actions/setup-go@v5`, `actions/setup-python@v5`) before the
-test step when the package needs a toolchain the runner image lacks.
+test step when the package needs a toolchain the runner image lacks. Commit it
+as `chore: run the tests on every push`. While it is the one commit that
+`origin/main` lacks, it needs no pull request either:
+`git push --atomic origin main main:next`, which moves both branches or neither.
+Otherwise, or when that push is refused, ship it with `ship-staged`.
 
-Commit everything as `chore: start the project`. It is the one commit that
-lands on `main` without a pull request, since the forge has nothing to open
-one against yet. Done when `git status --short` is empty.
+Done when `has_actions` is `false`, or `origin/main` and `origin/next` both
+have the workflow file.
 
-## 5. Forgejo
-
-When `git config forgejo.url` prints nothing, ask the user for Forgejo's web
-URL (`http://localhost:3000` for a Forgejo on this machine) and set it with
-`git config --global forgejo.url <url>`, so later projects skip the question.
-The token is the one in `forgejo.md`'s **Setup**, which needs the **user**
-scope as well as **repository** to create repositories.
-
-Create the repository, then push `main` and the staging branch:
-
-```bash
-jq -n --arg name <name> '{name: $name, private: true, default_branch: "main"}' | $F POST /api/v1/user/repos | jq -r .ssh_url
-git remote add origin <the ssh_url it printed>
-git push -u origin main
-git push origin main:next
-```
-
-If it printed no `ssh_url`, read the error and do not add `origin`. A 403 means
-the token lacks the user scope: send the user to **Setup** for a new one. A 409 means the name is taken: ask for another.
-
-Done when `$F GET '' | jq -r .default_branch` prints `main` and
-`git ls-remote origin main next` lists both branches.
-
-## 6. GitHub backup copy
+## 7. GitHub backup copy
 
 Offer a private GitHub repository as a backup copy, telling the user what
 `forgejo.md`'s **Mirror to GitHub** says it means. On a yes, ask which GitHub
@@ -111,9 +123,10 @@ and run that section's steps. On a no, run `git config forgejo.mirror no`, so
 `ship-staged` does not offer it again. Done when that section's own check
 holds, or `forgejo.mirror` is `no`.
 
-## 7. First items
+## 8. First items
 
 Log each first feature from the interview as a backlog item with
 `backlog-add`, then invoke `backlog-session` (with the Skill tool), naming the
-first item so it works that one. Done when `.backlog/items/` holds one item per
-feature and `backlog-session` has started.
+first item so it works that one. Done when the `items/` folder in the one that
+`qbs notes backlog` prints holds one item per feature and `backlog-session` has
+started.

@@ -1,0 +1,66 @@
+name: Linux package
+
+# The download that installs qbs on Linux, built as the release builds it and tried on Ubuntu and
+# on Fedora, each in a new container: installed, opened, updated and removed. It publishes
+# nothing. It runs when the package changes, and at every promotion, for which test.yml calls
+# this.
+on:
+  pull_request:
+    branches-ignore: [master]
+    paths:
+      - .goreleaser.yaml
+      - LICENSE
+      - .github/workflows/package.yml
+      - cli/cmd/qbs/main.go
+      - cli/cmd/qbs/overview.go
+      - cli/overview/presentation/setup.go
+      - cli/overview/presentation/commands.go
+      - cli/tests/package_linux_test.go
+      - core/overview/data/desktop.go
+      - core/overview/data/user_installation.go
+      - core/overview/data/session_unix.go
+      - core/overview/domain/installation.go
+      - core/overview/usecases/install_for_user.go
+      - core/overview/usecases/uninstall_for_user.go
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: The release's files, published nowhere
+        run: |
+          : > "$RUNNER_TEMP/notes.md"
+          echo "GORELEASER_CURRENT_TAG=v$(cat VERSION)" >> "$GITHUB_ENV"
+          echo "NOTES=$RUNNER_TEMP/notes.md" >> "$GITHUB_ENV"
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: '~> v2'
+          args: release --clean --skip=publish,announce,validate --release-notes ${{ env.NOTES }}
+      - name: What a Linux user gets, and the release after it
+        run: |
+          name="qbs-setup_$(cat VERSION)_linux_amd64"
+          mkdir built
+          cp dist/setup_linux_amd64*/qbs "built/$name"
+          (cd built && grep " $name\$" ../dist/SHA256SUMS | sha256sum --check)
+          CGO_ENABLED=0 go build -ldflags '-X main.version=99.0.0' -o built/newer ./cli/cmd/qbs
+          CGO_ENABLED=0 go test -c -o built/package.test ./cli/tests
+      # Each user may not use KVM, so that qbs has a right to name.
+      - name: Ubuntu and Fedora
+        run: |
+          sudo chmod 660 /dev/kvm
+          for image in ubuntu:24.04 fedora:latest; do
+            echo "== $image"
+            docker run --rm --user 1234:1234 -e HOME=/tmp --device /dev/kvm -v "$PWD/built:/built:ro" \
+              -e QBS_PACKAGE=/built -e 'QBS_WANT_COMMAND=sudo usermod -aG kvm "$USER"' \
+              "$image" /built/package.test -test.v -test.timeout 5m
+          done

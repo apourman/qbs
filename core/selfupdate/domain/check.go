@@ -19,6 +19,9 @@ type Check struct {
 // Offline tells the user that GitHub gave no answer.
 const Offline = "qbs could not reach GitHub. Check your internet connection and try again."
 
+// TakenForVirus tells the user why Windows left them with the qbs that they had.
+const TakenForVirus = "Windows took the new qbs for a virus. The earlier version is still there and works. Try again later."
+
 // Newer reports whether the release is newer than the qbs of version, which runs. A qbs
 // that is not from a release compares nothing.
 func (c Check) Newer(version string) bool {

@@ -8,15 +8,17 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	skillfiles "github.com/apourman/qbs/core/skills/data"
 	"github.com/apourman/qbs/tools/testkit/browser"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // skillsRow finds the row of the skills, which is not there until qbs has said.
-const skillsRow = comeBack + `const skills = () => [...($('#versions')?.closest('section').querySelectorAll('.con') ?? [])].find(c => c.querySelector('b').textContent === 'Skills');
+const skillsRow = onSetup + comeBack + `const skills = () => [...($('#versions')?.closest('section').querySelectorAll('.con') ?? [])].find(c => c.querySelector('b').textContent === 'Skills');
 	const says = () => skills() && [...skills().querySelectorAll('small')].map(s => s.textContent).join(' '), marked = label => skills().querySelector('[aria-label="' + label + '"]');
 	const fine = 'Version ` + version + `';
 `
@@ -30,7 +32,7 @@ type synced struct {
 // newSynced points everything that qbs sync writes into home.
 func newSynced(t *testing.T, home string) synced {
 	t.Helper()
-	t.Setenv("HOME", home)
+	machine.Home(t, home)
 	for _, name := range []string{"QBS_HOME", "QBS_SKILL_TARGETS", "CODEX_HOME"} {
 		t.Setenv(name, "")
 	}
@@ -84,7 +86,8 @@ func (s synced) files() map[string]string {
 			if err != nil {
 				return err
 			}
-			info, err := entry.Info()
+			// Not entry.Info(): Windows lists a folder's time of change late.
+			info, err := os.Lstat(path)
 			if err != nil {
 				return err
 			}
@@ -119,6 +122,7 @@ func TestTheSkillsRowFollowsWhatQbsSyncInstalled(t *testing.T) {
 			await fetch('/test/' + path);
 			comeBack();
 			await until(path, () => says() === 'Older than qbs' + notes && line() === 'Update unfinished');
+			await until('the button', () => $('#update'));
 			check(path + ' has a triangle and the button', marked('Needs attention').querySelector('.tri') && !skills().querySelector('code') && $('#update').textContent === 'Update');
 		};
 		await current('the first sync');
@@ -213,11 +217,20 @@ func TestLookingAtTheSkillsChangesNoFile(t *testing.T) {
 		t.Errorf("one built from source, which qbs update would replace with a release, says %s, %v", said, err)
 	}
 	if after := s.files(); len(before) < 100 || !maps.Equal(before, after) {
-		t.Errorf("a look changed a file: %d before, %d after", len(before), len(after))
+		differ := []string{}
+		for path, was := range before {
+			if after[path] != was {
+				differ = append(differ, path)
+			}
+		}
+		t.Errorf("a look changed a file: %d before, %d after, %q", len(before), len(after), differ)
 	}
 }
 
 func TestSlowSkillsHoldNothingElseBack(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no named pipes among its files, which this holds a read up with")
+	}
 	wrong := browser.Play(t, skillsRow+`
 		await until('the version', () => line() === fine);
 		$('#version').click();

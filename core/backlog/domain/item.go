@@ -28,6 +28,11 @@ const (
 	NoTitle Refusal = "title required"
 	Unknown Refusal = "not found"
 	Stale   Refusal = "this item changed since you opened it; copy your edits, reload, and save again"
+	// BadField is for a name that a file could not hold: it would write other fields too.
+	BadField Refusal = "the name of a field has no colon and no line break"
+	// AtWork and Unchecked keep an item from being done.
+	AtWork    Refusal = "A worker is at this. Wait until it is finished, or stop it first."
+	Unchecked Refusal = `This waits for your check. Open it, and press "I checked it" once you did.`
 )
 
 // New checks a new item and fills its defaults: status open, created today.
@@ -51,10 +56,82 @@ func (i Item) Change(changes Item) Refusal {
 		return Stale
 	}
 	id := i["id"]
-	maps.Copy(i, changes)
+	for field, value := range changes {
+		if strings.ContainsAny(field, ":\n") {
+			return BadField
+		}
+		i[strings.TrimSpace(field)] = value
+	}
 	i["id"] = id
 	return ""
 }
+
+// Named returns i with the names of its fields as a file has them, or one like "status " would not
+// be seen for what it is. It refuses two of one name.
+func (i Item) Named() (Item, Refusal) {
+	named := Item{}
+	for field, value := range i {
+		field = strings.TrimSpace(field)
+		if _, twice := named[field]; twice {
+			return nil, BadField
+		}
+		named[field] = value
+	}
+	return named, ""
+}
+
+// Put makes i what whole says, but for its id: fields that whole has not are gone.
+func (i Item) Put(whole Item) Refusal {
+	changes := Item{}
+	for field := range i {
+		if field != "id" && field != "version" {
+			changes[field] = ""
+		}
+	}
+	maps.Copy(changes, whole)
+	return i.Change(changes)
+}
+
+// Numbered returns the item in items with the number or the id called name, or nil.
+func Numbered(items []Item, name string) Item {
+	for _, item := range items {
+		if n := Number(name); item["id"] == name || n > 0 && Number(item["id"]) == n {
+			return item
+		}
+	}
+	return nil
+}
+
+// Done reports whether i is marked as done, as its file will say it.
+func (i Item) Done() bool { return strings.TrimSpace(i["status"]) == "done" }
+
+// Closed reports whether i is over with, so that nobody is to work on it.
+func (i Item) Closed() bool { return i["status"] == "done" || i["status"] == "dropped" }
+
+// Title is what i is called, without the quotes that its file may need.
+func (i Item) Title() string {
+	if plain, err := strconv.Unquote(i["title"]); err == nil {
+		return plain
+	}
+	return i["title"]
+}
+
+// Untriaged reports whether i came from outside and nobody has looked at it yet.
+func (i Item) Untriaged() bool { return i["status"] == "triage" || i["triage"] == "needs-triage" }
+
+// Matches reports whether word is in i: its text, its title or any other field.
+func (i Item) Matches(word string) bool {
+	word = strings.ToLower(strings.TrimSpace(word))
+	for field, value := range i {
+		if field != "version" && strings.Contains(strings.ToLower(value), word) {
+			return true
+		}
+	}
+	return false
+}
+
+// BeingBuilt reports whether i is marked as being worked on.
+func (i Item) BeingBuilt() bool { return i["status"] == "doing" }
 
 // MarkWaiting sets "waits-on" on each unfinished item to the numbers in its
 // blocked-by that are not done in items, which are all of one project's.

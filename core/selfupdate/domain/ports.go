@@ -24,9 +24,14 @@ type Executable interface {
 	// one that runs.
 	Installed() (string, error)
 	// Replace puts the qbs in a release archive in its place, with the same
-	// permissions, once that one has started. When it fails, the installed one is
-	// unchanged.
+	// permissions, once that one has started, and has it start there again. When it fails,
+	// with a shared.TakenForVirus where Windows is why, the installed one is unchanged.
 	Replace(archive []byte) error
+	// PutBack puts the qbs that Replace replaced in its place again, when the new one was taken
+	// away since, and reports whether it did.
+	PutBack() bool
+	// ClearReplaced deletes what is left of earlier updates, but for a qbs that still runs.
+	ClearReplaced()
 	// Replaceable reports whether the user may replace it.
 	Replaceable() bool
 	// BySudo reports whether the user runs it as root with sudo.

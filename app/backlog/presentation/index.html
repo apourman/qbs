@@ -9,6 +9,7 @@
 <meta name="theme-color" content="#14171b" media="(prefers-color-scheme: dark)">
 <base href="__BASE__">
 <link rel="stylesheet" href="ui.css">
+<link rel="stylesheet" href="/lanes.css">
 <style>
   header select { font-size:12px; padding:3px 8px; border-radius:999px; }
   .chips { display:flex; gap:4px; }
@@ -29,7 +30,6 @@
   .toast { position:absolute; left:50%; bottom:16px; transform:translateX(-50%); max-width:90%; z-index:2; }
   #specLink { font-size:12px; color:var(--link); }
   #preview input { pointer-events:none; }
-  .drawer.wide { width:min(1000px, 100%); }
   .drawer.full { width:100%; box-shadow:none; border-left:0; }
   .drawer.full #reader .dhead, .drawer.full .doc, .drawer.full #rBanner { padding-inline:max(22px, calc((100% - 760px) / 2)); }
   .drawer.full #rBanner { margin-inline:0; }
@@ -38,10 +38,7 @@
   .props label input, .props label select { font-size:12px; padding:3px 6px; width:130px; }
   #problem { white-space:pre-line; max-height:20vh; overflow:auto; }
   .toast.banner { margin:0; box-shadow:var(--shadow-lg); }
-  .split { flex:1; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); min-height:0; }
   .split textarea { border:0; border-right:1px solid var(--line); background:var(--sunk); padding:18px 22px; resize:none; font:13px/1.6 ui-monospace, monospace; outline:none; }
-  .split .md { padding:18px 22px; }
-  .savebar { display:flex; gap:8px; align-items:center; padding:10px 16px; border-top:1px solid var(--line); font-size:12px; color:var(--muted); }
 
   @media (max-width: 800px) {
     .board { grid-auto-flow:row; grid-auto-columns:auto; height:auto; max-height:100%; }
@@ -78,6 +75,7 @@
         <div class="props" id="rProps"></div>
       </div>
       <div class="banner" id="rBanner" hidden></div>
+      <qbs-worker id="rWorker"></qbs-worker>
       <div class="doc"><div class="md" id="rBody"></div></div>
     </div>
     <form id="form" style="display:flex; flex-direction:column; flex:1; min-height:0">
@@ -108,6 +106,7 @@
 </main>
 <datalist id="kinds"></datalist><datalist id="areas"></datalist><datalist id="tagList"></datalist>
 <script src="markdown.js"></script>
+<script src="/lanes.js"></script>
 <script>
 const STATUSES = ['open', 'doing', 'done', 'dropped'];
 // plain drops the quotes YAML needs around a title such as "Add: a link". Only
@@ -116,11 +115,13 @@ const plain = title => { try { return title.startsWith('"') ? JSON.parse(title) 
 const FIELDS = ['title', 'kind', 'area', 'tags', 'status', 'source', 'blocked-by', 'body'];
 // Where this board sits: /p/<project>/ inside qbs app.
 const BASE = new URL(document.baseURI).pathname;
+const PROJECT = decodeURIComponent(BASE.split('/')[2] ?? '');
 const $ = id => document.getElementById(id);
 const form = $('form');
 const DEFAULT_COLUMNS = ['open', 'doing', 'done'];
 const FILTERS = { q: 'fText', kind: 'fKind', area: 'fArea', tag: 'fTag' };
 let columns = new Set(DEFAULT_COLUMNS);
+let atWork = {}; // the worker of each item that was given to one
 let items = [], specs = [], current = null, editing = false, open = false, snapshot = '';
 let full = false;
 let at = history.state?.at ?? 0, undoingPop = false; // this tab's history position
@@ -133,6 +134,7 @@ const num = i => i.id.split('-')[0];
 // blockers lists the item numbers the server says an item still waits on.
 const blockers = i => (i['waits-on'] ?? '').match(/\d+/g) ?? [];
 const blockedPill = i => { const b = blockers(i); return b.length ? `<span class="pill blocked">blocked by ${esc(b.join(', '))}</span>` : ''; };
+const workerPill = i => { const w = atWork[i.id]; return !w || i.status !== 'doing' ? '' : w.state === 'working' ? pill('', 'a worker is at it') : w.state === 'asking' ? pill('blocked', 'worker waits for an answer') : w.waits ? pill('blocked', 'waiting for your check') : w.made && !w.brought ? pill('', 'ready to bring in') : ''; };
 const pill = (cls, text) => text ? `<span class="pill ${esc(cls)}">${esc(text)}</span>` : '';
 const pills = i => pill(i.kind, i.kind) + pill('', i.area) + tags(i).map(t => pill('', t)).join('');
 
@@ -178,7 +180,7 @@ function card(i) {
   return `<a class="card ${esc(i.status)} ${current?.id === i.id && open ? 'sel' : ''}" href="items/${encodeURIComponent(i.id)}" draggable="true" data-id="${esc(i.id)}">
     <div class="t">${esc(plain(i.title))}</div>${ex ? `<div class="ex">${ex}</div>` : ''}
     ${n ? `<div class="bar"><i style="width:${Math.round(100 * d / n)}%"></i></div>` : ''}
-    <div class="m"><span class="num">#${esc(num(i))}</span>${pills(i)}${blockedPill(i)}${n ? `<span class="num prog">${d}/${n}</span>` : ''}</div></a>`;
+    <div class="m"><span class="num">#${esc(num(i))}</span>${pills(i)}${blockedPill(i)}${workerPill(i)}${n ? `<span class="num prog">${d}/${n}</span>` : ''}</div></a>`;
 }
 
 function renderDrawer() {
@@ -197,6 +199,7 @@ function renderDrawer() {
     ${i['blocked-by'] ? `<span><span class="k">blocked by</span>${esc(i['blocked-by'])}</span>` : ''}
     ${i.source ? `<span><span class="k">source</span>${esc(i.source)}</span>` : ''}
     ${i.created ? `<span><span class="k">created</span>${esc(i.created)}</span>` : ''}`;
+  for (const [name, value] of Object.entries({ project: PROJECT, status: i.status, item: i.id })) if ($('rWorker').getAttribute(name) !== value) $('rWorker').setAttribute(name, value);
   $('rBody').innerHTML = i.body ? md(i.body) : '<p class="blank">No notes yet.</p>';
 }
 
@@ -288,6 +291,8 @@ async function load() {
   let list;
   [list, specs] = await Promise.all(['api/items', 'api/specs'].map(async u => (await fetch(u)).json()));
   items = list.items ?? [];
+  // A page without workers is a whole board too.
+  try { const lane = await (await fetch(`/api/lanes/${encodeURIComponent(PROJECT)}`)).json(); atWork = Object.fromEntries((lane.workers ?? []).map(w => [w.item, w])); } catch {}
   const problem = list.problem || list.error;
   $('problem').hidden = !problem;
   $('problem').textContent = problem ? `Some items could not be read:\n${problem}` : '';
@@ -394,6 +399,7 @@ window.onpopstate = e => {
 };
 
 history.replaceState({ at }, '');
+document.addEventListener('lanes', load);
 load().then(applyUrl);
 </script>
 </body>

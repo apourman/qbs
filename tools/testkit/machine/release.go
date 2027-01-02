@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
 	"io"
@@ -17,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -36,6 +38,8 @@ type Release struct {
 	Asked []string
 	// Sending hears the name of each file before it is sent, and may hold it back.
 	Sending func(name string)
+	// Halfway is called once half of a file is sent, and may hold back the rest.
+	Halfway func(name string)
 	// Ways counts the connections that a program tried to make to anywhere else than this
 	// computer.
 	Ways int
@@ -49,11 +53,32 @@ func (r *Release) asked(req *http.Request) {
 	r.Asked = append(r.Asked, string(said))
 }
 
-// Releases makes GitHub hold only files as release version.
+// TrustNamed is a file for the main package of a qbs that a test builds on Windows, where Go
+// asks Windows which certificates to trust, and not SSL_CERT_FILE as on Linux.
+const TrustNamed = `package main
+
+import (
+	"crypto/tls"
+	"crypto/x509"
+	"net/http"
+	"os"
+)
+
+func init() {
+	if named, err := os.ReadFile(os.Getenv("SSL_CERT_FILE")); err == nil {
+		trusted := x509.NewCertPool()
+		trusted.AppendCertsFromPEM(named)
+		http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{RootCAs: trusted}
+	}
+}
+`
+
+// Releases makes GitHub hold only files as release version. On Windows only a qbs that was
+// built with TrustNamed takes it for GitHub.
 func Releases(t *testing.T, version string, files map[string]string) *Release {
 	t.Helper()
-	if runtime.GOOS != "linux" {
-		t.Skip("only on Linux can a test name the certificates that a program trusts")
+	if runtime.GOOS != "linux" && runtime.GOOS != "windows" {
+		t.Skip("macOS alone says which certificates a program trusts, so qbs would not take this for GitHub")
 	}
 	r := &Release{Files: files, Version: version}
 	github := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -75,13 +100,20 @@ func Releases(t *testing.T, version string, files map[string]string) *Release {
 			http.NotFound(w, req)
 			return
 		}
+		w.Header().Set("Content-Length", strconv.Itoa(len(file)))
+		if r.Halfway != nil {
+			_, _ = io.WriteString(w, file[:len(file)/2])
+			_ = http.NewResponseController(w).Flush()
+			r.Halfway(name)
+			file = file[len(file)/2:]
+		}
 		_, _ = io.WriteString(w, file)
 	}))
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cert := &x509.Certificate{SerialNumber: big.NewInt(1), DNSNames: []string{"github.com", "api.github.com"}, NotAfter: time.Now().Add(time.Hour)}
+	cert := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "qbs test GitHub"}, DNSNames: []string{"github.com", "api.github.com"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour)}
 	signed, err := x509.CreateCertificate(rand.Reader, cert, cert, key.Public(), key)
 	if err != nil {
 		t.Fatal(err)

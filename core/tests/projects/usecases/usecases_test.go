@@ -3,11 +3,15 @@ package usecases_test
 import (
 	"errors"
 	"io/fs"
+	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	projects "github.com/apourman/qbs/core/projects/domain"
 	making "github.com/apourman/qbs/core/projects/usecases"
+	"github.com/apourman/qbs/tools/testkit/machine"
 )
 
 // host is a Forgejo or GitHub holding at most one repository.
@@ -17,10 +21,23 @@ type host struct {
 	arrivesAt       int // the look at which the code is there, or 0 for never
 	looked, updated int
 	allowed         string
-	problem         string
 	away            error // why it has no account
 	address         string
 	refuses         error // the code
+	// copies are its sendings to GitHub, stopped and sent what was done to them and to it,
+	// knows the commits it has, and public says that GitHub shows the repository to all.
+	copies        []projects.Copy
+	stopped, sent []string
+	knows         map[string]bool
+	public        bool
+	silent        bool // it cannot be asked about its copies
+	tags          map[string]string
+	// copiedTo is where Copy was last told to keep one.
+	copiedTo string
+	// left are the large files that it lacks, and most how many percent of them it got when it was told
+	// to end.
+	left projects.LargeLeft
+	most int64
 }
 
 func (h *host) Account() (string, error) {
@@ -45,8 +62,9 @@ func (h *host) Push(string, projects.Repository) error {
 	h.updated++
 	return h.refuses
 }
-func (h *host) Copy(projects.Repository, string) (projects.Copy, error) {
-	return projects.Copy{Key: "key", Problem: h.problem}, nil
+func (h *host) Copy(_ projects.Repository, address string) (projects.Copy, error) {
+	h.copiedTo = address
+	return projects.Copy{Key: "key"}, nil
 }
 func (h *host) Update(projects.Repository) error { return nil }
 func (h *host) Uncopy(projects.Repository) error { return nil }
@@ -55,10 +73,57 @@ func (h *host) Allow(_ projects.Repository, key string) error {
 	return nil
 }
 func (h *host) Head(_ projects.Repository, branch string) (string, error) {
-	if h.looked++; branch == "next" && h.arrivesAt > 0 && h.looked >= h.arrivesAt {
-		h.heads = map[string]string{"main": "abc", "next": "abc"}
-	}
 	return h.heads[branch], nil
+}
+
+// full is what a repository holds once a new project's code is there.
+func full() map[string]string { return map[string]string{"main": "abc", "next": "abc"} }
+
+func (h *host) Branches(projects.Repository) (map[string]string, error) {
+	if h.looked++; h.arrivesAt > 0 && h.looked >= h.arrivesAt {
+		h.heads = full()
+	}
+	return h.heads, nil
+}
+
+func (h *host) Tags(projects.Repository) (map[string]string, error) { return h.tags, nil }
+
+// Named takes what starts with at/ for its own.
+func (h *host) Named(address string) (projects.Repository, bool) {
+	name, ours := strings.CutPrefix(address, "at/")
+	return projects.Repository{Name: "me/" + name, Private: true, Address: address}, ours
+}
+func (h *host) Has(_ projects.Repository, commit string) (bool, error) { return h.knows[commit], nil }
+func (h *host) Send(_ string, _ projects.Repository, branches []string, tags projects.Tags, going func(projects.Sending) bool) (projects.LargeLeft, error) {
+	for h.most = 0; h.left.All > 0 && h.most < 100; h.most++ {
+		for range 2 {
+			if !going(projects.Sending{Files: h.left.All, Sent: h.most, Size: 100}) {
+				return h.left, errors.New("cut off")
+			}
+		}
+	}
+	if tags != projects.NoTags {
+		branches = append(slices.Clone(branches), "+"+string(tags))
+	}
+	h.sent = append(h.sent, strings.Join(branches, " "))
+	return h.left, h.refuses
+}
+func (h *host) Left(string, projects.Repository) (projects.LargeLeft, error) { return h.left, nil }
+func (h *host) Copies(projects.Repository) ([]projects.Copy, error) {
+	if h.silent {
+		return nil, errors.New("Forgejo does not answer")
+	}
+	return h.copies, nil
+}
+func (h *host) StopCopy(_ projects.Repository, one projects.Copy) error {
+	h.stopped = append(h.stopped, one.To)
+	return nil
+}
+func (h *host) Look(name string) (projects.Repository, error) {
+	if h.has == nil {
+		return projects.Repository{}, fs.ErrNotExist
+	}
+	return projects.Repository{Name: name, Private: !h.public, Address: "at/copy"}, nil
 }
 
 type checkout map[string]string
@@ -66,9 +131,37 @@ type checkout map[string]string
 func (checkout) Head(string) (string, error)             { return "abc", nil }
 func (c checkout) Remote(_, name string) (string, error) { return c[name], nil }
 func (c checkout) AddRemote(_, name, at string) error    { c[name] = at; return nil }
+func (c checkout) MoveRemote(_, name, at string) error {
+	c["from"], c[name] = c[name], at
+	return nil
+}
+func (c checkout) CameFrom(string) string { return c["from"] }
 func (c checkout) DeclineCopy(_ string, no bool) error {
 	c["declined"] = map[bool]string{true: "yes"}[no]
 	return nil
+}
+func (c checkout) RemoveRemote(_, name string) error { delete(c, name); return nil }
+
+// Branches, Unsent and Holds say what the map holds: "branches", "unsent next" with a count,
+// "marked next", and "holds" with the commits of this project.
+func (c checkout) Branches(string) ([]string, string, error) {
+	if c["broken"] != "" {
+		return nil, "", errors.New(c["broken"])
+	}
+	return strings.Fields(c["branches"]), c["default"], nil
+}
+
+// TakeBranches takes those of "only there".
+func (c checkout) TakeBranches(string) error {
+	c["branches"] += " " + c["only there"]
+	return nil
+}
+func (c checkout) Unsent(_, branch, mark string) (projects.Unsent, error) {
+	count, _ := strconv.Atoi(c["unsent "+branch])
+	return projects.Unsent{Count: count, Marked: mark != "" && c["marked "+branch] != ""}, nil
+}
+func (c checkout) Holds(_, _, commit string) (bool, error) {
+	return slices.Contains(strings.Fields(c["holds"]), commit), nil
 }
 
 var box = making.HostCodeInput{Project: projects.NewProject{Name: "Box"}, Dir: "/box"}
@@ -89,7 +182,7 @@ func TestBothHostsUseOnlyTheProjectsOwnRepository(t *testing.T) {
 	} {
 		for on, execute := range map[string]func(checkout, *host) error{
 			"Forgejo": func(code checkout, at *host) error {
-				_, err := making.NewHostCodeUseCase(code, at).Execute(box)
+				_, err := making.NewHostCodeUseCase(code, at, bundled{}).Execute(box)
 				return err
 			},
 			"GitHub": func(code checkout, at *host) error {
@@ -113,18 +206,35 @@ func TestBothHostsUseOnlyTheProjectsOwnRepository(t *testing.T) {
 	}
 }
 
+func TestHostCodeSaysWhetherTheCodeIsInTheForgejoThatComesWithQbs(t *testing.T) {
+	const own = "http://127.0.0.1:20000"
+	for name, c := range map[string]struct {
+		connected, bundled string
+		withQbs            bool
+	}{
+		"the one with qbs":             {own, own, true},
+		"the user's own":               {"https://forge", "", false},
+		"the user's own, beside qbs's": {"https://forge", own, false},
+	} {
+		repository, err := making.NewHostCodeUseCase(checkout{}, &host{address: c.connected}, bundled{c.bundled, true}).Execute(box)
+		if err != nil || repository.WithQbs != c.withQbs {
+			t.Errorf("%s: %v, with qbs %v, want %v", name, err, repository.WithQbs, c.withQbs)
+		}
+	}
+}
+
 func TestCopyCodeIsDoneOnlyOnceTheCodeIsThere(t *testing.T) {
 	for name, c := range map[string]struct {
 		github host
 		forge  host
 		want   string // in the error, or "" for none
 	}{
-		"arrives after a while": {host{arrivesAt: 7}, host{}, ""},
-		"never arrives":         {host{}, host{}, "not reached GitHub"},
-		"Forgejo is refused":    {host{}, host{problem: "host key"}, "host key"},
+		"arrives after a while": {host{arrivesAt: 3}, host{heads: full()}, ""},
+		"never arrives":         {host{}, host{heads: full()}, "not reached GitHub"},
+		"Forgejo is refused":    {host{}, host{heads: full(), copies: []projects.Copy{{To: "me/box", Key: "key", Problem: "host key"}}}, "host key"},
 	} {
 		code, pauses := checkout{}, 0
-		_, err := making.NewCopyCodeUseCase(code, &c.forge, &c.github, func() { pauses++ }).Execute(making.CopyCodeInput{HostCodeInput: box})
+		_, err := making.NewCopyCodeUseCase(code, &c.forge, &c.github, func() { pauses++ }).Execute(making.CopyCodeInput{HostCodeInput: box, Repository: projects.Repository{Name: "me/box"}})
 		if (err == nil) != (c.want == "") || err != nil && !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v, want %q", name, err, c.want)
 		}
@@ -143,10 +253,10 @@ type disk struct {
 }
 
 func (disk) Places() (projects.Places, error) {
-	return projects.Places{Folder: "/repos", Notes: "/notes"}, nil
+	return projects.Places{Folder: machine.Rooted("/repos"), Notes: machine.Rooted("/notes")}, nil
 }
 func (disk) MakeNotes(path string) error {
-	if path == "/locked" {
+	if filepath.ToSlash(path) == filepath.VolumeName(path)+"/locked" {
 		return errors.New("qbs cannot write there")
 	}
 	return nil

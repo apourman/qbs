@@ -16,6 +16,9 @@ import (
 
 // Without its own window, qbs is started by the icon and opens one of a browser.
 func TestAppIconStartsThisProgramInWSL(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no wslpath: this is what qbs does in WSL")
+	}
 	machine.Releases(t, version, nil).Offline = true
 	folder, bin, windows := machine.Projects(t, map[string]string{"my repos/one/.specs/x/spec.md": "# X"}), t.TempDir(), t.TempDir()
 	repos := filepath.Join(folder, "my repos")
@@ -66,11 +69,11 @@ func TestAppIconStartsThisProgramInWSL(t *testing.T) {
 
 func TestAppIconIsInTheMenuOfALinuxDesktop(t *testing.T) {
 	if runtime.GOOS != "linux" {
-		t.Skip("only Linux desktops read these files")
+		t.Skip("Windows has no Linux desktop, whose menu reads these files")
 	}
 	home := machine.Projects(t, map[string]string{"my repos/one/.specs/x/spec.md": "# X"})
 	repos := filepath.Join(home, "my repos")
-	t.Setenv("HOME", home)
+	machine.Home(t, home)
 	t.Setenv("XDG_DATA_HOME", "")
 	t.Setenv("WSL_DISTRO_NAME", "")
 	path, err := program()

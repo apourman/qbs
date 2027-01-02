@@ -1,6 +1,10 @@
 package qbs_test
 
 import (
+	"bufio"
+	"errors"
+	"fmt"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -8,7 +12,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -26,7 +32,7 @@ type installed struct {
 // install puts release version in a folder of its own.
 func install(t *testing.T, version string) installed {
 	t.Helper()
-	i := installed{t, filepath.Join(t.TempDir(), "qbs")}
+	i := installed{t, filepath.Join(t.TempDir(), machine.Exe("qbs"))}
 	i.update(version)
 	return i
 }
@@ -36,11 +42,28 @@ func (i installed) bin() (string, error) { return i.path, nil }
 // update puts release version in place of the qbs that is there, as qbs update does.
 func (i installed) update(version string) {
 	i.t.Helper()
-	built, err := build(version, usual.url, taken)
+	next, err := releaseOf(version)
+	if err == nil {
+		err = os.WriteFile(i.path+".next", next, 0o755)
+	}
 	if err != nil {
 		i.t.Fatal(err)
 	}
-	i.replace(built)
+	i.replace(i.path + ".next")
+}
+
+var releases sync.Map
+
+// releaseOf returns the qbs of version, built once for this run.
+func releaseOf(version string) ([]byte, error) {
+	once, _ := releases.LoadOrStore(version, sync.OnceValues(func() ([]byte, error) {
+		built, err := build(version, usual.url, taken, nil)
+		if err != nil {
+			return nil, err
+		}
+		return os.ReadFile(built)
+	}))
+	return once.(func() ([]byte, error))()
 }
 
 func (i installed) replace(with string) {
@@ -48,6 +71,12 @@ func (i installed) replace(with string) {
 	now := time.Now()
 	if err := os.Chtimes(with, now, now); err != nil {
 		i.t.Fatal(err)
+	}
+	// Windows lets a program that runs be renamed, but not replaced.
+	if runtime.GOOS == "windows" {
+		if err := os.Rename(i.path, fmt.Sprintf("%s.%d.old", i.path, now.UnixNano())); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			i.t.Fatal(err)
+		}
 	}
 	if err := os.Rename(with, i.path); err != nil {
 		i.t.Fatal(err)
@@ -85,32 +114,58 @@ const comeBack = `const comeBack = () => f.contentWindow.dispatchEvent(new Event
 	const line = () => $('#version').textContent, row = () => $('#versions').closest('section').querySelector('.con');
 `
 
-// fromIcon is the page of qbs as a click on its icon opens it. Each click opens it anew.
+// fromIcon is the page of qbs as a click on its icon opens it. Each click opens it anew. On
+// Windows the icon starts qbs's own window, which asks qbs for an address.
 func fromIcon(t *testing.T, qbs installed, folder string) (h http.Handler, click func()) {
 	t.Helper()
-	standInWSL(t, "nat")
-	t.Setenv("WSL_DISTRO_NAME", "")
-	opened := machine.Program(t, t.TempDir(), "google-chrome", "", "")
-	t.Setenv("PATH", filepath.Dir(opened)+string(os.PathListSeparator)+os.Getenv("PATH"))
 	var page atomic.Pointer[http.Handler]
-	clicks := 0
-	click = func() {
-		clicks++
-		_, kill := inBackground(t, qbs.bin, "app", "--from-icon", folder)
-		t.Cleanup(kill)
-		lines := strings.Fields(machine.Eventually(t, opened, clicks))
-		at, err := url.Parse(strings.TrimPrefix(lines[len(lines)-1], "--app="))
+	opens := func(address string) {
+		at, err := url.Parse(address)
 		if err != nil {
 			t.Error(err)
 			return
 		}
-		a := &app{T: t, Address: net.JoinHostPort("127.0.0.1", at.Port()), Opened: at.String()}
+		a := &app{T: t, Address: net.JoinHostPort("127.0.0.1", at.Port()), Opened: address}
 		h, err := a.letIn()
 		if err != nil {
 			t.Error(err)
 			return
 		}
 		page.Store(&h)
+	}
+	if runtime.GOOS == "windows" {
+		click = func() {
+			cmd := exec.Command(qbs.path, "app", "--address", folder)
+			cmd.Env, cmd.WaitDelay = environment(), time.Second
+			out, err := cmd.StdoutPipe()
+			if err == nil {
+				err = cmd.Start()
+			}
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			t.Cleanup(func() { killAll(cmd); _ = cmd.Wait() })
+			line, err := bufio.NewReader(out).ReadString('\n')
+			if err != nil {
+				t.Errorf("qbs said %q, %v", line, err)
+				return
+			}
+			opens(fitsContract(t, line).Address)
+		}
+	} else {
+		standInWSL(t, "nat")
+		t.Setenv("WSL_DISTRO_NAME", "")
+		opened := machine.Program(t, t.TempDir(), "google-chrome", "", "")
+		t.Setenv("PATH", filepath.Dir(opened)+string(os.PathListSeparator)+os.Getenv("PATH"))
+		clicks := 0
+		click = func() {
+			clicks++
+			_, kill := inBackground(t, qbs.bin, "app", "--from-icon", folder)
+			t.Cleanup(kill)
+			lines := strings.Fields(machine.Eventually(t, opened, clicks))
+			opens(strings.TrimPrefix(lines[len(lines)-1], "--app="))
+		}
 	}
 	click()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { (*page.Load()).ServeHTTP(w, r) }), click
@@ -155,7 +210,7 @@ func TestVersionLineLeadsThroughAnUpdate(t *testing.T) {
 		h = does(h, "/test/click", click)
 		h = does(h, "/test/update", func() { qbs.update("1.3.0") })
 		return does(h, "/test/break", func() {
-			broken := filepath.Join(t.TempDir(), "qbs")
+			broken := filepath.Join(t.TempDir(), machine.Exe("qbs"))
 			if err := os.WriteFile(broken, []byte("not a program"), 0o755); err != nil {
 				t.Error(err)
 			}
@@ -164,6 +219,45 @@ func TestVersionLineLeadsThroughAnUpdate(t *testing.T) {
 	})
 	if wrong != "" {
 		t.Error("wrong:", wrong)
+	}
+}
+
+// Setup's parts arrive one by one. One that arrives above the part the user went to leaves what
+// they see where it is: that part, or what they went on to read above it.
+func TestVersionPartStaysPutWhenMoreArrivesAboveIt(t *testing.T) {
+	for name, user := range map[string]struct{ then, sees string }{
+		"the part is in view": {``, `Math.abs(top() - was) < 2`},
+		"the user reads above it": {
+			then: `f.height = 300;
+				$('#scroll').scrollTop = 0;
+				check('the part is out of view', top() > $('#scroll').getBoundingClientRect().bottom);`,
+			sees: `$('#scroll').scrollTop === 0`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wrong := browser.Play(t, comeBack+`
+				await until('the version', () => line().startsWith('Version'));
+				const real = f.contentWindow.fetch;
+				let arrive;
+				const held = new Promise(go => { arrive = go; });
+				f.contentWindow.fetch = async (to, how) => {
+					if (to === '/api/sandboxes') await held;
+					return real.call(f.contentWindow, to, how);
+				};
+				$('#version').click();
+				await until('its part of Setup', () => f.contentDocument.activeElement === $('#versions') && $('#code-server'));
+				const top = () => Math.round($('#versions').getBoundingClientRect().top);
+				`+user.then+`
+				const was = top();
+				arrive();
+				await until('the sandboxes above it', () => [...f.contentDocument.querySelectorAll('#setup h2')].some(h => h.textContent === 'Sandboxes'));
+				check('it was at ' + was + ' and is at ' + top() + ', scrolled ' + $('#scroll').scrollTop, `+user.sees+`);`, func() http.Handler {
+				return newComputer(t).Page
+			})
+			if wrong != "" {
+				t.Error("wrong:", wrong)
+			}
+		})
 	}
 }
 
