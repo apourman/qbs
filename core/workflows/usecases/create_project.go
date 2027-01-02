@@ -198,7 +198,7 @@ func (u CreateProjectUseCase) Execute(ctx context.Context, in CreateProjectInput
 			copied, err := u.copyCode.Execute(making.CopyCodeInput{HostCodeInput: making.HostCodeInput{Project: p, Dir: dir}, Repository: hosted})
 			return copied.Name, err
 		}},
-		{"work", true, func() (string, error) { return u.addWork(dir, p.FirstWork()) }},
+		{"work", true, func() (string, error) { return u.addWork(dir, p.FirstWork(hosted.WithQbs)) }},
 	}
 	for _, s := range steps {
 		if s.on && !step(s.name, s.run) {

@@ -182,7 +182,7 @@ func TestBothHostsUseOnlyTheProjectsOwnRepository(t *testing.T) {
 	} {
 		for on, execute := range map[string]func(checkout, *host) error{
 			"Forgejo": func(code checkout, at *host) error {
-				_, err := making.NewHostCodeUseCase(code, at).Execute(box)
+				_, err := making.NewHostCodeUseCase(code, at, bundled{}).Execute(box)
 				return err
 			},
 			"GitHub": func(code checkout, at *host) error {
@@ -202,6 +202,23 @@ func TestBothHostsUseOnlyTheProjectsOwnRepository(t *testing.T) {
 			if on == "Forgejo" && c.ok && code["declined"] != "yes" {
 				t.Errorf("%s: ship-staged would offer a copy: %v", name, code)
 			}
+		}
+	}
+}
+
+func TestHostCodeSaysWhetherTheCodeIsInTheForgejoThatComesWithQbs(t *testing.T) {
+	const own = "http://127.0.0.1:20000"
+	for name, c := range map[string]struct {
+		connected, bundled string
+		withQbs            bool
+	}{
+		"the one with qbs":             {own, own, true},
+		"the user's own":               {"https://forge", "", false},
+		"the user's own, beside qbs's": {"https://forge", own, false},
+	} {
+		repository, err := making.NewHostCodeUseCase(checkout{}, &host{address: c.connected}, bundled{c.bundled, true}).Execute(box)
+		if err != nil || repository.WithQbs != c.withQbs {
+			t.Errorf("%s: %v, with qbs %v, want %v", name, err, repository.WithQbs, c.withQbs)
 		}
 	}
 }

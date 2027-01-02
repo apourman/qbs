@@ -17,11 +17,12 @@ type HostCodeInput struct {
 type HostCodeUseCase struct {
 	checkout projects.Checkout
 	forgejo  projects.Forgejo
+	bundled  projects.Bundled
 }
 
-// NewHostCodeUseCase returns the use case over checkout and forgejo.
-func NewHostCodeUseCase(checkout projects.Checkout, forgejo projects.Forgejo) HostCodeUseCase {
-	return HostCodeUseCase{checkout, forgejo}
+// NewHostCodeUseCase returns the use case over checkout, forgejo and bundled.
+func NewHostCodeUseCase(checkout projects.Checkout, forgejo projects.Forgejo, bundled projects.Bundled) HostCodeUseCase {
+	return HostCodeUseCase{checkout, forgejo, bundled}
 }
 
 // Execute returns the repository, which holds the code as main and next. Only then does
@@ -39,6 +40,7 @@ func (u HostCodeUseCase) Execute(in HostCodeInput) (projects.Repository, error) 
 	if err != nil {
 		return repository, err
 	}
+	repository.WithQbs = u.forgejo.Address() == u.bundled.Address()
 	// An earlier try may have connected a copy the user has since switched off.
 	// It goes before the code does.
 	if !in.Project.Copy && !repository.Empty {
