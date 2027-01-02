@@ -56,7 +56,9 @@ If there is nothing to cut, say `Lean already. Ship.` and stop.
 
 Scope: over-engineering and complexity only. Correctness bugs, security holes,
 and performance are explicitly out of scope. Route them to a normal review
-pass, not this one. A single smoke test or `assert`-based
+pass, not this one. What the project has written down (its instructions,
+decisions, conventions, the item or its spec) is requested: read it before you
+cut, and leave what it asks for. A single smoke test or `assert`-based
 self-check is the ponytail minimum, not bloat, never flag it for deletion.
 Does not apply the fixes, only lists them.
 "stop ponytail-review" or "normal mode": revert to verbose review style.

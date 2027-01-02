@@ -11,10 +11,13 @@ jq -n '{...}' | $F POST /pulls   # POST and PATCH read the JSON body from stdin
 $F GET /api/v1/version           # a path under /api/v1/ is used as is, even with no origin yet
 ```
 
-A failed call prints only curl's status line (`returned error: 401`), since
-Forgejo echoes a rejected token: 401 is the token (Setup), 404 the URL or
-repository. A refused merge (405, 409) means the head moved, the pull
-request cannot merge, or the repository disallows that merge style; read
+A failed call prints only its status (`returned error: 401`), since Forgejo
+echoes a rejected token: 401 is the token (Setup), 404 the URL or repository. A
+refused merge (405, 409) means the head moved, the pull request cannot merge, or
+the repository disallows that merge style. Two refusals pass within about a
+second, a pull request right after the push (404) and a merge that Forgejo still
+checks (405). The script tries those again itself for ten seconds, so what it
+prints has outlasted that. For a refused merge, read
 `$F GET /pulls/<n> | jq '{mergeable, sha: .head.sha}'` and
 `$F GET '' | jq '{allow_squash_merge, allow_merge_commits}'` to tell which.
 
@@ -112,9 +115,10 @@ Code runs it with `seq 5` instead, up to four times while it prints `pending`
 
 ```bash
 wf=$(git ls-tree -d --name-only <sha> .forgejo/workflows .gitea/workflows .github/workflows)
+actions=$($F GET '' | jq .has_actions)
 for i in $(seq 18); do
-  s=$($F GET /commits/<sha>/status | jq -r --arg wf "$wf" \
-    'if .total_count > 0 then .state elif $wf == "" then "none" else "pending" end')
+  s=$($F GET /commits/<sha>/status | jq -r --arg wf "$wf" --arg actions "$actions" \
+    'if .total_count > 0 then .state elif $actions == "false" then "off" elif $wf == "" then "none" else "pending" end')
   [ "$s" = pending ] || break
   sleep 30
 done; echo "checks: $s"
@@ -122,6 +126,8 @@ done; echo "checks: $s"
 
 - `success`, `warning`, or `none` (the commit has no workflows): the checks
   pass.
+- `off`: Actions are off for this repository, so no check will come. Go on as
+  when they pass, and say in the final report that none ran, and why.
 - `pending`: CI has not finished, or has no runner. Stop and report
   `$F GET /commits/<sha>/status | jq '.statuses[] | {context, status, description}'`;
   the user decides whether to wait longer or merge without the checks.

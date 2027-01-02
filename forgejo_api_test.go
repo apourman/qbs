@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -314,5 +315,65 @@ func TestForgejoAPIComparesWholeIPv6Hosts(t *testing.T) {
 		if sent := len(got) != 0; sent != same {
 			t.Errorf("origin %q: sent %q, output %q, want sent %v", origin, got, out, same)
 		}
+	}
+}
+
+// TestForgejoAPITriesAgainOnlyWhatPasses answers forgejo-api.sh as Forgejo does for about a second
+// after a push, and while it works out whether a pull request fits. Those calls are sent again,
+// whole, for a short while. Every other refusal is final.
+func TestForgejoAPITriesAgainOnlyWhatPasses(t *testing.T) {
+	const later, refused = `{"message":"Please try again later"}`, `{"message":"Does not have enough approvals"}`
+	for name, c := range map[string]struct {
+		method, path string
+		code         int
+		answer       string
+		failures     int // how often the server fails before it says yes
+		sent         int
+	}{
+		"a pull request right after the push": {"POST", "/pulls", 404, `{}`, 2, 3},
+		"a merge that is being checked":       {"POST", "/pulls/7/merge", 405, later, 2, 3},
+		"a merge that stays being checked":    {"POST", "/pulls/7/merge", 405, later, 99, 10},
+		"a merge that is refused":             {"POST", "/pulls/7/merge", 405, refused, 99, 1},
+		"a merge of a head that moved":        {"POST", "/pulls/7/merge", 409, later, 99, 1},
+		"a branch without a pull request":     {"GET", "/pulls/next/fix", 404, `{}`, 99, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			const body = `{"Do": "squash"}`
+			sent := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				sent++
+				if got, _ := io.ReadAll(r.Body); c.method == "POST" && string(got) != body {
+					t.Errorf("call %d sent %q, want %q", sent, got, body)
+				}
+				if sent <= c.failures {
+					w.WriteHeader(c.code)
+					io.WriteString(w, c.answer)
+					return
+				}
+				io.WriteString(w, "done")
+			}))
+			defer server.Close()
+			home, repo, git := forgejoAPIDirs(t, server.URL)
+			git("remote", "add", "origin", server.URL+"/me/demo.git")
+			// A sleep that takes no time.
+			bin := t.TempDir()
+			if err := os.WriteFile(filepath.Join(bin, "sleep"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			cmd := forgejoAPI(t, home, repo, c.method, c.path)
+			cmd.Env = append(cmd.Env, "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+			cmd.Stdin = strings.NewReader(body)
+			out, err := cmd.CombinedOutput()
+			if sent != c.sent {
+				t.Errorf("sent %d times, want %d", sent, c.sent)
+			}
+			if c.failures < c.sent {
+				if err != nil || string(out) != "done" {
+					t.Errorf("%v\n%s", err, out)
+				}
+			} else if want := "returned error: " + strconv.Itoa(c.code); err == nil || !strings.Contains(string(out), want) || strings.Contains(string(out), "message") {
+				t.Errorf("%v, want only %q\n%s", err, want, out)
+			}
+		})
 	}
 }

@@ -170,9 +170,9 @@ asking anything:
 Run ship-staged's **Ship** action on the feature branch, as its **Delegate
 Ship** describes: run the live test here first when the session has one,
 then hand the rest of Ship to one subagent, with this item in its brief. It
-owns docs, the final review, the pull request, the merge into staging,
-marking the item `done`, and the final report, and runs into staging without
-asking. This conversation then runs ship-staged's **Session cleanup**.
+owns docs, the final review and the rounds that review its fixes, the pull
+request, the merge into staging, marking the item `done`, and the final report,
+and runs into staging without asking, unless one of its stops comes up. This conversation then runs ship-staged's **Session cleanup**.
 
 When the harness refuses writes to the notes and this session's brief
 names a closing file, every edit that this skill or Ship would make there goes

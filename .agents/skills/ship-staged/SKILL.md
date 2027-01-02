@@ -136,9 +136,10 @@ report.
 `qbs notes` prints (for the shared context), the branch, the base (`origin/<staging>`, or `origin/<default>`
 for a Hotfix), the backlog items the branch works, whether a live test was
 approved, and the report it owes: the final report, or at a stop, what
-stopped it and where (step, command, file), the head SHA, the head the
-final review covered, the pull request number, and what is pushed. Either
-way it lists every path it or its agents created outside the worktree.
+stopped it and where (step, command, file), the head SHA, the reviewed head,
+how many rounds of review had something to fix, the pull request number, and
+what is pushed. Either way it lists every path it or its agents created outside
+the worktree.
 
 **It may** push the feature branch, open the pull request, merge it into
 staging, delete its remote branch, run `update-docs` and commit its changes,
@@ -147,10 +148,11 @@ branches (step 9). It starts the review agents itself, and they keep their own
 models.
 
 **It stops and reports** on a conflict (leaving the merge in progress), a
-failed check, a moved head, a finding at a stop row of the final review's
-table, or anything outside its brief. Force-pushes, merges into the default
-branch, and every ask stay in the main conversation: wherever Ship says to
-ask, the subagent stops and reports instead.
+failed check, a moved head, a stop of the final review (a stop row of its
+table, or the third round with something to fix), or anything outside its
+brief. Force-pushes, merges into the default branch, and every ask stay in the
+main conversation: wherever Ship says to ask, the subagent stops and reports
+instead.
 
 **At a stop**, the main conversation fixes a failed check, or resolves a
 conflict with `resolving-merge-conflicts`, reruns the tests, commits, and
@@ -330,13 +332,13 @@ the branch keeps the commits.
 ## Final review
 
 It must cover the head that merges. The **full review** reads everything the
-branch adds over its base, once; **Later commits** covers what is committed
-after it. Run `code-review`, `ponytail-review`, and `review-security` on the
-changes since `origin/<staging>` (the default branch for a Hotfix), in
-parallel: `code-review` with the Skill tool, since it starts its own review
-agents, and the other two in subagents of their own: `ponytail-review` on
-Haiku and `review-security` on Sonnet (in Claude Code; elsewhere the cheapest
-model that runs each reliably).
+branch adds over its base; **Later commits** covers what is committed after it,
+the fixes of each review included. Run `code-review`, `ponytail-review`, and
+`review-security` on the changes since `origin/<staging>` (the default branch
+for a Hotfix), in parallel: `code-review` with the Skill tool, since it starts
+its own review agents, and the other two in subagents of their own:
+`ponytail-review` on Haiku and `review-security` on Sonnet (in Claude Code;
+elsewhere the cheapest model that runs each reliably).
 If a skill is unavailable, say so and continue with the others.
 
 Pass `code-review` its spec source with the fixed point: the files in
@@ -348,28 +350,44 @@ Handle every finding in the three reports by the first row that fits:
 
 | Finding | Action |
 | --- | --- |
-| The fix would change what the feature does in a way the item does not settle | Stop |
-| Reviewers contradict each other | Stop |
+| The fix would change what the feature does in a way that no written rule (below) settles | Stop |
+| Reviewers contradict each other or an earlier round, or a cut goes against the project's written rules, and those rules settle it | Follow them, and report it |
+| Reviewers contradict each other or an earlier round, and nothing written settles it | Stop |
 | Real problem too big for this item | Log a new backlog item |
 | Security finding that survived the disprove step, hard standards violation, spec gap, or wrong behaviour | Fix |
 | Behaviour nobody asked for | Fix by cutting it |
 | `ponytail-review` cut | Fix when the tests stay green; otherwise undo it and report it |
 | Judgement-call code smell | Report in the final report only |
 
+The **written rules** are the project's instructions, decisions and conventions,
+the backlog item and its spec. They win over a cut for simplicity.
+
 At a stop, show the finding, what each reviewer said, and the decision it
 needs, then wait for the user's answer. Log a new item with
 `qbs backlog new "<title>"`, filled in as `docs/agents/backlog.md`
 describes, with `source:` naming this review. Commit the fixes to the branch
-and rerun the repository's tests. Once they pass, the head with these fixes
-is the reviewed head: the review does not rerun on its own fixes.
+and rerun the repository's tests.
+
+### Rounds
+
+One review, full or of later commits, with its findings handled, is a **round**.
+It had something to fix when handling its findings changed the branch. The
+**reviewed head** is the head that the last round read, so without its fixes.
+
+Review each round's fixes in a next round, as **Later commits** says, until a
+round has nothing to fix: only then may the reviewed head merge. The third round
+of a Ship that had something to fix is a stop: commit its fixes, rerun the tests,
+then show what each round found and ask whether to go on. On a yes, the count
+starts again. When the user says to merge as it is, the head that they were
+shown counts as reviewed.
 
 ### Later commits
 
 A clean Stay current merge on top of the reviewed head adds nothing of the
-branch's own, so it needs no review. Anything else committed there, such as a
-fix for a failed check, pull request feedback, or a merge with resolved
-conflicts, is reviewed before the merge. Which review depends on what the new
-commits touch:
+branch's own, so it needs no review. Anything else committed there, such as the
+fixes of a round, a fix for a failed check, pull request feedback, or a merge
+with resolved conflicts, is reviewed before the merge. Which review depends on
+what the new commits touch:
 
 - **Secrets, the user's data, permissions, dependencies, or agent instructions**
   (skills, rules, `AGENTS.md`, prompts): run the full review again.
@@ -388,12 +406,11 @@ commits touch:
 
   1. Standards: do they break a documented standard or the project structure?
   2. Spec: do they do what the item and its spec ask, and nothing else?
-  3. Simplicity: what would `ponytail-review` cut?
+  3. Simplicity: what would `ponytail-review` cut that no written rule asks for?
   4. Security: do they open a hole that holds up against `review-security`'s
      **Checklist** and **Exclusions**, after an attempt to disprove it?
 
-Handle the findings and their fixes as after the full review, tests rerun
-included. The head with those fixes is then the reviewed head.
+Either one is a round: handle its findings as those of the first.
 
 ## Final report
 
@@ -405,7 +422,9 @@ Plain and short, with no diagrams the user did not ask for. It lists:
 - what the agent saw when it ran the app, and where the captures live;
 - what was not judged by a person, as the pull request's
   `## Not judged by a person` lists it;
-- which reviews ran, and the findings fixed, reported, or logged;
+- the rounds of review, which reviews ran in each, and the findings fixed,
+  reported, logged, or settled by a written rule;
+- when there were no checks to wait for, that none ran, and why;
 - new backlog items;
 - that both `update-docs` runs happened, or which one was skipped and why;
 - anything torn down: worktrees and branches removed in step 9 and by
@@ -560,8 +579,8 @@ failed build, tell them what it waits for, and finish this once it is out.
 ## Hotfix
 
 Cut the branch from `origin/<default>`, then follow Ship with the default
-branch in place of staging throughout. Besides the final review's stop
-rows, a Hotfix stops once: before the merge into the default branch, show
+branch in place of staging throughout. Besides the final review's stops, a
+Hotfix stops once: before the merge into the default branch, show
 the pull request URL and title and what the final review fixed, and wait
 for the user's approval. That merge, and the staging step below, run in
 the main conversation; then Ship goes back to the subagent for steps 7–10.

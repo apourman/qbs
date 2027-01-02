@@ -80,6 +80,8 @@ If the spec is missing, skip `review-spec` and note this in the final report.
 
 Present the two reports under `## Standards` and `## Spec` headings, verbatim or lightly cleaned. Do **not** merge or rerank findings, because the two axes are deliberately separate (see _Why two axes_).
 
+Where two findings ask for opposite things, say so, and quote what the project has written down that settles it: its instructions, decisions, conventions, the item or its spec. That wins over a cut for simplicity. With nothing written, say that the user has to decide.
+
 End with a one-line summary: total findings per axis, and the worst issue _within each axis_ (if any). Don't pick a single winner across axes: that's the reranking the separation exists to prevent.
 
 ## Why two axes
