@@ -215,7 +215,7 @@ func overviewPage(initWorkspace workflows.InitWorkspace, findBacklog workflows.F
 			startForgejo,
 			making.NewMakeHomeUseCase(disk, forgejo, github),
 			making.NewMakeCodeUseCase(disk),
-			making.NewHostCodeUseCase(checkout, forgejo),
+			making.NewHostCodeUseCase(checkout, forgejo, bundled{sandboxes}),
 			making.NewHostCodeOnGitHubUseCase(checkout, github),
 			copyCode,
 			initWorkspace,

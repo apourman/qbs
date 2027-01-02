@@ -50,28 +50,11 @@ Run `project-structure` (with the Skill tool) in New mode, giving it the
 interview's packages, languages, and features. Done when its own done-check
 holds.
 
-## 4. CI and the first commit
+## 4. First commit
 
-Write `.forgejo/workflows/check.yml` to run the repository's test command,
-which includes `sh tools/check-structure.sh`, on every push and pull request:
-
-```yaml
-on: [push, pull_request]
-jobs:
-  test:
-    runs-on: docker
-    steps:
-      - uses: actions/checkout@v4
-      - run: <the repository's test command>
-```
-
-`runs-on: docker` is the label the Forgejo runner serves; add the language's
-setup action (`actions/setup-go@v5`, `actions/setup-python@v5`) before the
-test step when the package needs a toolchain the runner image lacks.
-
-Commit everything as `chore: start the project`. It is the one commit that
-lands on `main` without a pull request, since the forge has nothing to open
-one against yet. Done when `git status --short` is empty.
+Commit everything as `chore: start the project`. It lands on `main` without a
+pull request, since the forge has nothing to open one against yet. Done when
+`git status --short` is empty.
 
 ## 5. Forgejo
 
@@ -94,7 +77,36 @@ runs only while `qbs app` does: start it. Do not add `origin` by hand.
 and the token that Setup saved. Done when `$F GET '' | jq -r .default_branch`
 prints `main` and `git ls-remote origin main next` lists both branches.
 
-## 6. GitHub backup copy
+## 6. CI
+
+`$F GET '' | jq .has_actions` says whether this Forgejo runs workflows. The one
+that comes with qbs runs none: on `false`, write no workflow file, and promise
+the user no checks on a push.
+
+On `true`, write `.forgejo/workflows/check.yml` to run the repository's test
+command, which includes `sh tools/check-structure.sh`, on every push and pull
+request:
+
+```yaml
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: docker
+    steps:
+      - uses: actions/checkout@v4
+      - run: <the repository's test command>
+```
+
+`runs-on: docker` is the label the Forgejo runner serves; add the language's
+setup action (`actions/setup-go@v5`, `actions/setup-python@v5`) before the
+test step when the package needs a toolchain the runner image lacks. Commit it
+as `chore: run the tests on every push`; like the first commit it needs no pull
+request: `git push origin main main:next`.
+
+Done when `has_actions` is `false`, or `origin/main` and `origin/next` both
+have the workflow file.
+
+## 7. GitHub backup copy
 
 Offer a private GitHub repository as a backup copy, telling the user what
 `forgejo.md`'s **Mirror to GitHub** says it means. On a yes, ask which GitHub
@@ -109,7 +121,7 @@ and run that section's steps. On a no, run `git config forgejo.mirror no`, so
 `ship-staged` does not offer it again. Done when that section's own check
 holds, or `forgejo.mirror` is `no`.
 
-## 7. First items
+## 8. First items
 
 Log each first feature from the interview as a backlog item with
 `backlog-add`, then invoke `backlog-session` (with the Skill tool), naming the
