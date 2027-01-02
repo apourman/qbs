@@ -100,8 +100,10 @@ jobs:
 `runs-on: docker` is the label the Forgejo runner serves; add the language's
 setup action (`actions/setup-go@v5`, `actions/setup-python@v5`) before the
 test step when the package needs a toolchain the runner image lacks. Commit it
-as `chore: run the tests on every push`; like the first commit it needs no pull
-request: `git push origin main main:next`.
+as `chore: run the tests on every push`. While it is the one commit that
+`origin/main` lacks, it needs no pull request either:
+`git push --atomic origin main main:next`, which moves both branches or neither.
+Otherwise, or when that push is refused, ship it with `ship-staged`.
 
 Done when `has_actions` is `false`, or `origin/main` and `origin/next` both
 have the workflow file.
