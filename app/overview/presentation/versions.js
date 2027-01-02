@@ -166,7 +166,9 @@ function lostRows() {
   return data.lost.filter(name => !hidden.includes(name)).map(name =>
     `<a class="r" href="${esc(url({ ...HOME, project:name, page:'notes', notes:'deleted' }))}" data-lost="${esc(name)}">${square(name)}<span class="b"><span class="t">The notes of ${esc(name)} are gone</span><span class="s">qbs has versions of them</span></span><span class="w"></span><span class="btn">Look</span></a>`);
 }
-const lostProject = name => `<div class="title">${square(name, 'xl')}<div><h1>${esc(name)}</h1><p>Its notes are not there any more. If they are on a disk that is not connected, connect it. Otherwise bring them back here.</p></div>${left().includes(name) ? '' : `<button class="btn" id="leave-lost" data-name="${esc(name)}">Hide this in the workshop</button>`}</div>${section('Deleted notes', '', deletedNotes(name))}`;
+// hideLost takes that line away.
+const hideLost = name => !data.lost?.includes(name) || left().includes(name) ? '' : `<button class="btn" id="leave-lost" data-name="${esc(name)}">Hide this in the workshop</button>`;
+const lostProject = name => `<div class="title">${square(name, 'xl')}<div><h1>${esc(name)}</h1><p>Its notes are not there any more. If they are on a disk that is not connected, connect it. Otherwise bring them back here.</p></div>${hideLost(name)}</div>${section('Deleted notes', '', deletedNotes(name))}`;
 
 // willComeBack says in box whether the note could be brought back once it is deleted.
 async function willComeBack(key, box) {

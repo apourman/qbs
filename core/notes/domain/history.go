@@ -99,7 +99,7 @@ type Histories interface {
 	All() ([]History, error)
 	// Kept names the projects that have versions, whether or not they still have notes.
 	Kept() ([]string, error)
-	// Deleted reports whether a note of the project called name is gone that was kept.
+	// Deleted reports whether a file that was kept of the project called name is gone.
 	Deleted(name string) (bool, error)
 }
 

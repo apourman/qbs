@@ -149,6 +149,30 @@ func deletedIn(t *testing.T, h http.Handler, project, path string) string {
 	return ""
 }
 
+func TestAnEmptiedProjectStaysInTheMenuAndTellsOfItsNotes(t *testing.T) {
+	wrong := browser.Play(t, `
+		(await until('the line about its notes', () => $('[data-lost=apart]'))).click();
+		await until('its deleted notes', () => $('h1').textContent === 'apart' && $('#bin')?.textContent.includes('specs/one/spec.md'));
+		check('it is in the menu', !!$('#nav [data-value=apart]'));
+		$('#leave-lost').click();
+		await until('the workshop without the line', () => $('.projects') && !$('[data-lost=apart]'));
+		check('it is still in the menu', !!$('#nav [data-value=apart]'));`, func() http.Handler {
+		home := twoProjects(t)
+		h := page(t, program, filepath.Join(home, "repos"))
+		got(t, h, "/api/deleted-notes/apart") // which takes in every note first
+		for _, at := range []string{"backlog/items/001-a.md", "specs/one"} {
+			if err := os.RemoveAll(filepath.Join(home, "qbs-notes", "apart", filepath.FromSlash(at))); err != nil {
+				t.Fatal(err)
+			}
+		}
+		got(t, h, "/api/deleted-notes/apart")
+		return h
+	})
+	if wrong != "" {
+		t.Fatal(wrong)
+	}
+}
+
 func TestAProjectThatNeverHadANoteIsNotSaidToHaveLostAny(t *testing.T) {
 	home := twoProjects(t)
 	writeFiles(t, home, map[string]string{
@@ -185,7 +209,7 @@ func TestNotesComeBackToTheNotesFolderAfterAllOfItsProjectWasDeleted(t *testing.
 		}
 	}
 	got(t, h, "/api/deleted-notes/apart") // which looks at what is gone, as qbs does each minute
-	if said := got(t, h, "/api/overview"); !strings.Contains(said, `"lost":["apart"]`) || strings.Contains(said, `"name":"apart"`) {
+	if said := got(t, h, "/api/overview"); !strings.Contains(said, `"lost":["apart"]`) || !strings.Contains(said, `"name":"apart"`) {
 		t.Errorf("with empty folders: %s", said)
 	}
 	if err := os.RemoveAll(filepath.Join(home, "qbs-notes", "apart")); err != nil {

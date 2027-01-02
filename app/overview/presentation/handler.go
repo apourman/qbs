@@ -12,7 +12,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -387,7 +386,6 @@ func Handler(page Page) http.Handler {
 		if all.Problem != nil {
 			problem = all.Problem.Error()
 		}
-		// Setup says so when the notes folders cannot be read.
 		there := past.ListLostNotesInput{Shown: all.Removed}
 		for _, p := range all.Projects {
 			if p.Empty {
@@ -396,9 +394,8 @@ func Handler(page Page) http.Handler {
 				there.Shown = append(there.Shown, p.Name)
 			}
 		}
+		// Setup says so when the notes folders cannot be read.
 		lost, _ := page.ListLostNotes.Execute(there)
-		// One whose notes are gone says so instead.
-		all.Projects = slices.DeleteFunc(all.Projects, func(p app.Listed) bool { return slices.Contains(lost, p.Name) })
 		web.Send(w, http.StatusOK, map[string]any{
 			"lost":     append([]string{}, lost...),
 			"projects": views(all.Projects, viewProject),
