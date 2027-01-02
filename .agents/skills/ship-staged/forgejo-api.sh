@@ -72,13 +72,27 @@ case $(uname -s) in
 esac
 
 headers=$(mktemp)
-trap 'rm -f "$headers"' EXIT
+reply=$(mktemp)
+trap 'rm -f "$headers" "$reply"' EXIT
 printf 'Authorization: token %s\nContent-Type: application/json\n' "$(cat "$token_file")" > "$headers"
 
-case $method in POST | PATCH) set -- --data-binary @- ;; esac
+body=
+case $method in POST | PATCH) body=$(cat); set -- --data-binary @- ;; esac
 # As qbs does, reach a localhost Forgejo at 127.0.0.1 only, and through no proxy.
 case $url in
   http://*) set -- "$@" --noproxy localhost,127.0.0.1 --connect-to localhost::127.0.0.1: ;;
 esac
-# -g: curl takes brackets and braces as written, not as a range of addresses.
-curl -sS --fail -g -L -X "$method" -H @"$headers" "$@" "${url%/}$path"
+# Two refusals pass within about a second (forgejo.md).
+tries=10
+while :; do
+  # -g: curl takes brackets and braces as written, not as a range of addresses.
+  code=$(printf '%s' "$body" | curl -sS -g -L -X "$method" -H @"$headers" -o "$reply" -w '%{http_code}' "$@" "${url%/}$path")
+  tries=$((tries - 1))
+  [ "$code" -ge 400 ] || break
+  # A merge is refused with 405 for good reasons too, which stay.
+  case "$method $path $code $(cat "$reply")" in
+    'POST '*'/pulls 404 '* | 'POST '*'/merge 405 '*'try again later'*) [ "$tries" = 0 ] || { sleep 1; continue; } ;;
+  esac
+  die "the server returned error: $code"
+done
+cat "$reply"
