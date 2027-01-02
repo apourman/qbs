@@ -21,6 +21,7 @@ type features struct {
 	refuse string
 	fails  string
 	no     string // why the memories stay where they are
+	ours   bool   // whether Forgejo is the one that comes with qbs
 	items  []backlog.Item
 }
 
@@ -73,7 +74,7 @@ func (h home) Execute(projects.NewProject) (making.MadeHome, error) {
 }
 func (c code) Execute(projects.NewProject) (string, error) { return "/box", c.do("code") }
 func (h hosted) Execute(making.HostCodeInput) (projects.Repository, error) {
-	return projects.Repository{Name: "me/box"}, h.do("host")
+	return projects.Repository{Name: "me/box", WithQbs: h.ours}, h.do("host")
 }
 func (g github) Execute(making.HostCodeOnGitHubInput) (projects.Repository, error) {
 	return projects.Repository{Name: "octo/box"}, g.do("github")
@@ -126,6 +127,17 @@ func TestCreateProjectRunsEachStepInOrder(t *testing.T) {
 		create.Execute(t.Context(), workflows.CreateProjectInput{Project: c.p, Report: func(workflows.Step) {}})
 		if len(f.items) != len(before) {
 			t.Errorf("%s: %d items after running again, want %d", name, len(f.items), len(before))
+		}
+	}
+}
+
+func TestCreateProjectAsksForNoWorkflowInTheForgejoThatComesWithQbs(t *testing.T) {
+	for _, ours := range []bool{false, true} {
+		f := &features{ours: ours}
+		create := workflows.NewCreateProjectUseCase(begins{f}, home{f}, code{f}, hosted{f}, github{f}, copied{f}, inits{f}, keeps{f}, lets{f}, finds{f}, func(string) workflows.ListItems { return lists{f} }, func(string) workflows.CreateItem { return adds{f} })
+		create.Execute(t.Context(), workflows.CreateProjectInput{Project: projects.NewProject{Name: "Box", About: "A box.", Code: projects.OnServer}, Report: func(workflows.Step) {}})
+		if len(f.items) != 1 || strings.Contains(f.items[0]["body"], "workflows/") == ours {
+			t.Errorf("with qbs %v: items %v", ours, f.items)
 		}
 	}
 }

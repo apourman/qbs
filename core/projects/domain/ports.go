@@ -98,6 +98,8 @@ type Repository struct {
 	Private, Empty bool
 	// Address is what Git reaches it by.
 	Address string
+	// WithQbs says that it is in the Forgejo that comes with qbs, which runs no workflows.
+	WithQbs bool
 }
 
 // Refusal says why the project may not use r, which was there before, or "".

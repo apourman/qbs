@@ -169,22 +169,23 @@ type Work struct {
 }
 
 // FirstWork returns what to do in p: first setting up its code, which every
-// other task waits for, and then its tasks. No two have the same title.
-func (p NewProject) FirstWork() []Work {
+// other task waits for, and then its tasks. No two have the same title. withQbs says that
+// its code is in the Forgejo that comes with qbs.
+func (p NewProject) FirstWork(withQbs bool) []Work {
 	with := p.BuiltWith
 	if with == "" {
 		with = "not chosen yet. Suggest what fits and why, and ask before building on it"
 	}
+	// A worker builds the first item too, so it names no skill that a worker lacks and does
+	// not say how to ship.
 	steps := []string{"Run the `project-structure` skill in New mode. The other items in this backlog are its first features."}
-	switch p.Code {
-	case OnServer:
-		steps = append(steps,
-			"Add `.forgejo/workflows/check.yml` as step 4 of the `new-project` skill describes, so the tests run on every push.",
-			"Ship it with `ship-staged`.")
-	case OnGitHub:
-		steps = append(steps,
-			"Add `.github/workflows/check.yml`, so the tests run on every push. Write it as step 4 of the `new-project` skill describes for Forgejo, with `runs-on: ubuntu-latest`.",
-			"Ship it with `ship-staged`. If GitHub refuses the workflow file, the user's sign-in may not send those yet. They allow it by running `"+AllowWorkflows+"` in a terminal.")
+	switch {
+	case withQbs:
+		steps = append(steps, "Add no workflow file: the Forgejo that comes with qbs runs none, so nothing checks a push.")
+	case p.Code == OnServer:
+		steps = append(steps, checkWorkflow(".forgejo", "docker"))
+	case p.Code == OnGitHub:
+		steps = append(steps, checkWorkflow(".github", "ubuntu-latest")+" If GitHub refuses the file, the user's sign-in may not send workflow files yet. They allow it by running `"+AllowWorkflows+"` in a terminal.")
 	default:
 		steps = append(steps, "Commit it. The project's code is only on this computer, so there is nowhere to ship it to yet.")
 	}
@@ -202,4 +203,10 @@ func (p NewProject) FirstWork() []Work {
 		}
 	}
 	return work
+}
+
+// checkWorkflow asks for the workflow in folder that runs the tests, on a runner labelled runsOn.
+func checkWorkflow(folder, runsOn string) string {
+	return "Add `" + folder + "/workflows/check.yml`, so the tests run on every push: one job, started `on: [push, pull_request]`, with `runs-on: " + runsOn +
+		"`, that checks out the code with `actions/checkout@v4`, sets up any toolchain that the runner lacks, and runs the project's tests and `sh tools/check-structure.sh`."
 }
