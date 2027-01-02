@@ -157,6 +157,19 @@ func TestNotesComeBackToTheNotesFolderAfterAllOfItsProjectWasDeleted(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Its folders may still be there, empty.
+	notes, err := filepath.Glob(filepath.Join(home, "qbs-notes", "apart", "*", "*"))
+	if err != nil || len(notes) == 0 {
+		t.Fatal(notes, err)
+	}
+	for _, at := range notes {
+		if err := os.RemoveAll(at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if said := got(t, h, "/api/overview"); !strings.Contains(said, `"lost":["apart"]`) || strings.Contains(said, `"name":"apart"`) {
+		t.Errorf("with empty folders: %s", said)
+	}
 	if err := os.RemoveAll(filepath.Join(home, "qbs-notes", "apart")); err != nil {
 		t.Fatal(err)
 	}

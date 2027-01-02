@@ -119,3 +119,38 @@ func TestBringingInOnThePage(t *testing.T) {
 		t.Error("node_modules came along")
 	}
 }
+
+func TestAProjectWithoutNotesIsInTheMenuOnceBroughtIn(t *testing.T) {
+	var c *computer
+	wrong := browser.Play(t, `
+		const [folder, address] = (await (await fetch('/from')).text()).split('\n');
+		for (const [from, name] of [[folder, 'box'], [address, 'jar']]) {
+			(await until('the button', () => $('#bring'))).click();
+			type(await until('an empty question', () => $('#bring-from')?.value === '' && $('#bring-from')), from);
+			$('#look-there').click();
+			(await until('what is there', () => $('#bring-in'))).click();
+			(await until('the end', () => $('#open-brought'))).click();
+			await until('the page of ' + name, () => $('h1').textContent === name && $('.cols'));
+			check(name + ' is in the menu', !!$('#nav [data-value=' + name + ']'));
+		}
+		check('a stray empty folder is not', !$('#nav [data-value=stray]'));`, func() http.Handler {
+		c = newComputer(t)
+		old := c.Path("old", "box")
+		machine.Git(t, c.Home, "init", "-q", "-b", "main", old)
+		machine.Git(t, old, "commit", "-q", "--allow-empty", "-m", "feat: start")
+		machine.Git(t, c.Home, "clone", "-q", "--bare", old, c.Path("forge", "me", "jar.git"))
+		if err := os.MkdirAll(c.Path("repos", "stray", ".specs"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/from" {
+				_, _ = w.Write([]byte(old + "\n" + c.URL + "/me/jar"))
+				return
+			}
+			c.Page.ServeHTTP(w, r)
+		})
+	})
+	if wrong != "" {
+		t.Fatal(wrong)
+	}
+}

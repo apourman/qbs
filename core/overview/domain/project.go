@@ -16,6 +16,8 @@ type Project struct {
 	// NotesDir is the directory its note folders are really in, which is not the
 	// project's own when they are links or in the notes folder.
 	NotesDir string
+	// Apart says that its notes have a home in the notes folder, which it has only on purpose.
+	Apart bool
 	// Folders maps each of shared.NoteFolders the project has, and shared.Memory, to
 	// where it is.
 	Folders map[string]string

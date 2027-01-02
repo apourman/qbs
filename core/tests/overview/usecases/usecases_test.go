@@ -122,6 +122,20 @@ func TestShowOverviewListsAllProjectsNewestFirst(t *testing.T) {
 	}
 }
 
+// homes has the projects new and gone with an empty home for their notes, and folder without one.
+type homes struct{ fakeStore }
+
+func (homes) Projects() ([]overview.Project, error) {
+	return []overview.Project{{Name: "folder"}, {Name: "gone", Apart: true, Removed: true}, {Name: "new", Apart: true}}, nil
+}
+
+func TestAProjectWithAnEmptyHomeForItsNotesIsKnown(t *testing.T) {
+	all, err := uc.NewShowOverviewUseCase(homes{}, fakeWork{}, fakeSaving{}).Execute()
+	if err != nil || len(all.Projects) != 0 || len(all.Empty) != 1 || all.Empty[0].Name != "new" || all.Empty[0].About != "about new" {
+		t.Errorf("%+v, %v, want only new, as an empty one", all, err)
+	}
+}
+
 func TestARemovedProjectIsOnlyNamedUntilItIsRestored(t *testing.T) {
 	store := fakeStore{removed: map[string]bool{}, notes: map[string][]overview.Note{"a": {{Project: "a", Path: "horse"}}, "b": {{Project: "b", Path: "horse"}}}}
 	work := fakeWork{"a": {{Project: "a", ID: "1", Title: "horse"}}, "b": {{Project: "b", ID: "1", Title: "horse"}}}

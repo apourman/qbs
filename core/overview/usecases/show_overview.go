@@ -15,6 +15,9 @@ import (
 type Overview struct {
 	// Projects are those with any item or note.
 	Projects []Listed
+	// Empty are those with none whose notes have a home, such as one just brought in. Empty
+	// folders beside the code make no project.
+	Empty []Listed
 	// Removed names the projects the user took off the list. Nothing else here is theirs.
 	Removed []string
 	// Items are newest first.
@@ -63,6 +66,9 @@ func (u ShowOverviewUseCase) Execute() (Overview, error) {
 		items, notes, problem := read(u.store, u.work, project)
 		all.Problem = errors.Join(all.Problem, problem)
 		if len(items) == 0 && len(notes) == 0 && problem == nil {
+			if project.Apart {
+				all.Empty = append(all.Empty, Listed{project, u.store.Profile(project)})
+			}
 			continue
 		}
 		all.Projects = append(all.Projects, Listed{project, u.store.Profile(project)})
