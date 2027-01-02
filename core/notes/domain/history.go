@@ -99,6 +99,8 @@ type Histories interface {
 	All() ([]History, error)
 	// Kept names the projects that have versions, whether or not they still have notes.
 	Kept() ([]string, error)
+	// Deleted reports whether a file that was kept of the project called name is gone.
+	Deleted(name string) (bool, error)
 }
 
 // PastID returns the ID of content. It is the name that Git has for it.

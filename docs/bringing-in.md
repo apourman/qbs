@@ -24,6 +24,7 @@ The project goes beside the others. Your choices on Setup say where its notes go
   lacks, it gets the folder's, and the server's are in `origin/<branch>`.
 - **The notes,** from beside the code or from the notes folder of the qbs there, with their dates.
   Links between them that name a hidden folder change, as when you [move notes](moving-notes.md).
+  A project without notes gets empty folders for them, and is in the menu like any other.
 - **What Claude remembers,** with [Claude's own settings](claude-memories.md) made anew for this place.
 - **What you pick of the files that Git ignores,** with their dates and the right to run them. The page
   has settings such as `.env` ticked, and nothing else.

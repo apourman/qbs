@@ -82,7 +82,7 @@ func (s Store) project(name string) overview.Project {
 		}
 	}
 	_, err := os.Stat(s.mark(name))
-	return overview.Project{Name: name, Dir: dir, NotesDir: notes.Dir, Folders: folders, Removed: err == nil}
+	return overview.Project{Name: name, Dir: dir, NotesDir: notes.Dir, Apart: notes.Apart, Folders: folders, Removed: err == nil}
 }
 
 // mark is the file that says that the project called name is removed. As in Records, a

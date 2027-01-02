@@ -28,10 +28,13 @@ func (l *looked) Deleted() ([]notes.Deleted, error) {
 type histories struct {
 	all  []notes.History
 	kept []string
+	// deleted is the project that a note was deleted of.
+	deleted string
 }
 
-func (h histories) All() ([]notes.History, error) { return h.all, nil }
-func (h histories) Kept() ([]string, error)       { return h.kept, nil }
+func (h histories) All() ([]notes.History, error)     { return h.all, nil }
+func (h histories) Kept() ([]string, error)           { return h.kept, nil }
+func (h histories) Deleted(name string) (bool, error) { return name == h.deleted, nil }
 
 func TestAProjectThatFailsStopsNoOther(t *testing.T) {
 	broken, other := &looked{fails: errors.New("no disk")}, &looked{}

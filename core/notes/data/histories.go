@@ -211,6 +211,16 @@ func (h *Histories) Kept() ([]string, error) {
 	return names, err
 }
 
+// Deleted implements notes.Histories.
+func (h *Histories) Deleted(name string) (bool, error) {
+	history, err := h.Of(name)
+	if err != nil {
+		return false, err
+	}
+	gone, err := history.Deleted()
+	return len(gone) > 0, err
+}
+
 // KeptFiles are Files whose every change qbs can take back: it keeps what a note was
 // before and is after it.
 type KeptFiles struct {

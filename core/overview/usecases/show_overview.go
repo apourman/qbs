@@ -13,7 +13,8 @@ import (
 
 // Overview is all work and notes, without their text.
 type Overview struct {
-	// Projects are those with any item or note.
+	// Projects are those with any item or note, or with a home for their notes, such as one just
+	// brought in. Empty folders beside the code make no project.
 	Projects []Listed
 	// Removed names the projects the user took off the list. Nothing else here is theirs.
 	Removed []string
@@ -33,6 +34,8 @@ type Overview struct {
 type Listed struct {
 	overview.Project
 	overview.Profile
+	// Empty says that it has no item or note.
+	Empty bool
 }
 
 // ShowOverviewUseCase lists every project's work and notes.
@@ -62,10 +65,11 @@ func (u ShowOverviewUseCase) Execute() (Overview, error) {
 		}
 		items, notes, problem := read(u.store, u.work, project)
 		all.Problem = errors.Join(all.Problem, problem)
-		if len(items) == 0 && len(notes) == 0 && problem == nil {
+		empty := len(items) == 0 && len(notes) == 0 && problem == nil
+		if empty && !project.Apart {
 			continue
 		}
-		all.Projects = append(all.Projects, Listed{project, u.store.Profile(project)})
+		all.Projects = append(all.Projects, Listed{project, u.store.Profile(project), empty})
 		for _, item := range items {
 			item.Text = ""
 			all.Items = append(all.Items, item)
