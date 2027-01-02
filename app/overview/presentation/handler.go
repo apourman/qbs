@@ -18,6 +18,7 @@ import (
 	"time"
 
 	web "github.com/apourman/qbs/app/shared/presentation"
+	past "github.com/apourman/qbs/core/notes/usecases"
 	overview "github.com/apourman/qbs/core/overview/domain"
 	app "github.com/apourman/qbs/core/overview/usecases"
 	projects "github.com/apourman/qbs/core/projects/domain"
@@ -387,12 +388,17 @@ func Handler(page Page) http.Handler {
 			problem = all.Problem.Error()
 		}
 		// Setup says so when the notes folders cannot be read.
-		lost, _ := page.ListLostNotes.Execute(append(views(all.Projects, func(p app.Listed) string { return p.Name }), all.Removed...))
-		for _, p := range all.Empty {
-			if !slices.Contains(lost, p.Name) { // one whose notes are gone says so instead
-				all.Projects = append(all.Projects, p)
+		there := past.ListLostNotesInput{Shown: all.Removed}
+		for _, p := range all.Projects {
+			if p.Empty {
+				there.Empty = append(there.Empty, p.Name)
+			} else {
+				there.Shown = append(there.Shown, p.Name)
 			}
 		}
+		lost, _ := page.ListLostNotes.Execute(there)
+		// One whose notes are gone says so instead.
+		all.Projects = slices.DeleteFunc(all.Projects, func(p app.Listed) bool { return slices.Contains(lost, p.Name) })
 		web.Send(w, http.StatusOK, map[string]any{
 			"lost":     append([]string{}, lost...),
 			"projects": views(all.Projects, viewProject),

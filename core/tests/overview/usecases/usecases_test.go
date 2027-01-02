@@ -129,9 +129,9 @@ func (homes) Projects() ([]overview.Project, error) {
 	return []overview.Project{{Name: "folder"}, {Name: "gone", Apart: true, Removed: true}, {Name: "new", Apart: true}}, nil
 }
 
-func TestAProjectWithAnEmptyHomeForItsNotesIsKnown(t *testing.T) {
+func TestAProjectWithAnEmptyHomeForItsNotesIsListed(t *testing.T) {
 	all, err := uc.NewShowOverviewUseCase(homes{}, fakeWork{}, fakeSaving{}).Execute()
-	if err != nil || len(all.Projects) != 0 || len(all.Empty) != 1 || all.Empty[0].Name != "new" || all.Empty[0].About != "about new" {
+	if err != nil || len(all.Projects) != 1 || all.Projects[0].Name != "new" || !all.Projects[0].Empty || all.Projects[0].About != "about new" {
 		t.Errorf("%+v, %v, want only new, as an empty one", all, err)
 	}
 }

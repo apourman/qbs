@@ -20,7 +20,7 @@ type (
 	// ListLostNotes names the projects that are not shown, since all their notes are gone, and
 	// could come back.
 	ListLostNotes interface {
-		Execute(shown []string) ([]string, error)
+		Execute(past.ListLostNotesInput) ([]string, error)
 	}
 	// ListVersions lists what a note was.
 	ListVersions interface {

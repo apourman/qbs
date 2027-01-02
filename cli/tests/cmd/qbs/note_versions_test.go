@@ -149,6 +149,23 @@ func deletedIn(t *testing.T, h http.Handler, project, path string) string {
 	return ""
 }
 
+func TestAProjectThatNeverHadANoteIsNotSaidToHaveLostAny(t *testing.T) {
+	home := twoProjects(t)
+	writeFiles(t, home, map[string]string{
+		"repos/new/src/main.go":              "package main\n",
+		"qbs-notes/new/project.md":           "---\ncode: \"~/repos/new\"\nnotes: here\n---\n",
+		"qbs-notes/new/backlog/items/.empty": "",
+		"qbs-notes/new/memory/MEMORY.md":     "- nothing yet\n",
+	})
+	h := page(t, program, filepath.Join(home, "repos"))
+	if said := got(t, h, "/api/deleted-notes/new"); strings.Contains(said, "MEMORY") { // which keeps a version of every file
+		t.Fatal(said)
+	}
+	if said := got(t, h, "/api/overview"); !strings.Contains(said, `"lost":[]`) || !strings.Contains(said, `"name":"new"`) {
+		t.Error(said)
+	}
+}
+
 func TestNotesComeBackToTheNotesFolderAfterAllOfItsProjectWasDeleted(t *testing.T) {
 	home := twoProjects(t)
 	h := page(t, program, filepath.Join(home, "repos"))
@@ -167,6 +184,7 @@ func TestNotesComeBackToTheNotesFolderAfterAllOfItsProjectWasDeleted(t *testing.
 			t.Fatal(err)
 		}
 	}
+	got(t, h, "/api/deleted-notes/apart") // which looks at what is gone, as qbs does each minute
 	if said := got(t, h, "/api/overview"); !strings.Contains(said, `"lost":["apart"]`) || strings.Contains(said, `"name":"apart"`) {
 		t.Errorf("with empty folders: %s", said)
 	}

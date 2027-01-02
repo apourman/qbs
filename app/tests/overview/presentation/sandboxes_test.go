@@ -24,7 +24,7 @@ func (noProjects) Execute() (overview.Overview, error) { return overview.Overvie
 
 type noneLost struct{}
 
-func (noneLost) Execute([]string) ([]string, error) { return nil, nil }
+func (noneLost) Execute(saving.ListLostNotesInput) ([]string, error) { return nil, nil }
 
 type simpleSetup struct{}
 
