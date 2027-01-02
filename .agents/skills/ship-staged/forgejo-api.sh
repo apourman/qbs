@@ -6,9 +6,7 @@
 # `origin` exists. POST and PATCH send stdin as the JSON body. The
 # token never reaches argv or output: a failed call prints only its HTTP
 # status, since Forgejo echoes a rejected token. The Forgejo that comes with qbs
-# is sent it only while it runs. What Forgejo refuses for about a second only, a
-# pull request right after the push and a merge that it still checks, is tried
-# again for ten seconds.
+# is sent it only while it runs.
 set -eu
 
 die() { echo "forgejo-api: $*" >&2; exit 1; }
@@ -74,7 +72,8 @@ case $(uname -s) in
 esac
 
 headers=$(mktemp)
-trap 'rm -f "$headers"' EXIT
+reply=$(mktemp)
+trap 'rm -f "$headers" "$reply"' EXIT
 printf 'Authorization: token %s\nContent-Type: application/json\n' "$(cat "$token_file")" > "$headers"
 
 body=
@@ -83,18 +82,17 @@ case $method in POST | PATCH) body=$(cat); set -- --data-binary @- ;; esac
 case $url in
   http://*) set -- "$@" --noproxy localhost,127.0.0.1 --connect-to localhost::127.0.0.1: ;;
 esac
-nl='
-'
+# Two refusals pass within about a second (forgejo.md).
 tries=10
 while :; do
   # -g: curl takes brackets and braces as written, not as a range of addresses.
-  answer=$(printf '%s' "$body" | curl -sS -g -L -X "$method" -H @"$headers" -w '\n%{http_code}' "$@" "${url%/}$path")
-  code=${answer##*"$nl"} answer=${answer%"$nl"*} tries=$((tries - 1))
+  code=$(printf '%s' "$body" | curl -sS -g -L -X "$method" -H @"$headers" -o "$reply" -w '%{http_code}' "$@" "${url%/}$path")
+  tries=$((tries - 1))
   [ "$code" -ge 400 ] || break
   # A merge is refused with 405 for good reasons too, which stay.
-  case "$method $path $code $answer" in
+  case "$method $path $code $(cat "$reply")" in
     'POST '*'/pulls 404 '* | 'POST '*'/merge 405 '*'try again later'*) [ "$tries" = 0 ] || { sleep 1; continue; } ;;
   esac
   die "the server returned error: $code"
 done
-printf '%s' "$answer"
+cat "$reply"

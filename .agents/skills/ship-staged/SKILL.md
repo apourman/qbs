@@ -137,9 +137,9 @@ report.
 for a Hotfix), the backlog items the branch works, whether a live test was
 approved, and the report it owes: the final report, or at a stop, what
 stopped it and where (step, command, file), the head SHA, the reviewed head,
-how many rounds of review had something to fix, the pull request number, and
-what is pushed. Either way it lists every path it or its agents created outside
-the worktree.
+what each round of review found and what became of it, how many of them had
+something to fix, the pull request number, and what is pushed. Either way it
+lists every path it or its agents created outside the worktree.
 
 **It may** push the feature branch, open the pull request, merge it into
 staging, delete its remote branch, run `update-docs` and commit its changes,
@@ -341,18 +341,18 @@ its own review agents, and the other two in subagents of their own:
 elsewhere the cheapest model that runs each reliably).
 If a skill is unavailable, say so and continue with the others.
 
-Pass `code-review` its spec source with the fixed point: the files in
-`<backlog>/items/` that the branch works (the session's items, or the item
-number in the branch name) and `<specs>/<area>/spec.md` for their `area` when
-it exists. When there are neither, pass "no spec: skip the Spec axis".
+Pass `code-review` and `ponytail-review` the spec source with the fixed point:
+the files in `<backlog>/items/` that the branch works (the session's items, or
+the item number in the branch name) and `<specs>/<area>/spec.md` for their
+`area` when it exists. When there are neither, pass "no spec: skip the Spec
+axis".
 
 Handle every finding in the three reports by the first row that fits:
 
 | Finding | Action |
 | --- | --- |
 | The fix would change what the feature does in a way that no written rule (below) settles | Stop |
-| Reviewers contradict each other or an earlier round, or a cut goes against the project's written rules, and those rules settle it | Follow them, and report it |
-| Reviewers contradict each other or an earlier round, and nothing written settles it | Stop |
+| Reviewers contradict each other or an earlier round, or a cut goes against the project's written rules | Follow the written rule that settles it, and report it; with nothing written, Stop |
 | Real problem too big for this item | Log a new backlog item |
 | Security finding that survived the disprove step, hard standards violation, spec gap, or wrong behaviour | Fix |
 | Behaviour nobody asked for | Fix by cutting it |
@@ -374,12 +374,11 @@ One review, full or of later commits, with its findings handled, is a **round**.
 It had something to fix when handling its findings changed the branch. The
 **reviewed head** is the head that the last round read, so without its fixes.
 
-Review each round's fixes in a next round, as **Later commits** says, until a
-round has nothing to fix: only then may the reviewed head merge. The third round
-of a Ship that had something to fix is a stop: commit its fixes, rerun the tests,
-then show what each round found and ask whether to go on. On a yes, the count
-starts again. When the user says to merge as it is, the head that they were
-shown counts as reviewed.
+The review ends with a round that has nothing to fix: only then may the
+reviewed head merge. The third round of a Ship that had something to fix is a
+stop: commit its fixes, rerun the tests, then show what each round found and ask
+whether to go on. On a yes, the count starts again. When the user says to merge
+as it is, the head that they were shown counts as reviewed.
 
 ### Later commits
 
